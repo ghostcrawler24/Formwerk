@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FORMWERK — UI-Template</title>
+<!--
+  ============================================================
+  FORMWERK — reines UI-Template (ohne Backend/Engine)
+  ============================================================
+  Dieses File enthält NUR Markup, Styles und minimale UI-Logik
+  (Tabs, Flow-Switch, aktive Zustände, draggbare Palette, Dialog).
+  Keine 3D-Engine, kein Datenmodell, kein Claude-Aufruf, kein ZIP.
+
+  INTEGRATION (dein Backend hängt sich an zwei Objekte):
+
+  1) window.FW_UI  — Callbacks, die die UI AUSLÖST (du implementierst sie):
+       onToolSelect(id)          Werkzeug gewählt ('select'|'wall'|'slab'|'column'|'window'|'door'|'move'|'measure')
+       onViewChange(mode)        '3d' | 'plan'
+       onFlowToggle(on)          Flow Mode an/aus
+       onSnapToggle(on)          Fang an/aus (Flow-Palette)
+       onUndo()                  Rückgängig
+       onNew() / onExport()      Topbar-Buttons
+       onImport(kind)            'zip' | 'folder'  (Datei-Dialog öffnest du selbst)
+       onProjectRename(name)
+       onChatSend(text, source)  source: 'panel' | 'flow' — Chat-Nachricht abschicken
+       onAttachClick(source)     📎 geklickt
+       onApiKeyChange(key)
+       onElementSelect(uuid)     Zeile in der Bauteil-Liste geklickt
+       onElementLockToggle(uuid)
+       onPropChange(uuid, key, value)   Eigenschafts-Feld geändert
+       onDeleteSelected()
+
+  2) window.FW_VIEW — Render-Helfer, die DU AUFRUFST, um die UI zu füllen:
+       setBauteile([{uuid,no,name,locked,sub}])        Liste rendern
+       setProps(html | null)                            Eigenschaften-Panel (null = leer)
+       addChatMessage(kind, text, imgSrcList?)          kind: 'user'|'ai'|'sys' → gibt Element zurück
+       addFlowCard(kind, html)                          kind: 'fuser'|'fai'|'flog'|'fsys'|'wait' → Element
+       setAttachThumbs([{src,name}])                    Anhang-Vorschau (Panel + Flow)
+       setCoords(text) / setHint(text) / setCount(text) Statusleiste
+       setConn(ok, text)                                Verbindungs-Status im Chat
+       toast(text)                                      Einblendung unten
+       setFlow(on) / setView(mode) / setTool(id)        UI-Zustand programmatisch setzen
+
+  Der Canvas-Bereich ist ein Platzhalter: häng deine Engine in #viewport
+  ein (z.B. Three.js-Renderer als Kind-Element; CSS erwartet ein <canvas>).
+  Alle IDs sind identisch zur funktionalen Referenz (formwerk-flow.html),
+  damit sich die Logik 1:1 zurückverdrahten lässt.
+  ============================================================
+-->
+<style>
+:root{
+  --bg:#f4f4f6; --panel:#ffffff; --panel2:#f1f1f4; --line:#e3e3e9;
+  --text:#1d1d1f; --dim:#86868b; --accent:#0a84ff; --accent-dim:#8ab8f0;
+  --ok:#34c759; --danger:#ff3b30; --mono:"SF Mono","IBM Plex Mono",Consolas,monospace;
+  --sans:-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%; overflow:hidden; background:var(--bg); color:var(--text); font-family:var(--sans); font-size:13px;}
+#app{display:grid; grid-template-rows:44px 1fr 26px; grid-template-columns:52px 1fr 300px; height:100%;
+  grid-template-areas:"top top top" "tools canvas side" "status status status";}
+
+/* ---- Topbar ---- */
+#topbar{grid-area:top; display:flex; align-items:center; gap:10px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--line);}
+#logo{font-family:var(--mono); font-weight:700; letter-spacing:.18em; font-size:14px; color:var(--accent);}
+#logo span{color:var(--dim); font-weight:400; letter-spacing:0; font-size:11px; margin-left:6px;}
+#projname{background:var(--panel2); border:1px solid var(--line); color:var(--text); padding:5px 8px; border-radius:4px; width:200px; font-family:var(--mono); font-size:12px;}
+#projname:focus{outline:1px solid var(--accent-dim);}
+.tb-spacer{flex:1;}
+.btn{background:var(--panel2); border:1px solid var(--line); color:var(--text); padding:6px 12px; border-radius:4px; cursor:pointer; font-size:12px; white-space:nowrap;}
+.btn:hover{border-color:var(--accent-dim); color:var(--accent);}
+.btn.primary{background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600;}
+.btn.primary:hover{filter:brightness(1.06); color:#fff;}
+.btn:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}
+.btn.danger{color:var(--danger);}
+.btn.danger:hover{border-color:var(--danger);}
+.seg{display:flex; border:1px solid var(--line); border-radius:4px; overflow:hidden;}
+.seg .btn{border:0; border-radius:0;}
+.seg .btn.active{background:var(--accent); color:#fff; font-weight:600;}
+
+/* ---- Werkzeugleiste (Normalmodus) ---- */
+#tools{grid-area:tools; background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding-top:8px; gap:4px;}
+.tool{width:40px; height:40px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--dim); cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;}
+.tool svg{width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:1.6;}
+.tool small{font-size:9px; font-family:var(--mono);}
+.tool:hover{color:var(--text); background:var(--panel2);}
+.tool.active{color:#fff; background:var(--accent); border-color:var(--accent);}
+.tool-sep{width:28px; height:1px; background:var(--line); margin:4px 0;}
+
+/* ---- Canvas-Platzhalter ---- */
+#viewport{grid-area:canvas; position:relative; overflow:hidden; background:
+  linear-gradient(var(--line) 1px, transparent 1px),
+  linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size:48px 48px;}
+#viewport canvas{display:block; cursor:crosshair;}
+#canvas-placeholder{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); font-family:var(--mono); font-size:12px; letter-spacing:.08em; pointer-events:none; text-align:center; line-height:2;}
+
+/* ---- Seitenpanel ---- */
+#side{grid-area:side; background:var(--panel); border-left:1px solid var(--line); display:flex; flex-direction:column; overflow:hidden;}
+.side-tabs{display:flex; border-bottom:1px solid var(--line); flex-shrink:0;}
+.side-tabs button{flex:1; background:none; border:0; color:var(--dim); padding:10px 0; cursor:pointer; font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase; border-bottom:2px solid transparent;}
+.side-tabs button:hover{color:var(--text);}
+.side-tabs button.active{color:var(--accent); border-bottom-color:var(--accent);}
+#paneBauteile,#paneChat{flex:1; display:flex; flex-direction:column; overflow:hidden; min-height:0;}
+#paneBauteile[hidden],#paneChat[hidden]{display:none;}
+.side-head{padding:8px 12px; font-family:var(--mono); font-size:11px; letter-spacing:.12em; color:var(--dim); border-bottom:1px solid var(--line); text-transform:uppercase;}
+#elemlist{flex:1 1 40%; overflow-y:auto; border-bottom:1px solid var(--line); min-height:120px;}
+.elem-row{display:flex; align-items:center; gap:8px; padding:5px 12px; cursor:pointer; border-bottom:1px solid rgba(0,0,0,.03); font-size:12px;}
+.elem-row:hover{background:var(--panel2);}
+.elem-row.selected{background:var(--panel2); box-shadow:inset 3px 0 0 var(--accent);}
+.elem-row .eid{font-family:var(--mono); color:var(--accent); width:32px; flex-shrink:0;}
+.elem-row .ename{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.elem-row .elock{background:none; border:none; cursor:pointer; font-size:12px; color:var(--dim); padding:2px;}
+.elem-row .elock.locked{color:var(--accent);}
+.elem-row.subrow{padding-left:28px; color:var(--dim);}
+.elem-row.subrow .ename{color:var(--text);}
+.elem-row.placeholder{color:var(--dim); cursor:default;}
+#props{flex:1 1 60%; overflow-y:auto; padding:10px 12px;}
+#props .empty{color:var(--dim); font-size:12px; padding:12px 0; line-height:1.6;}
+.prop-row{display:flex; align-items:center; justify-content:space-between; margin-bottom:7px; gap:8px;}
+.prop-row label{color:var(--dim); font-size:12px; flex-shrink:0;}
+.prop-row input[type=number], .prop-row select{width:110px; background:var(--panel2); border:1px solid var(--line); color:var(--text); padding:4px 6px; border-radius:4px; font-family:var(--mono); font-size:12px; text-align:right;}
+.prop-row select{text-align:left;}
+.prop-row input:focus, .prop-row select:focus{outline:1px solid var(--accent-dim);}
+.prop-title{font-weight:600; margin-bottom:10px; padding-bottom:6px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center;}
+.prop-title .puid{font-family:var(--mono); font-size:10px; color:var(--dim); font-weight:400;}
+.prop-actions{display:flex; gap:6px; margin-top:12px;}
+.prop-actions .btn{flex:1;}
+
+/* ---- Chat (Panel) ---- */
+#chatlog{flex:1; overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:8px; min-height:0;}
+.msg{max-width:94%; padding:8px 10px; border-radius:8px; font-size:12px; line-height:1.55; white-space:pre-wrap; word-break:break-word;}
+.msg.user{align-self:flex-end; background:var(--panel2); border:1px solid var(--line); border-bottom-right-radius:2px;}
+.msg.ai{align-self:flex-start; background:#eaf3ff; border:1px solid #cfe3fa; border-bottom-left-radius:2px;}
+.msg.sys{align-self:stretch; color:var(--dim); font-size:11px; background:none; border:0; padding:2px 4px; font-family:var(--mono);}
+.msg .chip{color:var(--accent); font-family:var(--mono); cursor:pointer; text-decoration:underline dotted;}
+.msg .msg-imgs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;}
+.msg .msg-imgs img{max-width:120px; max-height:120px; border-radius:6px; border:1px solid var(--line); display:block;}
+#chatattach{display:flex; gap:6px; padding:6px 8px 0; flex-wrap:wrap; flex-shrink:0;}
+#chatattach[hidden]{display:none;}
+.att-thumb{position:relative; width:56px; height:56px; border:1px solid var(--accent-dim); border-radius:6px; overflow:hidden; background:var(--panel2);}
+.att-thumb img{width:100%; height:100%; object-fit:cover; display:block;}
+.att-thumb button{position:absolute; top:1px; right:1px; width:16px; height:16px; border:0; border-radius:50%; background:rgba(0,0,0,.55); color:#fff; font-size:10px; line-height:1; cursor:pointer; padding:0;}
+#chatbar{display:flex; gap:6px; padding:8px; border-top:1px solid var(--line); flex-shrink:0;}
+#chatinput{flex:1; resize:none; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:6px; padding:7px 9px; font:12px/1.4 var(--sans);}
+#chatinput:focus{outline:1px solid var(--accent-dim);}
+#chatsend{width:38px; flex-shrink:0;}
+#chatimg{flex-shrink:0;}
+#chatpicker{position:absolute; bottom:96px; left:8px; right:8px; max-height:180px; overflow-y:auto; background:var(--panel2); border:1px solid var(--accent-dim); border-radius:6px; z-index:20; box-shadow:0 6px 18px rgba(0,0,0,.18);}
+#chatpicker[hidden]{display:none;}
+.pick-row{padding:6px 10px; cursor:pointer; font-size:12px; border-bottom:1px solid rgba(0,0,0,.04);}
+.pick-row:hover{background:var(--panel); color:var(--accent);}
+.pick-row .eid{font-family:var(--mono); color:var(--accent);}
+#paneChat{position:relative;}
+#chatcfg{border-top:1px solid var(--line); font-size:11px; color:var(--dim); flex-shrink:0;}
+#chatcfg summary{padding:7px 10px; cursor:pointer; user-select:none;}
+#chatcfg .cfgbody{padding:0 10px 10px;}
+#chatcfg input{width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--text); padding:6px 8px; border-radius:4px; font-family:var(--mono); font-size:11px; margin-top:6px;}
+.dot{display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--danger); margin-right:6px; vertical-align:middle;}
+.dot.ok{background:var(--ok);}
+
+/* ---- Statusleiste ---- */
+#status{grid-area:status; background:var(--panel); border-top:1px solid var(--line); display:flex; align-items:center; padding:0 12px; gap:20px; font-family:var(--mono); font-size:11px; color:var(--dim);}
+#coords{min-width:190px; color:var(--text);}
+#hint{flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
+
+/* ---- Toast ---- */
+#toast{position:absolute; left:50%; bottom:20px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--accent-dim); color:var(--text); padding:8px 16px; border-radius:6px; font-size:12px; opacity:0; pointer-events:none; transition:opacity .25s; z-index:50; max-width:70%; box-shadow:0 4px 14px rgba(0,0,0,.12);}
+#toast.show{opacity:1;}
+
+/* ---- Dialog ---- */
+dialog{background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:20px; width:340px;}
+dialog::backdrop{background:rgba(0,0,0,.35);}
+dialog h3{font-size:14px; margin-bottom:6px;}
+dialog p{color:var(--dim); font-size:12px; line-height:1.5; margin-bottom:14px;}
+dialog .btn{display:block; width:100%; margin-bottom:8px; text-align:left; padding:10px 12px;}
+
+/* ---- Flow Mode (macOS-Stil, Frozen Glass) ---- */
+.glass{background:rgba(255,255,255,.6); -webkit-backdrop-filter:blur(22px) saturate(1.8); backdrop-filter:blur(22px) saturate(1.8); border:1px solid rgba(255,255,255,.75); box-shadow:0 10px 34px rgba(0,0,0,.14), 0 1px 3px rgba(0,0,0,.06); border-radius:16px;}
+.mswitch{position:relative; width:40px; height:24px; display:inline-block; flex-shrink:0; vertical-align:middle;}
+.mswitch input{position:absolute; inset:0; opacity:0; margin:0; cursor:pointer; z-index:2;}
+.mswitch .track{position:absolute; inset:0; background:#d1d1d6; border-radius:12px; transition:background .18s;}
+.mswitch input:checked ~ .track{background:#34c759;}
+.mswitch .knob{position:absolute; top:2px; left:2px; width:20px; height:20px; background:#fff; border-radius:50%; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:left .18s; pointer-events:none;}
+.mswitch input:checked ~ .knob{left:18px;}
+.mlabel{font-size:12px; color:var(--dim);}
+body.flow #topbar, body.flow #tools, body.flow #side, body.flow #status{display:none;}
+body.flow #app{grid-template-columns:0 1fr 0; grid-template-rows:0 1fr 0;}
+#flowExit{position:fixed; top:14px; right:16px; z-index:130; display:none; align-items:center; gap:10px; padding:8px 14px;}
+body.flow #flowExit{display:flex;}
+#flowExit .flogo{font-family:var(--mono); font-weight:700; letter-spacing:.16em; font-size:12px; color:var(--text);}
+#flowTools{position:fixed; top:84px; left:16px; z-index:120; display:none; flex-direction:column; align-items:center; gap:3px; width:56px; padding:6px 0 10px;}
+body.flow #flowTools{display:flex;}
+.fgrip{cursor:grab; color:#b6b6bc; font-size:13px; padding:2px 14px 6px; user-select:none;}
+.fgrip:active{cursor:grabbing;}
+.ftool{width:40px; height:40px; border:0; border-radius:12px; background:transparent; color:#3c3c43; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0;}
+.ftool svg{width:19px; height:19px; stroke:currentColor; fill:none; stroke-width:1.7;}
+.ftool:hover{background:rgba(0,0,0,.06);}
+.ftool.active{background:var(--accent); color:#fff;}
+.fsep{width:26px; height:1px; background:rgba(0,0,0,.12); margin:5px 0;}
+#flowChat{position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:120; display:none; flex-direction:column; align-items:stretch; gap:10px; width:min(480px, 92vw);}
+body.flow #flowChat{display:flex;}
+#flowStack{display:flex; flex-direction:column; gap:8px;}
+.fcard{padding:10px 14px; font-size:12.5px; line-height:1.5; color:var(--text); border-radius:14px; opacity:1; transition:opacity .9s;}
+.fcard.fading{opacity:0;}
+.fcard .fhead{font-weight:600; margin-bottom:3px; font-size:11.5px; color:#3c3c43;}
+.fcard ul{margin:0; padding-left:16px;}
+.fcard li{margin:2px 0;}
+.fcard.fuser{color:#3c3c43; font-size:12px;}
+.fcard.fuser .fthumbs img{width:30px; height:30px; object-fit:cover; border-radius:6px; margin-right:6px; vertical-align:middle;}
+.fcard.wait{color:var(--dim); font-size:12px; text-align:center; animation:fpulse 1.2s ease-in-out infinite;}
+@keyframes fpulse{0%,100%{opacity:.55}50%{opacity:1}}
+#flowAttach{display:flex; gap:6px; flex-wrap:wrap;}
+#flowAttach[hidden]{display:none;}
+#flowBar{display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:24px;}
+#flowInput{flex:1; border:0; background:transparent; outline:none; font-size:13px; color:var(--text); font-family:var(--sans);}
+#flowInput::placeholder{color:#a0a0a6;}
+.fbtn{width:32px; height:32px; border:0; border-radius:50%; background:rgba(0,0,0,.05); color:#3c3c43; cursor:pointer; font-size:14px; flex-shrink:0;}
+.fbtn:hover{background:rgba(0,0,0,.1);}
+.fbtn.primary{background:var(--accent); color:#fff; font-weight:700;}
+@media (prefers-reduced-motion: reduce){ *{transition:none !important; animation:none !important;} }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ======================= TOPBAR ======================= -->
+  <div id="topbar">
+    <div id="logo">FORMWERK<span>ui</span></div>
+    <input id="projname" value="Projekt_01" aria-label="Projektname" spellcheck="false">
+    <div class="seg" role="group" aria-label="Ansicht">
+      <button class="btn active" id="btn3d" data-view="3d" title="Perspektive (Tab)">3D</button>
+      <button class="btn" id="btnPlan" data-view="plan" title="Grundriss (Tab)">Grundriss</button>
+    </div>
+    <div class="tb-spacer"></div>
+    <span class="mlabel">Flow</span>
+    <label class="mswitch" title="Flow Mode: vereinfachtes Dashboard">
+      <input type="checkbox" id="flowT1"><span class="track"></span><span class="knob"></span>
+    </label>
+    <button class="btn" id="btnNew" title="Neues Projekt">Neu</button>
+    <button class="btn" id="btnImport">Import…</button>
+    <button class="btn primary" id="btnExport">Git-Export (ZIP)</button>
+  </div>
+
+  <!-- ============ WERKZEUGLEISTE (Normalmodus) ============ -->
+  <!-- data-tool wird an FW_UI.onToolSelect durchgereicht -->
+  <div id="tools" role="toolbar" aria-label="Werkzeuge">
+    <button class="tool active" data-tool="select" title="Auswahl (Q)">
+      <svg viewBox="0 0 20 20"><path d="M5 3 L5 16 L9 12.5 L11.5 18 L13.5 17 L11 11.5 L16 11 Z"/></svg><small>Q</small>
+    </button>
+    <button class="tool" data-tool="wall" title="Wand (W)">
+      <svg viewBox="0 0 20 20"><path d="M3 15 L17 15 L17 9 L3 9 Z M7 15 L7 9 M12 15 L12 9"/></svg><small>W</small>
+    </button>
+    <button class="tool" data-tool="slab" title="Decke (F)">
+      <svg viewBox="0 0 20 20"><path d="M3 12 L10 8 L17 12 L10 16 Z"/></svg><small>F</small>
+    </button>
+    <button class="tool" data-tool="column" title="Stütze (C)">
+      <svg viewBox="0 0 20 20"><rect x="7.5" y="4" width="5" height="13"/></svg><small>C</small>
+    </button>
+    <button class="tool" data-tool="window" title="Fenster (N)">
+      <svg viewBox="0 0 20 20"><rect x="4" y="5" width="12" height="10"/><path d="M10 5 L10 15 M4 10 L16 10"/></svg><small>N</small>
+    </button>
+    <button class="tool" data-tool="door" title="Tür (D)">
+      <svg viewBox="0 0 20 20"><path d="M6 17 L6 4 L14 4 L14 17 M6 17 L14 17 M12 10.5 a0.7 0.7 0 1 0 0.01 0"/></svg><small>D</small>
+    </button>
+    <div class="tool-sep"></div>
+    <button class="tool" data-tool="move" title="Verschieben (G)">
+      <svg viewBox="0 0 20 20"><path d="M10 3 L10 17 M3 10 L17 10 M10 3 L8 5 M10 3 L12 5 M10 17 L8 15 M10 17 L12 15 M3 10 L5 8 M3 10 L5 12 M17 10 L15 8 M17 10 L15 12"/></svg><small>G</small>
+    </button>
+    <button class="tool" data-tool="measure" title="Messen (M)">
+      <svg viewBox="0 0 20 20"><path d="M3 14 L14 3 L17 6 L6 17 Z M6 11 L7.5 12.5 M9 8 L10.5 9.5 M12 5 L13.5 6.5"/></svg><small>M</small>
+    </button>
+  </div>
+
+  <!-- =================== CANVAS-BEREICH =================== -->
+  <!-- Platzhalter entfernen und hier den Engine-Canvas einhängen -->
+  <div id="viewport">
+    <div id="canvas-placeholder">3D-CANVAS<br>── Engine hier einhängen (#viewport) ──</div>
+    <div id="toast"></div>
+  </div>
+
+  <!-- =================== SEITENPANEL ====================== -->
+  <div id="side">
+    <div class="side-tabs" role="tablist">
+      <button id="tabBauteile" class="active" role="tab">Bauteile</button>
+      <button id="tabChat" role="tab">KI-Chat</button>
+    </div>
+
+    <!-- Tab 1: Bauteil-Liste + Eigenschaften -->
+    <div id="paneBauteile">
+      <div class="side-head">Bauteile</div>
+      <div id="elemlist">
+        <!-- Leerzustand; echte Zeilen via FW_VIEW.setBauteile([...]).
+             Zeilen-Markup:
+             <div class="elem-row" data-uuid="…">
+               <span class="eid">#1</span><span class="ename">Wand 1</span>
+               <button class="elock">🔓</button>
+             </div>
+             Sub-Blöcke (Fenster/Tür) zusätzlich mit Klasse "subrow". -->
+        <div class="elem-row placeholder">Noch keine Bauteile.</div>
+      </div>
+      <div class="side-head">Eigenschaften</div>
+      <div id="props">
+        <div class="empty">Kein Bauteil ausgewählt.</div>
+        <!-- Formular via FW_VIEW.setProps(html). Feld-Markup:
+             <div class="prop-title"><span>#3 Wand 3</span><span class="puid">a1b2c3d4</span></div>
+             <div class="prop-row"><label>Höhe [mm]</label>
+               <input type="number" step="10" value="2700" data-key="h"></div>
+             <div class="prop-actions">
+               <button class="btn" data-act="lock">🔒 Sperren</button>
+               <button class="btn danger" data-act="delete">Löschen</button></div> -->
+      </div>
+    </div>
+
+    <!-- Tab 2: Chat -->
+    <div id="paneChat" hidden>
+      <div id="chatlog">
+        <!-- Nachrichten via FW_VIEW.addChatMessage(kind, text).
+             kind 'user' rechts, 'ai' links, 'sys' = Log (✓/✗-Zeilen). -->
+      </div>
+      <div id="chatpicker" hidden>
+        <!-- @-Picker: Zeilen wie
+             <div class="pick-row" data-ref="#3"><span class="eid">#3</span> Wand 3</div> -->
+      </div>
+      <div id="chatattach" hidden><!-- Anhang-Thumbs via FW_VIEW.setAttachThumbs --></div>
+      <details id="chatcfg">
+        <summary><span class="dot" id="conndot"></span><span id="conntxt">Nicht verbunden</span></summary>
+        <div class="cfgbody">
+          Verbindungs-/Schlüssel-Konfiguration für dein Backend.
+          <input id="apikey" type="password" placeholder="API-Schlüssel (optional)" autocomplete="off" spellcheck="false">
+        </div>
+      </details>
+      <div id="chatbar">
+        <button class="btn" id="chatimg" title="Bild/Skizze anhängen">📎</button>
+        <textarea id="chatinput" rows="2" placeholder="Nachricht… (#n referenziert, @ öffnet Picker)" aria-label="Chat-Eingabe"></textarea>
+        <button class="btn primary" id="chatsend" title="Senden (Enter)">➤</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================== STATUSLEISTE ===================== -->
+  <div id="status">
+    <span id="coords">x&nbsp;—&nbsp;·&nbsp;y&nbsp;—</span>
+    <span id="hint">Bereit.</span>
+    <span id="count">0 Blöcke · 0 Sub-Blöcke</span>
+  </div>
+</div>
+
+<!-- ================ FLOW-MODE-OVERLAYS ==================== -->
+<!-- Switch zurück (oben rechts) -->
+<div id="flowExit" class="glass">
+  <span class="flogo">FORMWERK</span>
+  <span class="mlabel">Flow</span>
+  <label class="mswitch" title="Flow Mode verlassen">
+    <input type="checkbox" id="flowT2"><span class="track"></span><span class="knob"></span>
+  </label>
+</div>
+
+<!-- Frei verschiebbare Werkzeug-Palette (am ⠿-Griff ziehen) -->
+<div id="flowTools" class="glass" aria-label="Flow-Werkzeuge">
+  <div class="fgrip" title="Palette verschieben">⠿</div>
+  <button class="ftool active" data-ftool="select" title="Auswahl (Q)"><svg viewBox="0 0 20 20"><path d="M5 3 L5 16 L9 12.5 L11.5 18 L13.5 17 L11 11.5 L16 11 Z"/></svg></button>
+  <button class="ftool" data-ftool="wall" title="Wand (W)"><svg viewBox="0 0 20 20"><path d="M3 15 L17 15 L17 9 L3 9 Z M7 15 L7 9 M12 15 L12 9"/></svg></button>
+  <button class="ftool" data-ftool="slab" title="Decke (F)"><svg viewBox="0 0 20 20"><path d="M3 12 L10 8 L17 12 L10 16 Z"/></svg></button>
+  <button class="ftool" data-ftool="column" title="Stütze (C)"><svg viewBox="0 0 20 20"><rect x="7.5" y="4" width="5" height="13"/></svg></button>
+  <button class="ftool" data-ftool="window" title="Fenster (N)"><svg viewBox="0 0 20 20"><rect x="4" y="5" width="12" height="10"/><path d="M10 5 L10 15 M4 10 L16 10"/></svg></button>
+  <button class="ftool" data-ftool="door" title="Tür (D)"><svg viewBox="0 0 20 20"><path d="M6 17 L6 4 L14 4 L14 17 M6 17 L14 17 M12 10.5 a0.7 0.7 0 1 0 0.01 0"/></svg></button>
+  <button class="ftool" data-ftool="move" title="Verschieben (G)"><svg viewBox="0 0 20 20"><path d="M10 3 L10 17 M3 10 L17 10 M10 3 L8 5 M10 3 L12 5 M10 17 L8 15 M10 17 L12 15 M3 10 L5 8 M3 10 L5 12 M17 10 L15 8 M17 10 L15 12"/></svg></button>
+  <button class="ftool" data-ftool="measure" title="Messen (M)"><svg viewBox="0 0 20 20"><path d="M3 14 L14 3 L17 6 L6 17 Z M6 11 L7.5 12.5 M9 8 L10.5 9.5 M12 5 L13.5 6.5"/></svg></button>
+  <div class="fsep"></div>
+  <button class="ftool active" id="fSnap" title="Fang: Raster + Endpunkte"><svg viewBox="0 0 20 20"><path d="M6 3 L6 10 a4 4 0 0 0 8 0 L14 3 M4 6 L8 6 M12 6 L16 6"/></svg></button>
+  <button class="ftool" id="fPlan" title="Grundriss ↔ 3D (Tab)"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1"/><path d="M3.5 9 L16.5 9 M9 9 L9 16.5"/></svg></button>
+  <button class="ftool" id="fUndo" title="Rückgängig (Strg+Z)"><svg viewBox="0 0 20 20"><path d="M8 5 L4 9 L8 13 M4 9 L12 9 a4 4 0 0 1 0 8 L9 17"/></svg></button>
+</div>
+
+<!-- Chat unten mittig: Glas-Karten + Eingabe-Pille -->
+<div id="flowChat">
+  <div id="flowStack">
+    <!-- Karten via FW_VIEW.addFlowCard(kind, html):
+         'flog'  → <div class="fhead">Änderungen</div><ul><li>✓ …</li></ul>
+         'fai'   → <div class="fhead">Claude</div>Text
+         'fuser' → <span class="fthumbs"><img …></span>Text
+         'wait'  → pulsierender Hinweis ("denkt …")
+         'fsys'  → neutraler Hinweis -->
+  </div>
+  <div id="flowAttach" hidden></div>
+  <div id="flowBar" class="glass">
+    <button id="flowImg" class="fbtn" title="Skizze/Bild anhängen">📎</button>
+    <input id="flowInput" placeholder="Beschreibe, was gezeichnet werden soll … (#n referenziert)" aria-label="Flow-Chat-Eingabe">
+    <button id="flowSend" class="fbtn primary" title="Senden (Enter)">↑</button>
+  </div>
+</div>
+
+<!-- ===================== DIALOGE ======================== -->
+<dialog id="importDlg">
+  <h3>Projekt importieren</h3>
+  <p>ZIP/.cadagent oder entpackter Git-Ordner.</p>
+  <button class="btn" id="impZip">ZIP / .cadagent-Datei wählen…</button>
+  <button class="btn" id="impFolder">Entpackten Git-Ordner wählen…</button>
+  <button class="btn" id="impCancel">Abbrechen</button>
+</dialog>
+<!-- Datei-Inputs: dein Backend hängt sich an deren change-Events -->
+<input type="file" id="fileImg" accept="image/*,.jpg,.jpeg,.png,.webp,.gif" multiple hidden>
+<input type="file" id="fileZip" accept=".zip,.cadagent" hidden>
+<input type="file" id="fileFolder" webkitdirectory multiple hidden>
+
+<script>
+"use strict";
+/* ============================================================
+   FORMWERK UI — nur Oberflächen-Verhalten, KEINE Fachlogik.
+   Backend-Anbindung über window.FW_UI (Callbacks, von dir zu
+   implementieren) und window.FW_VIEW (Render-Helfer der UI).
+   ============================================================ */
+
+/* ---------- 1) Hooks: hier hängt dein Backend ein ---------- */
+window.FW_UI = {
+  onToolSelect(id){ console.log('[FW_UI] onToolSelect', id); },
+  onViewChange(mode){ console.log('[FW_UI] onViewChange', mode); },
+  onFlowToggle(on){ console.log('[FW_UI] onFlowToggle', on); },
+  onSnapToggle(on){ console.log('[FW_UI] onSnapToggle', on); },
+  onUndo(){ console.log('[FW_UI] onUndo'); },
+  onNew(){ console.log('[FW_UI] onNew'); },
+  onExport(){ console.log('[FW_UI] onExport'); },
+  onImport(kind){ console.log('[FW_UI] onImport', kind); },
+  onProjectRename(name){ console.log('[FW_UI] onProjectRename', name); },
+  onChatSend(text, source){ console.log('[FW_UI] onChatSend', source, text); },
+  onAttachClick(source){ console.log('[FW_UI] onAttachClick', source); },
+  onApiKeyChange(key){ console.log('[FW_UI] onApiKeyChange', key ? '•••' : '(leer)'); },
+  onElementSelect(uuid){ console.log('[FW_UI] onElementSelect', uuid); },
+  onElementLockToggle(uuid){ console.log('[FW_UI] onElementLockToggle', uuid); },
+  onPropChange(uuid, key, value){ console.log('[FW_UI] onPropChange', uuid, key, value); },
+  onDeleteSelected(){ console.log('[FW_UI] onDeleteSelected'); }
+};
+
+/* ---------- 2) interne Kurzhelfer ---------- */
+const $ = id => document.getElementById(id);
+function escHtml(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ---------- 3) FW_VIEW: Render-API für dein Backend ---------- */
+let toastTimer = null;
+let selectedUuid = null;
+window.FW_VIEW = {
+  toast(msg){
+    const t = $('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  },
+  setCoords(txt){ $('coords').textContent = txt; },
+  setHint(txt){ $('hint').textContent = txt; },
+  setCount(txt){ $('count').textContent = txt; },
+  setConn(ok, txt){
+    $('conndot').classList.toggle('ok', !!ok);
+    $('conntxt').textContent = txt;
+  },
+  setTool(id){
+    document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === id));
+    document.querySelectorAll('[data-ftool]').forEach(b => b.classList.toggle('active', b.dataset.ftool === id));
+  },
+  setView(mode){
+    $('btn3d').classList.toggle('active', mode === '3d');
+    $('btnPlan').classList.toggle('active', mode === 'plan');
+    $('fPlan').classList.toggle('active', mode === 'plan');
+  },
+  setFlow(on){
+    document.body.classList.toggle('flow', !!on);
+    ['flowT1','flowT2'].forEach(id => { const c = $(id); if (c) c.checked = !!on; });
+    if (on) $('flowInput').focus();
+  },
+  /* Bauteil-Liste: items = [{uuid,no,name,locked,sub}] */
+  setBauteile(items){
+    const list = $('elemlist');
+    list.innerHTML = '';
+    if (!items || !items.length){
+      list.innerHTML = '<div class="elem-row placeholder">Noch keine Bauteile.</div>';
+      return;
+    }
+    for (const it of items){
+      const row = document.createElement('div');
+      row.className = 'elem-row' + (it.sub ? ' subrow' : '') + (it.uuid === selectedUuid ? ' selected' : '');
+      row.dataset.uuid = it.uuid;
+      row.innerHTML = '<span class="eid">#' + it.no + '</span><span class="ename">' + escHtml(it.name) + '</span>';
+      const lock = document.createElement('button');
+      lock.className = 'elock' + (it.locked ? ' locked' : '');
+      lock.textContent = it.locked ? '🔒' : '🔓';
+      lock.title = it.locked ? 'Entsperren' : 'Sperren';
+      lock.addEventListener('click', ev => { ev.stopPropagation(); FW_UI.onElementLockToggle(it.uuid); });
+      row.appendChild(lock);
+      row.addEventListener('click', () => {
+        selectedUuid = it.uuid;
+        list.querySelectorAll('.elem-row').forEach(r => r.classList.toggle('selected', r.dataset.uuid === it.uuid));
+        FW_UI.onElementSelect(it.uuid);
+      });
+      list.appendChild(row);
+    }
+  },
+  /* Eigenschaften: fertiges HTML (siehe Markup-Kommentar im Panel) oder null */
+  setProps(html){
+    const box = $('props');
+    if (!html){
+      box.innerHTML = '<div class="empty">Kein Bauteil ausgewählt.</div>';
+      return;
+    }
+    box.innerHTML = html;
+    box.querySelectorAll('input[data-key], select[data-key]').forEach(inp => {
+      inp.addEventListener('change', () => FW_UI.onPropChange(selectedUuid, inp.dataset.key, inp.value));
+    });
+    const del = box.querySelector('[data-act="delete"]');
+    if (del) del.addEventListener('click', () => FW_UI.onDeleteSelected());
+    const lock = box.querySelector('[data-act="lock"]');
+    if (lock) lock.addEventListener('click', () => FW_UI.onElementLockToggle(selectedUuid));
+  },
+  /* Panel-Chat-Nachricht; imgs = Liste von src-Strings */
+  addChatMessage(kind, text, imgs){
+    const div = document.createElement('div');
+    div.className = 'msg ' + kind;
+    if (imgs && imgs.length){
+      const strip = document.createElement('div');
+      strip.className = 'msg-imgs';
+      imgs.forEach(src => { const im = document.createElement('img'); im.src = src; strip.appendChild(im); });
+      div.appendChild(strip);
+    }
+    div.appendChild(document.createTextNode(text));
+    $('chatlog').appendChild(div);
+    $('chatlog').scrollTop = $('chatlog').scrollHeight;
+    return div;
+  },
+  /* Flow-Glas-Karte; html wird roh eingesetzt (für <ul><li>…) */
+  addFlowCard(kind, html){
+    const card = document.createElement('div');
+    card.className = 'fcard glass ' + kind;
+    card.innerHTML = html;
+    const stack = $('flowStack');
+    stack.appendChild(card);
+    while (stack.children.length > 2) stack.removeChild(stack.firstChild);
+    if (kind !== 'wait'){
+      setTimeout(() => { card.classList.add('fading'); setTimeout(() => card.remove(), 900); }, 12000);
+    }
+    return card;
+  },
+  /* Anhang-Vorschau in Panel UND Flow; thumbs = [{src,name}] */
+  setAttachThumbs(thumbs){
+    for (const boxId of ['chatattach','flowAttach']){
+      const box = $(boxId);
+      box.innerHTML = '';
+      box.hidden = !thumbs || !thumbs.length;
+      (thumbs || []).forEach((t, i) => {
+        const d = document.createElement('div');
+        d.className = 'att-thumb';
+        d.innerHTML = '<img src="' + t.src + '" alt="' + escHtml(t.name || '') + '">';
+        const x = document.createElement('button');
+        x.textContent = '×';
+        x.addEventListener('click', () => {
+          document.dispatchEvent(new CustomEvent('fw:attach-remove', { detail:{ index:i } }));
+        });
+        d.appendChild(x);
+        box.appendChild(d);
+      });
+    }
+  }
+};
+
+/* ---------- 4) UI-Verdrahtung (reines Oberflächen-Verhalten) ---------- */
+
+/* Werkzeuge (beide Leisten) */
+document.querySelectorAll('[data-tool]').forEach(b =>
+  b.addEventListener('click', () => { FW_VIEW.setTool(b.dataset.tool); FW_UI.onToolSelect(b.dataset.tool); }));
+document.querySelectorAll('[data-ftool]').forEach(b =>
+  b.addEventListener('click', () => { FW_VIEW.setTool(b.dataset.ftool); FW_UI.onToolSelect(b.dataset.ftool); }));
+
+/* Ansicht 3D/Grundriss */
+$('btn3d').addEventListener('click', () => { FW_VIEW.setView('3d'); FW_UI.onViewChange('3d'); });
+$('btnPlan').addEventListener('click', () => { FW_VIEW.setView('plan'); FW_UI.onViewChange('plan'); });
+$('fPlan').addEventListener('click', () => {
+  const now = $('fPlan').classList.contains('active') ? '3d' : 'plan';
+  FW_VIEW.setView(now); FW_UI.onViewChange(now);
+});
+
+/* Flow-Switches (synchron) */
+['flowT1','flowT2'].forEach(id => $(id).addEventListener('change', ev => {
+  FW_VIEW.setFlow(ev.target.checked);
+  FW_UI.onFlowToggle(ev.target.checked);
+}));
+
+/* Flow-Palette: Fang & Undo */
+$('fSnap').addEventListener('click', () => {
+  const on = !$('fSnap').classList.contains('active');
+  $('fSnap').classList.toggle('active', on);
+  FW_UI.onSnapToggle(on);
+});
+$('fUndo').addEventListener('click', () => FW_UI.onUndo());
+
+/* Topbar */
+$('btnNew').addEventListener('click', () => FW_UI.onNew());
+$('btnExport').addEventListener('click', () => FW_UI.onExport());
+$('projname').addEventListener('change', ev => FW_UI.onProjectRename(ev.target.value));
+$('btnImport').addEventListener('click', () => $('importDlg').showModal());
+$('impCancel').addEventListener('click', () => $('importDlg').close());
+$('impZip').addEventListener('click', () => { $('importDlg').close(); FW_UI.onImport('zip'); });
+$('impFolder').addEventListener('click', () => { $('importDlg').close(); FW_UI.onImport('folder'); });
+
+/* Seitenpanel-Tabs */
+function showTab(which){
+  const isChat = which === 'chat';
+  $('tabBauteile').classList.toggle('active', !isChat);
+  $('tabChat').classList.toggle('active', isChat);
+  $('paneBauteile').hidden = isChat;
+  $('paneChat').hidden = !isChat;
+}
+$('tabBauteile').addEventListener('click', () => showTab('bauteile'));
+$('tabChat').addEventListener('click', () => showTab('chat'));
+
+/* Chat-Eingaben (Panel + Flow) */
+function sendFrom(source){
+  const inp = source === 'flow' ? $('flowInput') : $('chatinput');
+  const v = inp.value.trim();
+  if (!v) return;
+  inp.value = '';
+  FW_UI.onChatSend(v, source);
+}
+$('chatsend').addEventListener('click', () => sendFrom('panel'));
+$('chatinput').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && !ev.shiftKey){ ev.preventDefault(); sendFrom('panel'); }
+});
+$('flowSend').addEventListener('click', () => sendFrom('flow'));
+$('flowInput').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter'){ ev.preventDefault(); sendFrom('flow'); }
+});
+$('chatimg').addEventListener('click', () => FW_UI.onAttachClick('panel'));
+$('flowImg').addEventListener('click', () => FW_UI.onAttachClick('flow'));
+$('apikey').addEventListener('change', ev => FW_UI.onApiKeyChange(ev.target.value.trim()));
+
+/* Draggbare Flow-Palette (⠿-Griff) */
+(function(){
+  const el = $('flowTools'), handle = el.querySelector('.fgrip');
+  let dragging = false, sx=0, sy=0, ox=0, oy=0;
+  handle.style.touchAction = 'none';
+  handle.addEventListener('pointerdown', e => {
+    dragging = true;
+    try { handle.setPointerCapture(e.pointerId); } catch(_){}
+    const r = el.getBoundingClientRect();
+    ox = r.left; oy = r.top; sx = e.clientX; sy = e.clientY;
+    e.preventDefault();
+  });
+  handle.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    let nx = ox + e.clientX - sx, ny = oy + e.clientY - sy;
+    nx = Math.max(6, Math.min(window.innerWidth - el.offsetWidth - 6, nx));
+    ny = Math.max(6, Math.min(window.innerHeight - el.offsetHeight - 6, ny));
+    el.style.left = nx + 'px'; el.style.top = ny + 'px';
+    el.style.right = 'auto'; el.style.bottom = 'auto';
+  });
+  handle.addEventListener('pointerup', () => { dragging = false; });
+})();
+
+/* Tastenkürzel (nur UI-Zustand; Fachlogik über die Hooks) */
+const KEYMAP = { Q:'select', W:'wall', F:'slab', C:'column', N:'window', D:'door', G:'move', M:'measure' };
+window.addEventListener('keydown', ev => {
+  const tag = (ev.target && ev.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z'){ ev.preventDefault(); FW_UI.onUndo(); return; }
+  if (ev.key === 'Tab'){
+    ev.preventDefault();
+    const now = $('btnPlan').classList.contains('active') ? '3d' : 'plan';
+    FW_VIEW.setView(now); FW_UI.onViewChange(now);
+    return;
+  }
+  if (ev.key === 'Delete' || ev.key === 'Backspace'){ FW_UI.onDeleteSelected(); return; }
+  const tool = KEYMAP[ev.key.toUpperCase()];
+  if (tool){ FW_VIEW.setTool(tool); FW_UI.onToolSelect(tool); }
+});
+</script>
+</body>
+</html>
