@@ -1,0 +1,41 @@
+# Formwerk – Dokumentation
+
+**Formwerk** (bisher *CAD Agent*) ist eine lokale CAD/BIM-Desktop-App für Architektur. Sie verbindet ArchiCAD-Präzision, SketchUp-Einfachheit und Grasshopper-Workflows mit einer KI, die mitzeichnet. Ein Projekt ist ein **Git-Ordner aus kleinen Textdateien** statt einer Binärdatei.
+
+**Gebaut ist bisher nur der Project Kernel:** eine Rust-Bibliothek mit CLI, die ein Projekt liest, prüft und zwei Stände vergleicht. Alles andere ist beschlossen, aber nicht umgesetzt.
+
+> **Stand:** 3. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](../Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html)
+> Quellenlinks zeigen auf das alte Repo [`ghostcrawler24/CAD-Agent`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135), Commit `4471135`.
+> Die Diagramme sind **Mermaid**-Flowcharts. GitHub zeigt sie direkt an; in VS Code braucht die Markdown-Vorschau die Erweiterung *Markdown Preview Mermaid Support*.
+
+## Bereiche
+
+| Bereich | Inhalt |
+| --- | --- |
+| [Zeichenwerkzeuge](zeichenwerkzeuge/README.md) | 3D-Werkzeuge (Wand, Fenster, Tür, Decke, Stütze, Balken, Objekt), 2D-Annotationen, CAD-Attribute |
+| [Text-basiertes Speichern](text-basiertes-speichern/README.md) | Projekt als Ordner aus JSON-Dateien: Ordnerstruktur, Aufbau einer Bauteil-Datei, Regeln |
+| [Git-Struktur](git-struktur/README.md) | Projekt = Git-Repo: Save, Working Changes, Model Commit und Model Branch, Provenance |
+| [Node-Flow](node-flow/README.md) | Grasshopper-Ebene: Operations-Graphen, Node-Typen, erneutes Ausführen |
+| [Software-Architektur](software-architektur/README.md) | Zielarchitektur, KI-Änderungsablauf, Project Kernel (der vorhandene Code) |
+| [UI](ui/README.md) | Oberfläche laut UI-Template: Layout, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
+| [Domänensprache](domaenensprache.md) | Feste englische Fachbegriffe, gelten für alle Bereiche |
+
+## Stand-Begriffe
+
+Alle Bereiche markieren den Umsetzungsstand mit denselben Begriffen:
+
+- **Prototyp:** Der Kernel kann es lesen und prüfen.
+- **Beschlossen:** Für das MVP festgelegt, aber noch nicht gebaut.
+- **Später:** Bewusst aus dem MVP gestrichen.
+- **Offen:** Nirgends entschieden.
+
+⚠ markiert einen Widerspruch zwischen Quellen.
+
+## Übernahme aus dem alten Repo
+
+| Was | Aktion |
+| --- | --- |
+| `CONTEXT.md`, `crates/`, `tests/support/`, `fixtures/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | **1:1 übernehmen** |
+| `Projekt.md` | Ist in diesen Ordner aufgeteilt. Das Original liegt unverändert unter [`Refernez/`](../Refernez/Projekt.md). |
+| ADRs, deutsche Ursprungsdokumente, Architektur-Doku | **Nicht kopieren.** Bei Bedarf über die Quellenlinks nachlesen und verdichtet neu schreiben. |
+| `.agents/skills/`, `skills-lock.json`, `docs/c4-architecture/`, `.github/workflows/`, `docs/agents/` | **Im alten Repo lassen** (Prozess-Tooling) |

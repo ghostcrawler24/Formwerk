@@ -1,0 +1,103 @@
+# Project Kernel – der Code als Flowchart
+
+Der einzige lauffähige Code ist ein Rust-Workspace aus zwei Teilen:
+
+- [`crates/project-kernel`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/crates/project-kernel/src/): die Bibliothek, ca. 3.400 Zeilen. Einzige Abhängigkeit ist `serde_json`.
+- [`crates/cad-agent-kernel`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs): ein kleines Kommandozeilen-Programm (CLI) mit 183 Zeilen.
+
+Dazu kommen 99 Tests und 14 Testprojekte.
+
+## Überblick: Wer ruft was auf
+
+```mermaid
+flowchart TD
+    subgraph cli["CLI – cad-agent-kernel/src/main.rs"]
+        cmdV["Befehl: validate PROJEKTORDNER"]
+        cmdS["Befehl: summarize VORHER NACHHER"]
+    end
+
+    subgraph lib["Bibliothek – project-kernel/src"]
+        load["load_project<br/>representation.rs"]
+        snap[("ProjectSnapshot<br/>alle Dateien + ProjectIndex")]
+        val["validate_project<br/>validation.rs"]
+        sum["summarize_project_change<br/>change_summary.rs"]
+        der["derive_project_outputs<br/>derivation.rs"]
+    end
+
+    report["ValidationReport<br/>Fehler + Warnungen"]
+    changes["ChangeSummary<br/>Liste der Change Entries"]
+    outs["DerivedProjectOutputs<br/>Hüllquader, Mengen, View-Infos"]
+    outV["Konsole: Validation succeeded / failed<br/>Exit-Code 0 = ok, 1 = ungültig, 2 = Fehler"]
+    outS["Konsole: Change Summary"]
+
+    cmdV --> load
+    cmdS -->|"zweimal: vorher + nachher"| load
+    load --> snap
+    snap --> val
+    val --> report
+    report --> outV
+    snap --> sum
+    sum -->|"prüft beide Stände"| val
+    sum --> changes
+    changes --> outS
+    snap -.->|"nur von Tests genutzt"| der
+    der --> outs
+```
+
+## Innenleben: Laden und Prüfen
+
+```mermaid
+flowchart LR
+    subgraph L["load_project – Laden"]
+        direction TB
+        l1["Ist es ein Ordner?"] --> l2["alle Dateien einsammeln<br/>und nach Pfad sortieren"]
+        l2 --> l3["nach Art einlesen:<br/>project, storeys, assets, objects,<br/>views, annotations, overrides, provenance"]
+        l3 --> l4["ProjectIndex bauen:<br/>IDs, Pfade, Verweise,<br/>Hosting, Geschosse, View-Bezüge"]
+    end
+
+    subgraph V["validate_project – Prüfen"]
+        direction TB
+        v1["Pflichtdateien da?<br/>project.json, storeys.json,<br/>mind. 1 Bauteil"] --> v2["JSON lesbar?<br/>Schema-Version gültig?"]
+        v2 --> v3["Projekt, Geschosse, Assets"]
+        v3 --> v4["Bauteile: Typ, Rolle, Geschossbezug,<br/>Host, Öffnung passt in Wand,<br/>Dicke ODER Aufbau"]
+        v4 --> v5["Views, Annotationen, Overrides"]
+        v5 --> v6["Warnungen: veraltete<br/>oder verwaiste Doku"]
+        v6 --> v7["doppelte IDs?"]
+    end
+
+    l4 --> snap[("ProjectSnapshot")]
+    snap --> v1
+```
+
+## Die Dateien
+
+| Datei | Zeilen | Aufgabe |
+| --- | --- | --- |
+| [`lib.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/lib.rs) | 45 | Öffentliche Schnittstelle: legt fest, was von außen nutzbar ist |
+| [`representation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/representation.rs) | 1.162 | Projektordner laden → `ProjectSnapshot` + `ProjectIndex` |
+| [`validation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/validation.rs) | 1.060 | Alle Prüfregeln → `ValidationReport` mit Fehlern und Warnungen |
+| [`derivation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/derivation.rs) | 776 | Hüllquader, Mengen, View-Infos, Cache-Schlüssel |
+| [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) | 331 | Zwei Stände vergleichen → Change Entries |
+| [`numerical_interpretation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/numerical_interpretation.rs) | 36 | Gemeinsame Zahlenauswertung |
+| [`main.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs) | 183 | CLI: Argumente lesen, Kernel aufrufen, Ergebnis ausgeben |
+| [`tests/support/project_fixture.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/tests/support/project_fixture.rs) | 66 | Test-Hilfe: baut temporäre Projektordner |
+
+## Was der Code noch nicht kann
+
+- **Nicht speichern und nicht ändern:** Der Kernel ist nur lesend.
+- **Ein leeres Projekt gilt als ungültig**, weil mindestens ein Bauteil Pflicht ist.
+- **Keine echte Geometrie:** nur Hüllquader, keine Körper und keine Planlinien.
+- **Nicht ausgewertet** werden CAD-Attribute (`cad/`), Workflows und der Inhalt des Provenance Log.
+- **Vergleich nur über den Text:** Eine reine Formatierungsänderung zählt schon als „Updated“.
+
+## Ausführen
+
+Rust muss installiert sein:
+
+```sh
+cargo test --workspace
+cargo run -p cad-agent-kernel -- validate fixtures/minimal-valid-project
+cargo run -p cad-agent-kernel -- summarize fixtures/minimal-valid-project fixtures/valid-wall-hosted-opening
+```
+
+Quellen: [`README.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/README.md) · [`project-kernel-prototype.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/software-architecture/project-kernel-prototype.md) · Schwächen: [`next-phase-repository-assessment.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/software-architecture/next-phase-repository-assessment.md) · Lernmaterial zum Kernel: [`docs/teaching/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/docs/teaching/)

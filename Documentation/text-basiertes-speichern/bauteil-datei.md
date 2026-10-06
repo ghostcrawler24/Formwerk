@@ -1,0 +1,18 @@
+# Aufbau einer Bauteil-Datei
+
+Jede Bauteil-Datei unter `objects/` hat denselben äußeren Rahmen. Nur der Inhalt von `parameters` hängt vom Werkzeug ab.
+
+| Feld | Bedeutung |
+| --- | --- |
+| `id` | Stabile, typ-präfixierte ID (`wall-001`). Ändert sich nie, auch nicht beim Umbenennen. |
+| `recordSchemaVersion` | Formatversion, damit spätere Formatänderungen migriert werden können |
+| `type` | Werkzeug/Objekttyp (`wall`, `window` …) |
+| `role` | `block` oder `subblock` – getrennt vom Typ, wird geprüft |
+| `name` | Anzeigename, frei änderbar |
+| `references` | Benannte Beziehungen: `baseStorey`, `topStorey`, `hostRef`, `assetRef` … |
+| `placement` | Lage mit Angabe des Koordinatensystems (`project` oder `host`) |
+| `parameters` | Typ-spezifische Parameter (Höhe, Dicke, Öffnung …) |
+
+Beispiele: [Wand](../zeichenwerkzeuge/wand.md) (Block, `coordinateFrame: project`) und [Fenster](../zeichenwerkzeuge/fenster-tuer.md) (Subblock, `coordinateFrame: host`).
+
+Quellen: ADR [0043](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0043-3d-object-records-use-a-common-envelope.md)–[0059](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0059-object-type-schemas-live-in-application-code-for-mvp.md)

@@ -1,0 +1,30 @@
+# 2D-Werkzeuge (Annotationen) und Views
+
+## Annotationen
+
+- 2D gehört **nicht zum 3D-Modell**, sondern immer zu **genau einer Ansicht (View)**. Die Dateien liegen in `views/<view-id>/annotations/`.
+- Beschlossen ist ein **schmales Set**, kein vollständiges 2D-CAD.
+- Von Hand gezeichnete und per [Workflow](../node-flow/README.md) erzeugte Annotationen haben **dasselbe Format**.
+- Ändert sich ein Bauteil, wird die zugehörige Annotation als **„stale“** (veraltet) oder **„orphaned“** (verwaist) markiert, nicht gelöscht. Das ergibt eine Warnung, blockiert aber keinen Commit.
+
+| Werkzeug | Stand |
+| --- | --- |
+| Bemaßung, Text, Linie, Polylinie, Schraffur/Füllung | Beschlossen. Der Kernel liest Annotationen nur allgemein (`annotationType` ist frei) und prüft die Bezüge, nicht den Inhalt. |
+| Kreis | Offen (nicht in ADR 0107 genannt) |
+| Raumstempel | Später (braucht Räume) |
+
+## Ansichten (Views)
+
+Grundriss, Schnitt, Ansicht, 3D – sind selbst Dateien: `views/<view-id>/view.json` mit Typ, Geschossen, sichtbaren Objekten und Darstellungsstil. Die **Planlinien werden immer aus dem 3D-Modell berechnet** und nicht gespeichert.
+
+## View Overrides
+
+**View Overrides** ändern die Darstellung in einer View: Stift, Farbe, Füllung, Linienart, Sichtbarkeit.
+
+⚠ Widerspruch in den ADRs: [0006](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0006-generated-view-geometry-is-not-directly-editable.md) schließt *geometrische* Overrides aus dem MVP aus, [0114](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0114-mvp-view-overrides-support-graphical-and-limited-geometric-overrides.md) erlaubt eingeschränkte.
+
+## Später
+
+Pläne/Layouts, Bauteillisten und PDF-Export.
+
+Quellen: ADR [0106](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0106-annotations-and-dimensions-are-separate-from-3d-objects.md)–[0126](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0126-mvp-defers-schedule-and-quantity-table-records.md) · Beispiel: [`fixtures/valid-view-documentation`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/valid-view-documentation/views/view-ground-plan/)

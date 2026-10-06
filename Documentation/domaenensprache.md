@@ -1,0 +1,74 @@
+# Domänensprache
+
+Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, auch in deutschen Texten, damit Menschen, KI und Code dieselben Wörter benutzen. [`CONTEXT.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/CONTEXT.md) ist die maßgebliche Quelle und nennt zu jedem Begriff auch die Synonyme, die man **vermeiden** soll (z. B. *Storey* statt „Floor“ oder „Level“).
+
+## Projekt und Speicherung
+
+→ [Text-basiertes Speichern](text-basiertes-speichern/README.md)
+
+| Begriff | Bedeutung |
+| --- | --- |
+| Project Entity | Alles mit stabiler Identität: Geschoss, Bauteil, View, Material, Workflow |
+| Project Record | Die gespeicherte Textform einer Entity (Datei, Ordner oder Eintrag) |
+| Addressable / Non-Addressable | Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitzers |
+| Promotion | Ein Detail (z. B. eine Wandschicht) zu einer eigenen Entity machen – nach dem MVP |
+
+## 3D-Modell
+
+→ [Zeichenwerkzeuge](zeichenwerkzeuge/README.md)
+
+| Begriff | Bedeutung |
+| --- | --- |
+| 3D Object | Bauteil mit 3D-Darstellung |
+| Block / Subblock | Steht allein (Wand) / existiert nur im Host (Fenster) |
+| Object Component | Inneres Detail ohne eigene ID: Wandschicht, Rahmen, Glas, Loch |
+| Architectural Rule | Fachregel, welche Rollen und Beziehungen gültig sind |
+| Storey | Geschoss |
+| Base / Top Storey Reference | Bezug der Unter- bzw. Oberkante auf ein Geschoss (mit Versatz) |
+| Hosting Relationship | Block gibt einem Subblock Platz und Kontext |
+| Dependency / Organizing Relationship | „hängt fachlich ab von“ / „ist nur einsortiert unter“ |
+| CAD Attribute | Wiederverwendbare Einstellung: Layer, Material, Aufbau, Stift, Schraffur, Profil, Einheit |
+
+## Ansichten und 2D
+
+→ [2D-Annotationen und Views](zeichenwerkzeuge/2d-annotationen.md)
+
+| Begriff | Bedeutung |
+| --- | --- |
+| View | Grundriss, Schnitt, Ansicht oder 3D-Ansicht |
+| Generated View Geometry | Aus 3D berechnete Planlinien und Füllungen – nicht direkt editierbar |
+| Annotation Object | Bemaßung, Text, Schraffur, Linie – gehört zu einer View |
+| View Override (Graphical / Geometric) | Ändert nur die Darstellung in einer View, nie das Bauteil |
+
+## Git und Änderungen
+
+→ [Git-Struktur](git-struktur/README.md)
+
+| Begriff | Bedeutung |
+| --- | --- |
+| Save | Auf Platte schreiben – kein Commit |
+| Working Changes | Noch nicht committete Änderungen |
+| Change Entry | Eine Änderung, benannt nach dem Bauteil, nicht nach der Datei |
+| Change Proposal | Vorgeschlagene Änderungen, bevor sie Working Changes werden |
+| Model Commit / Model Branch | Git-Commit / Git-Branch aus Modellsicht |
+
+## KI
+
+→ [KI-Änderungsablauf](software-architektur/ki-aenderungsablauf.md)
+
+| Begriff | Bedeutung |
+| --- | --- |
+| AI Interaction Mode | Berechtigungsstufe: **Ask** (nur antworten), **Approval** (vorschlagen, Nutzer gibt frei), **Full Access** (direkt ändern) |
+| AI Change Set | Ein KI-Vorschlag, als Ganzes oder pro Eintrag annehmbar oder ablehnbar |
+| AI Repair Attempt | Genau ein automatischer Reparaturversuch nach fehlgeschlagener Prüfung |
+
+## Workflows und Herkunft
+
+→ [Node-Flow](node-flow/README.md)
+
+| Begriff | Bedeutung |
+| --- | --- |
+| Node Workflow | Sichtbarer, editierbarer Operations-Graph (3D Geometry oder Technical) |
+| Provenance Reference / Log | Verweis auf den Ursprung / das Protokoll aller ändernden Aktionen |
+| Workflow Output Link | Verknüpfung Ergebnis ↔ Workflow für das erneute Ausführen |
+| Diverged Workflow Output | Ergebnis, das von Hand geändert wurde und nicht mehr überschrieben wird |
