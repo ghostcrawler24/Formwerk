@@ -2,6 +2,8 @@
 
 In Formwerk ist jedes Werkzeug ein **Objekttyp** im Projektformat. Ein Werkzeug erzeugt eine Datei, die das Bauteil über **Parameter** beschreibt, nicht als fertigen 3D-Körper. Körper, Schichten, Öffnungslöcher und Planlinien werden daraus berechnet.
 
+Weil jedes Werkzeug parametrisch ist, steht hinter jedem Bauteil ein **Graph aus Nodes**. Für den Normalgebrauch reichen die Werkzeug-Einstellungen; wer tiefer eingreifen will, öffnet die [Node-Ansicht](../node-flow/README.md#node-ansicht-eines-bauteils) des Bauteils.
+
 Die Stand-Angaben sind in der [Übersicht](../README.md#stand-begriffe) erklärt.
 
 ## 3D-Werkzeuge

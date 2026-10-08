@@ -15,7 +15,8 @@
 | [Zeichenwerkzeuge](zeichenwerkzeuge/README.md) | 3D-Werkzeuge (Wand, Fenster, Tür, Decke, Stütze, Balken, Objekt), 2D-Annotationen, CAD-Attribute |
 | [Text-basiertes Speichern](text-basiertes-speichern/README.md) | Projekt als Ordner aus JSON-Dateien: Ordnerstruktur, Aufbau einer Bauteil-Datei, Regeln |
 | [Git-Struktur](git-struktur/README.md) | Projekt = Git-Repo: Save, Working Changes, Model Commit und Model Branch, Provenance |
-| [Node-Flow](node-flow/README.md) | Grasshopper-Ebene: Operations-Graphen, Node-Typen, erneutes Ausführen |
+| [Node-Flow](node-flow/README.md) | Nodes für Geometrie und Parametrik: Node-Ansicht eines Bauteils, freie Grasshopper-Graphen |
+| [Routinen](routinen/README.md) | Organisation, Dokumentation, Berechnungen: Bemaßen, Beschriften, Mengen, Export (bisher *Technical Workflow*) |
 | [Software-Architektur](software-architektur/README.md) | Zielarchitektur, KI-Änderungsablauf, Project Kernel (der vorhandene Code) |
 | [UI](ui/README.md) | Oberfläche laut UI-Template: Layout, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
 | [Domänensprache](domaenensprache.md) | Feste englische Fachbegriffe, gelten für alle Bereiche |

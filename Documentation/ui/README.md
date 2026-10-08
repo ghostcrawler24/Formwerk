@@ -124,7 +124,8 @@ Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Be
   - Working Changes, Git-Historie, Branch-Vergleich ([Git-Struktur](../git-struktur/README.md))
   - Wahl des AI Interaction Mode und Prüfung von AI Change Sets ([KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md))
   - Provenance
-  - Node-Workflow-Editor ([Node-Flow](../node-flow/README.md))
+  - Node-Editor und Node-Ansicht eines Bauteils ([Node-Flow](../node-flow/README.md))
+  - Routinen-Editor ([Routinen](../routinen/README.md))
   - Layer, Materialien, Aufbauten ([CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md))
 - **Technik:** Das Template ist reines HTML/JS; Ziel ist React + TypeScript in Tauri. Die Funktionsreferenz `formwerk-flow.html`, auf die das Template verweist, liegt nicht in diesem Repo.
 

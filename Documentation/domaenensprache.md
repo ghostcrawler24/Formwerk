@@ -8,7 +8,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 
 | Begriff | Bedeutung |
 | --- | --- |
-| Project Entity | Alles mit stabiler Identität: Geschoss, Bauteil, View, Material, Workflow |
+| Project Entity | Alles mit stabiler Identität: Geschoss, Bauteil, View, Material, Workflow, Routine |
 | Project Record | Die gespeicherte Textform einer Entity (Datei, Ordner oder Eintrag) |
 | Addressable / Non-Addressable | Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitzers |
 | Promotion | Ein Detail (z. B. eine Wandschicht) zu einer eigenen Entity machen – nach dem MVP |
@@ -62,13 +62,16 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | AI Change Set | Ein KI-Vorschlag, als Ganzes oder pro Eintrag annehmbar oder ablehnbar |
 | AI Repair Attempt | Genau ein automatischer Reparaturversuch nach fehlgeschlagener Prüfung |
 
-## Workflows und Herkunft
+## Nodes, Routinen und Herkunft
 
-→ [Node-Flow](node-flow/README.md)
+→ [Node-Flow](node-flow/README.md) · [Routinen](routinen/README.md)
 
 | Begriff | Bedeutung |
 | --- | --- |
-| Node Workflow | Sichtbarer, editierbarer Operations-Graph (3D Geometry oder Technical) |
+| Node | Geometrischer oder parametrischer Baustein eines Graphen. Nur für Geometrie und Parametrik verwenden |
+| Node View | Node-Ansicht eines einzelnen Bauteils: zeigt den Graphen hinter dem Werkzeug und lässt ihn ergänzen |
+| Node Workflow | Freier, sichtbarer und editierbarer Operations-Graph zur Formfindung (bisher *3D Geometry Workflow*) |
+| Routine | Wiederholbare Abfolge von Schritten für Organisation, Dokumentation und Berechnungen. Hat keine Nodes. Vermeiden: *Technical Workflow* |
 | Provenance Reference / Log | Verweis auf den Ursprung / das Protokoll aller ändernden Aktionen |
 | Workflow Output Link | Verknüpfung Ergebnis ↔ Workflow für das erneute Ausführen |
 | Diverged Workflow Output | Ergebnis, das von Hand geändert wurde und nicht mehr überschrieben wird |

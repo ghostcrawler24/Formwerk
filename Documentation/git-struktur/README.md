@@ -13,7 +13,7 @@ Jedes Projekt **ist** ein Git-Repository (Aufbau: [Text-basiertes Speichern](../
 | **Change Entry** | eine Zeile im Diff | „Wand wall-001 geändert“; der Dateipfad ist nur ein technisches Detail |
 | **Model Commit** | `git commit` | Speichert zusätzlich eine Zusammenfassung der Warnungen (z. B. veraltete Bemaßungen) |
 | **Model Branch** | `git branch` (1:1) | Varianten parallel entwickeln |
-| **Provenance Log** | Datei `provenance.jsonl` im Repo | Wer oder was (Nutzer, KI, Workflow, Import) hat welches Bauteil erzeugt oder geändert. Wird mit committet. |
+| **Provenance Log** | Datei `provenance.jsonl` im Repo | Wer oder was (Nutzer, KI, Workflow, Routine, Import) hat welches Bauteil erzeugt oder geändert. Wird mit committet. |
 
 ## Ablauf
 

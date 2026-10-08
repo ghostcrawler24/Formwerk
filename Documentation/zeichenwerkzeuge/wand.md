@@ -6,6 +6,7 @@
 - **Höhe** und **Dicke**. Die Dicke kommt entweder direkt aus `thickness` (einfache Wand, optional mit `materialRef`) oder aus `assemblyRef` (mehrschichtiger Aufbau) – genau eins von beiden, das prüft der Kernel.
 - **Bezugsseite** `referenceSide` (`left` / `right` / `centered`): Sie legt fest, wohin die Dicke von der Achse aus wächst. Beschlossen, vom Kernel aber noch nicht geprüft.
 - **Geschoss:** `baseStorey` ist Pflicht, `topStorey` optional. Mit `topStorey` wächst die Wand mit, wenn sich die Geschosshöhe ändert.
+- **Node-Ansicht:** Soll eine einzelne Schicht, z. B. die Fassade, geometrisch oder optisch ganz anders aussehen, ergänzt man sie in der [Node-Ansicht](../node-flow/README.md#node-ansicht-eines-bauteils) dieser Wand statt in den Werkzeug-Einstellungen. Neu, noch nicht beschlossen.
 - **Nicht gespeichert, sondern berechnet:** Wandecken und -anschlüsse sowie die Löcher für Fenster und Türen.
 
 ```json

@@ -4,7 +4,7 @@
 
 - 2D gehört **nicht zum 3D-Modell**, sondern immer zu **genau einer Ansicht (View)**. Die Dateien liegen in `views/<view-id>/annotations/`.
 - Beschlossen ist ein **schmales Set**, kein vollständiges 2D-CAD.
-- Von Hand gezeichnete und per [Workflow](../node-flow/README.md) erzeugte Annotationen haben **dasselbe Format**.
+- Von Hand gezeichnete und per [Routine](../routinen/README.md) erzeugte Annotationen haben **dasselbe Format**.
 - Ändert sich ein Bauteil, wird die zugehörige Annotation als **„stale“** (veraltet) oder **„orphaned“** (verwaist) markiert, nicht gelöscht. Das ergibt eine Warnung, blockiert aber keinen Commit.
 
 | Werkzeug | Stand |
