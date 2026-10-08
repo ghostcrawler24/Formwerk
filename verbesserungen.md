@@ -1,7 +1,135 @@
 
-# Noch Offen:
+## Noch Offen:
 
 
+noch zu klären 08.10.26: 
+- Push/Pull auf dem Desktop: Damit der Desktop einen iPad- oder Web-Branch prüfen und übernehmen kann, braucht er eine Verbindung zum Anbieter. Das MVP ist laut ADR 0030 aber rein lokal. Das gehört am besten in deine Abgrenzung der ersten Version, also ob es dort schon drin ist oder erst später kommt.
+- Flow Mode auf dem iPad: Was er genau automatisch übernimmt, ist noch nicht festgelegt.
+- OpenCascade in der Web-Version: Die Bibliothek für exakte Geometrie macht die Web-Version im Browser schwer und langsam.
+
+
+
+    # MVP / Version 1.0 abgabe für die BMA:
+
+        Git struktur:
+        - lokal und Online (github) verbunden und funktionen wie commit, push, pull, branch, merge, Issues etc.
+        - projekt austausch und zusammenarbeit mit min 2 computern
+        - visuelle darschtellung von verschiedenen ständen (commits & branches)
+
+        Node flow:
+        - node flow ist ein teil der grundlegenden stuktur wie elemente aufgebaut sind. jedoch wir zuerst die Tool standart einstellung priorisiert wie sie bei ArchiCAD parameteisch einstelbar ist. die Node flow View (UI) wir paralel entwickelt aber zusätzlich manipulation und aber funktionen kommen nach und nach hinzu.
+        
+        Software Architektur:
+        - die software architektur wir folständig so aufgebaut wie dokumentiert jedoch werden die Plugin Dokumentation und funktionen in den hintergrund gestellt da zuerst das grundgerüsst stehehn muss und dies nicht der fokus des MVPs ist.
+
+        Text basiertes speichern:
+        - der aufbau der text struktur soll so implementiert werden das die elment abhängigkeiten nicht limitiert sind in dem detailierungs grad.Sie soll so sein das wenn man ein Element hat das bereit ein teil eines andern ist dieses noch deteiliertet darstellen kann und so weitere sub-blocks in abhängigkeit des obern blockes erstellen läst.
+
+        UI:
+        - die UI ist konzeptionel gut wie sie ist jedoch braucht sie noch mehr prezision. Unteranderm wäre die möglichkeit einesmodularen aufbaues eine überlegung wärt da man so die einzelnen Funktionen und UI Elemente so anordnen kann wie man sie möchte. 
+
+
+        Zeichenwerkzeuge:
+
+            2D werkzeuge:
+
+                - 2D gehört nicht zum 3D-Modell, sondern immer zu genau einer View
+                - kein vollständiges 2D-CAD
+                - Von Hand gezeichnet oder per Routine erzeugt: Das Format ist dasselbe.
+                - Ändert sich ein Bauteil, wird die Annotation als „veraltet“ oder „verwaist“ markiert, aber nicht gelöscht.
+                - Der Kernel prüft nur die Bezüge, nicht den Inhalt.
+                - Hinter jedem Bauteil steht ein Graph aus Nodes. Auch wen sie einfacher sind wie die 3d Objekte.
+
+            - Linien
+                - hat einen anfangs punkt und einen endpunkt.
+                - punkte können dazwisch hinzugefügt werden jedoch unterteilen sie die line in mehrere
+                - falls eine line gekrümt werden möcht wird sie zu einem kreis. 
+
+            - Polylinien
+                - polylinien sind zusammenhängende linien die zwischen anfang und ende punkte haben können ohne in einzelen linien zerlegt werden.
+                - wen ein baschnitt einer polylinie gekrümt wir diese nicht in einen kreis umgewandelt.
+            
+            - Kreise
+                - kann kreise zichnen und auch nur teilkreisse.
+
+            - Schraffuren
+                - sind eine 2d oberfläche die verschiedene musster darstellen kann wie in ArchiCAD
+
+            - Bemassung
+                - Bemassungen haben 2 verschiedene formen einmal normale masse und Kohten. diese können einzeln odern in ketten aneinader greit sein. 
+
+            - Text
+                - einfacher text der in der View sichtbar ist.
+
+
+            3D werkzeuge:
+
+                - Jedes Werkzeug ist ein Objekttyp
+                - Parametrisch: Das Bauteil wird über Parameter beschrieben (Achse, Höhe, Dicke etc.), nicht als fertiger 3D-Körper.
+                - Berechnet, nie gespeichert, Sie liegen nur zwischengespeichert im .cache/.
+                - Hinter jedem Bauteil steht ein Graph aus Nodes.
+
+            - Geo-Draw
+                - .....
+
+
+
+            - Wand (priorität)
+                - Die Achse ist eine gerade Strecke aus zwei Punkten. Eine Polylinien-Wand besteht aus mehreren Wänden, gebogene Wände kommen später.
+                - Höhe plus Dicke. Die Dicke kommt entweder direkt aus thickness (mit optionalem Material) oder aus einem mehrschichtigen Aufbau (assemblyRef), nie aus beidem.
+                - Die Bezugsseite (links, rechts, Mitte, schicht, frei) bestimmt, wohin die Dicke von der Achse aus wächst.
+                - Das Bezugsgeschoss ist Pflicht, ein oberes Geschoss optional. Ist es gesetzt, wächst die Wand mit, wenn sich die Geschosshöhe ändert.
+                - Ecken, Anschlüsse und die Löcher für Fenster und Türen werden berechnet, nicht gespeichert.
+                - Einzelne Schichten, z. B. die Fassade, lassen sich in der Node-Ansicht umgestalten.
+
+
+            - Decke/Boden (priorität)
+                - 2D-Umriss (Polygon) plus Dicke.
+                - Löcher oder Aussparungen werden mit dem auswählen einer decke und das darüberzeichnen des decken werkzeuges erstellt wie bei ArchiCAD.
+                - Die Dicke funktioniert wie bei der Wand: direkt oder über einen Aufbau.
+                - Die Bezugsseite (oben, unten, Mitte, schicht, frei) legt fest, welche Kante auf der Höhe liegt.
+
+            - Dach
+                - ......
+
+
+
+
+            - Fenster (priorität)
+                - Gehört immer zu einer Wand und liegt im Ordner dieser Wand.
+                - Die Öffnung ist beschrieben durch den Abstand ihrer Mitte vom Wandanfang, die Breite und die Höhe.
+                - Dazu kommt die Brüstungshöhe.
+                - Verglasung und Rahmen sind esenziell 
+                - Der Kernel prüft, ob die Öffnung in die Wand passt.
+                - Eine Wandänderung, die das Fenster ungültig machen würde ist möglich, aber gibt einen hinweis (alle hinweise kann min in den einstellungen ausschalten oder ein mal bei der frage bestätigen)
+
+            - Türe (priorität)
+                - Funktioniert wie das Fenster, hat aber eine Schwellenhöhe statt einer Brüstung.
+                - Aufschlagrichtung und Anzahl der Flügel sind esenziell.
+
+            - Seule 
+                - .....
+
+            - Treppe (priorität)
+                - 
+                - 
+
+            - Gelender
+                - 
+
+            - Objekts
+                - 
+
+
+
+
+
+
+
+
+
+
+## verbessert: 
 
     Techstack und aufbau der Software Architektur 08.10.26:
          - okey der techstack ist gut so. ich habe noch ein paar fragen bezüglich rendering engen und der modularität der einzelnen teile der Architektur. Ist sie so aufgebaut das die einzelnen bausteine vom backend untereinander austauschbar sind, so das man ein refaktoing nur an spezifischen stellen vornehmen kann? ist die UI kommplet unabhängig vom backend? kann ich für die rendering engin auch Unreal 5 verwenden?
@@ -48,16 +176,6 @@
     - ich werden eine genauere erklärung zu der ersten version machen und was zusätzlich später geplannt ist aber noch nicht implementiert werden muss. 
     - wenn man am Ipad arbeitet speichert man die dinge alle in eine Ipad branch ab und der wird dan später reviewed und übernommen.
     - zu den einheiten habe ich noch keine antwort.
-
-
-
-
-
-
-
-
-# verbessert: 
-
 
 
     Nodes 07.10.26:
