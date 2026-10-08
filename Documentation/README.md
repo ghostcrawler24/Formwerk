@@ -1,6 +1,6 @@
 # Formwerk – Dokumentation
 
-**Formwerk** (bisher *CAD Agent*) ist eine lokale CAD/BIM-Desktop-App für Architektur. Sie verbindet ArchiCAD-Präzision, SketchUp-Einfachheit und Grasshopper-Workflows mit einer KI, die mitzeichnet. Ein Projekt ist ein **Git-Ordner aus kleinen Textdateien** statt einer Binärdatei.
+**Formwerk** (bisher *CAD Agent*) ist eine CAD/BIM-App für Architektur: zuerst als lokale Desktop-App, später auch als Web- und iPad-Version (siehe [Plattformen](software-architektur/plattformen.md)). Sie verbindet ArchiCAD-Präzision, SketchUp-Einfachheit und Grasshopper-Workflows mit einer KI, die mitzeichnet. Ein Projekt ist ein **Git-Ordner aus kleinen Textdateien** statt einer Binärdatei.
 
 **Gebaut ist bisher nur der Project Kernel:** eine Rust-Bibliothek mit CLI, die ein Projekt liest, prüft und zwei Stände vergleicht. Alles andere ist beschlossen, aber nicht umgesetzt.
 
@@ -17,7 +17,7 @@
 | [Git-Struktur](git-struktur/README.md) | Projekt = Git-Repo: Save, Working Changes, Model Commit und Model Branch, Provenance |
 | [Node-Flow](node-flow/README.md) | Nodes für Geometrie und Parametrik: Node-Ansicht eines Bauteils, freie Grasshopper-Graphen |
 | [Routinen](routinen/README.md) | Organisation, Dokumentation, Berechnungen: Bemaßen, Beschriften, Mengen, Export (bisher *Technical Workflow*) |
-| [Software-Architektur](software-architektur/README.md) | Zielarchitektur, KI-Änderungsablauf, Project Kernel (der vorhandene Code) |
+| [Software-Architektur](software-architektur/README.md) | Zielarchitektur und Modularität, KI-Änderungsablauf, Plattformen (Desktop/Web/iPad), Rendering und Export, Project Kernel (der vorhandene Code) |
 | [UI](ui/README.md) | Oberfläche laut UI-Template: Layout, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
 | [Domänensprache](domaenensprache.md) | Feste englische Fachbegriffe, gelten für alle Bereiche |
 

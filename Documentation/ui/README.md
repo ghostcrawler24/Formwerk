@@ -56,6 +56,8 @@ Ein **vereinfachtes Dashboard**, eingeschaltet über den Schalter „Flow“ in 
 | Werkzeugpalette | links, am ⠿-Griff frei verschiebbar | Dieselben Werkzeuge wie die Werkzeugleiste, dazu **Fang** (Raster + Endpunkte), **Grundriss ↔ 3D** und **Rückgängig** |
 | Chat | unten mittig | Karten-Stapel (Nutzer, KI-Antwort, Änderungs-Log mit ✓, System-Hinweis, „denkt …“) und eine Eingabezeile mit 📎: „Beschreibe, was gezeichnet werden soll …“ |
 
+**iPad:** Der Flow Mode wird für Finger und Apple Pencil vereinfacht. Formwerk übernimmt dort im Hintergrund automatisch Schritte für den Nutzer; was genau, ist offen (siehe [Plattformen](../software-architektur/plattformen.md#ipad-eingabe-und-flow-mode)).
+
 > Der Flow Mode ist **kein** Node-Editor. Der [Node-Flow](../node-flow/README.md) (Operations-Graphen) hat im Template noch keine Oberfläche.
 
 ## Tastenkürzel
@@ -77,6 +79,8 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld liegt.
 | **Entf** / **Backspace** | Auswahl löschen | – |
 
 ## Schnittstelle zum Backend
+
+Das Template ist **nur für das Aussehen** maßgeblich. Die Ziel-Schnittstelle zwischen UI und Kern ist `BackendClient` (siehe [Modularität](../software-architektur/README.md#modularität)). Die folgenden Objekte beschreiben nur, wie das Template selbst verdrahtet ist.
 
 Das Template hängt über zwei globale Objekte am Backend. Alle Element-IDs sind identisch zur funktionalen Referenz `formwerk-flow.html`, damit sich die Logik 1:1 zurückverdrahten lässt.
 

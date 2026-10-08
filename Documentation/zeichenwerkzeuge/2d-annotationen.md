@@ -15,7 +15,14 @@
 
 ## Ansichten (Views)
 
-Grundriss, Schnitt, Ansicht, 3D – sind selbst Dateien: `views/<view-id>/view.json` mit Typ, Geschossen, sichtbaren Objekten und Darstellungsstil. Die **Planlinien werden immer aus dem 3D-Modell berechnet** und nicht gespeichert.
+Views sind selbst Dateien: `views/<view-id>/view.json` mit Typ, Geschossen, sichtbaren Objekten und Darstellungsstil. Die **Planlinien werden immer aus dem 3D-Modell berechnet** und nicht gespeichert.
+
+| Art | Views | Was ein 3D-Bauteil zeigt |
+| --- | --- | --- |
+| **2D** | Grundriss, Schnitt, Ansicht | Schraffuren, Schnitt- und Umrisslinien mit Stiften. Diese Einstellungen gehören zum 3D-Bauteil, werden aber nur in 2D dargestellt. Dazu kommen die Annotationen der View. |
+| **3D** | Perspektive, Isometrie, Kamera | Volumen, Material und Textur |
+
+Jede View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.md#layer-stifte-schraffuren-und-materialien-nach-archicad-art)). Beschlossen am 08.10.2026.
 
 ## View Overrides
 

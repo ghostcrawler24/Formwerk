@@ -5,6 +5,8 @@
 | Zielarchitektur und Bausteine | diese Seite |
 | Wie KI-Änderungen geprüft und übernommen werden | [ki-aenderungsablauf.md](ki-aenderungsablauf.md) |
 | Der vorhandene Code (Project Kernel) als Flowchart | [project-kernel.md](project-kernel.md) |
+| Desktop zuerst, später Web und iPad | [plattformen.md](plattformen.md) |
+| Womit gerendert wird; Export in IFC, DWG, glTF … | [rendering-export.md](rendering-export.md) |
 
 ## Zielarchitektur
 
@@ -61,8 +63,26 @@ flowchart TB
 | **AI Orchestrator** | Baut KI-Anfragen, wertet strukturierte Antworten aus, leitet Änderungen durch den Kernel | [ki-aenderungsablauf.md](ki-aenderungsablauf.md) |
 | **Git Integration** | Branches, Working Changes, Historie, Commits | [Git-Struktur](../git-struktur/README.md) |
 | **Plugin Manager** | Findet und koordiniert Plugins. Das Plugin-Modell ist noch offen. | ⚠ [Node-Flow](../node-flow/README.md#stand-und-widersprüche) |
-| **Geometry and Rendering** | Berechnet Anzeige-Geometrie aus geprüften Daten. Später mit exaktem CAD-Kern (OpenCascade) und three.js/WebGPU – beides offen. | |
+| **Geometry and Rendering** | Berechnet Anzeige-Geometrie aus geprüften Daten in Rust; three.js zeigt sie über WebGPU/WebGL2 an. Exakter CAD-Kern (OpenCascade) noch offen. | [rendering-export.md](rendering-export.md) |
 
 **Grundregel:** UI, KI, Git, Plugins und Importe ändern das Modell **nur über den Project Kernel**. So gibt es nur eine Definition davon, was ein gültiges Projekt ist.
+
+## Modularität
+
+**Stand:** Beschlossen am 08.10.2026
+
+Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstelle**. Der Application Orchestrator kennt nur die Traits, nicht die Umsetzungen. Ein Refactoring bleibt so auf ein Crate begrenzt, und eine Umsetzung lässt sich austauschen, ohne die anderen Bausteine anzufassen.
+
+| Trait | Baustein | Mögliche Umsetzungen |
+| --- | --- | --- |
+| `AiProvider` | AI Orchestrator | verschiedene KI-Anbieter |
+| `VersionControl` | Git Integration | lokales Git (Desktop), Anbieter wie GitHub (Web, iPad) |
+| `ProjectStore` | Projektablage | Ordner auf der Festplatte, Browser-Speicher, Gerätespeicher |
+| `GeometryEngine` | Geometry and Rendering | eigene Rust-Geometrie, später OpenCascade |
+| `Exporter` | Export | IFC, DXF, DWG, STEP, glTF, USD … |
+
+- **Der Project Kernel ist bewusst nicht austauschbar.** Er ist die eine Stelle, die festlegt, was gültig ist. Alle anderen Bausteine hängen von ihm ab, nicht voneinander.
+- **Der feste Vertrag ist das Dateiformat** (JSON/JSONL). Solange es stabil bleibt, kann alles dahinter umgebaut werden.
+- **Die UI** spricht nur über eine Schnittstelle `BackendClient` mit dem Kern. Tauri IPC ist nur eine Umsetzung davon (siehe [Plattformen](plattformen.md)). Die TypeScript-Typen für diese Schnittstelle werden aus den Rust-Typen erzeugt (z. B. mit `specta` oder `ts-rs`), damit beide Seiten nicht auseinanderlaufen.
 
 Quellen: [`docs/2026-09-10-cad-agent-introduction.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/2026-09-10-cad-agent-introduction.md) (beste Gesamtübersicht) · [`target-application-architecture-proposal.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/software-architecture/target-application-architecture-proposal.md) · C4-Modell: [`workspace.dsl`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/c4-architecture/workspace.dsl) · ADR [0023](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md), [0131](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0131-project-kernel-prototype-starts-in-rust-without-native-cad-kernel-dependencies.md) · Ursprungsidee: [`CADAgent_Projektanweisung.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/ideas/CADAgent_Projektanweisung.md)

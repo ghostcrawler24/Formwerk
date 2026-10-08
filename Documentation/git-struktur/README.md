@@ -35,6 +35,15 @@ flowchart LR
 - **Bei Vorschlägen:** Ein Fenster kann erst angenommen werden, wenn über seine Wand entschieden ist (Abhängigkeitsreihenfolge).
 - **Provenance:** Bei KI-Aktionen werden der Auftrag und das strukturierte Ergebnis protokolliert. Ask-Mode-Fragen landen nicht im Projekt, der Chatverlauf bleibt lokal (siehe [KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md)).
 
+## Web und iPad
+
+Der Ablauf oben gilt für den **Desktop**: lokales Git mit voller Historie. Auf **Web und iPad** (beide später) gibt es kein vollständiges lokales Repo. Git läuft dort nur über eine Verbindung zu einem Anbieter (GitHub o. ä.):
+
+- **Web:** rein online. Lokal wird nichts gespeichert, außer man legt bewusst eine lokale Kopie als Backup an.
+- **iPad:** Lokal liegt automatisch nur der Stand des letzten Commits. Alles, was auf dem iPad entsteht, landet in einem **eigenen iPad-Branch**, der später geprüft und übernommen wird.
+
+Details: [Plattformen](../software-architektur/plattformen.md).
+
 ## Stand
 
 Git selbst ist **noch nicht angebunden**. Gebaut ist der Baustein für die spätere Working-Changes-Ansicht: `cad-agent-kernel summarize` vergleicht zwei Projektordner und listet die Änderungen pro Bauteil auf (siehe [Project Kernel](../software-architektur/project-kernel.md)). Der folgende Ausgabetext ist in einem Test festgehalten:

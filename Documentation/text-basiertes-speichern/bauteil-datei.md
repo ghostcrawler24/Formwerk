@@ -10,6 +10,7 @@ Jede Bauteil-Datei unter `objects/` hat denselben äußeren Rahmen. Nur der Inha
 | `role` | `block` oder `subblock` – getrennt vom Typ, wird geprüft |
 | `name` | Anzeigename, frei änderbar |
 | `references` | Benannte Beziehungen: `baseStorey`, `topStorey`, `hostRef`, `assetRef` … |
+| `layerRef` | Layer des Bauteils, **Pflicht** für jedes Element (beschlossen am 08.10.2026, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Im Prototyp noch nicht vorhanden. |
 | `placement` | Lage mit Angabe des Koordinatensystems (`project` oder `host`) |
 | `parameters` | Typ-spezifische Parameter (Höhe, Dicke, Öffnung …) |
 

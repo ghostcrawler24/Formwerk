@@ -35,7 +35,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 
 | Begriff | Bedeutung |
 | --- | --- |
-| View | Grundriss, Schnitt, Ansicht oder 3D-Ansicht |
+| View | 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera |
 | Generated View Geometry | Aus 3D berechnete Planlinien und Füllungen – nicht direkt editierbar |
 | Annotation Object | Bemaßung, Text, Schraffur, Linie – gehört zu einer View |
 | View Override (Graphical / Geometric) | Ändert nur die Darstellung in einer View, nie das Bauteil |
