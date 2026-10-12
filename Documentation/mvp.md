@@ -42,4 +42,5 @@ Diese ADRs werden an die Beschlüsse vom 12.10.2026 **angepasst**. Sie liegen im
 
 - **Offen, für das MVP zu klären:** Parameter von Treppe, Dach und Geländer (siehe [Jetzt im MVP](zeichenwerkzeuge/zurueckgestellt.md#jetzt-im-mvp))
 - **Beim Bauen festzulegen:** Feldnamen (Bezugsseite, Verglasung, Rahmen, Aufschlag, Freiform) und Node-Kataloge für Dach, Stütze, Balken, Geländer, Freiform und die 2D-Werkzeuge
+- **DWG:** Sauber lesen und schreiben lässt es sich nur mit der kostenpflichtigen Bibliothek der Open Design Alliance. Offen ist, ob sie für das MVP angeschafft wird (siehe [Rendering und Export](software-architektur/rendering-export.md#drei-ebenen-für-den-export)).
 - **Mit Web und iPad:** Flow Mode auf dem iPad, exakte Geometrie im Web (siehe [Plattformen](software-architektur/plattformen.md#offen))

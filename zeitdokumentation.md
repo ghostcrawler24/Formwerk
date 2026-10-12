@@ -39,7 +39,7 @@ Am Abend (18:45 bis 20:45) ging es um die Diagramme und die Node-Workflows:
 - Beide Node-Workflows werden live neu berechnet. Bisher sollte der freie Workflow nur auf Knopfdruck rechnen; der ADR dazu wird angepasst. Von Hand geänderte Ergebnisse werden weiterhin nicht überschrieben.
 - Notizen für später: Pläne und Plansets halten das Modell in einer bestimmten Darstellung fest und werden mit Plankopf exportiert. Routinen kommen erst nach dem MVP.
 
-Commits: 12:40, 12:58, 13:09, 13:19 und 20:36
+Commits: 12:40, 12:58, 13:09, 13:19, 20:36 und 20:48
 
 
 ## 08.10.2026
@@ -60,9 +60,9 @@ Zu den Plattformen: Zuerst kommt die Desktop-Version. Web und iPad folgen späte
 
 Bei den Zeichnungsansichten übernehmen wir das Prinzip von ArchiCAD: Jedes Element hat einen Layer, Linien haben Stifte, Flächen haben Materialien. 2D-Ansichten (Grundriss, Schnitt, Ansicht) und 3D-Ansichten (Perspektive, Isometrie, Kamera) sind getrennt.
 
-Zum Schluss habe ich mir einen Überblick über alle Zeichenwerkzeuge verschafft und angefangen, den Umfang der ersten Version für die BMA festzuhalten. Das ist noch nicht committet.
+Zum Schluss habe ich mir einen Überblick über alle Zeichenwerkzeuge verschafft und angefangen, den Umfang der ersten Version für die BMA festzuhalten. Das steht vorerst nur in meinen Notizen und kommt am 12.10. in die Doku.
 
-Commits: 10:13 und 12:23
+Commits: 10:13, 12:23 und 15:56
 
 
 ## 06.10.2026

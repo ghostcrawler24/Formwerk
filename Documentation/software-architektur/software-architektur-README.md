@@ -52,7 +52,7 @@ flowchart TB
     gitint <--> gh
     ai & gitint & io --> kernel
     plug -.-> kernel
-    geo -->|geprüfte Daten| kernel
+    kernel -->|geprüfte Daten| geo
     geo -.->|Anzeige-Geometrie| ui
     kernel <-->|lesen / schreiben| ws
     gitint --> ws

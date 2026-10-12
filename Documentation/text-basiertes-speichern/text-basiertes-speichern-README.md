@@ -29,7 +29,7 @@ Das ursprüngliche Speichermodell kennt **drei Formen**:
 - **Ordner = Ordnung, nicht Wahrheit.** Dass ein Fenster in der Wand sitzt, steht im JSON (`hostRef`). Der Ordner macht es nur sichtbar.
 - **Geschosse sind Verweise, keine Ordner.** Ein Bauteil gehört keinem Geschoss, es bezieht sich darauf.
 - **Detailtiefe ist nicht begrenzt** (siehe [Verschachtelung](#verschachtelung)).
-- **Was nie gespeichert wird:** 3D-Körper, Wandschichten, Öffnungslöcher, Meshes, Planlinien, Mengen und Weltkoordinaten. Alles das wird aus den Parametern berechnet und im `.cache/` gepuffert. Der Cache-Schlüssel ist die ID plus ein Hash der Eingaben.
+- **Was nie gespeichert wird:** 3D-Körper, Wandschichten, Öffnungslöcher, Meshes, Planlinien, Mengen und Weltkoordinaten. Alles das wird aus den Parametern berechnet und im `.cache/` gepuffert. Der Cache-Schlüssel ist die ID plus ein Hash der Eingaben. Einzige Ausnahme: Ein Detail wie eine Wandschicht, das man erweitert, bekommt über die *Promotion* eine eigene Datei (siehe [Verschachtelung](#verschachtelung)). Gespeichert sind auch dann nur Parameter und Nodes, nie der berechnete Körper.
 
 ## Verschachtelung
 
