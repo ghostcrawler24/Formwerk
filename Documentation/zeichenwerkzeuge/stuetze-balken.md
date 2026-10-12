@@ -1,6 +1,6 @@
 # Stütze (`column`) und Balken (`beam`)
 
-**Rolle:** Block · **Stand:** Prototyp (vereinfacht)
+**Rolle:** Block · **Priorität:** 2 · **Stand:** Prototyp (vereinfacht)
 
 - Beide sind **eigene Typen** und keine beschrifteten Grundkörper. Nur so sind Prüfung, Fangen, Mengen und KI-Befehle möglich.
 - **Profile:** Stütze rechteckig oder rund, Balken rechteckig. Eigene Profile kommen später.

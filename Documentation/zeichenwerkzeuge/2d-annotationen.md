@@ -4,14 +4,27 @@
 
 - 2D gehört **nicht zum 3D-Modell**, sondern immer zu **genau einer Ansicht (View)**. Die Dateien liegen in `views/<view-id>/annotations/`.
 - Beschlossen ist ein **schmales Set**, kein vollständiges 2D-CAD.
-- Von Hand gezeichnete und per [Routine](../routinen/README.md) erzeugte Annotationen haben **dasselbe Format**.
+- Von Hand gezeichnete und per [Routine](../routinen/routinen-README.md) erzeugte Annotationen haben **dasselbe Format**.
 - Ändert sich ein Bauteil, wird die zugehörige Annotation als **„stale“** (veraltet) oder **„orphaned“** (verwaist) markiert, nicht gelöscht. Das ergibt eine Warnung, blockiert aber keinen Commit.
 
-| Werkzeug | Stand |
+- Hinter jedem 2D-Element steht ein **Graph aus Nodes**, einfacher als bei 3D-Bauteilen. 2D-Flows hängen an genau einer View (siehe [Node-Flow](../node-flow/node-flow-README.md#regeln)).
+- Der Kernel liest Annotationen nur allgemein (`annotationType` ist frei) und prüft die Bezüge, nicht den Inhalt.
+
+### Werkzeuge
+
+**Stand:** Beschlossen; Verhalten der einzelnen Werkzeuge beschlossen am 12.10.2026
+
+| Werkzeug | Verhalten |
 | --- | --- |
-| Bemaßung, Text, Linie, Polylinie, Schraffur/Füllung | Beschlossen. Der Kernel liest Annotationen nur allgemein (`annotationType` ist frei) und prüft die Bezüge, nicht den Inhalt. |
-| Kreis | Offen (nicht in ADR 0107 genannt) |
+| **Linie** | Hat einen Anfangs- und einen Endpunkt. Ein zusätzlicher Punkt teilt die Linie in mehrere Linien. Wird eine Linie gekrümmt, wird sie zu einem Kreis(bogen). |
+| **Polylinie** | Zusammenhängende Linien mit Zwischenpunkten, die **nicht** in einzelne Linien zerfallen. Ein gekrümmter Abschnitt bleibt Teil der Polylinie und wird nicht zum Kreis. |
+| **Kreis** | Vollkreise und Teilkreise (Bögen). Neu im MVP, ADR 0107 nannte ihn nicht. |
+| **Schraffur** | 2D-Fläche, die verschiedene Muster darstellen kann, wie in ArchiCAD (siehe [CAD-Attribute](cad-attribute.md)) |
+| **Bemaßung** | Zwei Formen: **normale Maße** und **Koten** (Höhenangaben). Beide gibt es einzeln oder als Kette. |
+| **Text** | Einfacher Text, der in der View sichtbar ist |
 | Raumstempel | Später (braucht Räume) |
+
+Offen: wie ein Kreisbogen und ein gekrümmter Polylinien-Abschnitt gespeichert werden (Mittelpunkt und Radius, drei Punkte oder Ausbuchtung).
 
 ## Ansichten (Views)
 

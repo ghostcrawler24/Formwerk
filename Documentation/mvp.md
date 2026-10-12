@@ -1,0 +1,36 @@
+# MVP / Version 1.0 (Abgabe BMA)
+
+**Stand:** Beschlossen am 12.10.2026
+
+Die erste Version ist eine **Desktop-App** (Web und iPad kommen später, siehe [Plattformen](software-architektur/plattformen.md)). Diese Seite fasst zusammen, was sie enthalten muss; die Details stehen in den einzelnen Bereichen.
+
+| Bereich | Im MVP | Details |
+| --- | --- | --- |
+| **Git** | Lokal und mit GitHub verbunden: Commit, Push, Pull, Branch, Merge mit Konfliktlösung, Issues in der App. Zusammenarbeit an mindestens zwei Computern. Commits und Branches als Grafik. | [Git-Struktur](git-struktur/git-struktur-README.md#umfang-im-mvp) |
+| **Node-Flow** | Teil der Grundstruktur jedes Elements. Zuerst die Werkzeug-Einstellungen nach ArchiCAD-Art (= Haupt-Node), die Node-Ansicht wird parallel entwickelt und wächst nach und nach. | [Node-Flow](node-flow/node-flow-README.md#umfang-im-mvp), [Nodes der Werkzeuge](node-flow/werkzeug-nodes.md) |
+| **Software-Architektur** | Vollständig wie dokumentiert. Plugins nicht im Fokus. | [Software-Architektur](software-architektur/software-architektur-README.md#umfang-im-mvp) |
+| **Text-basiertes Speichern** | Verschachtelung ohne Tiefenbegrenzung; Importe aus DWG, DXF, IFC und OBJ werden ins Textformat umgewandelt und, wo möglich, parametrisiert. Einheiten frei einstellbar wie in ArchiCAD. | [Verschachtelung](text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung), [Import](text-basiertes-speichern/text-basiertes-speichern-README.md#import) |
+| **UI** | Konzept des Templates, aber präziser; voll modular (Panels andocken, verschieben, ausblenden, Anordnung speichern). | [UI](ui/ui-README.md#umfang-im-mvp) |
+| **2D-Werkzeuge** | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß und Kote), Text | [2D-Annotationen](zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
+| **3D-Werkzeuge** | Alle im MVP, in dieser Reihenfolge: **Priorität 1** Wand, Decke/Boden, Fenster, Tür, Treppe · **Priorität 2** Freiform, Dach, Stütze, Balken, Geländer, Objekt | [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md#3d-werkzeuge) |
+
+## Geänderte ADRs
+
+Diese ADRs werden an die Beschlüsse vom 12.10.2026 **angepasst**. Sie liegen im alten Repo und werden nicht kopiert (siehe [Übernahme aus dem alten Repo](Documentation-README.md#übernahme-aus-dem-alten-repo)); bis sie neu geschrieben sind, gilt diese Dokumentation.
+
+| Thema | Bisher (ADR) | Jetzt |
+| --- | --- | --- |
+| Remote-Git | Rein lokal, kein Push/Pull (0030) | Push/Pull mit GitHub |
+| Merge | Nur Branches vergleichen (0031) | Echtes Mergen mit Konfliktlösung |
+| Treppe, Dach, Geländer | Später (0101–0103) | Im MVP |
+| Löcher in Decken | Keine (0074) | Aussparungen durch Darüberzeichnen |
+| Ungültig machende Wandänderung | Blockiert (0022) | Erlaubt, mit Hinweis |
+| Verglasung, Rahmen, Aufschlag, Flügel | Später | Im MVP Pflicht |
+| Import in Formwerk-Bauteile | Späterer Schritt | Im MVP, wo möglich |
+| Verschachtelte Subblöcke | Subblock nur in einem Block; Promotion nach dem MVP | Beliebig tief, flach im Ordner des Blocks abgelegt; Promotion im MVP bei Bedarf |
+| Grundkörper | `genericObject` mit `kind: primitive` (0061) | Neues Element *Freeform* (Freiform) |
+| Bezugsseite Wand / Decke | Nur Kanten und Mitte (0068, 0080) | Dazu **Schicht** und **frei** |
+
+## Noch offen
+
+- **Später:** Parameter von Treppe, Dach und Geländer

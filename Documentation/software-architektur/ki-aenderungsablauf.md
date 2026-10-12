@@ -2,7 +2,7 @@
 
 **Stand:** Beschlossen, nicht gebaut
 
-Die KI ändert das Modell wie jeder andere Weg **nur über den Project Kernel** (siehe [Grundregel](README.md#bausteine)). Auch im Full Access Mode darf sie die Prüfung nicht umgehen; nur die Freigabe durch den Nutzer entfällt.
+Die KI ändert das Modell wie jeder andere Weg **nur über den Project Kernel** (siehe [Grundregel](software-architektur-README.md#bausteine)). Auch im Full Access Mode darf sie die Prüfung nicht umgehen; nur die Freigabe durch den Nutzer entfällt.
 
 | AI Interaction Mode | Verhalten |
 | --- | --- |
@@ -28,6 +28,6 @@ flowchart TD
     wc --> log["Provenance Log"]
 ```
 
-Was danach mit den Working Changes passiert: [Git-Struktur](../git-struktur/README.md).
+Was danach mit den Working Changes passiert: [Git-Struktur](../git-struktur/git-struktur-README.md).
 
 Quellen: ADR [0019](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0019-full-access-mode-applies-directly-with-reviewable-summary.md), [0023](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md)–[0027](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0027-ai-provenance-stores-structured-results-not-raw-responses.md)

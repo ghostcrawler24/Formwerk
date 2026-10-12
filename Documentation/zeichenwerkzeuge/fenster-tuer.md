@@ -1,16 +1,21 @@
 # Fenster (`window`) und Tür (`door`)
 
-**Rolle:** Subblock (in einer [Wand](wand.md)) · **Stand:** Prototyp
+**Rolle:** Subblock (in einer [Wand](wand.md)) · **Priorität:** 1 · **Stand:** Prototyp
 
 - **Gehören immer zu einer Wand.** Die Datei liegt im Ordner der Wand, und `hostRef` nennt die Wand.
 - **Gemeinsamer Teil `opening`:** `centerDistanceAlongHost` (Abstand der Öffnungsmitte vom Wandanfang), `width` und `height`. Mittig zu messen macht Verschieben und symmetrisches Vergrößern einfach.
-- **Fenster:** `sillHeight` (Brüstungshöhe); später kommen Verglasung und Rahmen dazu.
-- **Tür:** `thresholdHeight` (Schwellenhöhe); später kommen Aufschlagrichtung und Flügelanzahl dazu.
+- **Fenster:** `sillHeight` (Brüstungshöhe). **Verglasung und Rahmen sind im MVP Pflicht** (beschlossen am 12.10.2026, bisher „später“). Felder dafür sind noch nicht festgelegt.
+- **Tür:** `thresholdHeight` (Schwellenhöhe). **Aufschlagrichtung und Flügelanzahl sind im MVP Pflicht** (beschlossen am 12.10.2026, bisher „später“). Felder dafür sind noch nicht festgelegt.
+- **Nodes:** Die Parameter bilden den Haupt-Node; Rahmen, Verglasung, Türblatt usw. sind werkzeugspezifische Nodes (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#fenster)).
 - **Der Kernel prüft:**
   - Der Host ist eine Wand.
   - Breite und Höhe sind größer als 0.
   - Die Öffnung liegt innerhalb der Wandlänge und Wandhöhe.
-- **Schutzregel:** Eine Wandänderung, die ein Fenster ungültig machen würde, wird blockiert.
+- **Hinweis statt Sperre (neu, 12.10.2026):** Eine Wandänderung, die ein Fenster oder eine Tür ungültig machen würde, ist **erlaubt, gibt aber einen Hinweis**. Der Nutzer kann ihn einmal bestätigen oder Hinweise in den Einstellungen ganz ausschalten. ADR [0022](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0022-host-edits-that-invalidate-subblocks-are-blocked.md) (solche Änderungen blockieren) wird angepasst; der Prototyp blockiert noch.
+- **Danach** (beschlossen am 12.10.2026):
+  - Das Fenster **bleibt genau so, wie es ist**, und wird als **„ungültig“ markiert**, wie eine veraltete Bemaßung. Formwerk verschiebt oder verkleinert es nicht von selbst.
+  - Es erscheint in der **Liste der Warnungen**. Der Nutzer behebt es später selbst.
+  - Ein **Model Commit ist trotzdem möglich**. Die ungültigen Elemente werden in der Warnungs-Zusammenfassung des Commits festgehalten (siehe [Git-Struktur](../git-struktur/git-struktur-README.md#formwerk-begriffe-und-git)).
 
 ```json
 {

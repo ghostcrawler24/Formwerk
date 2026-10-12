@@ -2,9 +2,20 @@
 
 Grundlage ist das UI-Template [`Refernez/formwerk-ui.html`](../../Refernez/formwerk-ui.html). Es enthält **nur** Markup, Styles und minimale UI-Logik (Tabs, Flow-Schalter, aktive Zustände, verschiebbare Palette, Dialog). Es gibt keine 3D-Engine, kein Datenmodell und keinen KI-Aufruf.
 
-In der [Zielarchitektur](../software-architektur/README.md) ist die Oberfläche die **UI Shell** (React + TypeScript in Tauri). Sie zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern. Prüfen, Speichern, Geometrie, Provenance und Git-Zustand gehören **nicht** in die UI.
+In der [Zielarchitektur](../software-architektur/software-architektur-README.md) ist die Oberfläche die **UI Shell** (React + TypeScript in Tauri). Sie zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern. Prüfen, Speichern, Geometrie, Provenance und Git-Zustand gehören **nicht** in die UI.
 
 **Stand:** Template vorhanden (reines HTML/CSS/JS, ohne Anbindung). Die React-Umsetzung ist beschlossen, aber nicht gebaut.
+
+## Umfang im MVP
+
+**Stand:** Beschlossen am 12.10.2026
+
+- **Das Konzept des Templates bleibt.** Es braucht aber **mehr Präzision**: genaue Maße, Zustände und Abläufe für jede Oberfläche (siehe [Abgleich mit dem Projektmodell](#abgleich-mit-dem-projektmodell)).
+- **Voll modularer Aufbau** (beschlossen am 12.10.2026 für das MVP): Funktionen und UI-Elemente lassen sich frei anordnen. Panels (Werkzeugleiste, Bauteile, KI-Chat, Eigenschaften, Git, Node-Ansicht …) können **angedockt, verschoben, in der Größe geändert und ausgeblendet** werden, die Anordnung wird gespeichert.
+  - Jedes Panel ist dafür eine **abgeschlossene Komponente**, wie der [Viewport](../software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente). Es kennt seinen Platz im Layout nicht.
+  - Die Anordnung wird **pro Nutzer lokal** gespeichert, nicht im Projekt, wie bei VS Code. So landet sie nicht in Git und jeder im Team behält sein eigenes Layout.
+  - Das Layout des Templates ist die **Standard-Anordnung**, zu der man jederzeit zurückkehren kann.
+- **Node-Ansicht** wird parallel zu den Werkzeugen entwickelt (siehe [Node-Flow](../node-flow/node-flow-README.md#umfang-im-mvp)).
 
 ## Layout (Normalmodus)
 
@@ -44,7 +55,7 @@ In der [Zielarchitektur](../software-architektur/README.md) ist die Oberfläche 
 
 ### Import-Dialog
 
-Wahl zwischen **ZIP-/.cadagent-Datei** und **entpacktem Git-Ordner** (siehe [Drei Formen](../text-basiertes-speichern/README.md#drei-formen)).
+Wahl zwischen **ZIP-/.cadagent-Datei** und **entpacktem Git-Ordner** (siehe [Drei Formen](../text-basiertes-speichern/text-basiertes-speichern-README.md#drei-formen)).
 
 ## Flow Mode
 
@@ -58,7 +69,7 @@ Ein **vereinfachtes Dashboard**, eingeschaltet über den Schalter „Flow“ in 
 
 **iPad:** Der Flow Mode wird für Finger und Apple Pencil vereinfacht. Formwerk übernimmt dort im Hintergrund automatisch Schritte für den Nutzer; was genau, ist offen (siehe [Plattformen](../software-architektur/plattformen.md#ipad-eingabe-und-flow-mode)).
 
-> Der Flow Mode ist **kein** Node-Editor. Der [Node-Flow](../node-flow/README.md) (Operations-Graphen) hat im Template noch keine Oberfläche.
+> Der Flow Mode ist **kein** Node-Editor. Der [Node-Flow](../node-flow/node-flow-README.md) (Operations-Graphen) hat im Template noch keine Oberfläche.
 
 ## Tastenkürzel
 
@@ -80,7 +91,7 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld liegt.
 
 ## Schnittstelle zum Backend
 
-Das Template ist **nur für das Aussehen** maßgeblich. Die Ziel-Schnittstelle zwischen UI und Kern ist `BackendClient` (siehe [Modularität](../software-architektur/README.md#modularität)). Die folgenden Objekte beschreiben nur, wie das Template selbst verdrahtet ist.
+Das Template ist **nur für das Aussehen** maßgeblich. Die Ziel-Schnittstelle zwischen UI und Kern ist `BackendClient` (siehe [Modularität](../software-architektur/software-architektur-README.md#modularität)). Die folgenden Objekte beschreiben nur, wie das Template selbst verdrahtet ist.
 
 Das Template hängt über zwei globale Objekte am Backend. Alle Element-IDs sind identisch zur funktionalen Referenz `formwerk-flow.html`, damit sich die Logik 1:1 zurückverdrahten lässt.
 
@@ -120,16 +131,17 @@ Das Template hängt über zwei globale Objekte am Backend. Alle Element-IDs sind
 Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Bereichen:
 
 - ⚠ **IDs:** Das Template arbeitet mit `uuid` und laufenden Nummern (`#3`). Das Projektformat nutzt lesbare, stabile IDs wie `wall-001` (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)).
-- ⚠ **Einheiten:** Das Beispiel-Formular zeigt „Höhe [mm]“ mit `2700`. Die Testprojekte speichern Meter (`"height": 2.8`). Anzeige- und Speichereinheit sind nicht festgelegt.
+- **Einheiten:** Das Beispiel-Formular zeigt „Höhe [mm]“ mit `2700`, die Testprojekte speichern Meter (`"height": 2.8`). Seit 12.10.2026 geklärt: Die Anzeige ist frei einstellbar, gespeichert wird in Metern (siehe [Einheiten](../zeichenwerkzeuge/cad-attribute.md#einheiten)).
 - ⚠ **Export:** „Git-Export (ZIP)“ und der `.cadagent`-Import setzen die gepackte Form voraus. Die ist nur eine Idee und in keinem ADR aufgegriffen.
-- **Fehlende Werkzeuge:** [Balken](../zeichenwerkzeuge/stuetze-balken.md) (`beam`), [Objekt](../zeichenwerkzeuge/objekt.md) (`genericObject`) und alle [2D-Werkzeuge](../zeichenwerkzeuge/2d-annotationen.md).
+- **Fehlende Werkzeuge:** [Treppe](../zeichenwerkzeuge/treppe.md), Dach, Geländer, [Balken](../zeichenwerkzeuge/stuetze-balken.md) (`beam`), [Freiform](../zeichenwerkzeuge/freiform.md), [Objekt](../zeichenwerkzeuge/objekt.md) (`genericObject`) und alle [2D-Werkzeuge](../zeichenwerkzeuge/2d-annotationen.md). Alle gehören ins MVP.
 - **Fehlende Ansichten:** Nur 3D und Grundriss; Schnitt und Ansicht fehlen.
 - **Fehlende Oberflächen**, die Zielarchitektur und ADRs voraussetzen:
-  - Working Changes, Git-Historie, Branch-Vergleich ([Git-Struktur](../git-struktur/README.md))
+  - Working Changes, Git-Historie als Grafik, Branch-Vergleich, Merge mit Konfliktlösung, Push/Pull, GitHub Issues ([Git-Struktur](../git-struktur/git-struktur-README.md#umfang-im-mvp))
+  - Hinweise und ihre Einstellung (einmal bestätigen oder ganz ausschalten, siehe [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md))
   - Wahl des AI Interaction Mode und Prüfung von AI Change Sets ([KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md))
   - Provenance
-  - Node-Editor und Node-Ansicht eines Bauteils ([Node-Flow](../node-flow/README.md))
-  - Routinen-Editor ([Routinen](../routinen/README.md))
+  - Node-Editor und Node-Ansicht eines Bauteils ([Node-Flow](../node-flow/node-flow-README.md))
+  - Routinen-Editor ([Routinen](../routinen/routinen-README.md))
   - Layer, Materialien, Aufbauten ([CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md))
 - **Technik:** Das Template ist reines HTML/JS; Ziel ist React + TypeScript in Tauri. Die Funktionsreferenz `formwerk-flow.html`, auf die das Template verweist, liegt nicht in diesem Repo.
 

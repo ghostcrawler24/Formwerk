@@ -11,9 +11,72 @@ Es gibt zwei Zugänge, die dieselbe Leinwand und dasselbe Textformat nutzen:
 | **Node-Ansicht eines Bauteils** (*Node View*) | ein vorhandenes Bauteil, z. B. eine Wand | Den Graphen hinter einem Werkzeug sehen und gezielt ergänzen |
 | **Freier Node Workflow** | leere Leinwand oder eine Auswahl | Freie Formfindung wie in Grasshopper: Kurve → Loft → Contour → Extrude, Fassadenraster, Lamellen |
 
-> **Keine Nodes:** Organisation, Dokumentation und Berechnungen (Bemaßen, Beschriften, Plandarstellung, Mengen, Export) sind [Routinen](../routinen/README.md), keine Nodes.
+Welche Nodes zu welchem Werkzeug gehören und was die einfachen Nodes tun: [Nodes der Werkzeuge](werkzeug-nodes.md).
+
+> **Keine Nodes:** Organisation, Dokumentation und Berechnungen (Bemaßen, Beschriften, Plandarstellung, Mengen, Export) sind [Routinen](../routinen/routinen-README.md), keine Nodes.
 >
-> Nicht zu verwechseln mit dem **Flow Mode** der [UI](../ui/README.md#flow-mode): Das ist ein vereinfachtes Chat-Dashboard, kein Node-Editor.
+> Nicht zu verwechseln mit dem **Flow Mode** der [UI](../ui/ui-README.md#flow-mode): Das ist ein vereinfachtes Chat-Dashboard, kein Node-Editor.
+
+## Aufbau eines Node-Trees
+
+**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut
+
+### Zwei Wege, wie ein Node-Tree entsteht
+
+1. **Neu aufbauen:** Man startet entweder mit einem **Werkzeug als Grundbaustein** (Wand, Decke …) und bekommt dessen **Haupt-Node**, oder mit einer **freien Form**, die man über Parameter zusammenstellt. Eine freie Form hat nur einen **Grund-Node**: in 3D mit Position und Geschoss, in 2D mit der View.
+2. **Bestehendes Bauteil erweitern:** Ein gezeichnetes Bauteil wird in der Node-Ansicht geöffnet und mit eigenen Nodes ergänzt, z. B. die Fassadenschicht einer mehrschichtigen Wand als organische Holzlattung.
+
+### Node-Arten
+
+| Node-Art | Aufgabe |
+| --- | --- |
+| **Haupt-Node** | Enthält die Grundeigenschaften eines Werkzeugs, also genau das, was die Werkzeug-Einstellungen zeigen. Jeder Flow, der mit einem Werkzeug entsteht, hat genau einen Haupt-Node, der durch weitere Nodes immer weiter definiert wird. |
+| **Grund-Node** | Ausgangspunkt einer freien Form: Position und Geschoss (3D) oder View (2D). Sonst nichts. |
+| **Einfache Node** | Werkzeugunabhängig. Definiert Formen, Zeichnungen und Strukturen parametrisch und wird von Werkzeugen und freien Formen gleich genutzt (Extrude, Raster, Boolean …). |
+| **Werkzeugspezifische Node** | Gibt es nur für ein Werkzeug, z. B. *Schichten* bei der Wand oder *Verglasung* beim Fenster. |
+
+### Regeln
+
+- **Haupt-Node zuerst:** Alle weiteren Nodes spezifizieren den Haupt-Node oder ergänzen ihn mit eigenen Lösungen.
+- **Verbindungen zwischen Bauteilen** laufen über die Haupt-Nodes. Bilden zwei Wände eine saubere Ecke, werden ihre Haupt-Nodes verbunden.
+- **Gespeichert wird die Zusammensetzung**, nicht das Ergebnis: Die Teile, die ein Raster-Node erzeugt, werden berechnet und nicht gespeichert (siehe [Nodes der Werkzeuge](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)).
+- **2D und 3D sind getrennte Flows**, weil sie ganz andere Dinge darstellen. 3D-Flows haben immer Standard-Nodes wie Geschoss und Position. 2D-Flows hängen an genau einer View (siehe [2D-Annotationen](../zeichenwerkzeuge/2d-annotationen.md)).
+
+```mermaid
+flowchart LR
+    subgraph w1["Wand wall-001"]
+        h1["Haupt-Node Wand<br/>Achse, Höhe, Aufbau,<br/>Bezugsseite, Geschoss"]
+        h1 --> s1["Schichten*"]
+        s1 --> r1["Raster/Array<br/>Lattung"]
+        r1 --> m1["Material<br/>Holz"]
+    end
+    subgraph w2["Wand wall-002"]
+        h2["Haupt-Node Wand"]
+    end
+    h1 <-->|"Anschluss/Ecke*"| h2
+    subgraph frei["Freie Form"]
+        g["Grund-Node<br/>Position, Geschoss"] --> k["Linie/Kurve"] --> l["Loft"]
+    end
+```
+
+\* werkzeugspezifische Node
+
+### Neuberechnung
+
+**Stand:** Beschlossen am 12.10.2026
+
+| Graph | Neuberechnung | Warum |
+| --- | --- | --- |
+| **Nodes eines Bauteils** (Node-Ansicht) | **Live:** sofort bei jeder Parameteränderung, wie die Wand selbst | Gespeichert ist nur die Zusammensetzung, das Ergebnis liegt im `.cache/` (siehe [Gespeichert wird die Zusammensetzung](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)). Ändert man die Wand, passen sich z. B. die Fassaden-Paneele sofort an. |
+| **Freie Node Workflows** | **Manuell:** nur auf Knopfdruck | Sie erzeugen echte, gebackene Bauteile mit eigener ID. Ein automatisches Neuberechnen würde von Hand geänderte Ergebnisse überschreiben (siehe [Speichern und erneut ausführen](#speichern-und-erneut-ausführen)). |
+
+ADR 0035 („nicht automatisch“) gilt damit weiter für freie Node Workflows, aber nicht für die Nodes eines Bauteils.
+
+### Umfang im MVP
+
+- **Werkzeug-Einstellungen haben Vorrang.** Zuerst wird jedes Werkzeug so umgesetzt, wie es bei ArchiCAD parametrisch einstellbar ist. Das ist der Haupt-Node.
+- **Die Node-Ansicht (UI) wird parallel entwickelt.** Weitere Nodes und Möglichkeiten, den Graphen zu verändern, kommen nach und nach dazu.
+- **Importe** werden, wo möglich, ebenfalls über Nodes parametrisiert (siehe [Text-basiertes Speichern](../text-basiertes-speichern/text-basiertes-speichern-README.md#import)).
 
 ## Node-Ansicht eines Bauteils
 
@@ -73,7 +136,7 @@ flowchart LR
 
 - **Speichern:** Ein Graph liegt in `workflows/<workflow-id>/workflow.json` (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)). Ein **Lauf** wird nur im Provenance Log festgehalten.
 - **Ergebnisse** sind normale, editierbare Bauteile mit einem Herkunftsverweis auf den Workflow (*Workflow Output Link*).
-- **Kein automatisches Neuberechnen:** Wer den Graphen ändert, muss ihn bewusst neu ausführen.
+- **Kein automatisches Neuberechnen:** Wer den Graphen ändert, muss ihn bewusst neu ausführen. Das gilt nur für freie Node Workflows, die neue Bauteile erzeugen, nicht für die Nodes eines Bauteils (siehe [Neuberechnung](#neuberechnung)).
 - **Neu ausführen:** Frühere Ergebnisse werden aktualisiert, wenn die Verknüpfung noch eindeutig ist; sonst entstehen neue Bauteile.
 - **Von Hand geändert:**
   - Wer die *Geometrie* eines Ergebnisses ändert (auch durch Skalieren), macht es zu einem **Diverged Workflow Output**. Es wird nie automatisch überschrieben; der Nutzer entscheidet.
@@ -82,13 +145,13 @@ flowchart LR
 ## Stand und Widersprüche
 
 - **Nichts davon ist implementiert.**
+- **Haupt-Node, Grund-Node und einfache Nodes** sind neu (12.10.2026) und stehen in keiner Quelle. Offen ist, wie ein Haupt-Node gespeichert wird: als die heutigen `parameters` der Bauteil-Datei oder als eigener Node im Graphen.
 - **Node-Ansicht ist neu** (Verbesserungen vom Oktober 2026) und steht in keiner Quelle. Offen ist:
   - **Speicherort** der ergänzten Nodes: im `object.json` des Bauteils oder als eigene Datei im Bauteil-Ordner.
-  - **Schichten ohne ID:** Eine Wandschicht ist eine *Object Component* ohne eigene ID. Nodes an eine Schicht zu hängen, braucht eine stabile Adresse für die Schicht; das berührt die *Promotion*, die erst nach dem MVP kommt (siehe [Domänensprache](../domaenensprache.md#projekt-und-speicherung)).
+  - **Schichten ohne ID:** Eine Wandschicht ist eine *Object Component* ohne eigene ID. Nodes an eine Schicht zu hängen, braucht eine stabile Adresse für die Schicht; Gelöst am 12.10.2026 durch **Promotion bei Bedarf**: Die Schicht bekommt eine eigene ID, sobald man Nodes an sie hängt (siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)).
   - **Werkzeug-Änderung danach:** Was mit ergänzten Nodes passiert, wenn man im Werkzeug z. B. den Aufbau tauscht und die Fassadenschicht wegfällt.
   - **Wiederverwendung:** Ob eine Ergänzung nur für dieses eine Bauteil gilt oder als Vorlage auf andere Wände übertragbar ist.
-- ⚠ **Neuberechnung:** In der Ursprungsidee rechnet sich die Kette bei Parameteränderung automatisch neu; ADR 0035 sagt für das MVP: nicht automatisch. Die Node-Ansicht eines Bauteils muss sich aber mit den Werkzeug-Parametern mitbewegen, sonst passt die Wand nicht mehr zu ihren Einstellungen.
-- ⚠ **Eine Engine für zwei Arten:** ADR 0032 legt *ein* Graph-Schema mit `kind` fest (`3d_geometry` und `technical`). Seit der Technical Workflow eine [Routine](../routinen/README.md) ist und keine Nodes mehr hat, ist offen, ob beide das Schema teilen.
-- ⚠ **Erweiterung:** In der Ursprungsidee sind Custom Nodes der Erweiterungsmechanismus *statt* Plugins; die [Zielarchitektur](../software-architektur/README.md) hat einen eigenen Plugin Manager.
+- ⚠ **Eine Engine für zwei Arten:** ADR 0032 legt *ein* Graph-Schema mit `kind` fest (`3d_geometry` und `technical`). Seit der Technical Workflow eine [Routine](../routinen/routinen-README.md) ist und keine Nodes mehr hat, ist offen, ob beide das Schema teilen.
+- ⚠ **Erweiterung:** In der Ursprungsidee sind Custom Nodes der Erweiterungsmechanismus *statt* Plugins; die [Zielarchitektur](../software-architektur/software-architektur-README.md) hat einen eigenen Plugin Manager.
 
 Quellen: [`dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md) (ausführlichste Beschreibung) · ADR [0012](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0012-mvp-workflow-results-are-normal-entities-with-provenance.md), [0032](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0032-node-workflow-definitions-use-one-graph-schema-with-kind.md)–[0041](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0041-technical-workflow-annotation-outputs-are-editable-annotation-objects.md)

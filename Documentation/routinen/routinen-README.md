@@ -2,7 +2,7 @@
 
 ## Grundidee
 
-Eine **Routine** ist eine wiederholbare Abfolge von **Schritten** für alles, was nicht Geometrie erzeugt: **Organisation, Dokumentation und Berechnungen**. Routinen haben bewusst **keine Nodes**; Nodes sind der [Geometrie und Parametrik](../node-flow/README.md) vorbehalten.
+Eine **Routine** ist eine wiederholbare Abfolge von **Schritten** für alles, was nicht Geometrie erzeugt: **Organisation, Dokumentation und Berechnungen**. Routinen haben bewusst **keine Nodes**; Nodes sind der [Geometrie und Parametrik](../node-flow/node-flow-README.md) vorbehalten.
 
 > **Bisheriger Name:** *Technical Workflow* (`kind: technical`). Die Quellen und [`CONTEXT.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/CONTEXT.md) benutzen noch diesen Begriff.
 

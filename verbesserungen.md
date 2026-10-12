@@ -1,6 +1,23 @@
 
 ## Noch Offen:
 
+# Node-Flow 12.10.2026
+
+Grundbausteine:
+- es gibt zwei wege wie ein node-tree entsteht.
+    1. man erstellt ihn von grundauf und wählt am anfang entweder ein bereits vorgegebenen grundbausten wie  die zeichnungs tools oder man wählt eine freiform die man über verschiedene parameter zusammenstellt.
+    2. Wenn man dereit ein element gezeichnet hat in einer der Views (zb. eine Wand) un man es weiter bearbeiten möchte um mehr feriheit zu haben. 
+        - zb. könnte man bei den mehrschichtigen bauteile die fassade speziel anpassen und eine organische form mit Holz latungen erstellen dan würden man dies mit dem Node-flow custom erweitern.
+- Für jeden flow der mit eine spezifischen Zeichnugstool erstellt wurde gibt es ein haupt-node der immer weiter definirt wir.
+- bei einem von grundauf gebauten freier form/element gibt es nur einen grund node der die position, geschoss oder dei 2D elementen die View definiert.
+- wenn einzelne Elemente verbunden werden wie zb. zwei Wände die eine perfekte ecke bilden den werden die haupt nodes miteinander verbunden.
+- es gibt 2d und 3d node-flows die sich unterscheiden da sie ganz andere ding darstellen. bei den 3d nodeflow gibt es immer stadart nodes die von grundauf definert werden wie zb. geschos, position etc.
+- der haupt-node sollen bei den zeichnungtools die grundlegenden eigenschaften des tooles beinhalten und die restlichen nodes spezifiezieren diese oder ergenzen sie mit custome lösungen.
+- die ergänzenden nodes oder bessergesagt die einfachen nodes die auch die freien formen verwenden sollen nicht tool spezifisch sein. jedoch können manche nodes nur für ein zeichnungs tool erstellt werden. die einfachen nodes sind dafürda um grundlegende formen, zeichnungen und trukturen parametrisch zu definieren. 
+
+
+
+
 
 noch zu klären 08.10.26: 
 - Push/Pull auf dem Desktop: Damit der Desktop einen iPad- oder Web-Branch prüfen und übernehmen kann, braucht er eine Verbindung zum Anbieter. Das MVP ist laut ADR 0030 aber rein lokal. Das gehört am besten in deine Abgrenzung der ersten Version, also ob es dort schon drin ist oder erst später kommt.
@@ -12,21 +29,162 @@ noch zu klären 08.10.26:
     # MVP / Version 1.0 abgabe für die BMA:
 
         Git struktur:
-        - lokal und Online (github) verbunden und funktionen wie commit, push, pull, branch, merge, Issues etc.
-        - projekt austausch und zusammenarbeit mit min 2 computern
-        - visuelle darschtellung von verschiedenen ständen (commits & branches)
+            - lokal und Online (github) verbunden und funktionen wie commit, push, pull, branch, merge, Issues etc.
+            - projekt austausch und zusammenarbeit mit min 2 computern
+            - visuelle darschtellung von verschiedenen ständen (commits & branches)
 
         Node flow:
-        - node flow ist ein teil der grundlegenden stuktur wie elemente aufgebaut sind. jedoch wir zuerst die Tool standart einstellung priorisiert wie sie bei ArchiCAD parameteisch einstelbar ist. die Node flow View (UI) wir paralel entwickelt aber zusätzlich manipulation und aber funktionen kommen nach und nach hinzu.
-        
+            Entstehung eines Node-Trees
+            1. Neu aufbauen: Entweder mit einem Werkzeug als Grundbaustein (→ Haupt-Node des Werkzeugs) oder als freie Form (→ nur ein Grund-Node: in 3D Position und Geschoss, in 2D die View).
+            2. Bestehendes Bauteil erweitern: Ein gezeichnetes Bauteil in der Node-Ansicht öffnen und mit eigenen Nodes ergänzen, z. B. die Fassadenschicht einer Wand als organische Holzlattung.
+
+            Regeln
+            - Haupt-Node: enthält die Grundeigenschaften des Werkzeugs (= Werkzeug-Einstellungen). Alle weiteren Nodes spezifizieren oder ergänzen ihn.
+            - Einfache Nodes: sind werkzeugunabhängig, werden auch von freien Formen genutzt und definieren Formen, Zeichnungen und Strukturen parametrisch. Einzelne Nodes dürfen werkzeugspezifisch sein.
+            - Verbindungen: Werden Bauteile verbunden (z. B. eine Wandecke), werden ihre Haupt-Nodes verbunden.
+            - 2D und 3D getrennt: 3D-Flows haben immer Standard-Nodes (Geschoss, Position), 2D-Flows hängen an genau einer View.
+
+            Priorisierte Werkzeuge
+
+            (In Klammern) = optional, mögliche Erweiterung.
+
+            Wand:
+            - Haupt-node:
+                - Achse (Start- und Endpunkt)
+                - Höhe
+                - Dicke oder Aufbau
+                - Bezugsseite (links, rechts, Mitte, Schicht, frei)
+                - Bezugsgeschoss, optional oberes Geschoss
+            - Einfache-nodes:
+                - Schichten*
+                - Anschluss/Ecke*
+                - Öffnung*
+                - Profil
+                - Raster/Array
+                - Extrude
+                - Material
+                - (Sockel*)
+                - (Laibung*)
+                - (Attika/Krone*)
+                - (Unterteilen: Fassadenfelder)
+                - (Loft: organische Fassade)
+                - (Linie/Kurve: freie Fassadenkontur)
+                - (Boolean: eigene Ausschnitte)
+                - (Transformieren)
+
+            Decke/Boden:
+            - Haupt-node:
+                - Umriss (Polygon)
+                - Dicke oder Aufbau
+                - Bezugsseite (oben, unten, Mitte, Schicht, frei)
+                - Geschoss/Höhe
+            - Einfache-nodes:
+                - Schichten*
+                - Boolean (Aussparung)
+                - Offset
+                - Extrude
+                - Material
+                - (Gefälle*)
+                - (Randabschluss/Stirn*)
+                - (Unterzug*)
+                - (Unterteilen: Plattenstoss, Felder)
+                - (Raster/Array: Rippen, Lattung)
+                - (Linie/Kurve: gebogener Rand)
+                - (Abrunden/Fase)
+
+            Fenster:
+            - Haupt-node:
+                - Host-Wand
+                - Abstand Mitte ab Wandanfang
+                - Breite
+                - Höhe
+                - Brüstungshöhe
+            - Einfache-nodes:
+                - Rahmen*
+                - Verglasung*
+                - Fensterbank*
+                - Raster/Array (Teilung, Sprossen)
+                - Profil (Rahmenquerschnitt)
+                - Material
+                - (Laibung*)
+                - (Sonnenschutz/Storen*)
+                - (Öffnungsart/Flügel*)
+                - (Sturz*)
+                - (Boolean: Sonderform der Öffnung)
+                - (Linie/Kurve: Rund- oder Bogenfenster)
+                - (Objekt: Griff)
+
+            Türe:
+            - Haupt-node:
+                - Host-Wand
+                - Abstand Mitte ab Wandanfang
+                - Breite
+                - Höhe
+                - Schwellenhöhe
+                - Aufschlagrichtung
+                - Flügelanzahl
+            - Einfache-nodes:
+                - Türblatt*
+                - Zarge*
+                - Aufschlag-Symbol (2D)*
+                - Objekt (Beschlag)
+                - Profil (Zargenquerschnitt)
+                - Material
+                - (Oberlicht*)
+                - (Seitenteil*)
+                - (Schwelle*)
+                - (Raster/Array: Kassetten, Füllungen)
+                - (Boolean: Glasausschnitt)
+                - (Objekt: Türschliesser)
+
+            Treppe (Vorschlag):
+            - Haupt-node:
+                - Geschoss unten/oben
+                - Lauflinie
+                - Laufbreite
+                - Steigung/Auftritt
+                - Treppentyp (gerade, L, U, Wendel)
+            -   Einfache-nodes:
+                - Stufe*
+                - Podest*
+                - Wange/Holm*
+                - Raster/Array (Stufen entlang der Lauflinie)
+                - Profil (Stufenquerschnitt)
+                - Material
+                - (Geländer*)
+                - (Handlauf*)
+                - (Setzstufe*)
+                - (Linie/Kurve: freie Lauflinie)
+                - (Unterteilen: Stufenverteilung)
+                - (Extrude: Stufenkörper)
+                - (Loft: Wendel- oder Freiformwange)
+                - (Abrunden/Fase: Stufenkante)
+
+                Alle einfachen nodes erklärung:
+                - Punkt: setzt eine Koordinate, Grundlage für Linien, Kurven und Positionen.
+                - Linie/Kurve: verbindet Punkte gerade oder gekrümmt, z. B. als Achse, Lauflinie oder Pfad.
+                - Polygon: geschlossener Umriss aus Punkten, z. B. für Flächen oder Aussparungen.
+                - Profil: 2D-Querschnitt (Rechteck, Kreis, eigene Form), der extrudiert oder entlang eines Pfads geführt wird.
+                - Extrude: zieht ein Profil oder Polygon um eine Länge oder entlang eines Pfads zu einem Körper.
+                - Loft: erzeugt einen Körper oder eine Fläche zwischen mehreren Profilen oder Kurven, z. B. für organische Formen.
+                - Offset: verschiebt eine Kurve oder Fläche parallel um einen Abstand nach innen oder aussen.
+                - Raster/Array: vervielfältigt ein Element in Reihe, Raster oder entlang einer Kurve, mit Anzahl oder Abstand.
+                - Boolean: vereinigt Körper oder zieht einen von einem anderen ab, z. B. für Aussparungen.
+                - Transformieren:** verschiebt, dreht oder skaliert ein Element.
+                - Objekt: setzt ein Bibliotheksobjekt ein, z. B. einen Beschlag.
+                - Material: weist einer Fläche oder einem Körper Material und Textur zu.
+                - (Unterteilen: teilt eine Kurve oder Fläche in gleiche oder freie Abschnitte, z. B. Fassadenfelder oder Stufen.)
+                - (Abrunden/Fase: rundet Kanten ab oder schrägt sie an.)
+            
         Software Architektur:
-        - die software architektur wir folständig so aufgebaut wie dokumentiert jedoch werden die Plugin Dokumentation und funktionen in den hintergrund gestellt da zuerst das grundgerüsst stehehn muss und dies nicht der fokus des MVPs ist.
+            - die software architektur wir folständig so aufgebaut wie dokumentiert jedoch werden die Plugin Dokumentation und funktionen in den hintergrund gestellt da zuerst das grundgerüsst stehehn muss und dies nicht der fokus des MVPs ist.
 
         Text basiertes speichern:
-        - der aufbau der text struktur soll so implementiert werden das die elment abhängigkeiten nicht limitiert sind in dem detailierungs grad.Sie soll so sein das wenn man ein Element hat das bereit ein teil eines andern ist dieses noch deteiliertet darstellen kann und so weitere sub-blocks in abhängigkeit des obern blockes erstellen läst.
+             - der aufbau der text struktur soll so implementiert werden das die elment abhängigkeiten nicht limitiert sind in dem detailierungs grad.Sie soll so sein das wenn man ein Element hat das bereit ein teil eines andern ist dieses noch deteiliertet darstellen kann und so weitere sub-blocks in abhängigkeit des obern blockes erstellen läst.
+             - beim import von externen elementen 2d oder 3d sollen diese in das grundformat (text) convertiert werden und node-flow parametiesiert werden wenn möglich. 
 
         UI:
-        - die UI ist konzeptionel gut wie sie ist jedoch braucht sie noch mehr prezision. Unteranderm wäre die möglichkeit einesmodularen aufbaues eine überlegung wärt da man so die einzelnen Funktionen und UI Elemente so anordnen kann wie man sie möchte. 
+            - die UI ist konzeptionel gut wie sie ist jedoch braucht sie noch mehr prezision. Unteranderm wäre die möglichkeit einesmodularen aufbaues eine überlegung wärt da man so die einzelnen Funktionen und UI Elemente so anordnen kann wie man sie möchte. 
 
 
         Zeichenwerkzeuge:
@@ -69,8 +227,8 @@ noch zu klären 08.10.26:
                 - Berechnet, nie gespeichert, Sie liegen nur zwischengespeichert im .cache/.
                 - Hinter jedem Bauteil steht ein Graph aus Nodes.
 
-            - Geo-Draw
-                - .....
+            - Base (name wir noch gesucht):
+                - ist ein undefiniertes element das importiert, gezeichnet oder mit den node-flow von grundauf parametiesiert wurden jedoch nicht zu einem zeichnungstool gehört.
 
 
 

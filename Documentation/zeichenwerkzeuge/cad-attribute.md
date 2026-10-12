@@ -30,6 +30,15 @@ Ein Bauteil mit Fläche trägt **beide** Darstellungen als Eigenschaften:
 
 Die Linien und Flächen selbst werden in jeder 2D-View aus dem 3D-Bauteil berechnet und nie gespeichert. Gespeichert sind nur die Einstellungen, mit welchem Stift und welcher Schraffur sie gezeichnet werden.
 
+## Einheiten
+
+**Stand:** Beschlossen am 12.10.2026
+
+- **Frei einstellbar wie in ArchiCAD**, damit man dynamisch arbeiten kann: Der Nutzer wählt die Arbeitseinheiten getrennt für Länge (m, cm, mm …), Fläche, Volumen und Winkel sowie die Zahl der Nachkommastellen. Umstellen ist jederzeit möglich.
+- **Gespeichert wird immer in einer festen Einheit** (Meter, wie in den Testprojekten). Umgerechnet wird nur bei Anzeige und Eingabe. So ändert ein Wechsel der Einheit keine Datei und erzeugt keinen Git-Diff.
+- **Pro Projekt** (beschlossen am 12.10.2026): Die Einheiten sind wie bei ArchiCAD eine Projekteinstellung und für alle im Team gleich. Pläne und Bemaßungen sehen damit überall gleich aus.
+- **Offen:** ob Bemaßungen in einer View eigene Einheiten haben können, z. B. Ausführungspläne in mm.
+
 Für den Export: Layer werden zu DWG-Layern, Stifte zu Linienstärke und Farbe, Materialien zu IFC- bzw. glTF-Materialien (siehe [Rendering und Export](../software-architektur/rendering-export.md#regeln)).
 
 Quellen: ADR [0011](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0011-mvp-stores-cad-attributes-in-grouped-project-records.md) · Leere Stubs: [`dokumentation/cadagent/settings/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/dokumentation/cadagent/settings/)

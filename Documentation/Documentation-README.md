@@ -4,7 +4,7 @@
 
 **Gebaut ist bisher nur der Project Kernel:** eine Rust-Bibliothek mit CLI, die ein Projekt liest, prüft und zwei Stände vergleicht. Alles andere ist beschlossen, aber nicht umgesetzt.
 
-> **Stand:** 3. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](../Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html)
+> **Stand:** 12. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](../Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html)
 > Quellenlinks zeigen auf das alte Repo [`ghostcrawler24/CAD-Agent`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135), Commit `4471135`.
 > Die Diagramme sind **Mermaid**-Flowcharts. GitHub zeigt sie direkt an; in VS Code braucht die Markdown-Vorschau die Erweiterung *Markdown Preview Mermaid Support*.
 
@@ -12,13 +12,14 @@
 
 | Bereich | Inhalt |
 | --- | --- |
-| [Zeichenwerkzeuge](zeichenwerkzeuge/README.md) | 3D-Werkzeuge (Wand, Fenster, Tür, Decke, Stütze, Balken, Objekt), 2D-Annotationen, CAD-Attribute |
-| [Text-basiertes Speichern](text-basiertes-speichern/README.md) | Projekt als Ordner aus JSON-Dateien: Ordnerstruktur, Aufbau einer Bauteil-Datei, Regeln |
-| [Git-Struktur](git-struktur/README.md) | Projekt = Git-Repo: Save, Working Changes, Model Commit und Model Branch, Provenance |
-| [Node-Flow](node-flow/README.md) | Nodes für Geometrie und Parametrik: Node-Ansicht eines Bauteils, freie Grasshopper-Graphen |
-| [Routinen](routinen/README.md) | Organisation, Dokumentation, Berechnungen: Bemaßen, Beschriften, Mengen, Export (bisher *Technical Workflow*) |
-| [Software-Architektur](software-architektur/README.md) | Zielarchitektur und Modularität, KI-Änderungsablauf, Plattformen (Desktop/Web/iPad), Rendering und Export, Project Kernel (der vorhandene Code) |
-| [UI](ui/README.md) | Oberfläche laut UI-Template: Layout, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
+| [MVP / Version 1.0](mvp.md) | Was die erste Version (Abgabe BMA) enthält und was sich gegenüber den ADRs ändert |
+| [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md) | 3D-Werkzeuge (Wand, Decke, Fenster, Tür, Treppe, Freiform, Dach, Stütze, Balken, Geländer, Objekt), 2D-Annotationen, CAD-Attribute |
+| [Text-basiertes Speichern](text-basiertes-speichern/text-basiertes-speichern-README.md) | Projekt als Ordner aus JSON-Dateien: Ordnerstruktur, Aufbau einer Bauteil-Datei, Regeln |
+| [Git-Struktur](git-struktur/git-struktur-README.md) | Projekt = Git-Repo: Save, Working Changes, Model Commit und Model Branch, Provenance |
+| [Node-Flow](node-flow/node-flow-README.md) | Nodes für Geometrie und Parametrik: Haupt-Node und einfache Nodes, Node-Ansicht eines Bauteils, freie Grasshopper-Graphen, Nodes der Werkzeuge |
+| [Routinen](routinen/routinen-README.md) | Organisation, Dokumentation, Berechnungen: Bemaßen, Beschriften, Mengen, Export (bisher *Technical Workflow*) |
+| [Software-Architektur](software-architektur/software-architektur-README.md) | Zielarchitektur und Modularität, KI-Änderungsablauf, Plattformen (Desktop/Web/iPad), Rendering und Export, Project Kernel (der vorhandene Code) |
+| [UI](ui/ui-README.md) | Oberfläche laut UI-Template: Layout, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
 | [Domänensprache](domaenensprache.md) | Feste englische Fachbegriffe, gelten für alle Bereiche |
 
 ## Stand-Begriffe
@@ -30,7 +31,7 @@ Alle Bereiche markieren den Umsetzungsstand mit denselben Begriffen:
 - **Später:** Bewusst aus dem MVP gestrichen.
 - **Offen:** Nirgends entschieden.
 
-⚠ markiert einen Widerspruch zwischen Quellen.
+⚠ markiert einen Widerspruch zwischen Quellen. Wo ein neuer Beschluss einen ADR ersetzt, steht „wird angepasst“ (Liste: [Geänderte ADRs](mvp.md#geänderte-adrs)).
 
 ## Übernahme aus dem alten Repo
 

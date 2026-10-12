@@ -57,15 +57,21 @@ flowchart TB
 
 | Baustein | Aufgabe | Mehr dazu |
 | --- | --- | --- |
-| **UI Shell** | Zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern | [UI](../ui/README.md) |
+| **UI Shell** | Zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern | [UI](../ui/ui-README.md) |
 | **Application Orchestrator** | Koordiniert alle Bausteine; interpretiert selbst keine Projektdaten | |
 | **Project Kernel** | **Wichtigster Baustein.** Einzige Stelle, die Projektdateien liest, prüft und ändert | [project-kernel.md](project-kernel.md) |
 | **AI Orchestrator** | Baut KI-Anfragen, wertet strukturierte Antworten aus, leitet Änderungen durch den Kernel | [ki-aenderungsablauf.md](ki-aenderungsablauf.md) |
-| **Git Integration** | Branches, Working Changes, Historie, Commits | [Git-Struktur](../git-struktur/README.md) |
-| **Plugin Manager** | Findet und koordiniert Plugins. Das Plugin-Modell ist noch offen. | ⚠ [Node-Flow](../node-flow/README.md#stand-und-widersprüche) |
+| **Git Integration** | Branches, Working Changes, Historie, Commits, Push/Pull, Merge und Issues mit GitHub | [Git-Struktur](../git-struktur/git-struktur-README.md) |
+| **Plugin Manager** | Findet und koordiniert Plugins. Das Plugin-Modell ist noch offen. **Nicht im Fokus des MVP** (siehe unten). | ⚠ [Node-Flow](../node-flow/node-flow-README.md#stand-und-widersprüche) |
 | **Geometry and Rendering** | Berechnet Anzeige-Geometrie aus geprüften Daten in Rust; three.js zeigt sie über WebGPU/WebGL2 an. Exakter CAD-Kern (OpenCascade) noch offen. | [rendering-export.md](rendering-export.md) |
 
 **Grundregel:** UI, KI, Git, Plugins und Importe ändern das Modell **nur über den Project Kernel**. So gibt es nur eine Definition davon, was ein gültiges Projekt ist.
+
+## Umfang im MVP
+
+**Stand:** Beschlossen am 12.10.2026
+
+Die Architektur wird im MVP **vollständig so aufgebaut wie oben beschrieben**. Nur **Plugins** treten in den Hintergrund: Zuerst muss das Grundgerüst stehen. Der Plugin Manager und die Plugin-Dokumentation sind nicht der Fokus des MVP.
 
 ## Modularität
 

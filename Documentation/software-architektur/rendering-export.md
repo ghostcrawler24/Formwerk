@@ -34,7 +34,7 @@ So lässt sich die Engine austauschen, ohne die restliche UI anzufassen. Weil th
 
 ## Drei Ebenen für den Export
 
-Gespeichert werden nur Parameter und Bedeutung (siehe [Text-basiertes Speichern](../text-basiertes-speichern/README.md)). Jedes Format wird daraus neu erzeugt.
+Gespeichert werden nur Parameter und Bedeutung (siehe [Text-basiertes Speichern](../text-basiertes-speichern/text-basiertes-speichern-README.md)). Jedes Format wird daraus neu erzeugt.
 
 ```
 Ebene 1  Projektmodell (JSON)          einzige Wahrheit: Parameter + Bedeutung
@@ -59,7 +59,7 @@ Ebene 3  Exporter, je ein Crate mit  trait Exporter
 ### Regeln
 
 1. **Stabile IDs gehen in jeden Export mit** (IFC-GlobalId, glTF-`extras`, DWG-XData). Nur so kann ein Zielprogramm später aktualisieren statt neu importieren.
-2. **Einheiten sind im Modell eindeutig festgelegt.** ⚠ Noch offen: Die Testprojekte speichern Meter, das UI-Template zeigt mm.
+2. **Einheiten sind im Modell eindeutig festgelegt.** Gespeichert wird in Metern; was der Nutzer sieht, ist frei einstellbar (siehe [Einheiten](../zeichenwerkzeuge/cad-attribute.md#einheiten)).
 3. **Achsen und Einheiten des Zielformats rechnet nur der Exporter um.** Unreal arbeitet z. B. mit Z nach oben und Zentimetern, glTF mit Y nach oben und Metern. Das Modell bleibt neutral.
 4. **Layer, Materialien und Stifte sind feste Felder**, keine Freitexte (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Ohne sie gibt es kein sauberes IFC oder DWG.
 5. **Export ist eine Einbahnstraße** und nie ein zweites Speichern.
@@ -72,7 +72,9 @@ Ebene 3  Exporter, je ein Crate mit  trait Exporter
 
 ## Import
 
-Fremddateien kommen **zuerst als Asset** ins Projekt: Sie liegen unter `assets/<asset-id>/` und werden mit committet. Umwandlungen für die Anzeige sind abgeleitete Caches (ADR [0087](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0087-mvp-imported-assets-are-committed-project-data.md)–[0092](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0092-mvp-imported-asset-conversions-are-derived-caches.md), siehe [Objekt](../zeichenwerkzeuge/objekt.md)). Eine echte Umwandlung in Formwerk-Bauteile ist ein eigener, späterer Schritt, weil Import deutlich schwerer ist als Export.
+Fremddateien kommen **zuerst als Asset** ins Projekt: Sie liegen unter `assets/<asset-id>/` und werden mit committet. Umwandlungen für die Anzeige sind abgeleitete Caches (ADR [0087](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0087-mvp-imported-assets-are-committed-project-data.md)–[0092](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0092-mvp-imported-asset-conversions-are-derived-caches.md), siehe [Objekt](../zeichenwerkzeuge/objekt.md)).
+
+Danach werden die Elemente **in das Textformat umgewandelt** und, wo möglich, über den Node-Flow parametrisiert. Was keinem Werkzeug entspricht, wird eine [Freiform](../zeichenwerkzeuge/freiform.md). Im MVP werden **DWG, DXF, IFC und OBJ** umgewandelt. Das ist seit dem 12.10.2026 Teil des MVP (siehe [Text-basiertes Speichern](../text-basiertes-speichern/text-basiertes-speichern-README.md#import)); bisher war es ein späterer Schritt. Import bleibt deutlich schwerer als Export, deshalb gilt „wo möglich“.
 
 ## Unreal Engine 5
 

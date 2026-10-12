@@ -4,7 +4,7 @@ Jede Bauteil-Datei unter `objects/` hat denselben äußeren Rahmen. Nur der Inha
 
 | Feld | Bedeutung |
 | --- | --- |
-| `id` | Stabile, typ-präfixierte ID (`wall-001`). Ändert sich nie, auch nicht beim Umbenennen. |
+| `id` | Stabile, typ-präfixierte ID (`wall-001`). Ändert sich nie, auch nicht beim Umbenennen. Einzige Ausnahme: Legen zwei Branches dieselbe ID an, wird beim Merge umnummeriert (siehe [Merge und Konflikte](../git-struktur/git-struktur-README.md#merge-und-konflikte)). |
 | `recordSchemaVersion` | Formatversion, damit spätere Formatänderungen migriert werden können |
 | `type` | Werkzeug/Objekttyp (`wall`, `window` …) |
 | `role` | `block` oder `subblock` – getrennt vom Typ, wird geprüft |

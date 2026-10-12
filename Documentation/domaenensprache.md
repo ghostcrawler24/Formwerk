@@ -4,30 +4,32 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 
 ## Projekt und Speicherung
 
-→ [Text-basiertes Speichern](text-basiertes-speichern/README.md)
+→ [Text-basiertes Speichern](text-basiertes-speichern/text-basiertes-speichern-README.md)
 
 | Begriff | Bedeutung |
 | --- | --- |
 | Project Entity | Alles mit stabiler Identität: Geschoss, Bauteil, View, Material, Workflow, Routine |
 | Project Record | Die gespeicherte Textform einer Entity (Datei, Ordner oder Eintrag) |
 | Addressable / Non-Addressable | Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitzers |
-| Promotion | Ein Detail (z. B. eine Wandschicht) zu einer eigenen Entity machen – nach dem MVP |
+| Promotion | Ein Detail (z. B. eine Wandschicht) zu einer eigenen Entity machen. Im MVP **bei Bedarf**: erst wenn man das Detail erweitert |
 
 ## 3D-Modell
 
-→ [Zeichenwerkzeuge](zeichenwerkzeuge/README.md)
+→ [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md)
 
 | Begriff | Bedeutung |
 | --- | --- |
 | 3D Object | Bauteil mit 3D-Darstellung |
-| Block / Subblock | Steht allein (Wand) / existiert nur im Host (Fenster) |
+| Block / Subblock | Steht allein (Wand) / existiert nur im Host (Fenster). Subblöcke können eigene Subblöcke haben, ohne Tiefenbegrenzung |
+| Freeform (Freiform) | Element ohne Werkzeug: importiert, gezeichnet oder per Node-Flow aufgebaut. Hat nur einen Root Node. Vermeiden: *Base* |
 | Object Component | Inneres Detail ohne eigene ID: Wandschicht, Rahmen, Glas, Loch |
 | Architectural Rule | Fachregel, welche Rollen und Beziehungen gültig sind |
 | Storey | Geschoss |
 | Base / Top Storey Reference | Bezug der Unter- bzw. Oberkante auf ein Geschoss (mit Versatz) |
-| Hosting Relationship | Block gibt einem Subblock Platz und Kontext |
+| Hosting Relationship | Block gibt einem Subblock Platz und Kontext. Wird der Host gelöscht, werden alle abhängigen Elemente mit gelöscht |
 | Dependency / Organizing Relationship | „hängt fachlich ab von“ / „ist nur einsortiert unter“ |
 | CAD Attribute | Wiederverwendbare Einstellung: Layer, Material, Aufbau, Stift, Schraffur, Profil, Einheit |
+| Reference Side (Bezugsseite) | Wo die Achse bzw. Höhe im Querschnitt liegt: Kante, Mitte, **Schicht** (Übergang zwischen zwei Materialien) oder **frei** (Zahlenwert innerhalb der Gesamtdicke) |
 
 ## Ansichten und 2D
 
@@ -37,12 +39,12 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | --- | --- |
 | View | 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera |
 | Generated View Geometry | Aus 3D berechnete Planlinien und Füllungen – nicht direkt editierbar |
-| Annotation Object | Bemaßung, Text, Schraffur, Linie – gehört zu einer View |
+| Annotation Object | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß oder Kote), Text – gehört zu einer View |
 | View Override (Graphical / Geometric) | Ändert nur die Darstellung in einer View, nie das Bauteil |
 
 ## Git und Änderungen
 
-→ [Git-Struktur](git-struktur/README.md)
+→ [Git-Struktur](git-struktur/git-struktur-README.md)
 
 | Begriff | Bedeutung |
 | --- | --- |
@@ -64,11 +66,15 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 
 ## Nodes, Routinen und Herkunft
 
-→ [Node-Flow](node-flow/README.md) · [Routinen](routinen/README.md)
+→ [Node-Flow](node-flow/node-flow-README.md) · [Routinen](routinen/routinen-README.md)
 
 | Begriff | Bedeutung |
 | --- | --- |
 | Node | Geometrischer oder parametrischer Baustein eines Graphen. Nur für Geometrie und Parametrik verwenden |
+| Main Node (Haupt-Node) | Node mit den Grundeigenschaften eines Werkzeugs, entspricht den Werkzeug-Einstellungen. Verbindungen zwischen Bauteilen laufen über ihn |
+| Root Node (Grund-Node) | Einziger Ausgangs-Node einer freien Form: Position und Geschoss (3D) oder View (2D) |
+| Basic Node (einfache Node) | Werkzeugunabhängiger Node für Formen, Zeichnungen und Strukturen (Extrude, Raster, Boolean …) |
+| Tool-Specific Node | Node, den es nur für ein Werkzeug gibt (Schichten, Verglasung …) |
 | Node View | Node-Ansicht eines einzelnen Bauteils: zeigt den Graphen hinter dem Werkzeug und lässt ihn ergänzen |
 | Node Workflow | Freier, sichtbarer und editierbarer Operations-Graph zur Formfindung (bisher *3D Geometry Workflow*) |
 | Routine | Wiederholbare Abfolge von Schritten für Organisation, Dokumentation und Berechnungen. Hat keine Nodes. Vermeiden: *Technical Workflow* |

@@ -2,7 +2,7 @@
 
 ## Grundidee
 
-Jedes Projekt **ist** ein Git-Repository (Aufbau: [Text-basiertes Speichern](../text-basiertes-speichern/README.md)). Dieselben stabilen IDs, mit denen die KI Bauteile anspricht, nutzt Git, um sie über die Historie zu verfolgen. In der App sieht der Nutzer keine Dateien, sondern **Bauteile**: „Fenster window-001 erstellt“ statt „Datei hinzugefügt“.
+Jedes Projekt **ist** ein Git-Repository (Aufbau: [Text-basiertes Speichern](../text-basiertes-speichern/text-basiertes-speichern-README.md)). Dieselben stabilen IDs, mit denen die KI Bauteile anspricht, nutzt Git, um sie über die Historie zu verfolgen. In der App sieht der Nutzer keine Dateien, sondern **Bauteile**: „Fenster window-001 erstellt“ statt „Datei hinzugefügt“.
 
 ## Formwerk-Begriffe und Git
 
@@ -11,7 +11,7 @@ Jedes Projekt **ist** ein Git-Repository (Aufbau: [Text-basiertes Speichern](../
 | **Save** | – (nur Dateien schreiben) | Manuell oder im Intervall. **Kein** Commit. |
 | **Working Changes** | ungespeicherte Änderungen (`git status`) | Angezeigt als Liste von Bauteilen, nicht von Dateien |
 | **Change Entry** | eine Zeile im Diff | „Wand wall-001 geändert“; der Dateipfad ist nur ein technisches Detail |
-| **Model Commit** | `git commit` | Speichert zusätzlich eine Zusammenfassung der Warnungen (z. B. veraltete Bemaßungen) |
+| **Model Commit** | `git commit` | Speichert zusätzlich eine Zusammenfassung der Warnungen (z. B. veraltete Bemaßungen, ungültige Fenster). Warnungen blockieren keinen Commit. |
 | **Model Branch** | `git branch` (1:1) | Varianten parallel entwickeln |
 | **Provenance Log** | Datei `provenance.jsonl` im Repo | Wer oder was (Nutzer, KI, Workflow, Routine, Import) hat welches Bauteil erzeugt oder geändert. Wird mit committet. |
 
@@ -25,19 +25,53 @@ flowchart LR
     save --> wc["Working Changes<br/>Liste der Change Entries"]
     wc --> commit["Model Commit<br/>= Git-Commit"]
     commit --> branch["Model Branch<br/>= Git-Branch"]
-    branch -.->|"vergleichen, einzelne<br/>Änderungen übernehmen"| other["anderer Model Branch"]
+    branch -.->|"vergleichen, mergen oder<br/>einzelne Änderungen übernehmen"| other["anderer Model Branch"]
+    commit <-->|"Push / Pull"| gh[("GitHub<br/>Remote und Issues")]
 ```
 
 ## Umfang im MVP
 
-- **Drin:** lokale Branches anlegen, wechseln und visuell vergleichen; einzelne Änderungen aus einem anderen Branch übernehmen.
-- **Nicht drin:** Push/Pull, gemeinsame Remotes, Rechte, echtes Mergen mit Konfliktlösung.
+**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+
+Git ist im MVP **lokal und online (GitHub) verbunden**. Ein Projekt lässt sich zwischen **mindestens zwei Computern** austauschen und gemeinsam bearbeiten.
+
+| Funktion | Im MVP |
+| --- | --- |
+| Commit | Model Commit, wie oben |
+| Branch | Anlegen, wechseln, vergleichen |
+| Push / Pull | Zu und von GitHub |
+| Merge | **Echtes Mergen mit Konfliktlösung pro Bauteil**. Einzelne Änderungen aus einem anderen Branch zu übernehmen, bleibt zusätzlich möglich. |
+| Issues | GitHub Issues **in Formwerk anzeigen und erstellen** |
+| Visuelle Darstellung | Stände (Commits) und Branches als Grafik, z. B. als Verlaufsbaum |
+
+- **Geänderte ADRs:** ADR [0030](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0030-mvp-is-local-first-without-remote-collaboration.md) sah ein rein lokales MVP ohne Push/Pull und Remotes vor, ADR [0031](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0031-mvp-compares-local-branches-without-full-merge-resolution.md) nur den Branch-Vergleich ohne echtes Mergen. Beide werden an diesen Beschluss angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
+- **Anmeldung bei GitHub:** über **Login im Browser** (OAuth), wie in VS Code. Der Zugang wird im Schlüsselbund des Betriebssystems gespeichert, nie im Projekt.
+- **Rechte** (beschlossen am 12.10.2026): Formwerk verwaltet **keine eigenen Rechte**. Es gilt, was auf GitHub eingestellt ist (Mitglieder des Repos, geschützte Branches). Lehnt GitHub einen Push ab, zeigt Formwerk eine verständliche Meldung.
+- **Issues und Bauteile** (beschlossen am 12.10.2026): Eine Bauteil-ID mit `#` in einem Issue, z. B. „#wall-001 zu dünn“, wird zum **Link**. Ein Klick wählt das Bauteil im Modell aus. In den Eigenschaften eines Bauteils sieht man, welche Issues es erwähnen. Die Schreibweise ist dieselbe wie im KI-Chat (siehe [UI](../ui/ui-README.md#tab-ki-chat)).
+  - Wird ein Bauteil beim Merge umnummeriert, zeigen alte Issues weiter auf die alte ID. Formwerk löst sie über den Eintrag im Provenance Log auf.
 - **Bei Vorschlägen:** Ein Fenster kann erst angenommen werden, wenn über seine Wand entschieden ist (Abhängigkeitsreihenfolge).
 - **Provenance:** Bei KI-Aktionen werden der Auftrag und das strukturierte Ergebnis protokolliert. Ask-Mode-Fragen landen nicht im Projekt, der Chatverlauf bleibt lokal (siehe [KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md)).
 
+## Merge und Konflikte
+
+**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+
+Formwerk mergt **nach Bedeutung, nicht nach Textzeilen** wie Git. Der Project Kernel vergleicht die beiden Stände pro Bauteil und pro Parameter.
+
+| Fall | Beispiel | Verhalten |
+| --- | --- | --- |
+| **Gleiches Bauteil, verschiedene Parameter** | A ändert die Höhe der Wand, B die Dicke | Wird **automatisch zusammengeführt**, kein Konflikt |
+| **Gleiches Bauteil, gleicher Parameter** | A setzt die Höhe auf 2.80, B auf 3.00 | **Konflikt:** Der Nutzer wählt pro Parameter A oder B |
+| **Gelöscht gegen geändert** | A löscht die Wand, B verschiebt ihr Fenster | **Konflikt:** Der Nutzer wählt „löschen“ (mit allen abhängigen Elementen, siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)) oder „behalten“ (mit den Änderungen von B) |
+| **Gleiche ID neu angelegt** | Beide Computer legen `wall-005` an | **Automatisch umnummeriert:** Das hereinkommende Bauteil bekommt die nächste freie Nummer (`wall-006`), alle Verweise darauf werden mitgeändert |
+| **Einzeln gültig, zusammen ungültig** | A schiebt das Fenster ans Wandende, B kürzt die Wand | Nach dem Merge prüft der Kernel alles neu. Ein ungültiges Ergebnis gibt einen **Hinweis**, wie bei [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md) |
+
+- **Umnummerieren** ist die einzige Ausnahme von der Regel „eine ID ändert sich nie“ (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)). Die Umbenennung wird im Provenance Log festgehalten, damit die Historie des Bauteils nachvollziehbar bleibt.
+- **Konflikte** werden wie ein AI Change Set angezeigt: als Liste von Bauteilen, die man einzeln entscheidet. Ein Fenster kommt erst an die Reihe, wenn über seine Wand entschieden ist (Abhängigkeitsreihenfolge).
+
 ## Web und iPad
 
-Der Ablauf oben gilt für den **Desktop**: lokales Git mit voller Historie. Auf **Web und iPad** (beide später) gibt es kein vollständiges lokales Repo. Git läuft dort nur über eine Verbindung zu einem Anbieter (GitHub o. ä.):
+Der Ablauf oben gilt für den **Desktop**: lokales Git mit voller Historie und Push/Pull zu GitHub. Auf **Web und iPad** (beide später) gibt es kein vollständiges lokales Repo. Git läuft dort nur über eine Verbindung zu einem Anbieter (GitHub o. ä.):
 
 - **Web:** rein online. Lokal wird nichts gespeichert, außer man legt bewusst eine lokale Kopie als Backup an.
 - **iPad:** Lokal liegt automatisch nur der Stand des letzten Commits. Alles, was auf dem iPad entsteht, landet in einem **eigenen iPad-Branch**, der später geprüft und übernommen wird.
