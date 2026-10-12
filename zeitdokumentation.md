@@ -3,7 +3,7 @@
 
 ## 12.10.2026
 
-Zeitaufwand: ca. 2,5 h (10:45 bis 13:10; Node-Flow ca. 0,5 h, MVP in die Doku übernommen ca. 1 h, offene Fragen geklärt ca. 1 h)
+Zeitaufwand: ca. 6 h (10:45 bis 13:10, 14:50 bis 16:20 und 18:45 bis 20:45; Node-Flow ca. 0,5 h, MVP in die Doku übernommen ca. 1 h, offene Fragen geklärt ca. 1 h, Architektur und Diagramme ca. 1,5 h, Node-Workflows und SVG-Diagramme ca. 2 h)
 
 Zuerst habe ich den Node-Flow genauer beschrieben. Jedes Zeichenwerkzeug hat einen Haupt-Node mit seinen Grundeinstellungen. Daran hängen einfache Nodes, die für alle Werkzeuge gleich sind, zum Beispiel Extrude, Raster oder Boolean. Eine freie Form startet nur mit einem Grund-Node für Position und Geschoss. Für Wand, Decke, Fenster, Tür und Treppe habe ich festgehalten, welche Nodes dazugehören.
 
@@ -25,7 +25,21 @@ Zum Schluss habe ich die offenen Fragen Schritt für Schritt geklärt. Unter and
 
 Wo diese Entscheidungen den alten Grundsatzentscheidungen (ADRs) widersprechen, werden die ADRs angepasst. Die README-Dateien heißen jetzt nach ihrem Ordner, damit man sie im Editor auseinanderhalten kann.
 
-Noch nicht committet.
+Am Nachmittag (14:50 bis 16:20) habe ich die Diagramme an die neuen Entscheidungen angepasst:
+- Das Architektur-Diagramm zeigt jetzt farbig, was es schon gibt, was ins MVP kommt und was erst später folgt (Plugins, Web, iPad). Neu darin sind das Modul für Import und Export und die Verbindung zu GitHub.
+- Für den Export gibt es ein neues Diagramm mit drei Ebenen: Projektmodell, neutrales Zwischenmodell und die einzelnen Formate. Der Geometrie-Kern OpenCascade ist eingetragen.
+- Der Grund-Node der Freiform ist im Haupt-Node aufgegangen. Jedes Element beginnt jetzt mit einem Haupt-Node, bei der Freiform enthält er nur Position und Geschoss.
+- Nodes lassen sich zu einer Gruppe zusammenfassen und zuklappen. Der Haupt-Node ist standardmäßig eine solche Gruppe.
+- Als Beispiel gibt es eine Außenwand mit fünf Schichten, bei der die Fassade Holzlamellen bekommt und die Dämmung bei 30 cm von XPS auf Steinwolle wechselt.
+
+Am Abend (18:45 bis 20:45) ging es um die Diagramme und die Node-Workflows:
+- Alle Diagramme gibt es jetzt auch als SVG, damit sie beim Hineinzoomen lesbar bleiben. SVG- und PNG-Dateien liegen in eigenen Ordnern.
+- Die Node-Diagramme sind getrennt: ein Überblick für den freien Node-Workflow (startet mit einer Freiform), einer für den Edit-Node-Workflow (startet mit einem gezeichneten Element) und ein genaues Element-Beispiel. Das alte Node-Flow-Diagramm ist weggefallen.
+- Neuer Begriff „Ergänzungs-Node“: jeder Node, der nicht zum Haupt-Node gehört. Werkzeugspezifische Nodes gibt es nur in der Node-Ansicht eines Bauteils.
+- Beide Node-Workflows werden live neu berechnet. Bisher sollte der freie Workflow nur auf Knopfdruck rechnen; der ADR dazu wird angepasst. Von Hand geänderte Ergebnisse werden weiterhin nicht überschrieben.
+- Notizen für später: Pläne und Plansets halten das Modell in einer bestimmten Darstellung fest und werden mit Plankopf exportiert. Routinen kommen erst nach dem MVP.
+
+Commits: 12:40, 12:58, 13:09, 13:19 und 20:36
 
 
 ## 08.10.2026
