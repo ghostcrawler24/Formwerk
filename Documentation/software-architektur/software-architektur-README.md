@@ -10,47 +10,59 @@
 
 ## Zielarchitektur
 
-Beschlossen, aber bis auf den Project Kernel **nicht gebaut**. Grün markiert: das, was es schon gibt.
+Beschlossen, aber bis auf den Project Kernel **nicht gebaut**.
+
+- **Grün:** gibt es schon (Prototyp).
+- **Blau:** im MVP (Desktop), beschlossen, nicht gebaut.
+- **Grau gestrichelt:** nicht im MVP (Plugins, Web, iPad).
 
 ```mermaid
 flowchart TB
     user(["CAD/BIM-Nutzer"])
-    dev(["Plugin-Entwickler"])
+    dev(["Plugin-Entwickler<br/>nach dem MVP"])
+    llm{{"KI-Anbieter – extern"}}
+    gh{{"GitHub – extern<br/>Push/Pull, Issues"}}
 
-    subgraph desktop["Desktop Application – Tauri"]
+    subgraph desktop["Desktop Application – Tauri · MVP"]
         ui["UI Shell<br/>React + TypeScript"]
         orch["Application Orchestrator<br/>Rust"]
-        kernel["Project Kernel<br/>Rust – einzige Stelle, die<br/>Records liest und prüft"]
         ai["AI Orchestrator<br/>Rust"]
         gitint["Git Integration<br/>Rust"]
-        plug["Plugin Manager<br/>Rust"]
-        geo["Geometry and Rendering<br/>Rust + React/TS"]
+        io["Import / Export<br/>Rust – DWG, DXF, IFC, OBJ"]
+        geo["Geometry and Rendering<br/>Rust + three.js, OpenCascade"]
+        plug["Plugin Manager<br/>Rust – nach dem MVP"]
+        kernel["Project Kernel – Rust<br/>prüft jede Änderung;<br/>einzige Stelle, die Records<br/>liest und schreibt"]
     end
 
     ws[("Project Workspace<br/>Ordner mit JSON/JSONL<br/>= Git-Repo")]
-    gitext{{"Git – extern"}}
-    llm{{"KI-Anbieter – extern"}}
+
+    subgraph later["Später – nicht im MVP"]
+        direction LR
+        web["Web-Version<br/>gleiche UI, Kern als WebAssembly"]
+        ipad["iPad-Version<br/>gleiche UI, Tauri 2"]
+    end
 
     user --> ui
+    ui <-->|"Tauri IPC (BackendClient)"| orch
+    orch --> ai & gitint & io & geo
+    orch -->|Nutzer-Änderungen| kernel
+    orch -.-> plug
     dev -.-> plug
-    ui <-->|Tauri IPC| orch
-    orch --> kernel
-    orch --> ai
-    orch --> gitint
-    orch --> plug
-    orch --> geo
-    ai -->|Änderungen prüfen lassen| kernel
-    gitint -->|Änderungen prüfen lassen| kernel
-    plug -->|Änderungen prüfen lassen| kernel
-    geo -->|holt geprüfte Daten| kernel
-    geo -->|Anzeige-Geometrie| ui
+    ai <--> llm
+    gitint <--> gh
+    ai & gitint & io --> kernel
+    plug -.-> kernel
+    geo -->|geprüfte Daten| kernel
+    geo -.->|Anzeige-Geometrie| ui
     kernel <-->|lesen / schreiben| ws
     gitint --> ws
-    gitint --> gitext
-    ai <--> llm
+    ws ~~~ later
 
     classDef built fill:#c8e6c9,stroke:#2e7d32,color:#000
+    classDef notMvp fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#607d8b
     class kernel,ws built
+    class plug,dev,web,ipad notMvp
+    style later fill:#fafafa,stroke:#b0bec5,stroke-dasharray:5 4,color:#607d8b
 ```
 
 ## Bausteine
@@ -64,6 +76,7 @@ flowchart TB
 | **Git Integration** | Branches, Working Changes, Historie, Commits, Push/Pull, Merge und Issues mit GitHub | [Git-Struktur](../git-struktur/git-struktur-README.md) |
 | **Plugin Manager** | Findet und koordiniert Plugins. Ein Plugin kann neue Nodes (Custom Nodes), Werkzeuge oder Routinen mitbringen. **Nicht im Fokus des MVP** (siehe unten). | [Node-Flow](../node-flow/node-flow-README.md#stand-und-widersprüche) |
 | **Geometry and Rendering** | Berechnet Anzeige-Geometrie aus geprüften Daten in Rust; three.js zeigt sie über WebGPU/WebGL2 an. Exakter CAD-Kern auf dem Desktop: **OpenCascade** (beschlossen am 12.10.2026). | [rendering-export.md](rendering-export.md) |
+| **Import / Export** | Wandelt DWG, DXF, IFC und OBJ ins Textformat um (Änderung über den Project Kernel) und erzeugt Exporte aus dem Zwischenmodell, je Format ein Crate mit `trait Exporter` | [rendering-export.md](rendering-export.md#drei-ebenen-für-den-export) |
 
 **Grundregel:** UI, KI, Git, Plugins und Importe ändern das Modell **nur über den Project Kernel**. So gibt es nur eine Definition davon, was ein gültiges Projekt ist.
 

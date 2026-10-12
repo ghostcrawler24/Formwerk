@@ -21,7 +21,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | --- | --- |
 | 3D Object | Bauteil mit 3D-Darstellung |
 | Block / Subblock | Steht allein (Wand) / existiert nur im Host (Fenster). Subblöcke können eigene Subblöcke haben, ohne Tiefenbegrenzung |
-| Freeform (Freiform) | Element ohne Werkzeug: importiert, gezeichnet oder per Node-Flow aufgebaut. Hat nur einen Root Node. Vermeiden: *Base* |
+| Freeform (Freiform) | Element ohne Werkzeug: importiert, gezeichnet oder per Node-Flow aufgebaut. Ihr Main Node enthält nur Position und Geschoss (3D) oder View (2D). Vermeiden: *Base* |
 | Object Component | Inneres Detail ohne eigene ID: Wandschicht, Rahmen, Glas, Loch |
 | Architectural Rule | Fachregel, welche Rollen und Beziehungen gültig sind |
 | Storey | Geschoss |
@@ -71,11 +71,12 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | Begriff | Bedeutung |
 | --- | --- |
 | Node | Geometrischer oder parametrischer Baustein eines Graphen. Nur für Geometrie und Parametrik verwenden |
-| Main Node (Haupt-Node) | Node mit den Grundeigenschaften eines Werkzeugs, entspricht den Werkzeug-Einstellungen. Verbindungen zwischen Bauteilen laufen über ihn |
-| Root Node (Grund-Node) | Einziger Ausgangs-Node einer freien Form: Position und Geschoss (3D) oder View (2D) |
+| Main Node (Haupt-Node) | Ausgangs-Node jedes Elements mit seinen Grundeigenschaften: bei Werkzeug-Bauteilen die Werkzeug-Einstellungen, bei einer Freiform nur Position und Geschoss (3D) oder View (2D). Verbindungen zwischen Bauteilen laufen über ihn. Vermeiden: *Root Node*, *Grund-Node* |
 | Basic Node (einfache Node) | Werkzeugunabhängiger Node für Formen, Zeichnungen und Strukturen (Extrude, Raster, Boolean …) |
-| Tool-Specific Node | Node, den es nur für ein Werkzeug gibt (Schichten, Verglasung …) |
-| Node View | Node-Ansicht eines einzelnen Bauteils: zeigt den Graphen hinter dem Werkzeug und lässt ihn ergänzen |
+| Tool-Specific Node | Node, den es nur für ein Werkzeug gibt (Schichten, Verglasung …). Kommt nur in der Node View vor |
+| Supplementary Node (Ergänzungs-Node) | Rolle, keine Node-Art: jeder Node, der nicht zum Main Node gehört und damit nicht unverzichtbar für das Element ist. Meist ein Basic Node |
+| Node View | Node-Ansicht eines einzelnen Bauteils (Edit-Node-Workflow): zeigt den Graphen hinter dem Werkzeug und lässt ihn ergänzen |
+| Node Group (Node-Gruppe) | Zusammengefasste Nodes, die sich in der Node View zu einem großen Node zuklappen lassen. Der Main Node ist standardmäßig eine Gruppe |
 | Node Workflow | Freier, sichtbarer und editierbarer Operations-Graph zur Formfindung (bisher *3D Geometry Workflow*) |
 | Routine | Wiederholbare Abfolge von Schritten für Organisation, Dokumentation und Berechnungen. Hat keine Nodes. Vermeiden: *Technical Workflow* |
 | Provenance Reference / Log | Verweis auf den Ursprung / das Protokoll aller ändernden Aktionen |

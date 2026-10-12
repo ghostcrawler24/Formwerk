@@ -13,7 +13,7 @@ Die schwere Rechenarbeit liegt in Rust. three.js zeigt nur fertige Geometrie an.
 ```mermaid
 flowchart TD
     json["1. Projektdateien (JSON)<br/>nur Parameter"] --> kernel["2. Project Kernel<br/>prüft"]
-    kernel --> geo["3. Geometry-Crate (Rust)<br/>berechnet Meshes und Planlinien → .cache"]
+    kernel --> geo["3. Geometry-Crate (Rust, OpenCascade)<br/>berechnet Meshes und Planlinien → .cache"]
     geo -->|"4. Tauri IPC: Binärdaten<br/>Eckpunkte, Dreiecke, Linien, IDs"| vp["5. Viewport (three.js)<br/>baut Szene"]
     vp --> gpu["6. WebGPU / WebGL2<br/>zeichnet aufs canvas"]
     vp -->|"7. Klick → Bauteil-ID"| ui["UI schickt Absicht ans Backend"]
@@ -50,7 +50,29 @@ Ebene 2  Neutrales Zwischenmodell      abgeleitet, im .cache
 Ebene 3  Exporter, je ein Crate mit  trait Exporter
 ```
 
-**Im MVP** (beschlossen am 12.10.2026): **DWG, DXF, IFC und OBJ**, dieselben Formate wie beim [Import](#import). Die übrigen kommen später.
+**Im MVP** (beschlossen am 12.10.2026): **DWG, DXF, IFC und OBJ**, dieselben Formate wie beim [Import](#import). Die übrigen kommen später (grau gestrichelt).
+
+```mermaid
+flowchart LR
+    model["Ebene 1<br/>Projektmodell (JSON)"] -->|Geometry-Crate| mid
+    subgraph mid["Ebene 2 – Neutrales Zwischenmodell (.cache)"]
+        direction TB
+        sem["Bedeutung<br/>IDs, Klassen, Layer, Stifte"]
+        brep["Exakte Geometrie<br/>B-Rep, OpenCascade"]
+        mesh["Meshes"]
+        plan["2D-Plangeometrie<br/>pro View"]
+    end
+    sem --> ifc["IFC"]
+    brep --> ifc
+    plan --> dxf["DXF"]
+    plan --> dwg["DWG"]
+    mesh --> obj["OBJ"]
+    brep -.-> step["STEP<br/>später"]
+    mesh -.-> gltf["glTF, USD, FBX<br/>später"]
+
+    classDef notMvp fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#607d8b
+    class step,gltf notMvp
+```
 
 | Format | Nutzt aus Ebene 2 | Stand | Hinweis |
 | --- | --- | --- | --- |

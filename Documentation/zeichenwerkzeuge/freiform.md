@@ -8,10 +8,10 @@ Eine **Freiform** (*Freeform*) ist ein Element, das zu **keinem Zeichenwerkzeug*
 | --- | --- |
 | **Importiert** | Eine 3D-Datei, die sich keinem Werkzeug zuordnen lässt (siehe [Import](../text-basiertes-speichern/text-basiertes-speichern-README.md#import)) |
 | **Gezeichnet** | Ein Grundkörper wie eine Box oder ein Zylinder |
-| **Mit dem Node-Flow von Grund auf parametrisiert** | Eine freie Form aus einem [Grund-Node](../node-flow/node-flow-README.md#node-arten) und einfachen Nodes |
+| **Mit dem Node-Flow von Grund auf parametrisiert** | Eine freie Form aus einem [Haupt-Node](../node-flow/node-flow-README.md#node-arten) und einfachen Nodes |
 
 - **Ersetzt den Grundkörper des Objekts:** Bisher deckte [Objekt](objekt.md) (`genericObject`) mit `kind: primitive` die Grundkörper ab. Das übernimmt jetzt die Freiform. Objekt bleibt für Bibliotheksobjekte wie Möbel und Beschläge. ADR [0061](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0061-generic-object-supports-primitives-and-asset-references-in-mvp.md) wird entsprechend angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
-- **Node-Tree:** Eine Freiform hat keinen Haupt-Node, sondern nur einen **Grund-Node** mit Position und Geschoss. Alles Weitere sind einfache Nodes.
+- **Node-Tree:** Wie jedes Element beginnt eine Freiform mit einem **Haupt-Node**. Weil kein Werkzeug dahintersteht, enthält er nur Position und Geschoss (3D) bzw. die View (2D). Alles Weitere sind einfache Nodes.
 - **Freiform oder Objekt beim Import** (beschlossen am 12.10.2026): Formwerk schlägt es automatisch vor, der Nutzer kann den Vorschlag im Import-Dialog ändern. Geometrie, die sich über Nodes beschreiben lässt, wird eine Freiform; reine Meshes wie Möbel oder Deko werden ein [Objekt](objekt.md). Wann sich Geometrie beschreiben lässt, steht unter [Import](../text-basiertes-speichern/text-basiertes-speichern-README.md#import).
 - **Name:** beschlossen am 12.10.2026, vorher Arbeitstitel *Base*. Gewählt, weil *Base* mit *Base Storey Reference* kollidiert hätte.
 

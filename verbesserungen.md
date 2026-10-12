@@ -1,6 +1,22 @@
 
 ## Noch Offen:
 
+
+
+
+UI / Plansets 12.10.2026:
+- pläne und plansets sind dafür da das model in einer besimmten darstellung fest zu halten und es als presentable pläne zu exportieren mit Plankopf etc.
+- 
+
+
+
+
+
+
+Rutinen 12.10.2026:
+- diese werden erst nach den MVP erstellt.
+
+
 # Node-Flow 12.10.2026
 
 Grundbausteine:
