@@ -44,6 +44,8 @@ flowchart TD
     der --> outs
 ```
 
+*Als Datei: [SVG](diagramme/svg/project-kernel-uebersicht.svg) · [PNG](diagramme/png/project-kernel-uebersicht.png)*
+
 ## Innenleben: Laden und Prüfen
 
 ```mermaid
@@ -68,6 +70,8 @@ flowchart LR
     l4 --> snap[("ProjectSnapshot")]
     snap --> v1
 ```
+
+*Als Datei: [SVG](diagramme/svg/project-kernel-laden-pruefen.svg) · [PNG](diagramme/png/project-kernel-laden-pruefen.png)*
 
 ## Die Dateien
 

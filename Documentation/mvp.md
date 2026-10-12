@@ -12,7 +12,7 @@ Die erste Version ist eine **Desktop-App** (Web und iPad kommen später, siehe [
 | **Software-Architektur** | Vollständig wie dokumentiert. Plugins nicht im Fokus. | [Software-Architektur](software-architektur/software-architektur-README.md#umfang-im-mvp) |
 | **Text-basiertes Speichern** | Verschachtelung ohne Tiefenbegrenzung; Importe aus DWG, DXF, IFC und OBJ werden ins Textformat umgewandelt und, wo möglich, parametrisiert. Einheiten frei einstellbar wie in ArchiCAD. | [Verschachtelung](text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung), [Import](text-basiertes-speichern/text-basiertes-speichern-README.md#import) |
 | **UI** | Konzept des Templates, aber präziser; voll modular (Panels andocken, verschieben, ausblenden, Anordnung speichern). | [UI](ui/ui-README.md#umfang-im-mvp) |
-| **2D-Werkzeuge** | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß und Kote), Text | [2D-Annotationen](zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
+| **2D-Werkzeuge** | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß und Kote), Text, Freiform (2D) | [2D-Annotationen](zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
 | **3D-Werkzeuge** | Alle im MVP, in dieser Reihenfolge: **Priorität 1** Wand, Decke/Boden, Fenster, Tür, Treppe · **Priorität 2** Freiform, Dach, Stütze, Balken, Geländer, Objekt | [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md#3d-werkzeuge) |
 
 ## Geänderte ADRs
@@ -30,7 +30,7 @@ Diese ADRs werden an die Beschlüsse vom 12.10.2026 **angepasst**. Sie liegen im
 | Import in Formwerk-Bauteile | Späterer Schritt | Im MVP, wo möglich |
 | Verschachtelte Subblöcke | Subblock nur in einem Block; Promotion nach dem MVP | Beliebig tief, flach im Ordner des Blocks abgelegt; Promotion im MVP bei Bedarf |
 | Grundkörper | `genericObject` mit `kind: primitive` (0061) | Neues Element *Freeform* (Freiform) |
-| Bezugsseite Wand / Decke | Nur Kanten und Mitte (0068, 0080) | Dazu **Schicht** und **frei** |
+| Bezugsseite Wand / Decke | Nur Kanten und Mitte (0068, 0080) | Dazu **Schicht** und **frei**; Mitte bei beiden `center` (ADR 0068: `centered`) |
 | Routinen | Ein Graph-Schema mit Node Workflows in `workflows/` (0032) | Eigenes Format in `routines/` |
 | Freie Node Workflows | Eigener Graph in `workflows/`, Ergebnisse als gebackene Bauteile mit Workflow Output Link (0012) | Freiform mit Nodes in ihrer Datei, Ergebnis nur berechnet |
 | Neuberechnung von Nodes | Nicht automatisch (0035) | Live, in beiden Node-Workflows |

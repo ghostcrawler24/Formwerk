@@ -22,6 +22,7 @@
 | **Schraffur** | 2D-Fläche, die verschiedene Muster darstellen kann, wie in ArchiCAD (siehe [CAD-Attribute](cad-attribute.md)) |
 | **Bemaßung** | Zwei Formen: **normale Maße** und **Koten** (Höhenangaben). Beide gibt es einzeln oder als Kette. |
 | **Text** | Einfacher Text, der in der View sichtbar ist |
+| **Freiform (2D)** | Freie 2D-Form ohne Werkzeug, aus einfachen Nodes aufgebaut. Ihr Haupt-Node enthält nur die View (siehe [Freiform](freiform.md)). Beschlossen am 12.10.2026. |
 | Raumstempel | Später (braucht Räume) |
 
 **Bögen werden wie in DXF gespeichert** (beschlossen am 12.10.2026): Kreise und Kreisbögen als Mittelpunkt, Radius, Start- und Endwinkel; gekrümmte Polylinien-Abschnitte als *Bulge*, ein Wert pro Abschnitt. So gehen [Import](../text-basiertes-speichern/text-basiertes-speichern-README.md#import) und Export von DXF/DWG ohne Umrechnung.

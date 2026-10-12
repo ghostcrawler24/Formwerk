@@ -6,7 +6,7 @@
 
 > **Stand:** 12. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](../Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html)
 > Quellenlinks zeigen auf das alte Repo [`ghostcrawler24/CAD-Agent`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135), Commit `4471135`.
-> Die Diagramme sind **Mermaid**-Flowcharts. GitHub zeigt sie direkt an; in VS Code braucht die Markdown-Vorschau die Erweiterung *Markdown Preview Mermaid Support*.
+> Die Diagramme sind **Mermaid**-Flowcharts. GitHub zeigt sie direkt an; in VS Code braucht die Markdown-Vorschau die Erweiterung *Markdown Preview Mermaid Support*. Unter jedem Diagramm liegt es zusätzlich als **SVG** (zum Hineinzoomen) und **PNG** (für Word oder PDF) im Ordner `diagramme/` des Bereichs. Die Quelle ist immer der Mermaid-Code; nach einer Änderung werden SVG und PNG neu erzeugt.
 
 ## Bereiche
 

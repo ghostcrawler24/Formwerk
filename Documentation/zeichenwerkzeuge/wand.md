@@ -5,7 +5,7 @@
 - **Achse:** gerade Strecke aus zwei Punkten. Eine Polylinien-Wand besteht aus mehreren Wänden; gebogene Wände kommen später.
 - **Höhe** und **Dicke**. Die Dicke kommt entweder direkt aus `thickness` (einfache Wand, optional mit `materialRef`) oder aus `assemblyRef` (mehrschichtiger Aufbau) – genau eins von beiden, das prüft der Kernel.
 - **Bezugsseite** `referenceSide`: Sie legt fest, wohin die Dicke von der Achse aus wächst. Beschlossen, vom Kernel aber noch nicht geprüft.
-  - `left` / `right` / `centered`: Achse an der linken Kante, rechten Kante oder in der Mitte.
+  - `left` / `right` / `center`: Achse an der linken Kante, rechten Kante oder in der Mitte. Die Mitte heißt bei Wand und Decke einheitlich `center` (beschlossen am 12.10.2026); ADR 0068 schreibt noch `centered`.
   - **Schicht** (neu, 12.10.2026): Die Achse liegt am **Übergang zwischen zwei Materialien** des Aufbaus, z. B. zwischen Tragwerk und Dämmung.
   - **Frei** (neu, 12.10.2026): Die Achse liegt an einer **frei eingegebenen Stelle innerhalb der Gesamtdicke** der Wand, als Zahlenwert, z. B. 0.10 m von der linken Kante.
   - ADR [0068](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0068-mvp-walls-require-reference-side.md) und der Prototyp kennen nur die drei Werte oben; der ADR wird angepasst. Die Feldnamen sind noch offen.

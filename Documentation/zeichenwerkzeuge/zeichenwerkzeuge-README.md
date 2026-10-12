@@ -31,7 +31,7 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 
 | Thema | Details |
 | --- | --- |
-| Linie, Polylinie, Kreis, Schraffur, Bemaßung, Text; Views und View Overrides | [2d-annotationen.md](2d-annotationen.md) |
+| Linie, Polylinie, Kreis, Schraffur, Bemaßung, Text, Freiform (2D); Views und View Overrides | [2d-annotationen.md](2d-annotationen.md) |
 | Layer, Materialien, Aufbauten, Stifte, Schraffuren, Profile, Einheiten | [cad-attribute.md](cad-attribute.md) |
 
 ## Siehe auch

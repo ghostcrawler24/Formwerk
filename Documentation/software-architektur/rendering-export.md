@@ -19,6 +19,8 @@ flowchart TD
     vp -->|"7. Klick → Bauteil-ID"| ui["UI schickt Absicht ans Backend"]
 ```
 
+*Als Datei: [SVG](diagramme/svg/rendering-pipeline.svg) · [PNG](diagramme/png/rendering-pipeline.png)*
+
 ## Viewport als abgeschlossene Komponente
 
 Der Renderer läuft technisch in der UI: three.js hängt ein `<canvas>` in den Viewport-Bereich der Seite. Damit die UI und die Engine trotzdem getrennt bleiben, ist der Viewport eine **abgeschlossene Komponente** mit kleiner Schnittstelle:
@@ -75,6 +77,8 @@ flowchart LR
     classDef notMvp fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#607d8b
     class step,gltf notMvp
 ```
+
+*Als Datei: [SVG](diagramme/svg/export-ebenen.svg) · [PNG](diagramme/png/export-ebenen.png)*
 
 | Format | Nutzt aus Ebene 2 | Stand | Hinweis |
 | --- | --- | --- | --- |

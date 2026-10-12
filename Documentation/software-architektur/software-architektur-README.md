@@ -65,6 +65,8 @@ flowchart TB
     style later fill:#fafafa,stroke:#b0bec5,stroke-dasharray:5 4,color:#607d8b
 ```
 
+*Als Datei: [SVG](diagramme/svg/software-architektur.svg) · [PNG](diagramme/png/software-architektur.png)*
+
 ## Bausteine
 
 | Baustein | Aufgabe | Mehr dazu |

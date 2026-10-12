@@ -19,7 +19,7 @@ projekt/                                = Git-Repository
 ├── views/
 │   └── view-ground-plan/
 │       ├── view.json                   Ansicht: Typ, Geschosse, Darstellung         Prototyp
-│       ├── annotations/*.json          Bemaßungen, Texte …                          Prototyp
+│       ├── annotations/*.json          Bemaßungen, Texte, 2D-Freiformen …           Prototyp
 │       └── overrides/*.json            Darstellungs-Überschreibungen                Prototyp
 ├── cad/*.json                          Layer, Materialien, Aufbauten, Stifte …      Beschlossen
 ├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Später

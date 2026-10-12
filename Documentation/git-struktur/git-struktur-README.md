@@ -29,6 +29,8 @@ flowchart LR
     commit <-->|"Push / Pull"| gh[("GitHub<br/>Remote und Issues")]
 ```
 
+*Als Datei: [SVG](diagramme/svg/git-struktur.svg) · [PNG](diagramme/png/git-struktur.png)*
+
 ## Umfang im MVP
 
 **Stand:** Beschlossen am 12.10.2026, nicht gebaut

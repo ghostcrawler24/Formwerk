@@ -21,7 +21,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | --- | --- |
 | 3D Object | Bauteil mit 3D-Darstellung |
 | Block / Subblock | Steht allein (Wand) / existiert nur im Host (Fenster). Subblöcke können eigene Subblöcke haben, ohne Tiefenbegrenzung |
-| Freeform (Freiform) | Element ohne Werkzeug: importiert, gezeichnet oder per Node-Flow aufgebaut. Ihr Main Node enthält nur Position und Geschoss (3D) oder View (2D). Vermeiden: *Base* |
+| Freeform (Freiform) | Element ohne Werkzeug: importiert, gezeichnet oder per Node-Flow aufgebaut. Ihr Main Node enthält nur Position und Geschoss (3D) oder View (2D). In 2D ist sie ein Annotation Object der View. Vermeiden: *Base* |
 | Object Component | Inneres Detail ohne eigene ID: Wandschicht, Rahmen, Glas, Loch |
 | Architectural Rule | Fachregel, welche Rollen und Beziehungen gültig sind |
 | Storey | Geschoss |
@@ -39,7 +39,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | --- | --- |
 | View | 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera |
 | Generated View Geometry | Aus 3D berechnete Planlinien und Füllungen – nicht direkt editierbar |
-| Annotation Object | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß oder Kote), Text – gehört zu einer View |
+| Annotation Object | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß oder Kote), Text, 2D-Freeform – gehört zu einer View |
 | View Override (Graphical / Geometric) | Ändert nur die Darstellung in einer View, nie das Bauteil |
 
 ## Git und Änderungen

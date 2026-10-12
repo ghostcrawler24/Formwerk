@@ -30,6 +30,8 @@ flowchart TD
     wc --> log["Provenance Log"]
 ```
 
+*Als Datei: [SVG](diagramme/svg/ki-aenderungsablauf.svg) · [PNG](diagramme/png/ki-aenderungsablauf.png)*
+
 Was danach mit den Working Changes passiert: [Git-Struktur](../git-struktur/git-struktur-README.md).
 
 Quellen: ADR [0019](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0019-full-access-mode-applies-directly-with-reviewable-summary.md), [0023](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md)–[0027](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0027-ai-provenance-stores-structured-results-not-raw-responses.md)

@@ -69,6 +69,8 @@ flowchart LR
     style erg fill:#fffaf3,stroke:#ef6c00
 ```
 
+*Als Datei: [SVG](diagramme/svg/freier-node-workflow.svg) · [PNG](diagramme/png/freier-node-workflow.png)*
+
 **Edit-Node-Workflow:** Das Werkzeug erzeugt beim Zeichnen den Haupt-Node, die Form steht damit schon. Die Ergänzungs-Nodes fließen **in den Haupt-Node** und verfeinern einzelne Teile, hier die Fassade mit Holzlamellen. Das Element bleibt eine Wand und lässt sich weiter im Wand-Werkzeug bearbeiten.
 
 ```mermaid
@@ -87,6 +89,8 @@ flowchart LR
     class el element
     style erg fill:#fffaf3,stroke:#ef6c00
 ```
+
+*Als Datei: [SVG](diagramme/svg/edit-node-workflow.svg) · [PNG](diagramme/png/edit-node-workflow.png)*
 
 ### Neuberechnung
 
@@ -158,6 +162,8 @@ flowchart TB
 
 Blau: aus dem Wand-Werkzeug (Haupt-Node) · Orange: in der Node-Ansicht ergänzt · \* werkzeugspezifische Node
 
+*Als Datei: [SVG](diagramme/svg/element-beispiel-wand.svg) · [PNG](diagramme/png/element-beispiel-wand.png)*
+
 ### Speichern der Nodes eines Bauteils
 
 **Stand:** Beschlossen am 12.10.2026, nicht gebaut
@@ -188,7 +194,7 @@ Statt von Hand zu zeichnen, baut man eine [Freiform](../zeichenwerkzeuge/freifor
 
 **Stand:** Beschlossen am 12.10.2026
 
-- **Eine Freiform, eine Datei:** Der Graph gehört zur Freiform und liegt in ihrer Datei `objects/<freeform-id>/object.json`, genau wie die ergänzten Nodes eines Werkzeug-Bauteils (siehe [Speichern der Nodes eines Bauteils](#speichern-der-nodes-eines-bauteils)). Einen eigenen Ordner für Graphen gibt es nicht.
+- **Eine Freiform, eine Datei:** Der Graph gehört zur Freiform und liegt in ihrer Datei: `objects/<freeform-id>/object.json` in 3D, eine Annotation in `views/<view-id>/annotations/` in 2D (siehe [Freiform](../zeichenwerkzeuge/freiform.md)). Das ist genauso wie bei den ergänzten Nodes eines Werkzeug-Bauteils (siehe [Speichern der Nodes eines Bauteils](#speichern-der-nodes-eines-bauteils)). Einen eigenen Ordner für Graphen gibt es nicht.
 - **Gespeichert wird die Zusammensetzung**, nicht das Ergebnis. Was die Nodes erzeugen, z. B. 12 Lamellen, wird live berechnet und liegt nur im `.cache/`. Es sind keine eigenen Bauteile und haben keine eigene ID (siehe [Gespeichert wird die Zusammensetzung](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)).
 - **Ändern heißt Nodes ändern:** Die Form ändert man über die Nodes und ihre Parameter. Verschieben oder Drehen der ganzen Freiform ändert nur ihren Haupt-Node.
 - **Herkunft:** Wer eine Freiform erzeugt oder ändert (Nutzer, KI, Import), steht wie bei jedem Bauteil im Provenance Log.

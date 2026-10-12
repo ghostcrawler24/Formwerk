@@ -44,6 +44,8 @@ flowchart LR
     sash --> hw["Beschlag<br/>Subblock vom Flügel"]
 ```
 
+*Als Datei: [SVG](diagramme/svg/verschachtelung.svg) · [PNG](diagramme/png/verschachtelung.png)*
+
 - Jede Ebene verweist mit `hostRef` auf die Ebene darüber. **Nur `hostRef` legt die Verschachtelung fest.**
 - **Flache Ablage** (beschlossen am 12.10.2026): Alle Subblöcke eines Blocks liegen, egal wie tief, **flach im Ordner dieses Blocks**, z. B. `objects/wall-001/sash-001.json` mit `hostRef: window-001` (siehe [Ordnerstruktur](ordnerstruktur.md)). Gründe:
   - Die Information steht nur an einer Stelle. Ordner und `hostRef` können sich nicht widersprechen.
