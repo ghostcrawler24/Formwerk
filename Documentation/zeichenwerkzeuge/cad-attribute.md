@@ -37,7 +37,7 @@ Die Linien und Flächen selbst werden in jeder 2D-View aus dem 3D-Bauteil berech
 - **Frei einstellbar wie in ArchiCAD**, damit man dynamisch arbeiten kann: Der Nutzer wählt die Arbeitseinheiten getrennt für Länge (m, cm, mm …), Fläche, Volumen und Winkel sowie die Zahl der Nachkommastellen. Umstellen ist jederzeit möglich.
 - **Gespeichert wird immer in einer festen Einheit** (Meter, wie in den Testprojekten). Umgerechnet wird nur bei Anzeige und Eingabe. So ändert ein Wechsel der Einheit keine Datei und erzeugt keinen Git-Diff.
 - **Pro Projekt** (beschlossen am 12.10.2026): Die Einheiten sind wie bei ArchiCAD eine Projekteinstellung und für alle im Team gleich. Pläne und Bemaßungen sehen damit überall gleich aus.
-- **Offen:** ob Bemaßungen in einer View eigene Einheiten haben können, z. B. Ausführungspläne in mm.
+- **Bemaßung pro View** (beschlossen am 12.10.2026): Bemaßungen nutzen standardmäßig die Projekteinheiten. Eine View kann sie überschreiben, z. B. Ausführungspläne 1:50 in mm. Die Einstellung steht in der `view.json` der View.
 
 Für den Export: Layer werden zu DWG-Layern, Stifte zu Linienstärke und Farbe, Materialien zu IFC- bzw. glTF-Materialien (siehe [Rendering und Export](../software-architektur/rendering-export.md#regeln)).
 

@@ -104,6 +104,16 @@ flowchart LR
     body --> wall["Wand wall-001"]
 ```
 
+### Speichern der Nodes eines Bauteils
+
+**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+
+- **Haupt-Node = `parameters`:** Der Haupt-Node ist nur eine Ansicht auf die vorhandenen `parameters` der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md). Nichts wird doppelt gespeichert, und der Prototyp bleibt gültig.
+- **Ergänzte Nodes** liegen **in der Datei des Elements, an dem sie hängen**: an der Wand im `object.json`, an einer Schicht in der Datei dieser Schicht. Eine Schicht bekommt dafür über die *Promotion bei Bedarf* eine eigene ID (siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)). So bleibt es bei „ein Element = eine Datei“.
+- **Werkzeug-Änderung danach:** Fällt durch eine Änderung im Werkzeug die Stelle weg, an der Nodes hängen, z. B. weil der Aufbau getauscht wird und die Fassadenschicht verschwindet, **bleiben die Nodes erhalten und werden als „verwaist“ markiert**, wie Bemaßungen. Es gibt eine Warnung; der Nutzer hängt sie an eine andere Schicht oder löscht sie.
+- **Vorlagen:** Eine Ergänzung, z. B. eine Holzlattung für die Fassade, lässt sich **als Vorlage speichern** und auf andere Bauteile anwenden. Jedes Bauteil bekommt eine **eigene Kopie**, die sich unabhängig ändern lässt. Verknüpfte Vorlagen, die alle Verwender mitändern, wären Instanzen und kommen später (siehe [Zurückgestellte Werkzeuge](../zeichenwerkzeuge/zurueckgestellt.md)).
+  - **Vorschlag:** Vorlagen liegen wie Aufbauten in `cad/` (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)).
+
 ## Freier Node Workflow
 
 Statt von Hand zu zeichnen, baut man eine **Kette aus Operations-Nodes**. Der Ausgang eines Nodes ist der Eingang des nächsten. Der Graph ist **immer sichtbar und editierbar** und auch ohne KI baubar.
@@ -145,13 +155,8 @@ flowchart LR
 ## Stand und Widersprüche
 
 - **Nichts davon ist implementiert.**
-- **Haupt-Node, Grund-Node und einfache Nodes** sind neu (12.10.2026) und stehen in keiner Quelle. Offen ist, wie ein Haupt-Node gespeichert wird: als die heutigen `parameters` der Bauteil-Datei oder als eigener Node im Graphen.
-- **Node-Ansicht ist neu** (Verbesserungen vom Oktober 2026) und steht in keiner Quelle. Offen ist:
-  - **Speicherort** der ergänzten Nodes: im `object.json` des Bauteils oder als eigene Datei im Bauteil-Ordner.
-  - **Schichten ohne ID:** Eine Wandschicht ist eine *Object Component* ohne eigene ID. Nodes an eine Schicht zu hängen, braucht eine stabile Adresse für die Schicht; Gelöst am 12.10.2026 durch **Promotion bei Bedarf**: Die Schicht bekommt eine eigene ID, sobald man Nodes an sie hängt (siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)).
-  - **Werkzeug-Änderung danach:** Was mit ergänzten Nodes passiert, wenn man im Werkzeug z. B. den Aufbau tauscht und die Fassadenschicht wegfällt.
-  - **Wiederverwendung:** Ob eine Ergänzung nur für dieses eine Bauteil gilt oder als Vorlage auf andere Wände übertragbar ist.
-- ⚠ **Eine Engine für zwei Arten:** ADR 0032 legt *ein* Graph-Schema mit `kind` fest (`3d_geometry` und `technical`). Seit der Technical Workflow eine [Routine](../routinen/routinen-README.md) ist und keine Nodes mehr hat, ist offen, ob beide das Schema teilen.
-- ⚠ **Erweiterung:** In der Ursprungsidee sind Custom Nodes der Erweiterungsmechanismus *statt* Plugins; die [Zielarchitektur](../software-architektur/software-architektur-README.md) hat einen eigenen Plugin Manager.
+- **Haupt-Node, Grund-Node, einfache Nodes und Node-Ansicht** sind neu (Oktober 2026) und stehen in keiner Quelle. Wie sie gespeichert werden, steht unter [Speichern der Nodes eines Bauteils](#speichern-der-nodes-eines-bauteils).
+- **Eine Engine für zwei Arten:** ADR 0032 legte *ein* Graph-Schema für Node Workflows und Technical Workflows fest. Seit 12.10.2026 haben [Routinen](../routinen/routinen-README.md) ein eigenes Format; der ADR wird angepasst.
+- **Erweiterung** (beschlossen am 12.10.2026): **Custom Nodes sind eine Art Plugin**, kein Gegenmodell. Ein Plugin kann neue Nodes, Werkzeuge oder Routinen mitbringen. Beides kommt nach dem MVP (siehe [Software-Architektur](../software-architektur/software-architektur-README.md#umfang-im-mvp)).
 
 Quellen: [`dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md) (ausführlichste Beschreibung) · ADR [0012](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0012-mvp-workflow-results-are-normal-entities-with-provenance.md), [0032](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0032-node-workflow-definitions-use-one-graph-schema-with-kind.md)–[0041](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0041-technical-workflow-annotation-outputs-are-editable-annotation-objects.md)

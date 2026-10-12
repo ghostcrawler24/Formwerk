@@ -62,8 +62,8 @@ flowchart TB
 | **Project Kernel** | **Wichtigster Baustein.** Einzige Stelle, die Projektdateien liest, prüft und ändert | [project-kernel.md](project-kernel.md) |
 | **AI Orchestrator** | Baut KI-Anfragen, wertet strukturierte Antworten aus, leitet Änderungen durch den Kernel | [ki-aenderungsablauf.md](ki-aenderungsablauf.md) |
 | **Git Integration** | Branches, Working Changes, Historie, Commits, Push/Pull, Merge und Issues mit GitHub | [Git-Struktur](../git-struktur/git-struktur-README.md) |
-| **Plugin Manager** | Findet und koordiniert Plugins. Das Plugin-Modell ist noch offen. **Nicht im Fokus des MVP** (siehe unten). | ⚠ [Node-Flow](../node-flow/node-flow-README.md#stand-und-widersprüche) |
-| **Geometry and Rendering** | Berechnet Anzeige-Geometrie aus geprüften Daten in Rust; three.js zeigt sie über WebGPU/WebGL2 an. Exakter CAD-Kern (OpenCascade) noch offen. | [rendering-export.md](rendering-export.md) |
+| **Plugin Manager** | Findet und koordiniert Plugins. Ein Plugin kann neue Nodes (Custom Nodes), Werkzeuge oder Routinen mitbringen. **Nicht im Fokus des MVP** (siehe unten). | [Node-Flow](../node-flow/node-flow-README.md#stand-und-widersprüche) |
+| **Geometry and Rendering** | Berechnet Anzeige-Geometrie aus geprüften Daten in Rust; three.js zeigt sie über WebGPU/WebGL2 an. Exakter CAD-Kern auf dem Desktop: **OpenCascade** (beschlossen am 12.10.2026). | [rendering-export.md](rendering-export.md) |
 
 **Grundregel:** UI, KI, Git, Plugins und Importe ändern das Modell **nur über den Project Kernel**. So gibt es nur eine Definition davon, was ein gültiges Projekt ist.
 
@@ -84,8 +84,8 @@ Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstell
 | `AiProvider` | AI Orchestrator | verschiedene KI-Anbieter |
 | `VersionControl` | Git Integration | lokales Git (Desktop), Anbieter wie GitHub (Web, iPad) |
 | `ProjectStore` | Projektablage | Ordner auf der Festplatte, Browser-Speicher, Gerätespeicher |
-| `GeometryEngine` | Geometry and Rendering | eigene Rust-Geometrie, später OpenCascade |
-| `Exporter` | Export | IFC, DXF, DWG, STEP, glTF, USD … |
+| `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP); später eine leichtere Engine für das Web |
+| `Exporter` | Export | im MVP DWG, DXF, IFC, OBJ; später STEP, glTF, USD … |
 
 - **Der Project Kernel ist bewusst nicht austauschbar.** Er ist die eine Stelle, die festlegt, was gültig ist. Alle anderen Bausteine hängen von ihm ab, nicht voneinander.
 - **Der feste Vertrag ist das Dateiformat** (JSON/JSONL). Solange es stabil bleibt, kann alles dahinter umgebaut werden.

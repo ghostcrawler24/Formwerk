@@ -24,7 +24,7 @@
 | **Text** | Einfacher Text, der in der View sichtbar ist |
 | Raumstempel | Später (braucht Räume) |
 
-Offen: wie ein Kreisbogen und ein gekrümmter Polylinien-Abschnitt gespeichert werden (Mittelpunkt und Radius, drei Punkte oder Ausbuchtung).
+**Bögen werden wie in DXF gespeichert** (beschlossen am 12.10.2026): Kreise und Kreisbögen als Mittelpunkt, Radius, Start- und Endwinkel; gekrümmte Polylinien-Abschnitte als *Bulge*, ein Wert pro Abschnitt. So gehen [Import](../text-basiertes-speichern/text-basiertes-speichern-README.md#import) und Export von DXF/DWG ohne Umrechnung.
 
 ## Ansichten (Views)
 
@@ -41,10 +41,10 @@ Jede View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.md#lay
 
 **View Overrides** ändern die Darstellung in einer View: Stift, Farbe, Füllung, Linienart, Sichtbarkeit.
 
-⚠ Widerspruch in den ADRs: [0006](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0006-generated-view-geometry-is-not-directly-editable.md) schließt *geometrische* Overrides aus dem MVP aus, [0114](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0114-mvp-view-overrides-support-graphical-and-limited-geometric-overrides.md) erlaubt eingeschränkte.
+**Im MVP nur Darstellung** (beschlossen am 12.10.2026): Geometrische Overrides, die in einer View die Geometrie ändern, kommen später. So zeigt ein Plan immer das echte Modell. Das entspricht ADR [0006](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0006-generated-view-geometry-is-not-directly-editable.md); ADR [0114](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0114-mvp-view-overrides-support-graphical-and-limited-geometric-overrides.md), der eingeschränkte geometrische Overrides erlaubte, wird angepasst.
 
 ## Später
 
-Pläne/Layouts, Bauteillisten und PDF-Export.
+Pläne/Layouts, Bauteillisten, PDF-Export und geometrische View Overrides.
 
 Quellen: ADR [0106](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0106-annotations-and-dimensions-are-separate-from-3d-objects.md)–[0126](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0126-mvp-defers-schedule-and-quantity-table-records.md) · Beispiel: [`fixtures/valid-view-documentation`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/valid-view-documentation/views/view-ground-plan/)

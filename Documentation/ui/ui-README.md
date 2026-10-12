@@ -130,9 +130,9 @@ Das Template hängt über zwei globale Objekte am Backend. Alle Element-IDs sind
 
 Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Bereichen:
 
-- ⚠ **IDs:** Das Template arbeitet mit `uuid` und laufenden Nummern (`#3`). Das Projektformat nutzt lesbare, stabile IDs wie `wall-001` (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)).
+- **IDs:** Das Template arbeitet mit `uuid` und laufenden Nummern (`#3`). Es gelten die lesbaren, stabilen IDs des Projektformats wie `wall-001` (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)); das Template ist nur für das Aussehen maßgeblich.
 - **Einheiten:** Das Beispiel-Formular zeigt „Höhe [mm]“ mit `2700`, die Testprojekte speichern Meter (`"height": 2.8`). Seit 12.10.2026 geklärt: Die Anzeige ist frei einstellbar, gespeichert wird in Metern (siehe [Einheiten](../zeichenwerkzeuge/cad-attribute.md#einheiten)).
-- ⚠ **Export:** „Git-Export (ZIP)“ und der `.cadagent`-Import setzen die gepackte Form voraus. Die ist nur eine Idee und in keinem ADR aufgegriffen.
+- **Export:** „Git-Export (ZIP)“ und der `.cadagent`-Import setzen die gepackte Form voraus. Die kommt später; im MVP fallen die beiden Buttons weg, der Austausch läuft über GitHub (siehe [Drei Formen](../text-basiertes-speichern/text-basiertes-speichern-README.md#drei-formen)).
 - **Fehlende Werkzeuge:** [Treppe](../zeichenwerkzeuge/treppe.md), Dach, Geländer, [Balken](../zeichenwerkzeuge/stuetze-balken.md) (`beam`), [Freiform](../zeichenwerkzeuge/freiform.md), [Objekt](../zeichenwerkzeuge/objekt.md) (`genericObject`) und alle [2D-Werkzeuge](../zeichenwerkzeuge/2d-annotationen.md). Alle gehören ins MVP.
 - **Fehlende Ansichten:** Nur 3D und Grundriss; Schnitt und Ansicht fehlen.
 - **Fehlende Oberflächen**, die Zielarchitektur und ADRs voraussetzen:

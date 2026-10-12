@@ -47,5 +47,5 @@ Auf Web und iPad läuft Git wie bei Claude Code im Web über eine Verbindung zu 
 
 ## Offen
 
-- **Was genau der Flow Mode auf dem iPad automatisch übernimmt**, ist nicht festgelegt. Auch automatische Schritte laufen wie jede Änderung über den Project Kernel (siehe [KI-Änderungsablauf](ki-aenderungsablauf.md)).
-- **Exakte Geometrie im Web:** OpenCascade ist eine große C++-Bibliothek. Im Browser macht es die Web-Version schwer und langsam. Die `trait GeometryEngine` erlaubt dort eine leichtere Engine oder das Rechnen auf einem Server.
+- **Später, mit der iPad-Version:** Was genau der Flow Mode auf dem iPad automatisch übernimmt, ist nicht festgelegt. Auch automatische Schritte laufen wie jede Änderung über den Project Kernel (siehe [KI-Änderungsablauf](ki-aenderungsablauf.md)).
+- **Später, mit der Web-Version: exakte Geometrie im Web.** OpenCascade ist eine große C++-Bibliothek. Im Browser macht es die Web-Version schwer und langsam. Die `trait GeometryEngine` erlaubt dort eine leichtere Engine oder das Rechnen auf einem Server.

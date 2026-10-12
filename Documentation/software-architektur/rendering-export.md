@@ -8,6 +8,8 @@ Gerendert wird mit **three.js** in der Webview, im Browser bzw. in der Tauri-Web
 
 Die schwere Rechenarbeit liegt in Rust. three.js zeigt nur fertige Geometrie an.
 
+**Geometrie-Kern:** Auf dem Desktop rechnet **OpenCascade** (beschlossen am 12.10.2026), der verbreitete offene CAD-Kern, den z. B. FreeCAD nutzt. Er liefert exakte Geometrie und robuste Operationen für Nodes wie Boolean, Loft und Abrunden/Fase. Er ist eine C++-Bibliothek, wird aus Rust angebunden und sitzt austauschbar hinter `trait GeometryEngine`. Der Project Kernel selbst bleibt ohne CAD-Kern, wie in ADR [0131](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0131-project-kernel-prototype-starts-in-rust-without-native-cad-kernel-dependencies.md); nur das Geometry-Crate nutzt OpenCascade (siehe [Modularität](software-architektur-README.md#modularität)). Für das Web bleibt offen, ob eine leichtere Engine oder ein Server rechnet (siehe [Plattformen](plattformen.md#offen)).
+
 ```mermaid
 flowchart TD
     json["1. Projektdateien (JSON)<br/>nur Parameter"] --> kernel["2. Project Kernel<br/>prüft"]
@@ -41,20 +43,23 @@ Ebene 1  Projektmodell (JSON)          einzige Wahrheit: Parameter + Bedeutung
             │  Geometry-Crate berechnet
 Ebene 2  Neutrales Zwischenmodell      abgeleitet, im .cache
             ├─ Bedeutung: Bauteilbaum, IDs, Klassen, Layer, Materialien, Stifte
-            ├─ Exakte Geometrie: Volumenkörper (B-Rep, später OpenCascade)
+            ├─ Exakte Geometrie: Volumenkörper (B-Rep, OpenCascade)
             ├─ Meshes: Dreiecke für Anzeige und 3D-Formate
             └─ 2D-Plangeometrie pro View: Linien, Schraffuren, Bemaßung
             │
 Ebene 3  Exporter, je ein Crate mit  trait Exporter
 ```
 
-| Format | Nutzt aus Ebene 2 | Hinweis |
-| --- | --- | --- |
-| **IFC (BIM)** | Bedeutung + exakte Geometrie | Zuordnungstabelle Formwerk-Typ → IFC-Klasse (`wall` → `IfcWall`) |
-| **DXF** | 2D-Plangeometrie, Layer, Stifte | Offenes Format |
-| **DWG** | wie DXF | Proprietär; sauber nur mit der kostenpflichtigen Bibliothek der Open Design Alliance |
-| **STEP** | Exakte Geometrie | Über OpenCascade |
-| **glTF, USD, FBX, OBJ** | Meshes + Materialien | **Weg zu Unreal Engine 5**, das glTF, FBX und USD direkt importiert |
+**Im MVP** (beschlossen am 12.10.2026): **DWG, DXF, IFC und OBJ**, dieselben Formate wie beim [Import](#import). Die übrigen kommen später.
+
+| Format | Nutzt aus Ebene 2 | Stand | Hinweis |
+| --- | --- | --- | --- |
+| **IFC (BIM)** | Bedeutung + exakte Geometrie | MVP | Zuordnungstabelle Formwerk-Typ → IFC-Klasse (`wall` → `IfcWall`) |
+| **DXF** | 2D-Plangeometrie, Layer, Stifte | MVP | Offenes Format |
+| **DWG** | wie DXF | MVP | Proprietär; sauber nur mit der kostenpflichtigen Bibliothek der Open Design Alliance |
+| **OBJ** | Meshes + Materialien | MVP | |
+| **STEP** | Exakte Geometrie | Später | Über OpenCascade |
+| **glTF, USD, FBX** | Meshes + Materialien | Später | **Weg zu Unreal Engine 5**, das glTF, FBX und USD direkt importiert |
 
 ### Regeln
 

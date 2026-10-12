@@ -20,7 +20,8 @@ projekt/                                = Git-Repository
 │       ├── annotations/*.json          Bemaßungen, Texte …                          Prototyp
 │       └── overrides/*.json            Darstellungs-Überschreibungen                Prototyp
 ├── cad/*.json                          Layer, Materialien, Aufbauten, Stifte …      Beschlossen
-├── workflows/<id>/workflow.json        Node Workflows und Routinen                  Beschlossen
+├── workflows/<id>/workflow.json        freie Node Workflows                         Beschlossen
+├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Beschlossen
 ├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen
 ```
@@ -33,7 +34,8 @@ Wo die einzelnen Teile beschrieben sind:
 | `assets/` | [Objekt (`genericObject`)](../zeichenwerkzeuge/objekt.md) |
 | `views/` | [2D-Annotationen und Views](../zeichenwerkzeuge/2d-annotationen.md) |
 | `cad/` | [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md) |
-| `workflows/` | [Node-Flow](../node-flow/node-flow-README.md), [Routinen](../routinen/routinen-README.md) |
+| `workflows/` | [Node-Flow](../node-flow/node-flow-README.md#freier-node-workflow) |
+| `routines/` | [Routinen](../routinen/routinen-README.md) |
 | `provenance.jsonl` | [Git-Struktur](../git-struktur/git-struktur-README.md) |
 
 > **Unterschied zur Ursprungsidee:** Ursprünglich war das Modell geschossweise geordnet (`model/eg/blocks/<uuid>/block.json`, dazu 2D unter `model/eg/draft/`) und arbeitete mit UUIDs. Heute liegen alle Bauteile flach unter `objects/<id>/`, 2D gehört zu den Views, und IDs sind lesbar (`wall-001`).

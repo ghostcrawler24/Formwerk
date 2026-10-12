@@ -20,8 +20,8 @@ Das ursprüngliche Speichermodell kennt **drei Formen**:
 | Form | Zweck | Stand |
 | --- | --- | --- |
 | **Entpackt** – Git-Ordner | Arbeiten, Versionierung, Team | Beschlossen |
-| **Gepackt** – `.cadagent`-Datei | Mailen, Archivieren | Nur Idee, in keinem ADR aufgegriffen |
-| **Export** – IFC / DWG / STEP | Austausch, verlustbehaftet, nie ein zweites Speichern | Später ([0129](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0129-mvp-defers-first-class-ifc-exchange.md)) |
+| **Gepackt** – `.cadagent`-Datei | Mailen, Archivieren | Später (beschlossen am 12.10.2026). Im MVP läuft der Austausch über GitHub. |
+| **Export** – DWG / DXF / IFC / OBJ | Austausch, verlustbehaftet, nie ein zweites Speichern | Im MVP (beschlossen am 12.10.2026, ADR [0129](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0129-mvp-defers-first-class-ifc-exchange.md) wird angepasst) |
 
 ## Regeln
 

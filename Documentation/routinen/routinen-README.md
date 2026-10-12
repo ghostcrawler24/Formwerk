@@ -24,13 +24,13 @@ Eine **Routine** ist eine wiederholbare Abfolge von **Schritten** für alles, wa
 
 - **Ergebnisse sind normale Objekte:** Bemaßungen und Beschriftungen sind gewöhnliche [Annotation Objects](../zeichenwerkzeuge/2d-annotationen.md) im selben Format wie von Hand gezeichnete.
 - **Neu ausführen** aktualisiert nur klar generierte Dinge. **Von Hand bearbeitete Annotationen sind geschützt** und werden nicht überschrieben.
-- **Speichern:** bisher wie Node Workflows in `workflows/<id>/workflow.json` mit `kind: technical` (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)). Ein Lauf wird im Provenance Log festgehalten.
+- **Speichern** (beschlossen am 12.10.2026): Routinen haben ein **eigenes Format**, eine einfache Liste von Schritten in `routines/<routine-id>/routine.json` (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)). Ein Lauf wird im Provenance Log festgehalten.
 
 ## Stand und Widersprüche
 
 - **Nichts davon ist implementiert.**
 - **Name neu** (Verbesserungen vom Oktober 2026). In [`CONTEXT.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/CONTEXT.md) und den ADRs heißt es *Technical Workflow*.
 - **Berechnungen** sind als Bereich neu; die Quellen nennen nur Produktionsaufgaben wie Bemaßen, Beschriften und Export.
-- ⚠ **Schema und Ordner:** ADR 0032 legt *ein* Graph-Schema für Node Workflows und Technical Workflows fest. Ob Routinen dieses Schema und den Ordner `workflows/` behalten oder ein eigenes Format (z. B. `routines/`) bekommen, ist offen.
+- **Geänderter ADR:** ADR [0032](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0032-node-workflow-definitions-use-one-graph-schema-with-kind.md) legte *ein* Graph-Schema für Node Workflows und Technical Workflows fest. Er wird angepasst: Routinen bekommen ein eigenes Format, weil sie keine Nodes haben (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
 Quellen: [`dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md) · ADR [0032](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0032-node-workflow-definitions-use-one-graph-schema-with-kind.md), [0041](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0041-technical-workflow-annotation-outputs-are-editable-annotation-objects.md), [0120](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0120-generated-and-manual-annotations-share-one-schema.md), [0121](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0121-technical-workflow-reruns-protect-manually-edited-annotations.md)
