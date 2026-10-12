@@ -7,6 +7,7 @@ Die erste Version ist eine **Desktop-App** (Web und iPad kommen später, siehe [
 | Bereich | Im MVP | Details |
 | --- | --- | --- |
 | **Git** | Lokal und mit GitHub verbunden: Commit, Push, Pull, Branch, Merge mit Konfliktlösung, Issues in der App. Zusammenarbeit an mindestens zwei Computern. Commits und Branches als Grafik. | [Git-Struktur](git-struktur/git-struktur-README.md#umfang-im-mvp) |
+| **Routinen** | **Nicht im MVP**, sie kommen danach. Der Export ist eine eigene Funktion und braucht keine Routine. | [Routinen](routinen/routinen-README.md#stand-und-widersprüche) |
 | **Node-Flow** | Teil der Grundstruktur jedes Elements. Zuerst die Werkzeug-Einstellungen nach ArchiCAD-Art (= Haupt-Node), die Node-Ansicht wird parallel entwickelt und wächst nach und nach. | [Node-Flow](node-flow/node-flow-README.md#umfang-im-mvp), [Nodes der Werkzeuge](node-flow/werkzeug-nodes.md) |
 | **Software-Architektur** | Vollständig wie dokumentiert. Plugins nicht im Fokus. | [Software-Architektur](software-architektur/software-architektur-README.md#umfang-im-mvp) |
 | **Text-basiertes Speichern** | Verschachtelung ohne Tiefenbegrenzung; Importe aus DWG, DXF, IFC und OBJ werden ins Textformat umgewandelt und, wo möglich, parametrisiert. Einheiten frei einstellbar wie in ArchiCAD. | [Verschachtelung](text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung), [Import](text-basiertes-speichern/text-basiertes-speichern-README.md#import) |
@@ -31,10 +32,14 @@ Diese ADRs werden an die Beschlüsse vom 12.10.2026 **angepasst**. Sie liegen im
 | Grundkörper | `genericObject` mit `kind: primitive` (0061) | Neues Element *Freeform* (Freiform) |
 | Bezugsseite Wand / Decke | Nur Kanten und Mitte (0068, 0080) | Dazu **Schicht** und **frei** |
 | Routinen | Ein Graph-Schema mit Node Workflows in `workflows/` (0032) | Eigenes Format in `routines/` |
+| Freie Node Workflows | Eigener Graph in `workflows/`, Ergebnisse als gebackene Bauteile mit Workflow Output Link (0012) | Freiform mit Nodes in ihrer Datei, Ergebnis nur berechnet |
+| Neuberechnung von Nodes | Nicht automatisch (0035) | Live, in beiden Node-Workflows |
+| KI-Nodes | Mechanische und KI-Nodes (Ursprungsidee) | Nur mechanische Nodes; die KI baut Graphen |
 | View Overrides | Eingeschränkt geometrisch erlaubt (0114) | Nur Darstellung |
 | Export | IFC-Austausch später (0129) | DWG, DXF, IFC und OBJ im MVP |
+
 ## Noch offen
 
-- **Später:** Parameter von Treppe, Dach und Geländer
+- **Offen, für das MVP zu klären:** Parameter von Treppe, Dach und Geländer (siehe [Jetzt im MVP](zeichenwerkzeuge/zurueckgestellt.md#jetzt-im-mvp))
 - **Beim Bauen festzulegen:** Feldnamen (Bezugsseite, Verglasung, Rahmen, Aufschlag, Freiform) und Node-Kataloge für Dach, Stütze, Balken, Geländer, Freiform und die 2D-Werkzeuge
 - **Mit Web und iPad:** Flow Mode auf dem iPad, exakte Geometrie im Web (siehe [Plattformen](software-architektur/plattformen.md#offen))

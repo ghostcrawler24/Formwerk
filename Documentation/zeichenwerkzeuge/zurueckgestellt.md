@@ -1,6 +1,6 @@
 # Zurückgestellte Werkzeuge
 
-**Stand:** Später – bewusst aus dem MVP gestrichen.
+**Stand:** Später – bewusst aus dem MVP gestrichen. Ausnahme sind die Werkzeuge unter [Jetzt im MVP](#jetzt-im-mvp).
 
 | Werkzeug | Warum später | Ersatz im MVP | ADR |
 | --- | --- | --- | --- |

@@ -5,11 +5,13 @@ projekt/                                = Git-Repository
 ├── project.json                        Manifest: ID, Name, Schema-Version           Prototyp
 ├── storeys.json                        Geschosse mit Höhenlage                      Prototyp
 ├── objects/
-│   └── wall-001/                       Ordnername = stabile ID
-│       ├── object.json                 Wand (Block)                                 Prototyp
-│       ├── window-001.json             Fenster (Subblock, liegt beim Host)          Prototyp
-│       ├── door-001.json               Tür (Subblock)                               Prototyp
-│       └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen
+│   ├── wall-001/                       Ordnername = stabile ID
+│   │   ├── object.json                 Wand (Block)                                 Prototyp
+│   │   ├── window-001.json             Fenster (Subblock, liegt beim Host)          Prototyp
+│   │   ├── door-001.json               Tür (Subblock)                               Prototyp
+│   │   └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen
+│   └── freeform-001/
+│       └── object.json                 Freiform: Haupt-Node + Nodes des Graphen     Beschlossen
 ├── assets/
 │   └── asset-chair-001/
 │       ├── asset.json                  Metadaten: Originalname, Format, Hash        Prototyp
@@ -20,8 +22,7 @@ projekt/                                = Git-Repository
 │       ├── annotations/*.json          Bemaßungen, Texte …                          Prototyp
 │       └── overrides/*.json            Darstellungs-Überschreibungen                Prototyp
 ├── cad/*.json                          Layer, Materialien, Aufbauten, Stifte …      Beschlossen
-├── workflows/<id>/workflow.json        freie Node Workflows                         Beschlossen
-├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Beschlossen
+├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Später
 ├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen
 ```
@@ -30,11 +31,10 @@ Wo die einzelnen Teile beschrieben sind:
 
 | Ordner / Datei | Details |
 | --- | --- |
-| `objects/` | [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md), [Aufbau einer Bauteil-Datei](bauteil-datei.md) |
+| `objects/` | [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md), [Aufbau einer Bauteil-Datei](bauteil-datei.md), [Freier Node-Workflow](../node-flow/node-flow-README.md#freier-node-workflow) |
 | `assets/` | [Objekt (`genericObject`)](../zeichenwerkzeuge/objekt.md) |
 | `views/` | [2D-Annotationen und Views](../zeichenwerkzeuge/2d-annotationen.md) |
 | `cad/` | [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md) |
-| `workflows/` | [Node-Flow](../node-flow/node-flow-README.md#freier-node-workflow) |
 | `routines/` | [Routinen](../routinen/routinen-README.md) |
 | `provenance.jsonl` | [Git-Struktur](../git-struktur/git-struktur-README.md) |
 

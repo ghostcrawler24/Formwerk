@@ -2,7 +2,7 @@
 
 **Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter offen
 
-Die Treppe gehört ab jetzt ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)). Einen `type`, Felder und Prüfregeln gibt es noch nicht; sie werden später festgelegt.
+Die Treppe gehört ab jetzt ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)). Einen `type`, Felder und Prüfregeln gibt es noch nicht; sie sind offen und müssen für das MVP festgelegt werden.
 
 ## Vorschlag für den Haupt-Node
 

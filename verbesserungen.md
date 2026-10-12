@@ -17,32 +17,17 @@ Rutinen 12.10.2026:
 - diese werden erst nach den MVP erstellt.
 
 
-# Node-Flow 12.10.2026
+## verbessert: 
 
-Grundbausteine:
-- es gibt zwei wege wie ein node-tree entsteht.
-    1. man erstellt ihn von grundauf und wählt am anfang entweder ein bereits vorgegebenen grundbausten wie  die zeichnungs tools oder man wählt eine freiform die man über verschiedene parameter zusammenstellt.
-    2. Wenn man dereit ein element gezeichnet hat in einer der Views (zb. eine Wand) un man es weiter bearbeiten möchte um mehr feriheit zu haben. 
-        - zb. könnte man bei den mehrschichtigen bauteile die fassade speziel anpassen und eine organische form mit Holz latungen erstellen dan würden man dies mit dem Node-flow custom erweitern.
-- Für jeden flow der mit eine spezifischen Zeichnugstool erstellt wurde gibt es ein haupt-node der immer weiter definirt wir.
-- bei einem von grundauf gebauten freier form/element gibt es nur einen grund node der die position, geschoss oder dei 2D elementen die View definiert.
-- wenn einzelne Elemente verbunden werden wie zb. zwei Wände die eine perfekte ecke bilden den werden die haupt nodes miteinander verbunden.
-- es gibt 2d und 3d node-flows die sich unterscheiden da sie ganz andere ding darstellen. bei den 3d nodeflow gibt es immer stadart nodes die von grundauf definert werden wie zb. geschos, position etc.
-- der haupt-node sollen bei den zeichnungtools die grundlegenden eigenschaften des tooles beinhalten und die restlichen nodes spezifiezieren diese oder ergenzen sie mit custome lösungen.
-- die ergänzenden nodes oder bessergesagt die einfachen nodes die auch die freien formen verwenden sollen nicht tool spezifisch sein. jedoch können manche nodes nur für ein zeichnungs tool erstellt werden. die einfachen nodes sind dafürda um grundlegende formen, zeichnungen und trukturen parametrisch zu definieren. 
+
+    bearbeitet 08.10.26: 
+        - Push/Pull auf dem Desktop: Damit der Desktop einen iPad- oder Web-Branch prüfen und übernehmen kann, braucht er eine Verbindung zum Anbieter. Das MVP ist laut ADR 0030 aber rein lokal. Das gehört am besten in deine Abgrenzung der ersten Version, also ob es dort schon drin ist oder erst später kommt.
+        - Flow Mode auf dem iPad: Was er genau automatisch übernimmt, ist noch nicht festgelegt.
+        - OpenCascade in der Web-Version: Die Bibliothek für exakte Geometrie macht die Web-Version im Browser schwer und langsam.
 
 
 
-
-
-noch zu klären 08.10.26: 
-- Push/Pull auf dem Desktop: Damit der Desktop einen iPad- oder Web-Branch prüfen und übernehmen kann, braucht er eine Verbindung zum Anbieter. Das MVP ist laut ADR 0030 aber rein lokal. Das gehört am besten in deine Abgrenzung der ersten Version, also ob es dort schon drin ist oder erst später kommt.
-- Flow Mode auf dem iPad: Was er genau automatisch übernimmt, ist noch nicht festgelegt.
-- OpenCascade in der Web-Version: Die Bibliothek für exakte Geometrie macht die Web-Version im Browser schwer und langsam.
-
-
-
-    # MVP / Version 1.0 abgabe für die BMA:
+    MVP / Version 1.0 abgabe für die BMA 12.10.2026:
 
         Git struktur:
             - lokal und Online (github) verbunden und funktionen wie commit, push, pull, branch, merge, Issues etc.
@@ -295,15 +280,20 @@ noch zu klären 08.10.26:
                 - 
 
 
+    Node-Flow 12.10.2026
+        Grundbausteine:
+        - es gibt zwei wege wie ein node-tree entsteht.
+            1. man erstellt ihn von grundauf und wählt am anfang entweder ein bereits vorgegebenen grundbausten wie  die zeichnungs tools oder man wählt eine freiform die man über verschiedene parameter zusammenstellt.
+            2. Wenn man dereit ein element gezeichnet hat in einer der Views (zb. eine Wand) un man es weiter bearbeiten möchte um mehr feriheit zu haben. 
+                - zb. könnte man bei den mehrschichtigen bauteile die fassade speziel anpassen und eine organische form mit Holz latungen erstellen dan würden man dies mit dem Node-flow custom erweitern.
+        - Für jeden flow der mit eine spezifischen Zeichnugstool erstellt wurde gibt es ein haupt-node der immer weiter definirt wir.
+        - bei einem von grundauf gebauten freier form/element gibt es nur einen grund node der die position, geschoss oder dei 2D elementen die View definiert.
+        - wenn einzelne Elemente verbunden werden wie zb. zwei Wände die eine perfekte ecke bilden den werden die haupt nodes miteinander verbunden.
+        - es gibt 2d und 3d node-flows die sich unterscheiden da sie ganz andere ding darstellen. bei den 3d nodeflow gibt es immer stadart nodes die von grundauf definert werden wie zb. geschos, position etc.
+        - der haupt-node sollen bei den zeichnungtools die grundlegenden eigenschaften des tooles beinhalten und die restlichen nodes spezifiezieren diese oder ergenzen sie mit custome lösungen.
+        - die ergänzenden nodes oder bessergesagt die einfachen nodes die auch die freien formen verwenden sollen nicht tool spezifisch sein. jedoch können manche nodes nur für ein zeichnungs tool erstellt werden. die einfachen nodes sind dafürda um grundlegende formen, zeichnungen und trukturen parametrisch zu definieren.
 
 
-
-
-
-
-
-
-## verbessert: 
 
     Techstack und aufbau der Software Architektur 08.10.26:
          - okey der techstack ist gut so. ich habe noch ein paar fragen bezüglich rendering engen und der modularität der einzelnen teile der Architektur. Ist sie so aufgebaut das die einzelnen bausteine vom backend untereinander austauschbar sind, so das man ein refaktoing nur an spezifischen stellen vornehmen kann? ist die UI kommplet unabhängig vom backend? kann ich für die rendering engin auch Unreal 5 verwenden?

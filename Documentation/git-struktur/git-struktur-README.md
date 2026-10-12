@@ -11,15 +11,15 @@ Jedes Projekt **ist** ein Git-Repository (Aufbau: [Text-basiertes Speichern](../
 | **Save** | – (nur Dateien schreiben) | Manuell oder im Intervall. **Kein** Commit. |
 | **Working Changes** | ungespeicherte Änderungen (`git status`) | Angezeigt als Liste von Bauteilen, nicht von Dateien |
 | **Change Entry** | eine Zeile im Diff | „Wand wall-001 geändert“; der Dateipfad ist nur ein technisches Detail |
-| **Model Commit** | `git commit` | Speichert zusätzlich eine Zusammenfassung der Warnungen (z. B. veraltete Bemaßungen, ungültige Fenster). Warnungen blockieren keinen Commit. |
+| **Model Commit** | `git commit` | Speichert zusätzlich eine Zusammenfassung der Warnungen (z. B. veraltete Bemaßungen, Fenster, die nicht mehr in ihre Wand passen). Warnungen blockieren keinen Commit. |
 | **Model Branch** | `git branch` (1:1) | Varianten parallel entwickeln |
-| **Provenance Log** | Datei `provenance.jsonl` im Repo | Wer oder was (Nutzer, KI, Workflow, Routine, Import) hat welches Bauteil erzeugt oder geändert. Wird mit committet. |
+| **Provenance Log** | Datei `provenance.jsonl` im Repo | Wer oder was (Nutzer, KI, Routine, Import) hat welches Bauteil erzeugt oder geändert. Wird mit committet. |
 
 ## Ablauf
 
 ```mermaid
 flowchart LR
-    edit["Modell bearbeiten<br/>Nutzer, KI oder Workflow"] --> check["Project Kernel<br/>prüft die Änderung"]
+    edit["Modell bearbeiten<br/>Nutzer, KI oder Import"] --> check["Project Kernel<br/>prüft die Änderung"]
     check -->|gültig| save["Save<br/>Dateien auf Platte"]
     check -->|ungültig| block["blockiert"]
     save --> wc["Working Changes<br/>Liste der Change Entries"]
@@ -64,7 +64,7 @@ Formwerk mergt **nach Bedeutung, nicht nach Textzeilen** wie Git. Der Project Ke
 | **Gleiches Bauteil, gleicher Parameter** | A setzt die Höhe auf 2.80, B auf 3.00 | **Konflikt:** Der Nutzer wählt pro Parameter A oder B |
 | **Gelöscht gegen geändert** | A löscht die Wand, B verschiebt ihr Fenster | **Konflikt:** Der Nutzer wählt „löschen“ (mit allen abhängigen Elementen, siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)) oder „behalten“ (mit den Änderungen von B) |
 | **Gleiche ID neu angelegt** | Beide Computer legen `wall-005` an | **Automatisch umnummeriert:** Das hereinkommende Bauteil bekommt die nächste freie Nummer (`wall-006`), alle Verweise darauf werden mitgeändert |
-| **Einzeln gültig, zusammen ungültig** | A schiebt das Fenster ans Wandende, B kürzt die Wand | Nach dem Merge prüft der Kernel alles neu. Ein ungültiges Ergebnis gibt einen **Hinweis**, wie bei [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md) |
+| **Einzeln passend, zusammen nicht** | A schiebt das Fenster ans Wandende, B kürzt die Wand | Nach dem Merge prüft der Kernel alles neu. Passt das Fenster nicht mehr, gibt es eine **Warnung**, wie bei [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md). Ein **Fehler** muss gelöst sein, bevor der Merge abgeschlossen werden kann (siehe [Fehler und Warnungen](../software-architektur/software-architektur-README.md#fehler-und-warnungen)) |
 
 - **Umnummerieren** ist die einzige Ausnahme von der Regel „eine ID ändert sich nie“ (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)). Die Umbenennung wird im Provenance Log festgehalten, damit die Historie des Bauteils nachvollziehbar bleibt.
 - **Konflikte** werden wie ein AI Change Set angezeigt: als Liste von Bauteilen, die man einzeln entscheidet. Ein Fenster kommt erst an die Reihe, wenn über seine Wand entschieden ist (Abhängigkeitsreihenfolge).

@@ -8,7 +8,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 
 | Begriff | Bedeutung |
 | --- | --- |
-| Project Entity | Alles mit stabiler Identität: Geschoss, Bauteil, View, Material, Workflow, Routine |
+| Project Entity | Alles mit stabiler Identität: Geschoss, Bauteil, View, Material, Routine |
 | Project Record | Die gespeicherte Textform einer Entity (Datei, Ordner oder Eintrag) |
 | Addressable / Non-Addressable | Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitzers |
 | Promotion | Ein Detail (z. B. eine Wandschicht) zu einer eigenen Entity machen. Im MVP **bei Bedarf**: erst wenn man das Detail erweitert |
@@ -53,6 +53,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | Change Entry | Eine Änderung, benannt nach dem Bauteil, nicht nach der Datei |
 | Change Proposal | Vorgeschlagene Änderungen, bevor sie Working Changes werden |
 | Model Commit / Model Branch | Git-Commit / Git-Branch aus Modellsicht |
+| Validation Error / Warning (Fehler / Warnung) | Prüfergebnis des Project Kernel: Ein Fehler macht eine Änderung ungültig und blockiert sie, eine Warnung markiert nur das betroffene Element |
 
 ## KI
 
@@ -73,12 +74,10 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | Node | Geometrischer oder parametrischer Baustein eines Graphen. Nur für Geometrie und Parametrik verwenden |
 | Main Node (Haupt-Node) | Ausgangs-Node jedes Elements mit seinen Grundeigenschaften: bei Werkzeug-Bauteilen die Werkzeug-Einstellungen, bei einer Freiform nur Position und Geschoss (3D) oder View (2D). Verbindungen zwischen Bauteilen laufen über ihn. Vermeiden: *Root Node*, *Grund-Node* |
 | Basic Node (einfache Node) | Werkzeugunabhängiger Node für Formen, Zeichnungen und Strukturen (Extrude, Raster, Boolean …) |
-| Tool-Specific Node | Node, den es nur für ein Werkzeug gibt (Schichten, Verglasung …). Kommt nur in der Node View vor |
-| Supplementary Node (Ergänzungs-Node) | Rolle, keine Node-Art: jeder Node, der nicht zum Main Node gehört und damit nicht unverzichtbar für das Element ist. Meist ein Basic Node |
+| Tool-Specific Node | Node, den es nur für ein Werkzeug gibt (Schichten, Verglasung …). Kommt nur in der Node View vor. Gehört zum Main Node, wenn er das Element grundlegend definiert, sonst ist er ein Supplementary Node |
+| Supplementary Node (Ergänzungs-Node) | Rolle, keine Node-Art: jeder Node, der nicht zum Main Node gehört und damit nicht unverzichtbar für das Element ist. Meist ein Basic Node, seltener ein optionaler Tool-Specific Node |
 | Node View | Node-Ansicht eines einzelnen Bauteils (Edit-Node-Workflow): zeigt den Graphen hinter dem Werkzeug und lässt ihn ergänzen |
 | Node Group (Node-Gruppe) | Zusammengefasste Nodes, die sich in der Node View zu einem großen Node zuklappen lassen. Der Main Node ist standardmäßig eine Gruppe |
-| Node Workflow | Freier, sichtbarer und editierbarer Operations-Graph zur Formfindung (bisher *3D Geometry Workflow*) |
+| Node Workflow | Freier, sichtbarer und editierbarer Graph aus einfachen Nodes zur Formfindung. Er gehört zu einer Freeform und liegt in ihrer Datei; das Ergebnis wird nur berechnet (bisher *3D Geometry Workflow*). Die früheren Begriffe *Workflow Output Link* und *Diverged Workflow Output* entfallen |
 | Routine | Wiederholbare Abfolge von Schritten für Organisation, Dokumentation und Berechnungen. Hat keine Nodes. Vermeiden: *Technical Workflow* |
 | Provenance Reference / Log | Verweis auf den Ursprung / das Protokoll aller ändernden Aktionen |
-| Workflow Output Link | Verknüpfung Ergebnis ↔ Workflow für das erneute Ausführen |
-| Diverged Workflow Output | Ergebnis, das von Hand geändert wurde und nicht mehr überschrieben wird |

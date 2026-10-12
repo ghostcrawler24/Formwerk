@@ -9,11 +9,11 @@ Es gibt zwei Zugänge, die dieselbe Leinwand und dasselbe Textformat nutzen:
 | Zugang | Ausgangspunkt | Wofür |
 | --- | --- | --- |
 | **Node-Ansicht eines Bauteils** (*Node View*, Edit-Node-Workflow) | ein vorhandenes Bauteil, z. B. eine Wand | Den Graphen hinter einem Werkzeug sehen und gezielt ergänzen. Nur hier gibt es werkzeugspezifische Nodes. |
-| **Freier Node-Workflow** | leere Leinwand oder eine Auswahl | Freie Formfindung wie in Grasshopper: Kurve → Loft → Contour → Extrude, Fassadenraster, Lamellen |
+| **Freier Node-Workflow** | eine neue [Freiform](../zeichenwerkzeuge/freiform.md) | Freie Formfindung wie in Grasshopper: Kurve → Loft → Extrude, Fassadenraster, Lamellen |
 
 Welche Nodes zu welchem Werkzeug gehören und was die einfachen Nodes tun: [Nodes der Werkzeuge](werkzeug-nodes.md).
 
-> **Keine Nodes:** Organisation, Dokumentation und Berechnungen (Bemaßen, Beschriften, Plandarstellung, Mengen, Export) sind [Routinen](../routinen/routinen-README.md), keine Nodes.
+> **Keine Nodes:** Organisation, Dokumentation und Berechnungen (Bemaßen, Beschriften, Plandarstellung, Mengen) sind [Routinen](../routinen/routinen-README.md), keine Nodes. Der Export ist eine eigene Funktion (siehe [Rendering und Export](../software-architektur/rendering-export.md#drei-ebenen-für-den-export)).
 >
 > Nicht zu verwechseln mit dem **Flow Mode** der [UI](../ui/ui-README.md#flow-mode): Das ist ein vereinfachtes Chat-Dashboard, kein Node-Editor.
 
@@ -34,9 +34,9 @@ In beiden Fällen beginnt der Tree mit genau einem **Haupt-Node**; die beiden We
 | --- | --- |
 | **Haupt-Node** | Ausgangspunkt jedes Elements; jeder Flow hat genau einen, der durch weitere Nodes immer weiter definiert wird. Bei einem Werkzeug-Bauteil enthält er die Grundeigenschaften des Werkzeugs, also genau das, was die Werkzeug-Einstellungen zeigen. Bei einer Freiform enthält er nur Position und Geschoss (3D) oder die View (2D). In der Node-Ansicht ist er standardmäßig eine **Gruppe** (siehe [Regeln](#regeln)). |
 | **Einfache Node** | Werkzeugunabhängig. Definiert Formen, Zeichnungen und Strukturen parametrisch und wird von Werkzeugen und freien Formen gleich genutzt (Extrude, Raster, Boolean …). |
-| **Werkzeugspezifische Node** | Gibt es nur für ein Werkzeug, z. B. *Schichten* bei der Wand oder *Verglasung* beim Fenster. Kommt deshalb nur in der Node-Ansicht eines Bauteils (Edit-Node-Workflow) vor, nie im freien Node-Workflow. |
+| **Werkzeugspezifische Node** | Gibt es nur für ein Werkzeug, z. B. *Schichten* bei der Wand oder *Verglasung* beim Fenster. Kommt deshalb nur in der Node-Ansicht eines Bauteils (Edit-Node-Workflow) vor, nie im freien Node-Workflow. Was das Element grundlegend definiert (*Schichten*, *Rahmen*, *Verglasung* …), gehört zum Haupt-Node; worauf es verzichten kann (*Sockel*, *Laibung* …), hängt als Ergänzungs-Node außen (beschlossen am 12.10.2026). |
 
-**Ergänzungs-Node** ist keine eigene Art, sondern eine Rolle: jeder Node, der **nicht zum Haupt-Node gehört** und damit nicht unverzichtbar für das Element ist. Meist sind das einfache Nodes.
+**Ergänzungs-Node** ist keine eigene Art, sondern eine Rolle: jeder Node, der **nicht zum Haupt-Node gehört** und damit nicht unverzichtbar für das Element ist. Meist sind das einfache Nodes, seltener optionale werkzeugspezifische Nodes.
 
 ### Regeln
 
@@ -95,7 +95,7 @@ flowchart LR
 | Graph | Neuberechnung | Warum |
 | --- | --- | --- |
 | **Edit-Node-Workflow** (Node-Ansicht eines Bauteils) | **Live:** sofort bei jeder Parameteränderung, wie die Wand selbst | Gespeichert ist nur die Zusammensetzung, das Ergebnis liegt im `.cache/` (siehe [Gespeichert wird die Zusammensetzung](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)). Ändert man die Wand, passen sich z. B. die Fassaden-Paneele sofort an. |
-| **Freier Node-Workflow** | **Live:** genauso, sofort bei jeder Änderung am Graphen oder an einem Parameter | Beide Wege sollen sich gleich verhalten. Von Hand geänderte Ergebnisse (*Diverged Workflow Output*) werden dabei nicht überschrieben (siehe [Speichern und Aktualisieren](#speichern-und-aktualisieren)). |
+| **Freier Node-Workflow** | **Live:** genauso, sofort bei jeder Änderung am Graphen oder an einem Parameter | Beide Wege verhalten sich gleich: Gespeichert ist nur die Zusammensetzung der Freiform, das Ergebnis liegt im `.cache/` (siehe [Speichern](#speichern)). |
 
 Damit gilt ADR 0035 („nicht automatisch“) nicht mehr, auch nicht für freie Node-Workflows.
 
@@ -162,42 +162,42 @@ Blau: aus dem Wand-Werkzeug (Haupt-Node) · Orange: in der Node-Ansicht ergänzt
 
 **Stand:** Beschlossen am 12.10.2026, nicht gebaut
 
-- **Haupt-Node = `parameters`:** Der Haupt-Node ist nur eine Ansicht auf die vorhandenen `parameters` der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md). Nichts wird doppelt gespeichert, und der Prototyp bleibt gültig.
+- **Haupt-Node = `parameters`:** Der Haupt-Node ist nur eine Ansicht auf die vorhandenen `parameters` der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md), einschließlich der werkzeugspezifischen Nodes, die zu ihm gehören (z. B. Rahmen und Verglasung beim Fenster). Nichts wird doppelt gespeichert, und der Prototyp bleibt gültig.
 - **Ergänzte Nodes** liegen **in der Datei des Elements, an dem sie hängen**: an der Wand im `object.json`, an einer Schicht in der Datei dieser Schicht. Eine Schicht bekommt dafür über die *Promotion bei Bedarf* eine eigene ID (siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)). So bleibt es bei „ein Element = eine Datei“.
 - **Werkzeug-Änderung danach:** Fällt durch eine Änderung im Werkzeug die Stelle weg, an der Nodes hängen, z. B. weil der Aufbau getauscht wird und die Fassadenschicht verschwindet, **bleiben die Nodes erhalten und werden als „verwaist“ markiert**, wie Bemaßungen. Es gibt eine Warnung; der Nutzer hängt sie an eine andere Schicht oder löscht sie.
 - **Vorlagen:** Eine Ergänzung, z. B. eine Holzlattung für die Fassade, lässt sich **als Vorlage speichern** und auf andere Bauteile anwenden. Jedes Bauteil bekommt eine **eigene Kopie**, die sich unabhängig ändern lässt. Verknüpfte Vorlagen, die alle Verwender mitändern, wären Instanzen und kommen später (siehe [Zurückgestellte Werkzeuge](../zeichenwerkzeuge/zurueckgestellt.md)).
   - **Vorschlag:** Vorlagen liegen wie Aufbauten in `cad/` (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)).
 
-## Freier Node Workflow
+## Freier Node-Workflow
 
-Statt von Hand zu zeichnen, baut man eine **Kette aus Operations-Nodes**. Der Ausgang eines Nodes ist der Eingang des nächsten. Der Graph ist **immer sichtbar und editierbar** und auch ohne KI baubar.
+**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut
 
-- **KI-gestützt:** „Schneide diese Fläche in 12 Lamellen mit 3 cm Stärke“ – die KI baut den Graphen als Beispiel, der Nutzer passt ihn an.
+Statt von Hand zu zeichnen, baut man eine [Freiform](../zeichenwerkzeuge/freiform.md) als **Kette aus einfachen Nodes**. Der Ausgang eines Nodes ist der Eingang des nächsten. Der Graph ist **immer sichtbar und editierbar** und auch ohne KI baubar.
+
 - **Manuell:** Den Graphen selbst bauen, genau wie in Grasshopper.
+- **KI-gestützt:** „Schneide diese Fläche in 12 Lamellen mit 3 cm Stärke“ – die KI baut den Graphen, der Nutzer passt ihn an. Die KI ist dabei **selbst kein Node**: Sie schlägt Nodes und Parameter vor, wie jede KI-Änderung über den Project Kernel (siehe [KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md)).
 
 ### Nodes
 
-- **Zwei Node-Typen:**
-  - **Mechanisch:** deterministisch. Gleicher Input ergibt gleichen Output; für Maße, Geometrie und Filter.
-  - **KI:** interpretiert eine Anweisung. Prompt, Seed und Ergebnis werden eingefroren, damit der Lauf reproduzierbar ist.
-- **Jeder Node hat** einen Eingang (Auswahl von Bauteilen), Parameter, eine Anweisung und einen Ausgang.
-- **Erfolgs-Gate:** Jeder Node endet mit OK oder Fehler. Bei Fehler stoppt die Kette oder verzweigt in einen Fehlerpfad.
-- **Optionale Parameter:** Fehlt ein Wert, wird er übersprungen (Default) oder der Node bricht ab.
-- **Ausgabe wird „gebacken“:** Das Ergebnis sind echte BIM-Bauteile mit stabiler ID, keine flüchtige Vorschau.
+- **Nur mechanische Nodes** (beschlossen am 12.10.2026): Jeder Node ist deterministisch, gleicher Input ergibt gleichen Output. Nur so lässt sich der Graph live neu berechnen. KI-Nodes gibt es nicht.
+- **Jeder Node hat** Eingänge (Geometrie oder Werte aus anderen Nodes), Parameter und einen Ausgang.
+- **Erfolgs-Gate:** Jeder Node endet mit OK oder Fehler. Bei Fehler stoppt die Kette an diesem Node.
+- **Optionale Parameter:** Fehlt ein Wert, gilt der Default oder der Node bricht ab.
 
-### Speichern und Aktualisieren
+### Speichern
 
-- **Speichern:** Ein Graph liegt in `workflows/<workflow-id>/workflow.json` (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)). Ein **Lauf** wird nur im Provenance Log festgehalten.
-- **Ergebnisse** sind normale, editierbare Bauteile mit einem Herkunftsverweis auf den Workflow (*Workflow Output Link*).
-- **Live neu berechnet** (beschlossen am 12.10.2026): Ändert man den Graphen oder einen Parameter, werden die Ergebnisse sofort aktualisiert, wie im Edit-Node-Workflow (siehe [Neuberechnung](#neuberechnung)).
-- **Aktualisieren:** Frühere Ergebnisse werden aktualisiert, wenn die Verknüpfung noch eindeutig ist; sonst entstehen neue Bauteile.
-- **Von Hand geändert:**
-  - Wer die *Geometrie* eines Ergebnisses ändert (auch durch Skalieren), macht es zu einem **Diverged Workflow Output**. Es wird auch bei der Live-Neuberechnung nie überschrieben; der Nutzer entscheidet.
-  - **Verschieben und Drehen** brechen die Verknüpfung nicht.
+**Stand:** Beschlossen am 12.10.2026
+
+- **Eine Freiform, eine Datei:** Der Graph gehört zur Freiform und liegt in ihrer Datei `objects/<freeform-id>/object.json`, genau wie die ergänzten Nodes eines Werkzeug-Bauteils (siehe [Speichern der Nodes eines Bauteils](#speichern-der-nodes-eines-bauteils)). Einen eigenen Ordner für Graphen gibt es nicht.
+- **Gespeichert wird die Zusammensetzung**, nicht das Ergebnis. Was die Nodes erzeugen, z. B. 12 Lamellen, wird live berechnet und liegt nur im `.cache/`. Es sind keine eigenen Bauteile und haben keine eigene ID (siehe [Gespeichert wird die Zusammensetzung](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)).
+- **Ändern heißt Nodes ändern:** Die Form ändert man über die Nodes und ihre Parameter. Verschieben oder Drehen der ganzen Freiform ändert nur ihren Haupt-Node.
+- **Herkunft:** Wer eine Freiform erzeugt oder ändert (Nutzer, KI, Import), steht wie bei jedem Bauteil im Provenance Log.
 
 ## Stand und Widersprüche
 
 - **Nichts davon ist implementiert.**
+- **Freier Graph = Freiform** (beschlossen am 12.10.2026): Laut Ursprungsidee und ADR [0012](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0012-mvp-workflow-results-are-normal-entities-with-provenance.md) lag ein freier Graph in `workflows/` und erzeugte „gebackene“ Bauteile mit *Workflow Output Link*; von Hand geänderte Ergebnisse wurden *Diverged Workflow Output*. Jetzt ist ein freier Graph eine Freiform, deren Ergebnis nur berechnet wird. Der Ordner `workflows/` und beide Begriffe entfallen, die ADRs werden angepasst.
+- **Keine KI-Nodes** (beschlossen am 12.10.2026): Die Ursprungsidee kannte mechanische Nodes und KI-Nodes mit eingefrorenem Prompt und Seed. Jetzt gibt es nur mechanische Nodes; die KI baut Graphen, ist aber kein Teil davon.
 - **Haupt-Node, einfache Nodes und Node-Ansicht** sind neu (Oktober 2026) und stehen in keiner Quelle. Der frühere *Grund-Node* der Freiform ist seit 12.10.2026 im Haupt-Node aufgegangen: Beide hatten dieselbe Aufgabe, nur die Werkzeuge dahinter unterscheiden sich. Wie sie gespeichert werden, steht unter [Speichern der Nodes eines Bauteils](#speichern-der-nodes-eines-bauteils).
 - **Live statt manuell:** ADR 0035 legte fest, dass Node Workflows nicht automatisch neu berechnet werden. Seit 12.10.2026 rechnen beide Wege live (siehe [Neuberechnung](#neuberechnung)); der ADR wird angepasst.
 - **Eine Engine für zwei Arten:** ADR 0032 legte *ein* Graph-Schema für Node Workflows und Technical Workflows fest. Seit 12.10.2026 haben [Routinen](../routinen/routinen-README.md) ein eigenes Format; der ADR wird angepasst.

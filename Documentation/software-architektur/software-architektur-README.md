@@ -80,6 +80,21 @@ flowchart TB
 
 **Grundregel:** UI, KI, Git, Plugins und Importe ändern das Modell **nur über den Project Kernel**. So gibt es nur eine Definition davon, was ein gültiges Projekt ist.
 
+## Fehler und Warnungen
+
+**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+
+Der Project Kernel teilt jedes Prüfergebnis in zwei Stufen ein, wie sein `ValidationReport` schon heute (siehe [Project Kernel](project-kernel.md)). Das gilt für jeden Weg: Nutzer, KI, Import und Merge.
+
+| Stufe | Was | Beispiele | Folge |
+| --- | --- | --- | --- |
+| **Fehler** | Das Modell wäre kaputt | Ungültiges JSON oder Schema, fehlendes Pflichtfeld, Verweis auf ein Element, das es nicht gibt, doppelte ID, falscher Host-Typ (Fenster in einer Decke), Maße ≤ 0 | Die Änderung ist **ungültig** und wird **blockiert** |
+| **Warnung** | Jedes Element ist in sich korrekt, passt aber nicht mehr zu einem anderen | Fenster ragt nach einer Wandänderung aus der Wand, Bemaßung veraltet oder verwaist, verwaiste Nodes | Die Änderung ist **gültig**. Das Element wird markiert, die UI zeigt einen **Hinweis**. Ein Model Commit bleibt möglich, die Warnungen stehen in seiner Zusammenfassung. |
+
+- **„Ungültig“ heißt immer: mindestens ein Fehler.** Ein Element mit Warnung ist nicht ungültig.
+- **KI:** Den AI Repair Attempt gibt es nur bei Fehlern. Warnungen zeigt sie an, der Nutzer entscheidet (siehe [KI-Änderungsablauf](ki-aenderungsablauf.md)).
+- **Prototyp:** Er behandelt „Öffnung liegt außerhalb der Wand“ noch als Fehler.
+
 ## Umfang im MVP
 
 **Stand:** Beschlossen am 12.10.2026

@@ -17,7 +17,7 @@
 | [Text-basiertes Speichern](text-basiertes-speichern/text-basiertes-speichern-README.md) | Projekt als Ordner aus JSON-Dateien: Ordnerstruktur, Aufbau einer Bauteil-Datei, Regeln |
 | [Git-Struktur](git-struktur/git-struktur-README.md) | Projekt = Git-Repo: Save, Working Changes, Model Commit und Model Branch, Provenance |
 | [Node-Flow](node-flow/node-flow-README.md) | Nodes für Geometrie und Parametrik: Haupt-Node und einfache Nodes, Node-Ansicht eines Bauteils, freie Grasshopper-Graphen, Nodes der Werkzeuge |
-| [Routinen](routinen/routinen-README.md) | Organisation, Dokumentation, Berechnungen: Bemaßen, Beschriften, Mengen, Export (bisher *Technical Workflow*) |
+| [Routinen](routinen/routinen-README.md) | Organisation, Dokumentation, Berechnungen: Bemaßen, Beschriften, Mengen (bisher *Technical Workflow*). Kommen nach dem MVP |
 | [Software-Architektur](software-architektur/software-architektur-README.md) | Zielarchitektur und Modularität, KI-Änderungsablauf, Plattformen (Desktop/Web/iPad), Rendering und Export, Project Kernel (der vorhandene Code) |
 | [UI](ui/ui-README.md) | Oberfläche laut UI-Template: Layout, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
 | [Domänensprache](domaenensprache.md) | Feste englische Fachbegriffe, gelten für alle Bereiche |

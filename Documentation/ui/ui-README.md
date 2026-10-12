@@ -141,8 +141,8 @@ Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Be
   - Wahl des AI Interaction Mode und Prüfung von AI Change Sets ([KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md))
   - Provenance
   - Node-Editor und Node-Ansicht eines Bauteils ([Node-Flow](../node-flow/node-flow-README.md))
-  - Routinen-Editor ([Routinen](../routinen/routinen-README.md))
   - Layer, Materialien, Aufbauten ([CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md))
+  - Nach dem MVP: Routinen-Editor ([Routinen](../routinen/routinen-README.md))
 - **Technik:** Das Template ist reines HTML/JS; Ziel ist React + TypeScript in Tauri. Die Funktionsreferenz `formwerk-flow.html`, auf die das Template verweist, liegt nicht in diesem Repo.
 
 Quellen: [`Refernez/formwerk-ui.html`](../../Refernez/formwerk-ui.html) · Frontend-Oberflächen laut Zielarchitektur: [`target-application-architecture-proposal.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/software-architecture/target-application-architecture-proposal.md)

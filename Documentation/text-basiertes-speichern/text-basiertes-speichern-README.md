@@ -53,7 +53,7 @@ flowchart LR
 - **Geänderte ADRs:** Laut ADR war ein Subblock nur in einem Block erlaubt und Promotion erst nach dem MVP vorgesehen. Beides wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 - **Löschen** (beschlossen am 12.10.2026): Wird ein Host gelöscht, werden **alle Elemente, die von ihm abhängen, mit gelöscht**, über alle Ebenen. Wand löschen löscht also Fenster, Flügel und Beschlag. Jedes gelöschte Element erscheint als eigener Change Entry, damit man in den Working Changes und im AI Change Set sieht, was alles wegfällt.
   - Das gilt nur für Elemente, die über `hostRef` darin sitzen. **Annotationen** wie Bemaßungen, die sich nur auf ein Bauteil beziehen, werden nicht gelöscht, sondern wie bisher als „orphaned“ markiert (siehe [2D-Annotationen](../zeichenwerkzeuge/2d-annotationen.md#annotationen)).
-- **Ändern:** Macht eine Änderung am Host ein abhängiges Element ungültig, gibt es einen Hinweis statt einer Sperre (siehe [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md)). Das Element bleibt, wie es ist, und wird als „ungültig“ markiert.
+- **Ändern:** Passt ein abhängiges Element nach einer Änderung am Host nicht mehr, gibt es eine Warnung statt einer Sperre (siehe [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md)). Das Element bleibt, wie es ist, und wird markiert (siehe [Fehler und Warnungen](../software-architektur/software-architektur-README.md#fehler-und-warnungen)).
 
 ## Import
 

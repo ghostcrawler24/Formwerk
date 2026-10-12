@@ -10,6 +10,8 @@ Die KI ändert das Modell wie jeder andere Weg **nur über den Project Kernel** 
 | **Approval** | KI schlägt ein AI Change Set vor, der Nutzer gibt es ganz oder pro Eintrag frei. |
 | **Full Access** | Gültige Änderungen werden direkt übernommen, mit einer prüfbaren Zusammenfassung. |
 
+**Fehler und Warnungen** (beschlossen am 12.10.2026): Nur ein **Fehler** macht einen Eintrag ungültig und löst den AI Repair Attempt aus. Eine **Warnung**, z. B. ein Fenster, das nach dem Kürzen der Wand herausragt, repariert die KI nicht selbst. Sie zeigt sie im AI Change Set bzw. in der Zusammenfassung an, und der Nutzer entscheidet (siehe [Fehler und Warnungen](software-architektur-README.md#fehler-und-warnungen)).
+
 ```mermaid
 flowchart TD
     cmd["Nutzer gibt KI-Auftrag"] --> mode{"AI Interaction Mode"}

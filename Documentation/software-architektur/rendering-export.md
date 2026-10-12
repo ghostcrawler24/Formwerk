@@ -52,6 +52,8 @@ Ebene 3  Exporter, je ein Crate mit  trait Exporter
 
 **Im MVP** (beschlossen am 12.10.2026): **DWG, DXF, IFC und OBJ**, dieselben Formate wie beim [Import](#import). Die übrigen kommen später (grau gestrichelt).
 
+Der Export ist eine **eigene Funktion** des Bausteins Import/Export und **keine Routine** (beschlossen am 12.10.2026). Nach dem MVP kann eine [Routine](../routinen/routinen-README.md) einen Export als Schritt auslösen.
+
 ```mermaid
 flowchart LR
     model["Ebene 1<br/>Projektmodell (JSON)"] -->|Geometry-Crate| mid

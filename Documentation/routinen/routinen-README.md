@@ -1,5 +1,7 @@
 # Routinen (Routine)
 
+**Stand:** Später – Routinen kommen erst nach dem MVP (beschlossen am 12.10.2026). Das Konzept ist hier festgehalten, damit das MVP später dazu passt.
+
 ## Grundidee
 
 Eine **Routine** ist eine wiederholbare Abfolge von **Schritten** für alles, was nicht Geometrie erzeugt: **Organisation, Dokumentation und Berechnungen**. Routinen haben bewusst **keine Nodes**; Nodes sind der [Geometrie und Parametrik](../node-flow/node-flow-README.md) vorbehalten.
@@ -14,8 +16,8 @@ Eine **Routine** ist eine wiederholbare Abfolge von **Schritten** für alles, wa
 
 ## Schritte
 
-- **Zwei Schritt-Typen**, wie bei den Nodes:
-  - **Mechanisch:** deterministisch. Gleicher Input ergibt gleichen Output; für Maße, Filter, Berechnungen und Export.
+- **Zwei Schritt-Typen:**
+  - **Mechanisch:** deterministisch. Gleicher Input ergibt gleichen Output; für Maße, Filter, Berechnungen und das Auslösen von Exporten.
   - **KI:** interpretiert eine Anweisung. Prompt, Seed und Ergebnis werden eingefroren, damit der Lauf reproduzierbar ist.
 - **Jeder Schritt hat** einen Eingang (Auswahl von Bauteilen), Parameter, eine Anweisung und einen Ausgang.
 - **Erfolgs-Gate:** Jeder Schritt endet mit OK oder Fehler. Bei Fehler stoppt die Routine oder verzweigt in einen Fehlerpfad.
@@ -29,6 +31,8 @@ Eine **Routine** ist eine wiederholbare Abfolge von **Schritten** für alles, wa
 ## Stand und Widersprüche
 
 - **Nichts davon ist implementiert.**
+- **Nach dem MVP** (beschlossen am 12.10.2026): Im MVP gibt es keine Routinen und keinen Routinen-Editor. Bemaßungen und Beschriftungen zeichnet man im MVP von Hand.
+- **Export ist keine Routine** (beschlossen am 12.10.2026): Der Export in DWG, DXF, IFC und OBJ ist eine eigene Funktion des Bausteins Import/Export und gehört ins MVP (siehe [Rendering und Export](../software-architektur/rendering-export.md#drei-ebenen-für-den-export)). Eine Routine kann später einen Export als Schritt auslösen, z. B. „alle Grundrisse als DWG exportieren“.
 - **Name neu** (Verbesserungen vom Oktober 2026). In [`CONTEXT.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/CONTEXT.md) und den ADRs heißt es *Technical Workflow*.
 - **Berechnungen** sind als Bereich neu; die Quellen nennen nur Produktionsaufgaben wie Bemaßen, Beschriften und Export.
 - **Geänderter ADR:** ADR [0032](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0032-node-workflow-definitions-use-one-graph-schema-with-kind.md) legte *ein* Graph-Schema für Node Workflows und Technical Workflows fest. Er wird angepasst: Routinen bekommen ein eigenes Format, weil sie keine Nodes haben (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).

@@ -2,40 +2,40 @@
 
 **Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut. Die Liste der Nodes ist ein erster Katalog und wächst nach und nach (siehe [Umfang im MVP](node-flow-README.md#umfang-im-mvp)).
 
-Jedes Werkzeug hat einen **Haupt-Node** mit seinen Parametern (= Werkzeug-Einstellungen). Darunter hängen **einfache Nodes**, die für alle Werkzeuge und freien Formen gleich sind, und **werkzeugspezifische Nodes** (\*). Einträge in Klammern sind optional, also mögliche Erweiterungen.
+Jedes Werkzeug hat einen **Haupt-Node** mit seinen Parametern (= Werkzeug-Einstellungen). **Werkzeugspezifische Nodes** (\*), die das Element grundlegend definieren, gehören **zum Haupt-Node** und sind Teil der `parameters` (beschlossen am 12.10.2026). Außen hängen die **Ergänzungs-Nodes**: einfache Nodes, die für alle Werkzeuge und freien Formen gleich sind, und werkzeugspezifische Nodes, auf die das Element verzichten kann. Einträge in Klammern sind optional, also mögliche Erweiterungen.
 
 Die Werkzeuge stehen in der Reihenfolge ihrer Priorität. Details zu den Parametern: [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md).
 
 ## Wand
 
-- **Haupt-Node:** Achse (Start- und Endpunkt), Höhe, Dicke oder Aufbau, Bezugsseite (links, rechts, Mitte, Schicht, frei), Bezugsgeschoss, optional oberes Geschoss
-- **Nodes:** Schichten\*, Anschluss/Ecke\*, Öffnung\*, Profil, Raster/Array, Extrude, Material
+- **Haupt-Node:** Achse (Start- und Endpunkt), Höhe, Dicke oder Aufbau, Bezugsseite (links, rechts, Mitte, Schicht, frei), Bezugsgeschoss, optional oberes Geschoss, Schichten\*, Anschluss/Ecke\*, Öffnung\*
+- **Ergänzungs-Nodes:** Profil, Raster/Array, Extrude, Material
 - **Optional:** (Sockel\*), (Laibung\*), (Attika/Krone\*), (Unterteilen: Fassadenfelder), (Loft: organische Fassade), (Linie/Kurve: freie Fassadenkontur), (Boolean: eigene Ausschnitte), (Transformieren)
 
 ## Decke / Boden
 
-- **Haupt-Node:** Umriss (Polygon), Dicke oder Aufbau, Bezugsseite (oben, unten, Mitte, Schicht, frei), Geschoss/Höhe
-- **Nodes:** Schichten\*, Boolean (Aussparung), Offset, Extrude, Material
+- **Haupt-Node:** Umriss (Polygon), Aussparungen (innere Umrisse), Dicke oder Aufbau, Bezugsseite (oben, unten, Mitte, Schicht, frei), Geschoss/Höhe, Schichten\*
+- **Ergänzungs-Nodes:** Boolean, Offset, Extrude, Material
 - **Optional:** (Gefälle\*), (Randabschluss/Stirn\*), (Unterzug\*), (Unterteilen: Plattenstoß, Felder), (Raster/Array: Rippen, Lattung), (Linie/Kurve: gebogener Rand), (Abrunden/Fase)
 
 ## Fenster
 
-- **Haupt-Node:** Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe, Brüstungshöhe
-- **Nodes:** Rahmen\*, Verglasung\*, Fensterbank\*, Raster/Array (Teilung, Sprossen), Profil (Rahmenquerschnitt), Material
+- **Haupt-Node:** Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe, Brüstungshöhe, Rahmen\*, Verglasung\*
+- **Ergänzungs-Nodes:** Fensterbank\*, Raster/Array (Teilung, Sprossen), Profil (Rahmenquerschnitt), Material
 - **Optional:** (Laibung\*), (Sonnenschutz/Storen\*), (Öffnungsart/Flügel\*), (Sturz\*), (Boolean: Sonderform der Öffnung), (Linie/Kurve: Rund- oder Bogenfenster), (Objekt: Griff)
 
 ## Tür
 
-- **Haupt-Node:** Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe, Schwellenhöhe, Aufschlagrichtung, Flügelanzahl
-- **Nodes:** Türblatt\*, Zarge\*, Aufschlag-Symbol (2D)\*, Objekt (Beschlag), Profil (Zargenquerschnitt), Material
+- **Haupt-Node:** Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe, Schwellenhöhe, Aufschlagrichtung, Flügelanzahl, Türblatt\*, Zarge\*, Aufschlag-Symbol (2D)\*
+- **Ergänzungs-Nodes:** Objekt (Beschlag), Profil (Zargenquerschnitt), Material
 - **Optional:** (Oberlicht\*), (Seitenteil\*), (Schwelle\*), (Raster/Array: Kassetten, Füllungen), (Boolean: Glasausschnitt), (Objekt: Türschließer)
 
 ## Treppe
 
 Vorschlag, die Parameter der Treppe sind noch nicht festgelegt (siehe [Treppe](../zeichenwerkzeuge/treppe.md)).
 
-- **Haupt-Node:** Geschoss unten/oben, Lauflinie, Laufbreite, Steigung/Auftritt, Treppentyp (gerade, L, U, Wendel)
-- **Nodes:** Stufe\*, Podest\*, Wange/Holm\*, Raster/Array (Stufen entlang der Lauflinie), Profil (Stufenquerschnitt), Material
+- **Haupt-Node:** Geschoss unten/oben, Lauflinie, Laufbreite, Steigung/Auftritt, Treppentyp (gerade, L, U, Wendel), Stufe\*, Podest\*, Wange/Holm\*
+- **Ergänzungs-Nodes:** Raster/Array (Stufen entlang der Lauflinie), Profil (Stufenquerschnitt), Material
 - **Optional:** (Geländer\*), (Handlauf\*), (Setzstufe\*), (Linie/Kurve: freie Lauflinie), (Unterteilen: Stufenverteilung), (Extrude: Stufenkörper), (Loft: Wendel- oder Freiformwange), (Abrunden/Fase: Stufenkante)
 
 ## Gespeichert wird die Zusammensetzung
