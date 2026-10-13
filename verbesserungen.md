@@ -1,6 +1,510 @@
 
 ## Noch Offen:
 
+verbesserungs Punkte bei Wand, Dach, und Materialien sind: 
+Wand:
+- ecken werden nicht automatisch verknüpft. etweder hat man sie mit der polywand gezeichnet dan sind sie direkt verknüpft oder wenn an einzele wände zeichnet muss man in die nähe deiner wandecke kommen das man sie damit verknüpft so wie in ArchiCAD. wenn man die wand ecke erweitern möchte verhaltet es isch wie in ArchiCAD das man sie einfach verkürzen oder wegziehen kann und sie die koplung löst. das ist der standart. man kann es also option umstellen.
+Dach:
+- die Dachflächen lassen sich verschneiden und verknüpfen und passen sich gegenseitig an. heisst wenn zwei dachflächen verknüpft sind, sind sie voneinander abhängig (zb. wenn der eine dachwinkel angepasst wir und so die höhe verändert wir, ändert sich der winkel der anderen dachseite um sich anzupassen.)
+- bei dem (b Mehrflächendach) kann man jede einzelne seite einstellen. wenn deine haus seite sich jetzt verlängernwürde würde die sich das dach mitverändern jedoch kann definert werden wie (mit defienierung durch dachseiten winkel oder first punkte etc.) so können später automatisch parametrische häuser und gebeude generiert wernden. 
+Materialien:
+- im mvp gibt es nur eine oberfläche für alle seiten nicht einzeln.
+
+F6: das ist gut so
+T1: links/rechts und Innen/Aussen?
+T4: gut so
+D4: ja perfekt
+A2: gut so
+DA1: a ist der grundbaustein. b eperimentel integrieren
+DA4: Ortgang = senkrecht & Traufe einstellbar in grad
+S4: pro Muster wählbar, Standard Papier
+S5: das ist perfekt so
+M3: wie im Vorschlag
+M6: wie im Vorschlag
+T1 (Nachtrag): Vorschlag ok. Aussenwand innen/aussen, Innenwand Seite A/B mit Pfeil im Plan
+DA6: verknüpfte Dachflächen: Standard a (Traufen bleiben fest, First und andere Neigung passen sich an), pro Verknüpfung umstellbar
+
+Treppe:
+TR1:
+TR2:
+TR3:
+TR4:
+TR5:
+TR6:
+TR7:
+TR8:
+TR9:
+TR10:
+TR11:
+
+
+
+U1: nein treppe, freiformen und Objekte in MVP alles andere nicht.
+U2: Ojekt ist ein zeichenwerkzeug das objekte platzieren und saklieren kann.
+
+W1: im mvp
+W2: korrekt (und ecken zusammenfügen knopf)
+W3: verschenidungs tool wie in Archicad
+W4: mit integieren.
+
+F1: kann gekoppelt und entkoppelt sein wie in ArchiCAD
+F2: zerst nur als info (wenn zeit ist erweitern)
+F3: ja im mvp
+F4: ja im mvp
+F5: ja
+F6: aussen oder innen? 
+
+T1: genauer definieren?
+T2: 1 flügel im mvp
+T3: ja
+T4: genauer definieren?
+T5: nicht fest aber 90 ist standart
+
+D1: ja
+D2: mit gefälle und in einzelnen schichten möglich (wenn ein flach das eine dämmung im gefäll hat kann das Kies diese gefälle teoretisch ausgleichen)
+D3: Boden/Decke/Bodenplatte und Flachdach
+D4: genauer definieren?
+
+A1: nein gleiches werkzeug. decke ist ausgewählt und tool auch und man schneidet es einfach aus. (wie in Archicad)
+A2: genauer definieren?
+A3: ja
+A4: kann nicht ausserhalb liegen da es nur in der ausgewählten decke ligen kann bis un mit den rändern.
+A5: ja
+
+DA1: genauer definieren und besperechen?
+DA2: ja
+DA3: grad
+DA4: genauer definieren?
+DA5: nicht im MVP
+
+S1: Vollfläche + Muster + Mischschraffur %
+S2: ja nach SIA 400
+S3: ja
+S4: genauer definieren?
+S5: genauer definieren?
+
+M1: ja
+M2: ja
+M3: genauer definieren?
+M4: ja
+M5: alle seiten
+M6: genauer definieren?
+
+Klärung von Zeichnungs Tools & Funktionen:
+- IM mvp möchte ich für 3d tools Fenster, Türe, Wand, Decke, Deckenausschnitt und Dach.
+- alle 2d zeichnungs tool sind im MVP.
+- einache nodes können von allen tools genutzt werden da sie meistens einefache operationen und manipulatoren sind. 
+
+### Legende
+
+- ✓ = schon beschlossen (Doku oder Prototyp). Ohne Haken = Vorschlag, die Nummer (z. B. F4) verweist auf die offene Frage.
+- (in Klammern) = optionaler Node, mögliche Erweiterung
+- Längen in m, Winkel in °. Gespeichert wird immer in m, die Anzeige ist frei einstellbar.
+
+
+### Gemeinsam für alle Elemente (wird bei den Werkzeugen nicht wiederholt)
+
+- ✓ ID: lesbar und stabil, z. B. wall-001
+- ✓ Name
+- ✓ Layer (layerRef): Pflicht  
+- ✓ AI Access: free (Standard) / locked
+- ✓ Stifte für die 2D-Darstellung (Umriss- und Ansichtslinien)
+- ✓ Verknüpfung (gleich bei allen Werkzeugen, wie in ArchiCAD): In einem Zug gezeichnete Elemente (z. B. Polywand) sind direkt verknüpft. Einzeln gezeichnete werden verknüpft, wenn man nahe an den Anschlusspunkt kommt. Wegziehen oder Verkürzen löst die Verknüpfung. Das ist der Standard und lässt sich als Option umstellen. Was beim Anpassen fest bleibt, ist pro Verknüpfung umstellbar (z. B. Dach: Traufen fest, DA6)
+- ✓ Baustoff: Jeder Körper (Haupt-Node, Schicht, Teil) hat den Parameter Baustoff. Er bringt Schnittschraffur und Oberfläche mit, beides sind keine eigenen Nodes (siehe Baustoffe, Schraffuren und Oberflächen)
+- Schnittdarstellung (nur 3D-Elemente): Konturstift, Trennlinien zwischen den Schichten, Ausrichtung der Schraffur (am Element oder global)
+
+V: AI Access: wenn man in der node view ist kann man sogar nur einzelne parameter/Nodes sperren. so wird es nocht kontrolierter. wenn man im chat eine anfrage macht und diese gegen dan access verstossen würde dan bekommt man eine nachricht für erlaubniss (einmalig oder umschalten)
+
+
+### Einfache Nodes (für alle Werkzeuge)
+
+Punkt
+- Parameter: X, Y, Z
+- Ausgang: Punkt
+
+Linie/Kurve
+- Eingang: Punkte (mind. 2)
+- Parameter:
+    - Art: gerade, Bogen, Spline
+    - Bogen: Krümmung (Bulge) oder Radius
+    - geschlossen: ja/nein
+- Ausgang: Kurve
+
+Polygon
+- Eingang: Punkte (mind. 3) oder geschlossene Kurve
+- Parameter:
+    - Bögen pro Abschnitt (Bulge), 0 = gerade
+- Ausgang: geschlossener Umriss
+
+Profil
+- Eingang: optional Polygon (für eigene Form)
+- Parameter:
+    - Form: Rechteck, Kreis, eigene Form
+    - Rechteck: Breite, Höhe
+    - Kreis: Radius
+    - Bezugspunkt: Mitte, Ecke, frei
+    - Drehung
+- Ausgang: 2D-Querschnitt
+
+Extrude
+- Eingang: Profil oder Polygon, optional Pfad (Kurve)
+- Parameter:
+    - Länge oder „entlang Pfad“
+    - Richtung: senkrecht zum Profil oder Vektor X/Y/Z
+    - beidseitig: ja/nein
+- Ausgang: Körper
+
+Loft
+- Eingang: 2 oder mehr Profile oder Kurven (in Reihenfolge)
+- Parameter:
+    - Übergang: gerade, glatt
+    - geschlossen: ja/nein
+    - Ergebnis: Körper oder Fläche
+- Ausgang: Körper oder Fläche
+
+Offset
+- Eingang: Kurve oder Fläche
+- Parameter:
+    - Abstand (+ nach aussen, − nach innen)
+    - Ecken: spitz, rund, gefast
+- Ausgang: Kurve oder Fläche
+
+Raster/Array
+- Eingang: Element (Körper, Profil, Objekt), optional Kurve
+- Parameter:
+    - Art: Reihe, Raster, entlang Kurve
+    - Anzahl X / Y oder Abstand X / Y
+    - Startversatz
+    - an Kurve ausrichten: ja/nein
+- Ausgang: mehrere Elemente
+
+Boolean
+- Eingang: Körper A, Körper B (einer oder mehrere)
+- Parameter:
+    - Operation: vereinigen, abziehen, Schnittmenge
+- Ausgang: Körper
+
+Transformieren
+- Eingang: Element
+- Parameter:
+    - Verschieben: X, Y, Z
+    - Drehen: Winkel um X, Y, Z und Drehpunkt
+    - Skalieren: Faktor X, Y, Z und Bezugspunkt
+- Ausgang: Element
+
+Objekt
+- Eingang: optional Punkt (Position)
+- Parameter:
+    - Bibliotheksobjekt (Verweis)
+    - Position X, Y, Z
+    - Drehung
+    - Skalierung X, Y, Z
+    - Baustoff-Override (optional)
+- Ausgang: Körper
+
+Material
+- Eingang: Körper oder Fläche (z. B. selbst gebaute Geometrie wie eine Holzlattung)
+- Parameter:
+    - Baustoff (Verweis auf die Bibliothek), bringt Schnittschraffur und Oberfläche mit
+    - Oberfläche überschreiben (optional)
+    - gilt für: ganzen Körper oder einzelne Fläche
+- Ausgang: Körper oder Fläche mit Baustoff
+
+(Unterteilen)
+- Eingang: Kurve oder Fläche
+- Parameter:
+    - Art: gleich oder frei
+    - Anzahl oder Abschnittslänge
+    - bei Fläche: Anzahl in beide Richtungen
+- Ausgang: Abschnitte oder Teilflächen
+
+(Abrunden/Fase)
+- Eingang: Körper und ausgewählte Kanten
+- Parameter:
+    - Art: Abrunden oder Fase
+    - Radius bzw. Fasenbreite
+- Ausgang: Körper
+
+
+### Fenster
+
+Haupt-Node
+- ✓ Host-Wand (hostRef)
+- ✓ Abstand Mitte ab Wandanfang (centerDistanceAlongHost)
+- ✓ Breite (width)
+- ✓ Höhe (height)
+- ✓ Brüstungshöhe (sillHeight), gemessen ab Wandunterkante (F5)
+- Einbauposition in der Wandtiefe: Bezug aussen, innen, Mitte oder Kernschicht + Abstand (F4)
+
+Werkzeugspezifische Nodes im Haupt-Node (Pflicht)
+- ✓ Rahmen
+    - Ansichtsbreite
+    - Rahmentiefe
+    - Baustoff
+- ✓ Verglasung
+    - Glasdicke
+    - Baustoff (Glas)
+    - Scheiben: 1-, 2- oder 3-fach (nur Info) (F2)
+- Flügel (bisher optional, Vorschlag F3: ins MVP)
+    - Anzahl Flügel
+    - Öffnungsart pro Flügel: fest, Dreh, Drehkipp, Kipp
+    - Anschlag pro Flügel: links/rechts
+    - Flügelrahmen-Breite
+
+Ergänzende werkzeugspezifische Nodes
+- Fensterbank (F6): aussen/innen, Ausladung, Dicke, seitlicher Überstand, Baustoff
+- (Laibung): Bekleidungsdicke, Baustoff
+- (Sonnenschutz/Storen): Art (Lamellen, Rollladen, Markise), Kastenhöhe, Baustoff
+- (Sturz): Höhe, Auflagerlänge links/rechts, Baustoff
+
+Einfache Nodes: alle. Typisch: Raster/Array (Teilung, Sprossen), Profil (Rahmenquerschnitt), Material, (Boolean: Sonderform der Öffnung), (Linie/Kurve: Rund- oder Bogenfenster), (Objekt: Griff)
+
+
+### Türe
+
+Haupt-Node
+- ✓ Host-Wand (hostRef)
+- ✓ Abstand Mitte ab Wandanfang (centerDistanceAlongHost)
+- ✓ Breite (width)
+- ✓ Höhe (height)
+- ✓ Schwellenhöhe (thresholdHeight)
+- ✓ Aufschlagrichtung (T1)
+    - Bandseite: links/rechts
+    - Aufschlagseite: zu welcher Wandseite die Türe aufgeht
+- ✓ Flügelanzahl: 1 oder 2, bei 2 symmetrisch (T2)
+- Türart: Drehflügel (im MVP nur diese, T3)
+- Einbauposition in der Wandtiefe: wie beim Fenster (F4)
+
+Werkzeugspezifische Nodes im Haupt-Node (Pflicht)
+- ✓ Türblatt
+    - Dicke
+    - Baustoff
+- ✓ Zarge (T4)
+    - Ansichtsbreite
+    - Tiefe
+    - Baustoff
+- ✓ Aufschlag-Symbol (2D)
+    - Bogen mit festen 90° (T5)
+    - Stift
+
+Ergänzende werkzeugspezifische Nodes
+- (Oberlicht): Höhe, Kämpferhöhe, Verglasung wie beim Fenster
+- (Seitenteil): Seite (links, rechts, beide), Breite, Füllung (Glas oder geschlossen)
+- (Schwelle): Höhe, Tiefe, Baustoff
+
+Einfache Nodes: alle. Typisch: Objekt (Beschlag), Profil (Zargenquerschnitt), Material, (Raster/Array: Kassetten, Füllungen), (Boolean: Glasausschnitt), (Objekt: Türschliesser)
+
+
+### Wand
+
+Haupt-Node
+- ✓ Achse: Startpunkt und Endpunkt (gerade Strecke)
+- ✓ Höhe
+- ✓ Dicke (thickness) ODER Aufbau (assemblyRef), genau eins von beiden
+- ✓ Baustoff (materialRef), nur bei direkter Dicke
+- ✓ Bezugsseite (referenceSide): links, rechts, Mitte, Schicht, frei
+    - bei Schicht: zwischen welchen zwei Schichten
+    - bei frei: Abstand ab linker Kante
+- ✓ Bezugsgeschoss (baseStorey), Pflicht
+- ✓ oberes Geschoss (topStorey), optional: die Wand wächst mit der Geschosshöhe mit
+- Versatz unten (ab Bezugsgeschoss) und Versatz oben (zum oberen Geschoss)
+
+Werkzeugspezifische Nodes im Haupt-Node (Pflicht)
+- ✓ Schichten: kommen aus dem Aufbau. Pro Schicht:
+    - Baustoff (bringt Schnittschraffur und Oberfläche mit, pro Schicht überschreibbar)
+    - Dicke
+    - Kernschicht: ja/nein
+    - eigener Ausgang, damit man eine Schicht (z. B. Fassade) mit Nodes umgestalten kann
+- ✓ Anschluss/Ecke: wird berechnet, nicht gespeichert
+    - verbundene Wände (automatisch aus den Endpunkten)
+    - Art L, T, X (automatisch)
+    - Verschneidung der Schichten über die Baustoff-Priorität (W2, M1)
+- ✓ Öffnung: wird berechnet, nicht gespeichert
+    - Fenster und Türen dieser Wand (automatisch), keine eigenen Eingaben
+- An Dach anpassen (W3): Dachflächen (Verweise), schneidet die Wand an der Dachunterseite ab
+
+Ergänzende werkzeugspezifische Nodes
+- (Sockel): Höhe, Vor- oder Rücksprung, Baustoff
+- (Laibung): Bekleidungsdicke, Baustoff
+- (Attika/Krone): Höhe, Dicke, Überstand, Baustoff der Abdeckung
+
+Einfache Nodes: alle. Typisch: Profil, Raster/Array, Extrude, Material, (Unterteilen: Fassadenfelder), (Loft: organische Fassade), (Linie/Kurve: freie Fassadenkontur), (Boolean: eigene Ausschnitte), (Transformieren)
+
+
+### Decke
+
+Haupt-Node
+- ✓ Umriss: Polygon, Bögen als Bulge (D1)
+- ✓ Dicke (thickness) ODER Aufbau (assemblyRef)
+- ✓ Baustoff (materialRef), nur bei direkter Dicke
+- ✓ Bezugsseite (referenceSide): oben, unten, Mitte, Schicht, frei
+    - bei Schicht: zwischen welchen zwei Schichten
+    - bei frei: Abstand ab Oberkante
+- ✓ Bezugsgeschoss
+- Höhe: Versatz ab Bezugsgeschoss (D4)
+- Funktion: Boden, Decke, Bodenplatte, nur für Filter und IFC (D3)
+- ✓ Aussparungen: bisher innere Umrisse hier; Vorschlag A1: werden zum eigenen Deckenausschnitt
+
+Werkzeugspezifische Nodes im Haupt-Node (Pflicht)
+- ✓ Schichten: wie bei der Wand
+
+Ergänzende werkzeugspezifische Nodes
+- (Gefälle): Richtung, Gefälle in % oder °, betroffene Schichten (D2: später)
+- (Randabschluss/Stirn): Kanten, Höhe, Dicke, Baustoff
+- (Unterzug): Achse, Breite, Höhe, Baustoff
+
+Einfache Nodes: alle. Typisch: Boolean, Offset, Extrude, Material, (Unterteilen: Plattenstoss, Felder), (Raster/Array: Rippen, Lattung), (Linie/Kurve: gebogener Rand), (Abrunden/Fase)
+
+
+### Deckenausschnitt (Vorschlag A1: eigenes Werkzeug, Subblock der Decke)
+
+Haupt-Node
+- Host: Decke oder Dachfläche (hostRef) (A5)
+- Umriss: Polygon mit Bögen, Eingabehilfen Rechteck und Kreis (A2)
+- Lage relativ zur Decke (bewegt sich mit der Decke)
+- geht immer durch alle Schichten
+
+Werkzeugspezifische Nodes: keine
+
+Einfache Nodes: alle. Typisch: Offset (Ausschnitt vergrössern), Transformieren
+
+
+### Dach (Vorschlag DA1: Einzeldachfläche wie in ArchiCAD)
+
+Haupt-Node
+- Umriss: Polygon in der Draufsicht
+- Bezugslinie (Traufe): Start- und Endpunkt, um diese Linie ist die Fläche geneigt
+- Höhe der Bezugslinie: Versatz ab Bezugsgeschoss
+- Neigung: in ° oder %, je nach Einheiten (DA3)
+- Dicke ODER Aufbau, Baustoff bei direkter Dicke
+- Bezugsseite: oben, unten, Mitte, Schicht, frei (wie bei der Decke)
+- Bezugsgeschoss
+- Kantenausbildung: lotrecht oder rechtwinklig, für alle Kanten gleich (DA4)
+
+Werkzeugspezifische Nodes im Haupt-Node (Pflicht)
+- Schichten: wie bei der Wand
+- Verschneidung (First, Grat, Kehle): verbundene Dachflächen, wird berechnet
+
+Ergänzende werkzeugspezifische Nodes (alle später, DA5)
+- (Dachüberstand-Detail), (Rinne/Fallrohr), (Dachfenster)
+
+Einfache Nodes: alle. Typisch: Material, Raster/Array (Lattung, Ziegelreihen), Boolean
+
+
+### Treppe (Vorschlag, Fragen TR1 bis TR11)
+
+Haupt-Node
+- Lauflinie: Polylinie aus geraden Abschnitten, der Treppentyp (gerade, L, U) ergibt sich aus ihrer Form (TR1, TR2)
+- Lage der Lauflinie: Mitte, links oder rechts (wie die Bezugsseite der Wand)
+- Laufbreite
+- Bezugsgeschoss (unten) und oberes Geschoss, Versatz unten und oben (TR3)
+- Gesamthöhe: wird aus den Geschossen berechnet
+- Zielsteigung, Anzahl Steigungen (berechnet, überschreibbar), Auftritt (aus der Schrittmassregel berechnet, überschreibbar) (TR4)
+- Konstruktionsart: massiv (Laufplatte) oder Wangentreppe (TR6)
+
+Werkzeugspezifische Nodes im Haupt-Node (Pflicht)
+- Stufe
+    - Trittstufendicke
+    - Unterschneidung
+    - Setzstufe: ja/nein, Dicke (TR11)
+    - Baustoff
+- Podest: automatisch an jedem Knick der Lauflinie (TR7)
+    - Länge (Standard = Laufbreite)
+    - Dicke
+    - Baustoff
+- Laufplatte (nur massiv): Dicke, Baustoff
+- Wange (nur Wangentreppe): Seite (links, rechts, beide), Höhe, Dicke, Baustoff
+- 2D-Darstellung (TR10)
+    - Bruchlinie auf Schnitthöhe der View
+    - Lauflinie mit Pfeil und Punkt am Antritt
+    - Teil oberhalb der Schnitthöhe gestrichelt
+    - Stufennummern: ja/nein
+
+Ergänzende werkzeugspezifische Nodes
+- (Handlauf) (TR9): Seite, Höhe, Profil, Abstand zur Wand, Baustoff
+- (Deckenausschnitt erzeugen) (TR8): Decke (Verweis), Kopffreiheit, Abstand zum Lauf
+- später: (Geländer), (Holm), (gewendelte Stufen), (Spindeltreppe)
+
+Prüfregeln, nur als Warnung (TR5)
+- Steigung, Auftritt, Schrittmass (2 Steigungen + 1 Auftritt), Mindest-Laufbreite, Kopfhöhe
+- Grenzwerte in den Einstellungen, Standardwerte für die Schweiz
+
+Einfache Nodes: alle. Typisch: Raster/Array (Stufen entlang der Lauflinie), Profil (Stufenquerschnitt), (Linie/Kurve: freie Lauflinie), (Loft: Freiform-Wange), (Abrunden/Fase: Stufenkante)
+
+
+### Freiform
+
+Haupt-Node
+- 3D: ✓ Position (X, Y, Z), ✓ Geschoss, Drehung, Baustoff (Standard für alle Körper der Freiform)
+- 2D: ✓ View
+
+Einfache Nodes: alle
+
+
+### Schraffur (2D-Werkzeug)
+
+Haupt-Node,
+- ✓ View: gehört zu genau einer View
+- Umriss: Polygon mit Bögen, Löcher als innere Umrisse
+- ✓ Muster: Verweis auf ein gespeichertes Schraffur-Muster (siehe Baustoffe, Schraffuren und Oberflächen)
+- Vordergrundstift und Hintergrundstift (S5)
+- Ausrichtung: an Papier oder Modell gebunden (S4), Ursprung, Drehung
+- Konturlinie: ja/nein, Stift, Linienart
+
+Einfache Nodes: alle, die in 2D Sinn ergeben: Punkt, Linie/Kurve, Polygon, Offset, Raster/Array, Boolean, Transformieren, (Unterteilen)
+
+
+### Baustoffe, Schraffuren und Oberflächen (CAD-Attribute in der Bibliothek, kein Werkzeug)
+
+✓ Schnittschraffur und Oberfläche sind keine eigenen Nodes. Sie gehören zum Baustoff, und der Baustoff ist ein Parameter im Node (Haupt-Node, Schicht, Teil). Der einfache Node „Material“ weist selbst gebauter Geometrie einen Baustoff zu.
+
+✓ Baustoff (verbindet 2D und 3D)
+- Name
+- Schnittschraffur: Verweis auf ein Schraffur-Muster
+- Vordergrund- und Hintergrundstift der Schnittfläche
+- Oberfläche: Verweis (für 3D)
+- Verschneidungspriorität: 0 bis 999, der höhere Baustoff schneidet den tieferen (W2)
+- optional: Wärmeleitfähigkeit λ, Dichte (nur gespeichert, keine Berechnung im MVP) (M6)
+
+Bei mehrschichtigen Bauteilen
+- Jede Schicht hat ihren eigenen Baustoff und bekommt so Schraffur und Oberfläche automatisch.
+- Benachbarte Schichten mit gleichem Baustoff werden zu einer Schraffurfläche.
+- An Ecken und Anschlüssen verschneiden sich die Schichten nach der Priorität.
+- Schraffur oder Oberfläche lassen sich pro Schicht bzw. Teil im Node überschreiben.
+- Ändert man einen Baustoff in der Bibliothek, ändern sich alle Bauteile, die ihn nutzen.
+- Fenster und Türe funktionieren genauso, mit Teilen (Rahmen, Glas, Türblatt, Zarge) statt Schichten.
+
+✓ Schraffur-Muster (gespeichert in der Bibliothek, besteht selbst aus Nodes)
+- Name
+- Art: Vollfläche oder Muster (S1)
+- Muster-Kachel: Breite und Höhe, Inhalt aus 2D-Nodes (Punkt, Linie/Kurve, Polygon, Raster/Array, Transformieren …), wird über die ganze Fläche wiederholt
+- Standard-Stifte: Vordergrund und Hintergrund
+- Massstab: an Papier oder Modell gebunden (S4)
+- Standardsatz nach SIA 400 (S2), eigene Muster im Node-Editor bauen und speichern (S3)
+
+Oberfläche (für 3D)
+- Name
+- Farbe
+- Textur: Bild in cad/textures/ (M3)
+- Texturgrösse in m (Breite × Höhe), automatisch projiziert (M4)
+- Rauheit: 0 bis 1
+- Metall: 0 bis 1
+- Transparenz: 0 bis 1
+
+✓ Aufbau (mehrschichtig, assemblyRef)
+- Name
+- Schichten von aussen nach innen, pro Schicht: Baustoff, Dicke
+- Kernschicht (welche Schichten)
+- Gesamtdicke: wird berechnet
+
+
+
+
+
+
+
+
+
 Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 - https://www.youtube.com/watch?v=tTK2OScezLI
 
@@ -10,7 +514,7 @@ Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 
 ## verbessert: 
 
-    UI Don'ts 13.10.2026 19:45 bis :
+    UI Don'ts 13.10.2026 19:45 bis 20:20 :
     - Purple & Blau grediants
     - over rounded corners
     - Inter Typography

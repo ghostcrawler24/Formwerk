@@ -1,6 +1,33 @@
 # Zeitdokumentation Formwerk
 
 
+## 13.10.2026
+
+Zeitaufwand: ca. 10 h (10:00 bis 12:30, 15:10 bis 18:10 und 19:45 bis 00:30; KI-Chat und Sperre für die KI ca. 2,5 h, Pläne und Oberfläche ca. 3 h, Gestaltung und Parameter der Zeichenwerkzeuge ca. 4,5 h)
+
+Am Morgen ging es um die KI:
+- Die drei Modi sind genauer beschrieben. Im Ask Mode kann man zu allem Fragen stellen, zur Software wie zum Projekt. Im Approval Mode setzt die KI den Auftrag direkt im Modell um, die Änderungen sind hervorgehoben, bis man alle annimmt oder pro Eintrag entscheidet.
+- Jedes Element hat einen AI Access: „free“ (Standard) oder „locked“. Ein gesperrtes Element darf die KI in keinem Modus ändern, auch nicht indirekt. Der Nutzer selbst kann es weiter bearbeiten. Das Schloss in der Bauteil-Liste ist genau diese Sperre.
+- Im Chat lassen sich gezielt Geschosse, Elemente und einzelne Parameter referenzieren, zum Beispiel `#wall-001.height`. Was man gerade ausgewählt hat, kann man wie in VS Code direkt in den Chat übernehmen. Ohne Referenz bekommt die KI nur eine kompakte Übersicht des Modells, damit sie wenig Kontext braucht.
+- PDFs, Fotos und Webseiten kann man an einen Auftrag hängen. Sie sind nur Kontext für die KI und kommen nicht ins Projekt.
+
+Am Nachmittag (15:10 bis 18:10) habe ich die Pläne und die Oberfläche festgelegt:
+- Pläne sind jetzt im MVP. Der Aufbau folgt ArchiCAD: Gezeichnet wird in der View, gespeicherte Ausschnitte (Saved Views) halten Ausschnitt, Maßstab und Darstellung fest, und diese werden auf Layouts mit Plankopf platziert. Plansets ordnen und nummerieren die Layouts.
+- Ein neuer Planindex auf einem Layout erstellt einen Commit mit Git-Tag. So lässt sich jeder ausgegebene Planstand wiederherstellen. Layouts lassen sich als PDF, DWG und DXF exportieren, Plansets als einzelne oder zusammengefasste PDFs.
+- Die Oberfläche hat eine feste Grundanordnung: links Navigator und Git, in der Mitte Tabs mit bis zu vier Split-Views, rechts der KI-Chat mit zuschaltbarer Bauteil-Liste. Per Snapping lässt sich alles umstellen. Parameter bearbeitet man wie in ArchiCAD im Einstellungsdialog. Der Flow Mode bleibt, sein Design wird noch überarbeitet.
+
+Am Abend (19:45 bis 00:15) habe ich zuerst festgehalten, was bei der Gestaltung vermieden wird, zum Beispiel Milchglas, Glow-Effekte, Pillen-Buttons und die Schrift Inter. Ecken werden höchstens 8 px gerundet, 20 bis 50 % weniger als in VS Code.
+
+Danach habe ich für alle Zeichenwerkzeuge aufgeschrieben, welche Parameter und Nodes sie haben: Wand, Decke, Deckenausschnitt, Fenster, Tür, Dach, Treppe, Freiform, Schraffur sowie Baustoffe und Oberflächen. Dazu habe ich die offenen Fragen beantwortet. Unter anderem:
+- Im MVP gibt es als 3D-Werkzeuge Fenster, Tür, Wand, Decke, Deckenausschnitt, Dach, Treppe, Freiform und Objekt, dazu alle 2D-Werkzeuge.
+- Wände und andere Elemente werden wie in ArchiCAD verknüpft: in einem Zug gezeichnet direkt, sonst durch Annähern an den Anschlusspunkt. Wegziehen löst die Verknüpfung.
+- Verknüpfte Dachflächen passen sich gegenseitig an. Standardmäßig bleiben die Traufen fest, das ist pro Verknüpfung umstellbar.
+- Im MVP hat ein Element nur eine Oberfläche für alle Seiten.
+- Die Fragen zur Treppe sind noch offen.
+
+Commits: 12:27, 19:53 und 20:20 (die Arbeit an den Werkzeug-Parametern ist noch nicht committet)
+
+
 ## 12.10.2026
 
 Zeitaufwand: ca. 6 h (10:45 bis 13:10, 14:50 bis 16:20 und 18:45 bis 20:45; Node-Flow ca. 0,5 h, MVP in die Doku übernommen ca. 1 h, offene Fragen geklärt ca. 1 h, Architektur und Diagramme ca. 1,5 h, Node-Workflows und SVG-Diagramme ca. 2 h)
