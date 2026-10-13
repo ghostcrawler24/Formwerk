@@ -114,6 +114,7 @@ Damit gilt ADR 0035 („nicht automatisch“) nicht mehr, auch nicht für freie 
 - **Werkzeug für den Normalgebrauch:** Die Werkzeug-Einstellungen bleiben übersichtlich und decken die üblichen Fälle ab.
 - **Node-Ansicht für die Tiefe:** Wer mehr will, wechselt bei einem bestimmten Bauteil in die Node-Ansicht. Dort sieht man, welche Nodes wie zusammenhängen, und kann sie ergänzen und bearbeiten.
 - **Beispiel Wand:** Eine mehrschichtige Wand stellt man ganz normal im Wand-Werkzeug über einen Aufbau ein. Soll eine einzelne Schicht, etwa die Fassade, geometrisch und optisch ganz anders aussehen, wäre das in den Werkzeug-Einstellungen sehr aufwendig. In der Node-Ansicht dieser Wand hängt man stattdessen an die Fassadenschicht eigene Nodes an.
+- **Parameter im KI-Chat** (beschlossen am 13.10.2026): Ein ausgewählter Parameter lässt sich direkt im KI-Chat referenzieren, z. B. `#wall-001.height` (siehe [Kontext: Referenzen und Anhänge](../software-architektur/ki-aenderungsablauf.md#kontext-referenzen-und-anhänge)).
 
 ### Element-Beispiel: Außenwand wall-001
 

@@ -64,6 +64,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | AI Interaction Mode | Berechtigungsstufe: **Ask** (nur antworten), **Approval** (vorschlagen, Nutzer gibt frei), **Full Access** (direkt ändern) |
 | AI Change Set | Ein KI-Vorschlag, als Ganzes oder pro Eintrag annehmbar oder ablehnbar |
 | AI Repair Attempt | Genau ein automatischer Reparaturversuch nach fehlgeschlagener Prüfung |
+| AI Access | Sperre pro Element: **free** (KI darf ändern) oder **locked** (KI darf in keiner Weise ändern). Gilt nur für die KI, nicht für den Nutzer |
 
 ## Nodes, Routinen und Herkunft
 

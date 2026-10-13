@@ -44,12 +44,16 @@ In der [Zielarchitektur](../software-architektur/software-architektur-README.md)
 
 - **Bauteil-Liste:** pro Zeile Nummer (`#1`), Name und Schloss zum Sperren. Subblöcke (Fenster, Tür) stehen eingerückt unter ihrem Host.
 - **Eigenschaften:** Formular zum gewählten Bauteil, z. B. „Höhe [mm]“, dazu **Sperren** und **Löschen**. Ohne Auswahl: „Kein Bauteil ausgewählt.“
+- **Schloss** (beschlossen am 12.10.2026): Es sperrt das Bauteil **nur für die KI** (AI Access `locked`), der Nutzer kann es weiter bearbeiten (siehe [Sperre für die KI](../software-architektur/ki-aenderungsablauf.md#sperre-für-die-ki)).
 
 ### Tab „KI-Chat“
 
 - Nachrichten: Nutzer rechts, KI links, System-Log mit ✓/✗-Zeilen.
 - **`#n`** in der Nachricht verweist auf ein Bauteil, **`@`** öffnet eine Auswahlliste der Bauteile.
 - **📎** hängt Bilder oder Skizzen an (Vorschau als Thumbnails).
+- **Im MVP dazu** (beschlossen am 12.10.2026): Referenzen auf Storeys und einzelne Parameter, nicht nur auf Bauteile, und als Anhänge auch PDFs, sonstige Dateien und Webseiten per Link (siehe [Kontext: Referenzen und Anhänge](../software-architektur/ki-aenderungsablauf.md#kontext-referenzen-und-anhänge)).
+  - Schreibweise mit lesbaren IDs statt `#n`: `#storey-ground`, `#wall-001`, `#wall-001.height`. `@` sucht über alle drei Arten.
+  - Was ausgewählt ist, lässt sich **wie in VS Code direkt im Chat referenzieren**: Elemente aus jeder Ansicht, Parameter aus der Node-Ansicht.
 - Aufklappbar: Verbindungsstatus (Punkt + Text) und Feld für den API-Schlüssel.
 - **Enter** sendet, **Shift+Enter** macht einen Zeilenumbruch.
 
@@ -138,7 +142,7 @@ Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Be
 - **Fehlende Oberflächen**, die Zielarchitektur und ADRs voraussetzen:
   - Working Changes, Git-Historie als Grafik, Branch-Vergleich, Merge mit Konfliktlösung, Push/Pull, GitHub Issues ([Git-Struktur](../git-struktur/git-struktur-README.md#umfang-im-mvp))
   - Hinweise und ihre Einstellung (einmal bestätigen oder ganz ausschalten, siehe [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md))
-  - Wahl des AI Interaction Mode und Prüfung von AI Change Sets ([KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md))
+  - Wahl des AI Interaction Mode und Prüfung von AI Change Sets: Hervorhebung im Viewport, **Alle annehmen** oder pro Eintrag ([Prüfen im Modell](../software-architektur/ki-aenderungsablauf.md#prüfen-im-modell))
   - Provenance
   - Node-Editor und Node-Ansicht eines Bauteils ([Node-Flow](../node-flow/node-flow-README.md))
   - Layer, Materialien, Aufbauten ([CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md))

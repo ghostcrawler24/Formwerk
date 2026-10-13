@@ -94,7 +94,7 @@ Der Project Kernel teilt jedes Prüfergebnis in zwei Stufen ein, wie sein `Valid
 | **Warnung** | Jedes Element ist in sich korrekt, passt aber nicht mehr zu einem anderen | Fenster ragt nach einer Wandänderung aus der Wand, Bemaßung veraltet oder verwaist, verwaiste Nodes | Die Änderung ist **gültig**. Das Element wird markiert, die UI zeigt einen **Hinweis**. Ein Model Commit bleibt möglich, die Warnungen stehen in seiner Zusammenfassung. |
 
 - **„Ungültig“ heißt immer: mindestens ein Fehler.** Ein Element mit Warnung ist nicht ungültig.
-- **KI:** Den AI Repair Attempt gibt es nur bei Fehlern. Warnungen zeigt sie an, der Nutzer entscheidet (siehe [KI-Änderungsablauf](ki-aenderungsablauf.md)).
+- **KI:** Den AI Repair Attempt gibt es nur bei Fehlern. Warnungen zeigt sie an, der Nutzer entscheidet (siehe [KI-Änderungsablauf](ki-aenderungsablauf.md)). Ändert die KI ein Element, das für sie gesperrt ist, ist das ein Fehler (siehe [Sperre für die KI](ki-aenderungsablauf.md#sperre-für-die-ki)).
 - **Prototyp:** Er behandelt „Öffnung liegt außerhalb der Wand“ noch als Fehler.
 
 ## Umfang im MVP

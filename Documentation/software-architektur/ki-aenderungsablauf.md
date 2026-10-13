@@ -6,8 +6,8 @@ Die KI ändert das Modell wie jeder andere Weg **nur über den Project Kernel** 
 
 | AI Interaction Mode | Verhalten |
 | --- | --- |
-| **Ask** | Nur antworten, keine Änderung. Landet nicht im Provenance Log. |
-| **Approval** | KI schlägt ein AI Change Set vor, der Nutzer gibt es ganz oder pro Eintrag frei. |
+| **Ask** | Nur antworten, keine Änderung. Fragen zu allem, zur Software wie zum Projekt. Landet nicht im Provenance Log. |
+| **Approval** | KI setzt den Auftrag als AI Change Set im Modell um, hervorgehoben, bis der Nutzer es ganz oder pro Eintrag freigibt (siehe [Prüfen im Modell](#prüfen-im-modell)). |
 | **Full Access** | Gültige Änderungen werden direkt übernommen, mit einer prüfbaren Zusammenfassung. |
 
 **Fehler und Warnungen** (beschlossen am 12.10.2026): Nur ein **Fehler** macht einen Eintrag ungültig und löst den AI Repair Attempt aus. Eine **Warnung**, z. B. ein Fenster, das nach dem Kürzen der Wand herausragt, repariert die KI nicht selbst. Sie zeigt sie im AI Change Set bzw. in der Zusammenfassung an, und der Nutzer entscheidet (siehe [Fehler und Warnungen](software-architektur-README.md#fehler-und-warnungen)).
@@ -33,5 +33,52 @@ flowchart TD
 *Als Datei: [SVG](diagramme/svg/ki-aenderungsablauf.svg) · [PNG](diagramme/png/ki-aenderungsablauf.png)*
 
 Was danach mit den Working Changes passiert: [Git-Struktur](../git-struktur/git-struktur-README.md).
+
+## Prüfen im Modell
+
+**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+
+- Liefert die KI im Approval Mode ein AI Change Set, sieht man die Änderungen **sofort im Modell, visuell hervorgehoben**. Sie sind noch keine Working Changes.
+- Am Ende wählt der Nutzer **Alle annehmen** oder entscheidet **pro Eintrag**. Angenommene Einträge werden Working Changes, abgelehnte verschwinden wieder aus dem Modell.
+- Die Hervorhebung bleibt, **bis über alle Einträge entschieden ist**.
+- Wie bei Konflikten gilt die Abhängigkeitsreihenfolge: Ein Fenster kommt erst an die Reihe, wenn über seine Wand entschieden ist (siehe [Merge und Konflikte](../git-struktur/git-struktur-README.md#merge-und-konflikte)).
+
+## Sperre für die KI
+
+**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+
+Jedes Element hat eine von zwei Stufen für den **AI Access**:
+
+| Stufe | Bedeutung |
+| --- | --- |
+| **free** | Die KI darf das Element ändern. Standard für neue Elemente. |
+| **locked** | Die KI darf das Element **in keiner Weise** ändern: nicht verschieben, nicht ändern, nicht löschen, keine Nodes ergänzen. |
+
+- **Gilt nur für die KI.** Der Nutzer bearbeitet ein gesperrtes Element weiter wie jedes andere. Das Schloss in der Bauteil-Liste ist diese Sperre (siehe [UI](../ui/ui-README.md#tab-bauteile)).
+- **Gilt in jedem Modus**, auch im Full Access Mode. Lesen darf die KI ein gesperrtes Element weiterhin, z. B. für Fragen im Ask Mode oder als Bezug für andere Änderungen.
+- **Prüfung im Project Kernel:** Ein Change Entry der KI, der ein gesperrtes Element ändern würde, ist ein **Fehler** und wird wie jeder Fehler behandelt (AI Repair Attempt, danach blockiert). Das gilt auch **indirekt**: Löscht die KI eine Wand, in der ein gesperrtes Fenster sitzt, würde das Fenster mitgelöscht (siehe [Löschen](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)); der Eintrag wird blockiert.
+- **Warnungen** an einem gesperrten Element bleiben möglich. Kürzt die KI eine freie Wand, sodass ein gesperrtes Fenster herausragt, bleibt das Fenster unverändert und wird nur markiert (siehe [Fehler und Warnungen](software-architektur-README.md#fehler-und-warnungen)).
+- **Ablage:** Die Stufe steht in der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md). So wird sie mitcommittet und gilt für alle im Team.
+
+## Kontext: Referenzen und Anhänge
+
+**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut
+
+- **Teile des Modells referenzieren:** Damit die KI möglichst wenig Tokens und Kontext braucht, kann der Nutzer gezielt einzelne Teile des Modells in den Auftrag geben: ein **Storey**, einzelne **Elemente** oder einzelne **Parameter** eines Elements.
+- **Schreibweise** (beschlossen am 13.10.2026): `#` mit der ID, ein Punkt trennt den Parameter ab. Die `@`-Auswahlliste sucht über alle drei Arten und fügt die Referenz in dieser Form ein (siehe [UI](../ui/ui-README.md#tab-ki-chat)).
+
+  | Referenz auf | Beispiel |
+  | --- | --- |
+  | Storey | `#storey-ground` |
+  | Element | `#wall-001` |
+  | Parameter | `#wall-001.height` |
+
+- **Auswahl direkt referenzieren** (beschlossen am 13.10.2026): Wie in VS Code lässt sich das, was der Nutzer gerade ausgewählt hat, **direkt im Chat referenzieren**, ohne es zu suchen. Für **Elemente** gilt das in **allen Ansichten** (3D, Grundriss, Schnitt, Ansicht, Bauteil-Liste), für **Parameter** in der [Node-Ansicht](../node-flow/node-flow-README.md#node-ansicht-eines-bauteils). Was nicht ausgewählt ist, findet man über `@` oder `#`.
+- **Ohne Referenz** (beschlossen am 13.10.2026): Die KI bekommt immer eine **kompakte Übersicht** des Modells: Storeys und die Liste der Elemente mit ID, Typ, Name und Host-Baum, **ohne Parameter**. Braucht sie Details zu einem Element, holt sie sie beim Project Kernel ab. Referenzierte Teile bekommt sie samt Details direkt mit.
+- **Externe Anhänge:** PDFs, Fotos, sonstige Dateien und Webseiten (per Link) lassen sich an einen Auftrag hängen, z. B. ein Bestandsplan als PDF oder ein Produktdatenblatt. Sie sind **nur Kontext** für die KI: Sie werden nicht Teil des Modells und nicht ins Projekt kopiert.
+
+## Offen
+
+- **Beim Bauen festzulegen:** Feldname für den AI Access in der Bauteil-Datei
 
 Quellen: ADR [0019](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0019-full-access-mode-applies-directly-with-reviewable-summary.md), [0023](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md)–[0027](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0027-ai-provenance-stores-structured-results-not-raw-responses.md)

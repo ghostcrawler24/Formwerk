@@ -4,20 +4,42 @@
 
 
 
-UI / Plansets 12.10.2026:
+Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
+- https://www.youtube.com/watch?v=tTK2OScezLI
+
+
+
+
+
+UI / Plansets 13.10.2026:
 - pläne und plansets sind dafür da das model in einer besimmten darstellung fest zu halten und es als presentable pläne zu exportieren mit Plankopf etc.
 - 
 
 
 
-
-
-
-Rutinen 12.10.2026:
-- diese werden erst nach den MVP erstellt.
-
-
 ## verbessert: 
+
+    KI Interaktionen 12.10.2026 bis 23:45:
+
+        Element berechntigungen:
+        - es gibt 2 möglichkeiten. free= bearbeitbar für ki und Locked= unterkeinen umständen von ki veränderbar (in keinster weise)
+
+        Referenzieren:
+        - um möglichst effizent tokens und kontext zu nutzen kann man einzele teil des Modeles referenzieren (Geschoss, Elemente oder auch parameter)
+
+        Exicution modi:
+        - question mode: man kann fragen zu allen themen stellen die man möchte und bekommt auskunft über die Software und über das Projekt selber.
+        - auto mode: Es werden Aufgeben und instuktionen im model umgesetz und am ende gibt es einen aprove all oder partial funktion wo man die einzelnen Implementierungen/Änderungen aproven kann.
+
+        Review:
+        - wenn etwas am model von ki geändert wir wird dies visuel ge highlighted bis alle Implementierungen/Änderungen aproved worden sind
+
+        Add:
+        - die möglichkeit dinge zu referenzieren wie PDFs, Fotos, Files, Webseiten etc.
+
+
+    Rutinen 12.10.2026:
+        - diese werden erst nach den MVP erstellt.
 
 
     bearbeitet 08.10.26: 
