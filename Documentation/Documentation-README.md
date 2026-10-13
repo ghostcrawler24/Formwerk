@@ -20,7 +20,7 @@
 | [Routinen](routinen/routinen-README.md) | Organisation, Dokumentation, Berechnungen: Bemaßen, Beschriften, Mengen (bisher *Technical Workflow*). Kommen nach dem MVP |
 | [Software-Architektur](software-architektur/software-architektur-README.md) | Zielarchitektur und Modularität, KI-Änderungsablauf, Plattformen (Desktop/Web/iPad), Rendering und Export, Project Kernel (der vorhandene Code) |
 | [Views, Layouts und Plansets](plaene/plaene-README.md) | Pläne: Views, Saved Views, Layouts mit Plankopf, Plansets, Planindex, Export als PDF/DWG/DXF |
-| [UI](ui/ui-README.md) | Oberfläche: Grundanordnung, Bauteil-Liste, Einstellungsdialog, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
+| [UI](ui/ui-README.md) | Oberfläche: Gestaltung (No-Gos), Grundanordnung, Bauteil-Liste, Einstellungsdialog, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
 | [Domänensprache](domaenensprache.md) | Feste englische Fachbegriffe, gelten für alle Bereiche |
 
 ## Stand-Begriffe

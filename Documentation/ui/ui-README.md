@@ -17,6 +17,43 @@ In der [Zielarchitektur](../software-architektur/software-architektur-README.md)
   - Zur Grundanordnung kann man jederzeit zurückkehren.
 - **Node-Ansicht** wird parallel zu den Werkzeugen entwickelt (siehe [Node-Flow](../node-flow/node-flow-README.md#umfang-im-mvp)).
 
+## Gestaltung: was vermeiden
+
+**Stand:** Beschlossen am 13.10.2026
+
+Formwerk ist ein Arbeitswerkzeug und soll nicht nach austauschbarer Web-App aussehen. Diese Muster sind ausgeschlossen:
+
+| Vermeiden | Gemeint ist |
+| --- | --- |
+| **Lila-blaue Verläufe** | Farbverläufe von Lila nach Blau, z. B. in Buttons, Hintergründen oder Logos |
+| **Zu stark gerundete Ecken** | Große Radien an Panels, Karten und Feldern. Erlaubt sind die [Eckradien](#eckradien) unten. |
+| **Inter als Schrift** | Die Schriftart Inter |
+| **Pillenförmige Buttons** | Buttons mit voll gerundeten Enden |
+| **Glow-Effekte** | Leuchtende Ränder, Schein um Elemente oder Text |
+| **Bento-Grid-Layout** | Kachel-Raster aus verschieden großen, abgerundeten Karten |
+| **Milchglas-Effekte** | Halbtransparente, unscharfe Flächen (Frosted Glass, `backdrop-filter: blur`) |
+| **Übergroße, fette Überschriften** | Headlines, die mehr Platz einnehmen als der Inhalt braucht |
+| **Zu viele Schatten** | Schatten als Standard für jede Fläche statt nur dort, wo etwas wirklich über anderem liegt |
+| **Generische Farbpaletten** | Standardfarben aus Frameworks oder Betriebssystemen ohne eigenen Charakter. Die eigene Palette wird **erst am Ende** festgelegt, bis dahin bleiben die Farben des Templates. |
+
+### Eckradien
+
+**Stand:** Beschlossen am 13.10.2026
+
+Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. Grundlage sind die Radius-Tokens von VS Code (`cornerRadius.*` in [`baseSizes.ts`](https://github.com/microsoft/vscode/blob/main/src/vs/platform/theme/common/sizes/baseSizes.ts), Stand 13.10.2026). Formwerk nimmt pro Stufe einen ganzen Pixelwert aus dem erlaubten Bereich.
+
+| Stufe | VS Code | Erlaubt (−20 bis −50 %) | **Formwerk** | Verwendung (wie in VS Code) |
+| --- | --- | --- | --- | --- |
+| `xs` | 2 px | 1–1,6 px | **1 px** | Checkboxen, Toggles, kleine Markierungen |
+| `s` | 4 px | 2–3,2 px | **3 px** | Buttons, Eingabefelder, Toasts |
+| `m` | 6 px | 3–4,8 px | **4 px** | Basiswert, z. B. Listeneinträge, Tooltips |
+| `l` | 8 px | 4–6,4 px | **6 px** | Menüs, Kontextmenüs |
+| `xl` | 12 px | 6–9,6 px | **8 px** | Dialoge, Befehlspalette |
+
+- **Größer als 8 px wird nichts gerundet.**
+- **Voll rund** (`50 %`) nur für Elemente, die wirklich rund sind, z. B. Statuspunkte. Nie für Buttons oder Felder (keine [Pillen-Buttons](#gestaltung-was-vermeiden)). Den Wert `cornerRadius.circle` von VS Code übernimmt Formwerk deshalb nicht.
+- Panels, View und Leisten, die am Fensterrand oder aneinander anliegen, haben **keine** Rundung.
+
 ## Grundanordnung
 
 **Stand:** Beschlossen am 13.10.2026, nicht gebaut. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
@@ -130,7 +167,7 @@ Ein **vereinfachtes Dashboard**, eingeschaltet über den Schalter „Flow“ in 
 | Chat | unten, schmaler Balken | Chat-Eingabe und Antworten, **keine Infos zu ausgewählten Elementen** |
 | Werkzeugpalette | frei verschiebbar oder an **jeder der 4 Seiten** andockbar, wie im Normalmodus | Dieselben Werkzeuge wie die Werkzeugleiste, dazu **Fang** (Raster + Endpunkte), **Grundriss ↔ 3D** und **Rückgängig** |
 
-Im Template liegen statt der beiden Balken Glas-Overlays: oben rechts Logo und Ausstieg, unten mittig ein Karten-Stapel (Nutzer, KI-Antwort, Änderungs-Log mit ✓, System-Hinweis, „denkt …“) mit Eingabezeile und 📎.
+Im Template liegen statt der beiden Balken Glas-Overlays: oben rechts Logo und Ausstieg, unten mittig ein Karten-Stapel (Nutzer, KI-Antwort, Änderungs-Log mit ✓, System-Hinweis, „denkt …“) mit Eingabezeile und 📎. Diese Overlays **müssen angepasst werden**: Sie nutzen Milchglas, das zu den [No-Gos](#gestaltung-was-vermeiden) gehört.
 
 **iPad:** Der Flow Mode wird für Finger und Apple Pencil vereinfacht. Formwerk übernimmt dort im Hintergrund automatisch Schritte für den Nutzer; was genau, ist offen (siehe [Plattformen](../software-architektur/plattformen.md#ipad-eingabe-und-flow-mode)).
 
@@ -200,6 +237,7 @@ Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Be
 - **Export:** „Git-Export (ZIP)“ und der `.cadagent`-Import setzen die gepackte Form voraus. Die kommt später; im MVP fallen die beiden Buttons weg, der Austausch läuft über GitHub (siehe [Drei Formen](../text-basiertes-speichern/text-basiertes-speichern-README.md#drei-formen)).
 - **Fehlende Werkzeuge:** [Treppe](../zeichenwerkzeuge/treppe.md), Dach, Geländer, [Balken](../zeichenwerkzeuge/stuetze-balken.md) (`beam`), [Freiform](../zeichenwerkzeuge/freiform.md), [Objekt](../zeichenwerkzeuge/objekt.md) (`genericObject`) und alle [2D-Werkzeuge](../zeichenwerkzeuge/2d-annotationen.md). Alle gehören ins MVP.
 - **Fehlende Ansichten:** Nur 3D und Grundriss; Schnitt und Ansicht fehlen.
+- **Gestaltung:** Das Template verstößt gegen einige [No-Gos](#gestaltung-was-vermeiden): Milchglas in den Flow-Overlays (`backdrop-filter: blur`), Radien bis 24 px (erlaubt sind höchstens 8 px, siehe [Eckradien](#eckradien)), mehrere weiche Schatten und mit `#0a84ff` das Standard-Blau von Apple als Akzent. Die Flow-Overlays werden angepasst (siehe [Flow Mode](#flow-mode)). Die Farben werden erst am Ende verbessert.
 - **Anordnung:** Das Template hat ein rechtes Seitenpanel mit den Tabs Bauteile und KI-Chat, eine feste Werkzeugleiste links und einen einzigen Viewport. Die [Grundanordnung](#grundanordnung) vom 13.10.2026 hat dazu ein linkes Panel (Navigator, Git), Tabs und Split-Views in der Mitte, eine an 4 Seiten andockbare Werkzeugleiste und den Einstellungsdialog statt des Eigenschaften-Formulars.
 - **Fehlende Oberflächen**, die Zielarchitektur und ADRs voraussetzen:
   - Working Changes, Git-Historie als Grafik, Branch-Vergleich, Merge mit Konfliktlösung, Push/Pull, GitHub Issues ([Git-Struktur](../git-struktur/git-struktur-README.md#umfang-im-mvp))

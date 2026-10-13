@@ -1,9 +1,6 @@
 
 ## Noch Offen:
 
-
-
-
 Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 - https://www.youtube.com/watch?v=tTK2OScezLI
 
@@ -13,7 +10,23 @@ Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 
 ## verbessert: 
 
-    UI / Plansets / Views  13.10.2026 10:25 bis 12:35 und 15:30 bis 17:30:$
+    UI Don'ts 13.10.2026 19:45 bis :
+    - Purple & Blau grediants
+    - over rounded corners
+    - Inter Typography
+    - pill shaped buttons
+    - Glowing effkts
+    - bento grid layout
+    - frosted glass effects
+    - Oversized bold headlines
+    - Overused shadows
+    - Generic Color palettes.
+    Rückfragen:
+    - die generischen farben kann man am ende noch verbessern.
+    - das Flow overlay muss noch etwas angepasst werden.
+    - gnaue angaben für die ecken: sie dürfen fasst so gerunded werden wie in VS-Code 20-50% weniger.
+
+    UI / Plansets / Views  13.10.2026 10:25 bis 12:35 und 15:30 bis 18:30:
     Rückfragen:
     1. ja das soll schon im MVP sein.
     2. ich finde die voll modularer Aufbau gut aber es soll nicht das arbeiten kompliezeirter machen er soll sich ergänzend anfüheln. das grund gerüsst soll so sein wie ich es beschrieben haben. jadoch kann man wenn man möchte alles neu anordnen jedoch mit einem einfachen und intuitiven snapping funktion.
