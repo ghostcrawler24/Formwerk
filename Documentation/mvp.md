@@ -12,7 +12,8 @@ Die erste Version ist eine **Desktop-App** (Web und iPad kommen später, siehe [
 | **Software-Architektur** | Vollständig wie dokumentiert. Plugins nicht im Fokus. | [Software-Architektur](software-architektur/software-architektur-README.md#umfang-im-mvp) |
 | **Text-basiertes Speichern** | Verschachtelung ohne Tiefenbegrenzung; Importe aus DWG, DXF, IFC und OBJ werden ins Textformat umgewandelt und, wo möglich, parametrisiert. Einheiten frei einstellbar wie in ArchiCAD. | [Verschachtelung](text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung), [Import](text-basiertes-speichern/text-basiertes-speichern-README.md#import) |
 | **KI** | Die drei AI Interaction Modes Ask, Approval und Full Access. Im Approval Mode sind die Änderungen im Modell hervorgehoben, bis alle angenommen oder abgelehnt sind. Sperre pro Element nur für die KI (free / locked). Gezielte Referenzen auf Storeys, Elemente und Parameter; Anhänge (PDF, Foto, Datei, Webseite). | [KI-Änderungsablauf](software-architektur/ki-aenderungsablauf.md) |
-| **UI** | Konzept des Templates, aber präziser; voll modular (Panels andocken, verschieben, ausblenden, Anordnung speichern). | [UI](ui/ui-README.md#umfang-im-mvp) |
+| **UI** | Konzept des Templates, aber präziser. Feste Grundanordnung (links Navigator und Git, Mitte Tabs mit bis zu 4 Split-Views, rechts KI-Chat mit zuschaltbarer Bauteil-Liste), per Snapping frei umstellbar. Parameter im Einstellungsdialog per Doppelklick oder Tastenkürzel. | [UI](ui/ui-README.md#umfang-im-mvp) |
+| **Pläne** | Views (Grundriss, Schnitt, Ansicht, 3D), Saved Views mit Darstellungs-Kombinationen nach ArchiCAD-Art, Layouts A4–A0 mit Plankopf-Vorlagen, Plansets, Planindex pro Layout als Commit mit Git-Tag. Export: Layout als PDF, DWG, DXF; Planset als einzelne oder zusammengefasste PDFs. | [Views, Layouts und Plansets](plaene/plaene-README.md) |
 | **2D-Werkzeuge** | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß und Kote), Text, Freiform (2D) | [2D-Annotationen](zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
 | **3D-Werkzeuge** | Alle im MVP, in dieser Reihenfolge: **Priorität 1** Wand, Decke/Boden, Fenster, Tür, Treppe · **Priorität 2** Freiform, Dach, Stütze, Balken, Geländer, Objekt | [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md#3d-werkzeuge) |
 
@@ -38,10 +39,12 @@ Diese ADRs werden an die Beschlüsse vom 12.10.2026 **angepasst**. Sie liegen im
 | KI-Nodes | Mechanische und KI-Nodes (Ursprungsidee) | Nur mechanische Nodes; die KI baut Graphen |
 | View Overrides | Eingeschränkt geometrisch erlaubt (0114) | Nur Darstellung |
 | Export | IFC-Austausch später (0129) | DWG, DXF, IFC und OBJ im MVP |
+| Pläne/Layouts, PDF-Export | Später | Im MVP, mit Plansets und Planindex (beschlossen am 13.10.2026) |
 
 ## Noch offen
 
 - **Offen, für das MVP zu klären:** Parameter von Treppe, Dach und Geländer (siehe [Jetzt im MVP](zeichenwerkzeuge/zurueckgestellt.md#jetzt-im-mvp))
-- **Beim Bauen festzulegen:** Feldnamen (Bezugsseite, Verglasung, Rahmen, Aufschlag, Freiform, AI Access) und Node-Kataloge für Dach, Stütze, Balken, Geländer, Freiform und die 2D-Werkzeuge
+- **Beim Bauen festzulegen:** Feldnamen (Bezugsseite, Verglasung, Rahmen, Aufschlag, Freiform, AI Access, Saved View, Layout, Planset), Felder des Plankopfs, Tastenkürzel für den Einstellungsdialog
+- **Design:** Flow Mode und Topbar werden noch überarbeitet (siehe [UI](ui/ui-README.md#flow-mode)) und Node-Kataloge für Dach, Stütze, Balken, Geländer, Freiform und die 2D-Werkzeuge
 - **DWG:** Sauber lesen und schreiben lässt es sich nur mit der kostenpflichtigen Bibliothek der Open Design Alliance. Offen ist, ob sie für das MVP angeschafft wird (siehe [Rendering und Export](software-architektur/rendering-export.md#drei-ebenen-für-den-export)).
 - **Mit Web und iPad:** Flow Mode auf dem iPad, exakte Geometrie im Web (siehe [Plattformen](software-architektur/plattformen.md#offen))

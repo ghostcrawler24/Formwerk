@@ -33,13 +33,18 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 
 ## Ansichten und 2D
 
-→ [2D-Annotationen und Views](zeichenwerkzeuge/2d-annotationen.md)
+→ [2D-Annotationen und Views](zeichenwerkzeuge/2d-annotationen.md) · [Views, Layouts und Plansets](plaene/plaene-README.md)
 
 | Begriff | Bedeutung |
 | --- | --- |
-| View | 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera |
+| View | Das Original, in dem gezeichnet wird. 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera |
+| Saved View (Ausschnitt) | View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Overrides) |
+| Layout (Plan) | Blatt mit Plankopf, auf dem Saved Views platziert sind. „Plan“ meint in der UI immer das Layout. Vermeiden: *Sheet* |
+| Planset | Ordner, der Layouts nummeriert und ordnet |
+| Title Block (Plankopf) | Feld auf dem Layout mit Projekt, Planinhalt, Maßstab, Datum, Index …, aus einer Vorlage |
+| Layout Revision (Planindex) | Ausgegebener Stand eines Layouts (A, B, C …), gekoppelt an einen Commit mit Git-Tag |
 | Generated View Geometry | Aus 3D berechnete Planlinien und Füllungen – nicht direkt editierbar |
-| Annotation Object | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß oder Kote), Text, 2D-Freeform – gehört zu einer View |
+| Annotation Object | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß oder Kote), Text, 2D-Freeform – gehört zu einer View oder direkt zu einem Layout |
 | View Override (Graphical / Geometric) | Ändert nur die Darstellung in einer View, nie das Bauteil |
 
 ## Git und Änderungen

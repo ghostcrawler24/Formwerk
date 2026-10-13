@@ -11,13 +11,65 @@ Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 
 
 
-UI / Plansets 13.10.2026:
-- pläne und plansets sind dafür da das model in einer besimmten darstellung fest zu halten und es als presentable pläne zu exportieren mit Plankopf etc.
-- 
-
-
-
 ## verbessert: 
+
+    UI / Plansets / Views  13.10.2026 10:25 bis 12:35 und 15:30 bis 17:30:$
+    Rückfragen:
+    1. ja das soll schon im MVP sein.
+    2. ich finde die voll modularer Aufbau gut aber es soll nicht das arbeiten kompliezeirter machen er soll sich ergänzend anfüheln. das grund gerüsst soll so sein wie ich es beschrieben haben. jadoch kann man wenn man möchte alles neu anordnen jedoch mit einem einfachen und intuitiven snapping funktion.
+    3. es soll zu einem Plan gehören heisst zu einem Grundriss, Schnitt, ansicht etc. und mit layers ein und aus geblendet werden.
+    4. Seitenpanel:
+    - die bauteil liste soll so funktionieren das man sie im chat panel ein und aus schalten kann und sie oderhalb odr unterhalb der Chatfesters angezeit wird.
+    - die bauteil liste soll sich mit den Elementen die man ausgewählt hat korrekt anordenen so das wenn man eine Wand x auswählt dies ganz uben auftauch und daruter die sub-blöcke so das man direkt sieht was alles in diesem Bauteil enthalten ist.
+
+    A: ja archiCAD art
+    B: pro plan/layout
+    C: einzelenes layout und auch Planset möglich als einzelne PDFs pro Plan und zusammengefast. 
+    D: 
+        - In der bauteilliste werden nur noch die namen und sub-blocks angezeit aber keine parameter.
+        - wie in punkt 4 erklärt.
+    E: wie in VS Code einfach wechselbar zwischen den Aufteilungen.
+    F: ich finde ja jedoch wird das design noch überarebitet. es soll oben und unten von den View Panel jeweil einen schmalen balten geben. unten den chat und keine informationen zu selektierten elementen und oben eine minimalistische top-bar wie bei VS-Code.
+    G: ja sie passt:
+    H: per Doppelklick wie in ArchiCAD oder über shortcut
+    I: nach geschoss geordnet ist gut.
+    J: ja frei verschiebbar aber auch an allen 4 seiten anhengbar wie normal modus.
+    K: index Vorschlag ist gut.
+    L: Wie in ArchiCAD
+
+
+
+
+    0. pläne und plansets sind dafür da das model in einer besimmten darstellung fest zu halten und es als presentable pläne zu exportieren mit Plankopf etc.
+
+    1. ja das ist wichtig und ich möchte die pläne auch als PDF etc. exportieren können.
+    2. es ist wie bei ArchiCAD es werden die layers, Stiftset etc. ind der konfiguration festgehalten. man kann sie ändern aber dann muss man sie auch speichern falls man die neue kombination behalten möchte. 
+    3. Grundriss, Schnitt, Ansicht und 3D sind genügend.
+    4. ich stimme dir zu. zuerst grundriss und dan ansicht/schnitt linie
+    5. so wie in ArchiCAD oder gibt es bessere systeme?
+    6. ja
+    7. A4 bis A0, Hoch- und Querformat, frei wählbar ist gut.
+    8. Plankopf:
+        - man kann eigene vorlagen machen
+        - eine kompakte version von ArchiCAD (nur das nötigste) man kann es auch manuel mit normalen text pro plan anpassen
+        - es soll die möglichkeit geben.
+    9. ja jedoch ist es ein Layout uf denen man Views/pläne plaziert.
+    10. ja auch die 2d zeichnhungstools sind wichtig.
+    11. das ist ein set von plänenen/ordner der sie nummeriert und ordnet
+    12. ja das ist eine gute idee und ich würde sogar eine funktion haben die erlaubt nur die index commits zu sehen oder zu begutachten.
+    13. man kan einzelne Layouts exportieren in DWG/DXF und PDF
+    14. 
+        - in der mitte kann man sie anschuen und man kann mehrere tabs offen haben wie in vs-Code.
+        - die navigation durch die verschiedenen pläne ist ein panel das standartmässig auf der linken seite ist wie bei VS-Code.
+        - das gehört auch zum navigations panel dazu. man kann es wie bei Archicad unterhalb der ordenerstruktur die plan einstellungen bearabiten, neu layouts erstellen etc.
+    15. ich habe noch weitere UI punkte die ich klären möchte
+
+    Extra:
+    16. ich glaube ganz modular soll es nicht sein nur die extra funktionen kann man alls extra Panele oder funktionen anhägen jadoch.
+    17. die Grundanordnung ist so das die zeichnungstools kann man an einer der 4 seiten der view ankleben und auf der linken ist git und ordner/Plan struktur und auf der rechten ist der AI Chat. Mann kann ober rechts wie bei VS-Code die beiden panelle auf den seiten zumachen oder sogar entfernen und selber anordnen.
+    18. die Views können entweder als singel view oder bis zu 4 split screen Views in der mitte aufgeteilt werden. 
+    19. es gibt auch die möglichkeit eine View komplett zu lösen und auf einen zweiten bildschirm seperat zu ziehen.
+
 
     KI Interaktionen 12.10.2026 bis 23:45:
 

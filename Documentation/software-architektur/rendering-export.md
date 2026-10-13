@@ -54,6 +54,8 @@ Ebene 3  Exporter, je ein Crate mit  trait Exporter
 
 **Im MVP** (beschlossen am 12.10.2026): **DWG, DXF, IFC und OBJ**, dieselben Formate wie beim [Import](#import). Die übrigen kommen später (grau gestrichelt).
 
+**Pläne** (beschlossen am 13.10.2026): Ein [Layout](../plaene/plaene-README.md#export) lässt sich als **PDF, DWG oder DXF** exportieren, ein Planset als einzelne PDFs pro Layout oder als ein zusammengefasstes PDF. Grundlage ist die 2D-Plangeometrie der platzierten Saved Views plus Plankopf und die 2D-Elemente des Layouts.
+
 Der Export ist eine **eigene Funktion** des Bausteins Import/Export und **keine Routine** (beschlossen am 12.10.2026). Nach dem MVP kann eine [Routine](../routinen/routinen-README.md) einen Export als Schritt auslösen.
 
 ```mermaid
@@ -70,6 +72,7 @@ flowchart LR
     brep --> ifc
     plan --> dxf["DXF"]
     plan --> dwg["DWG"]
+    plan --> pdf["PDF<br/>Layouts, Plansets"]
     mesh --> obj["OBJ"]
     brep -.-> step["STEP<br/>später"]
     mesh -.-> gltf["glTF, USD, FBX<br/>später"]

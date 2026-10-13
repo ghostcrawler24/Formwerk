@@ -4,7 +4,7 @@
 
 **Gebaut ist bisher nur der Project Kernel:** eine Rust-Bibliothek mit CLI, die ein Projekt liest, prüft und zwei Stände vergleicht. Alles andere ist beschlossen, aber nicht umgesetzt.
 
-> **Stand:** 12. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](../Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html)
+> **Stand:** 13. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](../Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html)
 > Quellenlinks zeigen auf das alte Repo [`ghostcrawler24/CAD-Agent`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135), Commit `4471135`.
 > Die Diagramme sind **Mermaid**-Flowcharts. GitHub zeigt sie direkt an; in VS Code braucht die Markdown-Vorschau die Erweiterung *Markdown Preview Mermaid Support*. Unter jedem Diagramm liegt es zusätzlich als **SVG** (zum Hineinzoomen) und **PNG** (für Word oder PDF) im Ordner `diagramme/` des Bereichs. Die Quelle ist immer der Mermaid-Code; nach einer Änderung werden SVG und PNG neu erzeugt.
 
@@ -19,7 +19,8 @@
 | [Node-Flow](node-flow/node-flow-README.md) | Nodes für Geometrie und Parametrik: Haupt-Node und einfache Nodes, Node-Ansicht eines Bauteils, freie Grasshopper-Graphen, Nodes der Werkzeuge |
 | [Routinen](routinen/routinen-README.md) | Organisation, Dokumentation, Berechnungen: Bemaßen, Beschriften, Mengen (bisher *Technical Workflow*). Kommen nach dem MVP |
 | [Software-Architektur](software-architektur/software-architektur-README.md) | Zielarchitektur und Modularität, KI-Änderungsablauf, Plattformen (Desktop/Web/iPad), Rendering und Export, Project Kernel (der vorhandene Code) |
-| [UI](ui/ui-README.md) | Oberfläche laut UI-Template: Layout, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
+| [Views, Layouts und Plansets](plaene/plaene-README.md) | Pläne: Views, Saved Views, Layouts mit Plankopf, Plansets, Planindex, Export als PDF/DWG/DXF |
+| [UI](ui/ui-README.md) | Oberfläche: Grundanordnung, Bauteil-Liste, Einstellungsdialog, Flow Mode, Tastenkürzel, Schnittstelle zum Backend |
 | [Domänensprache](domaenensprache.md) | Feste englische Fachbegriffe, gelten für alle Bereiche |
 
 ## Stand-Begriffe

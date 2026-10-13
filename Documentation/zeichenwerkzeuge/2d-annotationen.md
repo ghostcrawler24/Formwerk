@@ -3,6 +3,8 @@
 ## Annotationen
 
 - 2D gehört **nicht zum 3D-Modell**, sondern immer zu **genau einer Ansicht (View)**. Die Dateien liegen in `views/<view-id>/annotations/`.
+  - Die View ist das **Original**, z. B. der Grundriss EG. Eine Annotation erscheint in **allen Saved Views** dieser View und wird dort **über Layer** ein- und ausgeblendet (beschlossen am 13.10.2026, wie in ArchiCAD, siehe [Views, Layouts und Plansets](../plaene/plaene-README.md)).
+  - Ausnahme: 2D-Elemente, die man **direkt auf ein Layout** zeichnet, gehören zum Layout und liegen in `layouts/<layout-id>/annotations/`.
 - Beschlossen ist ein **schmales Set**, kein vollständiges 2D-CAD.
 - Von Hand gezeichnete und per [Routine](../routinen/routinen-README.md) erzeugte Annotationen haben **dasselbe Format**.
 - Ändert sich ein Bauteil, wird die zugehörige Annotation als **„stale“** (veraltet) oder **„orphaned“** (verwaist) markiert, nicht gelöscht. Das ergibt eine Warnung, blockiert aber keinen Commit.
@@ -31,12 +33,14 @@
 
 Views sind selbst Dateien: `views/<view-id>/view.json` mit Typ, Geschossen, sichtbaren Objekten und Darstellungsstil. Die **Planlinien werden immer aus dem 3D-Modell berechnet** und nicht gespeichert.
 
+**Seit 13.10.2026:** Im MVP gibt es **Grundriss, Schnitt, Ansicht und 3D**. Schnitte und Ansichten entstehen über eine Linie, die man im Grundriss zeichnet. Die Darstellung (Ausschnitt, Maßstab, Layer, Stiftset) wandert aus der View in die **Saved Views** (siehe [Views, Layouts und Plansets](../plaene/plaene-README.md#saved-views)).
+
 | Art | Views | Was ein 3D-Bauteil zeigt |
 | --- | --- | --- |
 | **2D** | Grundriss, Schnitt, Ansicht | Schraffuren, Schnitt- und Umrisslinien mit Stiften. Diese Einstellungen gehören zum 3D-Bauteil, werden aber nur in 2D dargestellt. Dazu kommen die Annotationen der View. |
 | **3D** | Perspektive, Isometrie, Kamera | Volumen, Material und Textur |
 
-Jede View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.md#layer-stifte-schraffuren-und-materialien-nach-archicad-art)). Beschlossen am 08.10.2026.
+Jede Saved View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.md#layer-stifte-schraffuren-und-materialien-nach-archicad-art)). Beschlossen am 08.10.2026 für die View, seit 13.10.2026 bei der Saved View.
 
 ## View Overrides
 
@@ -46,6 +50,6 @@ Jede View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.md#lay
 
 ## Später
 
-Pläne/Layouts, Bauteillisten, PDF-Export und geometrische View Overrides.
+Bauteillisten und geometrische View Overrides. Pläne/Layouts und PDF-Export sind seit 13.10.2026 **im MVP** (siehe [Views, Layouts und Plansets](../plaene/plaene-README.md)).
 
 Quellen: ADR [0106](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0106-annotations-and-dimensions-are-separate-from-3d-objects.md)–[0126](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0126-mvp-defers-schedule-and-quantity-table-records.md) · Beispiel: [`fixtures/valid-view-documentation`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/valid-view-documentation/views/view-ground-plan/)

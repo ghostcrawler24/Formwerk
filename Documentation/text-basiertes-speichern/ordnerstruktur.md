@@ -21,7 +21,13 @@ projekt/                                = Git-Repository
 │       ├── view.json                   Ansicht: Typ, Geschosse, Darstellung         Prototyp
 │       ├── annotations/*.json          Bemaßungen, Texte, 2D-Freiformen …           Prototyp
 │       └── overrides/*.json            Darstellungs-Überschreibungen                Prototyp
-├── cad/*.json                          Layer, Materialien, Aufbauten, Stifte …      Beschlossen
+├── saved-views/<id>.json               Ausschnitt, Maßstab, Darstellungs-Kombinationen  Beschlossen
+├── layouts/
+│   └── layout-01/
+│       ├── layout.json                 Format, Plankopf, platzierte Saved Views     Beschlossen
+│       └── annotations/*.json          2D-Elemente direkt auf dem Blatt             Beschlossen
+├── plansets/<id>.json                  Reihenfolge und Nummerierung der Layouts     Beschlossen
+├── cad/*.json                          Layer, Materialien, Aufbauten, Stifte, Layer-Kombinationen, Plankopf-Vorlagen …  Beschlossen
 ├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Später
 ├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen
@@ -34,6 +40,7 @@ Wo die einzelnen Teile beschrieben sind:
 | `objects/` | [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md), [Aufbau einer Bauteil-Datei](bauteil-datei.md), [Freier Node-Workflow](../node-flow/node-flow-README.md#freier-node-workflow) |
 | `assets/` | [Objekt (`genericObject`)](../zeichenwerkzeuge/objekt.md) |
 | `views/` | [2D-Annotationen und Views](../zeichenwerkzeuge/2d-annotationen.md) |
+| `saved-views/`, `layouts/`, `plansets/` | [Views, Layouts und Plansets](../plaene/plaene-README.md) |
 | `cad/` | [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md) |
 | `routines/` | [Routinen](../routinen/routinen-README.md) |
 | `provenance.jsonl` | [Git-Struktur](../git-struktur/git-struktur-README.md) |

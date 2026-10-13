@@ -45,11 +45,12 @@ Git ist im MVP **lokal und online (GitHub) verbunden**. Ein Projekt lässt sich 
 | Merge | **Echtes Mergen mit Konfliktlösung pro Bauteil**. Einzelne Änderungen aus einem anderen Branch zu übernehmen, bleibt zusätzlich möglich. |
 | Issues | GitHub Issues **in Formwerk anzeigen und erstellen** |
 | Visuelle Darstellung | Stände (Commits) und Branches als Grafik, z. B. als Verlaufsbaum |
+| Planindex | „Neuer Index“ auf einem Layout erstellt einen Commit mit Git-Tag (z. B. `layout-03/C`). Die Historie lässt sich auf **nur Index-Commits** filtern (beschlossen am 13.10.2026, siehe [Planindex](../plaene/plaene-README.md#planindex)) |
 
 - **Geänderte ADRs:** ADR [0030](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0030-mvp-is-local-first-without-remote-collaboration.md) sah ein rein lokales MVP ohne Push/Pull und Remotes vor, ADR [0031](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0031-mvp-compares-local-branches-without-full-merge-resolution.md) nur den Branch-Vergleich ohne echtes Mergen. Beide werden an diesen Beschluss angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 - **Anmeldung bei GitHub:** über **Login im Browser** (OAuth), wie in VS Code. Der Zugang wird im Schlüsselbund des Betriebssystems gespeichert, nie im Projekt.
 - **Rechte** (beschlossen am 12.10.2026): Formwerk verwaltet **keine eigenen Rechte**. Es gilt, was auf GitHub eingestellt ist (Mitglieder des Repos, geschützte Branches). Lehnt GitHub einen Push ab, zeigt Formwerk eine verständliche Meldung.
-- **Issues und Bauteile** (beschlossen am 12.10.2026): Eine Bauteil-ID mit `#` in einem Issue, z. B. „#wall-001 zu dünn“, wird zum **Link**. Ein Klick wählt das Bauteil im Modell aus. In den Eigenschaften eines Bauteils sieht man, welche Issues es erwähnen. Die Schreibweise ist dieselbe wie im KI-Chat (siehe [UI](../ui/ui-README.md#tab-ki-chat)).
+- **Issues und Bauteile** (beschlossen am 12.10.2026): Eine Bauteil-ID mit `#` in einem Issue, z. B. „#wall-001 zu dünn“, wird zum **Link**. Ein Klick wählt das Bauteil im Modell aus. In den Eigenschaften eines Bauteils sieht man, welche Issues es erwähnen. Die Schreibweise ist dieselbe wie im KI-Chat (siehe [UI](../ui/ui-README.md#ki-chat)).
   - Wird ein Bauteil beim Merge umnummeriert, zeigen alte Issues weiter auf die alte ID. Formwerk löst sie über den Eintrag im Provenance Log auf.
 - **Bei Vorschlägen:** Ein Fenster kann erst angenommen werden, wenn über seine Wand entschieden ist (Abhängigkeitsreihenfolge).
 - **Provenance:** Bei KI-Aktionen werden der Auftrag und das strukturierte Ergebnis protokolliert. Ask-Mode-Fragen landen nicht im Projekt, der Chatverlauf bleibt lokal (siehe [KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md)).

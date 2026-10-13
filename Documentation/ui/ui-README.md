@@ -8,16 +8,94 @@ In der [Zielarchitektur](../software-architektur/software-architektur-README.md)
 
 ## Umfang im MVP
 
-**Stand:** Beschlossen am 12.10.2026
+**Stand:** Beschlossen am 12.10.2026, präzisiert am 13.10.2026
 
 - **Das Konzept des Templates bleibt.** Es braucht aber **mehr Präzision**: genaue Maße, Zustände und Abläufe für jede Oberfläche (siehe [Abgleich mit dem Projektmodell](#abgleich-mit-dem-projektmodell)).
-- **Voll modularer Aufbau** (beschlossen am 12.10.2026 für das MVP): Funktionen und UI-Elemente lassen sich frei anordnen. Panels (Werkzeugleiste, Bauteile, KI-Chat, Eigenschaften, Git, Node-Ansicht …) können **angedockt, verschoben, in der Größe geändert und ausgeblendet** werden, die Anordnung wird gespeichert.
+- **Feste Grundanordnung, frei umstellbar** (beschlossen am 12.10.2026, präzisiert am 13.10.2026): Die [Grundanordnung](#grundanordnung) ist der Standard. Wer will, kann alles neu anordnen, mit einem **einfachen, intuitiven Snapping** (Panel ziehen, Andock-Zonen werden angezeigt). Der modulare Aufbau soll sich **ergänzend** anfühlen und das Arbeiten nie komplizierter machen. Zusätzliche Funktionen lassen sich als eigene Panels anhängen.
   - Jedes Panel ist dafür eine **abgeschlossene Komponente**, wie der [Viewport](../software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente). Es kennt seinen Platz im Layout nicht.
-  - Die Anordnung wird **pro Nutzer lokal** gespeichert, nicht im Projekt, wie bei VS Code. So landet sie nicht in Git und jeder im Team behält sein eigenes Layout.
-  - Das Layout des Templates ist die **Standard-Anordnung**, zu der man jederzeit zurückkehren kann.
+  - Die Anordnung wird **pro Nutzer lokal** gespeichert, nicht im Projekt, wie bei VS Code. So landet sie nicht in Git und jeder im Team behält seine eigene Anordnung.
+  - Zur Grundanordnung kann man jederzeit zurückkehren.
 - **Node-Ansicht** wird parallel zu den Werkzeugen entwickelt (siehe [Node-Flow](../node-flow/node-flow-README.md#umfang-im-mvp)).
 
-## Layout (Normalmodus)
+## Grundanordnung
+
+**Stand:** Beschlossen am 13.10.2026, nicht gebaut. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ Topbar (minimal, wie VS Code)                              [◧]  [◨]  │
+├───────────────┬──────────────────────────────────────┬───────────────┤
+│ Linkes Panel  │ Tabs: Grundriss EG │ Schnitt A │ …    │ Rechtes Panel │
+│ [Navigator]   │ ┌──────────────────┬───────────────┐ │               │
+│ [Git]         │ │                  │               │ │ KI-Chat       │
+│               │ │     View 1       │    View 2     │ │               │
+│ ───────────── │ │                  │               │ │ ───────────── │
+│ Einstellungen │ └──────────────────┴───────────────┘ │ Bauteil-Liste │
+│ des Eintrags  │  Werkzeugleiste: an jeder der 4 Seiten │ (ein/aus)     │
+├───────────────┴──────────────────────────────────────┴───────────────┤
+│ Statusleiste                                                         │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+| Bereich | Inhalt |
+| --- | --- |
+| **Topbar** | Minimal wie in VS Code. Oben rechts blendet man das **linke und das rechte Panel ein und aus**. Der Umschalter 3D / Grundriss des Templates entfällt: Views öffnet man über den Navigator als Tabs. |
+| **Linkes Panel** | **Navigator** und **Git**, umschaltbar. Unter dem Navigator die Einstellungen des gewählten Eintrags (siehe [Linkes Panel](#linkes-panel-navigator-und-git)) |
+| **Mitte** | Die geöffneten Views und Layouts als **Tabs**, in **1 bis 4 Split-Views** aufteilbar (siehe [Mitte](#mitte-tabs-und-split-views)) |
+| **Werkzeugleiste** | An **jeder der 4 Seiten** der Mitte andockbar |
+| **Rechtes Panel** | [KI-Chat](#ki-chat), darüber oder darunter die zuschaltbare [Bauteil-Liste](#bauteil-liste) |
+| **Statusleiste** | Koordinaten x/y, Hinweistext, Zähler „n Blöcke · m Sub-Blöcke“ |
+
+Beide Seitenpanels lassen sich ausblenden, ganz entfernen oder per Snapping an einen anderen Platz ziehen.
+
+### Mitte: Tabs und Split-Views
+
+- **Tabs wie in VS Code:** Mehrere Views und Layouts sind gleichzeitig offen.
+- **Split-Views:** Die Mitte zeigt **eine** View oder teilt sich in **bis zu 4** Felder. Man wechselt einfach zwischen den Aufteilungen, wie bei den Editor-Gruppen in VS Code.
+- **Zweiter Bildschirm:** Eine View lässt sich **ganz lösen** und als eigenes Fenster auf einen zweiten Bildschirm ziehen.
+
+### Linkes Panel: Navigator und Git
+
+- **Navigator:** zeigt die Ordnerstruktur mit Views, Saved Views, Layouts und Plansets (siehe [Views, Layouts und Plansets](../plaene/plaene-README.md)). Ein Klick öffnet den Eintrag als Tab.
+- **Darunter**, wie in ArchiCAD: die Einstellungen des gewählten Eintrags (z. B. Format und Plankopf eines Layouts) und Befehle wie **Neues Layout**.
+- **Git:** Working Changes, Historie, Branches (siehe [Git-Struktur](../git-struktur/git-struktur-README.md#umfang-im-mvp)).
+
+### KI-Chat
+
+Im rechten Panel. Im Template war er ein Tab neben „Bauteile“.
+
+- Nachrichten: Nutzer rechts, KI links, System-Log mit ✓/✗-Zeilen.
+- **`#n`** in der Nachricht verweist auf ein Bauteil, **`@`** öffnet eine Auswahlliste der Bauteile.
+- **📎** hängt Bilder oder Skizzen an (Vorschau als Thumbnails).
+- **Im MVP dazu** (beschlossen am 12.10.2026): Referenzen auf Storeys und einzelne Parameter, nicht nur auf Bauteile, und als Anhänge auch PDFs, sonstige Dateien und Webseiten per Link (siehe [Kontext: Referenzen und Anhänge](../software-architektur/ki-aenderungsablauf.md#kontext-referenzen-und-anhänge)).
+  - Schreibweise mit lesbaren IDs statt `#n`: `#storey-ground`, `#wall-001`, `#wall-001.height`. `@` sucht über alle drei Arten.
+  - Was ausgewählt ist, lässt sich **wie in VS Code direkt im Chat referenzieren**: Elemente aus jeder Ansicht, Parameter aus der Node-Ansicht.
+- Aufklappbar: Verbindungsstatus (Punkt + Text) und Feld für den API-Schlüssel.
+- **Enter** sendet, **Shift+Enter** macht einen Zeilenumbruch.
+
+### Bauteil-Liste
+
+**Stand:** Beschlossen am 13.10.2026
+
+- Im rechten Panel **ein- und ausschaltbar**, angezeigt **über oder unter dem Chatfenster**.
+- Zeigt **nur Namen und Subblöcke**, keine Parameter. Subblöcke stehen eingerückt unter ihrem Host.
+- **Ohne Auswahl** nach Geschoss geordnet.
+- **Mit Auswahl** rückt das gewählte Bauteil **ganz nach oben**, mit seinen Subblöcken direkt darunter. So sieht man sofort, was alles in diesem Bauteil enthalten ist. Bei Mehrfachauswahl stehen alle gewählten Bauteile oben.
+- **Schloss** pro Zeile (beschlossen am 12.10.2026): Es sperrt das Bauteil **nur für die KI** (AI Access `locked`), der Nutzer kann es weiter bearbeiten (siehe [Sperre für die KI](../software-architektur/ki-aenderungsablauf.md#sperre-für-die-ki)).
+
+### Einstellungsdialog
+
+**Stand:** Beschlossen am 13.10.2026
+
+Parameter eines Bauteils bearbeitet man wie in ArchiCAD im **Einstellungsdialog**, geöffnet per **Doppelklick** oder **Tastenkürzel**. Er zeigt die Werkzeug-Einstellungen, also den [Haupt-Node](../node-flow/node-flow-README.md#node-arten). Das Eigenschaften-Formular des Templates entfällt.
+
+### Import-Dialog
+
+Wahl zwischen **ZIP-/.cadagent-Datei** und **entpacktem Git-Ordner** (siehe [Drei Formen](../text-basiertes-speichern/text-basiertes-speichern-README.md#drei-formen)).
+
+### Layout im Template
+
+So ist das [Template](../../Refernez/formwerk-ui.html) heute aufgebaut. Maßgeblich für das MVP ist die [Grundanordnung](#grundanordnung).
 
 ```text
 ┌────────────────────────────────────────────────────────────┐
@@ -37,39 +115,22 @@ In der [Zielarchitektur](../software-architektur/software-architektur-README.md)
 | **Topbar** | 44 px hoch | Logo, Projektname (editierbar), Umschalter **3D / Grundriss**, Schalter **Flow**, Buttons **Neu**, **Import…**, **Git-Export (ZIP)** |
 | **Werkzeugleiste** | 52 px breit, links | Auswahl, Wand, Decke, Stütze, Fenster, Tür · Trenner · Verschieben, Messen |
 | **Viewport** | Rest | Platzhalter. Die Engine hängt ihr `<canvas>` in `#viewport` ein. Einblendungen (Toast) erscheinen unten. |
-| **Seitenpanel** | 300 px breit, rechts | Zwei Tabs: **Bauteile** und **KI-Chat** (siehe unten) |
+| **Seitenpanel** | 300 px breit, rechts | Zwei Tabs: **Bauteile** (Liste und Eigenschaften-Formular) und **KI-Chat** |
 | **Statusleiste** | 26 px hoch | Koordinaten x/y, Hinweistext, Zähler „n Blöcke · m Sub-Blöcke“ |
-
-### Tab „Bauteile“
-
-- **Bauteil-Liste:** pro Zeile Nummer (`#1`), Name und Schloss zum Sperren. Subblöcke (Fenster, Tür) stehen eingerückt unter ihrem Host.
-- **Eigenschaften:** Formular zum gewählten Bauteil, z. B. „Höhe [mm]“, dazu **Sperren** und **Löschen**. Ohne Auswahl: „Kein Bauteil ausgewählt.“
-- **Schloss** (beschlossen am 12.10.2026): Es sperrt das Bauteil **nur für die KI** (AI Access `locked`), der Nutzer kann es weiter bearbeiten (siehe [Sperre für die KI](../software-architektur/ki-aenderungsablauf.md#sperre-für-die-ki)).
-
-### Tab „KI-Chat“
-
-- Nachrichten: Nutzer rechts, KI links, System-Log mit ✓/✗-Zeilen.
-- **`#n`** in der Nachricht verweist auf ein Bauteil, **`@`** öffnet eine Auswahlliste der Bauteile.
-- **📎** hängt Bilder oder Skizzen an (Vorschau als Thumbnails).
-- **Im MVP dazu** (beschlossen am 12.10.2026): Referenzen auf Storeys und einzelne Parameter, nicht nur auf Bauteile, und als Anhänge auch PDFs, sonstige Dateien und Webseiten per Link (siehe [Kontext: Referenzen und Anhänge](../software-architektur/ki-aenderungsablauf.md#kontext-referenzen-und-anhänge)).
-  - Schreibweise mit lesbaren IDs statt `#n`: `#storey-ground`, `#wall-001`, `#wall-001.height`. `@` sucht über alle drei Arten.
-  - Was ausgewählt ist, lässt sich **wie in VS Code direkt im Chat referenzieren**: Elemente aus jeder Ansicht, Parameter aus der Node-Ansicht.
-- Aufklappbar: Verbindungsstatus (Punkt + Text) und Feld für den API-Schlüssel.
-- **Enter** sendet, **Shift+Enter** macht einen Zeilenumbruch.
-
-### Import-Dialog
-
-Wahl zwischen **ZIP-/.cadagent-Datei** und **entpacktem Git-Ordner** (siehe [Drei Formen](../text-basiertes-speichern/text-basiertes-speichern-README.md#drei-formen)).
 
 ## Flow Mode
 
-Ein **vereinfachtes Dashboard**, eingeschaltet über den Schalter „Flow“ in der Topbar. Topbar, Werkzeugleiste, Seitenpanel und Statusleiste verschwinden, der Viewport füllt den ganzen Bildschirm. Darüber liegen drei Glas-Overlays:
+Ein **vereinfachtes Dashboard**, eingeschaltet über den Schalter „Flow“ in der Topbar. Panels, Werkzeugleiste und Statusleiste verschwinden, die View füllt den ganzen Bildschirm.
 
-| Overlay | Position | Inhalt |
+**Neu am 13.10.2026:** Der Flow Mode bleibt, sein **Design wird noch überarbeitet**. Fest steht:
+
+| Element | Position | Inhalt |
 | --- | --- | --- |
-| Ausstieg | oben rechts | Logo und Schalter zum Verlassen des Flow Mode |
-| Werkzeugpalette | links, am ⠿-Griff frei verschiebbar | Dieselben Werkzeuge wie die Werkzeugleiste, dazu **Fang** (Raster + Endpunkte), **Grundriss ↔ 3D** und **Rückgängig** |
-| Chat | unten mittig | Karten-Stapel (Nutzer, KI-Antwort, Änderungs-Log mit ✓, System-Hinweis, „denkt …“) und eine Eingabezeile mit 📎: „Beschreibe, was gezeichnet werden soll …“ |
+| Topbar | oben, schmaler Balken | Minimalistisch wie in VS Code, mit dem Schalter zum Verlassen des Flow Mode |
+| Chat | unten, schmaler Balken | Chat-Eingabe und Antworten, **keine Infos zu ausgewählten Elementen** |
+| Werkzeugpalette | frei verschiebbar oder an **jeder der 4 Seiten** andockbar, wie im Normalmodus | Dieselben Werkzeuge wie die Werkzeugleiste, dazu **Fang** (Raster + Endpunkte), **Grundriss ↔ 3D** und **Rückgängig** |
+
+Im Template liegen statt der beiden Balken Glas-Overlays: oben rechts Logo und Ausstieg, unten mittig ein Karten-Stapel (Nutzer, KI-Antwort, Änderungs-Log mit ✓, System-Hinweis, „denkt …“) mit Eingabezeile und 📎.
 
 **iPad:** Der Flow Mode wird für Finger und Apple Pencil vereinfacht. Formwerk übernimmt dort im Hintergrund automatisch Schritte für den Nutzer; was genau, ist offen (siehe [Plattformen](../software-architektur/plattformen.md#ipad-eingabe-und-flow-mode)).
 
@@ -139,11 +200,13 @@ Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Be
 - **Export:** „Git-Export (ZIP)“ und der `.cadagent`-Import setzen die gepackte Form voraus. Die kommt später; im MVP fallen die beiden Buttons weg, der Austausch läuft über GitHub (siehe [Drei Formen](../text-basiertes-speichern/text-basiertes-speichern-README.md#drei-formen)).
 - **Fehlende Werkzeuge:** [Treppe](../zeichenwerkzeuge/treppe.md), Dach, Geländer, [Balken](../zeichenwerkzeuge/stuetze-balken.md) (`beam`), [Freiform](../zeichenwerkzeuge/freiform.md), [Objekt](../zeichenwerkzeuge/objekt.md) (`genericObject`) und alle [2D-Werkzeuge](../zeichenwerkzeuge/2d-annotationen.md). Alle gehören ins MVP.
 - **Fehlende Ansichten:** Nur 3D und Grundriss; Schnitt und Ansicht fehlen.
+- **Anordnung:** Das Template hat ein rechtes Seitenpanel mit den Tabs Bauteile und KI-Chat, eine feste Werkzeugleiste links und einen einzigen Viewport. Die [Grundanordnung](#grundanordnung) vom 13.10.2026 hat dazu ein linkes Panel (Navigator, Git), Tabs und Split-Views in der Mitte, eine an 4 Seiten andockbare Werkzeugleiste und den Einstellungsdialog statt des Eigenschaften-Formulars.
 - **Fehlende Oberflächen**, die Zielarchitektur und ADRs voraussetzen:
   - Working Changes, Git-Historie als Grafik, Branch-Vergleich, Merge mit Konfliktlösung, Push/Pull, GitHub Issues ([Git-Struktur](../git-struktur/git-struktur-README.md#umfang-im-mvp))
   - Hinweise und ihre Einstellung (einmal bestätigen oder ganz ausschalten, siehe [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md))
   - Wahl des AI Interaction Mode und Prüfung von AI Change Sets: Hervorhebung im Viewport, **Alle annehmen** oder pro Eintrag ([Prüfen im Modell](../software-architektur/ki-aenderungsablauf.md#prüfen-im-modell))
   - Provenance
+  - Navigator mit Views, Saved Views, Layouts und Plansets, Plan-Editor für Layouts mit Plankopf, „Neuer Index“, Export als PDF/DWG/DXF ([Views, Layouts und Plansets](../plaene/plaene-README.md))
   - Node-Editor und Node-Ansicht eines Bauteils ([Node-Flow](../node-flow/node-flow-README.md))
   - Layer, Materialien, Aufbauten ([CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md))
   - Einheiten pro Projekt und die Bemaßungseinheit pro View ([Einheiten](../zeichenwerkzeuge/cad-attribute.md#einheiten))
