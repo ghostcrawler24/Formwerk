@@ -13,7 +13,7 @@
 | Bereich | Inhalt |
 | --- | --- |
 | [MVP / Version 1.0](mvp.md) | Was die erste Version (Abgabe BMA) enthält und was sich gegenüber den ADRs ändert |
-| [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md) | 3D-Werkzeuge (Wand, Decke, Fenster, Tür, Treppe, Freiform, Dach, Stütze, Balken, Geländer, Objekt), 2D-Annotationen, CAD-Attribute |
+| [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md) | 3D-Werkzeuge (Wand, Decke, Fenster, Tür, Treppe, Freiform, Dach, Objekt), Verknüpfung, 2D-Annotationen, CAD-Attribute (Baustoffe, Schraffur-Muster, Oberflächen) |
 | [Text-basiertes Speichern](text-basiertes-speichern/text-basiertes-speichern-README.md) | Projekt als Ordner aus JSON-Dateien: Ordnerstruktur, Aufbau einer Bauteil-Datei, Regeln |
 | [Git-Struktur](git-struktur/git-struktur-README.md) | Projekt = Git-Repo: Save, Working Changes, Model Commit und Model Branch, Provenance |
 | [Node-Flow](node-flow/node-flow-README.md) | Nodes für Geometrie und Parametrik: Haupt-Node und einfache Nodes, Node-Ansicht eines Bauteils, freie Grasshopper-Graphen, Nodes der Werkzeuge |

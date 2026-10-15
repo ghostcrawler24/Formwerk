@@ -27,7 +27,10 @@ projekt/                                = Git-Repository
 │       ├── layout.json                 Format, Plankopf, platzierte Saved Views     Beschlossen
 │       └── annotations/*.json          2D-Elemente direkt auf dem Blatt             Beschlossen
 ├── plansets/<id>.json                  Reihenfolge und Nummerierung der Layouts     Beschlossen
-├── cad/*.json                          Layer, Materialien, Aufbauten, Stifte, Layer-Kombinationen, Plankopf-Vorlagen …  Beschlossen
+├── cad/
+│   ├── *.json                          Layer, Baustoffe, Oberflächen, Schraffur-Muster, Aufbauten, Stifte, Layer-Kombinationen, Plankopf-Vorlagen …  Beschlossen
+│   ├── node-templates/                 eigene Node-Vorlagen (Standardvorlagen liefert die App)  Beschlossen
+│   └── textures/                       eigene Texturen (Standardtexturen liefert die App)  Beschlossen
 ├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Später
 ├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen

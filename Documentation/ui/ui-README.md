@@ -182,7 +182,6 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld liegt.
 | **Q** | Auswahl | – |
 | **W** | [Wand](../zeichenwerkzeuge/wand.md) | `wall` |
 | **F** | [Decke](../zeichenwerkzeuge/decke.md) | `slab` |
-| **C** | [Stütze](../zeichenwerkzeuge/stuetze-balken.md) | `column` |
 | **N** | [Fenster](../zeichenwerkzeuge/fenster-tuer.md) | `window` |
 | **D** | [Tür](../zeichenwerkzeuge/fenster-tuer.md) | `door` |
 | **G** | Verschieben | – |
@@ -190,6 +189,8 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld liegt.
 | **Tab** | 3D ↔ Grundriss | – |
 | **Strg+Z** | Rückgängig | – |
 | **Entf** / **Backspace** | Auswahl löschen | – |
+
+Tastenkürzel für Treppe, Dach, Objekt, Freiform und die 2D-Werkzeuge werden beim Bauen festgelegt. Die Stütze (bisher **C**) ist nicht im MVP.
 
 ## Schnittstelle zum Backend
 
@@ -235,7 +236,7 @@ Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Be
 - **IDs:** Das Template arbeitet mit `uuid` und laufenden Nummern (`#3`). Es gelten die lesbaren, stabilen IDs des Projektformats wie `wall-001` (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)); das Template ist nur für das Aussehen maßgeblich.
 - **Einheiten:** Das Beispiel-Formular zeigt „Höhe [mm]“ mit `2700`, die Testprojekte speichern Meter (`"height": 2.8`). Seit 12.10.2026 geklärt: Die Anzeige ist frei einstellbar, gespeichert wird in Metern (siehe [Einheiten](../zeichenwerkzeuge/cad-attribute.md#einheiten)).
 - **Export:** „Git-Export (ZIP)“ und der `.cadagent`-Import setzen die gepackte Form voraus. Die kommt später; im MVP fallen die beiden Buttons weg, der Austausch läuft über GitHub (siehe [Drei Formen](../text-basiertes-speichern/text-basiertes-speichern-README.md#drei-formen)).
-- **Fehlende Werkzeuge:** [Treppe](../zeichenwerkzeuge/treppe.md), Dach, Geländer, [Balken](../zeichenwerkzeuge/stuetze-balken.md) (`beam`), [Freiform](../zeichenwerkzeuge/freiform.md), [Objekt](../zeichenwerkzeuge/objekt.md) (`genericObject`) und alle [2D-Werkzeuge](../zeichenwerkzeuge/2d-annotationen.md). Alle gehören ins MVP.
+- **Fehlende Werkzeuge:** [Treppe](../zeichenwerkzeuge/treppe.md), [Dach](../zeichenwerkzeuge/dach.md), [Freiform](../zeichenwerkzeuge/freiform.md), [Objekt](../zeichenwerkzeuge/objekt.md) (`genericObject`) und alle [2D-Werkzeuge](../zeichenwerkzeuge/2d-annotationen.md). Alle gehören ins MVP. Umgekehrt hat das Template eine **Stütze** (`column`, Taste C), die seit 13.10.2026 nicht mehr im MVP ist (siehe [Stütze und Balken](../zeichenwerkzeuge/stuetze-balken.md)).
 - **Fehlende Ansichten:** Nur 3D und Grundriss; Schnitt und Ansicht fehlen.
 - **Gestaltung:** Das Template verstößt gegen einige [No-Gos](#gestaltung-was-vermeiden): Milchglas in den Flow-Overlays (`backdrop-filter: blur`), Radien bis 24 px (erlaubt sind höchstens 8 px, siehe [Eckradien](#eckradien)), mehrere weiche Schatten und mit `#0a84ff` das Standard-Blau von Apple als Akzent. Die Flow-Overlays werden angepasst (siehe [Flow Mode](#flow-mode)). Die Farben werden erst am Ende verbessert.
 - **Anordnung:** Das Template hat ein rechtes Seitenpanel mit den Tabs Bauteile und KI-Chat, eine feste Werkzeugleiste links und einen einzigen Viewport. Die [Grundanordnung](#grundanordnung) vom 13.10.2026 hat dazu ein linkes Panel (Navigator, Git), Tabs und Split-Views in der Mitte, eine an 4 Seiten andockbare Werkzeugleiste und den Einstellungsdialog statt des Eigenschaften-Formulars.
@@ -246,7 +247,7 @@ Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Be
   - Provenance
   - Navigator mit Views, Saved Views, Layouts und Plansets, Plan-Editor für Layouts mit Plankopf, „Neuer Index“, Export als PDF/DWG/DXF ([Views, Layouts und Plansets](../plaene/plaene-README.md))
   - Node-Editor und Node-Ansicht eines Bauteils ([Node-Flow](../node-flow/node-flow-README.md))
-  - Layer, Materialien, Aufbauten ([CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md))
+  - Layer, Baustoffe, Oberflächen, Schraffur-Muster, Aufbauten ([CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md))
   - Einheiten pro Projekt und die Bemaßungseinheit pro View ([Einheiten](../zeichenwerkzeuge/cad-attribute.md#einheiten))
   - Import-Dialog für DWG, DXF, IFC und OBJ mit dem Vorschlag Freiform oder Objekt, den der Nutzer ändern kann ([Import](../text-basiertes-speichern/text-basiertes-speichern-README.md#import)), und ein Export-Dialog für dieselben Formate ([Rendering und Export](../software-architektur/rendering-export.md#drei-ebenen-für-den-export))
   - Nach dem MVP: Routinen-Editor ([Routinen](../routinen/routinen-README.md))

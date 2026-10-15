@@ -1,25 +1,28 @@
 # Treppe
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter offen
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026, nicht gebaut
 
-Die Treppe gehört ab jetzt ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)). Einen `type`, Felder und Prüfregeln gibt es noch nicht; sie sind offen und müssen für das MVP festgelegt werden.
+Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
-## Vorschlag für den Haupt-Node
+- **Formen:** gerade, L und U mit Podest. **Gewendelte Stufen und Spindeltreppe** sind **experimentell** im MVP.
+- **Zeichnen** wie in ArchiCAD über die **Lauflinie** als Polylinie. Die Treppenform ergibt sich aus ihr. Die Lauflinie liegt in der Mitte, links oder rechts des Laufs.
+- **Laufbreite.**
+- **Geschosskopplung:** Die Treppe reicht vom Bezugsgeschoss bis zum oberen Geschoss, jeweils mit Versatz. Ändert sich die Geschosshöhe, werden die Steigungen neu berechnet, wie die Wand mit `topStorey`.
+- **Steigung und Auftritt:** wahlweise über eine **Zielsteigung** oder über die **Schrittmaßregel** (2 Steigungen + 1 Auftritt). Die Anzahl Steigungen wird berechnet; alles lässt sich überschreiben.
+- **Konstruktionsart:** massiv (Laufplatte) oder Wangentreppe. Holmtreppen kommen später.
+- **Stufen:** Trittstufendicke, Unterschneidung, Setzstufe offen oder geschlossen (mit Dicke), Baustoff.
+- **Podeste:** automatisch an jedem Knick der Lauflinie. Standardlänge = Laufbreite, einstellbar.
+- **Handlauf:** einfacher Handlauf als optionaler Node (Seite, Höhe, Profil, Abstand zur Wand, Baustoff). Das **Geländer** kommt später (siehe [Zurückgestellte Werkzeuge](zurueckgestellt.md)).
+- **Deckenausschnitt:** Ein optionaler Knopf **„Deckenausschnitt erzeugen“** schneidet die Decke darüber aus und verknüpft die [Aussparung](decke.md#aussparungen-deckenausschnitt) mit der Treppe.
+- **Darstellung im Grundriss:** Bruchlinie auf Schnitthöhe der View, Lauflinie mit Pfeil und Punkt am Antritt, Teil oberhalb der Schnitthöhe gestrichelt, Stufennummern wählbar.
+- **Verknüpfung** mit Decken und anderen Elementen wie bei allen Werkzeugen (siehe [Verknüpfung](zeichenwerkzeuge-README.md#verknüpfung)).
+- **Nodes:** alle Parameter unter [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#treppe).
 
-Noch nicht beschlossen, nur Grundlage für die Diskussion (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#treppe)):
+## Normprüfung
 
-- **Geschoss unten/oben:** Die Treppe überbrückt die Höhe zwischen zwei Geschossen und wächst mit, wenn sich die Geschosshöhe ändert, wie die Wand mit `topStorey`.
-- **Lauflinie:** gerade, L-, U- oder Wendelform
-- **Laufbreite**
-- **Steigung und Auftritt:** die Stufenmaße
-- **Treppentyp:** gerade, L, U, Wendel
+- **Beim Zeichnen gibt es keine Warnungen** zu Normen.
+- **Später** (nach dem MVP) kommt eine eigene Funktion **Normprüfer**. Sie markiert Elemente visuell: **rot** = verstößt gegen die Norm, **gelb** = nahe an der Grenze. Geprüft würden z. B. Steigung, Auftritt, Schrittmaß, Laufbreite und Kopfhöhe, mit Grenzwerten in den Einstellungen und Standardwerten für die Schweiz.
 
-## Was ADR 0102 als Gründe für „später“ nannte
+## Offen
 
-Diese Punkte müssen jetzt für das MVP geklärt werden:
-
-- Podeste
-- Geländer (siehe [Zurückgestellte Werkzeuge](zurueckgestellt.md#jetzt-im-mvp))
-- Kopfhöhe
-- Kopplung an die Geschosse
-- Normprüfung, z. B. der Schrittmaßregel
+- **Beim Bauen festzulegen:** `type` und Feldnamen.

@@ -1,6 +1,6 @@
 # MVP / Version 1.0 (Abgabe BMA)
 
-**Stand:** Beschlossen am 12.10.2026
+**Stand:** Beschlossen am 12.10.2026, Werkzeuge präzisiert am 13. bis 15.10.2026
 
 Die erste Version ist eine **Desktop-App** (Web und iPad kommen später, siehe [Plattformen](software-architektur/plattformen.md)). Diese Seite fasst zusammen, was sie enthalten muss; die Details stehen in den einzelnen Bereichen.
 
@@ -11,24 +11,29 @@ Die erste Version ist eine **Desktop-App** (Web und iPad kommen später, siehe [
 | **Node-Flow** | Teil der Grundstruktur jedes Elements. Zuerst die Werkzeug-Einstellungen nach ArchiCAD-Art (= Haupt-Node), die Node-Ansicht wird parallel entwickelt und wächst nach und nach. | [Node-Flow](node-flow/node-flow-README.md#umfang-im-mvp), [Nodes der Werkzeuge](node-flow/werkzeug-nodes.md) |
 | **Software-Architektur** | Vollständig wie dokumentiert. Plugins nicht im Fokus. | [Software-Architektur](software-architektur/software-architektur-README.md#umfang-im-mvp) |
 | **Text-basiertes Speichern** | Verschachtelung ohne Tiefenbegrenzung; Importe aus DWG, DXF, IFC und OBJ werden ins Textformat umgewandelt und, wo möglich, parametrisiert. Einheiten frei einstellbar wie in ArchiCAD. | [Verschachtelung](text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung), [Import](text-basiertes-speichern/text-basiertes-speichern-README.md#import) |
-| **KI** | Die drei AI Interaction Modes Ask, Approval und Full Access. Im Approval Mode sind die Änderungen im Modell hervorgehoben, bis alle angenommen oder abgelehnt sind. Sperre pro Element nur für die KI (free / locked). Gezielte Referenzen auf Storeys, Elemente und Parameter; Anhänge (PDF, Foto, Datei, Webseite). | [KI-Änderungsablauf](software-architektur/ki-aenderungsablauf.md) |
+| **KI** | Die drei AI Interaction Modes Ask, Approval und Full Access. Im Approval Mode sind die Änderungen im Modell hervorgehoben, bis alle angenommen oder abgelehnt sind. Sperre nur für die KI (free / locked), pro Element und in der Node-Ansicht auch pro Node oder Parameter; bei einem Verstoß fragt Formwerk um Erlaubnis. Gezielte Referenzen auf Storeys, Elemente und Parameter; Anhänge (PDF, Foto, Datei, Webseite). | [KI-Änderungsablauf](software-architektur/ki-aenderungsablauf.md) |
 | **UI** | Konzept des Templates, aber präziser. Feste Grundanordnung (links Navigator und Git, Mitte Tabs mit bis zu 4 Split-Views, rechts KI-Chat mit zuschaltbarer Bauteil-Liste), per Snapping frei umstellbar. Parameter im Einstellungsdialog per Doppelklick oder Tastenkürzel. | [UI](ui/ui-README.md#umfang-im-mvp) |
 | **Pläne** | Views (Grundriss, Schnitt, Ansicht, 3D), Saved Views mit Darstellungs-Kombinationen nach ArchiCAD-Art, Layouts A4–A0 mit Plankopf-Vorlagen, Plansets, Planindex pro Layout als Commit mit Git-Tag. Export: Layout als PDF, DWG, DXF; Planset als einzelne oder zusammengefasste PDFs. | [Views, Layouts und Plansets](plaene/plaene-README.md) |
-| **2D-Werkzeuge** | Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß und Kote), Text, Freiform (2D) | [2D-Annotationen](zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
-| **3D-Werkzeuge** | Alle im MVP, in dieser Reihenfolge: **Priorität 1** Wand, Decke/Boden, Fenster, Tür, Treppe · **Priorität 2** Freiform, Dach, Stütze, Balken, Geländer, Objekt | [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md#3d-werkzeuge) |
+| **2D-Werkzeuge** | Alle: Linie, Polylinie, Kreis, Schraffur (Vollfläche, Muster, Mischschraffur), Bemaßung (Maß und Kote), Text, Freiform (2D) | [2D-Annotationen](zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
+| **3D-Werkzeuge** | In dieser Reihenfolge: **Priorität 1** Wand (auch gebogen und schräg), Decke/Boden mit Aussparungen und Gefälle, Fenster, Tür, Treppe · **Priorität 2** Freiform, Dach (Einzeldachfläche; Mehrflächendach experimentell), Objekt. **Nicht im MVP** (seit 13.10.2026): Stütze, Balken, Geländer. Verknüpfung bei allen Werkzeugen gleich. | [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md#3d-werkzeuge), [Nodes der Werkzeuge](node-flow/werkzeug-nodes.md) |
+| **Baustoffe** | Baustoff verbindet Schnittschraffur und Oberfläche und ist ein Parameter im Node. Schraffur-Muster aus Nodes, Standardsatz nach SIA 400. Eine Oberfläche für alle Seiten. | [CAD-Attribute](zeichenwerkzeuge/cad-attribute.md#baustoff) |
 
 ## Geänderte ADRs
 
-Diese ADRs werden an die Beschlüsse vom 12.10.2026 **angepasst**. Sie liegen im alten Repo und werden nicht kopiert (siehe [Übernahme aus dem alten Repo](Documentation-README.md#übernahme-aus-dem-alten-repo)); bis sie neu geschrieben sind, gilt diese Dokumentation.
+Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen im alten Repo und werden nicht kopiert (siehe [Übernahme aus dem alten Repo](Documentation-README.md#übernahme-aus-dem-alten-repo)); bis sie neu geschrieben sind, gilt diese Dokumentation.
 
 | Thema | Bisher (ADR) | Jetzt |
 | --- | --- | --- |
 | Remote-Git | Rein lokal, kein Push/Pull (0030) | Push/Pull mit GitHub |
 | Merge | Nur Branches vergleichen (0031) | Echtes Mergen mit Konfliktlösung |
-| Treppe, Dach, Geländer | Später (0101–0103) | Im MVP |
+| Treppe, Dach | Später (0101, 0102) | Im MVP |
+| Stütze, Balken | Im MVP (0075–0084) | Später (beschlossen am 13.10.2026). Das Geländer (0103) bleibt später. |
+| Wandachse | Nur gerade Strecken (0064) | Auch gebogen; dazu schräge Wände (beschlossen am 13.10.2026) |
+| Wandanschlüsse | Nur aus der Geometrie abgeleitet (0065) | Verknüpfung wird gespeichert (Fangen, Polywand); die Form der Ecke wird berechnet (beschlossen am 14.10.2026) |
+| Material | Ein Material pro Bauteil für das Aussehen (0067, 0081) | Baustoff mit Schnittschraffur, Oberfläche und Priorität (beschlossen am 13.10.2026) |
 | Löcher in Decken | Keine (0074) | Aussparungen durch Darüberzeichnen |
 | Ungültig machende Wandänderung | Blockiert (0022) | Erlaubt, mit Hinweis |
-| Verglasung, Rahmen, Aufschlag, Flügel | Später | Im MVP Pflicht |
+| Verglasung, Rahmen, Aufschlag, Flügel | Später | Im MVP Pflicht; Türen im MVP nur einflügelig |
 | Import in Formwerk-Bauteile | Späterer Schritt | Im MVP, wo möglich |
 | Verschachtelte Subblöcke | Subblock nur in einem Block; Promotion nach dem MVP | Beliebig tief, flach im Ordner des Blocks abgelegt; Promotion im MVP bei Bedarf |
 | Grundkörper | `genericObject` mit `kind: primitive` (0061) | Neues Element *Freeform* (Freiform) |
@@ -43,8 +48,8 @@ Diese ADRs werden an die Beschlüsse vom 12.10.2026 **angepasst**. Sie liegen im
 
 ## Noch offen
 
-- **Offen, für das MVP zu klären:** Parameter von Treppe, Dach und Geländer (siehe [Jetzt im MVP](zeichenwerkzeuge/zurueckgestellt.md#jetzt-im-mvp))
-- **Beim Bauen festzulegen:** Feldnamen (Bezugsseite, Verglasung, Rahmen, Aufschlag, Freiform, AI Access, Saved View, Layout, Planset), Felder des Plankopfs, Tastenkürzel für den Einstellungsdialog
-- **Design:** Flow Mode und Topbar werden noch überarbeitet (siehe [UI](ui/ui-README.md#flow-mode)) und Node-Kataloge für Dach, Stütze, Balken, Geländer, Freiform und die 2D-Werkzeuge
+- **Beim Bauen festzulegen:** `type` und Feldnamen von Treppe und Dach; Feldnamen der übrigen Werkzeuge (Bezugsseite, Bogen und Neigung der Wand, Verknüpfung, Fenster- und Türteile, Gefälle, Freiform, AI Access, Saved View, Layout, Planset); Dateinamen in `cad/`; Felder des Plankopfs; Tastenkürzel für Einstellungsdialog und neue Werkzeuge
+- **Design:** Flow Mode und Topbar werden noch überarbeitet (siehe [UI](ui/ui-README.md#flow-mode)); Node-Kataloge für Linie, Polylinie, Kreis, Bemaßung und Text
+- **Nach dem MVP:** Normprüfer, der nicht normgerechte Elemente rot und grenzwertige gelb markiert (siehe [Treppe](zeichenwerkzeuge/treppe.md#normprüfung))
 - **DWG:** Sauber lesen und schreiben lässt es sich nur mit der kostenpflichtigen Bibliothek der Open Design Alliance. Offen ist, ob sie für das MVP angeschafft wird (siehe [Rendering und Export](software-architektur/rendering-export.md#drei-ebenen-für-den-export)).
 - **Mit Web und iPad:** Flow Mode auf dem iPad, exakte Geometrie im Web (siehe [Plattformen](software-architektur/plattformen.md#offen))

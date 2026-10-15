@@ -1,12 +1,13 @@
 # Objekt (`genericObject`)
 
-**Rolle:** Block · **Priorität:** 2 · **Stand:** Prototyp
+**Rolle:** Block · **Priorität:** 2 · **Stand:** Prototyp; als Werkzeug beschlossen am 13.10.2026 für das MVP
 
+- **Eigenes Zeichenwerkzeug** (beschlossen am 13.10.2026): Mit dem Objekt-Werkzeug **platziert und skaliert** man Objekte aus der Bibliothek oder aus einem Import.
 - **Zwei Arten** (`parameters.kind`):
   - `assetReference`: ein importiertes 3D-Modell oder Bibliotheksobjekt, z. B. ein Stuhl als `.glb` oder ein Türbeschlag.
   - `primitive`: Grundkörper, z. B. eine Box mit `size`. **Wird durch die [Freiform](freiform.md) ersetzt** (beschlossen am 12.10.2026, ADR 0061 wird angepasst). Der Prototyp kennt `primitive` noch.
 - **Importierte Dateien** liegen unter `assets/<asset-id>/` mit einer `asset.json` (Originalname, Format, Inhalts-Hash). Gleiche Dateien werden über den Hash erkannt und nur einmal gespeichert. Meshes stehen **nie** direkt im JSON (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)).
-- **Skalierung** pro Achse, **Drehung** in vollem 3D (als Quaternion gespeichert), ein Material-Override für das ganze Objekt.
+- **Skalierung** pro Achse, **Drehung** in vollem 3D (als Quaternion gespeichert), ein **Baustoff-Override** für das ganze Objekt (siehe [Baustoff](cad-attribute.md#baustoff)).
 - Kann **keine** Fenster o. ä. aufnehmen.
 - **Als Node:** Der einfache Node *Objekt* setzt ein Bibliotheksobjekt in einen anderen Node-Tree ein, z. B. einen Beschlag in eine Tür (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#einfache-nodes)).
 - **Platzhalter** für alles, was es noch nicht als eigenen Typ gibt: Möbel, Haustechnik, IFC-Geometrie (siehe [Zurückgestellte Werkzeuge](zurueckgestellt.md)).

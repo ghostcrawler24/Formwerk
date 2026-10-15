@@ -1,10 +1,12 @@
 # Stütze (`column`) und Balken (`beam`)
 
-**Rolle:** Block · **Priorität:** 2 · **Stand:** Prototyp (vereinfacht)
+**Rolle:** Block · **Stand:** Prototyp (vereinfacht) · **Später:** nicht im MVP (beschlossen am 13.10.2026, bisher Priorität 2)
+
+Die Beschreibung bleibt für die Zeit nach dem MVP stehen. Im Prototyp gibt es beide Typen schon.
 
 - Beide sind **eigene Typen** und keine beschrifteten Grundkörper. Nur so sind Prüfung, Fangen, Mengen und KI-Befehle möglich.
 - **Profile:** Stütze rechteckig oder rund, Balken rechteckig. Eigene Profile kommen später.
-- Beide haben eine **Profildrehung** `profileRotation` und optional `materialRef`.
+- Beide haben eine **Profildrehung** `profileRotation` und optional `materialRef` (einen [Baustoff](cad-attribute.md#baustoff)).
 - **Stütze:** Ihre Höhe ist entweder fest oder über `topStorey` an das obere Geschoss gekoppelt.
 - **Balken:** Seine Achse ist eine **3D-Strecke**, kann also auch geneigt sein (Dachbalken, Rampen). Er hat nur einen `baseStorey`; seine Höhe ergibt sich aus dem Profil.
 - **Prototyp:** Er berechnet nur Hüllquader (Bounding Boxes) aus `size`, `height` und `axis`.

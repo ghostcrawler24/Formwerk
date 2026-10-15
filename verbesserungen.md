@@ -1,6 +1,8 @@
 
 ## Noch Offen:
 
+
+
 verbesserungs Punkte bei Wand, Dach, und Materialien sind: 
 Wand:
 - ecken werden nicht automatisch verknüpft. etweder hat man sie mit der polywand gezeichnet dan sind sie direkt verknüpft oder wenn an einzele wände zeichnet muss man in die nähe deiner wandecke kommen das man sie damit verknüpft so wie in ArchiCAD. wenn man die wand ecke erweitern möchte verhaltet es isch wie in ArchiCAD das man sie einfach verkürzen oder wegziehen kann und sie die koplung löst. das ist der standart. man kann es also option umstellen.
@@ -25,17 +27,17 @@ T1 (Nachtrag): Vorschlag ok. Aussenwand innen/aussen, Innenwand Seite A/B mit Pf
 DA6: verknüpfte Dachflächen: Standard a (Traufen bleiben fest, First und andere Neigung passen sich an), pro Verknüpfung umstellbar
 
 Treppe:
-TR1:
-TR2:
-TR3:
-TR4:
-TR5:
-TR6:
-TR7:
-TR8:
-TR9:
-TR10:
-TR11:
+TR1: gerade, L und U mit Podest. Gewendelte Stufen und Spindeltreppe experimentell im mvp
+TR2: wie in Archicad
+TR3: im MVP ja
+TR4: beides ist möglich Schrittmassregel und  Zielsteigung
+TR5: beim zeichnen soll es keine warnug geben. jdoch soll es später Eine Normprüfer funktion haben die visuel die elemente markiert die nicht normgeret oder nahe an den grenzen sind (rot = verstossen , Gelb = nahe an der granze)
+TR6: massiv (Laufplatte) und Wangentreppe im MVP
+TR7: wie im Vorschlag
+TR8: wie im Vorschlag
+TR9: wie im Vorschlag
+TR10: wie im Vorschlag
+TR11: wie im Vorschlag
 
 
 
@@ -391,43 +393,45 @@ Ergänzende werkzeugspezifische Nodes (alle später, DA5)
 Einfache Nodes: alle. Typisch: Material, Raster/Array (Lattung, Ziegelreihen), Boolean
 
 
-### Treppe (Vorschlag, Fragen TR1 bis TR11)
+### Treppe (TR1 bis TR11 beantwortet)
 
 Haupt-Node
-- Lauflinie: Polylinie aus geraden Abschnitten, der Treppentyp (gerade, L, U) ergibt sich aus ihrer Form (TR1, TR2)
+- ✓ Lauflinie: wie in ArchiCAD als Polylinie gezeichnet, der Treppentyp ergibt sich aus ihrer Form (TR2)
+- ✓ Treppentyp: gerade, L und U mit Podest; gewendelte Stufen und Spindeltreppe experimentell im MVP (TR1)
 - Lage der Lauflinie: Mitte, links oder rechts (wie die Bezugsseite der Wand)
 - Laufbreite
-- Bezugsgeschoss (unten) und oberes Geschoss, Versatz unten und oben (TR3)
+- ✓ Bezugsgeschoss (unten) und oberes Geschoss, Versatz unten und oben (TR3)
 - Gesamthöhe: wird aus den Geschossen berechnet
-- Zielsteigung, Anzahl Steigungen (berechnet, überschreibbar), Auftritt (aus der Schrittmassregel berechnet, überschreibbar) (TR4)
-- Konstruktionsart: massiv (Laufplatte) oder Wangentreppe (TR6)
+- ✓ Steigung und Auftritt: wahlweise über Zielsteigung oder über die Schrittmassregel (2 Steigungen + 1 Auftritt); Anzahl Steigungen wird berechnet, alles überschreibbar (TR4)
+- ✓ Konstruktionsart: massiv (Laufplatte) oder Wangentreppe (TR6)
 
 Werkzeugspezifische Nodes im Haupt-Node (Pflicht)
-- Stufe
+- ✓ Stufe
     - Trittstufendicke
     - Unterschneidung
     - Setzstufe: ja/nein, Dicke (TR11)
     - Baustoff
-- Podest: automatisch an jedem Knick der Lauflinie (TR7)
+- ✓ Podest: automatisch an jedem Knick der Lauflinie (TR7)
     - Länge (Standard = Laufbreite)
     - Dicke
     - Baustoff
 - Laufplatte (nur massiv): Dicke, Baustoff
 - Wange (nur Wangentreppe): Seite (links, rechts, beide), Höhe, Dicke, Baustoff
-- 2D-Darstellung (TR10)
+- ✓ 2D-Darstellung (TR10)
     - Bruchlinie auf Schnitthöhe der View
     - Lauflinie mit Pfeil und Punkt am Antritt
     - Teil oberhalb der Schnitthöhe gestrichelt
     - Stufennummern: ja/nein
 
 Ergänzende werkzeugspezifische Nodes
-- (Handlauf) (TR9): Seite, Höhe, Profil, Abstand zur Wand, Baustoff
-- (Deckenausschnitt erzeugen) (TR8): Decke (Verweis), Kopffreiheit, Abstand zum Lauf
-- später: (Geländer), (Holm), (gewendelte Stufen), (Spindeltreppe)
+- ✓ (Handlauf) (TR9): Seite, Höhe, Profil, Abstand zur Wand, Baustoff
+- ✓ (Deckenausschnitt erzeugen) (TR8): Decke (Verweis), Kopffreiheit, Abstand zum Lauf
+- später: (Geländer), (Holm)
 
-Prüfregeln, nur als Warnung (TR5)
-- Steigung, Auftritt, Schrittmass (2 Steigungen + 1 Auftritt), Mindest-Laufbreite, Kopfhöhe
-- Grenzwerte in den Einstellungen, Standardwerte für die Schweiz
+Normprüfung (TR5)
+- ✓ Beim Zeichnen gibt es keine Warnungen.
+- ✓ Später: eigene Funktion Normprüfer, markiert Elemente visuell: rot = verstösst gegen die Norm, gelb = nahe an der Grenze
+- Geprüft würden z. B. Steigung, Auftritt, Schrittmass, Laufbreite, Kopfhöhe; Grenzwerte in den Einstellungen, Standardwerte für die Schweiz
 
 Einfache Nodes: alle. Typisch: Raster/Array (Stufen entlang der Lauflinie), Profil (Stufenquerschnitt), (Linie/Kurve: freie Lauflinie), (Loft: Freiform-Wange), (Abrunden/Fase: Stufenkante)
 

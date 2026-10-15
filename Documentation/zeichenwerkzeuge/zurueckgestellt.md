@@ -4,7 +4,9 @@
 
 | Werkzeug | Warum später | Ersatz im MVP | ADR |
 | --- | --- | --- | --- |
-| Dachfenster | Braucht den Dach-Typ | – | folgt aus 0101 |
+| [Stütze, Balken](stuetze-balken.md) | Beschlossen am 13.10.2026, bisher Priorität 2 im MVP | Freiform oder Objekt | – |
+| Geländer | Beschlossen am 13.10.2026. Pfadverlauf, Pfosten, Füllungen, Anbindung an Treppe oder Kante | Handlauf der [Treppe](treppe.md) | [0103](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0103-mvp-defers-dedicated-railing-and-guard-object-types.md) |
+| Dachfenster | Beschlossen am 13.10.2026 | – | folgt aus 0101 |
 | Vorhangfassade | Raster, Paneele, Pfosten und Riegel | Wand mit Fenstern, oder eine Wand mit Raster-Nodes in der [Node-Ansicht](../node-flow/node-flow-README.md#node-ansicht-eines-bauteils) | [0104](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0104-mvp-defers-curtain-wall-systems.md) |
 | Haustechnik (MEP) | Systeme, Anschlüsse, Fließrichtung, Kollisionen | Objekt als Platzhalter | [0105](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0105-mvp-defers-typed-mep-objects.md) |
 | Räume / Zonen | Raumerkennung, Flächenregeln | – | [0100](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0100-mvp-spaces-are-not-first-class-3d-objects.md) |
@@ -12,10 +14,11 @@
 
 ## Jetzt im MVP
 
-Am 12.10.2026 wurden diese Werkzeuge ins MVP geholt. Ihre ADRs werden angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)); die dort genannten Gründe sind die Punkte, die jetzt geklärt werden müssen.
+Diese Werkzeuge waren laut ADR zurückgestellt und gehören jetzt ins MVP. Ihre ADRs werden angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
-| Werkzeug | Priorität | Zu klären (laut ADR) | Details | ADR |
-| --- | --- | --- | --- | --- |
-| Treppe | 1 | Podeste, Geländer, Kopfhöhe, Geschosskopplung, Normprüfung | [treppe.md](treppe.md) | [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md) |
-| Dach | 2 | Neigungen, Traufen, Entwässerung, Aufbauten, Öffnungen | noch nicht beschrieben | [0101](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0101-mvp-defers-dedicated-roof-object-type.md) |
-| Geländer | 2 | Pfadverlauf, Pfosten, Füllungen, Anbindung an Treppe oder Kante | noch nicht beschrieben | [0103](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0103-mvp-defers-dedicated-railing-and-guard-object-types.md) |
+| Werkzeug | Priorität | Details | ADR |
+| --- | --- | --- | --- |
+| Treppe | 1 | [treppe.md](treppe.md) | [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md) |
+| Dach | 2 | [dach.md](dach.md) | [0101](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0101-mvp-defers-dedicated-roof-object-type.md) |
+
+Das Geländer war am 12.10.2026 ebenfalls ins MVP geholt worden und ist seit dem 13.10.2026 wieder zurückgestellt.

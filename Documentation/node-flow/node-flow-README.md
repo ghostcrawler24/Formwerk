@@ -34,7 +34,7 @@ In beiden Fällen beginnt der Tree mit genau einem **Haupt-Node**; die beiden We
 | --- | --- |
 | **Haupt-Node** | Ausgangspunkt jedes Elements; jeder Flow hat genau einen, der durch weitere Nodes immer weiter definiert wird. Bei einem Werkzeug-Bauteil enthält er die Grundeigenschaften des Werkzeugs, also genau das, was die Werkzeug-Einstellungen zeigen. Bei einer Freiform enthält er nur Position und Geschoss (3D) oder die View (2D). In der Node-Ansicht ist er standardmäßig eine **Gruppe** (siehe [Regeln](#regeln)). |
 | **Einfache Node** | Werkzeugunabhängig. Definiert Formen, Zeichnungen und Strukturen parametrisch und wird von Werkzeugen und freien Formen gleich genutzt (Extrude, Raster, Boolean …). |
-| **Werkzeugspezifische Node** | Gibt es nur für ein Werkzeug, z. B. *Schichten* bei der Wand oder *Verglasung* beim Fenster. Kommt deshalb nur in der Node-Ansicht eines Bauteils (Edit-Node-Workflow) vor, nie im freien Node-Workflow. Was das Element grundlegend definiert (*Schichten*, *Rahmen*, *Verglasung* …), gehört zum Haupt-Node; worauf es verzichten kann (*Sockel*, *Laibung* …), hängt als Ergänzungs-Node außen (beschlossen am 12.10.2026). |
+| **Werkzeugspezifische Node** | Gibt es nur für ein Werkzeug, z. B. *Schichten* bei der Wand oder *Verglasung* beim Fenster. Schnittschraffur und Oberfläche sind keine Nodes, sondern kommen über den Parameter *Baustoff* (siehe [Baustoff](../zeichenwerkzeuge/cad-attribute.md#baustoff)). Kommt deshalb nur in der Node-Ansicht eines Bauteils (Edit-Node-Workflow) vor, nie im freien Node-Workflow. Was das Element grundlegend definiert (*Schichten*, *Rahmen*, *Verglasung* …), gehört zum Haupt-Node; worauf es verzichten kann (*Sockel*, *Laibung* …), hängt als Ergänzungs-Node außen (beschlossen am 12.10.2026). |
 
 **Ergänzungs-Node** ist keine eigene Art, sondern eine Rolle: jeder Node, der **nicht zum Haupt-Node gehört** und damit nicht unverzichtbar für das Element ist. Meist sind das einfache Nodes, seltener optionale werkzeugspezifische Nodes.
 
@@ -43,7 +43,8 @@ In beiden Fällen beginnt der Tree mit genau einem **Haupt-Node**; die beiden We
 - **Haupt-Node zuerst:** Alle weiteren Nodes spezifizieren den Haupt-Node oder ergänzen ihn mit eigenen Lösungen.
 - **Je detaillierter, desto weiter weg:** Je feiner ein Node ein Element ausarbeitet, desto weiter liegt er vom Haupt-Node entfernt. Was das Element grundlegend definiert (bei der Wand z. B. die einzelnen Schichten), steht im Haupt-Node; Parametrisierungen einzelner Teile hängen außen daran.
 - **Gruppieren** (beschlossen am 12.10.2026): Nodes lassen sich in der Node-Ansicht zu einer Gruppe zusammenfassen und zu **einem großen Node zuklappen**. Der Haupt-Node ist standardmäßig eine solche Gruppe. So sieht man sofort, was zur Definition des Elements grundlegend und nicht entbehrlich ist.
-- **Verbindungen zwischen Bauteilen** laufen über die Haupt-Nodes. Bilden zwei Wände eine saubere Ecke, werden ihre Haupt-Nodes verbunden.
+- **Verbindungen zwischen Bauteilen** laufen über die Haupt-Nodes. Bilden zwei Wände eine saubere Ecke, werden ihre Haupt-Nodes verbunden. Wann eine Verbindung entsteht und sich löst, ist für alle Werkzeuge gleich (siehe [Verknüpfung](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#verknüpfung)).
+- **Einfache Nodes bei allen Werkzeugen** (beschlossen am 13.10.2026): Jeder einfache Node lässt sich an jedes Werkzeug hängen.
 - **Gespeichert wird die Zusammensetzung**, nicht das Ergebnis: Die Teile, die ein Raster-Node erzeugt, werden berechnet und nicht gespeichert (siehe [Nodes der Werkzeuge](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)).
 - **2D und 3D sind getrennte Flows**, weil sie ganz andere Dinge darstellen. 3D-Flows haben immer Standard-Nodes wie Geschoss und Position. 2D-Flows hängen an genau einer View (siehe [2D-Annotationen](../zeichenwerkzeuge/2d-annotationen.md)).
 
@@ -172,8 +173,27 @@ Blau: aus dem Wand-Werkzeug (Haupt-Node) · Orange: in der Node-Ansicht ergänzt
 - **Haupt-Node = `parameters`:** Der Haupt-Node ist nur eine Ansicht auf die vorhandenen `parameters` der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md), einschließlich der werkzeugspezifischen Nodes, die zu ihm gehören (z. B. Rahmen und Verglasung beim Fenster). Nichts wird doppelt gespeichert, und der Prototyp bleibt gültig.
 - **Ergänzte Nodes** liegen **in der Datei des Elements, an dem sie hängen**: an der Wand im `object.json`, an einer Schicht in der Datei dieser Schicht. Eine Schicht bekommt dafür über die *Promotion bei Bedarf* eine eigene ID (siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)). So bleibt es bei „ein Element = eine Datei“.
 - **Werkzeug-Änderung danach:** Fällt durch eine Änderung im Werkzeug die Stelle weg, an der Nodes hängen, z. B. weil der Aufbau getauscht wird und die Fassadenschicht verschwindet, **bleiben die Nodes erhalten und werden als „verwaist“ markiert**, wie Bemaßungen. Es gibt eine Warnung; der Nutzer hängt sie an eine andere Schicht oder löscht sie.
-- **Vorlagen:** Eine Ergänzung, z. B. eine Holzlattung für die Fassade, lässt sich **als Vorlage speichern** und auf andere Bauteile anwenden. Jedes Bauteil bekommt eine **eigene Kopie**, die sich unabhängig ändern lässt. Verknüpfte Vorlagen, die alle Verwender mitändern, wären Instanzen und kommen später (siehe [Zurückgestellte Werkzeuge](../zeichenwerkzeuge/zurueckgestellt.md)).
-  - **Vorschlag:** Vorlagen liegen wie Aufbauten in `cad/` (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)).
+- **Vorlagen:** Eine Ergänzung, z. B. eine Holzlattung für die Fassade, lässt sich **als Node-Vorlage speichern** und auf andere Bauteile anwenden (siehe [Node-Vorlagen](#node-vorlagen)).
+
+### Node-Vorlagen
+
+**Stand:** Beschlossen am 15.10.2026, nicht gebaut
+
+Eine **Node-Vorlage** (*Node Template*) ist ein gespeicherter Ausschnitt eines Node-Graphen zum Wiederverwenden, z. B. eine Holzlattung (Material → Raster/Array → Offset). Sie ist ein [CAD-Attribut](../zeichenwerkzeuge/cad-attribute.md#node-vorlagen) wie ein Aufbau; ein Aufbau ist aber eine Liste von Schichten, eine Vorlage besteht aus Nodes.
+
+- **Zwei Arten:**
+  - **Ergänzungs-Vorlage:** Ergänzungs-Nodes, die man an ein bestehendes Element hängt, z. B. die Lattung an eine Wandschicht.
+  - **Freiform-Vorlage:** eine ganze [Freiform](../zeichenwerkzeuge/freiform.md) ohne Position, z. B. ein parametrischer Pflanzentrog, den man neu platziert.
+- **Inhalt:** Name, Beschreibung, optional ein Vorschaubild, dazu die Nodes, ihre Verbindungen und Parameterwerte.
+- **Eingänge:** Eine Ergänzungs-Vorlage legt fest, **woran** sie sich hängen lässt: Schicht, Fläche, Kurve, Körper oder Teil (z. B. Rahmen). Beim Anwenden wird geprüft, ob das Ziel passt.
+- **Freigegebene Parameter:** Beim Speichern wählt man, welche Parameter außen an der Vorlage einstellbar sind, z. B. Lattenabstand, Lattenbreite, Baustoff. Der Rest bleibt innen, ist aber bearbeitbar.
+- **Anwenden:** In der Node-Ansicht zieht man die Vorlage auf eine Schicht oder ein Teil. Sie erscheint dort als **zugeklappte Node-Gruppe**, die sich aufklappen lässt (siehe [Regeln](#regeln)). Die KI kann Vorlagen genauso anwenden.
+- **Kopie statt Verknüpfung:** Jedes Bauteil bekommt eine **eigene Kopie** in seiner Datei; gespeichert wird nur zur Info, aus welcher Vorlage sie stammt. Ändert man die Vorlage, ändern sich angewendete Kopien **nicht**. Verknüpfte Vorlagen, die alle Verwender mitändern, wären Instanzen und kommen später (siehe [Zurückgestellte Werkzeuge](../zeichenwerkzeuge/zurueckgestellt.md)).
+- **Ablage auf drei Ebenen:**
+  - **Standardvorlagen** werden mit der App geliefert.
+  - **Eigene Vorlagen im Projekt** liegen in `cad/node-templates/` und werden mitversioniert, damit das ganze Team sie hat.
+  - Eine **persönliche Bibliothek** gilt über alle Projekte; beim Anwenden wird die Vorlage ins Projekt kopiert.
+- **Verwaist:** Fällt das Ziel weg, an dem eine angewendete Vorlage hängt, wird sie wie andere ergänzte Nodes als „verwaist“ markiert (siehe oben).
 
 ## Freier Node-Workflow
 

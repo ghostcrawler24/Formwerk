@@ -1,0 +1,52 @@
+# Dach
+
+**Rolle:** Block · **Priorität:** 2 · **Stand:** Beschlossen am 13. und 14.10.2026 für das MVP, nicht gebaut
+
+Das Dach gehört ins MVP. Bisher war es zurückgestellt und sollte durch eine Decke oder ein importiertes Objekt ersetzt werden (ADR [0101](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0101-mvp-defers-dedicated-roof-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
+
+## Einzeldachfläche (Grundbaustein)
+
+Wie in ArchiCAD ist die **Einzeldachfläche** der Grundbaustein: eine geneigte Platte.
+
+- **Umriss:** Polygon in der Draufsicht.
+- **Bezugslinie (Traufe):** Start- und Endpunkt. Um diese Linie ist die Fläche geneigt.
+- **Höhe der Bezugslinie:** Bezugsgeschoss + Versatz.
+- **Neigung** in **Grad**.
+- **Dicke oder Aufbau** wie bei der [Decke](decke.md), mit [Baustoff](cad-attribute.md#baustoff) bei direkter Dicke. Bezugsseite wie bei der Decke: oben, unten, Mitte, Schicht, frei.
+- **Kanten:** Der **Ortgang** ist senkrecht. Der Winkel der **Traufe** ist in Grad einstellbar.
+- **Sattel- und Walmdach** bestehen aus mehreren Einzelflächen. Wo sie aufeinandertreffen, werden First, Grat und Kehle berechnet.
+
+## Verknüpfte Dachflächen
+
+**Stand:** Beschlossen am 14.10.2026
+
+Dachflächen lassen sich verschneiden und **verknüpfen** (siehe [Verknüpfung](zeichenwerkzeuge-README.md#verknüpfung)). Verknüpfte Flächen hängen voneinander ab und passen sich gegenseitig an.
+
+- **Standard: Die Traufen bleiben fest.** Ändert man bei einem Satteldach die Neigung einer Seite, ändert sich die Firsthöhe, und die Neigung der anderen Seite passt sich so an, dass sie den neuen First trifft.
+- **Pro Verknüpfung umstellbar**, was fest bleibt: Traufen, First oder eine Neigung.
+
+## Mehrflächendach (experimentell)
+
+**Stand:** Beschlossen am 13.10.2026, **experimentell im MVP**
+
+- Man zeichnet den Umriss und stellt **jede Seite einzeln** ein. Formwerk berechnet First, Grate und Kehlen.
+- Ändert sich der Grundriss, z. B. weil eine Hausseite länger wird, passt sich das Dach an. **Wie** es sich anpasst, legt man fest: über die Winkel der Dachseiten, über Firstpunkte usw.
+- So lassen sich später Häuser und Gebäude **automatisch parametrisch erzeugen**.
+
+## Weitere Regeln
+
+- **Flachdach:** eine [Decke](decke.md) mit der Funktion Flachdach, kein eigenes Dach.
+- **Ausschnitte** in Dachflächen funktionieren wie die [Aussparungen der Decke](decke.md#aussparungen-deckenausschnitt).
+- **Wände an das Dach anpassen:** mit dem Verschneidungswerkzeug wie in ArchiCAD (siehe [Wand](wand.md)).
+- **Nicht im MVP:** Entwässerung (Rinne, Fallrohr), Dachfenster (siehe [Zurückgestellte Werkzeuge](zurueckgestellt.md)), Details am Dachüberstand.
+- **Nodes:** alle Parameter unter [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#dach).
+
+## Assistent
+
+**Stand:** Beschlossen am 15.10.2026
+
+Ein Assistent **„Satteldach / Walmdach / Pultdach aus Umriss“** erzeugt die Einzelflächen und verknüpft sie. Sie bleiben danach einzeln bearbeitbar.
+
+## Offen
+
+- **Beim Bauen festzulegen:** `type` und Feldnamen.

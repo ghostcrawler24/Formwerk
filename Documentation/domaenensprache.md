@@ -8,7 +8,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 
 | Begriff | Bedeutung |
 | --- | --- |
-| Project Entity | Alles mit stabiler Identität: Geschoss, Bauteil, View, Material, Routine |
+| Project Entity | Alles mit stabiler Identität: Geschoss, Bauteil, View, Baustoff, Routine |
 | Project Record | Die gespeicherte Textform einer Entity (Datei, Ordner oder Eintrag) |
 | Addressable / Non-Addressable | Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitzers |
 | Promotion | Ein Detail (z. B. eine Wandschicht) zu einer eigenen Entity machen. Im MVP **bei Bedarf**: erst wenn man das Detail erweitert |
@@ -28,8 +28,12 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | Base / Top Storey Reference | Bezug der Unter- bzw. Oberkante auf ein Geschoss (mit Versatz) |
 | Hosting Relationship | Block gibt einem Subblock Platz und Kontext. Wird der Host gelöscht, werden alle abhängigen Elemente mit gelöscht |
 | Dependency / Organizing Relationship | „hängt fachlich ab von“ / „ist nur einsortiert unter“ |
-| CAD Attribute | Wiederverwendbare Einstellung: Layer, Material, Aufbau, Stift, Schraffur, Profil, Einheit |
-| Reference Side (Bezugsseite) | Wo die Achse bzw. Höhe im Querschnitt liegt: Kante, Mitte, **Schicht** (Übergang zwischen zwei Materialien) oder **frei** (Zahlenwert innerhalb der Gesamtdicke) |
+| CAD Attribute | Wiederverwendbare Einstellung: Layer, Baustoff, Oberfläche, Schraffur-Muster, Aufbau, Stift, Profil, Einheit |
+| Building Material (Baustoff) | CAD Attribute, das 2D und 3D verbindet: Schnittschraffur, Stifte der Schnittfläche, Oberfläche, Verschneidungspriorität. Ist ein Parameter im Node, kein eigener Node. Im Code bisher `materialRef` |
+| Surface (Oberfläche) | Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz. Ein Baustoff verweist darauf |
+| Hatch Pattern (Schraffur-Muster) | Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut |
+| Connection (Verknüpfung) | Gespeicherte Verbindung zweier Elemente über ihre Main Nodes, z. B. eine Wandecke. Entsteht beim Zeichnen in einem Zug oder durch Fangen, löst sich durch Wegziehen |
+| Reference Side (Bezugsseite) | Wo die Achse bzw. Höhe im Querschnitt liegt: Kante, Mitte, **Schicht** (Übergang zwischen zwei Schichten) oder **frei** (Zahlenwert innerhalb der Gesamtdicke) |
 
 ## Ansichten und 2D
 
@@ -84,6 +88,7 @@ Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, a
 | Supplementary Node (Ergänzungs-Node) | Rolle, keine Node-Art: jeder Node, der nicht zum Main Node gehört und damit nicht unverzichtbar für das Element ist. Meist ein Basic Node, seltener ein optionaler Tool-Specific Node |
 | Node View | Node-Ansicht eines einzelnen Bauteils (Edit-Node-Workflow): zeigt den Graphen hinter dem Werkzeug und lässt ihn ergänzen |
 | Node Group (Node-Gruppe) | Zusammengefasste Nodes, die sich in der Node View zu einem großen Node zuklappen lassen. Der Main Node ist standardmäßig eine Gruppe |
+| Node Template (Node-Vorlage) | Gespeicherter Ausschnitt eines Node-Graphen zum Wiederverwenden: als Ergänzungs-Vorlage an ein Element gehängt oder als Freiform-Vorlage neu platziert. Wird beim Anwenden kopiert, nicht verknüpft. Vermeiden: *Instanz* (das wäre eine verknüpfte Vorlage, kommt später) |
 | Node Workflow | Freier, sichtbarer und editierbarer Graph aus einfachen Nodes zur Formfindung. Er gehört zu einer Freeform und liegt in ihrer Datei; das Ergebnis wird nur berechnet (bisher *3D Geometry Workflow*). Die früheren Begriffe *Workflow Output Link* und *Diverged Workflow Output* entfallen |
 | Routine | Wiederholbare Abfolge von Schritten für Organisation, Dokumentation und Berechnungen. Hat keine Nodes. Vermeiden: *Technical Workflow* |
 | Provenance Reference / Log | Verweis auf den Ursprung / das Protokoll aller ändernden Aktionen |

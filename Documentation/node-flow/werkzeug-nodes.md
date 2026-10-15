@@ -1,42 +1,131 @@
 # Nodes der Werkzeuge
 
-**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut. Die Liste der Nodes ist ein erster Katalog und wächst nach und nach (siehe [Umfang im MVP](node-flow-README.md#umfang-im-mvp)).
+**Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 13. bis 15.10.2026, nicht gebaut. Die Liste ist ein Katalog und wächst nach und nach (siehe [Umfang im MVP](node-flow-README.md#umfang-im-mvp)).
 
-Jedes Werkzeug hat einen **Haupt-Node** mit seinen Parametern (= Werkzeug-Einstellungen). **Werkzeugspezifische Nodes** (\*), die das Element grundlegend definieren, gehören **zum Haupt-Node** und sind Teil der `parameters` (beschlossen am 12.10.2026). Außen hängen die **Ergänzungs-Nodes**: einfache Nodes, die für alle Werkzeuge und freien Formen gleich sind, und werkzeugspezifische Nodes, auf die das Element verzichten kann. Einträge in Klammern sind optional, also mögliche Erweiterungen.
+Jedes Werkzeug hat einen **Haupt-Node** mit seinen Parametern (= Werkzeug-Einstellungen). **Werkzeugspezifische Nodes**, die das Element grundlegend definieren, gehören **zum Haupt-Node** und sind Teil der `parameters` (beschlossen am 12.10.2026). Außen hängen die **Ergänzungs-Nodes**: einfache Nodes, die für alle Werkzeuge und freien Formen gleich sind, und werkzeugspezifische Nodes, auf die das Element verzichten kann. Einträge in Klammern sind optional.
 
-Die Werkzeuge stehen in der Reihenfolge ihrer Priorität. Details zu den Parametern: [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md).
+**Einfache Nodes sind bei allen Werkzeugen erlaubt** (beschlossen am 13.10.2026), weil sie meist einfache Operationen und Manipulatoren sind. Bei den Werkzeugen stehen nur die typischen.
+
+Längen in m, Winkel in °; die Anzeige ist frei einstellbar (siehe [Einheiten](../zeichenwerkzeuge/cad-attribute.md#einheiten)). Feldnamen werden beim Bauen festgelegt. Auch die Parameter der **optionalen Nodes** und der **einfachen Nodes** sind beschlossen (15.10.2026).
+
+## Für alle Werkzeuge
+
+- **Baustoff** ist ein Parameter in jedem Node mit Körper: im Haupt-Node, in jeder Schicht, in jedem Teil. Er bringt Schnittschraffur und Oberfläche mit; beide sind keine eigenen Nodes (siehe [Baustoff](../zeichenwerkzeuge/cad-attribute.md#baustoff)).
+- **Schnittdarstellung** (nur 3D): Konturstift, Trennlinien zwischen den Schichten, Ausrichtung der Schraffur.
+- **Verknüpfung** zu anderen Elementen über den Haupt-Node (siehe [Verknüpfung](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#verknüpfung)).
+- **AI Access** lässt sich in der Node-Ansicht auch für einzelne Nodes und Parameter setzen (siehe [Sperre für die KI](../software-architektur/ki-aenderungsablauf.md#sperre-für-die-ki)).
 
 ## Wand
 
-- **Haupt-Node:** Achse (Start- und Endpunkt), Höhe, Dicke oder Aufbau, Bezugsseite (links, rechts, Mitte, Schicht, frei), Bezugsgeschoss, optional oberes Geschoss, Schichten\*, Anschluss/Ecke\*, Öffnung\*
-- **Ergänzungs-Nodes:** Profil, Raster/Array, Extrude, Material
-- **Optional:** (Sockel\*), (Laibung\*), (Attika/Krone\*), (Unterteilen: Fassadenfelder), (Loft: organische Fassade), (Linie/Kurve: freie Fassadenkontur), (Boolean: eigene Ausschnitte), (Transformieren)
+- **Haupt-Node:**
+  - Achse: Start- und Endpunkt, gerade oder gebogen
+  - Neigung (schräge Wand)
+  - Höhe
+  - Dicke **oder** Aufbau; Baustoff bei direkter Dicke
+  - Bezugsseite: links, rechts, Mitte, Schicht (zwischen welchen zwei Schichten), frei (Abstand ab linker Kante)
+  - Bezugsgeschoss mit Versatz, optional oberes Geschoss mit Versatz
+- **Werkzeugspezifisch im Haupt-Node:**
+  - **Schichten:** aus dem Aufbau. Pro Schicht Baustoff, Dicke, Kernschicht ja/nein und ein eigener Ausgang, damit man eine Schicht mit Nodes umgestalten kann
+  - **Anschluss/Ecke:** verknüpfte Wände, Art L, T, X. Die Form wird berechnet; die Schichten verschneiden sich nach der Baustoff-Priorität
+  - **Öffnung:** Fenster und Türen dieser Wand, keine eigenen Eingaben. Das Loch wird berechnet
+- **Optional:** (Sockel: Höhe, Vor- oder Rücksprung, Baustoff), (Laibung: Bekleidungsdicke, Baustoff), (Attika/Krone: Höhe, Dicke, Überstand, Baustoff der Abdeckung)
+- **Typische einfache Nodes:** Profil, Raster/Array, Extrude, Material, (Unterteilen: Fassadenfelder), (Loft: organische Fassade), (Linie/Kurve: freie Fassadenkontur), (Boolean: eigene Ausschnitte), (Transformieren)
 
 ## Decke / Boden
 
-- **Haupt-Node:** Umriss (Polygon), Aussparungen (innere Umrisse), Dicke oder Aufbau, Bezugsseite (oben, unten, Mitte, Schicht, frei), Geschoss/Höhe, Schichten\*
-- **Ergänzungs-Nodes:** Boolean, Offset, Extrude, Material
-- **Optional:** (Gefälle\*), (Randabschluss/Stirn\*), (Unterzug\*), (Unterteilen: Plattenstoß, Felder), (Raster/Array: Rippen, Lattung), (Linie/Kurve: gebogener Rand), (Abrunden/Fase)
+- **Haupt-Node:**
+  - Umriss: Polygon mit Bögen
+  - Aussparungen: innere Umrisse, nur innerhalb der Decke
+  - Dicke **oder** Aufbau; Baustoff bei direkter Dicke
+  - Bezugsseite: oben, unten, Mitte, Schicht, frei (Abstand ab Oberkante)
+  - Bezugsgeschoss + Versatz
+  - Funktion: Boden, Decke, Bodenplatte, Flachdach
+  - Gefälle: Richtung und Gefälle, für die ganze Decke oder einzelne Schichten
+- **Werkzeugspezifisch im Haupt-Node:** **Schichten** wie bei der Wand
+- **Optional:** (Randabschluss/Stirn: Kanten, Höhe, Dicke, Baustoff), (Unterzug: Achse, Breite, Höhe, Baustoff)
+- **Typische einfache Nodes:** Boolean, Offset, Extrude, Material, (Unterteilen: Plattenstoß, Felder), (Raster/Array: Rippen, Lattung), (Linie/Kurve: gebogener Rand), (Abrunden/Fase)
 
 ## Fenster
 
-- **Haupt-Node:** Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe, Brüstungshöhe, Rahmen\*, Verglasung\*
-- **Ergänzungs-Nodes:** Fensterbank\*, Raster/Array (Teilung, Sprossen), Profil (Rahmenquerschnitt), Material
-- **Optional:** (Laibung\*), (Sonnenschutz/Storen\*), (Öffnungsart/Flügel\*), (Sturz\*), (Boolean: Sonderform der Öffnung), (Linie/Kurve: Rund- oder Bogenfenster), (Objekt: Griff)
+- **Haupt-Node:**
+  - Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe
+  - Brüstungshöhe ab Wandunterkante
+  - Einbauposition in der Wandtiefe: Bezug außen, innen, Mitte oder Kernschicht + Abstand
+- **Werkzeugspezifisch im Haupt-Node:**
+  - **Rahmen:** Ansichtsbreite (pro Seite, gekoppelt oder entkoppelt), Rahmentiefe, Baustoff
+  - **Verglasung:** Glasdicke, Baustoff, 1-, 2- oder 3-fach (nur Info)
+  - **Flügel:** Anzahl, pro Flügel Öffnungsart (fest, Dreh, Drehkipp, Kipp) und Anschlag (links/rechts), Flügelrahmen-Breite
+- **Optional:** (Fensterbank innen, Fensterbank außen: je Ausladung, Dicke, seitlicher Überstand, Baustoff), (Laibung: Bekleidungsdicke, Baustoff), (Sonnenschutz/Storen: Art, Kastenhöhe, Baustoff), (Sturz: Höhe, Auflagerlänge, Baustoff)
+- **Typische einfache Nodes:** Raster/Array (Teilung, Sprossen), Profil (Rahmenquerschnitt), Material, (Boolean: Sonderform der Öffnung), (Linie/Kurve: Rund- oder Bogenfenster), (Objekt: Griff)
 
 ## Tür
 
-- **Haupt-Node:** Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe, Schwellenhöhe, Aufschlagrichtung, Flügelanzahl, Türblatt\*, Zarge\*, Aufschlag-Symbol (2D)\*
-- **Ergänzungs-Nodes:** Objekt (Beschlag), Profil (Zargenquerschnitt), Material
-- **Optional:** (Oberlicht\*), (Seitenteil\*), (Schwelle\*), (Raster/Array: Kassetten, Füllungen), (Boolean: Glasausschnitt), (Objekt: Türschließer)
+- **Haupt-Node:**
+  - Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe
+  - Schwellenhöhe
+  - Aufschlag: Bandseite (links/rechts) und Aufschlagseite (Wandseite; Außenwand innen/außen, Innenwand Seite A/B)
+  - Türart: einflügelige Drehflügeltür (im MVP nur diese)
+  - Einbauposition in der Wandtiefe wie beim Fenster
+- **Werkzeugspezifisch im Haupt-Node:**
+  - **Türblatt:** Dicke (Standard 40 mm), Baustoff
+  - **Zarge:** Art (Blockzarge: Ansichtsbreite und Tiefe; Umfassungszarge: Tiefe = Wanddicke), Baustoff
+  - **Aufschlag-Symbol (2D):** Öffnungswinkel (Standard 90°), Stift
+- **Optional:** (Oberlicht: Höhe, Kämpferhöhe, Verglasung wie beim Fenster), (Seitenteil: Seite, Breite, Füllung), (Schwelle: Höhe, Tiefe, Baustoff)
+- **Typische einfache Nodes:** Objekt (Beschlag), Profil (Zargenquerschnitt), Material, (Raster/Array: Kassetten, Füllungen), (Boolean: Glasausschnitt), (Objekt: Türschließer)
 
 ## Treppe
 
-Vorschlag, die Parameter der Treppe sind noch nicht festgelegt (siehe [Treppe](../zeichenwerkzeuge/treppe.md)).
+- **Haupt-Node:**
+  - Lauflinie: Polylinie; Treppenform gerade, L oder U mit Podest, experimentell gewendelt und Spindel
+  - Lage der Lauflinie: Mitte, links oder rechts
+  - Laufbreite
+  - Bezugsgeschoss und oberes Geschoss, je mit Versatz; Gesamthöhe wird berechnet
+  - Steigung und Auftritt: über Zielsteigung oder Schrittmaßregel; Anzahl Steigungen wird berechnet, alles überschreibbar
+  - Konstruktionsart: massiv (Laufplatte) oder Wangentreppe
+- **Werkzeugspezifisch im Haupt-Node:**
+  - **Stufe:** Trittstufendicke, Unterschneidung, Setzstufe offen/geschlossen mit Dicke, Baustoff
+  - **Podest:** automatisch an jedem Knick; Länge (Standard = Laufbreite), Dicke, Baustoff
+  - **Laufplatte** (nur massiv): Dicke, Baustoff
+  - **Wange** (nur Wangentreppe): Seite (links, rechts, beide), Höhe, Dicke, Baustoff
+  - **2D-Darstellung:** Bruchlinie auf Schnitthöhe, Lauflinie mit Pfeil und Punkt am Antritt, oberer Teil gestrichelt, Stufennummern ja/nein
+- **Optional:** (Handlauf: Seite, Höhe, Profil, Abstand zur Wand, Baustoff), (Deckenausschnitt erzeugen: Decke, Kopffreiheit, Abstand zum Lauf)
+- **Typische einfache Nodes:** Raster/Array (Stufen entlang der Lauflinie), Profil (Stufenquerschnitt), (Linie/Kurve: freie Lauflinie), (Loft: Freiform-Wange), (Abrunden/Fase: Stufenkante)
 
-- **Haupt-Node:** Geschoss unten/oben, Lauflinie, Laufbreite, Steigung/Auftritt, Treppentyp (gerade, L, U, Wendel), Stufe\*, Podest\*, Wange/Holm\*
-- **Ergänzungs-Nodes:** Raster/Array (Stufen entlang der Lauflinie), Profil (Stufenquerschnitt), Material
-- **Optional:** (Geländer\*), (Handlauf\*), (Setzstufe\*), (Linie/Kurve: freie Lauflinie), (Unterteilen: Stufenverteilung), (Extrude: Stufenkörper), (Loft: Wendel- oder Freiformwange), (Abrunden/Fase: Stufenkante)
+## Dach
+
+Einzeldachfläche (Grundbaustein); das Mehrflächendach ist experimentell (siehe [Dach](../zeichenwerkzeuge/dach.md)).
+
+- **Haupt-Node:**
+  - Umriss: Polygon in der Draufsicht
+  - Bezugslinie (Traufe): Start- und Endpunkt
+  - Höhe der Bezugslinie: Bezugsgeschoss + Versatz
+  - Neigung in Grad
+  - Dicke **oder** Aufbau; Baustoff bei direkter Dicke
+  - Bezugsseite: oben, unten, Mitte, Schicht, frei
+  - Kanten: Ortgang senkrecht, Winkel der Traufe in Grad
+  - Aussparungen wie bei der Decke
+- **Werkzeugspezifisch im Haupt-Node:**
+  - **Schichten** wie bei der Wand
+  - **Verschneidung:** verknüpfte Dachflächen, was beim Anpassen fest bleibt (Standard: Traufen); First, Grat und Kehle werden berechnet
+- **Optional:** keine im MVP (Entwässerung, Dachfenster und Details am Dachüberstand kommen später)
+- **Typische einfache Nodes:** Material, Raster/Array (Lattung, Ziegelreihen), Boolean
+
+## Objekt
+
+- **Haupt-Node:** Bibliotheksobjekt oder Import (Verweis), Position, Drehung, Skalierung pro Achse, Baustoff-Override, Geschoss
+- **Typische einfache Nodes:** Transformieren, Raster/Array
+
+## Freiform
+
+- **Haupt-Node:** 3D: Position, Geschoss, Drehung, Standard-Baustoff · 2D: die View
+- **Einfache Nodes:** alle
+
+## Schraffur (2D)
+
+- **Haupt-Node:** View, Umriss (Polygon mit Bögen, Löcher), Schraffur-Muster (Verweis), Vorder- und Hintergrundstift, Ausrichtung (Ursprung, Drehung), Konturlinie (ja/nein, Stift, Linienart)
+- **Typische einfache Nodes:** die, die in 2D Sinn ergeben: Punkt, Linie/Kurve, Polygon, Offset, Raster/Array, Boolean, Transformieren, (Unterteilen)
+
+Die übrigen 2D-Werkzeuge (Linie, Polylinie, Kreis, Bemaßung, Text) haben noch keinen Katalog.
 
 ## Gespeichert wird die Zusammensetzung
 
@@ -48,23 +137,21 @@ Beispiel: Eine mehrschichtige Wand, deren Fassadenschicht über *Unterteilen* un
 
 ## Einfache Nodes
 
-| Node | Was er tut |
-| --- | --- |
-| Punkt | Setzt eine Koordinate; Grundlage für Linien, Kurven und Positionen |
-| Linie/Kurve | Verbindet Punkte gerade oder gekrümmt, z. B. als Achse, Lauflinie oder Pfad |
-| Polygon | Geschlossener Umriss aus Punkten, z. B. für Flächen oder Aussparungen |
-| Profil | 2D-Querschnitt (Rechteck, Kreis, eigene Form), der extrudiert oder entlang eines Pfads geführt wird |
-| Extrude | Zieht ein Profil oder Polygon um eine Länge oder entlang eines Pfads zu einem Körper |
-| Loft | Erzeugt einen Körper oder eine Fläche zwischen mehreren Profilen oder Kurven, z. B. für organische Formen |
-| Offset | Verschiebt eine Kurve oder Fläche parallel um einen Abstand nach innen oder außen |
-| Raster/Array | Vervielfältigt ein Element in Reihe, Raster oder entlang einer Kurve, mit Anzahl oder Abstand |
-| Boolean | Vereinigt Körper oder zieht einen von einem anderen ab, z. B. für Aussparungen |
-| Transformieren | Verschiebt, dreht oder skaliert ein Element |
-| Objekt | Setzt ein Bibliotheksobjekt ein, z. B. einen Beschlag (siehe [Objekt](../zeichenwerkzeuge/objekt.md)) |
-| Material | Weist einer Fläche oder einem Körper Material und Textur zu |
-| (Unterteilen) | Teilt eine Kurve oder Fläche in gleiche oder freie Abschnitte, z. B. Fassadenfelder oder Stufen |
-| (Abrunden/Fase) | Rundet Kanten ab oder schrägt sie an |
+Jeder Node hat Eingänge, Parameter und einen Ausgang (siehe [Nodes](node-flow-README.md#nodes)).
 
-## Offen
-
-- **Dach, Stütze, Balken, Geländer, Freiform und die 2D-Werkzeuge** haben noch keinen Node-Katalog.
+| Node | Eingang | Parameter | Ausgang |
+| --- | --- | --- | --- |
+| Punkt | – | X, Y, Z | Punkt |
+| Linie/Kurve | Punkte (mind. 2) | Art (gerade, Bogen, Spline), Krümmung (Bulge) oder Radius, geschlossen ja/nein | Kurve |
+| Polygon | Punkte (mind. 3) oder geschlossene Kurve | Bogen pro Abschnitt (Bulge, 0 = gerade) | geschlossener Umriss |
+| Profil | optional Polygon (eigene Form) | Form (Rechteck, Kreis, eigene), Breite/Höhe bzw. Radius, Bezugspunkt (Mitte, Ecke, frei), Drehung | 2D-Querschnitt |
+| Extrude | Profil oder Polygon, optional Pfad | Länge oder „entlang Pfad“, Richtung (senkrecht zum Profil oder Vektor), beidseitig ja/nein | Körper |
+| Loft | 2 oder mehr Profile oder Kurven | Übergang (gerade, glatt), geschlossen ja/nein, Ergebnis Körper oder Fläche | Körper oder Fläche |
+| Offset | Kurve oder Fläche | Abstand (+ außen, − innen), Ecken (spitz, rund, gefast) | Kurve oder Fläche |
+| Raster/Array | Element, optional Kurve | Art (Reihe, Raster, entlang Kurve), Anzahl oder Abstand pro Richtung, Startversatz, an Kurve ausrichten | mehrere Elemente |
+| Boolean | Körper A, Körper B (einer oder mehrere) | Operation (vereinigen, abziehen, Schnittmenge) | Körper |
+| Transformieren | Element | Verschieben X/Y/Z, Drehen (Winkel und Drehpunkt), Skalieren (Faktor und Bezugspunkt) | Element |
+| Objekt | optional Punkt | Bibliotheksobjekt, Position, Drehung, Skalierung, Baustoff-Override | Körper |
+| Material | Körper oder Fläche, z. B. selbst gebaute Geometrie | Baustoff (bringt Schnittschraffur und Oberfläche mit), Oberfläche überschreiben (optional), gilt für ganzen Körper oder einzelne Fläche | Körper oder Fläche mit Baustoff |
+| (Unterteilen) | Kurve oder Fläche | Art (gleich oder frei), Anzahl oder Abschnittslänge, bei Flächen pro Richtung | Abschnitte oder Teilflächen |
+| (Abrunden/Fase) | Körper und ausgewählte Kanten | Art (Abrunden oder Fase), Radius bzw. Fasenbreite | Körper |

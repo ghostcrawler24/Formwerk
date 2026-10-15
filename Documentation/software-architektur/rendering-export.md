@@ -44,7 +44,7 @@ Gespeichert werden nur Parameter und Bedeutung (siehe [Text-basiertes Speichern]
 Ebene 1  Projektmodell (JSON)          einzige Wahrheit: Parameter + Bedeutung
             │  Geometry-Crate berechnet
 Ebene 2  Neutrales Zwischenmodell      abgeleitet, im .cache
-            ├─ Bedeutung: Bauteilbaum, IDs, Klassen, Layer, Materialien, Stifte
+            ├─ Bedeutung: Bauteilbaum, IDs, Klassen, Layer, Baustoffe, Oberflächen, Stifte
             ├─ Exakte Geometrie: Volumenkörper (B-Rep, OpenCascade)
             ├─ Meshes: Dreiecke für Anzeige und 3D-Formate
             └─ 2D-Plangeometrie pro View: Linien, Schraffuren, Bemaßung
@@ -97,14 +97,15 @@ flowchart LR
 1. **Stabile IDs gehen in jeden Export mit** (IFC-GlobalId, glTF-`extras`, DWG-XData). Nur so kann ein Zielprogramm später aktualisieren statt neu importieren.
 2. **Einheiten sind im Modell eindeutig festgelegt.** Gespeichert wird in Metern; was der Nutzer sieht, ist frei einstellbar (siehe [Einheiten](../zeichenwerkzeuge/cad-attribute.md#einheiten)).
 3. **Achsen und Einheiten des Zielformats rechnet nur der Exporter um.** Unreal arbeitet z. B. mit Z nach oben und Zentimetern, glTF mit Y nach oben und Metern. Das Modell bleibt neutral.
-4. **Layer, Materialien und Stifte sind feste Felder**, keine Freitexte (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Ohne sie gibt es kein sauberes IFC oder DWG.
+4. **Layer, Baustoffe, Oberflächen und Stifte sind feste Felder**, keine Freitexte (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Ohne sie gibt es kein sauberes IFC oder DWG.
 5. **Export ist eine Einbahnstraße** und nie ein zweites Speichern.
 
 | Formwerk | DWG / DXF | IFC | glTF / USD |
 | --- | --- | --- | --- |
 | Layer | Layer | Layer-Zuordnung | Knoten-Gruppe |
 | Stift | Linienstärke + Farbe | – | – |
-| Material | – | `IfcMaterial` | Material |
+| Baustoff | – | `IfcMaterial` | – |
+| Oberfläche | – | – | Material |
 
 ## Import
 

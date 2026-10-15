@@ -54,11 +54,13 @@ Jedes Element hat eine von zwei Stufen für den **AI Access**:
 | **free** | Die KI darf das Element ändern. Standard für neue Elemente. |
 | **locked** | Die KI darf das Element **in keiner Weise** ändern: nicht verschieben, nicht ändern, nicht löschen, keine Nodes ergänzen. |
 
+- **Feiner in der Node-Ansicht** (beschlossen am 13.10.2026): Dort lassen sich auch **einzelne Nodes oder Parameter** sperren, z. B. nur die Höhe einer Wand. Der Rest des Elements bleibt für die KI frei.
+- **Nachfrage statt stillem Blockieren** (beschlossen am 13.10.2026): Würde ein Auftrag im Chat gegen eine Sperre verstoßen, fragt Formwerk den Nutzer um Erlaubnis: **einmalig erlauben** oder die **Sperre umschalten**. Ohne Erlaubnis bleibt es ein Fehler (siehe unten).
 - **Gilt nur für die KI.** Der Nutzer bearbeitet ein gesperrtes Element weiter wie jedes andere. Das Schloss in der Bauteil-Liste ist diese Sperre (siehe [UI](../ui/ui-README.md#bauteil-liste)).
 - **Gilt in jedem Modus**, auch im Full Access Mode. Lesen darf die KI ein gesperrtes Element weiterhin, z. B. für Fragen im Ask Mode oder als Bezug für andere Änderungen.
-- **Prüfung im Project Kernel:** Ein Change Entry der KI, der ein gesperrtes Element ändern würde, ist ein **Fehler** und wird wie jeder Fehler behandelt (AI Repair Attempt, danach blockiert). Das gilt auch **indirekt**: Löscht die KI eine Wand, in der ein gesperrtes Fenster sitzt, würde das Fenster mitgelöscht (siehe [Löschen](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)); der Eintrag wird blockiert.
+- **Prüfung im Project Kernel:** Ein Change Entry der KI, der ein gesperrtes Element, einen gesperrten Node oder Parameter ändern würde und nicht erlaubt wurde, ist ein **Fehler** und wird wie jeder Fehler behandelt (AI Repair Attempt, danach blockiert). Das gilt auch **indirekt**: Löscht die KI eine Wand, in der ein gesperrtes Fenster sitzt, würde das Fenster mitgelöscht (siehe [Löschen](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)); der Eintrag wird blockiert.
 - **Warnungen** an einem gesperrten Element bleiben möglich. Kürzt die KI eine freie Wand, sodass ein gesperrtes Fenster herausragt, bleibt das Fenster unverändert und wird nur markiert (siehe [Fehler und Warnungen](software-architektur-README.md#fehler-und-warnungen)).
-- **Ablage:** Die Stufe steht in der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md). So wird sie mitcommittet und gilt für alle im Team.
+- **Ablage:** Die Stufe steht in der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md), auch die für einzelne Nodes und Parameter. So wird sie mitcommittet und gilt für alle im Team.
 
 ## Kontext: Referenzen und Anhänge
 
@@ -79,6 +81,6 @@ Jedes Element hat eine von zwei Stufen für den **AI Access**:
 
 ## Offen
 
-- **Beim Bauen festzulegen:** Feldname für den AI Access in der Bauteil-Datei
+- **Beim Bauen festzulegen:** Feldname für den AI Access in der Bauteil-Datei, auch für einzelne Nodes und Parameter
 
 Quellen: ADR [0019](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0019-full-access-mode-applies-directly-with-reviewable-summary.md), [0023](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md)–[0027](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0027-ai-provenance-stores-structured-results-not-raw-responses.md)

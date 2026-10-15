@@ -14,14 +14,14 @@
 
 ### Werkzeuge
 
-**Stand:** Beschlossen; Verhalten der einzelnen Werkzeuge beschlossen am 12.10.2026
+**Stand:** Beschlossen, alle im MVP (bestätigt am 13.10.2026); Verhalten der einzelnen Werkzeuge beschlossen am 12.10.2026
 
 | Werkzeug | Verhalten |
 | --- | --- |
 | **Linie** | Hat einen Anfangs- und einen Endpunkt. Ein zusätzlicher Punkt teilt die Linie in mehrere Linien. Wird eine Linie gekrümmt, wird sie zu einem Kreis(bogen). |
 | **Polylinie** | Zusammenhängende Linien mit Zwischenpunkten, die **nicht** in einzelne Linien zerfallen. Ein gekrümmter Abschnitt bleibt Teil der Polylinie und wird nicht zum Kreis. |
 | **Kreis** | Vollkreise und Teilkreise (Bögen). Neu im MVP, ADR 0107 nannte ihn nicht. |
-| **Schraffur** | 2D-Fläche, die verschiedene Muster darstellen kann, wie in ArchiCAD (siehe [CAD-Attribute](cad-attribute.md)) |
+| **Schraffur** | 2D-Fläche mit Umriss (auch Bögen und Löcher), die ein gespeichertes [Schraffur-Muster](cad-attribute.md#schraffur-muster) darstellt, wie in ArchiCAD: Vollfläche, Muster oder Mischschraffur in %, mit Vorder- und Hintergrundstift, Ausrichtung und optionaler Konturlinie (beschlossen am 13.10.2026) |
 | **Bemaßung** | Zwei Formen: **normale Maße** und **Koten** (Höhenangaben). Beide gibt es einzeln oder als Kette. |
 | **Text** | Einfacher Text, der in der View sichtbar ist |
 | **Freiform (2D)** | Freie 2D-Form ohne Werkzeug, aus einfachen Nodes aufgebaut. Ihr Haupt-Node enthält nur die View (siehe [Freiform](freiform.md)). Beschlossen am 12.10.2026. |
@@ -37,10 +37,10 @@ Views sind selbst Dateien: `views/<view-id>/view.json` mit Typ, Geschossen, sich
 
 | Art | Views | Was ein 3D-Bauteil zeigt |
 | --- | --- | --- |
-| **2D** | Grundriss, Schnitt, Ansicht | Schraffuren, Schnitt- und Umrisslinien mit Stiften. Diese Einstellungen gehören zum 3D-Bauteil, werden aber nur in 2D dargestellt. Dazu kommen die Annotationen der View. |
-| **3D** | Perspektive, Isometrie, Kamera | Volumen, Material und Textur |
+| **2D** | Grundriss, Schnitt, Ansicht | Schnittschraffuren (aus den Baustoffen), Schnitt- und Umrisslinien mit Stiften. Diese Einstellungen gehören zum 3D-Bauteil, werden aber nur in 2D dargestellt. Dazu kommen die Annotationen der View. |
+| **3D** | Perspektive, Isometrie, Kamera | Volumen, Oberfläche und Textur |
 
-Jede Saved View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.md#layer-stifte-schraffuren-und-materialien-nach-archicad-art)). Beschlossen am 08.10.2026 für die View, seit 13.10.2026 bei der Saved View.
+Jede Saved View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.md#layer-stifte-schraffuren-und-baustoffe-nach-archicad-art)). Beschlossen am 08.10.2026 für die View, seit 13.10.2026 bei der Saved View.
 
 ## View Overrides
 
