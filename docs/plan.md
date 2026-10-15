@@ -36,7 +36,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 
 **M4L direkt nach M3:** Sobald M3 fertig ist, kommt M4L, egal an welchem Tag. Danach hängt nichts mehr am Partner: M8, M10 und M11 brauchen nur M4L, das echte M4 ersetzt es später.
 
-**Sehr knapp:** Meilensteine wie M3, M8, M14 oder der Export sind in fertigen CAD-Programmen Arbeit von Monaten. Fällt der Plan zurück, sind das die Kandidaten zum Kürzen, in dieser Reihenfolge (Entscheidung liegt bei dir): M16 Import nur als Freeform statt parametrisiert · DWG in M15 (hängt ohnehin an der Lizenz der Open Design Alliance) · Teile von M12. Was bis 25.10. nicht steht, wandert in den Feinschliff bis 20.12.
+**Sehr knapp:** Meilensteine wie M3, M8, M14 oder der Export sind in fertigen CAD-Programmen Arbeit von Monaten. Fällt der Plan zurück, sind das die Kandidaten zum Kürzen, in dieser Reihenfolge (Entscheidung liegt bei dir): M16 Import nur als Freeform statt parametrisiert · DWG in M15 (hängt ohnehin an der Lizenz der Open Design Alliance) · das Mehrflächendach in M12. Was bis 25.10. nicht steht, wandert in den Feinschliff bis 20.12.
 
 ## Rollen
 
@@ -76,7 +76,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | offen | |
 | M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | offen | |
 | M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
-| M12 | Werkzeuge Priorität 2 | M6, M11 | Werkzeuge | Pascal | offen | |
+| M12 | Dach und Objekt | M5, M11 | Werkzeuge | Pascal | offen | |
 | M13 | 2D-Werkzeuge | M2 | 2D/Pläne | Pascal | offen | |
 | M14 | Pläne: Views, Layouts, Plansets | M3, M8, M13 | 2D/Pläne | Pascal | offen | |
 | M15 | Export | M12, M14 | 2D/Pläne | Pascal | offen | |
@@ -99,7 +99,7 @@ flowchart LR
     M9["M9 GitHub"]
     M10["M10 KI"]
     M11["M11 Node-Ansicht und Freiform"]
-    M12["M12 Werkzeuge Priorität 2"]
+    M12["M12 Dach und Objekt"]
     M13["M13 2D-Werkzeuge"]
     M14["M14 Pläne"]
     M15["M15 Export"]
@@ -111,7 +111,7 @@ flowchart LR
     M3 --> M5 --> M6 & M7 & P2
     P2 & M4L --> M8 --> M9
     M3 & M4L --> M10 & M11
-    M6 & M11 --> M12
+    M5 & M11 --> M12
     M3 & M8 & M13 --> M14
     M12 & M14 --> M15
     M7 & M12 --> M16
@@ -121,7 +121,7 @@ flowchart LR
 
 **Parallel möglich:** Ab M1 laufen **UI** (M4L, danach M4 beim Partner) und **Werkzeuge** (M2 →) nebeneinander. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 baut auf M4L auf und ersetzt es. M12 braucht die Treppe für das Geländer (M6) und Nodes für Freeform und Objekt (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 baut auf M4L auf und ersetzt es. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7).
 
 ## Meilensteine
 
@@ -225,12 +225,13 @@ flowchart LR
 - **Fertig, wenn:** Ein Supplementary Node an einer Wand ändert ihre Geometrie live, und eine Freeform aus Basic Nodes wird gespeichert und nach Neustart neu berechnet.
 - **Doku:** [Node-Flow](../Documentation/node-flow/node-flow-README.md), [Freiform](../Documentation/zeichenwerkzeuge/freiform.md)
 
-### M12 – Werkzeuge Priorität 2
+### M12 – Dach und Objekt
 
-- **Ziel:** Dach, Stütze, Balken, Geländer, Objekt.
-- **Hinweis:** Groß genug für zwei Specs (Dach und Geländer / Stütze, Balken, Objekt), falls `/to-tickets` zu viele Tickets erzeugt.
-- **Fertig, wenn:** Jedes der fünf Werkzeuge legt ein Bauteil an, das im Einstellungsdialog änderbar ist und in Grundriss und 3D erscheint; das Geländer sitzt auf der Treppe.
-- **Doku:** [Dach](../Documentation/zeichenwerkzeuge/dach.md), [Stütze und Balken](../Documentation/zeichenwerkzeuge/stuetze-balken.md), [Objekt](../Documentation/zeichenwerkzeuge/objekt.md), [Zurückgestellt → jetzt im MVP](../Documentation/zeichenwerkzeuge/zurueckgestellt.md#jetzt-im-mvp)
+- **Ziel:** Die übrigen 3D-Werkzeuge der Priorität 2 (die Freiform kommt schon mit M11). Stütze, Balken und Geländer sind seit 13.10.2026 nicht im MVP.
+- **Umfang:** Einzeldachfläche mit Neigung in Grad, Ortgang senkrecht, Traufwinkel einstellbar; verknüpfte Dachflächen (Standard: Traufen fest, pro Verknüpfung umstellbar); Assistent Sattel-/Walm-/Pultdach aus Umriss; Ausschnitte in Dachflächen; Verschneidungswerkzeug (Wand an Dachunterseite abschneiden); Mehrflächendach **experimentell**. Objekt-Werkzeug zum Platzieren und Skalieren von Bibliotheksobjekten.
+- **Hinweis:** Groß genug für zwei Specs (Dach / Objekt), falls `/to-tickets` zu viele Tickets erzeugt.
+- **Fertig, wenn:** Ein Satteldach aus dem Assistenten; die Neigung einer Seite ändern, der First wandert und die andere Seite passt sich an; eine Giebelwand wird am Dach abgeschnitten; ein Objekt wird platziert und skaliert; alles ist im Einstellungsdialog änderbar und erscheint in Grundriss und 3D.
+- **Doku:** [Dach](../Documentation/zeichenwerkzeuge/dach.md), [Objekt](../Documentation/zeichenwerkzeuge/objekt.md), [Wand: Verschneidungswerkzeug](../Documentation/zeichenwerkzeuge/wand.md), [Zurückgestellte Werkzeuge](../Documentation/zeichenwerkzeuge/zurueckgestellt.md)
 
 ### M13 – 2D-Werkzeuge
 
