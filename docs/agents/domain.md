@@ -4,8 +4,8 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **`GLOSSARY.md`** at the repo root.
-- **`Documentation/domaenensprache.md`**: the existing domain glossary (German). Until `GLOSSARY.md` exists, treat it as the source of truth for domain terms; once it does, keep the two consistent.
+- **`GLOSSARY.md`** at the repo root: the single source of truth for domain terms.
+- **`Documentation/`**: the product documentation (German). Start at `Documentation/Documentation-README.md`; `docs/plan.md` links each milestone to its pages.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in.
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
@@ -17,7 +17,7 @@ Single-context repo:
 ```
 /
 ├── GLOSSARY.md
-├── Documentation/domaenensprache.md   ← existing glossary
+├── Documentation/                     ← product documentation
 └── docs/adr/
     ├── 0001-....md
     └── 0002-....md
