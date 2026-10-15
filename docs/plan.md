@@ -1,160 +1,258 @@
 # Plan: Formwerk MVP
 
-**Stand:** Entwurf vom 15.10.2026
+**Stand:** 16.10.2026
 
-Dieser Plan teilt das [MVP](../Documentation/mvp.md) in **Meilensteine**. Jeder Meilenstein wird mit `/to-spec` zu genau einem **Spec-Issue** und mit `/to-tickets` zu Tickets mit Blocking-Kanten. Der Plan legt nur Reihenfolge, Umfang und Abhängigkeiten fest. **Was** gebaut wird, steht in [`Documentation/`](../Documentation/Documentation-README.md); bei Widersprüchen gilt die Dokumentation.
+Dieser Plan teilt das [MVP](../Documentation/mvp.md) in **Meilensteine**. Jeder Meilenstein wird mit `/to-spec` zu genau einem **Spec-Issue** und mit `/to-tickets` zu Tickets mit Blocking-Kanten. Der Plan legt Reihenfolge, Umfang, Abhängigkeiten und Termine fest. **Was** gebaut wird, steht in [`Documentation/`](../Documentation/Documentation-README.md); bei Widersprüchen gilt die Dokumentation. Fachbegriffe: [`GLOSSARY.md`](../GLOSSARY.md).
 
-## Ablauf pro Meilenstein
+## Vor dem Start
 
-1. Neues Kontextfenster: `/to-spec Meilenstein <Mx> aus docs/plan.md`. Der Spec liest die verlinkten Dokumentationsseiten und legt die dort als „Beim Bauen festzulegen“ markierten Feldnamen fest.
-2. Im selben Fenster: `/to-tickets` für den Spec.
-3. Spec-Issue unten in die Tabelle eintragen, dann `/clear`.
-4. Tickets mit `/implement` abarbeiten, eines pro Kontextfenster.
+Einmal pro Rechner, bevor M0 beginnt:
 
-**Tickets nur für die nächsten ein bis zwei Meilensteine erstellen.** Specs dürfen früher entstehen; Tickets späterer Meilensteine würden sich auf Module beziehen, die es noch nicht gibt.
+- [x] Git, Node, Rust (rustup), GitHub CLI `gh`, VS 2022 Build Tools mit C++ installiert (16.10.2026)
+- [ ] **Bei GitHub anmelden:** im Prompt von Claude Code `! gh auth login` eingeben (das `!` führt den Befehl direkt im Terminal aus), dann *GitHub.com* → *HTTPS* → *Login with a web browser* wählen und den angezeigten Code im Browser bestätigen. Prüfen mit `! gh auth status`.
 
-**Aufteilen:** Pro Meilenstein ein GitHub Milestone `Mx`. Meilensteine ohne gegenseitige Abhängigkeit (siehe Diagramm) laufen parallel; innerhalb eines Meilensteins zeigen die Blocking-Kanten, welches Ticket frei ist.
+## Termine
+
+| Termin | Was |
+| --- | --- |
+| **25.10.2026** | Alle Meilensteine gebaut und auf `main` |
+| bis 20.12.2026 | Feinschliff und Dokumentation |
+| nach Neujahr | Abgabe der BMA |
+
+10–12 Stunden pro Tag. Jeder Tag startet mit `/to-spec` und `/to-tickets` für seine Meilensteine; parallele Meilensteine laufen in getrennten Sessions mit eigenem Worktree (siehe [Wegweiser](wegweiser.md)). Was sich verschiebt, wenn ein Tag ausfällt, zeigt das Diagramm.
+
+| Tag | Pascal | Partner |
+| --- | --- | --- |
+| Fr 16.10. | M0, P1 | |
+| Sa 17.10. | M1, M2 | |
+| So 18.10. | M3, **M4L** | |
+| Mo 19.10. | M5, M13 | |
+| Di 20.10. | M6, M7, P2 | M4 (auf Basis von M4L) |
+| Mi 21.10. | M8, M10 | M4 |
+| Do 22.10. | M11, M9 | M4 |
+| Fr 23.10. | M12 | |
+| Sa 24.10. | M14 | |
+| So 25.10. | M15, M16 | |
+
+**M4L direkt nach M3:** Sobald M3 fertig ist, kommt M4L, egal an welchem Tag. Danach hängt nichts mehr am Partner: M8, M10 und M11 brauchen nur M4L, das echte M4 ersetzt es später.
+
+**Sehr knapp:** Meilensteine wie M3, M8, M14 oder der Export sind in fertigen CAD-Programmen Arbeit von Monaten. Fällt der Plan zurück, sind das die Kandidaten zum Kürzen, in dieser Reihenfolge (Entscheidung liegt bei dir): M16 Import nur als Freeform statt parametrisiert · DWG in M15 (hängt ohnehin an der Lizenz der Open Design Alliance) · Teile von M12. Was bis 25.10. nicht steht, wandert in den Feinschliff bis 20.12.
+
+## Rollen
+
+| Wer | Was |
+| --- | --- |
+| **Pascal** | Alle Meilensteine außer den markierten |
+| **Partner** | Ab 20.10.: M4 UI-Grundanordnung auf Basis von M4L; außerdem die BMA-Dokumentation außerhalb dieses Repos |
+
+## Regeln
+
+- **Ablauf pro Meilenstein:** Spec und Tickets entstehen **direkt vor dem Bauen**, damit sie sich auf den Code beziehen, den es dann gibt. Welche Skills wann: [Wegweiser](wegweiser.md).
+- **Ein Meilenstein = ein Branch, ein Ticket = ein Commit mit Test.** Branch `m<x>-<slug>`, Commit `… (#n)`, am Ende PR nach `main`. Wer was claimt, welche Tickets parallel laufen können und wie man zwischen Branches wechselt: [`docs/agents/workflow.md`](agents/workflow.md).
+- **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
+- **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
+- **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M16`, `M4L`, `P1`, `P2`.
+- **Layout-Vertrag:** Jede UI-Komponente (Panel, Dialog, Popup) meldet sich nur über den Layout-Vertrag aus M1 an und kennt ihren Platz im Layout nicht. So lässt sich M4L durch M4 ersetzen, ohne die Komponenten anzufassen.
 
 ## Übersicht
 
-| ID | Meilenstein | Abhängig von | Spec-Issue |
-| --- | --- | --- | --- |
-| M0 | Übernahme aus dem alten Repo | – | (kein Spec, Aufgabe) |
-| P1 | Prototyp: OpenCascade aus Rust | M0 | (Prototyp) |
-| M1 | Walking Skeleton | M0, P1 | |
-| M2 | Wand vollständig und CAD-Attribute | M1 | |
-| M3 | UI-Grundanordnung | M1 | |
-| M4 | Decke, Fenster, Tür | M2 | |
-| M5 | Blöcke und Verschachtelung | M4 | |
-| M6 | Treppe | M4 | |
-| P2 | Prototyp: Merge pro Bauteil | M1 | (Prototyp) |
-| M7 | Git lokal: Branch, Verlauf, Merge | M1, P2 | |
-| M8 | GitHub: Push/Pull, Issues | M7 | |
-| M9 | KI: Ask, Approval, Full Access | M2, M3 | |
-| M10 | Node-Ansicht und Freiform | M2, M3 | |
-| M11 | Werkzeuge Priorität 2 | M4, M10 | |
-| M12 | 2D-Werkzeuge | M2 | |
-| M13 | Pläne: Views, Layouts, Plansets | M12, M7 | |
-| M14 | Export | M13 | |
-| M15 | Import | M5, M11 | |
+Status: offen · Spec · Tickets · in Arbeit · fertig
+
+| ID | Meilenstein | Abhängig von | Strang | Wer | Status | Spec-Issue |
+| --- | --- | --- | --- | --- | --- | --- |
+| M0 | Übernahme und Tooling | – | Basis | Pascal | offen | (kein Spec) |
+| P1 | Prototyp: OpenCascade aus Rust | M0 | Basis | Pascal | offen | (Prototyp) |
+| M1 | Walking Skeleton | P1 | Basis | Pascal | offen | |
+| M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | offen | |
+| M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | offen | |
+| M4L | Minimal-Shell | M1 | UI | Pascal | offen | |
+| M4 | UI-Grundanordnung | M4L | UI | Partner | offen | |
+| M5 | Decke, Fenster, Tür | M3 | Werkzeuge | Pascal | offen | |
+| M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
+| M7 | Blöcke und Verschachtelung | M5 | Werkzeuge | Pascal | offen | |
+| P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | offen | (Prototyp) |
+| M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | offen | |
+| M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | offen | |
+| M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | offen | |
+| M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
+| M12 | Werkzeuge Priorität 2 | M6, M11 | Werkzeuge | Pascal | offen | |
+| M13 | 2D-Werkzeuge | M2 | 2D/Pläne | Pascal | offen | |
+| M14 | Pläne: Views, Layouts, Plansets | M3, M8, M13 | 2D/Pläne | Pascal | offen | |
+| M15 | Export | M12, M14 | 2D/Pläne | Pascal | offen | |
+| M16 | Import | M7, M12 | Werkzeuge | Pascal | offen | |
 
 ```mermaid
 flowchart LR
+    M0["M0 Übernahme und Tooling"]
+    P1["P1 Prototyp OpenCascade"]
+    M1["M1 Walking Skeleton"]
+    M2["M2 Bearbeiten und Storeys"]
+    M3["M3 Wand und CAD-Attribute"]
+    M4L["M4L Minimal-Shell"]
+    M4["M4 UI-Grundanordnung"]
+    M5["M5 Decke, Fenster, Tür"]
+    M6["M6 Treppe"]
+    M7["M7 Blöcke und Verschachtelung"]
+    P2["P2 Prototyp Merge"]
+    M8["M8 Git lokal"]
+    M9["M9 GitHub"]
+    M10["M10 KI"]
+    M11["M11 Node-Ansicht und Freiform"]
+    M12["M12 Werkzeuge Priorität 2"]
+    M13["M13 2D-Werkzeuge"]
+    M14["M14 Pläne"]
+    M15["M15 Export"]
+    M16["M16 Import"]
     M0 --> P1 --> M1
-    M0 --> M1
-    M1 --> M2 & M3 & P2
-    M2 --> M4 --> M5 & M6
-    P2 --> M7 --> M8
-    M1 --> M7
-    M2 & M3 --> M9 & M10
-    M4 & M10 --> M11
-    M2 --> M12
-    M12 & M7 --> M13 --> M14
-    M5 & M11 --> M15
+    M1 --> M2 & M4L
+    M4L --> M4
+    M2 --> M3 & M13
+    M3 --> M5 --> M6 & M7 & P2
+    P2 & M4L --> M8 --> M9
+    M3 & M4L --> M10 & M11
+    M6 & M11 --> M12
+    M3 & M8 & M13 --> M14
+    M12 & M14 --> M15
+    M7 & M12 --> M16
 ```
 
-Nach M1 gibt es vier unabhängige Stränge: **Werkzeuge** (M2, M4, M6), **UI** (M3), **Git** (P2, M7, M8) und ab M2 **2D/Pläne** (M12).
+*Als Datei: [SVG](diagramme/svg/plan-abhaengigkeiten.svg) · [PNG](diagramme/png/plan-abhaengigkeiten.png)*
+
+**Parallel möglich:** Ab M1 laufen **UI** (M4L, danach M4 beim Partner) und **Werkzeuge** (M2 →) nebeneinander. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
+
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 baut auf M4L auf und ersetzt es. M12 braucht die Treppe für das Geländer (M6) und Nodes für Freeform und Objekt (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7).
 
 ## Meilensteine
 
-### M0 – Übernahme aus dem alten Repo
+### M0 – Übernahme und Tooling
 
-- **Ziel:** Der vorhandene Project Kernel baut und testet im neuen Repo.
-- **Umfang:** `crates/`, `tests/support/`, `fixtures/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` 1:1 übernehmen. Die alte `CONTEXT.md` **nicht** als Datei übernehmen: fehlende Begriffe und ihre `_Avoid_`-Synonyme in [`GLOSSARY.md`](../GLOSSARY.md) nachtragen.
+- **Ziel:** Der vorhandene Project Kernel baut und testet im neuen Repo, und jede Änderung wird automatisch geprüft.
+- **Umfang:** `crates/`, `tests/support/`, `fixtures/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` 1:1 übernehmen. Die alte `CONTEXT.md` **nicht** als Datei übernehmen: fehlende Begriffe und ihre `_Avoid_`-Synonyme in [`GLOSSARY.md`](../GLOSSARY.md) nachtragen. CI (GitHub Actions) mit `cargo test`, `cargo clippy` und `cargo fmt --check`. GitHub Milestones und Labels anlegen.
+- **Fertig, wenn:** Ein Pull Request auf `main` startet die CI, und sie ist grün.
 - **Doku:** [Übernahme aus dem alten Repo](../Documentation/Documentation-README.md#übernahme-aus-dem-alten-repo), [Project Kernel](../Documentation/software-architektur/project-kernel.md)
 
 ### P1 – Prototyp: OpenCascade aus Rust
 
 - **Frage:** Lässt sich OpenCascade aus Rust hinter `trait GeometryEngine` anbinden und unter Windows bauen, und wie schnell entsteht daraus Anzeige-Geometrie für three.js?
-- **Ergebnis:** Entscheidung über Binding und Build, festgehalten als ADR. Fließt in M1.
+- **Fertig, wenn:** Eine Wand aus einer Fixture wird über OpenCascade zu einem Mesh und als ADR ist festgehalten, welches Binding und welcher Build gewählt sind.
 - **Doku:** [Rendering und Export](../Documentation/software-architektur/rendering-export.md#womit-gerendert-wird)
 
 ### M1 – Walking Skeleton
 
-- **Ziel:** Ein dünner Pfad durch die ganze Architektur: App starten → Projektordner öffnen → gerade Wand im Grundriss zeichnen → über den Project Kernel gespeichert → Model Commit.
-- **Umfang:** Tauri-App mit React-Shell; `BackendClient` mit aus Rust erzeugten TypeScript-Typen; Application Orchestrator; Viewport als abgeschlossene Komponente; `GeometryEngine` mit dem Ergebnis aus P1; Wand nur mit Achse, Dicke und Höhe; Fehler und Warnungen des Kernels sichtbar; lokaler Model Commit.
-- **Nicht drin:** Einstellungsdialog, Schichten, 3D-Ansicht, Branches.
-- **Doku:** [Software-Architektur](../Documentation/software-architektur/software-architektur-README.md), [Fehler und Warnungen](../Documentation/software-architektur/software-architektur-README.md#fehler-und-warnungen), [Schnittstelle zum Backend](../Documentation/ui/ui-README.md#schnittstelle-zum-backend), [Viewport](../Documentation/software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente), [Git-Ablauf](../Documentation/git-struktur/git-struktur-README.md#ablauf)
+- **Ziel:** Ein dünner Pfad durch die ganze Architektur.
+- **Umfang:** Tauri-App mit React-Shell; [Startseite](../Documentation/ui/ui-README.md#startseite) mit neuem Projekt, Öffnen und zuletzt verwendet; `BackendClient` mit aus Rust erzeugten TypeScript-Typen; Application Orchestrator; Viewport als abgeschlossene Komponente; **Layout-Vertrag** (Plätze Topbar, links, Mitte mit Tabs, rechts, Statusleiste; wie sich eine Komponente mit id, Titel und bevorzugtem Platz anmeldet) mit einer einfachen Shell, die ihn erfüllt; `GeometryEngine` mit dem Ergebnis aus P1; gerade Wand mit Achse, Dicke und Höhe im Grundriss eines Standard-Storeys; Validation Errors und Warnings sichtbar; lokaler Model Commit; CI um Frontend-Tests und Typecheck erweitert.
+- **Nicht drin:** Einstellungsdialog, Schichten, 3D-View, Bearbeiten, Branches.
+- **Fertig, wenn:** App starten → neues Projekt → Wand zeichnen → Model Commit; das Projekt schließen und über „Zuletzt verwendet“ wieder öffnen, die Wand ist da, und `git log` im Projektordner zeigt den Commit.
+- **Doku:** [Software-Architektur](../Documentation/software-architektur/software-architektur-README.md), [Fehler und Warnungen](../Documentation/software-architektur/software-architektur-README.md#fehler-und-warnungen), [Schnittstelle zum Backend](../Documentation/ui/ui-README.md#schnittstelle-zum-backend), [Viewport](../Documentation/software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente), [Ordnerstruktur](../Documentation/text-basiertes-speichern/ordnerstruktur.md), [Git-Ablauf](../Documentation/git-struktur/git-struktur-README.md#ablauf)
 
-### M2 – Wand vollständig und CAD-Attribute
+### M2 – Bearbeiten und Storeys
+
+- **Ziel:** Die Grundmechanik, auf der alle Werkzeuge aufbauen.
+- **Umfang:** [Auswählen, Verschieben, Löschen, Undo/Redo](../Documentation/ui/ui-README.md#bearbeiten-auswählen-verschieben-löschen-undoredo) wie in ArchiCAD, jede Aktion als Änderung über den Project Kernel; [Storey-Verwaltung](../Documentation/ui/ui-README.md#storey-verwaltung) als Popup aus der Topbar; Tastenkürzel dazu.
+- **Fertig, wenn:** Zwei Storeys anlegen, auf jedem eine Wand zeichnen, eine verschieben, eine löschen, beides rückgängig machen und wiederholen; nach Neustart ist der Stand derselbe.
+- **Doku:** [UI](../Documentation/ui/ui-README.md), [Tastenkürzel](../Documentation/ui/ui-README.md#tastenkürzel)
+
+### M3 – Wand vollständig und CAD-Attribute
 
 - **Ziel:** Die Wand ist so einstellbar wie in ArchiCAD und erscheint korrekt in Grundriss und 3D.
-- **Umfang:** Alle Wand-Parameter (Bezugsseite inkl. Schicht und frei, Bogen, Neigung, Versatz, Verknüpfung, Anschlüsse); Einstellungsdialog als Haupt-Node; Baustoffe, Aufbau, Schraffur-Muster, Stifte, Layer, Oberflächen; Einheiten; 3D-View.
+- **Umfang:** Alle Wand-Parameter (Reference Side inkl. Schicht und frei, Bogen, Neigung, Versatz, Connection, Anschlüsse, Base/Top Storey Reference); Einstellungsdialog als Main Node; Building Materials, Aufbau, Hatch Patterns, Stifte, Layer, Surfaces; Einheiten; 3D-View.
+- **Fertig, wenn:** Eine mehrschichtige Wand mit Bezugsseite „Schicht“ wird über den Einstellungsdialog angelegt, eine Ecke per Connection gebildet, und Grundriss (Schnittschraffur) und 3D zeigen sie richtig.
 - **Doku:** [Wand](../Documentation/zeichenwerkzeuge/wand.md), [Verknüpfung](../Documentation/zeichenwerkzeuge/zeichenwerkzeuge-README.md#verknüpfung), [CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md), [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog), [Bauteil-Datei](../Documentation/text-basiertes-speichern/bauteil-datei.md)
 
-### M3 – UI-Grundanordnung
+### M4L – Minimal-Shell
 
-- **Ziel:** Die Oberfläche hat ihre feste Grundanordnung und lässt sich per Snapping umstellen.
-- **Umfang:** Linkes Panel (Navigator, Git-Platzhalter), Tabs mit bis zu 4 Split-Views, rechtes Panel (KI-Chat-Platzhalter, Bauteil-Liste); Panels als abgeschlossene Komponenten; Snapping und Andock-Zonen; Anordnung lokal pro Nutzer; Tastenkürzel; Gestaltungsregeln.
-- **Nicht drin:** Flow Mode und Topbar (Design wird überarbeitet).
+- **Ziel:** Eine vereinfachte Grundanordnung, die den Layout-Vertrag erfüllt, damit M8, M10 und M11 ihre Panels einhängen können, ohne auf M4 zu warten.
+- **Wann:** Direkt nach M3.
+- **Umfang:** Feste Grundanordnung (Topbar minimal, linkes Panel, Mitte mit Tabs, rechtes Panel, Statusleiste); Seitenpanels ein- und ausblenden; eine View pro Tab; Werkzeugleiste fest links; Gestaltungsregeln und Eckradien.
+- **Nicht drin (bleibt für M4):** Snapping und Andock-Zonen, Anordnung pro Nutzer speichern, Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten.
+- **Fertig, wenn:** Ein Test-Panel lässt sich links und rechts einhängen, Tabs öffnen und schließen sich, und beide Seitenpanels lassen sich ein- und ausblenden; Storey-Popup (M2) und Einstellungsdialog (M3) laufen darin unverändert.
+- **Doku:** [Grundanordnung](../Documentation/ui/ui-README.md#grundanordnung), [Gestaltung](../Documentation/ui/ui-README.md#gestaltung-was-vermeiden)
+
+### M4 – UI-Grundanordnung
+
+- **Ziel:** Die Oberfläche hat ihre volle Grundanordnung und lässt sich per Snapping umstellen. Baut auf M4L auf und ersetzt es; der Layout-Vertrag bleibt, sodass alle Panels unverändert weiterlaufen.
+- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten.
+- **Nicht drin:** Flow Mode und Topbar-Design (werden überarbeitet).
+- **Fertig, wenn:** Das rechte Panel per Ziehen nach links docken, App neu starten, die Anordnung ist erhalten; „Grundanordnung“ stellt sie wieder her; Git-Panel, KI-Chat und Node View laufen ohne Änderung weiter.
 - **Doku:** [UI](../Documentation/ui/ui-README.md), [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html)
 
-### M4 – Decke, Fenster, Tür
+### M5 – Decke, Fenster, Tür
 
 - **Ziel:** Die übrigen Werkzeuge der Priorität 1 außer der Treppe.
-- **Umfang:** Decke/Boden mit Bezugsseite, Gefälle und Aussparungen durch Darüberzeichnen; Fenster und Tür als Subblöcke der Wand mit Rahmen, Verglasung, Flügel, Aufschlag, Fensterbank, Türblatt, Zarge; ungültig machende Wandänderung erlaubt, mit Warnung.
+- **Umfang:** Decke/Boden mit Reference Side, Gefälle und Aussparungen durch Darüberzeichnen; Fenster und Tür als Subblocks der Wand mit Rahmen, Verglasung, Flügel, Aufschlag, Fensterbank, Türblatt, Zarge; eine Wandänderung, die ein Fenster ungültig macht, ist erlaubt und erzeugt eine Warnung.
+- **Fertig, wenn:** Eine Decke mit Aussparung und eine Wand mit Fenster und Tür; die Wand wird so gekürzt, dass das Fenster herausragt, und das Fenster ist mit Warnung markiert.
 - **Doku:** [Decke](../Documentation/zeichenwerkzeuge/decke.md), [Fenster und Tür](../Documentation/zeichenwerkzeuge/fenster-tuer.md), [Nodes der Werkzeuge](../Documentation/node-flow/werkzeug-nodes.md)
-
-### M5 – Blöcke und Verschachtelung
-
-- **Ziel:** Blöcke und Subblöcke beliebig tief, flach im Ordner des Blocks abgelegt, mit Promotion bei Bedarf.
-- **Doku:** [Verschachtelung](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung), [Ordnerstruktur](../Documentation/text-basiertes-speichern/ordnerstruktur.md)
 
 ### M6 – Treppe
 
+- **Fertig, wenn:** Eine Treppe verbindet zwei Storeys, ihre Parameter sind im Einstellungsdialog änderbar, und Grundriss und 3D zeigen sie.
 - **Doku:** [Treppe](../Documentation/zeichenwerkzeuge/treppe.md), [Nodes der Werkzeuge](../Documentation/node-flow/werkzeug-nodes.md)
+
+### M7 – Blöcke und Verschachtelung
+
+- **Ziel:** Blöcke und Subblocks beliebig tief, flach im Ordner des Blocks abgelegt, mit Promotion bei Bedarf.
+- **Fertig, wenn:** Ein Fensterrahmen bekommt einen eigenen Subblock (Promotion), die Dateien liegen flach im Ordner der Wand, und Löschen der Wand löscht alles darunter.
+- **Doku:** [Verschachtelung](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung), [Ordnerstruktur](../Documentation/text-basiertes-speichern/ordnerstruktur.md)
 
 ### P2 – Prototyp: Merge pro Bauteil
 
 - **Frage:** Wie sieht Konfliktlösung pro Bauteil auf dem Textformat aus, inkl. Umnummerierung von IDs und Abhängigkeitsreihenfolge (Fenster nach Wand)?
-- **Ergebnis:** Zustandsmodell des Merges als ADR. Fließt in M7.
+- **Fertig, wenn:** Zwei Branches ändern dieselbe Wand und ihr Fenster unterschiedlich, der Prototyp löst den Konflikt pro Bauteil, und das Zustandsmodell ist als ADR festgehalten.
 - **Doku:** [Merge und Konflikte](../Documentation/git-struktur/git-struktur-README.md#merge-und-konflikte)
 
-### M7 – Git lokal: Branch, Verlauf, Merge
+### M8 – Git lokal: Branch, Verlauf, Merge
 
-- **Ziel:** Branches anlegen, wechseln, vergleichen und mit Konfliktlösung mergen; Verlauf als Grafik.
+- **Ziel:** Model Branches anlegen, wechseln, vergleichen und mit Konfliktlösung mergen; Verlauf als Grafik im linken Panel.
+- **Fertig, wenn:** Der Fall aus P2 läuft in der App: zwei Branches, Konflikt an einer Wand, Lösung pro Bauteil, Merge-Commit im Verlaufsbaum sichtbar.
 - **Doku:** [Git-Struktur](../Documentation/git-struktur/git-struktur-README.md), [Linkes Panel](../Documentation/ui/ui-README.md#linkes-panel-navigator-und-git)
 
-### M8 – GitHub: Push/Pull, Issues
+### M9 – GitHub: Push/Pull, Issues
 
-- **Ziel:** Ein Projekt zwischen zwei Computern über GitHub austauschen; Issues in Formwerk anzeigen und erstellen.
-- **Umfang:** OAuth im Browser, Zugang im Schlüsselbund; Push/Pull; verständliche Meldung bei abgelehntem Push; Issues mit `#id`-Links auf Bauteile.
+- **Umfang:** OAuth im Browser, Zugang im Schlüsselbund; Push/Pull; verständliche Meldung bei abgelehntem Push; Issues anzeigen und erstellen mit `#id`-Links auf Bauteile.
+- **Fertig, wenn:** Zwei Computer bearbeiten dasselbe Projekt über GitHub, und ein Issue „#wall-001 zu dünn“ wählt per Klick die Wand aus.
 - **Doku:** [Umfang im MVP (Git)](../Documentation/git-struktur/git-struktur-README.md#umfang-im-mvp)
 
-### M9 – KI: Ask, Approval, Full Access
+### M10 – KI: Ask, Approval, Full Access
 
-- **Ziel:** Die KI zeichnet über den Project Kernel mit, in den drei AI Interaction Modes.
-- **Umfang:** `AiProvider`; Ask, Approval (Hervorhebung bis alles angenommen oder abgelehnt ist), Full Access; AI Repair Attempt bei Fehlern; Sperre free/locked pro Element; Referenzen auf Storeys, Elemente, Parameter; Anhänge; Provenance.
+- **Umfang:** `AiProvider`; die drei AI Interaction Modes; Hervorhebung im Approval Mode, bis alles angenommen oder abgelehnt ist; AI Repair Attempt bei Validation Errors; AI Access free/locked; Referenzen auf Storeys, Elemente, Parameter; Anhänge; Provenance.
+- **Fertig, wenn:** Im Approval Mode schlägt die KI zwei Wände vor, eine wird angenommen, eine abgelehnt; eine gesperrte Wand bleibt unverändert, und der Provenance Log enthält den Auftrag.
 - **Doku:** [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md), [KI-Chat](../Documentation/ui/ui-README.md#ki-chat)
 
-### M10 – Node-Ansicht und Freiform
+### M11 – Node-Ansicht und Freiform
 
-- **Ziel:** Der Node-Tree eines Bauteils ist sichtbar und bearbeitbar und rechnet live neu; Freiform als eigenes Element mit Nodes in seiner Datei.
+- **Ziel:** Der Node-Graph eines Bauteils ist in der Node View sichtbar, bearbeitbar und rechnet live neu; Freeform als eigenes Element mit Node Workflow in ihrer Datei.
+- **Fertig, wenn:** Ein Supplementary Node an einer Wand ändert ihre Geometrie live, und eine Freeform aus Basic Nodes wird gespeichert und nach Neustart neu berechnet.
 - **Doku:** [Node-Flow](../Documentation/node-flow/node-flow-README.md), [Freiform](../Documentation/zeichenwerkzeuge/freiform.md)
 
-### M11 – Werkzeuge Priorität 2
+### M12 – Werkzeuge Priorität 2
 
 - **Ziel:** Dach, Stütze, Balken, Geländer, Objekt.
 - **Hinweis:** Groß genug für zwei Specs (Dach und Geländer / Stütze, Balken, Objekt), falls `/to-tickets` zu viele Tickets erzeugt.
+- **Fertig, wenn:** Jedes der fünf Werkzeuge legt ein Bauteil an, das im Einstellungsdialog änderbar ist und in Grundriss und 3D erscheint; das Geländer sitzt auf der Treppe.
 - **Doku:** [Dach](../Documentation/zeichenwerkzeuge/dach.md), [Stütze und Balken](../Documentation/zeichenwerkzeuge/stuetze-balken.md), [Objekt](../Documentation/zeichenwerkzeuge/objekt.md), [Zurückgestellt → jetzt im MVP](../Documentation/zeichenwerkzeuge/zurueckgestellt.md#jetzt-im-mvp)
 
-### M12 – 2D-Werkzeuge
+### M13 – 2D-Werkzeuge
 
-- **Ziel:** Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß und Kote), Text, Freiform (2D).
+- **Ziel:** Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß und Kote), Text, 2D-Freeform als Annotation Objects einer View.
+- **Fertig, wenn:** Jedes Werkzeug legt ein Annotation Object an, das sich mit der Mechanik aus M2 auswählen, verschieben und löschen lässt.
 - **Doku:** [2D-Annotationen](../Documentation/zeichenwerkzeuge/2d-annotationen.md)
 
-### M13 – Pläne: Views, Layouts, Plansets
+### M14 – Pläne: Views, Layouts, Plansets
 
-- **Ziel:** Views (Grundriss, Schnitt, Ansicht, 3D), Saved Views, Layouts A4–A0 mit Plankopf, Plansets, Planindex als Commit mit Git-Tag.
+- **Ziel:** Views (Grundriss, Schnitt, Ansicht, 3D), Saved Views, Layouts A4–A0 mit Title Block, Plansets, Layout Revision als Model Commit mit Git-Tag.
+- **Fertig, wenn:** Ein Layout A3 mit Grundriss und Schnitt als Saved Views und ausgefülltem Title Block; „Neuer Index“ erzeugt Tag `layout-01/A`, und die Historie lässt sich auf Index-Commits filtern.
 - **Doku:** [Views, Layouts und Plansets](../Documentation/plaene/plaene-README.md)
 
-### M14 – Export
+### M15 – Export
 
 - **Ziel:** Layout als PDF, DWG, DXF; Planset als einzelne oder zusammengefasste PDFs; Modell als IFC und OBJ.
 - **Vorher entscheiden:** Lizenz der Open Design Alliance für DWG.
+- **Fertig, wenn:** Das Layout aus M14 als PDF und DXF exportiert und in einem fremden Programm geöffnet; das Modell als IFC in einem IFC-Viewer geöffnet.
 - **Doku:** [Drei Ebenen für den Export](../Documentation/software-architektur/rendering-export.md#drei-ebenen-für-den-export), [Export (Pläne)](../Documentation/plaene/plaene-README.md#export)
 
-### M15 – Import
+### M16 – Import
 
 - **Ziel:** DWG, DXF, IFC und OBJ werden ins Textformat umgewandelt und, wo möglich, in Formwerk-Bauteile parametrisiert.
+- **Fertig, wenn:** Die IFC-Datei aus M15 wird wieder importiert, Wände kommen als Wand-Bauteile zurück, Unbekanntes als Freeform oder Objekt.
 - **Doku:** [Import](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#import), [Import-Dialog](../Documentation/ui/ui-README.md#import-dialog)

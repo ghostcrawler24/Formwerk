@@ -54,6 +54,18 @@ Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. Grundlag
 - **Voll rund** (`50 %`) nur für Elemente, die wirklich rund sind, z. B. Statuspunkte. Nie für Buttons oder Felder (keine [Pillen-Buttons](#gestaltung-was-vermeiden)). Den Wert `cornerRadius.circle` von VS Code übernimmt Formwerk deshalb nicht.
 - Panels, View und Leisten, die am Fensterrand oder aneinander anliegen, haben **keine** Rundung.
 
+## Startseite
+
+**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+
+Beim Start zeigt Formwerk eine **Startseite** statt eines leeren Projekts. Dort kann man:
+
+- **Neues Projekt anlegen:** Formwerk legt einen Projektordner mit der [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md) an.
+- **Projekt öffnen:** einen vorhandenen Projektordner auswählen.
+- **Zuletzt verwendet:** eines der kürzlich geöffneten Projekte direkt wieder öffnen.
+
+Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert, nicht im Projekt, wie die Anordnung der Panels.
+
 ## Grundanordnung
 
 **Stand:** Beschlossen am 13.10.2026, nicht gebaut. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
@@ -76,7 +88,7 @@ Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. Grundlag
 
 | Bereich | Inhalt |
 | --- | --- |
-| **Topbar** | Minimal wie in VS Code. Oben rechts blendet man das **linke und das rechte Panel ein und aus**. Der Umschalter 3D / Grundriss des Templates entfällt: Views öffnet man über den Navigator als Tabs. |
+| **Topbar** | Minimal wie in VS Code. Oben rechts blendet man das **linke und das rechte Panel ein und aus**. Enthält die [Storey-Verwaltung](#storey-verwaltung). Der Umschalter 3D / Grundriss des Templates entfällt: Views öffnet man über den Navigator als Tabs. |
 | **Linkes Panel** | **Navigator** und **Git**, umschaltbar. Unter dem Navigator die Einstellungen des gewählten Eintrags (siehe [Linkes Panel](#linkes-panel-navigator-und-git)) |
 | **Mitte** | Die geöffneten Views und Layouts als **Tabs**, in **1 bis 4 Split-Views** aufteilbar (siehe [Mitte](#mitte-tabs-und-split-views)) |
 | **Werkzeugleiste** | An **jeder der 4 Seiten** der Mitte andockbar |
@@ -125,6 +137,18 @@ Im rechten Panel. Im Template war er ein Tab neben „Bauteile“.
 **Stand:** Beschlossen am 13.10.2026
 
 Parameter eines Bauteils bearbeitet man wie in ArchiCAD im **Einstellungsdialog**, geöffnet per **Doppelklick** oder **Tastenkürzel**. Er zeigt die Werkzeug-Einstellungen, also den [Haupt-Node](../node-flow/node-flow-README.md#node-arten). Das Eigenschaften-Formular des Templates entfällt.
+
+### Storey-Verwaltung
+
+**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+
+Storeys werden **wie in ArchiCAD** verwaltet. Ein Befehl in der **Topbar** öffnet ein **Popup-Fenster** mit den Storey-Einstellungen: der Liste der Storeys mit Name und Höhenlage, Storey darüber oder darunter einfügen, Storey löschen. Das Fenster lässt sich wieder schließen; Änderungen gehen wie jede Änderung über den Project Kernel. Feldnamen und Felder werden beim Bauen festgelegt.
+
+### Bearbeiten: Auswählen, Verschieben, Löschen, Undo/Redo
+
+**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+
+Auswählen, Verschieben, Löschen sowie Rückgängig und Wiederholen funktionieren mit **derselben Mechanik wie in ArchiCAD**, in jeder View. Jede dieser Aktionen geht als Änderung über den Project Kernel; Rückgängig und Wiederholen machen eine solche Änderung zurück bzw. erneut. Tastenkürzel: siehe [Tastenkürzel](#tastenkürzel).
 
 ### Import-Dialog
 
@@ -188,6 +212,7 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld liegt.
 | **M** | Messen | – |
 | **Tab** | 3D ↔ Grundriss | – |
 | **Strg+Z** | Rückgängig | – |
+| **Strg+Shift+Z** | Wiederholen | – |
 | **Entf** / **Backspace** | Auswahl löschen | – |
 
 Tastenkürzel für Treppe, Dach, Objekt, Freiform und die 2D-Werkzeuge werden beim Bauen festgelegt. Die Stütze (bisher **C**) ist nicht im MVP.

@@ -1,0 +1,32 @@
+# Issue workflow
+
+How work goes from the issue tracker to `main`. Two people work in this repo in parallel, so branches and claims keep their work apart. Milestones, their order and the parallel strands live in `docs/plan.md`.
+
+## Branches
+
+- **One branch per milestone**: `m<x>-<slug>` (e.g. `m3-wand`, `p1-opencascade`), cut from `main`. It is the milestone's **integration branch**; `/implement-spec` uses it as such.
+- **One commit per ticket** on that branch, carrying the ticket's test. Message `<type>: <ticket title> (#<n>)`, body `Closes #<n>`. A ticket built on its own worktree branch lands on the milestone branch as exactly one commit (`git merge --squash`, then commit with that message).
+- **Milestone done:** PR `m<x>-<slug>` → `main`, merged with a merge commit (`gh pr merge --merge --delete-branch`) once CI is green, so `main` keeps one commit per ticket and a failing commit points at exactly one ticket.
+
+## Before working on a ticket or switching milestones
+
+1. **Check blockers.** `gh issue view <n> --json title,assignees,milestone` plus `gh api repos/{owner}/{repo}/issues/<n> --jq .issue_dependencies_summary` (fallback: the `Blocked by:` line in the body). An open blocker means the ticket is not on the **frontier**: stop, name the blocker, and list the frontier instead.
+2. **Claim it.** `gh issue edit <n> --add-assignee @me`. A ticket assigned to someone else is theirs; pick another.
+3. **Switch to the milestone branch.** Uncommitted work belongs to the branch it was made on: `git stash push -m "<that-branch>"` and `git stash pop` when returning there. Then `git switch m<x>-<slug>` if it exists, or `git switch main && git pull && git switch -c m<x>-<slug>`.
+
+Done when: the ticket is unblocked, assigned to you, and `git branch --show-current` prints the milestone branch (or a worktree branch based on it).
+
+## While implementing
+
+- **Test-first, every ticket.** Each ticket adds at least one test that goes red without the change and green with it, at the seams in [ADR 0001](../adr/0001-teststrategie.md).
+- **Field names** marked "Beim Bauen festzulegen" in `Documentation/`: once the code fixes them, write them back into the documentation page that marks them, in the ticket's commit.
+- After each ticket: full test suite and typecheck green on the milestone branch, then report the **frontier**.
+
+## Frontier
+
+The frontier is the set of open tickets that can start right now: no open blocker and no assignee. Query it with `gh issue list --milestone <Mx> --state open --json number,title,assignees` and drop tickets with open blockers. Across milestones, `docs/plan.md` shows which milestones are unblocked.
+
+When reporting it, sort into:
+
+- **Parallel:** tickets or milestones that share no open blocker and sit in different strands in `docs/plan.md`. These can run at the same time, by two people or two sessions in separate worktrees.
+- **Sequential:** work that waits on something open, named with what it waits on.

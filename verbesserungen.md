@@ -3,6 +3,26 @@
 
 
 
+Planung 15.10.2026:
+1. installiere alle nötigen dinge die du brauchst.
+2. Abgabe nach neujahr jedoch möchte ich vor 20.12.2026 vertig werden. ich habe diese und bis nächsten woche vollzeit zeit an dem projet zu arbeiten. ich arebite noch mit jemanden zusammen jedoch übernimmt diese person einen teil der UI und die dokumentation der BMA die nicht hier statt findet.ich möchte eigentlich das diese meilensteine die wir hier haben bis nächste woche am 25.10.2026 stehen.
+3. das ist gut und jedes issue soll ein commit und tests machen so das man genau nachvollziehen kann wann was nicht funktioniert hat. 
+4. teststrategie anisch gut plus bei jedem issue einen kleinen test machen.
+5. das ist gut so
+6. das ist gut so
+7. bitte in der dokumentation und im Plan.md nachtragen!
+    Projekt anlegen:
+    - wenn man die app hochfäht gibt es eine home seite und man kann neue Projekt anlegen, datei öffnen oder kürzlich verwendete erneut öffnen.
+    Storeys anlegen und verwalten:
+    - ist eine fuktion in der top bar und wir wie in Archcad verwaltet. hat ein popup fenster mit den einstellungen und kann wieder geschlossen werden.
+    Auswählen, Verschieben, Löschen, Undo/Redo.
+    - gleich mechanik wie in Archicad.
+8. bestimme die abhängigkeiten so das es keine unstimmig keiten gibt und flüssig aufgebaut werden kann.
+9. das ist gut so
+10. das ist gut so
+11. das ist gut so. wichtig ist die richtigen branches automatisch zu verwenden wenn man wächseln möchte und einen hinweis zu bekommen welche schritte man parrale und welche nicht gemacht werden können. Wichtig bei zusammenarbeit.
+
+
 verbesserungs Punkte bei Wand, Dach, und Materialien sind: 
 Wand:
 - ecken werden nicht automatisch verknüpft. etweder hat man sie mit der polywand gezeichnet dan sind sie direkt verknüpft oder wenn an einzele wände zeichnet muss man in die nähe deiner wandecke kommen das man sie damit verknüpft so wie in ArchiCAD. wenn man die wand ecke erweitern möchte verhaltet es isch wie in ArchiCAD das man sie einfach verkürzen oder wegziehen kann und sie die koplung löst. das ist der standart. man kann es also option umstellen.
