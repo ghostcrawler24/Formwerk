@@ -88,12 +88,12 @@ Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert
 
 | Bereich | Inhalt |
 | --- | --- |
-| **Topbar** | Minimal wie in VS Code. Oben rechts blendet man das **linke und das rechte Panel ein und aus**. Enthält die [Storey-Verwaltung](#storey-verwaltung). Der Umschalter 3D / Grundriss des Templates entfällt: Views öffnet man über den Navigator als Tabs. |
+| **Topbar** | Minimal wie in VS Code. Oben rechts blendet man das **linke und das rechte Panel ein und aus**. Enthält die Menüs *Projekt*, *Attribute* und *Einstellungen* (siehe [Einstellungen](#einstellungen)), darin die [Storey-Verwaltung](#storey-verwaltung), und, wenn der Nutzer sie dort haben will, die [Infobox](#infobox). Der Umschalter 3D / Grundriss des Templates entfällt: Views öffnet man über den Navigator als Tabs. |
 | **Linkes Panel** | **Navigator** und **Git**, umschaltbar. Unter dem Navigator die Einstellungen des gewählten Eintrags (siehe [Linkes Panel](#linkes-panel-navigator-und-git)) |
 | **Mitte** | Die geöffneten Views und Layouts als **Tabs**, in **1 bis 4 Split-Views** aufteilbar (siehe [Mitte](#mitte-tabs-und-split-views)) |
 | **Werkzeugleiste** | An **jeder der 4 Seiten** der Mitte andockbar |
 | **Rechtes Panel** | [KI-Chat](#ki-chat), darüber oder darunter die zuschaltbare [Bauteil-Liste](#bauteil-liste) |
-| **Statusleiste** | Koordinaten x/y, Hinweistext, Zähler „n Blöcke · m Sub-Blöcke“ |
+| **Statusleiste** | Koordinaten x/y, Hinweistext, Zähler „n Blöcke · m Sub-Blöcke“; wahlweise die [Infobox](#infobox) |
 
 Beide Seitenpanels lassen sich ausblenden, ganz entfernen oder per Snapping an einen anderen Platz ziehen.
 
@@ -138,6 +138,23 @@ Im rechten Panel. Im Template war er ein Tab neben „Bauteile“.
 
 Parameter eines Bauteils bearbeitet man wie in ArchiCAD im **Einstellungsdialog**, geöffnet per **Doppelklick** oder **Tastenkürzel**. Er zeigt die Werkzeug-Einstellungen, also den [Haupt-Node](../node-flow/node-flow-README.md#node-arten). Das Eigenschaften-Formular des Templates entfällt.
 
+**Präzisiert am 16.10.2026:**
+
+- **Doppelklick aufs Werkzeug** (ohne Auswahl) öffnet die [Werkzeug-Voreinstellung](#einstellungen), **Doppelklick aufs Bauteil** die Einstellungen dieses Bauteils, wie in ArchiCAD.
+- **Modal im MVP:** Man schließt den Dialog mit **OK** oder **Abbrechen**, bevor man weiterarbeitet. Alles, was mit OK bestätigt wird, ist **eine** Änderung über den Project Kernel und damit ein Undo-Schritt. Später lässt sich umstellen, dass man daneben weiterzeichnen kann.
+- **Zuerst pragmatisch (M3, M4L):** Der Dialog wird **automatisch aus den Parametern des Haupt-Nodes erzeugt**, als einfache Parameterliste mit Gruppen, ohne visuelle Darstellung. So hat jedes Werkzeug sofort einen Dialog ohne eigenen UI-Code.
+- **Danach visuell (M4):** Auf derselben Parameterliste baut das **visuelle Popup** auf, wie in ArchiCAD, aber moderner und nicht verschachtelt:
+  - Oben eine **Vorschau in 2D und 3D**, z. B. bei der Wand der Schnitt mit Schichten, Bezugslinie und Höhen sowie das Bauteil in 3D.
+  - Darunter **eine Seite mit wenigen Abschnitten** (z. B. Geometrie, Aufbau, Darstellung), keine Reiter und keine Unterseiten. Es werden nur die wichtigsten Parameter angezeigt.
+  - **Optionale Teile** (z. B. Sockel, Laibung, Attika) stehen als Schalter da. Ihr Abschnitt erscheint erst, wenn man sie einschaltet.
+  - **Ergänzungs-Nodes** erscheinen erst, wenn welche hinzugefügt wurden, mit Verweis in die [Node-Ansicht](../node-flow/node-flow-README.md#node-ansicht-eines-bauteils).
+
+### Infobox
+
+**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+
+Wie in ArchiCAD eine **schmale Leiste** mit den wichtigsten Parametern des aktiven Werkzeugs bzw. des ausgewählten Bauteils (bei der Wand z. B. Höhe, Dicke oder Aufbau, Bezugsseite), direkt änderbar ohne Popup. Sie sitzt wahlweise **in der Topbar oder in der Statusleiste**; die Wahl gilt pro Nutzer. Welche Parameter sie zeigt, legt jedes Werkzeug fest; sie kommen aus derselben Parameterliste wie der Einstellungsdialog.
+
 ### Storey-Verwaltung
 
 **Stand:** Beschlossen am 16.10.2026, nicht gebaut
@@ -149,6 +166,31 @@ Storeys werden **wie in ArchiCAD** verwaltet. Ein Befehl in der **Topbar** öffn
 **Stand:** Beschlossen am 16.10.2026, nicht gebaut
 
 Auswählen, Verschieben, Löschen sowie Rückgängig und Wiederholen funktionieren mit **derselben Mechanik wie in ArchiCAD**, in jeder View. Jede dieser Aktionen geht als Änderung über den Project Kernel; Rückgängig und Wiederholen machen eine solche Änderung zurück bzw. erneut. Tastenkürzel: siehe [Tastenkürzel](#tastenkürzel).
+
+### Einstellungen
+
+**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+
+Einstellungen sind wie in ArchiCAD danach getrennt, **für wen sie gelten und wo sie gespeichert sind**:
+
+| Ebene | Gilt für | Gespeichert | ArchiCAD-Vorbild | Im MVP |
+| --- | --- | --- | --- | --- |
+| **Projekt-Einstellungen** | alle im Team | im Projekt (Git) | Projektvoreinstellungen | [Einheiten](../zeichenwerkzeuge/cad-attribute.md#einheiten), Projektinfo (Name, Adresse, Bauherr; für den Plankopf), Bezugshöhe ±0.00 |
+| **Attribute** | alle im Team | `cad/` (Git) | Attribute | Layer, Layer-Kombinationen, Stifte und Stiftsets, Schraffur-Muster, Baustoffe, Oberflächen, Aufbauten (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)) |
+| **Geschosse** | alle im Team | im Projekt (Git) | Geschoss-Einstellungen | [Storey-Verwaltung](#storey-verwaltung) |
+| **Werkzeug-Voreinstellungen** | nur mich | lokal pro Nutzer | Doppelklick aufs Werkzeug | Mit welchen Werten ein neues Bauteil startet, z. B. Höhe und Aufbau einer neuen Wand |
+| **Arbeitsumgebung** | nur mich | lokal pro Nutzer | Arbeitsumgebung | Fang, Hinweise ein/aus, KI-Anbieter und Zugang, GitHub-Konto, Anordnung der Panels, Platz der [Infobox](#infobox), hell/dunkel |
+| **Darstellung pro Saved View** | eine Saved View | im Projekt (Git) | Ansichtseinstellungen | Maßstab, Stiftset, Layer-Kombination, Bemaßungseinheit (siehe [Saved Views](../plaene/plaene-README.md#saved-views)) |
+
+- **Werkzeug-Voreinstellungen pro Nutzer** (beschlossen am 16.10.2026): Sie landen nicht in Git. Jeder im Team zeichnet mit seinen eigenen Startwerten; das fertige Bauteil speichert seine Werte wie immer selbst.
+- **Alle Einstellungen als Popup** wie in ArchiCAD, modal, mit einfachem und übersichtlichem Layout. Die Attribut-Editoren sind gleich aufgebaut: **links die Liste** (Suche, Neu, Duplizieren, Löschen), **rechts die Einstellungen** des gewählten Eintrags, unten **OK / Abbrechen**. Was mit OK bestätigt wird, ist eine Änderung über den Project Kernel und ein Undo-Schritt.
+- **Später:** Favoriten (gespeicherte Werkzeug-Einstellungen, z. B. „Außenwand 36.5 verputzt“), Editoren für Linienarten, Profile und Grafik-Overrides, Tastenkürzel selbst belegen (im MVP nur anzeigen).
+- **Zugang über das Menü in der Topbar** (beschlossen am 16.10.2026), wie *Optionen* in ArchiCAD:
+  - **Projekt:** Projektinfo, Einheiten, Bezugshöhe, Geschosse
+  - **Attribute:** Layer, Layer-Kombinationen, Stifte und Stiftsets, Schraffur-Muster, Baustoffe, Oberflächen, Aufbauten
+  - **Einstellungen:** Arbeitsumgebung und Werkzeug-Voreinstellungen
+
+  Eine Befehlspalette und ein Knopf direkt am Feld im Dialog sind nicht vorgesehen.
 
 ### Import-Dialog
 
