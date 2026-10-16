@@ -1,19 +1,44 @@
 
 ## Noch Offen:
 
-KI Providor und Login möglichkeiten:
-- Claude code integration?
-- Open Ai login?
-- login mit google account?
-- API keys
-
-
-
 Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 - https://www.youtube.com/watch?v=tTK2OScezLI
 
 
 ## verbessert: 
+
+    KI-Anbieter, Login und Konto 16.10.2026 (geschlossen am 16.10.2026, übernommen in Documentation/software-architektur/ki-aenderungsablauf.md#ki-anbieter-und-zugang,
+    software-architektur/konto.md, ui/ui-README.md, mvp.md und docs/plan.md M10/M17). Offen bleibt nur: OpenAI über ChatGPT-Abo prüft Pascal.
+    KI Providor und Login möglichkeiten:
+    - Claude code integration?
+    - Open Ai login?
+    - login mit google account?
+    - API keys
+
+    Antworten:
+    K1 (Anbieter im MVP: nur Claude, Claude + OpenAI oder Claude, OpenAI und Gemini):  
+    - Claude + OpenAI
+    K2 (Formwerk als MCP-Server für eigenes Claude Code / Claude Desktop: MVP oder später): 
+    - später als mcp
+    K3 (lokale Modelle wie Ollama: MVP, später oder gar nicht): 
+    - wenn einfach möglich auch Lokale Modelle nutzbar.
+    K4 (Login mit Google-Konto: erledigt, da kein eigenes Formwerk-Konto, oder etwas anderes gemeint):
+    - ich möchte Claude und OpenAI wenn möglich ohne API direkt mit dem abo ansprechen. Formwerk soll sein eigenes login über mail oder Google konto haben. 
+    K5 (Modell pro AI Interaction Mode wählbar oder ein Modell für alles):
+    - was ist der unterschied?
+    K6 (Kosten/Verbrauch anzeigen: pro Auftrag, pro Monat oder gar nicht):
+    - kosten anzeigen und pro tage und monat bei Konto einstellungen/verwaltung der API keys. 
+
+    Nachfragen:
+    K4a (Abo: Claude über Abo ist für fremde Apps nicht erlaubt. MCP-Server früher, damit du dein Abo über Claude Code/Desktop nutzen kannst, oder im MVP API-Key und MCP später):
+    - ich schaue ob man mit OpenAI direkt in die app integrieren kann. Priorität ist einfach mit API keys.
+    K4b (Formwerk-Konto: wofür? KI über Formwerk bezahlen / Einstellungen synchronisieren / Lizenz / Vorbereitung Web und iPad / anderes):
+    - auptzächlich für Einstellungen synchronisieren / Lizenz / Vorbereitung Web und iPad soll aber alls letztes integiert werden wen das MVP oder im feinschliff für user testing.
+    K4c (Formwerk-Konto: im MVP oder später): 
+    - im MVP
+    K5 (Empfehlung: ein Modell als Standard, pro Modus optional ein anderes. Ok?):
+    - freie modell auswahl unabhängig von Ask, Approval und Full Access
+    - standart kann pro Anbiter festgelegt werden jedoch frei wählbar.
 
     Vorschau in der Node-Ansicht 16.10.2026 (geschlossen am 16.10.2026, übernommen in Documentation/node-flow/node-flow-README.md#vorschau,
     software-architektur/rendering-export.md#darstellungsarten-der-3d-view, mvp.md und docs/plan.md M3/M11):

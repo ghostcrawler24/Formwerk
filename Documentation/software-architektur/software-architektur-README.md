@@ -6,6 +6,7 @@
 | Wie KI-Änderungen geprüft und übernommen werden | [ki-aenderungsablauf.md](ki-aenderungsablauf.md) |
 | Der vorhandene Code (Project Kernel) als Flowchart | [project-kernel.md](project-kernel.md) |
 | Desktop zuerst, später Web und iPad | [plattformen.md](plattformen.md) |
+| Formwerk-Konto: Anmeldung, Einstellungen abgleichen, Lizenz | [konto.md](konto.md) |
 | Womit gerendert wird; Export in IFC, DWG, glTF … | [rendering-export.md](rendering-export.md) |
 
 ## Zielarchitektur
@@ -111,10 +112,11 @@ Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstell
 
 | Trait | Baustein | Mögliche Umsetzungen |
 | --- | --- | --- |
-| `AiProvider` | AI Orchestrator | verschiedene KI-Anbieter |
+| `AiProvider` | AI Orchestrator | Claude und OpenAI im MVP, lokale Modelle über die OpenAI-Schnittstelle; später weitere |
 | `VersionControl` | Git Integration | lokales Git (Desktop), Anbieter wie GitHub (Web, iPad) |
 | `ProjectStore` | Projektablage | Ordner auf der Festplatte, Browser-Speicher, Gerätespeicher |
 | `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP); später eine leichtere Engine für das Web |
+| `AccountService` | Formwerk-Konto | gehosteter Dienst für Anmeldung und Abgleich (z. B. Supabase, Firebase, Clerk) |
 | `Exporter` | Export | im MVP DWG, DXF, IFC, OBJ; später STEP, glTF, USD … |
 
 - **Der Project Kernel ist bewusst nicht austauschbar.** Er ist die eine Stelle, die festlegt, was gültig ist. Alle anderen Bausteine hängen von ihm ab, nicht voneinander.

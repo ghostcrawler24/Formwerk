@@ -60,6 +60,7 @@ Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. Grundlag
 
 Beim Start zeigt Formwerk eine **Startseite** statt eines leeren Projekts. Dort kann man:
 
+- **Anmelden** mit dem [Formwerk-Konto](../software-architektur/konto.md) (E-Mail oder Google) oder ein Konto erstellen. Kommt als letzter Schritt des MVP (M17).
 - **Neues Projekt anlegen:** Formwerk legt einen Projektordner mit der [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md) an.
 - **Projekt öffnen:** einen vorhandenen Projektordner auswählen.
 - **Zuletzt verwendet:** eines der kürzlich geöffneten Projekte direkt wieder öffnen.
@@ -120,6 +121,7 @@ Im rechten Panel. Im Template war er ein Tab neben „Bauteile“.
   - Schreibweise mit lesbaren IDs statt `#n`: `#storey-ground`, `#wall-001`, `#wall-001.height`. `@` sucht über alle drei Arten.
   - Was ausgewählt ist, lässt sich **wie in VS Code direkt im Chat referenzieren**: Elemente aus jeder Ansicht, Parameter aus der Node-Ansicht.
 - Aufklappbar: Verbindungsstatus (Punkt + Text) und Feld für den API-Schlüssel.
+- **Modellwahl** (beschlossen am 16.10.2026): Anbieter und Modell sind im Chat frei wählbar, unabhängig vom AI Interaction Mode. Ein neuer Chat startet mit dem Standardmodell des Anbieters (siehe [KI-Anbieter und Zugang](../software-architektur/ki-aenderungsablauf.md#ki-anbieter-und-zugang)).
 - **Enter** sendet, **Shift+Enter** macht einen Zeilenumbruch.
 
 ### Bauteil-Liste
@@ -179,7 +181,7 @@ Einstellungen sind wie in ArchiCAD danach getrennt, **für wen sie gelten und wo
 | **Attribute** | alle im Team | `cad/` (Git) | Attribute | Layer, Layer-Kombinationen, Stifte und Stiftsets, Schraffur-Muster, Baustoffe, Oberflächen, Aufbauten (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)) |
 | **Geschosse** | alle im Team | im Projekt (Git) | Geschoss-Einstellungen | [Storey-Verwaltung](#storey-verwaltung) |
 | **Werkzeug-Voreinstellungen** | nur mich | lokal pro Nutzer | Doppelklick aufs Werkzeug | Mit welchen Werten ein neues Bauteil startet, z. B. Höhe und Aufbau einer neuen Wand |
-| **Arbeitsumgebung** | nur mich | lokal pro Nutzer | Arbeitsumgebung | Fang, Hinweise ein/aus, KI-Anbieter und Zugang, GitHub-Konto, Anordnung der Panels, Platz der [Infobox](#infobox), hell/dunkel |
+| **Arbeitsumgebung** | nur mich | lokal pro Nutzer, über das [Formwerk-Konto](../software-architektur/konto.md) abgeglichen | Arbeitsumgebung | Fang, Hinweise ein/aus, **Konten** (Formwerk-Konto, KI-Zugänge mit Standardmodell, Verbrauch und Kosten, GitHub-Konto), Anordnung der Panels, Platz der [Infobox](#infobox), hell/dunkel |
 | **Darstellung pro Saved View** | eine Saved View | im Projekt (Git) | Ansichtseinstellungen | Maßstab, Stiftset, Layer-Kombination, Bemaßungseinheit (siehe [Saved Views](../plaene/plaene-README.md#saved-views)) |
 
 - **Werkzeug-Voreinstellungen pro Nutzer** (beschlossen am 16.10.2026): Sie landen nicht in Git. Jeder im Team zeichnet mit seinen eigenen Startwerten; das fertige Bauteil speichert seine Werte wie immer selbst.

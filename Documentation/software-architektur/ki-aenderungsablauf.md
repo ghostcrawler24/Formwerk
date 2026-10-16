@@ -79,8 +79,22 @@ Jedes Element hat eine von zwei Stufen für den **AI Access**:
 - **Ohne Referenz** (beschlossen am 13.10.2026): Die KI bekommt immer eine **kompakte Übersicht** des Modells: Storeys und die Liste der Elemente mit ID, Typ, Name und Host-Baum, **ohne Parameter**. Braucht sie Details zu einem Element, holt sie sie beim Project Kernel ab. Referenzierte Teile bekommt sie samt Details direkt mit.
 - **Externe Anhänge:** PDFs, Fotos, sonstige Dateien und Webseiten (per Link) lassen sich an einen Auftrag hängen, z. B. ein Bestandsplan als PDF oder ein Produktdatenblatt. Sie sind **nur Kontext** für die KI: Sie werden nicht Teil des Modells und nicht ins Projekt kopiert.
 
+## KI-Anbieter und Zugang
+
+**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+
+Formwerk steuert die KI selbst über den AI Orchestrator: Er schickt den Auftrag, die KI ruft Werkzeuge auf, der Project Kernel prüft. Ein Anbieter muss deshalb **Tool Use** und für die Anhänge **Bilder und PDFs** können. Jeder Anbieter ist ein Adapter hinter `trait AiProvider` (siehe [Modularität](software-architektur-README.md#modularität)).
+
+- **Anbieter im MVP:** **Claude und OpenAI**. Weitere (z. B. Gemini) sind später nur ein weiterer Adapter.
+- **Lokale Modelle** (z. B. Ollama, LM Studio), **wenn es einfach geht:** Viele lokale Server sprechen dieselbe Schnittstelle wie OpenAI. Der OpenAI-Adapter bekommt deshalb eine einstellbare Adresse, dann lassen sich lokale Modelle ohne eigenen Adapter nutzen. **Experimentell**, weil lokale Modelle bei Tool Use und Bildern deutlich schwächer sind.
+- **Zugang über API-Key** (Priorität): Der API-Key liegt im **Schlüsselbund** des Betriebssystems, pro Nutzer und nie im Projekt, wie der [GitHub-Zugang](../git-struktur/git-struktur-README.md#umfang-im-mvp). Eingetragen und verwaltet wird er unter *Einstellungen › Konten*. Ob sich OpenAI auch über das ChatGPT-Abo direkt einbinden lässt, prüft Pascal; Claude über das Abo ist für fremde Apps nicht erlaubt.
+- **Modellwahl:** Anbieter und Modell sind **frei wählbar, unabhängig vom AI Interaction Mode**, direkt im [KI-Chat](../ui/ui-README.md#ki-chat). Pro Anbieter legt man unter *Einstellungen › Konten* ein **Standardmodell** fest, mit dem ein neuer Chat startet.
+- **Kosten:** Formwerk zählt die Tokens jedes Auftrags selbst und rechnet sie mit einer Preisliste pro Modell in **geschätzte Kosten** um. *Einstellungen › Konten* zeigt Verbrauch und Kosten **pro Tag und pro Monat**, je Anbieter. Die Preisliste ist einstellbar, weil sich Preise ändern.
+- **Formwerk als MCP-Server:** **später**. Dann kann ein eigener Claude- oder OpenAI-Client (z. B. Claude Code oder Claude Desktop) mit Formwerk arbeiten. Auch diese Änderungen laufen durch den Kernel, den Approval-Ablauf und die [Sperre für die KI](#sperre-für-die-ki).
+
 ## Offen
 
+- **OpenAI über das ChatGPT-Abo:** prüft Pascal. Bis dahin gilt der API-Key.
 - **Beim Bauen festzulegen:** Feldname für den AI Access in der Bauteil-Datei, auch für einzelne Nodes und Parameter
 
 Quellen: ADR [0019](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0019-full-access-mode-applies-directly-with-reviewable-summary.md), [0023](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md)–[0027](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0027-ai-provenance-stores-structured-results-not-raw-responses.md)

@@ -16,7 +16,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 | Termin | Was |
 | --- | --- |
 | **25.10.2026** | Alle Meilensteine gebaut und auf `main` |
-| bis 20.12.2026 | Feinschliff und Dokumentation |
+| bis 20.12.2026 | Feinschliff und Dokumentation; M17 Formwerk-Konto als Letztes, vor dem User Testing |
 | nach Neujahr | Abgabe der BMA |
 
 10–12 Stunden pro Tag. Jeder Tag startet mit `/to-spec` und `/to-tickets` für seine Meilensteine; parallele Meilensteine laufen in getrennten Sessions mit eigenem Worktree (siehe [Wegweiser](wegweiser.md)). Was sich verschiebt, wenn ein Tag ausfällt, zeigt das Diagramm.
@@ -52,7 +52,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 - **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
 - **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
 - **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
-- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M16`, `M4L`, `P1`, `P2`.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M17`, `M4L`, `P1`, `P2`.
 - **Layout-Vertrag:** Jede UI-Komponente (Panel, Dialog, Popup) meldet sich nur über den Layout-Vertrag aus M1 an und kennt ihren Platz im Layout nicht. So lässt sich M4L durch M4 ersetzen, ohne die Komponenten anzufassen.
 
 ## Übersicht
@@ -81,6 +81,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M14 | Pläne: Views, Layouts, Plansets | M3, M8, M13 | 2D/Pläne | Pascal | offen | |
 | M15 | Export | M12, M14 | 2D/Pläne | Pascal | offen | |
 | M16 | Import | M7, M12 | Werkzeuge | Pascal | offen | |
+| M17 | Formwerk-Konto | M10, M4L | Basis | Pascal | offen | |
 
 ```mermaid
 flowchart LR
@@ -104,6 +105,7 @@ flowchart LR
     M14["M14 Pläne"]
     M15["M15 Export"]
     M16["M16 Import"]
+    M17["M17 Formwerk-Konto"]
     M0 --> P1 --> M1
     M1 --> M2 & M4L
     M4L --> M4
@@ -115,13 +117,14 @@ flowchart LR
     M3 & M8 & M13 --> M14
     M12 & M14 --> M15
     M7 & M12 --> M16
+    M10 & M4L --> M17
 ```
 
 *Als Datei: [SVG](diagramme/svg/plan-abhaengigkeiten.svg) · [PNG](diagramme/png/plan-abhaengigkeiten.png)*
 
 **Parallel möglich:** Ab M1 laufen **UI** (M4L, danach M4 beim Partner) und **Werkzeuge** (M2 →) nebeneinander. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 baut auf M4L auf und ersetzt es. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 baut auf M4L auf und ersetzt es. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
 
 ## Meilensteine
 
@@ -216,7 +219,7 @@ flowchart LR
 
 ### M10 – KI: Ask, Approval, Full Access
 
-- **Umfang:** `AiProvider`; die drei AI Interaction Modes; Hervorhebung im Approval Mode, bis alles angenommen oder abgelehnt ist; AI Repair Attempt bei Validation Errors; AI Access free/locked; Referenzen auf Storeys, Elemente, Parameter; Anhänge; Provenance.
+- **Umfang:** `AiProvider` mit Adaptern für Claude und OpenAI, API-Key im Schlüsselbund, OpenAI-Adapter mit einstellbarer Adresse für lokale Modelle (experimentell); Modell im Chat frei wählbar, Standardmodell pro Anbieter; Verbrauch und geschätzte Kosten pro Tag und Monat unter *Einstellungen › Konten* (siehe [KI-Anbieter und Zugang](../Documentation/software-architektur/ki-aenderungsablauf.md#ki-anbieter-und-zugang)); die drei AI Interaction Modes; Hervorhebung im Approval Mode, bis alles angenommen oder abgelehnt ist; AI Repair Attempt bei Validation Errors; AI Access free/locked; Referenzen auf Storeys, Elemente, Parameter; Anhänge; Provenance.
 - **Fertig, wenn:** Im Approval Mode schlägt die KI zwei Wände vor, eine wird angenommen, eine abgelehnt; eine gesperrte Wand bleibt unverändert, und der Provenance Log enthält den Auftrag.
 - **Doku:** [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md), [KI-Chat](../Documentation/ui/ui-README.md#ki-chat)
 
@@ -259,3 +262,12 @@ flowchart LR
 - **Ziel:** DWG, DXF, IFC und OBJ werden ins Textformat umgewandelt und, wo möglich, in Formwerk-Bauteile parametrisiert.
 - **Fertig, wenn:** Die IFC-Datei aus M15 wird wieder importiert, Wände kommen als Wand-Bauteile zurück, Unbekanntes als Freeform oder Objekt.
 - **Doku:** [Import](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#import), [Import-Dialog](../Documentation/ui/ui-README.md#import-dialog)
+
+### M17 – Formwerk-Konto
+
+- **Ziel:** Eigenes Konto mit Anmeldung über E-Mail oder Google, um Einstellungen abzugleichen, die Lizenz zu prüfen und Web und iPad vorzubereiten.
+- **Wann:** Als Letztes, nach den übrigen Meilensteinen, spätestens im Feinschliff vor dem User Testing.
+- **Vorher entscheiden:** welcher gehostete Dienst (z. B. Supabase, Firebase, Clerk).
+- **Umfang:** `AccountService`; Anmelden und Konto erstellen auf der Startseite; *Einstellungen › Konten*; Abgleich von Arbeitsumgebung und Werkzeug-Voreinstellungen; Lizenzprüfung; Formwerk läuft ohne Internet weiter.
+- **Fertig, wenn:** Auf Rechner A anmelden und eine Werkzeug-Voreinstellung ändern, auf Rechner B mit demselben Konto anmelden, die Voreinstellung ist da; ohne Internet startet Formwerk und das Projekt lässt sich bearbeiten.
+- **Doku:** [Formwerk-Konto](../Documentation/software-architektur/konto.md)
