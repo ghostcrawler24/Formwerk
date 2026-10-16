@@ -1,12 +1,14 @@
 //! Seam "geometry crate with fixture project" (ADR 0001): load a project through the
 //! Project Kernel, build display meshes and check them against what the kernel derives
-//! for the same walls. Expected values come from `derive_project_outputs`.
+//! for the same walls. Expected values come from `derive_project_outputs`. An invalid
+//! wall yields an error value for that wall only, and the test process keeps running.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use geometry::{DisplayMesh, GeometryError, OpenCascadeEngine, wall_meshes};
+use geometry::{DisplayMesh, GeometryError, OpenCascadeEngine, WallDimension, wall_meshes};
 use project_kernel::{DerivedProjectOutputs, derive_project_outputs, load_project};
+use serde_json::json;
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
@@ -74,6 +76,107 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
     assert_valid_buffers(mesh);
     assert_matches_kernel(mesh, &outputs);
     assert_closed_and_outward(mesh);
+}
+
+#[test]
+fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
+    let meshes = meshes_with_wall("wall-flat", [[0.0, 3.0, 0.0], [4.0, 3.0, 0.0]], 2.8, 0.0);
+
+    assert_only_wall_fails(&meshes, "wall-flat", WallDimension::Thickness);
+}
+
+#[test]
+fn wall_axis_without_length_reports_an_error_and_other_walls_still_mesh() {
+    let meshes = meshes_with_wall("wall-point", [[1.0, 3.0, 0.0], [1.0, 3.0, 0.0]], 2.8, 0.24);
+
+    assert_only_wall_fails(&meshes, "wall-point", WallDimension::Axis);
+}
+
+#[test]
+fn wall_without_height_reports_an_error_and_other_walls_still_mesh() {
+    let meshes = meshes_with_wall("wall-low", [[0.0, 3.0, 0.0], [4.0, 3.0, 0.0]], 0.0, 0.24);
+
+    assert_only_wall_fails(&meshes, "wall-low", WallDimension::Height);
+}
+
+#[test]
+fn wall_with_almost_vertical_axis_reports_an_error_and_other_walls_still_mesh() {
+    // Like the kernel's bounding box, the footprint's width shrinks with the axis' slope:
+    // here 0.24 m * 2e-6 m / 10 m.
+    let meshes = meshes_with_wall(
+        "wall-steep",
+        [[0.0, 3.0, 0.0], [2e-6, 3.0, 10.0]],
+        2.8,
+        0.24,
+    );
+
+    assert_only_wall_fails(&meshes, "wall-steep", WallDimension::Axis);
+}
+
+#[test]
+fn wall_beyond_any_building_reports_an_error_and_other_walls_still_mesh() {
+    for (axis_end_x, height, thickness, dimension) in [
+        (1e101, 2.8, 0.24, WallDimension::Axis),
+        (4.0, 2.8, 1e101, WallDimension::Thickness),
+        (4.0, 1e101, 0.24, WallDimension::Height),
+    ] {
+        let meshes = meshes_with_wall(
+            "wall-huge",
+            [[0.0, 3.0, 0.0], [axis_end_x, 3.0, 0.0]],
+            height,
+            thickness,
+        );
+
+        assert_only_wall_fails(&meshes, "wall-huge", dimension);
+    }
+}
+
+/// Display meshes of a test project with wall-001 and one more wall.
+fn meshes_with_wall(
+    entity_id: &str,
+    axis: [[f64; 3]; 2],
+    height: f64,
+    thickness: f64,
+) -> Vec<Result<DisplayMesh, GeometryError>> {
+    let fixture = ProjectFixture::new();
+    let record = json!({
+        "id": entity_id,
+        "recordSchemaVersion": 1,
+        "type": "wall",
+        "role": "block",
+        "placement": { "coordinateFrame": "project", "axis": axis },
+        "parameters": { "height": height, "thickness": thickness },
+    });
+    fixture.write(
+        &format!("objects/{entity_id}/object.json"),
+        record.to_string(),
+    );
+    let snapshot = load_project(fixture.path()).expect("test project should load");
+
+    wall_meshes(&OpenCascadeEngine, &snapshot)
+}
+
+/// Only the given wall fails, with an error value that names it and the invalid
+/// dimension; wall-001 still becomes a display mesh. Reaching these checks also shows
+/// that the process survived the invalid wall.
+fn assert_only_wall_fails(
+    meshes: &[Result<DisplayMesh, GeometryError>],
+    entity_id: &str,
+    dimension: WallDimension,
+) {
+    assert_eq!(meshes.len(), 2, "wall-001 and {entity_id} should be read");
+    assert_valid_buffers(mesh_for(meshes, "wall-001"));
+    let errors: Vec<_> = meshes
+        .iter()
+        .filter_map(|mesh| mesh.as_ref().err())
+        .collect();
+    assert_eq!(
+        errors,
+        [&GeometryError::InvalidWall {
+            entity_id: entity_id.to_string(),
+            dimension,
+        }]
+    );
 }
 
 fn mesh_for<'a>(

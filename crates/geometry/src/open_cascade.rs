@@ -2,12 +2,20 @@
 //!
 //! Per wall: footprint at axis height → solid (extruded upwards) → triangulation →
 //! conversion into flat sequences.
+//!
+//! opencascade-rs does not catch OpenCascade's C++ exceptions. An exception such as
+//! `StdFail_NotDone` for an edge between two coincident footprint corners passes through
+//! the `noexcept` cxx shim into Rust, where the runtime aborts the process ("Rust cannot
+//! catch foreign exceptions", exit code 0xC0000409 on Windows); `catch_unwind` does not
+//! help. The engine therefore checks every wall against
+//! [`OpenCascadeEngine::MIN_DIMENSION`] and [`OpenCascadeEngine::MAX_EXTENT`] before
+//! OpenCascade sees it.
 
 use glam::{DVec3, dvec3};
 use opencascade::mesh::{Mesh, Mesher};
 use opencascade::primitives::{Shape, Solid};
 
-use crate::{DisplayMesh, GeometryEngine, GeometryError, StraightWall};
+use crate::{DisplayMesh, GeometryEngine, GeometryError, StraightWall, WallDimension};
 
 /// [`GeometryEngine`] on OpenCascade 7.8 (opencascade-rs, feature `builtin`).
 #[derive(Debug, Clone, Copy, Default)]
@@ -19,15 +27,34 @@ impl OpenCascadeEngine {
     /// deflection at 0.5 rad (OpenCascade's default). Planar wall faces give two
     /// triangles per face regardless.
     pub const LINEAR_DEFLECTION: f64 = 0.001;
+
+    /// Smallest axis length in plan, thickness and height of a wall in metres.
+    /// OpenCascade merges points closer than `Precision::Confusion()` (1e-7 m); footprint
+    /// corners that close abort the process.
+    pub const MIN_DIMENSION: f64 = 1e-6;
+
+    /// Largest coordinate of an axis point, thickness and height of a wall in metres, as
+    /// an absolute value. Far beyond any building, far below the values OpenCascade
+    /// treats as infinite (`Precision::Infinite()`, 2e100), and the `f32` display mesh
+    /// stays finite.
+    pub const MAX_EXTENT: f64 = 1e6;
 }
 
 impl GeometryEngine for OpenCascadeEngine {
     fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
+        let invalid_wall = |dimension| GeometryError::InvalidWall {
+            entity_id: wall.entity_id.clone(),
+            dimension,
+        };
+        let footprint = footprint(wall).map_err(invalid_wall)?;
+        if !within_range(wall.height) {
+            return Err(invalid_wall(WallDimension::Height));
+        }
         let engine_error = |error: opencascade::Error| GeometryError::Engine {
             entity_id: wall.entity_id.clone(),
             message: error.to_string(),
         };
-        let solid = Solid::extrude_polygon(footprint(wall), wall.height).map_err(engine_error)?;
+        let solid = Solid::extrude_polygon(footprint, wall.height).map_err(engine_error)?;
         let mesh = Mesher::try_new(&Shape::from(solid), Self::LINEAR_DEFLECTION)
             .and_then(Mesher::mesh)
             .map_err(engine_error)?;
@@ -37,18 +64,44 @@ impl GeometryEngine for OpenCascadeEngine {
 
 /// Corners of the footprint at axis height, centred on the axis and counter-clockwise
 /// seen from above. The lateral direction is the one the kernel uses for the wall's
-/// bounding box.
-fn footprint(wall: &StraightWall) -> [DVec3; 4] {
+/// bounding box. Fails with the dimension that would collapse the footprint or leave the
+/// range OpenCascade can build.
+fn footprint(wall: &StraightWall) -> Result<[DVec3; 4], WallDimension> {
     let start = DVec3::from(wall.axis_start);
     let end = DVec3::from(wall.axis_end);
-    let direction = (end - start).normalize();
+    let axis = end - start;
+    let valid_axis = within_extent(start)
+        && within_extent(end)
+        && axis.truncate().length() >= OpenCascadeEngine::MIN_DIMENSION;
+    if !valid_axis {
+        return Err(WallDimension::Axis);
+    }
+    if !within_range(wall.thickness) {
+        return Err(WallDimension::Thickness);
+    }
+    let direction = axis.normalize();
     let half_thickness = dvec3(-direction.y, direction.x, 0.0) * (wall.thickness / 2.0);
-    [
+    // Like the kernel's lateral direction, `half_thickness` shrinks with the axis' slope;
+    // an almost vertical axis would collapse the footprint.
+    if 2.0 * half_thickness.length() < OpenCascadeEngine::MIN_DIMENSION {
+        return Err(WallDimension::Axis);
+    }
+    Ok([
         start - half_thickness,
         end - half_thickness,
         end + half_thickness,
         start + half_thickness,
-    ]
+    ])
+}
+
+/// The value lies between the smallest and the largest dimension; false for NaN.
+fn within_range(value: f64) -> bool {
+    (OpenCascadeEngine::MIN_DIMENSION..=OpenCascadeEngine::MAX_EXTENT).contains(&value)
+}
+
+/// Every coordinate of the point is finite and within the largest extent.
+fn within_extent(point: DVec3) -> bool {
+    point.is_finite() && point.abs().max_element() <= OpenCascadeEngine::MAX_EXTENT
 }
 
 /// Converts the OpenCascade mesh into flat `f32`/`u32` sequences.

@@ -54,8 +54,36 @@ pub struct DisplayMesh {
 pub enum GeometryError {
     /// The wall's Project Record has no readable axis, height or thickness.
     IncompleteWall { entity_id: String },
+    /// A dimension of the wall lies outside the range the geometry engine can build a
+    /// solid from: too small, too large or not a number. The engine checks this before
+    /// the CAD kernel sees the wall.
+    InvalidWall {
+        entity_id: String,
+        dimension: WallDimension,
+    },
     /// The CAD kernel could not turn the wall into a display mesh.
     Engine { entity_id: String, message: String },
+}
+
+/// Dimension of a straight wall that [`GeometryError::InvalidWall`] reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WallDimension {
+    /// The axis: its length in plan, its slope or the position of its end points.
+    Axis,
+    /// Thickness across the axis.
+    Thickness,
+    /// Height above the axis.
+    Height,
+}
+
+impl fmt::Display for WallDimension {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Axis => "axis",
+            Self::Thickness => "thickness",
+            Self::Height => "height",
+        })
+    }
 }
 
 impl fmt::Display for GeometryError {
@@ -64,6 +92,13 @@ impl fmt::Display for GeometryError {
             Self::IncompleteWall { entity_id } => write!(
                 formatter,
                 "wall `{entity_id}` has no readable axis, height or thickness"
+            ),
+            Self::InvalidWall {
+                entity_id,
+                dimension,
+            } => write!(
+                formatter,
+                "wall `{entity_id}` has an invalid {dimension}: too small, too large or not a number"
             ),
             Self::Engine { entity_id, message } => write!(
                 formatter,
