@@ -4,8 +4,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use project_kernel::{
-    ChangeEntry, ValidationSeverity, format_project_record_path, load_project,
-    summarize_project_change, validate_project_path,
+    ChangeEntry, ValidationSeverity, load_project, summarize_project_change, validate_project_path,
 };
 
 fn main() -> ExitCode {
@@ -95,7 +94,7 @@ fn run_validate(mut args: env::ArgsOs, program_name: &OsString) -> ExitCode {
                         Some(path) => {
                             println!(
                                 "{}: warning: {}",
-                                format_project_record_path(path),
+                                path.display(),
                                 diagnostic_message(diagnostic)
                             )
                         }
@@ -111,7 +110,7 @@ fn run_validate(mut args: env::ArgsOs, program_name: &OsString) -> ExitCode {
                 match diagnostic.path() {
                     Some(path) => eprintln!(
                         "{}: {}{}",
-                        format_project_record_path(path),
+                        path.display(),
                         diagnostic_prefix(diagnostic.severity()),
                         diagnostic_message(diagnostic)
                     ),
@@ -137,7 +136,7 @@ fn print_change_entry(entry: &ChangeEntry) {
     for warning in entry.warning_references() {
         println!(
             "  warning: {}: {}",
-            format_project_record_path(warning.record_path()),
+            warning.record_path().display(),
             warning.message()
         );
     }
@@ -156,7 +155,7 @@ fn validation_status_label(entry: &ChangeEntry) -> &'static str {
 }
 
 fn record_path_label(path: Option<&Path>) -> String {
-    path.map(format_project_record_path)
+    path.map(|path| path.display().to_string())
         .unwrap_or_else(|| "<none>".to_string())
 }
 

@@ -747,21 +747,10 @@ fn collect_project_records(
     current: &Path,
     records: &mut Vec<ProjectRecord>,
 ) -> Result<(), ProjectKernelError> {
-    for entry in fs::read_dir(current).map_err(|source| ProjectKernelError::ReadPath {
-        path: displayed_project_path(root, current),
-        source,
-    })? {
-        let entry = entry.map_err(|source| ProjectKernelError::ReadPath {
-            path: displayed_project_path(root, current),
-            source,
-        })?;
+    for entry in fs::read_dir(current).map_err(read_path_error(root, current))? {
+        let entry = entry.map_err(read_path_error(root, current))?;
         let path = entry.path();
-        let file_type = entry
-            .file_type()
-            .map_err(|source| ProjectKernelError::ReadPath {
-                path: displayed_project_path(root, &path),
-                source,
-            })?;
+        let file_type = entry.file_type().map_err(read_path_error(root, &path))?;
 
         if file_type.is_dir() {
             if entry.file_name() != ".cache" {
@@ -771,11 +760,7 @@ fn collect_project_records(
         }
 
         if is_project_record_path(&path) {
-            let text =
-                fs::read_to_string(&path).map_err(|source| ProjectKernelError::ReadPath {
-                    path: displayed_project_path(root, &path),
-                    source,
-                })?;
+            let text = fs::read_to_string(&path).map_err(read_path_error(root, &path))?;
             let relative_path = project_relative_path(root, &path);
             let json = if path.extension().and_then(|extension| extension.to_str()) == Some("json")
             {
@@ -812,6 +797,15 @@ fn displayed_project_path(root: &Path, path: &Path) -> PathBuf {
         return root.to_path_buf();
     }
     root.join(project_relative_path(root, path))
+}
+
+/// `map_err` adapter for a failed read inside the project: the `ReadPath` error
+/// names the path as [`displayed_project_path`] shows it.
+fn read_path_error(root: &Path, path: &Path) -> impl FnOnce(io::Error) -> ProjectKernelError {
+    move |source| ProjectKernelError::ReadPath {
+        path: displayed_project_path(root, path),
+        source,
+    }
 }
 
 fn is_project_record_path(path: &Path) -> bool {

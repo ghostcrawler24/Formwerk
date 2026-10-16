@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::numerical_interpretation::{number_field, wall_axis_length, wall_height};
 use crate::representation::{documentation_object_reference, object_host_reference, string_field};
-use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey, format_project_record_path};
+use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
 const RECORD_SCHEMA_VERSION: i64 = 1;
 const MVP_OBJECT_TYPES: &[&str] = &[
@@ -918,7 +918,7 @@ fn validate_duplicate_entity_ids(
                 format!(
                     "Project Entity ID {} is already used by {}",
                     storey.id(),
-                    format_project_record_path(first_path)
+                    first_path.display()
                 ),
             ));
         }
@@ -931,7 +931,7 @@ fn validate_duplicate_entity_ids(
                 format!(
                     "Project Entity ID {} is already used by {}",
                     asset.id(),
-                    format_project_record_path(first_path)
+                    first_path.display()
                 ),
             ));
         }
@@ -944,7 +944,7 @@ fn validate_duplicate_entity_ids(
                 format!(
                     "Project Entity ID {} is already used by {}",
                     object.id(),
-                    format_project_record_path(first_path)
+                    first_path.display()
                 ),
             ));
         }
@@ -957,7 +957,7 @@ fn validate_duplicate_entity_ids(
                 format!(
                     "Project Entity ID {} is already used by {}",
                     view.id(),
-                    format_project_record_path(first_path)
+                    first_path.display()
                 ),
             ));
         }
@@ -972,7 +972,7 @@ fn validate_duplicate_entity_ids(
                 format!(
                     "Project Entity ID {} is already used by {}",
                     annotation_object.id(),
-                    format_project_record_path(first_path)
+                    first_path.display()
                 ),
             ));
         }
@@ -987,7 +987,7 @@ fn validate_duplicate_entity_ids(
                 format!(
                     "Project Entity ID {} is already used by {}",
                     view_override.id(),
-                    format_project_record_path(first_path)
+                    first_path.display()
                 ),
             ));
         }
@@ -1004,7 +1004,7 @@ fn require_schema_version(
             Some(record.relative_path().to_path_buf()),
             format!(
                 "{} recordSchemaVersion must be integer {}",
-                format_project_record_path(record.relative_path()),
+                record.relative_path().display(),
                 RECORD_SCHEMA_VERSION
             ),
         ));
@@ -1022,7 +1022,7 @@ fn require_string_field(
             Some(record.relative_path().to_path_buf()),
             format!(
                 "{} must contain the {field_name} field",
-                format_project_record_path(record.relative_path())
+                record.relative_path().display()
             ),
         ));
     }
