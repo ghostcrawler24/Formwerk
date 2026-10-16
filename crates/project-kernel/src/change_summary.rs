@@ -76,7 +76,7 @@ pub fn summarize_project_change(
     entries.sort_by(|left, right| {
         change_operation_rank(left.operation)
             .cmp(&change_operation_rank(right.operation))
-            .then_with(|| left.primary_record_path().cmp(&right.primary_record_path()))
+            .then_with(|| left.primary_record_path().cmp(right.primary_record_path()))
             .then_with(|| left.entity_id.cmp(&right.entity_id))
     });
 

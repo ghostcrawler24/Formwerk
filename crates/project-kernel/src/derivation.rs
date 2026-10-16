@@ -497,15 +497,14 @@ fn beam_bounding_box(json: &Value) -> Option<BoundingBox> {
         .get("placement")
         .and_then(|placement| placement.get("axis"))
         .and_then(Value::as_array);
-    let (start, end) = match axis.and_then(|axis| {
-        let [start, end] = axis.as_slice() else {
-            return None;
-        };
-        Some((point3(start)?, point3(end)?))
-    }) {
-        Some(axis) => axis,
-        None => ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
-    };
+    let (start, end) = axis
+        .and_then(|axis| {
+            let [start, end] = axis.as_slice() else {
+                return None;
+            };
+            Some((point3(start)?, point3(end)?))
+        })
+        .unwrap_or(([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
     let [width, depth] = profile_size(json).unwrap_or([0.3, 0.3]);
 
     Some(BoundingBox {
