@@ -11,8 +11,7 @@
 //! display mesh of `wall-001` as three.js `BufferGeometry` JSON next to the executable,
 //! inside the ignored `target/` directory, and prints its path.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -23,7 +22,7 @@ use geometry::{
 };
 use project_kernel::load_project;
 
-const DEFAULT_WALL_COUNT: usize = 1000;
+const DEFAULT_WALL_COUNT: u32 = 1000;
 const MEASURED_WALL: &str = "wall-001";
 
 fn main() -> ExitCode {
@@ -52,14 +51,7 @@ fn run() -> Result<(), String> {
     print_row("", ["solid", "triangulation", "conversion", "sum"]);
     print_timings(&format!("1 wall ({MEASURED_WALL}, first)"), one_wall);
     print_timings(&format!("{wall_count} generated walls"), all_walls);
-    print_timings(
-        "  per wall",
-        StepTimings {
-            solid: all_walls.solid.div_f64(wall_count as f64),
-            triangulation: all_walls.triangulation.div_f64(wall_count as f64),
-            conversion: all_walls.conversion.div_f64(wall_count as f64),
-        },
-    );
+    print_timings("  per wall", all_walls / wall_count);
     println!(
         "{wall_count} generated walls, wall clock including teardown: {}",
         milliseconds(wall_clock)
@@ -81,7 +73,7 @@ fn run() -> Result<(), String> {
 }
 
 /// Number of generated walls from the only optional argument.
-fn wall_count() -> Result<usize, String> {
+fn wall_count() -> Result<u32, String> {
     match std::env::args().nth(1) {
         None => Ok(DEFAULT_WALL_COUNT),
         Some(argument) => argument
@@ -107,13 +99,12 @@ fn mesh_fixture_wall() -> Result<(DisplayMesh, StepTimings), String> {
     let engine = TimingEngine::default();
     let mut errors = Vec::new();
     for result in wall_meshes(&engine, &snapshot) {
-        match result {
-            Ok(mesh) if mesh.entity_id == MEASURED_WALL => {
-                let timings = engine.timings.borrow()[MEASURED_WALL];
+        match (result, engine.measured_wall.get()) {
+            (Ok(mesh), Some(timings)) if mesh.entity_id == MEASURED_WALL => {
                 return Ok((mesh, timings));
             }
-            Ok(_) => {}
-            Err(error) => errors.push(error.to_string()),
+            (Ok(_), _) => {}
+            (Err(error), _) => errors.push(error.to_string()),
         }
     }
     Err(format!(
@@ -123,7 +114,7 @@ fn mesh_fixture_wall() -> Result<(DisplayMesh, StepTimings), String> {
 }
 
 /// Summed step timings and wall-clock time for meshing `count` generated walls.
-fn mesh_generated_walls(count: usize) -> Result<(StepTimings, Duration), String> {
+fn mesh_generated_walls(count: u32) -> Result<(StepTimings, Duration), String> {
     let walls = generated_walls(count);
     let mut sum = StepTimings::default();
     let started = Instant::now();
@@ -131,9 +122,7 @@ fn mesh_generated_walls(count: usize) -> Result<(StepTimings, Duration), String>
         let (_, timings) = OpenCascadeEngine
             .wall_mesh_timed(wall)
             .map_err(|error| error.to_string())?;
-        sum.solid += timings.solid;
-        sum.triangulation += timings.triangulation;
-        sum.conversion += timings.conversion;
+        sum += timings;
     }
     Ok((sum, started.elapsed()))
 }
@@ -142,19 +131,19 @@ fn mesh_generated_walls(count: usize) -> Result<(StepTimings, Duration), String>
 /// golden angle against the previous one. The grid grows with the square root of the
 /// count, so the walls stay within `OpenCascadeEngine::MAX_EXTENT` for any count that
 /// fits in memory.
-fn generated_walls(count: usize) -> Vec<StraightWall> {
+fn generated_walls(count: u32) -> Vec<StraightWall> {
     const SPACING: f64 = 6.0;
     const LENGTH: f64 = 4.0;
     let golden_angle = std::f64::consts::PI * (3.0 - 5.0_f64.sqrt());
-    let columns = (count as f64).sqrt().ceil() as usize;
+    let columns = f64::from(count).sqrt().ceil() as u32;
     (0..count)
         .map(|number| {
             let start = [
-                (number % columns) as f64 * SPACING,
-                (number / columns) as f64 * SPACING,
+                f64::from(number % columns) * SPACING,
+                f64::from(number / columns) * SPACING,
                 0.0,
             ];
-            let (sin, cos) = (number as f64 * golden_angle).sin_cos();
+            let (sin, cos) = (f64::from(number) * golden_angle).sin_cos();
             StraightWall {
                 entity_id: format!("generated-{number}"),
                 axis_start: start,
@@ -178,32 +167,31 @@ fn write_buffer_geometry(mesh: &DisplayMesh) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// [`OpenCascadeEngine`] that keeps the step timings of every wall it meshes, so that
-/// `wall_meshes` can drive it.
+/// [`OpenCascadeEngine`] for `wall_meshes` that keeps the step timings of
+/// [`MEASURED_WALL`] once it has become a display mesh.
 #[derive(Default)]
 struct TimingEngine {
-    timings: RefCell<HashMap<String, StepTimings>>,
+    measured_wall: Cell<Option<StepTimings>>,
 }
 
 impl GeometryEngine for TimingEngine {
     fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
         let (mesh, timings) = OpenCascadeEngine.wall_mesh_timed(wall)?;
-        self.timings
-            .borrow_mut()
-            .insert(wall.entity_id.clone(), timings);
+        if wall.entity_id == MEASURED_WALL {
+            self.measured_wall.set(Some(timings));
+        }
         Ok(mesh)
     }
 }
 
 fn print_timings(label: &str, timings: StepTimings) {
-    let sum = timings.solid + timings.triangulation + timings.conversion;
     print_row(
         label,
         [
             timings.solid,
             timings.triangulation,
             timings.conversion,
-            sum,
+            timings.total(),
         ]
         .map(milliseconds),
     );

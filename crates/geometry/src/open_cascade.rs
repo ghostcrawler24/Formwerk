@@ -17,6 +17,7 @@
 //! cos²θ of it (θ: the axis' inclination). What an inclined axis means is open
 //! (ADR 0002), so the check rejects it.
 
+use std::ops::{AddAssign, Div};
 use std::time::{Duration, Instant};
 
 use glam::DVec3;
@@ -101,6 +102,35 @@ pub struct StepTimings {
     /// Reading the triangulation out of OpenCascade (opencascade-rs `Mesher::mesh`) and
     /// converting it into the flat `f32`/`u32` sequences of the display mesh.
     pub conversion: Duration,
+}
+
+impl StepTimings {
+    /// Time of all steps together.
+    pub fn total(&self) -> Duration {
+        self.solid + self.triangulation + self.conversion
+    }
+}
+
+/// Adds the timings of another wall step by step, e.g. to sum up many walls.
+impl AddAssign for StepTimings {
+    fn add_assign(&mut self, other: Self) {
+        self.solid += other.solid;
+        self.triangulation += other.triangulation;
+        self.conversion += other.conversion;
+    }
+}
+
+/// Divides every step, e.g. a sum over many walls by their number.
+impl Div<u32> for StepTimings {
+    type Output = Self;
+
+    fn div(self, divisor: u32) -> Self {
+        Self {
+            solid: self.solid / divisor,
+            triangulation: self.triangulation / divisor,
+            conversion: self.conversion / divisor,
+        }
+    }
 }
 
 /// Checks the wall before OpenCascade sees it and fails with the first invalid
