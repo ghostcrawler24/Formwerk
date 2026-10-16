@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::format_project_record_path;
+
 pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
     let root = source.as_ref().to_path_buf();
     let metadata = fs::metadata(&root).map_err(|source| ProjectKernelError::ReadPath {
@@ -746,18 +748,18 @@ fn collect_project_records(
     records: &mut Vec<ProjectRecord>,
 ) -> Result<(), ProjectKernelError> {
     for entry in fs::read_dir(current).map_err(|source| ProjectKernelError::ReadPath {
-        path: current.to_path_buf(),
+        path: displayed_project_path(root, current),
         source,
     })? {
         let entry = entry.map_err(|source| ProjectKernelError::ReadPath {
-            path: current.to_path_buf(),
+            path: displayed_project_path(root, current),
             source,
         })?;
         let path = entry.path();
         let file_type = entry
             .file_type()
             .map_err(|source| ProjectKernelError::ReadPath {
-                path: path.clone(),
+                path: displayed_project_path(root, &path),
                 source,
             })?;
 
@@ -771,13 +773,10 @@ fn collect_project_records(
         if is_project_record_path(&path) {
             let text =
                 fs::read_to_string(&path).map_err(|source| ProjectKernelError::ReadPath {
-                    path: path.clone(),
+                    path: displayed_project_path(root, &path),
                     source,
                 })?;
-            let relative_path = path
-                .strip_prefix(root)
-                .unwrap_or(path.as_path())
-                .to_path_buf();
+            let relative_path = project_relative_path(root, &path);
             let json = if path.extension().and_then(|extension| extension.to_str()) == Some("json")
             {
                 serde_json::from_str(&text).ok()
@@ -794,6 +793,25 @@ fn collect_project_records(
     }
 
     Ok(())
+}
+
+/// Path of a file or folder relative to the project folder, joined with `/` on
+/// every operating system, so record paths in projections, the Project Index,
+/// diagnostics and Change Entries are identical on Windows and Linux.
+fn project_relative_path(root: &Path, path: &Path) -> PathBuf {
+    match path.strip_prefix(root) {
+        Ok(relative_path) => PathBuf::from(format_project_record_path(relative_path)),
+        Err(_) => path.to_path_buf(),
+    }
+}
+
+/// Absolute path for messages: the project folder keeps the operating system's
+/// form, the part inside the project is joined with `/`.
+fn displayed_project_path(root: &Path, path: &Path) -> PathBuf {
+    if path == root {
+        return root.to_path_buf();
+    }
+    root.join(project_relative_path(root, path))
 }
 
 fn is_project_record_path(path: &Path) -> bool {
