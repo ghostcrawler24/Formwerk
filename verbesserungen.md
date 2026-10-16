@@ -1,37 +1,6 @@
 
 ## Noch Offen:
 
-UI erwiterungen 16.10.2026:
-- was für Customization/einstellungen gibt es grundsätzlich. welche wären wichtig und was kann man für den MVP von Archicad übernehmen?
-- alle UI funktionen sollen im M4L nur pragmatisch funktionieren aber nicht visuel ansprechend gestalltet werden (zb. werkzeug einstellungn sind nur parameter liste ohne visuelle darstellung etc.)
-- wo komme ich zu den einstellungen von verschiedenen funktionen (zb. Baustoffe, Schraffuren editor stift sets etc.)
-- einstellungen sollen alle popups haben wie in archicad mit einem einfachen fenster übersichtliches layout.
-- alle werkzeuge sollen für die basic einstellungen ein popup fenster haben mit visueller darstellugn wie in Archicad jedoch moderner und nicht so verschachtelt (nur die wichtigsten dinge werden angezeit) extra dinge werden erst sichtbar falls sie eingeschaltet werden oder nodes hinzu gefügt werden.
-
-Antworten:
-E1 (Ebenen der Einstellungen und Auswahl fürs MVP):
-- wie im Vorschlag
-E2 (Werkzeug-Voreinstellungen im Projekt oder pro Nutzer): 
-- pro nuzter
-E3 (Favoriten im MVP oder später): 
-- später
-E4 (Wege zu den Einstellungen: Topbar-Menü, Befehlspalette, „Bearbeiten …“ am Feld):
-- bitte besser erklären?
-E5 (Popups modal oder daneben weiterzeichnen): 
--  für den MVP modal nachher wechselbar.
-E6 (Infobox wie in ArchiCAD):
-- ja das ist gut. sie soll entweder an der top oder bottem bar wechselbar sein.
-E7 (visuelle Werkzeug-Popups in M4 beim Partner oder im Feinschliff bis 20.12.):
-- in M4 von meinem Partener
-E8 (Vorschau im Werkzeug-Popup nur 2D oder 2D und 3D):
-- 2d und 3d
-
-
-
-Preview rednering beim Node (UI Erweiterung):
-- ein ein und aus klappbares preview fenster für 2d oder 3d ellemente in der Node ansicht das nicht das genze modell sondern nur das eine Element darstellt. 
-- mann kann auch einstellen ob man das hoste ellement mit sehen möchte oder von welcher detailstuffe abwärtz. zb man ist am fenster ramen am arbeiten und möchte das fenster mit rendern aber nicht die ganze wand. dann hat man den rahmen erstell und man geht zu einer schraube des festergriffes und möchte nur noch den Festergriff rendern lassen und so weiter.
-
 KI Providor und Login möglichkeiten:
 - Claude code integration?
 - Open Ai login?
@@ -45,6 +14,55 @@ Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 
 
 ## verbessert: 
+
+    Vorschau in der Node-Ansicht 16.10.2026 (geschlossen am 16.10.2026, übernommen in Documentation/node-flow/node-flow-README.md#vorschau,
+    software-architektur/rendering-export.md#darstellungsarten-der-3d-view, mvp.md und docs/plan.md M3/M11):
+    Preview rednering beim Node (UI Erweiterung):
+    - ein ein und aus klappbares preview fenster für 2d oder 3d ellemente in der Node ansicht das nicht das genze modell sondern nur das eine Element darstellt. 
+    - mann kann auch einstellen ob man das hoste ellement mit sehen möchte oder von welcher detailstuffe abwärtz. zb man ist am fenster ramen am arbeiten und möchte das fenster mit rendern aber nicht die ganze wand. dann hat man den rahmen erstell und man geht zu einer schraube des festergriffes und möchte nur noch den Festergriff rendern lassen und so weiter.
+
+    Antworten:
+    NV1 (Platz der Vorschau: fest rechts, fest unten oder frei per Snapping): 
+    - kann in einer der 4 Ecken gesnappt werden und frei vergrösert werden. es ist änlich wie ein festes popup fenster
+    NV2 (3D-Elemente: nur 3D oder umschaltbar/nebeneinander mit 2D): 
+    - umschaltbar zwischen 3d und 2d
+    NV3 (Ebenen darüber relativ zum Fokus oder feste Ebene):
+    - bis ich ändere, kann aber umgeschaltet werden auf folgt automatisch. 
+    NV4 (Umgebung: ausblenden, transparent/grau oder wählbar):
+    - ausblenden
+    NV5 (ausgewählten Node hervorheben und Zwischenergebnis anzeigen: MVP, nur Hervorheben oder später):
+    - im MVP Hervorheben
+    NV6 (Darstellung: wie 3D-View mit Oberflächen/Texturen oder einfach schattiert): 
+    - einfach schattiert.
+
+    Extra: in der normelen 3d view solle es full render und einfach schattiert geben. 
+
+    UI Einstellungen 16.10.2026 (geschlossen am 16.10.2026, übernommen in Documentation/ui/ui-README.md, mvp.md und docs/plan.md):
+    UI erwiterungen 16.10.2026:
+    - was für Customization/einstellungen gibt es grundsätzlich. welche wären wichtig und was kann man für den MVP von Archicad übernehmen?
+    - alle UI funktionen sollen im M4L nur pragmatisch funktionieren aber nicht visuel ansprechend gestalltet werden (zb. werkzeug einstellungn sind nur parameter liste ohne visuelle darstellung etc.)
+    - wo komme ich zu den einstellungen von verschiedenen funktionen (zb. Baustoffe, Schraffuren editor stift sets etc.)
+    - einstellungen sollen alle popups haben wie in archicad mit einem einfachen fenster übersichtliches layout.
+    - alle werkzeuge sollen für die basic einstellungen ein popup fenster haben mit visueller darstellugn wie in Archicad jedoch moderner und nicht so verschachtelt (nur die wichtigsten dinge werden angezeit) extra dinge werden erst sichtbar falls sie eingeschaltet werden oder nodes hinzu gefügt werden.
+
+    Antworten:
+    E1 (Ebenen der Einstellungen und Auswahl fürs MVP):
+    - wie im Vorschlag
+    E2 (Werkzeug-Voreinstellungen im Projekt oder pro Nutzer): 
+    - pro nuzter
+    E3 (Favoriten im MVP oder später): 
+    - später
+    E4 (Wege zu den Einstellungen: Topbar-Menü, Befehlspalette, „Bearbeiten …“ am Feld):
+    - bitte besser erklären?
+    - Option A: Menü in der Topbar (Projekt, Attribute, Einstellungen)
+    E5 (Popups modal oder daneben weiterzeichnen): 
+    -  für den MVP modal nachher wechselbar.
+    E6 (Infobox wie in ArchiCAD):
+    - ja das ist gut. sie soll entweder an der top oder bottem bar wechselbar sein.
+    E7 (visuelle Werkzeug-Popups in M4 beim Partner oder im Feinschliff bis 20.12.):
+    - in M4 von meinem Partener
+    E8 (Vorschau im Werkzeug-Popup nur 2D oder 2D und 3D):
+    - 2d und 3d
 
     Werkzeuge, Nodes und Planung 13.10. bis 16.10.2026 (geschlossen am 16.10.2026):
     Übernommen in Documentation/ (mvp.md, zeichenwerkzeuge/, node-flow/werkzeug-nodes.md, ui/ui-README.md) und docs/plan.md.

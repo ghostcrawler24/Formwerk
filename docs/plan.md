@@ -156,7 +156,7 @@ flowchart LR
 ### M3 – Wand vollständig und CAD-Attribute
 
 - **Ziel:** Die Wand ist so einstellbar wie in ArchiCAD und erscheint korrekt in Grundriss und 3D.
-- **Umfang:** Alle Wand-Parameter (Reference Side inkl. Schicht und frei, Bogen, Neigung, Versatz, Connection, Anschlüsse, Base/Top Storey Reference); [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog) als Main Node, **automatisch aus den Parametern erzeugte Parameterliste**, modal; Werkzeug-Voreinstellungen pro Nutzer; Building Materials, Aufbau, Hatch Patterns, Stifte, Layer, Surfaces, je als einfacher modaler [Attribut-Editor](../Documentation/ui/ui-README.md#einstellungen), geöffnet über die Menüs *Projekt*, *Attribute* und *Einstellungen* in der Topbar; Projekt-Einstellungen (Einheiten, Projektinfo, Bezugshöhe); 3D-View.
+- **Umfang:** Alle Wand-Parameter (Reference Side inkl. Schicht und frei, Bogen, Neigung, Versatz, Connection, Anschlüsse, Base/Top Storey Reference); [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog) als Main Node, **automatisch aus den Parametern erzeugte Parameterliste**, modal; Werkzeug-Voreinstellungen pro Nutzer; Building Materials, Aufbau, Hatch Patterns, Stifte, Layer, Surfaces, je als einfacher modaler [Attribut-Editor](../Documentation/ui/ui-README.md#einstellungen), geöffnet über die Menüs *Projekt*, *Attribute* und *Einstellungen* in der Topbar; Projekt-Einstellungen (Einheiten, Projektinfo, Bezugshöhe); 3D-View mit den [Darstellungsarten](../Documentation/software-architektur/rendering-export.md#darstellungsarten-der-3d-view) einfach schattiert und voll gerendert.
 - **Fertig, wenn:** Eine mehrschichtige Wand mit Bezugsseite „Schicht“ wird über den Einstellungsdialog angelegt, eine Ecke per Connection gebildet, und Grundriss (Schnittschraffur) und 3D zeigen sie richtig.
 - **Doku:** [Wand](../Documentation/zeichenwerkzeuge/wand.md), [Verknüpfung](../Documentation/zeichenwerkzeuge/zeichenwerkzeuge-README.md#verknüpfung), [CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md), [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog), [Bauteil-Datei](../Documentation/text-basiertes-speichern/bauteil-datei.md)
 
@@ -223,7 +223,8 @@ flowchart LR
 ### M11 – Node-Ansicht und Freiform
 
 - **Ziel:** Der Node-Graph eines Bauteils ist in der Node View sichtbar, bearbeitbar und rechnet live neu; Freeform als eigenes Element mit Node Workflow in ihrer Datei.
-- **Fertig, wenn:** Ein Supplementary Node an einer Wand ändert ihre Geometrie live, und eine Freeform aus Basic Nodes wird gespeichert und nach Neustart neu berechnet.
+- **Umfang (auch):** [Vorschau-Fenster](../Documentation/node-flow/node-flow-README.md#vorschau) in der Node View: in eine der 4 Ecken snappbar, frei vergrößerbar, 2D/3D umschaltbar, einfach schattiert; Fokus und Ebenen darüber (fest oder „folgt automatisch“), Rest ausgeblendet; ausgewählter Node wird hervorgehoben.
+- **Fertig, wenn:** Ein Supplementary Node an einer Wand ändert ihre Geometrie live, und eine Freeform aus Basic Nodes wird gespeichert und nach Neustart neu berechnet. Die Vorschau zeigt beim Fenster mit 1 Ebene darüber Fenster und Wand ohne den Rest des Modells, und ein ausgewählter Node ist darin hervorgehoben.
 - **Doku:** [Node-Flow](../Documentation/node-flow/node-flow-README.md), [Freiform](../Documentation/zeichenwerkzeuge/freiform.md)
 
 ### M12 – Dach und Objekt

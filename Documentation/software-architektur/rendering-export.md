@@ -36,6 +36,17 @@ Viewport ──(Klick auf Bauteil)──► onPick("wall-001") ──► UI ─�
 
 So lässt sich die Engine austauschen, ohne die restliche UI anzufassen. Weil three.js überall im Browser läuft, funktioniert derselbe Viewport auf Desktop, Web und iPad (siehe [Plattformen](plattformen.md)).
 
+## Darstellungsarten der 3D-View
+
+**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+
+Jede 3D-View lässt sich zwischen zwei Darstellungsarten umschalten:
+
+- **Einfach schattiert:** Farbe der [Oberfläche](../zeichenwerkzeuge/cad-attribute.md#oberfläche) mit einfacher Beleuchtung, ohne Texturen und Schatten. Schnell, für das Arbeiten am Modell. Die [Vorschau der Node-Ansicht](../node-flow/node-flow-README.md#vorschau) nutzt immer diese Art.
+- **Voll gerendert:** Oberflächen mit Textur, Rauheit, Metall und Transparenz, dazu Licht und Schatten, in Echtzeit mit three.js.
+
+Fotorealistische Bilder sind nicht Teil des Viewports; dafür ist später [Unreal Engine 5](#unreal-engine-5) vorgesehen.
+
 ## Drei Ebenen für den Export
 
 Gespeichert werden nur Parameter und Bedeutung (siehe [Text-basiertes Speichern](../text-basiertes-speichern/text-basiertes-speichern-README.md)). Jedes Format wird daraus neu erzeugt.

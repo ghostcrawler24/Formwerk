@@ -117,6 +117,27 @@ Damit gilt ADR 0035 („nicht automatisch“) nicht mehr, auch nicht für freie 
 - **Beispiel Wand:** Eine mehrschichtige Wand stellt man ganz normal im Wand-Werkzeug über einen Aufbau ein. Soll eine einzelne Schicht, etwa die Fassade, geometrisch und optisch ganz anders aussehen, wäre das in den Werkzeug-Einstellungen sehr aufwendig. In der Node-Ansicht dieser Wand hängt man stattdessen an die Fassadenschicht eigene Nodes an.
 - **Parameter im KI-Chat** (beschlossen am 13.10.2026): Ein ausgewählter Parameter lässt sich direkt im KI-Chat referenzieren, z. B. `#wall-001.height` (siehe [Kontext: Referenzen und Anhänge](../software-architektur/ki-aenderungsablauf.md#kontext-referenzen-und-anhänge)).
 
+### Vorschau
+
+**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+
+In der Node-Ansicht gibt es ein **Vorschau-Fenster**, das nicht das ganze Modell zeigt, sondern **nur das Element**, an dem man arbeitet.
+
+- **Platz:** Wie ein festes Popup-Fenster. Es lässt sich ein- und ausklappen, in **eine der 4 Ecken** der Node-Ansicht snappen und frei vergrößern.
+- **2D oder 3D:** Bei 3D-Elementen ist es zwischen **3D** (eigene Kamera, drehen und zoomen) und **2D** (Grundriss oder Schnitt des Elements) **umschaltbar**. 2D-Elemente zeigen nur 2D.
+- **Darstellung:** immer **einfach schattiert**, damit das Live-Neuberechnen schnell bleibt (siehe [Darstellungsarten](../software-architektur/rendering-export.md#darstellungsarten-der-3d-view)).
+- **Technik:** dieselbe [Viewport-Komponente](../software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente) wie die Views, als eigene Instanz mit eigenem Inhalt.
+
+**Was angezeigt wird: Fokus und Ebenen.** Die Ebenen sind die [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung) der Blöcke und Subblöcke, z. B. Wand › Fenster › Rahmen › Griff › Schraube.
+
+- **Fokus:** das Teil, an dem man gerade arbeitet.
+- **Ebenen darüber:** 0 = nur der Fokus, 1 = mit dem direkten Host, … bis „alle“ = bis zum obersten Block. Ein Pfad über der Vorschau zeigt die Kette; ein Klick darauf setzt die Ebene.
+- **Standard: fest, bis man es ändert.** Was eingestellt ist, bleibt angezeigt, auch wenn man im Graphen woanders arbeitet.
+- **Umschaltbar auf „folgt automatisch“:** Der Fokus wechselt dann mit dem ausgewählten Node, und die Ebenen gelten relativ dazu. Beispiel mit 1 Ebene: Am Rahmen sieht man das Fenster, an der Schraube nur noch den Griff.
+- **Alles andere wird ausgeblendet**, auch der Rest des Modells.
+
+**Ausgewählter Node** (im MVP): Wählt man im Graphen einen Node aus, wird die Geometrie, die er erzeugt, in der Vorschau **hervorgehoben**, z. B. nur die Lamellen der Fassade. Das Zwischenergebnis eines Nodes allein anzuzeigen, kommt später.
+
 ### Element-Beispiel: Außenwand wall-001
 
 Dieses Diagramm zeigt **ein einzelnes Element im Edit-Node-Workflow**, so wie es in der Node-Ansicht erscheint, wenn man den Haupt-Node **aufklappt**: eine Außenwand mit fünf Schichten, bei der zwei Schichten Ergänzungs-Nodes haben. Zugeklappt ist es dasselbe Bild wie im [Überblick](#überblick-die-zwei-wege).
