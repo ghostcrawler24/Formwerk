@@ -1,9 +1,9 @@
-//! Seam "geometry crate with fixture project" (ADR 0001): load a project through the
-//! Project Kernel, build display meshes and check them against what the kernel derives
-//! for the same walls. Expected values come from `derive_project_outputs`. An invalid or
-//! incomplete wall yields an error value for that wall only, and the test process keeps
-//! running. The three.js `BufferGeometry` JSON of a display mesh keeps its vertices and
-//! triangles.
+//! Seam "geometry crate with fixture project", for P1 in addition to the seams of
+//! ADR 0001 (see ADR 0002): load a project through the Project Kernel, build display
+//! meshes and check them against what the kernel derives for the same walls. Expected
+//! values come from `derive_project_outputs`. An invalid or incomplete wall yields an
+//! error value for that wall only, and the test process keeps running. The three.js
+//! `BufferGeometry` JSON of a display mesh keeps its vertices and triangles.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

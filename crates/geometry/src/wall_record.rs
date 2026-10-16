@@ -4,7 +4,8 @@
 //! `numerical_interpretation.rs`).
 //!
 //! For P1 the geometry crate reads the parameters itself; the kernel does not offer them
-//! typed.
+//! typed. This departs from GLOSSARY.md, where the Project Kernel is the only reader of
+//! Project Records; ADR 0002 records why and what M1 decides.
 
 use serde_json::Value;
 

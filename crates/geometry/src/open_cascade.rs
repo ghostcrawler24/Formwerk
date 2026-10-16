@@ -16,6 +16,9 @@
 //! volume length × thickness × height, while a footprint extruded upwards holds only
 //! cos²θ of it (θ: the axis' inclination). What an inclined axis means is open
 //! (ADR 0002), so the check rejects it.
+//!
+//! These checks decide validity outside the Project Kernel, beyond ADR 0001; ADR 0002
+//! records why and what M1 decides.
 
 use std::ops::{AddAssign, Div};
 use std::time::{Duration, Instant};
