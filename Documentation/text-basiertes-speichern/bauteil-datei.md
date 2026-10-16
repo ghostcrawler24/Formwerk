@@ -9,7 +9,7 @@ Jede Bauteil-Datei unter `objects/` hat denselben äußeren Rahmen. Nur der Inha
 | `type` | Werkzeug/Objekttyp (`wall`, `window` …) |
 | `role` | `block` oder `subblock` – getrennt vom Typ, wird geprüft |
 | `name` | Anzeigename, frei änderbar |
-| `references` | Benannte Beziehungen: `baseStorey`, `topStorey`, `hostRef`, `assetRef` … |
+| `references` | Benannte Beziehungen: `baseStorey`, `topStorey`, `hostRef` … Der Verweis eines [Objekts](../zeichenwerkzeuge/objekt.md) auf sein Asset steht nicht hier, sondern als `parameters.assetRef`. |
 | `layerRef` | Layer des Bauteils, **Pflicht** für jedes Element (beschlossen am 08.10.2026, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Im Prototyp noch nicht vorhanden. |
 | AI Access | `free` (Standard) oder `locked`: ob die KI das Element ändern darf, in der Node-Ansicht auch für einzelne Nodes und Parameter (beschlossen am 12. und 13.10.2026, siehe [Sperre für die KI](../software-architektur/ki-aenderungsablauf.md#sperre-für-die-ki)). Feldname wird beim Bauen festgelegt; im Prototyp noch nicht vorhanden. |
 | `placement` | Lage mit Angabe des Koordinatensystems (`project` oder `host`) |

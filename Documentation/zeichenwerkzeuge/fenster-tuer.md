@@ -40,7 +40,7 @@
   - Der Host ist eine Wand.
   - Breite und Höhe sind größer als 0.
   - Die Öffnung liegt innerhalb der Wandlänge und Wandhöhe.
-- **Hinweis statt Sperre (neu, 12.10.2026):** Eine Wandänderung, nach der ein Fenster oder eine Tür nicht mehr in die Wand passt, ist **erlaubt, gibt aber eine Warnung mit Hinweis** (siehe [Fehler und Warnungen](../software-architektur/software-architektur-README.md#fehler-und-warnungen)). Der Nutzer kann ihn einmal bestätigen oder Hinweise in den Einstellungen ganz ausschalten. ADR [0022](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0022-host-edits-that-invalidate-subblocks-are-blocked.md) (solche Änderungen blockieren) wird angepasst; der Prototyp blockiert noch.
+- **Hinweis statt Sperre (neu, 12.10.2026):** Eine Wandänderung, nach der ein Fenster oder eine Tür nicht mehr in die Wand passt, ist **erlaubt, gibt aber eine Warnung mit Hinweis** (siehe [Fehler und Warnungen](../software-architektur/software-architektur-README.md#fehler-und-warnungen)). Der Nutzer kann ihn einmal bestätigen oder Hinweise in den Einstellungen ganz ausschalten. ADR [0022](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0022-host-edits-that-invalidate-subblocks-are-blocked.md) (solche Änderungen blockieren) wird angepasst; der Prototyp meldet ein Fenster, das nicht in die Wand passt, noch als Validation Error statt als Warnung (angepasst in M5).
 - **Danach** (beschlossen am 12.10.2026):
   - Das Fenster **bleibt genau so, wie es ist**, und wird **mit einer Warnung markiert**, wie eine veraltete Bemaßung. Formwerk verschiebt oder verkleinert es nicht von selbst.
   - Es erscheint in der **Liste der Warnungen**. Der Nutzer behebt es später selbst.

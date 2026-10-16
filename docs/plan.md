@@ -61,7 +61,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 
 | ID | Meilenstein | Abhängig von | Strang | Wer | Status | Spec-Issue |
 | --- | --- | --- | --- | --- | --- | --- |
-| M0 | Übernahme und Tooling | – | Basis | Pascal | offen | (kein Spec) |
+| M0 | Übernahme und Tooling | – | Basis | Pascal | Spec | [#1](https://github.com/ghostcrawler24/Formwerk/issues/1) |
 | P1 | Prototyp: OpenCascade aus Rust | M0 | Basis | Pascal | offen | (Prototyp) |
 | M1 | Walking Skeleton | P1 | Basis | Pascal | offen | |
 | M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | offen | |
@@ -131,7 +131,7 @@ flowchart LR
 ### M0 – Übernahme und Tooling
 
 - **Ziel:** Der vorhandene Project Kernel baut und testet im neuen Repo, und jede Änderung wird automatisch geprüft.
-- **Umfang:** `crates/`, `tests/support/`, `fixtures/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` 1:1 übernehmen. Die alte `CONTEXT.md` **nicht** als Datei übernehmen: fehlende Begriffe und ihre `_Avoid_`-Synonyme in [`GLOSSARY.md`](../GLOSSARY.md) nachtragen. CI (GitHub Actions) mit `cargo test`, `cargo clippy` und `cargo fmt --check`. GitHub Milestones und Labels anlegen.
+- **Umfang:** `crates/`, `tests/support/`, `fixtures/`, `Cargo.toml`, `Cargo.lock` 1:1 übernehmen, `rust-toolchain.toml` mit Rust fest auf 1.99.1. Fachlich bleibt der Kernel unverändert; nur die beiden Windows-Fehler (Pfadtrenner, Clippy) werden behoben. Wo er vom aktuellen Plan abweicht, steht in [#1](https://github.com/ghostcrawler24/Formwerk/issues/1) unter *Bekannte Abweichungen*; angepasst wird er in den Meilensteinen unten, jeweils in der Zeile **Kernel anpassen**. Die alte `CONTEXT.md` **nicht** als Datei übernehmen: fehlende Begriffe und ihre `_Avoid_`-Synonyme in [`GLOSSARY.md`](../GLOSSARY.md) nachtragen. CI (GitHub Actions) mit `cargo test`, `cargo clippy` und `cargo fmt --check`. GitHub Milestones und Labels anlegen.
 - **Fertig, wenn:** Ein Pull Request auf `main` startet die CI, und sie ist grün.
 - **Doku:** [Übernahme aus dem alten Repo](../Documentation/Documentation-README.md#übernahme-aus-dem-alten-repo), [Project Kernel](../Documentation/software-architektur/project-kernel.md)
 
@@ -145,6 +145,7 @@ flowchart LR
 
 - **Ziel:** Ein dünner Pfad durch die ganze Architektur.
 - **Umfang:** Tauri-App mit React-Shell; [Startseite](../Documentation/ui/ui-README.md#startseite) mit neuem Projekt, Öffnen und zuletzt verwendet; `BackendClient` mit aus Rust erzeugten TypeScript-Typen; Application Orchestrator; Viewport als abgeschlossene Komponente; **Layout-Vertrag** (Plätze Topbar, links, Mitte mit Tabs, rechts, Statusleiste; wie sich eine Komponente mit id, Titel und bevorzugtem Platz anmeldet) mit einer einfachen Shell, die ihn erfüllt; `GeometryEngine` mit dem Ergebnis aus P1; gerade Wand mit Achse, Dicke und Höhe im Grundriss eines Standard-Storeys; Validation Errors und Warnings sichtbar; lokaler Model Commit; CI um Frontend-Tests und Typecheck erweitert.
+- **Kernel anpassen (erste Tickets):** Ein leeres Projekt ist gültig (heute Validation Error „mindestens ein 3D Object“); `.git/` beim Laden überspringen; Schreiben über den Kernel: Projekt anlegen (`project.json`, `storeys.json` mit Standard-Storey), Wand anlegen und speichern; Projekttyp `cadAgentProject` umbenennen oder bewusst behalten.
 - **Nicht drin:** Einstellungsdialog, Schichten, 3D-View, Bearbeiten, Branches.
 - **Fertig, wenn:** App starten → neues Projekt → Wand zeichnen → Model Commit; das Projekt schließen und über „Zuletzt verwendet“ wieder öffnen, die Wand ist da, und `git log` im Projektordner zeigt den Commit.
 - **Doku:** [Software-Architektur](../Documentation/software-architektur/software-architektur-README.md), [Fehler und Warnungen](../Documentation/software-architektur/software-architektur-README.md#fehler-und-warnungen), [Schnittstelle zum Backend](../Documentation/ui/ui-README.md#schnittstelle-zum-backend), [Viewport](../Documentation/software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente), [Ordnerstruktur](../Documentation/text-basiertes-speichern/ordnerstruktur.md), [Git-Ablauf](../Documentation/git-struktur/git-struktur-README.md#ablauf)
@@ -153,6 +154,7 @@ flowchart LR
 
 - **Ziel:** Die Grundmechanik, auf der alle Werkzeuge aufbauen.
 - **Umfang:** [Auswählen, Verschieben, Löschen, Undo/Redo](../Documentation/ui/ui-README.md#bearbeiten-auswählen-verschieben-löschen-undoredo) wie in ArchiCAD, jede Aktion als Änderung über den Project Kernel; [Storey-Verwaltung](../Documentation/ui/ui-README.md#storey-verwaltung) als Popup aus der Topbar; Tastenkürzel dazu.
+- **Kernel anpassen:** Verschieben, Löschen sowie Storeys anlegen und ändern als Änderungen über den Kernel; Löschen nimmt Subblocks über `hostRef` mit.
 - **Fertig, wenn:** Zwei Storeys anlegen, auf jedem eine Wand zeichnen, eine verschieben, eine löschen, beides rückgängig machen und wiederholen; nach Neustart ist der Stand derselbe.
 - **Doku:** [UI](../Documentation/ui/ui-README.md), [Tastenkürzel](../Documentation/ui/ui-README.md#tastenkürzel)
 
@@ -160,6 +162,7 @@ flowchart LR
 
 - **Ziel:** Die Wand ist so einstellbar wie in ArchiCAD und erscheint korrekt in Grundriss und 3D.
 - **Umfang:** Alle Wand-Parameter (Reference Side inkl. Schicht und frei, Bogen, Neigung, Versatz, Connection, Anschlüsse, Base/Top Storey Reference); [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog) als Main Node, **automatisch aus den Parametern erzeugte Parameterliste**, modal; Werkzeug-Voreinstellungen pro Nutzer; Building Materials, Aufbau, Hatch Patterns, Stifte, Layer, Surfaces, je als einfacher modaler [Attribut-Editor](../Documentation/ui/ui-README.md#einstellungen), geöffnet über die Menüs *Projekt*, *Attribute* und *Einstellungen* in der Topbar; Projekt-Einstellungen (Einheiten, Projektinfo, Bezugshöhe); 3D-View mit den [Darstellungsarten](../Documentation/software-architektur/rendering-export.md#darstellungsarten-der-3d-view) einfach schattiert und voll gerendert.
+- **Kernel anpassen:** Wandachse nicht mehr nur gerade (heute genau 2 Punkte, sonst wird die Prüfung „Öffnung passt in die Wand“ still übersprungen); Reference Side mit `center` (Testdaten nutzen noch `centered`); Versatz bei Base/Top Storey Reference; Connection; `layerRef` als Pflicht prüfen (alle Fixtures nachziehen); `cad/` als Project Records indizieren und Verweise wie `assemblyRef` auflösen, Gesamtdicke aus dem Aufbau statt pauschal 0,25; Projekt-Einstellungen in `project.json`; Eingabe des Cache-Keys um CAD Attributes und Storeys erweitern.
 - **Fertig, wenn:** Eine mehrschichtige Wand mit Bezugsseite „Schicht“ wird über den Einstellungsdialog angelegt, eine Ecke per Connection gebildet, und Grundriss (Schnittschraffur) und 3D zeigen sie richtig.
 - **Doku:** [Wand](../Documentation/zeichenwerkzeuge/wand.md), [Verknüpfung](../Documentation/zeichenwerkzeuge/zeichenwerkzeuge-README.md#verknüpfung), [CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md), [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog), [Bauteil-Datei](../Documentation/text-basiertes-speichern/bauteil-datei.md)
 
@@ -185,17 +188,20 @@ flowchart LR
 
 - **Ziel:** Die übrigen Werkzeuge der Priorität 1 außer der Treppe.
 - **Umfang:** Decke/Boden mit Reference Side, Gefälle und Aussparungen durch Darüberzeichnen; Fenster und Tür als Subblocks der Wand mit Rahmen, Verglasung, Flügel, Aufschlag, Fensterbank, Türblatt, Zarge; eine Wandänderung, die ein Fenster ungültig macht, ist erlaubt und erzeugt eine Warnung.
+- **Kernel anpassen:** Fenster oder Tür, die nicht in die Wand passen, sind eine Validation Warning statt eines Validation Error (betroffene Tests anpassen); Decke als Polygon mit Aussparungen statt Rechteck aus `size`.
 - **Fertig, wenn:** Eine Decke mit Aussparung und eine Wand mit Fenster und Tür; die Wand wird so gekürzt, dass das Fenster herausragt, und das Fenster ist mit Warnung markiert.
 - **Doku:** [Decke](../Documentation/zeichenwerkzeuge/decke.md), [Fenster und Tür](../Documentation/zeichenwerkzeuge/fenster-tuer.md), [Nodes der Werkzeuge](../Documentation/node-flow/werkzeug-nodes.md)
 
 ### M6 – Treppe
 
+- **Kernel anpassen:** Die feste Typliste (wall, slab, column, beam, window, door, genericObject) und die Rollen-Regel durch eine Tabelle pro Typ ersetzen; Treppe eintragen.
 - **Fertig, wenn:** Eine Treppe verbindet zwei Storeys, ihre Parameter sind im Einstellungsdialog änderbar, und Grundriss und 3D zeigen sie.
 - **Doku:** [Treppe](../Documentation/zeichenwerkzeuge/treppe.md), [Nodes der Werkzeuge](../Documentation/node-flow/werkzeug-nodes.md)
 
 ### M7 – Blöcke und Verschachtelung
 
 - **Ziel:** Blöcke und Subblocks beliebig tief, flach im Ordner des Blocks abgelegt, mit Promotion bei Bedarf.
+- **Kernel anpassen:** Ein Subblock darf Host sein (heute nur ein Block); die Regel „nur window und door sind Subblock“ für Promotion öffnen; prüfen, dass alle Subblocks im Ordner ihres obersten Blocks liegen und `hostRef` keine Zyklen bildet; Löschen über alle Ebenen; Cache-Key über die ganze Host-Kette.
 - **Fertig, wenn:** Ein Fensterrahmen bekommt einen eigenen Subblock (Promotion), die Dateien liegen flach im Ordner der Wand, und Löschen der Wand löscht alles darunter.
 - **Doku:** [Verschachtelung](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung), [Ordnerstruktur](../Documentation/text-basiertes-speichern/ordnerstruktur.md)
 
@@ -208,6 +214,7 @@ flowchart LR
 ### M8 – Git lokal: Branch, Verlauf, Merge
 
 - **Ziel:** Model Branches anlegen, wechseln, vergleichen und mit Konfliktlösung mergen; Verlauf als Grafik im linken Panel.
+- **Kernel anpassen:** Die Change Summary vergleicht pro Bauteil und Parameter statt über den Text (heute zählt reine Formatierung als Änderung, und neue Storey-Felder bleiben unsichtbar); Typ-Präfix der ID prüfen; Umnummerieren beim Merge im Provenance Log festhalten.
 - **Fertig, wenn:** Der Fall aus P2 läuft in der App: zwei Branches, Konflikt an einer Wand, Lösung pro Bauteil, Merge-Commit im Verlaufsbaum sichtbar.
 - **Doku:** [Git-Struktur](../Documentation/git-struktur/git-struktur-README.md), [Linkes Panel](../Documentation/ui/ui-README.md#linkes-panel-navigator-und-git)
 
@@ -220,6 +227,7 @@ flowchart LR
 ### M10 – KI: Ask, Approval, Full Access
 
 - **Umfang:** `AiProvider` mit Adaptern für Claude und OpenAI, API-Key im Schlüsselbund, OpenAI-Adapter mit einstellbarer Adresse für lokale Modelle (experimentell); Modell im Chat frei wählbar, Standardmodell pro Anbieter; Verbrauch und geschätzte Kosten pro Tag und Monat unter *Einstellungen › Konten* (siehe [KI-Anbieter und Zugang](../Documentation/software-architektur/ki-aenderungsablauf.md#ki-anbieter-und-zugang)); die drei AI Interaction Modes; Hervorhebung im Approval Mode, bis alles angenommen oder abgelehnt ist; AI Repair Attempt bei Validation Errors; AI Access free/locked; Referenzen auf Storeys, Elemente, Parameter; Anhänge; Provenance.
+- **Kernel anpassen:** AI Access free/locked lesen und prüfen (ein Verstoß ist ein Validation Error); den Provenance Log mit Auftrag und Ergebnis lesen statt nur seine Zeilen zu zählen.
 - **Fertig, wenn:** Im Approval Mode schlägt die KI zwei Wände vor, eine wird angenommen, eine abgelehnt; eine gesperrte Wand bleibt unverändert, und der Provenance Log enthält den Auftrag.
 - **Doku:** [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md), [KI-Chat](../Documentation/ui/ui-README.md#ki-chat)
 
@@ -227,6 +235,7 @@ flowchart LR
 
 - **Ziel:** Der Node-Graph eines Bauteils ist in der Node View sichtbar, bearbeitbar und rechnet live neu; Freeform als eigenes Element mit Node Workflow in ihrer Datei.
 - **Umfang (auch):** [Vorschau-Fenster](../Documentation/node-flow/node-flow-README.md#vorschau) in der Node View: in eine der 4 Ecken snappbar, frei vergrößerbar, 2D/3D umschaltbar, einfach schattiert; Fokus und Ebenen darüber (fest oder „folgt automatisch“), Rest ausgeblendet; ausgewählter Node wird hervorgehoben.
+- **Kernel anpassen:** Typ `freeform` mit Node-Graph in der Datei; `genericObject` mit `kind: primitive` entfernen (Fixture und Tests).
 - **Fertig, wenn:** Ein Supplementary Node an einer Wand ändert ihre Geometrie live, und eine Freeform aus Basic Nodes wird gespeichert und nach Neustart neu berechnet. Die Vorschau zeigt beim Fenster mit 1 Ebene darüber Fenster und Wand ohne den Rest des Modells, und ein ausgewählter Node ist darin hervorgehoben.
 - **Doku:** [Node-Flow](../Documentation/node-flow/node-flow-README.md), [Freiform](../Documentation/zeichenwerkzeuge/freiform.md)
 
@@ -234,6 +243,7 @@ flowchart LR
 
 - **Ziel:** Die übrigen 3D-Werkzeuge der Priorität 2 (die Freiform kommt schon mit M11). Stütze, Balken und Geländer sind seit 13.10.2026 nicht im MVP.
 - **Umfang:** Einzeldachfläche mit Neigung in Grad, Ortgang senkrecht, Traufwinkel einstellbar; verknüpfte Dachflächen (Standard: Traufen fest, pro Verknüpfung umstellbar); Assistent Sattel-/Walm-/Pultdach aus Umriss; Ausschnitte in Dachflächen; Verschneidungswerkzeug (Wand an Dachunterseite abschneiden); Mehrflächendach **experimentell**. Objekt-Werkzeug zum Platzieren und Skalieren von Bibliotheksobjekten.
+- **Kernel anpassen:** Typ für das Dach eintragen (ein heutiger CLI-Test nutzt ausgerechnet `roof` als ungültigen Typ); „Dicke oder Aufbau“ auch für das Dach; column und beam aus der Typliste nehmen.
 - **Hinweis:** Groß genug für zwei Specs (Dach / Objekt), falls `/to-tickets` zu viele Tickets erzeugt.
 - **Fertig, wenn:** Ein Satteldach aus dem Assistenten; die Neigung einer Seite ändern, der First wandert und die andere Seite passt sich an; eine Giebelwand wird am Dach abgeschnitten; ein Objekt wird platziert und skaliert; alles ist im Einstellungsdialog änderbar und erscheint in Grundriss und 3D.
 - **Doku:** [Dach](../Documentation/zeichenwerkzeuge/dach.md), [Objekt](../Documentation/zeichenwerkzeuge/objekt.md), [Wand: Verschneidungswerkzeug](../Documentation/zeichenwerkzeuge/wand.md), [Zurückgestellte Werkzeuge](../Documentation/zeichenwerkzeuge/zurueckgestellt.md)
@@ -241,12 +251,14 @@ flowchart LR
 ### M13 – 2D-Werkzeuge
 
 - **Ziel:** Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß und Kote), Text, 2D-Freeform als Annotation Objects einer View.
+- **Kernel anpassen:** Bemaßungen beim Ändern ihres Bauteils als stale markieren (heute liest der Kernel stale nur aus dem `status` der Datei; orphaned erkennt er schon selbst).
 - **Fertig, wenn:** Jedes Werkzeug legt ein Annotation Object an, das sich mit der Mechanik aus M2 auswählen, verschieben und löschen lässt.
 - **Doku:** [2D-Annotationen](../Documentation/zeichenwerkzeuge/2d-annotationen.md)
 
 ### M14 – Pläne: Views, Layouts, Plansets
 
 - **Ziel:** Views (Grundriss, Schnitt, Ansicht, 3D), Saved Views, Layouts A4–A0 mit Title Block, Plansets, Layout Revision als Model Commit mit Git-Tag.
+- **Kernel anpassen:** `saved-views/`, `layouts/` (mit eigenen `annotations/`) und `plansets/` als Project Records erkennen (heute nur auf gültiges JSON geprüft); die Darstellung (`display.style`, Filter) wandert von der View in die Saved View; View Overrides nur für die Darstellung zulassen.
 - **Fertig, wenn:** Ein Layout A3 mit Grundriss und Schnitt als Saved Views und ausgefülltem Title Block; „Neuer Index“ erzeugt Tag `layout-01/A`, und die Historie lässt sich auf Index-Commits filtern.
 - **Doku:** [Views, Layouts und Plansets](../Documentation/plaene/plaene-README.md)
 
