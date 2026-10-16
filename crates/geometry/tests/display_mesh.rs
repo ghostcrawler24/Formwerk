@@ -178,17 +178,26 @@ fn wall_without_height_reports_an_error_and_other_walls_still_mesh() {
 }
 
 #[test]
-fn wall_with_almost_vertical_axis_reports_an_error_and_other_walls_still_mesh() {
-    // Like the kernel's bounding box, the footprint's width shrinks with the axis' slope:
-    // here 0.24 m * 2e-6 m / 10 m.
-    let wall = StraightWall {
-        axis_end: [2e-6, 3.0, 10.0],
-        ..second_wall("wall-steep")
-    };
+fn wall_with_inclined_axis_reports_an_error_and_other_walls_still_mesh() {
+    // P1 builds horizontal axes only. For an inclined axis the kernel derives the volume
+    // length × thickness × height, a footprint extruded upwards would hold cos²θ of it.
+    for axis_end in [
+        // Rises 3 m over 4 m: cos²θ = 64 %.
+        [4.0, 3.0, 3.0],
+        // Almost vertical: 2e-6 m in plan over 10 m.
+        [2e-6, 3.0, 10.0],
+        // The smallest difference in height that counts.
+        [4.0, 3.0, OpenCascadeEngine::MIN_DIMENSION],
+    ] {
+        let wall = StraightWall {
+            axis_end,
+            ..second_wall("wall-inclined")
+        };
 
-    let meshes = meshes_with_wall(&wall);
+        let meshes = meshes_with_wall(&wall);
 
-    assert_only_wall_fails(&meshes, &wall, WallDimension::Axis);
+        assert_only_wall_fails(&meshes, &wall, WallDimension::Axis);
+    }
 }
 
 #[test]

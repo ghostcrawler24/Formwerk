@@ -18,7 +18,8 @@ mod wall_record;
 pub use open_cascade::{OpenCascadeEngine, StepTimings};
 
 /// A straight wall, centred on its axis (Reference Side *center*) and reaching `height`
-/// upwards from the axis, like the Project Kernel's bounding box.
+/// upwards from the axis, like the Project Kernel's bounding box. Only a horizontal axis
+/// (both end points at the same height) becomes a display mesh.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StraightWall {
     /// ID of the wall's 3D Object (a Project Entity ID); the display mesh carries it.
@@ -56,8 +57,8 @@ pub enum GeometryError {
     /// The wall's Project Record has no readable axis, height or thickness.
     IncompleteWall { entity_id: String },
     /// A dimension of the wall lies outside the range the geometry engine can build a
-    /// solid from: too small, too large or not a number. The engine checks this before
-    /// the CAD kernel sees the wall.
+    /// solid from: too small, too large or not a number, or the axis is inclined. The
+    /// engine checks this before the CAD kernel sees the wall.
     InvalidWall {
         entity_id: String,
         dimension: WallDimension,
@@ -69,7 +70,7 @@ pub enum GeometryError {
 /// Dimension of a straight wall that [`GeometryError::InvalidWall`] reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WallDimension {
-    /// The axis: its length in plan, its slope or the position of its end points.
+    /// The axis: its length in plan, its inclination or the position of its end points.
     Axis,
     /// Thickness across the axis.
     Thickness,
@@ -97,10 +98,18 @@ impl fmt::Display for GeometryError {
             Self::InvalidWall {
                 entity_id,
                 dimension,
-            } => write!(
-                formatter,
-                "wall `{entity_id}` has an invalid {dimension}: too small, too large or not a number"
-            ),
+            } => {
+                let reason = match dimension {
+                    WallDimension::Axis => "too short, too far away, not a number or inclined",
+                    WallDimension::Thickness | WallDimension::Height => {
+                        "too small, too large or not a number"
+                    }
+                };
+                write!(
+                    formatter,
+                    "wall `{entity_id}` has an invalid {dimension}: {reason}"
+                )
+            }
             Self::Engine { entity_id, message } => write!(
                 formatter,
                 "geometry engine failed for `{entity_id}`: {message}"
