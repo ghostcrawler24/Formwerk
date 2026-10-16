@@ -1,0 +1,11 @@
+# Umgebung für die Build-Skripte von OpenCascade (occt-sys, opencascade-sys im
+# Geometry-Crate). Gesetzte Umgebungsvariablen des Rechners haben Vorrang.
+[env]
+# OpenCascade 7.8 verlangt cmake_minimum_required(VERSION 3.1); CMake 4.x (z. B. auf
+# windows-latest) bricht das ohne diese Variable ab.
+CMAKE_POLICY_VERSION_MINIMUM = "3.5"
+# Ninja statt Visual-Studio-Generator: Mit dem VS-Generator setzt das cmake-Crate die
+# Release-Flags ohne /O2 (OpenCascade liefe unoptimiert), startet bis zu Kerne × Kerne
+# Compiler-Prozesse und stößt bei längeren Pfaden an MAX_PATH. Ninja muss im PATH sein
+# (VS Build Tools, siehe docs/plan.md; auf windows-latest vorinstalliert).
+CMAKE_GENERATOR = "Ninja"
