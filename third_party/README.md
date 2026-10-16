@@ -18,6 +18,6 @@ Quelle: [bschwind/opencascade-rs](https://github.com/bschwind/opencascade-rs). `
 
 **Patch:** [`patches/opencascade-rs-pr234-msvc.diff`](patches/opencascade-rs-pr234-msvc.diff), unverändert aus dem offenen Upstream-PR [#234](https://github.com/bschwind/opencascade-rs/pull/234) (Head `00b4505`, Stand 12.10.2026). Er ändert nur die Bridge-Header, die zugehörigen cxx-Signaturen, drei Aufrufe in `opencascade` und linkt `advapi32` in `build.rs`.
 
-**Lizenz:** LGPL-2.1, Text in [`LICENSE-opencascade-rs`](LICENSE-opencascade-rs). Die Änderungen sind der Patch oben. Was das für ein weitergegebenes Formwerk bedeutet, hält ADR 0002 fest.
+**Lizenz:** LGPL-2.1, Text in [`LICENSE-opencascade-rs`](LICENSE-opencascade-rs). Die Änderungen sind der Patch oben. Was das für ein weitergegebenes Formwerk bedeutet, hält [ADR 0002](../docs/adr/0002-opencascade-binding-und-build.md) fest.
 
 **Zurück zu crates.io:** Sobald ein Release von opencascade-rs den Patch enthält, die beiden Ordner und die Einträge in `[patch.crates-io]` löschen und die Version im Geometry-Crate anheben.

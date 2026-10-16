@@ -11,7 +11,7 @@
 
 ## Zielarchitektur
 
-Beschlossen, aber bis auf den Project Kernel **nicht gebaut**.
+Beschlossen, aber bis auf den Project Kernel und den Anfang des Geometry-Crates (gerade Wand über OpenCascade, P1) **nicht gebaut**.
 
 - **Grün:** gibt es schon (Prototyp).
 - **Blau:** im MVP (Desktop), beschlossen, nicht gebaut.
