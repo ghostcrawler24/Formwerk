@@ -16,6 +16,9 @@ _Avoid_: Entity, Object File
 Anordnung der Ordner und Dateien, in denen die Project Records eines Projekts liegen.
 _Avoid_: Project Layout, File Layout
 
+**Project Index**:
+Verzeichnis, das der Project Kernel beim Laden aus den Project Records baut: zu jeder ID einer Project Entity ihre Art, der Pfad ihres Project Record und ihre Verweise (Storey, Host, Asset, View, Abhängigkeiten). Wird nur berechnet, nie gespeichert.
+
 **Addressable / Non-Addressable**:
 Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitzers.
 _Avoid_: File-Backed, Selectable, Uneditable, Invisible
@@ -128,7 +131,7 @@ _Avoid_: Draft Element, View Geometry
 
 **View Override**:
 Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linienart, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View.
-_Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry, 2D Patch
+_Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry, 2D Patch, Style Edit, Graphic Patch, Model Edit, 2D Geometry Edit
 
 ## Git und Änderungen
 
@@ -143,6 +146,9 @@ _Avoid_: Current Version
 **Change Entry**:
 Eine Änderung, benannt nach dem Bauteil, nicht nach der Datei.
 _Avoid_: Changed File, Diff Item
+
+**Change Summary**:
+Vom Project Kernel berechneter Vergleich zweier Projektstände: die Liste der Change Entries (erstellt, geändert, gelöscht), jeweils mit Prüfergebnis und den Pfaden der Project Records vorher und nachher. Baustein der Working-Changes-Ansicht.
 
 **Change Proposal**:
 Vorgeschlagene Änderungen, bevor sie Working Changes werden.
@@ -224,7 +230,7 @@ _Avoid_: Instanz
 
 **Node Workflow**:
 Freier, sichtbarer Graph aus Basic Nodes zur Formfindung, der zu einer Freeform gehört.
-_Avoid_: 3D Geometry Workflow, Workflow Output Link, Diverged Workflow Output, Geometry Script, Script, AI Command
+_Avoid_: 3D Geometry Workflow, Workflow Output Link, Diverged Workflow Output, Broken Object, Detached Output, Geometry Script, Script, AI Command
 
 ## Routinen und Herkunft
 
