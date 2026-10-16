@@ -9,7 +9,7 @@ use crate::DisplayMesh;
 impl DisplayMesh {
     /// The mesh as three.js `BufferGeometry` JSON (format version 4.7): `position` and
     /// `normal` as `Float32Array` attributes with three items per vertex, the triangles
-    /// as `Uint32Array` index. The component ID becomes the geometry's name and
+    /// as `Uint32Array` index. The ID of the 3D Object becomes the geometry's name and
     /// `userData.entityId`.
     ///
     /// Coordinates stay project coordinates with Z up; three.js shows Y up, so the wall

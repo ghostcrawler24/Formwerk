@@ -1,4 +1,4 @@
-//! Geometry crate: turns the components of a loaded project into display meshes.
+//! Geometry crate: turns the 3D Objects of a loaded project into display meshes.
 //!
 //! The interface is deliberately narrow and free of CAD-kernel types: a straight wall in
 //! neutral types goes in ([`StraightWall`]), a [`DisplayMesh`] or a [`GeometryError`]
@@ -21,7 +21,7 @@ pub use open_cascade::{OpenCascadeEngine, StepTimings};
 /// upwards from the axis, like the Project Kernel's bounding box.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StraightWall {
-    /// ID of the component; the display mesh carries it.
+    /// ID of the wall's 3D Object (a Project Entity ID); the display mesh carries it.
     pub entity_id: String,
     /// Start point of the axis in project coordinates (metres).
     pub axis_start: [f64; 3],
@@ -33,14 +33,14 @@ pub struct StraightWall {
     pub height: f64,
 }
 
-/// Display mesh of one component as flat sequences that three.js takes over directly as
+/// Display mesh of one 3D Object as flat sequences that three.js takes over directly as
 /// a `BufferGeometry`.
 ///
 /// Every face has its own vertices (sharp edges). Triangles run counter-clockwise seen
 /// from outside, and normals point outwards.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DisplayMesh {
-    /// ID of the component the mesh was made from.
+    /// ID of the 3D Object the mesh was made from.
     pub entity_id: String,
     /// Vertex positions as consecutive x, y, z in project coordinates (metres).
     pub positions: Vec<f32>,

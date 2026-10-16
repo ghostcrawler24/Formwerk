@@ -1,14 +1,20 @@
 //! Seam "geometry crate with fixture project" (ADR 0001): load a project through the
 //! Project Kernel, build display meshes and check them against what the kernel derives
-//! for the same walls. Expected values come from `derive_project_outputs`. An invalid
-//! wall yields an error value for that wall only, and the test process keeps running.
-//! The three.js `BufferGeometry` JSON of a display mesh keeps its vertices and triangles.
+//! for the same walls. Expected values come from `derive_project_outputs`. An invalid or
+//! incomplete wall yields an error value for that wall only, and the test process keeps
+//! running. The three.js `BufferGeometry` JSON of a display mesh keeps its vertices and
+//! triangles.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use geometry::{DisplayMesh, GeometryError, OpenCascadeEngine, WallDimension, wall_meshes};
-use project_kernel::{DerivedProjectOutputs, derive_project_outputs, load_project};
+use geometry::{
+    DisplayMesh, GeometryError, OpenCascadeEngine, StraightWall, WallDimension, wall_meshes,
+};
+use glam::{DVec3, Vec3};
+use project_kernel::{
+    DerivedProjectOutputs, ProjectSnapshot, derive_project_outputs, load_project,
+};
 use serde_json::{Value, json};
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -88,12 +94,14 @@ fn wall_001_converts_to_buffer_geometry_json_with_the_same_vertices_and_triangle
 
 #[test]
 fn oblique_wall_matches_kernel_bounds_and_volume() {
-    let fixture = ProjectFixture::new();
-    fixture.write(
-        "objects/wall-oblique/object.json",
-        r#"{"id":"wall-oblique","recordSchemaVersion":1,"type":"wall","role":"block","placement":{"coordinateFrame":"project","axis":[[1.0,1.0,0.5],[4.0,5.0,0.5]]},"parameters":{"height":3.0,"thickness":0.2}}"#,
-    );
-    let snapshot = load_project(fixture.path()).expect("test project should load");
+    let wall = StraightWall {
+        entity_id: "wall-oblique".to_string(),
+        axis_start: [1.0, 1.0, 0.5],
+        axis_end: [4.0, 5.0, 0.5],
+        thickness: 0.2,
+        height: 3.0,
+    };
+    let snapshot = snapshot_with_record(&wall_record(&wall));
     let outputs = derive_project_outputs(&snapshot);
 
     let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
@@ -110,104 +118,182 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
 }
 
 #[test]
-fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
-    let meshes = meshes_with_wall("wall-flat", [[0.0, 3.0, 0.0], [4.0, 3.0, 0.0]], 2.8, 0.0);
+fn wall_record_without_height_reports_an_incomplete_wall_and_other_walls_still_mesh() {
+    let snapshot = snapshot_with_record(&json!({
+        "id": "wall-open",
+        "recordSchemaVersion": 1,
+        "type": "wall",
+        "role": "block",
+        "placement": {
+            "coordinateFrame": "project",
+            "axis": [[0.0, 3.0, 0.0], [4.0, 3.0, 0.0]],
+        },
+        "parameters": { "thickness": 0.24 },
+    }));
 
-    assert_only_wall_fails(&meshes, "wall-flat", WallDimension::Thickness);
+    let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+
+    assert_only_error(
+        &meshes,
+        &GeometryError::IncompleteWall {
+            entity_id: "wall-open".to_string(),
+        },
+    );
+}
+
+#[test]
+fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
+    let wall = StraightWall {
+        thickness: 0.0,
+        ..second_wall("wall-flat")
+    };
+
+    let meshes = meshes_with_wall(&wall);
+
+    assert_only_wall_fails(&meshes, &wall, WallDimension::Thickness);
 }
 
 #[test]
 fn wall_axis_without_length_reports_an_error_and_other_walls_still_mesh() {
-    let meshes = meshes_with_wall("wall-point", [[1.0, 3.0, 0.0], [1.0, 3.0, 0.0]], 2.8, 0.24);
+    let wall = StraightWall {
+        axis_end: [0.0, 3.0, 0.0],
+        ..second_wall("wall-point")
+    };
 
-    assert_only_wall_fails(&meshes, "wall-point", WallDimension::Axis);
+    let meshes = meshes_with_wall(&wall);
+
+    assert_only_wall_fails(&meshes, &wall, WallDimension::Axis);
 }
 
 #[test]
 fn wall_without_height_reports_an_error_and_other_walls_still_mesh() {
-    let meshes = meshes_with_wall("wall-low", [[0.0, 3.0, 0.0], [4.0, 3.0, 0.0]], 0.0, 0.24);
+    let wall = StraightWall {
+        height: 0.0,
+        ..second_wall("wall-low")
+    };
 
-    assert_only_wall_fails(&meshes, "wall-low", WallDimension::Height);
+    let meshes = meshes_with_wall(&wall);
+
+    assert_only_wall_fails(&meshes, &wall, WallDimension::Height);
 }
 
 #[test]
 fn wall_with_almost_vertical_axis_reports_an_error_and_other_walls_still_mesh() {
     // Like the kernel's bounding box, the footprint's width shrinks with the axis' slope:
     // here 0.24 m * 2e-6 m / 10 m.
-    let meshes = meshes_with_wall(
-        "wall-steep",
-        [[0.0, 3.0, 0.0], [2e-6, 3.0, 10.0]],
-        2.8,
-        0.24,
-    );
+    let wall = StraightWall {
+        axis_end: [2e-6, 3.0, 10.0],
+        ..second_wall("wall-steep")
+    };
 
-    assert_only_wall_fails(&meshes, "wall-steep", WallDimension::Axis);
+    let meshes = meshes_with_wall(&wall);
+
+    assert_only_wall_fails(&meshes, &wall, WallDimension::Axis);
 }
 
 #[test]
 fn wall_beyond_any_building_reports_an_error_and_other_walls_still_mesh() {
-    for (axis_end_x, height, thickness, dimension) in [
-        (1e101, 2.8, 0.24, WallDimension::Axis),
-        (4.0, 2.8, 1e101, WallDimension::Thickness),
-        (4.0, 1e101, 0.24, WallDimension::Height),
+    for (wall, dimension) in [
+        (
+            StraightWall {
+                axis_end: [1e101, 3.0, 0.0],
+                ..second_wall("wall-huge")
+            },
+            WallDimension::Axis,
+        ),
+        (
+            StraightWall {
+                thickness: 1e101,
+                ..second_wall("wall-huge")
+            },
+            WallDimension::Thickness,
+        ),
+        (
+            StraightWall {
+                height: 1e101,
+                ..second_wall("wall-huge")
+            },
+            WallDimension::Height,
+        ),
     ] {
-        let meshes = meshes_with_wall(
-            "wall-huge",
-            [[0.0, 3.0, 0.0], [axis_end_x, 3.0, 0.0]],
-            height,
-            thickness,
-        );
+        let meshes = meshes_with_wall(&wall);
 
-        assert_only_wall_fails(&meshes, "wall-huge", dimension);
+        assert_only_wall_fails(&meshes, &wall, dimension);
     }
 }
 
-/// Display meshes of a test project with wall-001 and one more wall.
-fn meshes_with_wall(
-    entity_id: &str,
-    axis: [[f64; 3]; 2],
-    height: f64,
-    thickness: f64,
-) -> Vec<Result<DisplayMesh, GeometryError>> {
-    let fixture = ProjectFixture::new();
-    let record = json!({
-        "id": entity_id,
+/// A valid wall 3 m beside wall-001 with the same length, thickness and height; tests
+/// change single values.
+fn second_wall(entity_id: &str) -> StraightWall {
+    StraightWall {
+        entity_id: entity_id.to_string(),
+        axis_start: [0.0, 3.0, 0.0],
+        axis_end: [4.0, 3.0, 0.0],
+        thickness: 0.24,
+        height: 2.8,
+    }
+}
+
+/// Project Record of a straight wall with the wall's values.
+fn wall_record(wall: &StraightWall) -> Value {
+    json!({
+        "id": wall.entity_id,
         "recordSchemaVersion": 1,
         "type": "wall",
         "role": "block",
-        "placement": { "coordinateFrame": "project", "axis": axis },
-        "parameters": { "height": height, "thickness": thickness },
-    });
+        "placement": {
+            "coordinateFrame": "project",
+            "axis": [wall.axis_start, wall.axis_end],
+        },
+        "parameters": { "height": wall.height, "thickness": wall.thickness },
+    })
+}
+
+/// Snapshot of a test project with wall-001 and one more 3D Object from its Project
+/// Record.
+fn snapshot_with_record(record: &Value) -> ProjectSnapshot {
+    let entity_id = record["id"].as_str().expect("record should have an ID");
+    let fixture = ProjectFixture::new();
     fixture.write(
         &format!("objects/{entity_id}/object.json"),
         record.to_string(),
     );
-    let snapshot = load_project(fixture.path()).expect("test project should load");
-
-    wall_meshes(&OpenCascadeEngine, &snapshot)
+    load_project(fixture.path()).expect("test project should load")
 }
 
-/// Only the given wall fails, with an error value that names it and the invalid
-/// dimension; wall-001 still becomes a display mesh. Reaching these checks also shows
-/// that the process survived the invalid wall.
+/// Display meshes of a test project with wall-001 and the given wall.
+fn meshes_with_wall(wall: &StraightWall) -> Vec<Result<DisplayMesh, GeometryError>> {
+    wall_meshes(
+        &OpenCascadeEngine,
+        &snapshot_with_record(&wall_record(wall)),
+    )
+}
+
+/// Only the given wall fails, as invalid in the given dimension.
 fn assert_only_wall_fails(
     meshes: &[Result<DisplayMesh, GeometryError>],
-    entity_id: &str,
+    wall: &StraightWall,
     dimension: WallDimension,
 ) {
-    assert_eq!(meshes.len(), 2, "wall-001 and {entity_id} should be read");
+    assert_only_error(
+        meshes,
+        &GeometryError::InvalidWall {
+            entity_id: wall.entity_id.clone(),
+            dimension,
+        },
+    );
+}
+
+/// The expected error is the only one, and wall-001 still becomes a display mesh.
+/// Reaching these checks also shows that the process survived the failing wall.
+fn assert_only_error(meshes: &[Result<DisplayMesh, GeometryError>], expected: &GeometryError) {
+    assert_eq!(meshes.len(), 2, "wall-001 and one more wall should be read");
     assert_valid_buffers(mesh_for(meshes, "wall-001"));
     let errors: Vec<_> = meshes
         .iter()
         .filter_map(|mesh| mesh.as_ref().err())
         .collect();
-    assert_eq!(
-        errors,
-        [&GeometryError::InvalidWall {
-            entity_id: entity_id.to_string(),
-            dimension,
-        }]
-    );
+    assert_eq!(errors, [expected]);
 }
 
 fn mesh_for<'a>(
@@ -244,7 +330,7 @@ fn assert_valid_buffers(mesh: &DisplayMesh) {
 }
 
 /// Bounding box and volume of the mesh match what the kernel derives for the same
-/// component.
+/// 3D Object.
 fn assert_matches_kernel(mesh: &DisplayMesh, outputs: &DerivedProjectOutputs) {
     let kernel_bounds = outputs
         .bounding_geometry()
@@ -255,11 +341,11 @@ fn assert_matches_kernel(mesh: &DisplayMesh, outputs: &DerivedProjectOutputs) {
     let (min, max) = mesh_bounds(mesh);
     for (mesh_corner, kernel_corner) in [(min, kernel_bounds.min()), (max, kernel_bounds.max())] {
         assert!(
-            mesh_corner
-                .iter()
-                .zip(kernel_corner)
-                .all(|(mesh, kernel)| (mesh - kernel).abs() <= COORDINATE_TOLERANCE),
-            "mesh bounds {min:?}..{max:?} should match kernel bounds {:?}..{:?}",
+            (mesh_corner - DVec3::from(*kernel_corner))
+                .abs()
+                .max_element()
+                <= COORDINATE_TOLERANCE,
+            "mesh bounds {min}..{max} should match kernel bounds {:?}..{:?}",
             kernel_bounds.min(),
             kernel_bounds.max()
         );
@@ -283,12 +369,8 @@ fn assert_matches_kernel(mesh: &DisplayMesh, outputs: &DerivedProjectOutputs) {
 /// points to the side the triangle's corner order faces.
 fn assert_closed_and_outward(mesh: &DisplayMesh) {
     let mut directed_edges = HashMap::new();
-    for triangle in mesh.indices.chunks_exact(3) {
-        for (from, to) in [
-            (triangle[0], triangle[1]),
-            (triangle[1], triangle[2]),
-            (triangle[2], triangle[0]),
-        ] {
+    for [a, b, c] in triangles(mesh) {
+        for (from, to) in [(a, b), (b, c), (c, a)] {
             *directed_edges
                 .entry((position_key(mesh, from), position_key(mesh, to)))
                 .or_insert(0) += 1;
@@ -305,58 +387,61 @@ fn assert_closed_and_outward(mesh: &DisplayMesh) {
 
     assert!(signed_volume(mesh) > 0.0, "mesh should face outward");
 
-    for triangle in mesh.indices.chunks_exact(3) {
-        let [a, b, c] = [triangle[0], triangle[1], triangle[2]].map(|index| position(mesh, index));
-        let winding_normal = cross(sub(b, a), sub(c, a));
-        for &index in triangle {
+    for triangle in triangles(mesh) {
+        let [a, b, c] = triangle.map(|index| position(mesh, index));
+        let winding_normal = (b - a).cross(c - a);
+        for index in triangle {
             let normal = normal(mesh, index);
             assert!(
-                (dot(normal, normal).sqrt() - 1.0).abs() <= 1e-5,
-                "normal {normal:?} should have unit length"
+                (normal.length() - 1.0).abs() <= 1e-5,
+                "normal {normal} should have unit length"
             );
             assert!(
-                dot(normal, winding_normal) > 0.0,
-                "normal {normal:?} should face like the triangle winding {winding_normal:?}"
+                normal.dot(winding_normal) > 0.0,
+                "normal {normal} should face like the triangle winding {winding_normal}"
             );
         }
     }
 }
 
-fn mesh_bounds(mesh: &DisplayMesh) -> ([f64; 3], [f64; 3]) {
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    for vertex in mesh.positions.chunks_exact(3) {
-        for ((low, high), &value) in min.iter_mut().zip(&mut max).zip(vertex) {
-            *low = low.min(f64::from(value));
-            *high = high.max(f64::from(value));
-        }
-    }
-    (min, max)
+fn mesh_bounds(mesh: &DisplayMesh) -> (DVec3, DVec3) {
+    mesh.positions.chunks_exact(3).fold(
+        (DVec3::INFINITY, DVec3::NEG_INFINITY),
+        |(min, max), position| {
+            let position = Vec3::from_slice(position).as_dvec3();
+            (min.min(position), max.max(position))
+        },
+    )
 }
 
 /// Enclosed volume from the triangles (divergence theorem), summed in `f64`.
 fn signed_volume(mesh: &DisplayMesh) -> f64 {
-    mesh.indices
-        .chunks_exact(3)
+    triangles(mesh)
         .map(|triangle| {
-            let [a, b, c] =
-                [triangle[0], triangle[1], triangle[2]].map(|index| position(mesh, index));
-            dot(a, cross(b, c)) / 6.0
+            let [a, b, c] = triangle.map(|index| position(mesh, index));
+            a.dot(b.cross(c)) / 6.0
         })
         .sum()
 }
 
-fn position(mesh: &DisplayMesh, index: u32) -> [f64; 3] {
+/// Corner indices of every triangle.
+fn triangles(mesh: &DisplayMesh) -> impl Iterator<Item = [u32; 3]> {
+    mesh.indices
+        .chunks_exact(3)
+        .map(|triangle| [triangle[0], triangle[1], triangle[2]])
+}
+
+fn position(mesh: &DisplayMesh, index: u32) -> DVec3 {
     vector_at(&mesh.positions, index)
 }
 
-fn normal(mesh: &DisplayMesh, index: u32) -> [f64; 3] {
+fn normal(mesh: &DisplayMesh, index: u32) -> DVec3 {
     vector_at(&mesh.normals, index)
 }
 
-fn vector_at(values: &[f32], index: u32) -> [f64; 3] {
+fn vector_at(values: &[f32], index: u32) -> DVec3 {
     let start = index as usize * 3;
-    [0, 1, 2].map(|axis| f64::from(values[start + axis]))
+    Vec3::from_slice(&values[start..start + 3]).as_dvec3()
 }
 
 /// Key that matches equal positions across the per-face vertices; `+ 0.0` turns -0.0
@@ -364,22 +449,6 @@ fn vector_at(values: &[f32], index: u32) -> [f64; 3] {
 fn position_key(mesh: &DisplayMesh, index: u32) -> [u32; 3] {
     let start = index as usize * 3;
     [0, 1, 2].map(|axis| (mesh.positions[start + axis] + 0.0).to_bits())
-}
-
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 fn json_array_len(json: &Value) -> usize {
