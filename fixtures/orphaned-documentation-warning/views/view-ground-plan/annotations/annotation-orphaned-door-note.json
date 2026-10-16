@@ -1,0 +1,19 @@
+{
+  "id": "annotation-orphaned-door-note",
+  "recordSchemaVersion": 1,
+  "type": "annotationObject",
+  "annotationType": "label",
+  "references": {
+    "viewRef": "view-ground-plan",
+    "relatedObjectRef": "door-missing"
+  },
+  "status": {
+    "state": "orphaned",
+    "reason": "related 3D Object door-missing is missing",
+    "relatedObjectId": "door-missing",
+    "detectedAtCommit": "commit-after-door-delete"
+  },
+  "parameters": {
+    "text": "Removed door note"
+  }
+}

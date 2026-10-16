@@ -1,0 +1,21 @@
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Hosted Door",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 0.7,
+      "width": 0.9,
+      "height": 2.1
+    },
+    "thresholdHeight": 0.0
+  }
+}

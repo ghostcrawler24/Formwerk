@@ -1,0 +1,6 @@
+# Feste Zeilenenden (LF), damit Hashes über Project Records und Fixtures
+# nicht von der core.autocrlf-Einstellung des Rechners abhängen.
+*.rs        text eol=lf
+*.toml      text eol=lf
+Cargo.lock  text eol=lf
+fixtures/** text eol=lf

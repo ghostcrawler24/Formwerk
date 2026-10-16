@@ -1,0 +1,6 @@
+{
+  "id": "project-invalid-schema-version",
+  "recordSchemaVersion": 2,
+  "type": "cadAgentProject",
+  "name": "Invalid Schema Version"
+}

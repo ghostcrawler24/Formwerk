@@ -1,0 +1,1060 @@
+//! Project validation intentionally combines raw Project Record evidence, forgiving
+//! representation projections, and Project Index lookups in one deep module.
+//!
+//! Rule execution order and path-first diagnostic attribution are part of the observable
+//! behavior. Warning-only reports remain valid.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::numerical_interpretation::{number_field, wall_axis_length, wall_height};
+use crate::representation::{documentation_object_reference, object_host_reference, string_field};
+use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
+
+const RECORD_SCHEMA_VERSION: i64 = 1;
+const MVP_OBJECT_TYPES: &[&str] = &[
+    "wall",
+    "slab",
+    "column",
+    "beam",
+    "window",
+    "door",
+    "genericObject",
+];
+const OBJECT_ROLES: &[&str] = &["block", "subblock"];
+
+pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
+    let mut diagnostics = Vec::new();
+
+    require_record(snapshot, "project.json", &mut diagnostics);
+    require_record(snapshot, "storeys.json", &mut diagnostics);
+    require_object_record(snapshot, &mut diagnostics);
+    validate_json_records(snapshot, &mut diagnostics);
+    validate_project_record(snapshot, &mut diagnostics);
+    validate_storey_record(snapshot, &mut diagnostics);
+    validate_asset_records(snapshot, &mut diagnostics);
+    validate_object_records(snapshot, &mut diagnostics);
+    validate_view_records(snapshot, &mut diagnostics);
+    validate_annotation_object_records(snapshot, &mut diagnostics);
+    validate_view_override_records(snapshot, &mut diagnostics);
+    validate_documentation_warnings(snapshot, &mut diagnostics);
+    validate_duplicate_entity_ids(snapshot, &mut diagnostics);
+
+    let diagnostics = diagnostics
+        .into_iter()
+        .map(|diagnostic| diagnostic.with_project_context(snapshot))
+        .collect();
+
+    ValidationReport { diagnostics }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValidationStatus {
+    Valid,
+    Invalid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationReport {
+    diagnostics: Vec<ValidationDiagnostic>,
+}
+
+impl ValidationReport {
+    pub fn status(&self) -> ValidationStatus {
+        if self
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == ValidationSeverity::Error)
+        {
+            ValidationStatus::Invalid
+        } else {
+            ValidationStatus::Valid
+        }
+    }
+
+    pub fn is_success(&self) -> bool {
+        self.status() == ValidationStatus::Valid
+    }
+
+    pub fn diagnostics(&self) -> &[ValidationDiagnostic] {
+        &self.diagnostics
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationDiagnostic {
+    severity: ValidationSeverity,
+    path: Option<PathBuf>,
+    project_entity_id: Option<String>,
+    message: String,
+}
+
+impl ValidationDiagnostic {
+    fn error(path: Option<PathBuf>, message: impl Into<String>) -> Self {
+        Self {
+            severity: ValidationSeverity::Error,
+            path,
+            project_entity_id: None,
+            message: message.into(),
+        }
+    }
+
+    fn warning(path: Option<PathBuf>, message: impl Into<String>) -> Self {
+        Self {
+            severity: ValidationSeverity::Warning,
+            path,
+            project_entity_id: None,
+            message: message.into(),
+        }
+    }
+
+    fn with_project_context(mut self, snapshot: &ProjectSnapshot) -> Self {
+        self.project_entity_id = self
+            .path
+            .as_deref()
+            .and_then(|path| snapshot.project_entity_id_for_record_path(path));
+        self
+    }
+
+    pub fn severity(&self) -> ValidationSeverity {
+        self.severity
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    pub fn project_entity_id(&self) -> Option<&str> {
+        self.project_entity_id.as_deref()
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValidationSeverity {
+    Error,
+    Warning,
+}
+
+fn require_record(
+    snapshot: &ProjectSnapshot,
+    relative_path: &'static str,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if snapshot.record(relative_path).is_none() {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(PathBuf::from(relative_path)),
+            format!("missing required Project Record {relative_path}"),
+        ));
+    }
+}
+
+fn require_object_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
+    let has_object_record = snapshot.object_records().next().is_some();
+
+    if !has_object_record {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(PathBuf::from("objects")),
+            "missing at least one 3D Object Project Record",
+        ));
+    }
+}
+
+fn validate_json_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
+    for record in snapshot.json_records() {
+        if record.json().is_none() {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                "Project Record must contain valid JSON",
+            ));
+        }
+    }
+}
+
+fn validate_project_record(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(record) = snapshot.record("project.json") else {
+        return;
+    };
+    let Some(json) = record.json() else {
+        return;
+    };
+
+    require_schema_version(record, json, diagnostics);
+    require_string_field(record, json, "id", diagnostics);
+    require_string_value(
+        record,
+        json,
+        "type",
+        "cadAgentProject",
+        "project.json must identify the project record as cadAgentProject",
+        diagnostics,
+    );
+}
+
+fn validate_storey_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
+    let Some(record) = snapshot.record("storeys.json") else {
+        return;
+    };
+    let Some(json) = record.json() else {
+        return;
+    };
+
+    require_schema_version(record, json, diagnostics);
+    require_string_value(
+        record,
+        json,
+        "type",
+        "storeyCollection",
+        "storeys.json must identify the record as storeyCollection",
+        diagnostics,
+    );
+
+    let Some(storeys) = json.get("storeys").and_then(Value::as_array) else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "storeys.json must contain a storeys array",
+        ));
+        return;
+    };
+
+    for storey in storeys {
+        if string_field(storey, "id").is_none() {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                "Storey records must contain stable id fields",
+            ));
+        }
+    }
+}
+
+fn validate_asset_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
+    for record in snapshot.asset_records() {
+        let Some(json) = record.json() else {
+            continue;
+        };
+
+        require_schema_version(record, json, diagnostics);
+        validate_asset_id(record, json, diagnostics);
+        require_string_value(
+            record,
+            json,
+            "type",
+            "importedAsset",
+            "asset records must identify their type as importedAsset",
+            diagnostics,
+        );
+        require_string_field(record, json, "id", diagnostics);
+    }
+}
+
+fn validate_asset_id(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(id) = string_field(json, "id") else {
+        return;
+    };
+
+    if let Some(folder_id) = record.relative_path().parent().and_then(Path::file_name) {
+        if folder_id != id {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("Asset id {id} must match its stable asset folder"),
+            ));
+        }
+    }
+}
+
+fn validate_object_records(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let storey_ids = snapshot
+        .storeys()
+        .iter()
+        .map(Storey::id)
+        .collect::<BTreeSet<_>>();
+    let asset_ids = snapshot
+        .assets()
+        .iter()
+        .map(Asset::id)
+        .collect::<BTreeSet<_>>();
+
+    for record in snapshot.object_records() {
+        let Some(json) = record.json() else {
+            continue;
+        };
+
+        require_schema_version(record, json, diagnostics);
+        validate_object_id(record, json, diagnostics);
+        validate_object_type(record, json, diagnostics);
+        validate_object_role(record, json, diagnostics);
+        validate_role_compatibility(record, json, diagnostics);
+        validate_storey_references(record, json, &storey_ids, diagnostics);
+        validate_host_relationship(record, json, snapshot, diagnostics);
+        validate_hosted_opening_placement(record, json, snapshot, diagnostics);
+        validate_generic_object_parameters(record, json, &asset_ids, diagnostics);
+        validate_wall_slab_thickness(record, json, diagnostics);
+    }
+}
+
+fn validate_object_id(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(id) = string_field(json, "id") else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "3D Object records must contain stable id fields",
+        ));
+        return;
+    };
+
+    if record.is_main_object_record() {
+        if let Some(folder_id) = record.relative_path().parent().and_then(Path::file_name) {
+            if folder_id != id {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!("3D Object id {id} must match its stable object folder"),
+                ));
+            }
+        }
+    } else if let Some(file_stem) = record.relative_path().file_stem() {
+        if file_stem != id {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("3D Object id {id} must match its stable object record filename"),
+            ));
+        }
+    }
+}
+
+fn validate_object_type(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(object_type) = string_field(json, "type") else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "3D Object records must contain a type field",
+        ));
+        return;
+    };
+
+    if !MVP_OBJECT_TYPES.contains(&object_type) {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("object type {object_type} is not part of the MVP object type set"),
+        ));
+    }
+}
+
+fn validate_object_role(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(role) = string_field(json, "role") else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "3D Object records must contain a role field",
+        ));
+        return;
+    };
+
+    if !OBJECT_ROLES.contains(&role) {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("object role {role} is not valid for 3D Object records"),
+        ));
+    }
+}
+
+fn validate_role_compatibility(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(object_type) = string_field(json, "type") else {
+        return;
+    };
+    let Some(role) = string_field(json, "role") else {
+        return;
+    };
+
+    if !MVP_OBJECT_TYPES.contains(&object_type) || !OBJECT_ROLES.contains(&role) {
+        return;
+    }
+
+    let expected_role = match object_type {
+        "window" | "door" => "subblock",
+        _ => "block",
+    };
+
+    if role != expected_role {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("{object_type} objects must use role {expected_role}"),
+        ));
+    }
+}
+
+fn validate_storey_references(
+    record: &ProjectRecord,
+    json: &Value,
+    storey_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "role") != Some("block") {
+        return;
+    }
+
+    let Some(base_storey) = json
+        .get("references")
+        .and_then(|references| string_field(references, "baseStorey"))
+    else {
+        let id = string_field(json, "id").unwrap_or("<unknown>");
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("block object {id} must declare references.baseStorey"),
+        ));
+        return;
+    };
+
+    if !storey_ids.contains(base_storey) {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("baseStorey references missing Storey {base_storey}"),
+        ));
+    }
+
+    if let Some(top_storey) = json
+        .get("references")
+        .and_then(|references| string_field(references, "topStorey"))
+    {
+        if !storey_ids.contains(top_storey) {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("topStorey references missing Storey {top_storey}"),
+            ));
+        }
+    }
+}
+
+fn validate_host_relationship(
+    record: &ProjectRecord,
+    json: &Value,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "role") != Some("subblock") {
+        return;
+    }
+
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let Some(host_ref) = object_host_reference(json) else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("subblock {id} must declare references.hostRef"),
+        ));
+        return;
+    };
+
+    let Some(host) = snapshot.last_object(host_ref) else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("subblock {id} references missing host Block {host_ref}"),
+        ));
+        return;
+    };
+
+    if host.role() != "block" {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("subblock {id} references host {host_ref}, but it is not a Block"),
+        ));
+    }
+}
+
+fn validate_hosted_opening_placement(
+    record: &ProjectRecord,
+    json: &Value,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(object_type @ ("window" | "door")) = string_field(json, "type") else {
+        return;
+    };
+    if string_field(json, "role") != Some("subblock") {
+        return;
+    }
+
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let Some(host_ref) = object_host_reference(json) else {
+        return;
+    };
+    let Some(host) = snapshot.last_object(host_ref) else {
+        return;
+    };
+    if host.role() != "block" {
+        return;
+    }
+
+    if host.object_type() != "wall" {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "{object_type} subblock {id} requires a wall host, got {} host {host_ref}",
+                host.object_type()
+            ),
+        ));
+        return;
+    }
+
+    if json
+        .get("placement")
+        .and_then(|placement| string_field(placement, "coordinateFrame"))
+        != Some("host")
+    {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("subblock {id} placement.coordinateFrame must be host"),
+        ));
+    }
+
+    let Some(opening) = json
+        .get("parameters")
+        .and_then(|parameters| parameters.get("opening"))
+    else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("{object_type} subblock {id} must declare parameters.opening"),
+        ));
+        return;
+    };
+    let Some(center_distance) = number_field(opening, "centerDistanceAlongHost") else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "{object_type} opening {id} must declare parameters.opening.centerDistanceAlongHost"
+            ),
+        ));
+        return;
+    };
+    let Some(width) = number_field(opening, "width") else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("{object_type} opening {id} must declare parameters.opening.width"),
+        ));
+        return;
+    };
+    let Some(height) = number_field(opening, "height") else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("{object_type} opening {id} must declare parameters.opening.height"),
+        ));
+        return;
+    };
+
+    if width <= 0.0 {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("{object_type} opening {id} width must be greater than zero"),
+        ));
+    }
+    if height <= 0.0 {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("{object_type} opening {id} height must be greater than zero"),
+        ));
+    }
+
+    let host_json = snapshot
+        .record(host.record_path())
+        .and_then(ProjectRecord::json);
+    if let Some(wall_length) = host_json.and_then(wall_axis_length) {
+        let left_edge = center_distance - width / 2.0;
+        let right_edge = center_distance + width / 2.0;
+        if left_edge < 0.0 || right_edge > wall_length {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("{object_type} opening {id} extends beyond host wall length {wall_length}"),
+            ));
+        }
+    }
+
+    let Some(wall_height) = host_json.and_then(wall_height) else {
+        return;
+    };
+    let vertical_offset_field = match object_type {
+        "window" => "sillHeight",
+        "door" => "thresholdHeight",
+        _ => unreachable!("opening type was matched before validation"),
+    };
+    let Some(vertical_offset) = json
+        .get("parameters")
+        .and_then(|parameters| number_field(parameters, vertical_offset_field))
+    else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("{object_type} opening {id} must declare parameters.{vertical_offset_field}"),
+        ));
+        return;
+    };
+
+    if vertical_offset < 0.0 || vertical_offset + height > wall_height {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("{object_type} opening {id} extends beyond host wall height {wall_height}"),
+        ));
+    }
+}
+
+fn validate_generic_object_parameters(
+    record: &ProjectRecord,
+    json: &Value,
+    asset_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("genericObject") {
+        return;
+    }
+
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let Some(parameters) = json.get("parameters") else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("genericObject {id} must declare parameters"),
+        ));
+        return;
+    };
+
+    match string_field(parameters, "kind") {
+        Some("primitive") => {
+            if string_field(parameters, "primitiveType").is_none() {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!("genericObject {id} primitive parameters must declare primitiveType"),
+                ));
+            }
+        }
+        Some("assetReference") => {
+            let Some(asset_ref) = string_field(parameters, "assetRef") else {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!("genericObject {id} assetReference parameters must declare assetRef"),
+                ));
+                return;
+            };
+
+            if !asset_ids.contains(asset_ref) {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!("genericObject {id} references missing Asset {asset_ref}"),
+                ));
+            }
+        }
+        Some(kind) => diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("genericObject {id} parameters.kind {kind} is not part of the MVP scope"),
+        )),
+        None => diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("genericObject {id} must declare parameters.kind"),
+        )),
+    }
+}
+
+fn validate_wall_slab_thickness(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(object_type @ ("wall" | "slab")) = string_field(json, "type") else {
+        return;
+    };
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let parameters = json.get("parameters");
+    let thickness = parameters.and_then(|parameters| parameters.get("thickness"));
+    let assembly_ref = parameters.and_then(|parameters| string_field(parameters, "assemblyRef"));
+    let has_thickness = thickness.is_some();
+    let has_assembly_ref = assembly_ref.is_some();
+
+    if has_thickness == has_assembly_ref {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "{object_type} {id} must declare exactly one of parameters.thickness or parameters.assemblyRef"
+            ),
+        ));
+        return;
+    }
+
+    if let Some(thickness) = thickness {
+        if thickness.as_f64().is_none_or(|thickness| thickness <= 0.0) {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("{object_type} {id} parameters.thickness must be greater than zero"),
+            ));
+        }
+    }
+
+    if assembly_ref == Some("") {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("{object_type} {id} parameters.assemblyRef must be a non-empty string"),
+        ));
+    }
+}
+
+fn validate_view_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
+    for record in snapshot.view_records() {
+        let Some(json) = record.json() else {
+            continue;
+        };
+
+        require_schema_version(record, json, diagnostics);
+        validate_view_id(record, json, diagnostics);
+        require_string_value(
+            record,
+            json,
+            "type",
+            "view",
+            "view records must identify their type as view",
+            diagnostics,
+        );
+        require_string_field(record, json, "id", diagnostics);
+        require_string_field(record, json, "viewType", diagnostics);
+    }
+}
+
+fn validate_view_id(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(id) = string_field(json, "id") else {
+        return;
+    };
+
+    if let Some(folder_id) = record.relative_path().parent().and_then(Path::file_name) {
+        if folder_id != id {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("View id {id} must match its stable view folder"),
+            ));
+        }
+    }
+}
+
+fn validate_annotation_object_records(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    for record in snapshot.annotation_object_records() {
+        let Some(json) = record.json() else {
+            continue;
+        };
+
+        require_schema_version(record, json, diagnostics);
+        validate_view_documentation_id(record, json, "Annotation Object", diagnostics);
+        require_string_value(
+            record,
+            json,
+            "type",
+            "annotationObject",
+            "annotation records must identify their type as annotationObject",
+            diagnostics,
+        );
+        require_string_field(record, json, "id", diagnostics);
+        require_string_field(record, json, "annotationType", diagnostics);
+    }
+}
+
+fn validate_view_override_records(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    for record in snapshot.view_override_records() {
+        let Some(json) = record.json() else {
+            continue;
+        };
+
+        require_schema_version(record, json, diagnostics);
+        validate_view_documentation_id(record, json, "View Override", diagnostics);
+        require_string_value(
+            record,
+            json,
+            "type",
+            "viewOverride",
+            "view override records must identify their type as viewOverride",
+            diagnostics,
+        );
+        require_string_field(record, json, "id", diagnostics);
+        require_string_field(record, json, "overrideType", diagnostics);
+    }
+}
+
+fn validate_view_documentation_id(
+    record: &ProjectRecord,
+    json: &Value,
+    entity_label: &'static str,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(id) = string_field(json, "id") else {
+        return;
+    };
+
+    if let Some(file_stem) = record.relative_path().file_stem() {
+        if file_stem != id {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("{entity_label} id {id} must match its stable record filename"),
+            ));
+        }
+    }
+}
+
+fn validate_documentation_warnings(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let object_ids = snapshot
+        .objects()
+        .iter()
+        .map(Object3d::id)
+        .collect::<BTreeSet<_>>();
+
+    for record in snapshot.annotation_object_records() {
+        let Some(json) = record.json() else {
+            continue;
+        };
+        validate_documentation_status(record, json, "annotation", &object_ids, diagnostics);
+    }
+
+    for record in snapshot.view_override_records() {
+        let Some(json) = record.json() else {
+            continue;
+        };
+        validate_documentation_status(record, json, "view override", &object_ids, diagnostics);
+    }
+}
+
+fn validate_documentation_status(
+    record: &ProjectRecord,
+    json: &Value,
+    entity_label: &'static str,
+    object_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let related_object_id =
+        status_related_object_id(json).or_else(|| documentation_object_reference(json));
+
+    match status_state(json) {
+        Some("stale") => {
+            let reason = status_reason(json)
+                .map(str::to_string)
+                .unwrap_or_else(|| "related documentation may be out of date".to_string());
+            diagnostics.push(ValidationDiagnostic::warning(
+                Some(record.relative_path().to_path_buf()),
+                format!("{entity_label} {id} is stale: {reason}"),
+            ));
+        }
+        Some("orphaned") => {
+            let reason = status_reason(json)
+                .map(str::to_string)
+                .or_else(|| {
+                    related_object_id.map(|related_object_id| {
+                        format!("related 3D Object {related_object_id} is missing")
+                    })
+                })
+                .unwrap_or_else(|| "related Project Entity is missing".to_string());
+            diagnostics.push(ValidationDiagnostic::warning(
+                Some(record.relative_path().to_path_buf()),
+                format!("{entity_label} {id} is orphaned: {reason}"),
+            ));
+        }
+        _ => {
+            if let Some(related_object_id) = related_object_id {
+                if !object_ids.contains(related_object_id) {
+                    diagnostics.push(ValidationDiagnostic::warning(
+                        Some(record.relative_path().to_path_buf()),
+                        format!(
+                            "{entity_label} {id} is orphaned: related 3D Object {related_object_id} is missing"
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+}
+
+fn validate_duplicate_entity_ids(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let mut first_path_by_id = BTreeMap::<&str, &Path>::new();
+
+    if let Some(project_metadata) = snapshot.project_metadata() {
+        first_path_by_id.insert(project_metadata.id(), project_metadata.record_path());
+    }
+
+    for storey in snapshot.storeys() {
+        if let Some(first_path) = first_path_by_id.insert(storey.id(), storey.record_path()) {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(storey.record_path().to_path_buf()),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    storey.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+
+    for asset in snapshot.assets() {
+        if let Some(first_path) = first_path_by_id.insert(asset.id(), asset.record_path()) {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(asset.record_path().to_path_buf()),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    asset.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+
+    for object in snapshot.objects() {
+        if let Some(first_path) = first_path_by_id.insert(object.id(), object.record_path()) {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(object.record_path().to_path_buf()),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    object.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+
+    for view in snapshot.views() {
+        if let Some(first_path) = first_path_by_id.insert(view.id(), view.record_path()) {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(view.record_path().to_path_buf()),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    view.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+
+    for annotation_object in snapshot.annotation_objects() {
+        if let Some(first_path) =
+            first_path_by_id.insert(annotation_object.id(), annotation_object.record_path())
+        {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(annotation_object.record_path().to_path_buf()),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    annotation_object.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+
+    for view_override in snapshot.view_overrides() {
+        if let Some(first_path) =
+            first_path_by_id.insert(view_override.id(), view_override.record_path())
+        {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(view_override.record_path().to_path_buf()),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    view_override.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+}
+
+fn require_schema_version(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if json.get("recordSchemaVersion").and_then(Value::as_i64) != Some(RECORD_SCHEMA_VERSION) {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "{} recordSchemaVersion must be integer {}",
+                record.relative_path().display(),
+                RECORD_SCHEMA_VERSION
+            ),
+        ));
+    }
+}
+
+fn require_string_field(
+    record: &ProjectRecord,
+    json: &Value,
+    field_name: &'static str,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, field_name).is_none() {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "{} must contain the {field_name} field",
+                record.relative_path().display()
+            ),
+        ));
+    }
+}
+
+fn require_string_value(
+    record: &ProjectRecord,
+    json: &Value,
+    field_name: &'static str,
+    expected_value: &'static str,
+    message: &'static str,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, field_name) != Some(expected_value) {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            message,
+        ));
+    }
+}
+
+fn status_state(json: &Value) -> Option<&str> {
+    json.get("status")
+        .and_then(|status| string_field(status, "state"))
+}
+
+fn status_reason(json: &Value) -> Option<&str> {
+    json.get("status")
+        .and_then(|status| string_field(status, "reason"))
+}
+
+fn status_related_object_id(json: &Value) -> Option<&str> {
+    json.get("status")
+        .and_then(|status| string_field(status, "relatedObjectId"))
+}

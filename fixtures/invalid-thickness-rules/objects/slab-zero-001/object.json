@@ -1,0 +1,16 @@
+{
+  "id": "slab-zero-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Slab With Zero Thickness",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "thickness": 0.0
+  }
+}

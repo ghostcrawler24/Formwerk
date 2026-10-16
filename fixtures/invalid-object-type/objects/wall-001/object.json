@@ -1,0 +1,14 @@
+{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "roof",
+  "role": "block",
+  "name": "Invalid Roof",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {}
+}

@@ -1,0 +1,19 @@
+{
+  "id": "chair-instance-001",
+  "recordSchemaVersion": 1,
+  "type": "genericObject",
+  "role": "block",
+  "name": "Chair Instance",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "kind": "assetReference",
+    "assetRef": "asset-chair-001",
+    "scale": [1.0, 1.0, 1.0],
+    "rotation": [0.0, 0.0, 0.0, 1.0]
+  }
+}

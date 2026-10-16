@@ -1,0 +1,21 @@
+{
+  "id": "window-outside-wall",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Window Outside Wall",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.8,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 2.0
+  }
+}

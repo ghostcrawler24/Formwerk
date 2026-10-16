@@ -1,0 +1,19 @@
+{
+  "id": "annotation-stale-wall-note",
+  "recordSchemaVersion": 1,
+  "type": "annotationObject",
+  "annotationType": "label",
+  "references": {
+    "viewRef": "view-ground-plan",
+    "relatedObjectRef": "wall-001"
+  },
+  "status": {
+    "state": "stale",
+    "reason": "related 3D Object wall-001 changed",
+    "relatedObjectId": "wall-001",
+    "detectedAtCommit": "commit-before-wall-change"
+  },
+  "parameters": {
+    "text": "Existing wall note"
+  }
+}

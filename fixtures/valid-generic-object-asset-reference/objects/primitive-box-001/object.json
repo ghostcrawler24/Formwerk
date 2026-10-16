@@ -1,0 +1,18 @@
+{
+  "id": "primitive-box-001",
+  "recordSchemaVersion": 1,
+  "type": "genericObject",
+  "role": "block",
+  "name": "Primitive Box",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "kind": "primitive",
+    "primitiveType": "box",
+    "size": [1.0, 1.0, 1.0]
+  }
+}

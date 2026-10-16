@@ -1,0 +1,16 @@
+{
+  "id": "annotation-wall-dimension",
+  "recordSchemaVersion": 1,
+  "type": "annotationObject",
+  "annotationType": "dimension",
+  "references": {
+    "viewRef": "view-ground-plan",
+    "relatedObjectRef": "wall-001"
+  },
+  "status": {
+    "state": "current"
+  },
+  "parameters": {
+    "text": "4.00 m"
+  }
+}

@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/cad-agent-kernel", "crates/project-kernel"]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"

@@ -1,0 +1,11 @@
+{
+  "id": "asset-chair-001",
+  "recordSchemaVersion": 1,
+  "type": "importedAsset",
+  "name": "Imported Chair",
+  "source": {
+    "originalFilename": "chair.glb",
+    "format": "glb",
+    "contentHash": "sha256:chair001"
+  }
+}

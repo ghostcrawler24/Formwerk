@@ -1,0 +1,17 @@
+{
+  "id": "slab-both-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Slab With Direct Thickness And Assembly",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "thickness": 0.3,
+    "assemblyRef": "assembly-floor-slab"
+  }
+}

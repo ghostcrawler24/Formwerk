@@ -1,0 +1,17 @@
+{
+  "id": "slab-direct-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Direct Thickness Slab",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "thickness": 0.3,
+    "materialRef": "material-concrete"
+  }
+}

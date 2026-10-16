@@ -1,0 +1,1174 @@
+//! Private ownership boundary for the persisted Project representation.
+//!
+//! Raw Project Records retain source evidence even when interpretation fails.
+//! Forgiving projections omit records that lack the identity needed for a
+//! Project Entity, while the Project Index is a lossy, last-inserted lookup that
+//! does not replace the projection collections as evidence. This module also
+//! owns record classification, reference interpretation, record attribution,
+//! and the intentionally distinct first- and last-match identity lookups used
+//! by consumers.
+//!
+//! Validation still owns rules, diagnostics, and report construction. Change
+//! summarization still owns comparison and diagnostic attachment by path, and
+//! derivation still owns input selection, mathematics, and cache policy.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error;
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::format_project_record_path;
+
+pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
+    let root = source.as_ref().to_path_buf();
+    let metadata = fs::metadata(&root).map_err(|source| ProjectKernelError::ReadPath {
+        path: root.clone(),
+        source,
+    })?;
+
+    if !metadata.is_dir() {
+        return Err(ProjectKernelError::NotDirectory { path: root });
+    }
+
+    let mut records = Vec::new();
+    collect_project_records(&root, &root, &mut records)?;
+    records.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
+
+    let project_metadata = parse_project_metadata(&records);
+    let storeys = parse_storeys(&records);
+    let assets = parse_assets(&records);
+    let objects = parse_objects(&records);
+    let views = parse_views(&records);
+    let annotation_objects = parse_annotation_objects(&records);
+    let view_overrides = parse_view_overrides(&records);
+    let provenance_logs = parse_provenance_logs(&records);
+    let index = ProjectIndex::build(
+        project_metadata.as_ref(),
+        &storeys,
+        &assets,
+        &objects,
+        &views,
+        &annotation_objects,
+        &view_overrides,
+    );
+
+    Ok(ProjectSnapshot {
+        root,
+        records,
+        project_metadata,
+        storeys,
+        assets,
+        objects,
+        views,
+        annotation_objects,
+        view_overrides,
+        provenance_logs,
+        index,
+    })
+}
+
+#[derive(Debug, Clone)]
+pub struct ProjectSnapshot {
+    root: PathBuf,
+    records: Vec<ProjectRecord>,
+    project_metadata: Option<ProjectMetadata>,
+    storeys: Vec<Storey>,
+    assets: Vec<Asset>,
+    objects: Vec<Object3d>,
+    views: Vec<View>,
+    annotation_objects: Vec<AnnotationObject>,
+    view_overrides: Vec<ViewOverride>,
+    provenance_logs: Vec<ProvenanceLog>,
+    index: ProjectIndex,
+}
+
+impl ProjectSnapshot {
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn records(&self) -> &[ProjectRecord] {
+        &self.records
+    }
+
+    pub fn record_count(&self) -> usize {
+        self.records.len()
+    }
+
+    pub fn record(&self, relative_path: impl AsRef<Path>) -> Option<&ProjectRecord> {
+        let relative_path = relative_path.as_ref();
+        self.records
+            .iter()
+            .find(|record| record.relative_path == relative_path)
+    }
+
+    pub fn project_metadata(&self) -> Option<&ProjectMetadata> {
+        self.project_metadata.as_ref()
+    }
+
+    pub fn storeys(&self) -> &[Storey] {
+        &self.storeys
+    }
+
+    pub fn assets(&self) -> &[Asset] {
+        &self.assets
+    }
+
+    pub fn objects(&self) -> &[Object3d] {
+        &self.objects
+    }
+
+    pub fn views(&self) -> &[View] {
+        &self.views
+    }
+
+    pub fn annotation_objects(&self) -> &[AnnotationObject] {
+        &self.annotation_objects
+    }
+
+    pub fn view_overrides(&self) -> &[ViewOverride] {
+        &self.view_overrides
+    }
+
+    pub fn provenance_logs(&self) -> &[ProvenanceLog] {
+        &self.provenance_logs
+    }
+
+    pub fn index(&self) -> &ProjectIndex {
+        &self.index
+    }
+
+    pub(crate) fn json_records(&self) -> impl Iterator<Item = &ProjectRecord> {
+        self.records
+            .iter()
+            .filter(|record| record.classification().is_json())
+    }
+
+    pub(crate) fn asset_records(&self) -> impl Iterator<Item = &ProjectRecord> {
+        self.records_of_kind(ProjectRecordKind::Asset)
+    }
+
+    pub(crate) fn object_records(&self) -> impl Iterator<Item = &ProjectRecord> {
+        self.records_of_kind(ProjectRecordKind::Object)
+    }
+
+    pub(crate) fn view_records(&self) -> impl Iterator<Item = &ProjectRecord> {
+        self.records_of_kind(ProjectRecordKind::View)
+    }
+
+    pub(crate) fn annotation_object_records(&self) -> impl Iterator<Item = &ProjectRecord> {
+        self.records_of_kind(ProjectRecordKind::AnnotationObject)
+    }
+
+    pub(crate) fn view_override_records(&self) -> impl Iterator<Item = &ProjectRecord> {
+        self.records_of_kind(ProjectRecordKind::ViewOverride)
+    }
+
+    fn records_of_kind(&self, kind: ProjectRecordKind) -> impl Iterator<Item = &ProjectRecord> {
+        self.records
+            .iter()
+            .filter(move |record| record.classification().kind == kind)
+    }
+
+    /// Resolves the first matching Storey projection, preserving collection order.
+    pub(crate) fn first_storey(&self, id: &str) -> Option<&Storey> {
+        self.storeys.iter().find(|storey| storey.id == id)
+    }
+
+    /// Resolves the first matching 3D Object projection, preserving collection order.
+    pub(crate) fn first_object(&self, id: &str) -> Option<&Object3d> {
+        self.objects.iter().find(|object| object.id == id)
+    }
+
+    /// Resolves the last matching 3D Object projection, as validation historically does.
+    pub(crate) fn last_object(&self, id: &str) -> Option<&Object3d> {
+        self.objects.iter().rev().find(|object| object.id == id)
+    }
+
+    /// Attributes a record only when its indexed entity is unique at that path.
+    /// Ambiguous paths then fall back to the raw record's top-level ID, if present.
+    pub(crate) fn project_entity_id_for_record_path(&self, path: &Path) -> Option<String> {
+        let mut matching_entries = self
+            .index
+            .entities()
+            .filter(|entry| entry.record_path == path);
+        let first_entry = matching_entries.next();
+
+        if let Some(entry) = first_entry {
+            if matching_entries.next().is_none() {
+                return Some(entry.id.clone());
+            }
+        }
+
+        self.record(path)
+            .and_then(ProjectRecord::json)
+            .and_then(|json| string_field(json, "id"))
+            .map(str::to_string)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ProjectRecord {
+    relative_path: PathBuf,
+    text: String,
+    json: Option<Value>,
+}
+
+impl ProjectRecord {
+    pub fn relative_path(&self) -> &Path {
+        &self.relative_path
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn json(&self) -> Option<&Value> {
+        self.json.as_ref()
+    }
+
+    pub(crate) fn is_main_object_record(&self) -> bool {
+        self.classification().is_main_object
+    }
+
+    fn classification(&self) -> ProjectRecordClassification {
+        ProjectRecordClassification::for_path(&self.relative_path)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ProjectRecordClassification {
+    kind: ProjectRecordKind,
+    is_main_object: bool,
+    is_json: bool,
+}
+
+impl ProjectRecordClassification {
+    fn for_path(path: &Path) -> Self {
+        Self {
+            kind: project_record_kind(path),
+            is_main_object: is_main_object_record_path(path),
+            is_json: path.extension().and_then(|extension| extension.to_str()) == Some("json"),
+        }
+    }
+
+    fn is_json(self) -> bool {
+        self.is_json
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProjectRecordKind {
+    Other,
+    Asset,
+    Object,
+    View,
+    AnnotationObject,
+    ViewOverride,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectMetadata {
+    id: String,
+    name: String,
+    record_path: PathBuf,
+}
+
+impl ProjectMetadata {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Storey {
+    id: String,
+    name: String,
+    elevation: f64,
+    record_path: PathBuf,
+}
+
+impl Storey {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn elevation(&self) -> f64 {
+        self.elevation
+    }
+
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asset {
+    id: String,
+    name: Option<String>,
+    record_path: PathBuf,
+}
+
+impl Asset {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Object3d {
+    id: String,
+    object_type: String,
+    role: String,
+    name: Option<String>,
+    record_path: PathBuf,
+    storey_references: Vec<String>,
+    host_reference: Option<String>,
+    asset_references: Vec<String>,
+}
+
+impl Object3d {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn object_type(&self) -> &str {
+        &self.object_type
+    }
+
+    pub fn role(&self) -> &str {
+        &self.role
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+
+    pub fn storey_references(&self) -> &[String] {
+        &self.storey_references
+    }
+
+    pub fn host_reference(&self) -> Option<&str> {
+        self.host_reference.as_deref()
+    }
+
+    pub fn asset_references(&self) -> &[String] {
+        &self.asset_references
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct View {
+    id: String,
+    view_type: String,
+    name: Option<String>,
+    record_path: PathBuf,
+    dependency_references: Vec<String>,
+}
+
+impl View {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn view_type(&self) -> &str {
+        &self.view_type
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+
+    pub fn dependency_references(&self) -> &[String] {
+        &self.dependency_references
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnotationObject {
+    id: String,
+    annotation_type: String,
+    record_path: PathBuf,
+    view_reference: Option<String>,
+    related_object_reference: Option<String>,
+}
+
+impl AnnotationObject {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn annotation_type(&self) -> &str {
+        &self.annotation_type
+    }
+
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+
+    pub fn view_reference(&self) -> Option<&str> {
+        self.view_reference.as_deref()
+    }
+
+    pub fn related_object_reference(&self) -> Option<&str> {
+        self.related_object_reference.as_deref()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewOverride {
+    id: String,
+    override_type: String,
+    record_path: PathBuf,
+    view_reference: Option<String>,
+    related_object_reference: Option<String>,
+}
+
+impl ViewOverride {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn override_type(&self) -> &str {
+        &self.override_type
+    }
+
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+
+    pub fn view_reference(&self) -> Option<&str> {
+        self.view_reference.as_deref()
+    }
+
+    pub fn related_object_reference(&self) -> Option<&str> {
+        self.related_object_reference.as_deref()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenanceLog {
+    record_path: PathBuf,
+    entry_count: usize,
+}
+
+impl ProvenanceLog {
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+
+    pub fn entry_count(&self) -> usize {
+        self.entry_count
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectIndex {
+    entities: BTreeMap<String, ProjectIndexEntry>,
+}
+
+impl ProjectIndex {
+    fn build(
+        project_metadata: Option<&ProjectMetadata>,
+        storeys: &[Storey],
+        assets: &[Asset],
+        objects: &[Object3d],
+        views: &[View],
+        annotation_objects: &[AnnotationObject],
+        view_overrides: &[ViewOverride],
+    ) -> Self {
+        let mut entities = BTreeMap::new();
+
+        if let Some(project_metadata) = project_metadata {
+            entities.insert(
+                project_metadata.id.clone(),
+                ProjectIndexEntry {
+                    id: project_metadata.id.clone(),
+                    kind: EntityKind::Project,
+                    record_path: project_metadata.record_path.clone(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: None,
+                    dependency_references: Vec::new(),
+                },
+            );
+        }
+
+        for storey in storeys {
+            entities.insert(
+                storey.id.clone(),
+                ProjectIndexEntry {
+                    id: storey.id.clone(),
+                    kind: EntityKind::Storey,
+                    record_path: storey.record_path.clone(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: None,
+                    dependency_references: Vec::new(),
+                },
+            );
+        }
+
+        for asset in assets {
+            entities.insert(
+                asset.id.clone(),
+                ProjectIndexEntry {
+                    id: asset.id.clone(),
+                    kind: EntityKind::Asset,
+                    record_path: asset.record_path.clone(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: None,
+                    dependency_references: Vec::new(),
+                },
+            );
+        }
+
+        for object in objects {
+            entities.insert(
+                object.id.clone(),
+                ProjectIndexEntry {
+                    id: object.id.clone(),
+                    kind: EntityKind::Object3d,
+                    record_path: object.record_path.clone(),
+                    storey_references: object.storey_references.clone(),
+                    host_reference: object.host_reference.clone(),
+                    asset_references: object.asset_references.clone(),
+                    view_reference: None,
+                    dependency_references: Vec::new(),
+                },
+            );
+        }
+
+        for view in views {
+            entities.insert(
+                view.id.clone(),
+                ProjectIndexEntry {
+                    id: view.id.clone(),
+                    kind: EntityKind::View,
+                    record_path: view.record_path.clone(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: None,
+                    dependency_references: view.dependency_references.clone(),
+                },
+            );
+        }
+
+        for annotation_object in annotation_objects {
+            entities.insert(
+                annotation_object.id.clone(),
+                ProjectIndexEntry {
+                    id: annotation_object.id.clone(),
+                    kind: EntityKind::AnnotationObject,
+                    record_path: annotation_object.record_path.clone(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: annotation_object.view_reference.clone(),
+                    dependency_references: annotation_object
+                        .related_object_reference
+                        .iter()
+                        .cloned()
+                        .collect(),
+                },
+            );
+        }
+
+        for view_override in view_overrides {
+            entities.insert(
+                view_override.id.clone(),
+                ProjectIndexEntry {
+                    id: view_override.id.clone(),
+                    kind: EntityKind::ViewOverride,
+                    record_path: view_override.record_path.clone(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: view_override.view_reference.clone(),
+                    dependency_references: view_override
+                        .related_object_reference
+                        .iter()
+                        .cloned()
+                        .collect(),
+                },
+            );
+        }
+
+        Self { entities }
+    }
+
+    pub fn entity(&self, id: &str) -> Option<&ProjectIndexEntry> {
+        self.entities.get(id)
+    }
+
+    pub fn entities(&self) -> impl Iterator<Item = &ProjectIndexEntry> {
+        self.entities.values()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectIndexEntry {
+    id: String,
+    kind: EntityKind,
+    record_path: PathBuf,
+    storey_references: Vec<String>,
+    host_reference: Option<String>,
+    asset_references: Vec<String>,
+    view_reference: Option<String>,
+    dependency_references: Vec<String>,
+}
+
+impl ProjectIndexEntry {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn kind(&self) -> EntityKind {
+        self.kind
+    }
+
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+
+    pub fn storey_references(&self) -> &[String] {
+        &self.storey_references
+    }
+
+    pub fn host_reference(&self) -> Option<&str> {
+        self.host_reference.as_deref()
+    }
+
+    pub fn asset_references(&self) -> &[String] {
+        &self.asset_references
+    }
+
+    pub fn view_reference(&self) -> Option<&str> {
+        self.view_reference.as_deref()
+    }
+
+    pub fn dependency_references(&self) -> &[String] {
+        &self.dependency_references
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntityKind {
+    Project,
+    Storey,
+    Asset,
+    Object3d,
+    View,
+    AnnotationObject,
+    ViewOverride,
+}
+
+impl EntityKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            EntityKind::Project => "Project",
+            EntityKind::Storey => "Storey",
+            EntityKind::Asset => "Asset",
+            EntityKind::Object3d => "3D Object",
+            EntityKind::View => "View",
+            EntityKind::AnnotationObject => "Annotation Object",
+            EntityKind::ViewOverride => "View Override",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum ProjectKernelError {
+    NotDirectory { path: PathBuf },
+    ReadPath { path: PathBuf, source: io::Error },
+}
+
+impl fmt::Display for ProjectKernelError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ProjectKernelError::NotDirectory { path } => {
+                write!(formatter, "{} is not a project directory", path.display())
+            }
+            ProjectKernelError::ReadPath { path, source } => {
+                write!(formatter, "could not read {}: {source}", path.display())
+            }
+        }
+    }
+}
+
+impl Error for ProjectKernelError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            ProjectKernelError::NotDirectory { .. } => None,
+            ProjectKernelError::ReadPath { source, .. } => Some(source),
+        }
+    }
+}
+
+fn collect_project_records(
+    root: &Path,
+    current: &Path,
+    records: &mut Vec<ProjectRecord>,
+) -> Result<(), ProjectKernelError> {
+    for entry in fs::read_dir(current).map_err(read_path_error(root, current))? {
+        let entry = entry.map_err(read_path_error(root, current))?;
+        let path = entry.path();
+        let file_type = entry.file_type().map_err(read_path_error(root, &path))?;
+
+        if file_type.is_dir() {
+            if entry.file_name() != ".cache" {
+                collect_project_records(root, &path, records)?;
+            }
+            continue;
+        }
+
+        if is_project_record_path(&path) {
+            let text = fs::read_to_string(&path).map_err(read_path_error(root, &path))?;
+            let relative_path = project_relative_path(root, &path);
+            let json = if path.extension().and_then(|extension| extension.to_str()) == Some("json")
+            {
+                serde_json::from_str(&text).ok()
+            } else {
+                None
+            };
+
+            records.push(ProjectRecord {
+                relative_path,
+                text,
+                json,
+            });
+        }
+    }
+
+    Ok(())
+}
+
+/// Path of a file or folder relative to the project folder, joined with `/` on
+/// every operating system, so record paths in projections, the Project Index,
+/// diagnostics and Change Entries are identical on Windows and Linux.
+fn project_relative_path(root: &Path, path: &Path) -> PathBuf {
+    match path.strip_prefix(root) {
+        Ok(relative_path) => PathBuf::from(format_project_record_path(relative_path)),
+        Err(_) => path.to_path_buf(),
+    }
+}
+
+/// Absolute path for messages: the project folder keeps the operating system's
+/// form, the part inside the project is joined with `/`.
+fn displayed_project_path(root: &Path, path: &Path) -> PathBuf {
+    if path == root {
+        return root.to_path_buf();
+    }
+    root.join(project_relative_path(root, path))
+}
+
+/// `map_err` adapter for a failed read inside the project: the `ReadPath` error
+/// names the path as [`displayed_project_path`] shows it.
+fn read_path_error(root: &Path, path: &Path) -> impl FnOnce(io::Error) -> ProjectKernelError {
+    move |source| ProjectKernelError::ReadPath {
+        path: displayed_project_path(root, path),
+        source,
+    }
+}
+
+fn is_project_record_path(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|extension| extension.to_str()),
+        Some("json" | "jsonl")
+    )
+}
+
+fn parse_project_metadata(records: &[ProjectRecord]) -> Option<ProjectMetadata> {
+    let record = record_by_path(records, "project.json")?;
+    let json = record.json.as_ref()?;
+
+    Some(ProjectMetadata {
+        id: string_field(json, "id")?.to_string(),
+        name: string_field(json, "name").unwrap_or("").to_string(),
+        record_path: record.relative_path.clone(),
+    })
+}
+
+fn parse_storeys(records: &[ProjectRecord]) -> Vec<Storey> {
+    let Some(record) = record_by_path(records, "storeys.json") else {
+        return Vec::new();
+    };
+    let Some(storeys) = record
+        .json
+        .as_ref()
+        .and_then(|json| json.get("storeys"))
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+
+    storeys
+        .iter()
+        .filter_map(|storey| {
+            Some(Storey {
+                id: string_field(storey, "id")?.to_string(),
+                name: string_field(storey, "name").unwrap_or("").to_string(),
+                elevation: storey
+                    .get("elevation")
+                    .and_then(Value::as_f64)
+                    .unwrap_or_default(),
+                record_path: record.relative_path.clone(),
+            })
+        })
+        .collect()
+}
+
+fn parse_assets(records: &[ProjectRecord]) -> Vec<Asset> {
+    records
+        .iter()
+        .filter(|record| is_asset_record_path(record.relative_path()))
+        .filter_map(|record| {
+            let json = record.json.as_ref()?;
+            Some(Asset {
+                id: string_field(json, "id")?.to_string(),
+                name: string_field(json, "name").map(str::to_string),
+                record_path: record.relative_path.clone(),
+            })
+        })
+        .collect()
+}
+
+fn parse_objects(records: &[ProjectRecord]) -> Vec<Object3d> {
+    records
+        .iter()
+        .filter(|record| is_object_record_path(record.relative_path()))
+        .filter_map(|record| {
+            let json = record.json.as_ref()?;
+            Some(Object3d {
+                id: string_field(json, "id")?.to_string(),
+                object_type: string_field(json, "type").unwrap_or("").to_string(),
+                role: string_field(json, "role").unwrap_or("").to_string(),
+                name: string_field(json, "name").map(str::to_string),
+                record_path: record.relative_path.clone(),
+                storey_references: storey_references(json),
+                host_reference: object_host_reference(json).map(str::to_string),
+                asset_references: asset_references(json),
+            })
+        })
+        .collect()
+}
+
+fn parse_views(records: &[ProjectRecord]) -> Vec<View> {
+    records
+        .iter()
+        .filter(|record| is_view_record_path(record.relative_path()))
+        .filter_map(|record| {
+            let json = record.json.as_ref()?;
+            Some(View {
+                id: string_field(json, "id")?.to_string(),
+                view_type: string_field(json, "viewType").unwrap_or("").to_string(),
+                name: string_field(json, "name").map(str::to_string),
+                record_path: record.relative_path.clone(),
+                dependency_references: view_dependency_references(json),
+            })
+        })
+        .collect()
+}
+
+fn parse_annotation_objects(records: &[ProjectRecord]) -> Vec<AnnotationObject> {
+    records
+        .iter()
+        .filter(|record| is_annotation_object_record_path(record.relative_path()))
+        .filter_map(|record| {
+            let json = record.json.as_ref()?;
+            Some(AnnotationObject {
+                id: string_field(json, "id")?.to_string(),
+                annotation_type: string_field(json, "annotationType")
+                    .unwrap_or("")
+                    .to_string(),
+                record_path: record.relative_path.clone(),
+                view_reference: view_reference(json).map(str::to_string),
+                related_object_reference: documentation_object_reference(json).map(str::to_string),
+            })
+        })
+        .collect()
+}
+
+fn parse_view_overrides(records: &[ProjectRecord]) -> Vec<ViewOverride> {
+    records
+        .iter()
+        .filter(|record| is_view_override_record_path(record.relative_path()))
+        .filter_map(|record| {
+            let json = record.json.as_ref()?;
+            Some(ViewOverride {
+                id: string_field(json, "id")?.to_string(),
+                override_type: string_field(json, "overrideType").unwrap_or("").to_string(),
+                record_path: record.relative_path.clone(),
+                view_reference: view_reference(json).map(str::to_string),
+                related_object_reference: documentation_object_reference(json).map(str::to_string),
+            })
+        })
+        .collect()
+}
+
+fn parse_provenance_logs(records: &[ProjectRecord]) -> Vec<ProvenanceLog> {
+    records
+        .iter()
+        .filter(|record| is_provenance_log_record_path(record.relative_path()))
+        .map(|record| ProvenanceLog {
+            record_path: record.relative_path.clone(),
+            entry_count: record
+                .text
+                .lines()
+                .filter(|line| !line.trim().is_empty())
+                .count(),
+        })
+        .collect()
+}
+
+fn record_by_path<'a>(
+    records: &'a [ProjectRecord],
+    relative_path: &str,
+) -> Option<&'a ProjectRecord> {
+    let relative_path = Path::new(relative_path);
+    records
+        .iter()
+        .find(|record| record.relative_path == relative_path)
+}
+
+pub(crate) fn string_field<'a>(json: &'a Value, field_name: &str) -> Option<&'a str> {
+    json.get(field_name).and_then(Value::as_str)
+}
+
+fn storey_references(json: &Value) -> Vec<String> {
+    let Some(references) = json.get("references") else {
+        return Vec::new();
+    };
+
+    ["baseStorey", "topStorey"]
+        .into_iter()
+        .filter_map(|field_name| string_field(references, field_name).map(str::to_string))
+        .collect()
+}
+
+pub(crate) fn object_host_reference(json: &Value) -> Option<&str> {
+    json.get("references")
+        .and_then(|references| string_field(references, "hostRef"))
+}
+
+fn asset_references(json: &Value) -> Vec<String> {
+    if string_field(json, "type") != Some("genericObject") {
+        return Vec::new();
+    }
+
+    let Some(parameters) = json.get("parameters") else {
+        return Vec::new();
+    };
+
+    if string_field(parameters, "kind") != Some("assetReference") {
+        return Vec::new();
+    }
+
+    string_field(parameters, "assetRef")
+        .map(|asset_ref| vec![asset_ref.to_string()])
+        .unwrap_or_default()
+}
+
+fn view_dependency_references(json: &Value) -> Vec<String> {
+    let mut references = Vec::new();
+
+    if let Some(dependencies) = json.get("dependencies") {
+        references.extend(string_array_field(dependencies, "storeyRefs"));
+        references.extend(string_array_field(dependencies, "objectRefs"));
+    }
+
+    if let Some(filters) = json.get("filters") {
+        references.extend(string_array_field(filters, "includeObjectRefs"));
+        references.extend(string_array_field(filters, "excludeObjectRefs"));
+    }
+
+    deduplicate_preserving_order(references)
+}
+
+fn string_array_field(json: &Value, field_name: &str) -> Vec<String> {
+    json.get(field_name)
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub(crate) fn deduplicate_preserving_order(values: Vec<String>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut deduplicated = Vec::new();
+
+    for value in values {
+        if seen.insert(value.clone()) {
+            deduplicated.push(value);
+        }
+    }
+
+    deduplicated
+}
+
+fn view_reference(json: &Value) -> Option<&str> {
+    json.get("references")
+        .and_then(|references| string_field(references, "viewRef"))
+}
+
+pub(crate) fn documentation_object_reference(json: &Value) -> Option<&str> {
+    json.get("references").and_then(|references| {
+        string_field(references, "relatedObjectRef")
+            .or_else(|| string_field(references, "targetObjectRef"))
+    })
+}
+
+pub(crate) struct ViewObjectReferenceGroups {
+    dependency_objects: Vec<String>,
+    dependency_storeys: Vec<String>,
+    included_objects: Vec<String>,
+    excluded_objects: Vec<String>,
+}
+
+impl ViewObjectReferenceGroups {
+    pub(crate) fn dependency_objects(&self) -> &[String] {
+        &self.dependency_objects
+    }
+
+    pub(crate) fn dependency_storeys(&self) -> &[String] {
+        &self.dependency_storeys
+    }
+
+    pub(crate) fn included_objects(&self) -> &[String] {
+        &self.included_objects
+    }
+
+    pub(crate) fn excluded_objects(&self) -> &[String] {
+        &self.excluded_objects
+    }
+}
+
+pub(crate) fn view_object_reference_groups(view_json: &Value) -> ViewObjectReferenceGroups {
+    let dependencies = view_json.get("dependencies");
+    let filters = view_json.get("filters");
+
+    ViewObjectReferenceGroups {
+        dependency_objects: dependencies
+            .map(|value| string_array_field(value, "objectRefs"))
+            .unwrap_or_default(),
+        dependency_storeys: dependencies
+            .map(|value| string_array_field(value, "storeyRefs"))
+            .unwrap_or_default(),
+        included_objects: filters
+            .map(|value| string_array_field(value, "includeObjectRefs"))
+            .unwrap_or_default(),
+        excluded_objects: filters
+            .map(|value| string_array_field(value, "excludeObjectRefs"))
+            .unwrap_or_default(),
+    }
+}
+
+fn is_object_record_path(path: &Path) -> bool {
+    path.starts_with("objects")
+        && path.extension().and_then(|extension| extension.to_str()) == Some("json")
+        && path.components().count() == 3
+}
+
+fn is_main_object_record_path(path: &Path) -> bool {
+    is_object_record_path(path) && path.ends_with("object.json")
+}
+
+fn is_asset_record_path(path: &Path) -> bool {
+    path.starts_with("assets")
+        && path.ends_with("asset.json")
+        && path.extension().and_then(|extension| extension.to_str()) == Some("json")
+        && path.components().count() == 3
+}
+
+fn is_view_record_path(path: &Path) -> bool {
+    path.starts_with("views")
+        && path.ends_with("view.json")
+        && path.extension().and_then(|extension| extension.to_str()) == Some("json")
+        && path.components().count() == 3
+}
+
+fn is_annotation_object_record_path(path: &Path) -> bool {
+    path.starts_with("views")
+        && path.extension().and_then(|extension| extension.to_str()) == Some("json")
+        && path.components().count() == 4
+        && path
+            .components()
+            .nth(2)
+            .and_then(|component| component.as_os_str().to_str())
+            == Some("annotations")
+}
+
+fn is_view_override_record_path(path: &Path) -> bool {
+    path.starts_with("views")
+        && path.extension().and_then(|extension| extension.to_str()) == Some("json")
+        && path.components().count() == 4
+        && path
+            .components()
+            .nth(2)
+            .and_then(|component| component.as_os_str().to_str())
+            == Some("overrides")
+}
+
+fn is_provenance_log_record_path(path: &Path) -> bool {
+    path == Path::new("provenance.jsonl")
+        || (path.starts_with("provenance")
+            && path.extension().and_then(|extension| extension.to_str()) == Some("jsonl"))
+}
+
+fn project_record_kind(path: &Path) -> ProjectRecordKind {
+    if is_asset_record_path(path) {
+        ProjectRecordKind::Asset
+    } else if is_object_record_path(path) {
+        ProjectRecordKind::Object
+    } else if is_view_record_path(path) {
+        ProjectRecordKind::View
+    } else if is_annotation_object_record_path(path) {
+        ProjectRecordKind::AnnotationObject
+    } else if is_view_override_record_path(path) {
+        ProjectRecordKind::ViewOverride
+    } else {
+        ProjectRecordKind::Other
+    }
+}

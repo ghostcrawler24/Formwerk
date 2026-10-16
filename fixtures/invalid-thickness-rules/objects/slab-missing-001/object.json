@@ -1,0 +1,14 @@
+{
+  "id": "slab-missing-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Slab Missing Thickness Rule",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {}
+}
