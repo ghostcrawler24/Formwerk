@@ -1,0 +1,16 @@
+{
+  "id": "override-wall-graphics",
+  "recordSchemaVersion": 1,
+  "type": "viewOverride",
+  "overrideType": "graphical",
+  "references": {
+    "viewRef": "view-ground-plan",
+    "targetObjectRef": "wall-001"
+  },
+  "status": {
+    "state": "current"
+  },
+  "parameters": {
+    "lineWeight": "heavy"
+  }
+}

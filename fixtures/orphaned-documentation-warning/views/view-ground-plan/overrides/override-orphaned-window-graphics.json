@@ -1,0 +1,19 @@
+{
+  "id": "override-orphaned-window-graphics",
+  "recordSchemaVersion": 1,
+  "type": "viewOverride",
+  "overrideType": "graphical",
+  "references": {
+    "viewRef": "view-ground-plan",
+    "targetObjectRef": "window-missing"
+  },
+  "status": {
+    "state": "orphaned",
+    "reason": "related 3D Object window-missing is missing",
+    "relatedObjectId": "window-missing",
+    "detectedAtCommit": "commit-after-window-delete"
+  },
+  "parameters": {
+    "visibility": "hidden"
+  }
+}

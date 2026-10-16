@@ -1,0 +1,16 @@
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Incompatible Slab Host",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "thickness": 0.25
+  }
+}

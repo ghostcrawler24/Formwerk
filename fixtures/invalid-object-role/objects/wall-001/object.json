@@ -1,0 +1,14 @@
+{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "annotation",
+  "name": "Invalid Role",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {}
+}

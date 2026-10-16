@@ -1,0 +1,14 @@
+{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Missing Storey Reference",
+  "references": {
+    "baseStorey": "storey-upper"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {}
+}

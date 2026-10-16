@@ -1,0 +1,8 @@
+[package]
+name = "cad-agent-kernel"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+project-kernel = { path = "../project-kernel" }

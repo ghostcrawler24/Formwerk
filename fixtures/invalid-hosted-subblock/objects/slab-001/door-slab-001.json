@@ -1,0 +1,21 @@
+{
+  "id": "door-slab-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Door On Slab",
+  "references": {
+    "hostRef": "slab-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 1.0,
+      "width": 0.9,
+      "height": 2.1
+    },
+    "thresholdHeight": 0.0
+  }
+}

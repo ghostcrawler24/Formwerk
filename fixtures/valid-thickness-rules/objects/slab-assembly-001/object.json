@@ -1,0 +1,16 @@
+{
+  "id": "slab-assembly-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Assembly Slab",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "assemblyRef": "assembly-floor-slab"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "override-stale-wall-graphics",
+  "recordSchemaVersion": 1,
+  "type": "viewOverride",
+  "overrideType": "graphical",
+  "references": {
+    "viewRef": "view-ground-plan",
+    "targetObjectRef": "wall-001"
+  },
+  "status": {
+    "state": "stale",
+    "reason": "related 3D Object wall-001 changed",
+    "relatedObjectId": "wall-001",
+    "detectedAtCommit": "commit-before-wall-change"
+  },
+  "parameters": {
+    "lineWeight": "heavy"
+  }
+}

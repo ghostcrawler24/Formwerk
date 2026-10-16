@@ -1,0 +1,20 @@
+{
+  "id": "wall-missing-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wall Missing Thickness Rule",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [0.0, 1.0, 0.0],
+      [4.0, 1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8
+  }
+}

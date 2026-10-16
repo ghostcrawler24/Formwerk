@@ -1,0 +1,283 @@
+use std::path::Path;
+
+use project_kernel::{
+    ValidationReport, ValidationSeverity, ValidationStatus, load_project, validate_project,
+};
+
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+use project_fixture::ProjectFixture;
+
+fn diagnostic_tuples(
+    report: &ValidationReport,
+) -> Vec<(ValidationSeverity, Option<&Path>, Option<&str>, &str)> {
+    report
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.severity(),
+                diagnostic.path(),
+                diagnostic.project_entity_id(),
+                diagnostic.message(),
+            )
+        })
+        .collect()
+}
+
+fn validate(fixture: &ProjectFixture) -> ValidationReport {
+    let snapshot = load_project(fixture.path()).expect("complete Project Snapshot should load");
+    validate_project(&snapshot)
+}
+
+#[test]
+fn hosted_openings_require_the_host_coordinate_frame() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-missing-frame.json",
+        r#"{"id":"window-missing-frame","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
+    );
+    fixture.write(
+        "objects/wall-001/window-project-frame.json",
+        r#"{"id":"window-project-frame","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"project"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
+    );
+
+    let report = validate(&fixture);
+
+    assert_eq!(report.status(), ValidationStatus::Invalid);
+    assert_eq!(
+        diagnostic_tuples(&report),
+        [
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/window-missing-frame.json")),
+                Some("window-missing-frame"),
+                "subblock window-missing-frame placement.coordinateFrame must be host",
+            ),
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/window-project-frame.json")),
+                Some("window-project-frame"),
+                "subblock window-project-frame placement.coordinateFrame must be host",
+            ),
+        ]
+    );
+}
+
+#[test]
+fn hosted_openings_require_the_opening_declaration_and_each_dimension_field() {
+    let fixture = ProjectFixture::new();
+    for (id, parameters) in [
+        ("window-01-missing-opening", r#"{"sillHeight":0.8}"#),
+        (
+            "window-02-missing-center-distance",
+            r#"{"opening":{"width":1,"height":1},"sillHeight":0.8}"#,
+        ),
+        (
+            "window-03-missing-width",
+            r#"{"opening":{"centerDistanceAlongHost":2,"height":1},"sillHeight":0.8}"#,
+        ),
+        (
+            "window-04-missing-height",
+            r#"{"opening":{"centerDistanceAlongHost":2,"width":1},"sillHeight":0.8}"#,
+        ),
+    ] {
+        fixture.write(
+            &format!("objects/wall-001/{id}.json"),
+            format!(
+                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"window","role":"subblock","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{parameters}}}"#
+            ),
+        );
+    }
+
+    let report = validate(&fixture);
+
+    assert_eq!(report.status(), ValidationStatus::Invalid);
+    assert_eq!(
+        diagnostic_tuples(&report),
+        [
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/window-01-missing-opening.json")),
+                Some("window-01-missing-opening"),
+                "window subblock window-01-missing-opening must declare parameters.opening",
+            ),
+            (
+                ValidationSeverity::Error,
+                Some(Path::new(
+                    "objects/wall-001/window-02-missing-center-distance.json"
+                )),
+                Some("window-02-missing-center-distance"),
+                "window opening window-02-missing-center-distance must declare parameters.opening.centerDistanceAlongHost",
+            ),
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/window-03-missing-width.json")),
+                Some("window-03-missing-width"),
+                "window opening window-03-missing-width must declare parameters.opening.width",
+            ),
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/window-04-missing-height.json")),
+                Some("window-04-missing-height"),
+                "window opening window-04-missing-height must declare parameters.opening.height",
+            ),
+        ]
+    );
+}
+
+#[test]
+fn hosted_openings_reject_non_positive_width_and_height() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-non-positive-size.json",
+        r#"{"id":"window-non-positive-size","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":0,"height":-1},"sillHeight":0.8}}"#,
+    );
+
+    let report = validate(&fixture);
+
+    assert_eq!(report.status(), ValidationStatus::Invalid);
+    assert_eq!(
+        diagnostic_tuples(&report),
+        [
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/window-non-positive-size.json")),
+                Some("window-non-positive-size"),
+                "window opening window-non-positive-size width must be greater than zero",
+            ),
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/window-non-positive-size.json")),
+                Some("window-non-positive-size"),
+                "window opening window-non-positive-size height must be greater than zero",
+            ),
+        ]
+    );
+}
+
+#[test]
+fn windows_require_sill_height_and_doors_require_threshold_height() {
+    let fixture = ProjectFixture::new();
+    for (id, object_type) in [
+        ("door-missing-threshold", "door"),
+        ("window-missing-sill", "window"),
+    ] {
+        fixture.write(
+            &format!("objects/wall-001/{id}.json"),
+            format!(
+                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"{object_type}","role":"subblock","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2,"width":1,"height":1}}}}}}"#
+            ),
+        );
+    }
+
+    let report = validate(&fixture);
+
+    assert_eq!(report.status(), ValidationStatus::Invalid);
+    assert_eq!(
+        diagnostic_tuples(&report),
+        [
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/door-missing-threshold.json")),
+                Some("door-missing-threshold"),
+                "door opening door-missing-threshold must declare parameters.thresholdHeight",
+            ),
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/window-missing-sill.json")),
+                Some("window-missing-sill"),
+                "window opening window-missing-sill must declare parameters.sillHeight",
+            ),
+        ]
+    );
+}
+
+#[test]
+fn hosted_openings_require_an_existing_wall_block_host() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/slab-host/object.json",
+        r#"{"id":"slab-host","recordSchemaVersion":1,"type":"slab","role":"block","references":{"baseStorey":"storey-ground"},"parameters":{"thickness":0.2}}"#,
+    );
+    fixture.write(
+        "objects/slab-host/door-non-wall-host.json",
+        r#"{"id":"door-non-wall-host","recordSchemaVersion":1,"type":"door","role":"subblock","references":{"hostRef":"slab-host"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":2},"thresholdHeight":0}}"#,
+    );
+    fixture.write(
+        "objects/wall-001/window-host-subblock.json",
+        r#"{"id":"window-host-subblock","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
+    );
+    fixture.write(
+        "objects/wall-001/door-non-block-host.json",
+        r#"{"id":"door-non-block-host","recordSchemaVersion":1,"type":"door","role":"subblock","references":{"hostRef":"window-host-subblock"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":2},"thresholdHeight":0}}"#,
+    );
+    fixture.write(
+        "objects/wall-001/window-missing-host-54.json",
+        r#"{"id":"window-missing-host-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-missing-54"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
+    );
+
+    let report = validate(&fixture);
+
+    assert_eq!(report.status(), ValidationStatus::Invalid);
+    assert_eq!(
+        diagnostic_tuples(&report),
+        [
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/slab-host/door-non-wall-host.json")),
+                Some("door-non-wall-host"),
+                "door subblock door-non-wall-host requires a wall host, got slab host slab-host",
+            ),
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/door-non-block-host.json")),
+                Some("door-non-block-host"),
+                "subblock door-non-block-host references host window-host-subblock, but it is not a Block",
+            ),
+            (
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/window-missing-host-54.json")),
+                Some("window-missing-host-54"),
+                "subblock window-missing-host-54 references missing host Block wall-missing-54",
+            ),
+        ]
+    );
+}
+
+#[test]
+fn unavailable_or_malformed_host_wall_dimensions_do_not_add_opening_diagnostics() {
+    let cases = [
+        (
+            "missing wall axis",
+            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project"},"parameters":{"height":2.8,"thickness":0.24}}"#,
+            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":99,"width":2,"height":1},"sillHeight":0.8}}"#,
+        ),
+        (
+            "malformed wall axis",
+            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":"not-an-axis"},"parameters":{"height":2.8,"thickness":0.24}}"#,
+            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":99,"width":2,"height":1},"sillHeight":0.8}}"#,
+        ),
+        (
+            "missing wall height",
+            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]},"parameters":{"thickness":0.24}}"#,
+            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":99}}}"#,
+        ),
+        (
+            "malformed wall height",
+            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]},"parameters":{"height":"not-a-number","thickness":0.24}}"#,
+            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":99}}}"#,
+        ),
+    ];
+
+    for (case, wall, opening) in cases {
+        let fixture = ProjectFixture::new();
+        fixture.write("objects/wall-001/object.json", wall);
+        fixture.write("objects/wall-001/window-issue-54.json", opening);
+
+        let report = validate(&fixture);
+
+        assert_eq!(report.status(), ValidationStatus::Valid, "{case}");
+        assert_eq!(diagnostic_tuples(&report), [], "{case}");
+    }
+}
