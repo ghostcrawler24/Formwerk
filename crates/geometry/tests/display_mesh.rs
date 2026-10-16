@@ -2,13 +2,14 @@
 //! Project Kernel, build display meshes and check them against what the kernel derives
 //! for the same walls. Expected values come from `derive_project_outputs`. An invalid
 //! wall yields an error value for that wall only, and the test process keeps running.
+//! The three.js `BufferGeometry` JSON of a display mesh keeps its vertices and triangles.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{DisplayMesh, GeometryError, OpenCascadeEngine, WallDimension, wall_meshes};
 use project_kernel::{DerivedProjectOutputs, derive_project_outputs, load_project};
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
@@ -53,6 +54,36 @@ fn wall_001_is_closed_and_faces_outward() {
     let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
 
     assert_closed_and_outward(mesh_for(&meshes, "wall-001"));
+}
+
+#[test]
+fn wall_001_converts_to_buffer_geometry_json_with_the_same_vertices_and_triangles() {
+    let snapshot =
+        load_project(fixture_path("minimal-valid-project")).expect("fixture should load");
+    let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+    let mesh = mesh_for(&meshes, "wall-001");
+
+    let json = mesh.to_buffer_geometry_json();
+
+    assert_eq!(json["metadata"]["type"], "BufferGeometry");
+    let vertex_count = mesh.positions.len() / 3;
+    for name in ["position", "normal"] {
+        let attribute = &json["data"]["attributes"][name];
+        assert_eq!(attribute["type"], "Float32Array", "{name}");
+        assert_eq!(attribute["itemSize"], 3, "{name}");
+        assert_eq!(
+            json_array_len(&attribute["array"]),
+            3 * vertex_count,
+            "{name} should hold one item per mesh vertex"
+        );
+    }
+    let index = &json["data"]["index"];
+    assert_eq!(index["type"], "Uint32Array");
+    assert_eq!(
+        json_array_len(&index["array"]) / 3,
+        mesh.indices.len() / 3,
+        "index should hold the mesh's triangles"
+    );
 }
 
 #[test]
@@ -349,6 +380,10 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn json_array_len(json: &Value) -> usize {
+    json.as_array().map_or(0, Vec::len)
 }
 
 fn fixture_path(name: &str) -> PathBuf {

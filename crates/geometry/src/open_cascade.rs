@@ -1,7 +1,8 @@
 //! [`GeometryEngine`] implemented with OpenCascade through opencascade-rs.
 //!
 //! Per wall: footprint at axis height → solid (extruded upwards) → triangulation →
-//! conversion into flat sequences.
+//! conversion into flat sequences. [`OpenCascadeEngine::wall_mesh_timed`] reports how
+//! long each of these steps took.
 //!
 //! opencascade-rs does not catch OpenCascade's C++ exceptions. An exception such as
 //! `StdFail_NotDone` for an edge between two coincident footprint corners passes through
@@ -10,6 +11,8 @@
 //! help. The engine therefore checks every wall against
 //! [`OpenCascadeEngine::MIN_DIMENSION`] and [`OpenCascadeEngine::MAX_EXTENT`] before
 //! OpenCascade sees it.
+
+use std::time::{Duration, Instant};
 
 use glam::{DVec3, dvec3};
 use opencascade::mesh::{Mesh, Mesher};
@@ -38,28 +41,63 @@ impl OpenCascadeEngine {
     /// treats as infinite (`Precision::Infinite()`, 2e100), and the `f32` display mesh
     /// stays finite.
     pub const MAX_EXTENT: f64 = 1e6;
-}
 
-impl GeometryEngine for OpenCascadeEngine {
-    fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
+    /// Builds the display mesh of a straight wall like [`GeometryEngine::wall_mesh`] and
+    /// reports how long each step took; for the measurement command
+    /// (`examples/measure.rs`).
+    pub fn wall_mesh_timed(
+        &self,
+        wall: &StraightWall,
+    ) -> Result<(DisplayMesh, StepTimings), GeometryError> {
         let invalid_wall = |dimension| GeometryError::InvalidWall {
             entity_id: wall.entity_id.clone(),
             dimension,
         };
-        let footprint = footprint(wall).map_err(invalid_wall)?;
-        if !within_range(wall.height) {
-            return Err(invalid_wall(WallDimension::Height));
-        }
         let engine_error = |error: opencascade::Error| GeometryError::Engine {
             entity_id: wall.entity_id.clone(),
             message: error.to_string(),
         };
-        let solid = Solid::extrude_polygon(footprint, wall.height).map_err(engine_error)?;
-        let mesh = Mesher::try_new(&Shape::from(solid), Self::LINEAR_DEFLECTION)
-            .and_then(Mesher::mesh)
-            .map_err(engine_error)?;
-        display_mesh(&wall.entity_id, &mesh)
+
+        let started = Instant::now();
+        let footprint = footprint(wall).map_err(invalid_wall)?;
+        if !within_range(wall.height) {
+            return Err(invalid_wall(WallDimension::Height));
+        }
+        let solid =
+            Shape::from(Solid::extrude_polygon(footprint, wall.height).map_err(engine_error)?);
+        let solid_built = Instant::now();
+        let mesher = Mesher::try_new(&solid, Self::LINEAR_DEFLECTION).map_err(engine_error)?;
+        let triangulated = Instant::now();
+        let mesh = mesher.mesh().map_err(engine_error)?;
+        let display_mesh = display_mesh(&wall.entity_id, &mesh)?;
+        let converted = Instant::now();
+
+        let timings = StepTimings {
+            solid: solid_built - started,
+            triangulation: triangulated - solid_built,
+            conversion: converted - triangulated,
+        };
+        Ok((display_mesh, timings))
     }
+}
+
+impl GeometryEngine for OpenCascadeEngine {
+    fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
+        self.wall_mesh_timed(wall).map(|(mesh, _)| mesh)
+    }
+}
+
+/// Time [`OpenCascadeEngine::wall_mesh_timed`] spent on each step for one wall. Dropping
+/// the OpenCascade shapes afterwards is not part of any step.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StepTimings {
+    /// Checking the wall, building its footprint and extruding it into a solid.
+    pub solid: Duration,
+    /// OpenCascade's triangulation of the solid (`BRepMesh_IncrementalMesh`).
+    pub triangulation: Duration,
+    /// Reading the triangulation out of OpenCascade (opencascade-rs `Mesher::mesh`) and
+    /// converting it into the flat `f32`/`u32` sequences of the display mesh.
+    pub conversion: Duration,
 }
 
 /// Corners of the footprint at axis height, centred on the axis and counter-clockwise

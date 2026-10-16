@@ -11,10 +11,11 @@ use std::fmt;
 
 use project_kernel::ProjectSnapshot;
 
+mod buffer_geometry;
 mod open_cascade;
 mod wall_record;
 
-pub use open_cascade::OpenCascadeEngine;
+pub use open_cascade::{OpenCascadeEngine, StepTimings};
 
 /// A straight wall, centred on its axis (Reference Side *center*) and reaching `height`
 /// upwards from the axis, like the Project Kernel's bounding box.
