@@ -98,7 +98,7 @@ flowchart LR
 
 ## Ausführen
 
-Rust muss installiert sein. `cargo test --workspace` baut auch das Geometry-Crate und braucht dafür CMake und Ninja im PATH; der erste Build kompiliert OpenCascade und dauert rund 40 Minuten ([Vor dem Start](../../docs/plan.md#vor-dem-start)). Nur den Kernel testet `cargo test -p project-kernel -p cad-agent-kernel`.
+Rust muss installiert sein. `cargo test --workspace` baut auch das Geometry-Crate und braucht dafür CMake und Ninja im PATH; der erste Build kompiliert OpenCascade und dauert rund 45 Minuten ([Vor dem Start](../../docs/plan.md#vor-dem-start)). Nur den Kernel testet `cargo test -p project-kernel -p cad-agent-kernel`.
 
 ```sh
 cargo test --workspace
