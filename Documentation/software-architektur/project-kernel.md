@@ -7,7 +7,7 @@ Der lauffähige Code ist ein Rust-Workspace. Den Project Kernel bilden zwei Teil
 
 Dazu kommen 99 Tests und 14 Testprojekte.
 
-Seit P1 gehört als dritter Teil das Geometry-Crate [`crates/geometry`](../../crates/geometry/) zum Workspace: Es lädt ein Projekt über den Project Kernel und macht aus jeder geraden Wand über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Der Kernel hängt nicht davon ab.
+Seit P1 gehört als dritter Teil das Geometry-Crate [`crates/geometry`](../../crates/geometry/) zum Workspace: Es lädt ein Projekt über den Project Kernel und macht aus jeder geraden Wand über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Der Kernel hängt nicht davon ab. Mit M1 teilt es sich in `crates/geometry` (Schnittstelle, ohne OpenCascade) und `crates/geometry-occt` (Umsetzung mit OpenCascade), siehe [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md).
 
 ## Überblick: Wer ruft was auf
 

@@ -78,7 +78,7 @@ flowchart TB
 | **AI Orchestrator** | Baut KI-Anfragen, wertet strukturierte Antworten aus, leitet Änderungen durch den Kernel | [ki-aenderungsablauf.md](ki-aenderungsablauf.md) |
 | **Git Integration** | Branches, Working Changes, Historie, Commits, Push/Pull, Merge und Issues mit GitHub | [Git-Struktur](../git-struktur/git-struktur-README.md) |
 | **Plugin Manager** | Findet und koordiniert Plugins. Ein Plugin kann neue Nodes (Custom Nodes), Werkzeuge oder Routinen mitbringen. **Nicht im Fokus des MVP** (siehe unten). | [Node-Flow](../node-flow/node-flow-README.md#stand-und-widersprüche) |
-| **Geometry and Rendering** | Berechnet Anzeige-Geometrie aus geprüften Daten in Rust; three.js zeigt sie über WebGPU/WebGL2 an. Exakter CAD-Kern auf dem Desktop: **OpenCascade** (beschlossen am 12.10.2026). | [rendering-export.md](rendering-export.md) |
+| **Geometry and Rendering** | Berechnet Anzeige-Geometrie aus geprüften Daten in Rust; three.js zeigt sie über WebGPU/WebGL2 an. Exakter CAD-Kern auf dem Desktop: **OpenCascade** (beschlossen am 12.10.2026). | [rendering-export.md](rendering-export.md), [Aufbau und Schnittstellen](rendering-export.md#aufbau-schichten-und-schnittstellen), [Crates](rendering-export.md#crates-und-abhängigkeiten) |
 | **Import / Export** | Wandelt DWG, DXF, IFC und OBJ ins Textformat um (Änderung über den Project Kernel) und erzeugt Exporte aus dem Zwischenmodell, je Format ein Crate mit `trait Exporter` | [rendering-export.md](rendering-export.md#drei-ebenen-für-den-export) |
 
 **Grundregel:** UI, KI, Git, Plugins und Importe ändern das Modell **nur über den Project Kernel**. So gibt es nur eine Definition davon, was ein gültiges Projekt ist.
@@ -106,19 +106,26 @@ Die Architektur wird im MVP **vollständig so aufgebaut wie oben beschrieben**. 
 
 ## Modularität
 
-**Stand:** Beschlossen am 08.10.2026
+**Stand:** Beschlossen am 08.10.2026, präzisiert am 17.10.2026 (getrennte Crates, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md))
 
 Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstelle**. Der Application Orchestrator kennt nur die Traits, nicht die Umsetzungen. Ein Refactoring bleibt so auf ein Crate begrenzt, und eine Umsetzung lässt sich austauschen, ohne die anderen Bausteine anzufassen.
 
 | Trait | Baustein | Mögliche Umsetzungen |
 | --- | --- | --- |
 | `AiProvider` | AI Orchestrator | Claude und OpenAI im MVP, lokale Modelle über die OpenAI-Schnittstelle; später weitere |
-| `VersionControl` | Git Integration | lokales Git (Desktop), Anbieter wie GitHub (Web, iPad) |
+| `VersionControl` | Git Integration | lokales Git über libgit2 (Desktop, MVP; ab M1 im eigenen Crate `version-control-git`), Anbieter wie GitHub (Web, iPad) |
 | `ProjectStore` | Projektablage | Ordner auf der Festplatte, Browser-Speicher, Gerätespeicher |
-| `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP); später eine leichtere Engine für das Web |
+| `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP; ab M1 im eigenen Crate `geometry-occt`); später eine leichtere Engine für das Web |
 | `AccountService` | Formwerk-Konto | gehosteter Dienst für Anmeldung und Abgleich (z. B. Supabase, Firebase, Clerk) |
 | `Exporter` | Export | im MVP DWG, DXF, IFC, OBJ; später STEP, glTF, USD … |
 
+- **Trait und Umsetzung in getrennten Crates** (beschlossen am 17.10.2026, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)): Braucht eine Umsetzung eine native Bibliothek oder ist sie an eine Plattform gebunden, liegt der Trait mit seinen neutralen Typen in einem eigenen Crate und jede Umsetzung in einem weiteren. Der Orchestrator trägt nur die Trait-Crates ein und kann die Umsetzungen deshalb nicht erreichen; welche Umsetzung läuft, legt die App beim Start fest. So setzt Cargo durch, dass der Orchestrator nur die Traits kennt.
+
+  | Trait | Trait-Crate | Umsetzung (Crate) | Ab |
+  | --- | --- | --- | --- |
+  | `GeometryEngine` | `geometry` | `geometry-occt` (OpenCascade, C++); siehe [Crates und Abhängigkeiten](rendering-export.md#crates-und-abhängigkeiten) | M1 |
+  | `VersionControl` | `version-control` | `version-control-git` (lokales Git über libgit2, C); später eine Umsetzung über GitHub für Web und iPad | M1 |
+  | `AiProvider`, `Exporter`, `AccountService`, `ProjectStore` | voraussichtlich nach derselben Regel; Namen legt der Spec des jeweiligen Meilensteins fest | | M10, M15, M17, später |
 - **Der Project Kernel ist bewusst nicht austauschbar.** Er ist die eine Stelle, die festlegt, was gültig ist. Alle anderen Bausteine hängen von ihm ab, nicht voneinander.
 - **Der feste Vertrag ist das Dateiformat** (JSON/JSONL). Solange es stabil bleibt, kann alles dahinter umgebaut werden.
 - **Die UI** spricht nur über eine Schnittstelle `BackendClient` mit dem Kern. Tauri IPC ist nur eine Umsetzung davon (siehe [Plattformen](plattformen.md)). Die TypeScript-Typen für diese Schnittstelle werden aus den Rust-Typen erzeugt (z. B. mit `specta` oder `ts-rs`), damit beide Seiten nicht auseinanderlaufen.

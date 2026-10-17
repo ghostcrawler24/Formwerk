@@ -83,7 +83,7 @@ Details: [Plattformen](../software-architektur/plattformen.md).
 
 ## Stand
 
-Git selbst ist **noch nicht angebunden**. Gebaut ist der Baustein für die spätere Working-Changes-Ansicht: `cad-agent-kernel summarize` vergleicht zwei Projektordner und listet die Änderungen pro Bauteil auf (siehe [Project Kernel](../software-architektur/project-kernel.md)). Der folgende Ausgabetext ist in einem Test festgehalten:
+Git selbst ist **noch nicht angebunden**. Beschlossen ist der Aufbau der Git Integration (17.10.2026, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md#versioncontrol-version-control-und-version-control-git), gebaut mit M1): `trait VersionControl` im Crate `version-control`, lokales Git über libgit2 im Crate `version-control-git`; der Application Orchestrator kennt nur den Trait, sodass Web und iPad später eine Umsetzung über GitHub bekommen können. Gebaut ist der Baustein für die spätere Working-Changes-Ansicht: `cad-agent-kernel summarize` vergleicht zwei Projektordner und listet die Änderungen pro Bauteil auf (siehe [Project Kernel](../software-architektur/project-kernel.md)). Der folgende Ausgabetext ist in einem Test festgehalten:
 
 ```text
 Change Summary
