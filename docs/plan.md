@@ -10,6 +10,14 @@ Einmal pro Rechner, bevor M0 beginnt:
 
 - [x] Git, Node, Rust (rustup), GitHub CLI `gh`, VS 2022 Build Tools mit C++ installiert (16.10.2026)
 - [x] **Bei GitHub anmelden (16.10.2026):** im Prompt von Claude Code `! gh auth login` eingeben (das `!` führt den Befehl direkt im Terminal aus), dann *GitHub.com* → *HTTPS* → *Login with a web browser* wählen und den angezeigten Code im Browser bestätigen. Prüfen mit `! gh auth status`.
+- [ ] **CMake und Ninja in den PATH (ab P1):** Das Geometry-Crate baut OpenCascade beim ersten Build aus dem Quellcode und braucht dafür CMake und Ninja im PATH. Beide liegen in den VS 2022 Build Tools, Cargo findet sie dort aber nicht von selbst. Einmal in PowerShell ausführen, danach Terminal, VS Code und Claude Code neu starten:
+  ```powershell
+  $cm = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake'
+  $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+  [Environment]::SetEnvironmentVariable('Path', "$user;$cm\CMake\bin;$cm\Ninja", 'User')
+  ```
+  Prüfen mit `cmake --version` und `ninja --version`. Eine eigene Installation von CMake (auch 4.x) und Ninja geht ebenso; Generator und CMake-Richtlinie setzt `.cargo/config.toml`.
+  **Der erste Build dauert rund 45 Minuten:** Der erste `cargo build` oder `cargo test --workspace` kompiliert OpenCascade 7.8 (rund 5.400 Dateien; gemessen am 16.10.2026 mit `-j 8` auf 8 Kernen/16 Threads und 16 GB RAM: 34,5 Minuten OpenCascade, rund 4 Minuten Bindings und Crates; ein kalter `cargo test --workspace --no-run` in einem Lauf am 17.10.2026: 46,5 Minuten ohne Ruhezustand). Danach dauert ein Build nach einer Änderung im Geometry-Crate Sekunden; der erste `cargo build --release` braucht noch einmal rund 5 Minuten (OpenCascade wird nur geprüft, die Bindings neu kompiliert). Jeder Worktree mit eigenem `target/` und jedes `cargo clean` baut OpenCascade neu. Bei wenig freiem RAM mit `-j 8` oder `-j 4` bauen. Den Pfad zum `target/`-Ordner kurz halten (höchstens rund 110 Zeichen), sonst stoßen die Objektdateien von OpenCascade an die Pfadgrenze von Windows (260 Zeichen).
 
 ## Termine
 
@@ -62,7 +70,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | ID | Meilenstein | Abhängig von | Strang | Wer | Status | Spec-Issue |
 | --- | --- | --- | --- | --- | --- | --- |
 | M0 | Übernahme und Tooling | – | Basis | Pascal | fertig | [#1](https://github.com/ghostcrawler24/Formwerk/issues/1) |
-| P1 | Prototyp: OpenCascade aus Rust | M0 | Basis | Pascal | offen | (Prototyp) |
+| P1 | Prototyp: OpenCascade aus Rust | M0 | Basis | Pascal | fertig | [#8](https://github.com/ghostcrawler24/Formwerk/issues/8) |
 | M1 | Walking Skeleton | P1 | Basis | Pascal | offen | |
 | M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | offen | |
 | M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | offen | |

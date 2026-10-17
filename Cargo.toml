@@ -1,7 +1,15 @@
 [workspace]
-members = ["crates/cad-agent-kernel", "crates/project-kernel"]
+members = ["crates/cad-agent-kernel", "crates/geometry", "crates/project-kernel"]
+# Vendorte Fremd-Crates: keine Workspace-Mitglieder, also ohne fmt/Clippy der Gates.
+exclude = ["third_party"]
 resolver = "2"
 
 [workspace.package]
 edition = "2024"
 rust-version = "1.85"
+
+# opencascade-rs 0.3.0 baut unter MSVC nicht; die gepatchten Kopien liegen in
+# third_party/ (siehe third_party/README.md).
+[patch.crates-io]
+opencascade = { path = "third_party/opencascade" }
+opencascade-sys = { path = "third_party/opencascade-sys" }

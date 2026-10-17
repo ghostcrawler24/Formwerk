@@ -5,7 +5,7 @@ How work goes from the issue tracker to `main`. Two people work in this repo in 
 ## Branches
 
 - **One branch per milestone**: `m<x>-<slug>` (e.g. `m3-wand`, `p1-opencascade`), cut from `main`. It is the milestone's **integration branch**; `/implement-spec` uses it as such.
-- **One commit per ticket** on that branch, carrying the ticket's test. Message `<type>: <ticket title> (#<n>)`, body `Closes #<n>`. A ticket built on its own worktree branch lands on the milestone branch as exactly one commit (`git merge --squash`, then commit with that message).
+- **One commit per ticket** on that branch, carrying the ticket's test (CI- and docs-only tickets: see **While implementing**). Message `<type>: <ticket title> (#<n>)`, body `Closes #<n>`. A ticket built on its own worktree branch lands on the milestone branch as exactly one commit (`git merge --squash`, then commit with that message).
 - **Milestone done:** PR `m<x>-<slug>` → `main`, merged with a merge commit (`gh pr merge --merge --delete-branch`) once CI is green, so `main` keeps one commit per ticket and a failing commit points at exactly one ticket.
 
 ## Before working on a ticket or switching milestones
@@ -18,7 +18,7 @@ Done when: the ticket is unblocked, assigned to you, and `git branch --show-curr
 
 ## While implementing
 
-- **Test-first, every ticket.** Each ticket adds at least one test that goes red without the change and green with it, at the seams in [ADR 0001](../adr/0001-teststrategie.md).
+- **Test-first, every ticket.** Each ticket adds at least one test that goes red without the change and green with it, at the seams in [ADR 0001](../adr/0001-teststrategie.md). Exception: a ticket that changes only CI configuration (`.github/`) or only documentation adds no test of its own; its evidence is the green CI run on the milestone PR, or the document itself, as named in its acceptance criteria.
 - **Field names** marked "Beim Bauen festzulegen" in `Documentation/`: once the code fixes them, write them back into the documentation page that marks them, in the ticket's commit.
 - After each ticket: full test suite and typecheck green on the milestone branch, then report the **frontier**.
 

@@ -29,8 +29,43 @@ jobs:
           cargo clippy --version
           cargo fmt --version
 
+      # Speichert ~/.cargo und die Crates von crates.io in target/, auch wenn ein späterer
+      # Schritt rot ist (Standard: nur bei Erfolg). OpenCascade nimmt rust-cache (v2.9.2) nicht
+      # mit: target/OCCT hält es wegen target/OCCT/build für ein Profil-Verzeichnis und leert
+      # es, und die Ausgaben von opencascade-sys löscht es, weil das Crate in third_party/ im
+      # Repo liegt. OpenCascade hat deshalb unten einen eigenen Cache.
       - name: Cargo-Cache
         uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      # Versionen der C++-Werkzeuge, mit denen das Build-Skript OpenCascade baut, für den
+      # Schlüssel des OpenCascade-Caches. cc und das cmake-Crate nehmen MSVC aus
+      # Microsoft.VCToolsVersion.default.txt. Ein neuer Compiler im Runner-Image baut
+      # OpenCascade ohnehin neu; mit neuem Schlüssel wird das Ergebnis danach auch gespeichert.
+      - name: C++-Werkzeuge
+        id: cxx-tools
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
+          $msvc = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -TotalCount 1).Trim()
+          $cmake = (cmake --version | Select-Object -First 1) -replace '^cmake version ', ''
+          $ninja = ninja --version
+          "versions=msvc$msvc-cmake$cmake-ninja$ninja" >> $env:GITHUB_OUTPUT
+
+      # Das Build-Skript von opencascade-sys baut OpenCascade (occt-sys) mit CMake und Ninja nach
+      # target/OCCT: build/ mit den Objektdateien, lib/ und include/ installiert. Liegt das
+      # Verzeichnis aus dem Cache vor, hat Ninja nichts zu kompilieren. Erst nach rust-cache
+      # laden, dessen Vorreinigung bei einem Teiltreffer sonst Teile von target/OCCT löscht.
+      # Schlüssel: .cargo/config.toml (CMake-Generator), C++-Werkzeuge, Cargo.lock (occt-sys,
+      # cmake, cc). Rust-Toolchain und third_party/ ändern OpenCascade nicht. Fallback nur bei
+      # gleicher .cargo/config.toml, denn einen Baum eines anderen Generators lehnt CMake ab.
+      - name: OpenCascade-Cache laden
+        id: occt-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: target/OCCT
+          key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml') }}-${{ steps.cxx-tools.outputs.versions }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml') }}-
 
       - name: Format
         run: cargo fmt --all --check
@@ -38,5 +73,33 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # Gleich nach Clippy, das OpenCascade baut, und auch bei rotem Clippy: Ein roter Schritt
+      # soll den teuren Build nicht verlieren. Die Datei output schreibt Cargo nur, wenn das
+      # Build-Skript von opencascade-sys in diesem Lauf erfolgreich war, OpenCascade also
+      # vollständig gebaut und installiert ist; aus dem Cargo-Cache kommt sie nie.
+      - name: OpenCascade-Cache speichern
+        if: ${{ !cancelled() && steps.occt-cache.outputs.cache-hit != 'true' && hashFiles('target/debug/build/opencascade-sys-*/output') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: target/OCCT
+          key: ${{ steps.occt-cache.outputs.cache-primary-key }}
+
       - name: Test
         run: cargo test --workspace
+
+      # Beleg im Log, ob dieser Lauf OpenCascade kompiliert hat. Das Build-Skript von
+      # opencascade-sys läuft in der CI jedes Mal (Path-Crate, frischer Checkout), seine Ausgabe
+      # enthält die von CMake und Ninja. Warm: 0 Quelldateien, und auf die Zeile mit
+      # target/OCCT/build folgt "[0/1] Install the project...".
+      - name: OpenCascade-Build belegen
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          outputs=(target/debug/build/opencascade-sys-*/output)
+          [ ${#outputs[@]} -gt 0 ] || echo "Das Build-Skript von opencascade-sys lief in diesem Lauf nicht erfolgreich."
+          for out in "${outputs[@]}"; do
+            echo "$out"
+            echo "Kompilierte Quelldateien von OpenCascade: $(grep -cE 'Building C(XX)? object' "$out" || true)"
+            grep -E 'Build files have been written to|Install the project' "$out" || true
+          done

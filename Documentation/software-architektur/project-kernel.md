@@ -1,11 +1,13 @@
 # Project Kernel – der Code als Flowchart
 
-Der einzige lauffähige Code ist ein Rust-Workspace aus zwei Teilen:
+Der lauffähige Code ist ein Rust-Workspace. Den Project Kernel bilden zwei Teile davon:
 
 - [`crates/project-kernel`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/crates/project-kernel/src/): die Bibliothek, ca. 3.400 Zeilen. Einzige Abhängigkeit ist `serde_json`.
 - [`crates/cad-agent-kernel`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs): ein kleines Kommandozeilen-Programm (CLI) mit 183 Zeilen.
 
 Dazu kommen 99 Tests und 14 Testprojekte.
+
+Seit P1 gehört als dritter Teil das Geometry-Crate [`crates/geometry`](../../crates/geometry/) zum Workspace: Es lädt ein Projekt über den Project Kernel und macht aus jeder geraden Wand über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Der Kernel hängt nicht davon ab.
 
 ## Überblick: Wer ruft was auf
 
@@ -90,13 +92,13 @@ flowchart LR
 
 - **Nicht speichern und nicht ändern:** Der Kernel ist nur lesend.
 - **Ein leeres Projekt gilt als ungültig**, weil mindestens ein Bauteil Pflicht ist.
-- **Keine echte Geometrie:** nur Hüllquader, keine Körper und keine Planlinien.
+- **Keine echte Geometrie im Kernel:** nur Hüllquader, keine Körper und keine Planlinien. Den Volumenkörper der geraden Wand rechnet seit P1 das Geometry-Crate.
 - **Nicht ausgewertet** werden CAD-Attribute (`cad/`), Workflows und der Inhalt des Provenance Log.
 - **Vergleich nur über den Text:** Eine reine Formatierungsänderung zählt schon als „Updated“.
 
 ## Ausführen
 
-Rust muss installiert sein:
+Rust muss installiert sein. `cargo test --workspace` baut auch das Geometry-Crate und braucht dafür CMake und Ninja im PATH; der erste Build kompiliert OpenCascade und dauert rund 45 Minuten ([Vor dem Start](../../docs/plan.md#vor-dem-start)). Nur den Kernel testet `cargo test -p project-kernel -p cad-agent-kernel`.
 
 ```sh
 cargo test --workspace

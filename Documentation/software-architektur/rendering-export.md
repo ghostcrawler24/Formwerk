@@ -1,6 +1,6 @@
 # Rendering und Export
 
-**Stand:** Beschlossen am 08.10.2026, nicht gebaut
+**Stand:** Beschlossen am 08.10.2026, nicht gebaut. Ausnahme: das Geometry-Crate für die gerade Wand (P1, siehe [Womit gerendert wird](#womit-gerendert-wird)).
 
 ## Womit gerendert wird
 
@@ -9,6 +9,8 @@ Gerendert wird mit **three.js** in der Webview, im Browser bzw. in der Tauri-Web
 Die schwere Rechenarbeit liegt in Rust. three.js zeigt nur fertige Geometrie an.
 
 **Geometrie-Kern:** Auf dem Desktop rechnet **OpenCascade** (beschlossen am 12.10.2026), der verbreitete offene CAD-Kern, den z. B. FreeCAD nutzt. Er liefert exakte Geometrie und robuste Operationen für Nodes wie Boolean, Loft und Abrunden/Fase. Er ist eine C++-Bibliothek, wird aus Rust angebunden und sitzt austauschbar hinter `trait GeometryEngine`. Der Project Kernel selbst bleibt ohne CAD-Kern, wie in ADR [0131](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0131-project-kernel-prototype-starts-in-rust-without-native-cad-kernel-dependencies.md); nur das Geometry-Crate nutzt OpenCascade (siehe [Modularität](software-architektur-README.md#modularität)). Für das Web bleibt offen, ob eine leichtere Engine oder ein Server rechnet (siehe [Plattformen](plattformen.md#offen)).
+
+**Binding und Build** (beschlossen am 17.10.2026 nach dem Prototyp P1, [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)): Das Geometry-Crate bindet OpenCascade 7.8.1 über das Binding **opencascade-rs** an, gepatcht in `third_party/`, bis ein Release den Fix für MSVC enthält. Gebaut wird mit dem Feature `builtin`: Der erste Build kompiliert OpenCascade mit CMake und Ninja aus dem Quellcode (lokal rund 45 Minuten), das Programm linkt es statisch und braucht keine DLLs von OpenCascade. Gebaut ist bisher nur die gerade Wand als Anzeige-Mesh. Messwerte, Alternativen und die LGPL-Folgen für die Weitergabe stehen im ADR.
 
 ```mermaid
 flowchart TD
