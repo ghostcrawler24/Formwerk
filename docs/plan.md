@@ -190,7 +190,7 @@ flowchart LR
 - **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist.
 - **Nicht drin:** Flow Mode und Topbar-Design (werden überarbeitet).
 - **Fertig, wenn:** Das rechte Panel per Ziehen nach links docken, App neu starten, die Anordnung ist erhalten; „Grundanordnung“ stellt sie wieder her; Git-Panel, KI-Chat und Node View laufen ohne Änderung weiter; Doppelklick auf eine Wand öffnet das visuelle Popup mit 2D- und 3D-Vorschau, und Einschalten des Sockels blendet seinen Abschnitt ein.
-- **Doku:** [UI](../Documentation/ui/ui-README.md), [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html)
+- **Doku:** [UI](../Documentation/ui/ui-README.md), [`Documentation/Refernez/formwerk-ui.html`](../Documentation/Refernez/formwerk-ui.html)
 
 ### M5 – Decke, Fenster, Tür
 

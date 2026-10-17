@@ -1,6 +1,6 @@
 # UI
 
-Grundlage ist das UI-Template [`Refernez/formwerk-ui.html`](../../Refernez/formwerk-ui.html). Es enthält **nur** Markup, Styles und minimale UI-Logik (Tabs, Flow-Schalter, aktive Zustände, verschiebbare Palette, Dialog). Es gibt keine 3D-Engine, kein Datenmodell und keinen KI-Aufruf.
+Grundlage ist das UI-Template [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html). Es enthält **nur** Markup, Styles und minimale UI-Logik (Tabs, Flow-Schalter, aktive Zustände, verschiebbare Palette, Dialog). Es gibt keine 3D-Engine, kein Datenmodell und keinen KI-Aufruf.
 
 In der [Zielarchitektur](../software-architektur/software-architektur-README.md) ist die Oberfläche die **UI Shell** (React + TypeScript in Tauri). Sie zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern. Prüfen, Speichern, Geometrie, Provenance und Git-Zustand gehören **nicht** in die UI.
 
@@ -200,7 +200,7 @@ Wahl zwischen **ZIP-/.cadagent-Datei** und **entpacktem Git-Ordner** (siehe [Dre
 
 ### Layout im Template
 
-So ist das [Template](../../Refernez/formwerk-ui.html) heute aufgebaut. Maßgeblich für das MVP ist die [Grundanordnung](#grundanordnung).
+So ist das [Template](../Refernez/formwerk-ui.html) heute aufgebaut. Maßgeblich für das MVP ist die [Grundanordnung](#grundanordnung).
 
 ```text
 ┌────────────────────────────────────────────────────────────┐
@@ -322,4 +322,4 @@ Diese Punkte im Template passen noch nicht zu den Beschlüssen in den anderen Be
   - Nach dem MVP: Routinen-Editor ([Routinen](../routinen/routinen-README.md))
 - **Technik:** Das Template ist reines HTML/JS; Ziel ist React + TypeScript in Tauri. Die Funktionsreferenz `formwerk-flow.html`, auf die das Template verweist, liegt nicht in diesem Repo.
 
-Quellen: [`Refernez/formwerk-ui.html`](../../Refernez/formwerk-ui.html) · Frontend-Oberflächen laut Zielarchitektur: [`target-application-architecture-proposal.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/software-architecture/target-application-architecture-proposal.md)
+Quellen: [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html) · Frontend-Oberflächen laut Zielarchitektur: [`target-application-architecture-proposal.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/software-architecture/target-application-architecture-proposal.md)

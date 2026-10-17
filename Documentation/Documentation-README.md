@@ -4,7 +4,7 @@
 
 **Gebaut ist bisher nur der Project Kernel:** eine Rust-Bibliothek mit CLI, die ein Projekt liest, prüft und zwei Stände vergleicht. Alles andere ist beschlossen, aber nicht umgesetzt.
 
-> **Stand:** 13. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](../Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](../Refernez/formwerk-ui.html)
+> **Stand:** 13. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](Refernez/formwerk-ui.html)
 > Quellenlinks zeigen auf das alte Repo [`ghostcrawler24/CAD-Agent`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135), Commit `4471135`.
 > Die Diagramme sind **Mermaid**-Flowcharts. GitHub zeigt sie direkt an; in VS Code braucht die Markdown-Vorschau die Erweiterung *Markdown Preview Mermaid Support*. Unter jedem Diagramm liegt es zusätzlich als **SVG** (zum Hineinzoomen) und **PNG** (für Word oder PDF) im Ordner `diagramme/` des Bereichs. Die Quelle ist immer der Mermaid-Code; nach einer Änderung werden SVG und PNG neu erzeugt.
 
@@ -39,6 +39,6 @@ Alle Bereiche markieren den Umsetzungsstand mit denselben Begriffen:
 | Was | Aktion |
 | --- | --- |
 | `CONTEXT.md`, `crates/`, `tests/support/`, `fixtures/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | **1:1 übernehmen** |
-| `Projekt.md` | Ist in diesen Ordner aufgeteilt. Das Original liegt unverändert unter [`Refernez/`](../Refernez/Projekt.md). |
+| `Projekt.md` | Ist in diesen Ordner aufgeteilt. Das Original liegt unverändert unter [`Refernez/`](Refernez/Projekt.md). |
 | ADRs, deutsche Ursprungsdokumente, Architektur-Doku | **Nicht kopieren.** Bei Bedarf über die Quellenlinks nachlesen und verdichtet neu schreiben. |
 | `.agents/skills/`, `skills-lock.json`, `docs/c4-architecture/`, `.github/workflows/`, `docs/agents/` | **Im alten Repo lassen** (Prozess-Tooling) |
