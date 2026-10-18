@@ -6,12 +6,15 @@ mod change_application;
 mod change_summary;
 mod creation;
 mod derivation;
+mod id_counters;
 mod numerical_interpretation;
 mod representation;
 mod validation;
 mod writing;
 
-pub use change_application::{ChangeOutcome, ChangeStatus, NewWall, ProjectChange, apply_change};
+pub use change_application::{
+    ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
+};
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,

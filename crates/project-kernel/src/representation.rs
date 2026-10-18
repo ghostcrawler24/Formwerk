@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::format_project_record_path;
+use crate::{ChangedRecord, format_project_record_path};
 
 pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
     let root = source.as_ref().to_path_buf();
@@ -86,16 +86,20 @@ impl ProjectSnapshot {
         }
     }
 
-    /// The project state with `record` added, or replacing the record at its path, built in
-    /// memory exactly as if it had been loaded from the project folder.
-    pub(crate) fn with_record(&self, record: ProjectRecord) -> Self {
-        let mut records = self
-            .records
-            .iter()
-            .filter(|existing| existing.relative_path != record.relative_path)
-            .cloned()
-            .collect::<Vec<_>>();
-        records.push(record);
+    /// The project state after `changes`, built in memory exactly as if it had been loaded
+    /// from the project folder: each changed record gets its text after the change, or is
+    /// gone if the change deletes it.
+    pub(crate) fn with_changes(&self, changes: &[ChangedRecord]) -> Self {
+        let mut records = self.records.clone();
+        for change in changes {
+            records.retain(|record| record.relative_path != change.path());
+            if let Some(text) = change.after() {
+                records.push(ProjectRecord::new(
+                    change.path().to_path_buf(),
+                    text.to_string(),
+                ));
+            }
+        }
         Self::from_records(self.root.clone(), records)
     }
 

@@ -1,8 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use project_kernel::{
-    ChangeStatus, NewWall, ProjectChange, ValidationReport, ValidationSeverity, ValidationStatus,
-    apply_change, create_project, load_project, validate_project_path,
+    ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, ValidationReport,
+    ValidationSeverity, ValidationStatus, apply_change, create_project, load_project,
+    validate_project_path,
 };
 use serde_json::json;
 
@@ -53,12 +54,45 @@ const NEW_WALL_RECORD: &str = r#"{
 }
 "#;
 
+/// `id-counters.json` after the first wall of a project.
+const FIRST_ID_COUNTERS_RECORD: &str = r#"{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "wall": 1
+  }
+}
+"#;
+
+/// Path, text before and text after of each record an outcome names.
+fn changed_records(outcome: &ChangeOutcome) -> Vec<(&Path, Option<&str>, Option<&str>)> {
+    outcome
+        .changed_records()
+        .iter()
+        .map(|record| (record.path(), record.before(), record.after()))
+        .collect()
+}
+
+/// Paths of the records an outcome names.
+fn changed_paths(outcome: &ChangeOutcome) -> Vec<&Path> {
+    outcome
+        .changed_records()
+        .iter()
+        .map(ChangedRecord::path)
+        .collect()
+}
+
 #[test]
-fn creating_a_wall_in_a_new_project_writes_its_object_record_byte_for_byte_and_keeps_the_project_valid()
+fn creating_a_wall_in_a_new_project_writes_its_object_record_and_id_counters_byte_for_byte_and_names_both()
  {
     let fixture = ProjectFixture::empty_folder("Musterhaus");
     create_project(fixture.path()).expect("project should be created in an empty folder");
     let project_records = fixture.files();
+    assert_eq!(
+        file_paths(&fixture),
+        ["project.json", "storeys.json"],
+        "a new project still consists of exactly two files"
+    );
 
     let outcome = apply_change(
         fixture.path(),
@@ -73,16 +107,33 @@ fn creating_a_wall_in_a_new_project_writes_its_object_record_byte_for_byte_and_k
         outcome.report().diagnostics()
     );
     assert_eq!(
-        outcome.written_paths(),
-        [PathBuf::from("objects/wall-001/object.json")]
+        changed_records(&outcome),
+        [
+            (
+                Path::new("objects/wall-001/object.json"),
+                None,
+                Some(NEW_WALL_RECORD)
+            ),
+            (
+                Path::new("id-counters.json"),
+                None,
+                Some(FIRST_ID_COUNTERS_RECORD)
+            ),
+        ]
     );
     assert_eq!(outcome.new_entity_ids(), ["wall-001"]);
 
     let mut expected_files = project_records;
-    expected_files.push((
-        "objects/wall-001/object.json".to_string(),
-        NEW_WALL_RECORD.to_string(),
-    ));
+    expected_files.extend([
+        (
+            "objects/wall-001/object.json".to_string(),
+            NEW_WALL_RECORD.to_string(),
+        ),
+        (
+            "id-counters.json".to_string(),
+            FIRST_ID_COUNTERS_RECORD.to_string(),
+        ),
+    ]);
     expected_files.sort();
     assert_eq!(fixture.files(), expected_files);
 
@@ -120,12 +171,16 @@ fn a_new_wall_gets_the_number_after_the_highest_existing_wall_without_filling_ga
     assert_eq!(second.status(), ChangeStatus::Accepted);
     assert_eq!(second.new_entity_ids(), ["wall-002"]);
     assert_eq!(
-        second.written_paths(),
-        [PathBuf::from("objects/wall-002/object.json")]
+        changed_paths(&second),
+        [
+            Path::new("objects/wall-002/object.json"),
+            Path::new("id-counters.json")
+        ]
     );
     assert_eq!(
         file_paths(&fixture),
         [
+            "id-counters.json",
             "objects/wall-001/object.json",
             "objects/wall-002/object.json",
             "project.json",
@@ -157,6 +212,7 @@ fn a_new_wall_gets_the_number_after_the_highest_existing_wall_without_filling_ga
     assert_eq!(
         file_paths(&fixture),
         [
+            "id-counters.json",
             "objects/wall-001/object.json",
             "objects/wall-007/object.json",
             "objects/wall-008/object.json",
@@ -286,7 +342,7 @@ fn a_change_whose_project_state_has_a_validation_error_is_blocked_and_changes_no
             )],
             "{case}"
         );
-        assert!(outcome.written_paths().is_empty(), "{case}");
+        assert!(outcome.changed_records().is_empty(), "{case}");
         assert!(outcome.new_entity_ids().is_empty(), "{case}");
         assert_eq!(fixture.files(), before, "{case}");
     }
@@ -329,8 +385,11 @@ fn a_wall_in_a_project_with_a_validation_warning_is_written_and_the_report_keeps
     );
     assert_eq!(outcome.new_entity_ids(), ["wall-002"]);
     assert_eq!(
-        outcome.written_paths(),
-        [PathBuf::from("objects/wall-002/object.json")]
+        changed_paths(&outcome),
+        [
+            Path::new("objects/wall-002/object.json"),
+            Path::new("id-counters.json")
+        ]
     );
     assert!(
         load_project(fixture.path())

@@ -1,0 +1,123 @@
+//! ID assignment without reuse: the optional Project Record `id-counters.json` keeps the
+//! highest number ever given out per ID prefix, so an ID never comes back, not even after
+//! the Project Entity with the highest number was deleted.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::ProjectSnapshot;
+use crate::validation::RECORD_SCHEMA_VERSION;
+use crate::writing::format_project_record;
+
+/// Path of the record, relative to the project folder.
+pub(crate) const ID_COUNTERS_RECORD: &str = "id-counters.json";
+
+/// The IDs one change gives out, and the counters they leave in `id-counters.json`.
+pub(crate) struct IdAssignment<'a> {
+    snapshot: &'a ProjectSnapshot,
+    /// Highest number given out by this change, per prefix.
+    assigned: BTreeMap<String, u64>,
+}
+
+impl<'a> IdAssignment<'a> {
+    pub(crate) fn new(snapshot: &'a ProjectSnapshot) -> Self {
+        Self {
+            snapshot,
+            assigned: BTreeMap::new(),
+        }
+    }
+
+    /// `<prefix>-NNN` with at least three digits: one more than the counter of `prefix`,
+    /// than the highest number of any Project Entity ID of the form `<prefix>-<digits>` and
+    /// than any number this change gave out already, whichever is highest. Gaps are never
+    /// filled. A project without `id-counters.json`, such as one from M1, counts from its
+    /// highest ID.
+    pub(crate) fn next_id(&mut self, prefix: &str) -> String {
+        let highest_existing = self
+            .snapshot
+            .index()
+            .entities()
+            .filter_map(|entry| entry.id().strip_prefix(prefix)?.strip_prefix('-'))
+            .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+            .filter_map(|digits| digits.parse::<u64>().ok())
+            .max()
+            .unwrap_or(0);
+        let highest_assigned = self.assigned.get(prefix).copied().unwrap_or(0);
+        let number = highest_existing
+            .max(self.counter(prefix))
+            .max(highest_assigned)
+            .saturating_add(1);
+        self.assigned.insert(prefix.to_string(), number);
+        format!("{prefix}-{number:03}")
+    }
+
+    /// Text of `id-counters.json` with the counter of every prefix this change gave out an
+    /// ID for; `None` if it gave out none. A new record holds only these counters. An
+    /// existing one keeps its other fields and their order; a record that cannot take the
+    /// counters stays as it is, and validation blocks the change for it.
+    pub(crate) fn record_text(&self) -> Option<String> {
+        if self.assigned.is_empty() {
+            return None;
+        }
+        let Some(record) = self.snapshot.record(ID_COUNTERS_RECORD) else {
+            return Some(format_project_record(&IdCountersJson {
+                record_schema_version: RECORD_SCHEMA_VERSION,
+                record_type: "idCounters",
+                counters: &self.assigned,
+            }));
+        };
+        Some(
+            record
+                .json()
+                .cloned()
+                .and_then(|json| self.with_counters(json))
+                .map_or_else(
+                    || record.text().to_string(),
+                    |json| format_project_record(&json),
+                ),
+        )
+    }
+
+    /// `json` with the counters of this change in its `counters` object, which keeps its
+    /// other counters and is sorted by prefix. `None` if `counters` is no object or holds a
+    /// counter of one of these prefixes that is no integer of at least 0, so a counter that
+    /// cannot be read is never overwritten.
+    fn with_counters(&self, mut json: Value) -> Option<Value> {
+        let counters = json.get_mut("counters")?.as_object_mut()?;
+        if self.assigned.keys().any(|prefix| {
+            counters
+                .get(prefix)
+                .is_some_and(|counter| !counter.is_u64())
+        }) {
+            return None;
+        }
+        for (prefix, number) in &self.assigned {
+            counters.insert(prefix.clone(), Value::from(*number));
+        }
+        counters.sort_keys();
+        Some(json)
+    }
+
+    /// The counter of `prefix` in `id-counters.json`; 0 without the record or the counter,
+    /// and for a counter that is no integer of at least 0, which validation reports.
+    fn counter(&self, prefix: &str) -> u64 {
+        self.snapshot
+            .record(ID_COUNTERS_RECORD)
+            .and_then(|record| record.json())
+            .and_then(|json| json.get("counters"))
+            .and_then(|counters| counters.get(prefix))
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct IdCountersJson<'a> {
+    record_schema_version: i64,
+    #[serde(rename = "type")]
+    record_type: &'static str,
+    counters: &'a BTreeMap<String, u64>,
+}

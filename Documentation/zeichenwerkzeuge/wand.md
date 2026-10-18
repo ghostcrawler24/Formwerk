@@ -34,9 +34,10 @@
 
 Seit M1 legt der Project Kernel eine Wand mit der Änderung **„Wand anlegen“** an (`apply_change`, siehe [Project Kernel](../software-architektur/project-kernel.md#was-der-code-noch-nicht-kann)). Eingabe sind Base Storey (ID), Start- und Endpunkt im Grundriss (x, y in m), Dicke und Höhe. Der Kernel
 
-- vergibt die ID `wall-NNN` (mindestens dreistellig) als höchste vorhandene Nummer plus 1. Lücken füllt er nicht: Gibt es `wall-007`, kommt `wall-008`, auch wenn `wall-002` fehlt;
+- vergibt die ID `wall-NNN` (mindestens dreistellig): eins mehr als das Maximum aus dem Zähler `wall` in `id-counters.json` und der höchsten vorhandenen Nummer. Lücken füllt er nicht, und die ID einer gelöschten Wand kommt nie wieder: Gibt es `wall-007`, kommt `wall-008`, auch wenn `wall-002` fehlt; steht der Zähler auf 9, kommt `wall-010` (siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden));
 - setzt z beider Achspunkte auf die Höhenlage (`elevation`) des Base Storey; was ein Versatz bedeutet, legt M3 fest;
 - schreibt `objects/wall-NNN/object.json` mit `id`, `recordSchemaVersion` 1, `type` `wall`, `role` `block`, `name` „Wand“, `references.baseStorey`, `placement` (`coordinateFrame` `project`, `axis`) und `parameters` (`height`, `thickness`), ohne `referenceSide` und `layerRef` (beides M3). Das Format ist dasselbe wie bei einem [neuen Projekt](../text-basiertes-speichern/ordnerstruktur.md#neues-projekt);
+- schreibt seit M2 in derselben Änderung `id-counters.json` mit dem Zähler `wall` auf NNN; fehlt die Datei, legt er sie an. Beide Dateien kommen ganz oder gar nicht an: Lässt sich eine nicht schreiben, fehlt danach auch die andere, und der Fehler nennt den Pfad. Das Ergebnis der Änderung nennt beide Dateien mit ihrem Inhalt vorher (bei einer neuen Datei keiner) und nachher;
 - prüft vorher das Projekt mit der neuen Wand im Speicher. Ergibt das einen Validation Error, etwa bei einer Wand ohne Länge oder auf einem unbekannten Storey, ist die Änderung **blockiert**, und keine Datei ändert sich. Ein Projekt, das schon einen Fehler hat, nimmt deshalb erst eine Wand an, wenn der Fehler behoben ist. Warnungen blockieren nicht.
 
 Eine 4 m lange Wand auf dem Erdgeschoss eines neuen Projekts, Dicke 0.24 m, Höhe 2.80 m:

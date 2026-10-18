@@ -1,17 +1,17 @@
 //! Applying a change: the one writing operation on an existing project.
 //!
 //! A change becomes a new project state in memory, built like a loaded project, and is
-//! validated there. Only a state without Validation Error is written; a blocked change
-//! leaves every file unchanged. An already invalid project therefore accepts no change until
-//! its errors are fixed. Validation Warnings never block.
+//! validated there. Only a state without Validation Error is written, all of its records or
+//! none; a blocked change leaves every file unchanged. An already invalid project therefore
+//! accepts no change until its errors are fixed. Validation Warnings never block.
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::representation::ProjectRecord;
+use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
 use crate::validation::RECORD_SCHEMA_VERSION;
-use crate::writing::{format_project_record, write_new_project_record};
+use crate::writing::{format_project_record, write_changed_records};
 use crate::{
     ProjectKernelError, ProjectSnapshot, Storey, ValidationReport, load_project, validate_project,
 };
@@ -45,12 +45,38 @@ pub enum ChangeStatus {
     Blocked,
 }
 
+/// A Project Record that a change creates, replaces or deletes, with its text before and
+/// after the change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedRecord {
+    path: PathBuf,
+    before: Option<String>,
+    after: Option<String>,
+}
+
+impl ChangedRecord {
+    /// Path relative to the project folder, joined with `/`.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Text before the change; `None` for a new record.
+    pub fn before(&self) -> Option<&str> {
+        self.before.as_deref()
+    }
+
+    /// Text after the change; `None` for a deleted record.
+    pub fn after(&self) -> Option<&str> {
+        self.after.as_deref()
+    }
+}
+
 /// Result of [`apply_change`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChangeOutcome {
     status: ChangeStatus,
     report: ValidationReport,
-    written_paths: Vec<PathBuf>,
+    changed_records: Vec<ChangedRecord>,
     new_entity_ids: Vec<String>,
 }
 
@@ -64,10 +90,11 @@ impl ChangeOutcome {
         &self.report
     }
 
-    /// Project Records written, relative to the project folder and joined with `/`. Empty
-    /// when blocked.
-    pub fn written_paths(&self) -> &[PathBuf] {
-        &self.written_paths
+    /// Every Project Record the change created, replaced or deleted, with its text before
+    /// and after; for „Wand anlegen“ the object record, then `id-counters.json`. Empty when
+    /// blocked.
+    pub fn changed_records(&self) -> &[ChangedRecord] {
+        &self.changed_records
     }
 
     /// IDs assigned to new Project Entities. Empty when blocked, because nothing was created.
@@ -85,35 +112,50 @@ pub fn apply_change(
     change: &ProjectChange,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
     let snapshot = load_project(project)?;
-    let (entity_id, relative_path, text) = match change {
-        ProjectChange::CreateWall(wall) => new_wall_record(&snapshot, wall),
+    let (new_entity_ids, texts) = match change {
+        ProjectChange::CreateWall(wall) => create_wall(&snapshot, wall),
     };
+    let changed_records = texts
+        .into_iter()
+        .map(|(path, after)| ChangedRecord {
+            before: snapshot
+                .record(&path)
+                .map(|record| record.text().to_string()),
+            path,
+            after,
+        })
+        .collect::<Vec<_>>();
 
-    let record = ProjectRecord::new(PathBuf::from(&relative_path), text);
-    let report = validate_project(&snapshot.with_record(record.clone()));
+    let report = validate_project(&snapshot.with_changes(&changed_records));
     if !report.is_success() {
         return Ok(ChangeOutcome {
             status: ChangeStatus::Blocked,
             report,
-            written_paths: Vec::new(),
+            changed_records: Vec::new(),
             new_entity_ids: Vec::new(),
         });
     }
 
-    write_new_project_record(snapshot.root(), &relative_path, record.text())?;
+    write_changed_records(snapshot.root(), &changed_records)?;
     Ok(ChangeOutcome {
         status: ChangeStatus::Accepted,
         report,
-        written_paths: vec![PathBuf::from(relative_path)],
-        new_entity_ids: vec![entity_id],
+        changed_records,
+        new_entity_ids,
     })
 }
 
-/// ID, path and text of the object record for `wall`. An unknown Base Storey gives z = 0.0;
-/// validation then blocks the wall for its missing Storey. Numbers that are not finite are
-/// written as `null`, which validation blocks as well.
-fn new_wall_record(snapshot: &ProjectSnapshot, wall: &NewWall) -> (String, String, String) {
-    let id = next_wall_id(snapshot);
+/// Texts of the Project Records a change leaves, by path relative to the project folder;
+/// `None` for a record it deletes.
+type RecordTexts = Vec<(PathBuf, Option<String>)>;
+
+/// „Wand anlegen“: the ID of the new wall, its object record and `id-counters.json` with
+/// the counter of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the
+/// wall for its missing Storey. Numbers that are not finite are written as `null`, which
+/// validation blocks as well.
+fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, RecordTexts) {
+    let mut ids = IdAssignment::new(snapshot);
+    let id = ids.next_id("wall");
     let z = snapshot
         .first_storey(&wall.base_storey)
         .map_or(0.0, Storey::elevation);
@@ -138,23 +180,15 @@ fn new_wall_record(snapshot: &ProjectSnapshot, wall: &NewWall) -> (String, Strin
             thickness: wall.thickness,
         },
     });
-    let relative_path = format!("objects/{id}/object.json");
-    (id, relative_path, text)
-}
-
-/// `wall-NNN` with at least three digits: one more than the highest number of any Project
-/// Entity ID of the form `wall-<digits>`. Gaps are never filled, so the ID of a wall that
-/// still exists is never given out again.
-fn next_wall_id(snapshot: &ProjectSnapshot) -> String {
-    let highest = snapshot
-        .index()
-        .entities()
-        .filter_map(|entry| entry.id().strip_prefix("wall-"))
-        .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
-        .filter_map(|digits| digits.parse::<u64>().ok())
-        .max()
-        .unwrap_or(0);
-    format!("wall-{:03}", highest.saturating_add(1))
+    let mut texts = vec![(
+        PathBuf::from(format!("objects/{id}/object.json")),
+        Some(text),
+    )];
+    texts.extend(
+        ids.record_text()
+            .map(|text| (PathBuf::from(ID_COUNTERS_RECORD), Some(text))),
+    );
+    (vec![id], texts)
 }
 
 #[derive(Serialize)]

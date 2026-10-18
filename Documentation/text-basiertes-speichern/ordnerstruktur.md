@@ -4,6 +4,7 @@
 projekt/                                = Git-Repository
 ├── project.json                        Manifest: ID, Schema-Version, Typ, Name      Gebaut
 ├── storeys.json                        Geschosse mit Höhenlage                      Gebaut
+├── id-counters.json                    höchste je vergebene Nummer pro ID-Präfix    Gebaut
 ├── objects/
 │   ├── wall-001/                       Ordnername = stabile ID
 │   │   ├── object.json                 Wand (Block)                                 Gebaut
@@ -68,12 +69,13 @@ Aus dem Ordner `Haus Müller` wird so:
 }
 ```
 
-Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
+Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. `id-counters.json` kommt erst mit der ersten vergebenen ID dazu, in M2 mit der ersten Wand (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)). Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
 
 Wo die einzelnen Teile beschrieben sind:
 
 | Ordner / Datei | Details |
 | --- | --- |
+| `id-counters.json` | [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden) |
 | `objects/` | [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md), [Aufbau einer Bauteil-Datei](bauteil-datei.md), [Freier Node-Workflow](../node-flow/node-flow-README.md#freier-node-workflow) |
 | `assets/` | [Objekt (`genericObject`)](../zeichenwerkzeuge/objekt.md) |
 | `views/` | [2D-Annotationen und Views](../zeichenwerkzeuge/2d-annotationen.md) |

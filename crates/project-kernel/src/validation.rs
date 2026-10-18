@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{number_field, wall_axis, wall_axis_length, wall_height};
 use crate::representation::{documentation_object_reference, object_host_reference, string_field};
 use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
@@ -36,6 +37,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_json_records(snapshot, &mut diagnostics);
     validate_project_record(snapshot, &mut diagnostics);
     validate_storey_record(snapshot, &mut diagnostics);
+    validate_id_counters_record(snapshot, &mut diagnostics);
     validate_asset_records(snapshot, &mut diagnostics);
     validate_object_records(snapshot, &mut diagnostics);
     validate_view_records(snapshot, &mut diagnostics);
@@ -1115,6 +1117,47 @@ fn validate_duplicate_entity_ids(
                     view_override.id(),
                     first_path.display()
                 ),
+            ));
+        }
+    }
+}
+
+/// `id-counters.json` is optional. If it is there, it has `recordSchemaVersion` 1, `type`
+/// `idCounters` and a `counters` object whose counters are integers of at least 0. A counter
+/// below an existing number is no error; the next ID follows the higher one.
+fn validate_id_counters_record(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(record) = snapshot.record(ID_COUNTERS_RECORD) else {
+        return;
+    };
+    let Some(json) = record.json() else {
+        return;
+    };
+
+    require_schema_version(record, json, diagnostics);
+    require_string_value(
+        record,
+        json,
+        "type",
+        "idCounters",
+        "id-counters.json must identify the record as idCounters",
+        diagnostics,
+    );
+
+    let Some(counters) = json.get("counters").and_then(Value::as_object) else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "id-counters.json must contain a counters object",
+        ));
+        return;
+    };
+    for (prefix, counter) in counters {
+        if !counter.is_u64() {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("id-counters.json counter {prefix} must be an integer of at least 0"),
             ));
         }
     }
