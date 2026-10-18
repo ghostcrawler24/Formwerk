@@ -73,6 +73,8 @@ Eine 4 m lange Wand auf dem Erdgeschoss eines neuen Projekts, Dicke 0.24 m, Höh
 }
 ```
 
+Im offenen Projekt legt der Application Orchestrator die Wand an (`create_wall`, [#24](https://github.com/ghostcrawler24/Formwerk/issues/24)): Er gibt die Eingabe an „Änderung anwenden“ weiter, lädt das Projekt danach über den Kernel neu und gibt den neuen Projektzustand zurück (Name, Storeys, Diagnosen). Eine blockierte Wand ist ein Ergebnis „blockiert“, kein Fehler: Es enthält den Prüfbericht und eine Meldung für die UI mit den Validation Errors des Kernels, etwa „Die Wand wurde nicht angelegt: wall wall-001 placement.axis must have a length greater than zero in plan.“, und der Projektzustand bleibt unverändert. Ohne offenes Projekt meldet der Orchestrator „Es ist kein Projekt geöffnet.“
+
 ## Offen
 
 - **Beim Bauen festzulegen:** Feldnamen für Bezugsseite (Schicht, frei), Bogen und Neigung der Achse, Versatz und die gespeicherte Verknüpfung.

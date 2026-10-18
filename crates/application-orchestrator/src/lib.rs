@@ -8,8 +8,9 @@
 //!
 //! Every operation returns plain data or an [`OrchestratorError`] with a message for the
 //! UI, never a panic. Each group of operations has its own module with an `impl
-//! Orchestrator` block: `projects.rs` (create, open, close, project state) and
-//! `recent_projects.rs` (the list of recently used projects).
+//! Orchestrator` block: `projects.rs` (create, open, close, project state),
+//! `recent_projects.rs` (the list of recently used projects) and `changes.rs` (changes to
+//! the open project, like „Wand anlegen“).
 
 use std::path::PathBuf;
 
@@ -17,11 +18,13 @@ use geometry::GeometryEngine;
 use project_kernel::{ProjectSnapshot, ValidationReport};
 use version_control::VersionControl;
 
+mod changes;
 mod error;
 mod projects;
 mod recent_projects;
 mod state;
 
+pub use changes::{ChangeResult, ChangeStatus, NewWall};
 pub use error::OrchestratorError;
 pub use recent_projects::RecentProject;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};

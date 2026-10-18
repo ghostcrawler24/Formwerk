@@ -95,7 +95,7 @@ fn absolute(folder: &Path) -> PathBuf {
     std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf())
 }
 
-fn kernel_error(folder: &Path, error: ProjectKernelError) -> OrchestratorError {
+pub(crate) fn kernel_error(folder: &Path, error: ProjectKernelError) -> OrchestratorError {
     match error {
         ProjectKernelError::ReadPath { path, source }
             if path == folder && source.kind() == ErrorKind::NotFound =>
