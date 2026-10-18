@@ -742,6 +742,10 @@ impl Error for ProjectKernelError {
     }
 }
 
+/// Folders without Project Records, skipped at any depth while loading: `.cache/`
+/// holds derived outputs, `.git/` the Git repository that every project is.
+const SKIPPED_DIRECTORIES: &[&str] = &[".cache", ".git"];
+
 fn collect_project_records(
     root: &Path,
     current: &Path,
@@ -753,7 +757,8 @@ fn collect_project_records(
         let file_type = entry.file_type().map_err(read_path_error(root, &path))?;
 
         if file_type.is_dir() {
-            if entry.file_name() != ".cache" {
+            let file_name = entry.file_name();
+            if !SKIPPED_DIRECTORIES.iter().any(|name| file_name == *name) {
                 collect_project_records(root, &path, records)?;
             }
             continue;

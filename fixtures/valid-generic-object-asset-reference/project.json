@@ -1,6 +1,6 @@
 {
   "id": "project-valid-generic-object-asset-reference",
   "recordSchemaVersion": 1,
-  "type": "cadAgentProject",
+  "type": "formwerkProject",
   "name": "Valid Generic Object Asset Reference"
 }

@@ -1,6 +1,6 @@
 {
   "id": "project-missing-storey-reference",
   "recordSchemaVersion": 1,
-  "type": "cadAgentProject",
+  "type": "formwerkProject",
   "name": "Missing Storey Reference"
 }

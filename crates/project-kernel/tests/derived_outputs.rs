@@ -248,7 +248,7 @@ fn unrelated_project_record_changes_preserve_derived_values_and_metadata() {
     let after_fixture = ProjectFixture::new();
     after_fixture.write(
         "project.json",
-        r#"{"id":"project-minimal","recordSchemaVersion":1,"type":"cadAgentProject","name":"Renamed Project"}"#,
+        r#"{"id":"project-minimal","recordSchemaVersion":1,"type":"formwerkProject","name":"Renamed Project"}"#,
     );
 
     let before = derive_project_outputs(&load_project(before_fixture.path()).unwrap());

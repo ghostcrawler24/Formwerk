@@ -54,15 +54,15 @@ flowchart TD
 flowchart LR
     subgraph L["load_project – Laden"]
         direction TB
-        l1["Ist es ein Ordner?"] --> l2["alle Dateien einsammeln<br/>und nach Pfad sortieren"]
+        l1["Ist es ein Ordner?"] --> l2["alle Dateien einsammeln,<br/>ohne .cache/ und .git/,<br/>und nach Pfad sortieren"]
         l2 --> l3["nach Art einlesen:<br/>project, storeys, assets, objects,<br/>views, annotations, overrides, provenance"]
         l3 --> l4["ProjectIndex bauen:<br/>IDs, Pfade, Verweise,<br/>Hosting, Geschosse, View-Bezüge"]
     end
 
     subgraph V["validate_project – Prüfen"]
         direction TB
-        v1["Pflichtdateien da?<br/>project.json, storeys.json,<br/>mind. 1 Bauteil"] --> v2["JSON lesbar?<br/>Schema-Version gültig?"]
-        v2 --> v3["Projekt, Geschosse, Assets"]
+        v1["Pflichtdateien da?<br/>project.json, storeys.json"] --> v2["JSON lesbar?<br/>Schema-Version gültig?"]
+        v2 --> v3["Projekt (Typ formwerkProject),<br/>Geschosse, Assets"]
         v3 --> v4["Bauteile: Typ, Rolle, Geschossbezug,<br/>Host, Öffnung passt in Wand,<br/>Dicke ODER Aufbau"]
         v4 --> v5["Views, Annotationen, Overrides"]
         v5 --> v6["Warnungen: veraltete<br/>oder verwaiste Doku"]
@@ -91,7 +91,6 @@ flowchart LR
 ## Was der Code noch nicht kann
 
 - **Nicht speichern und nicht ändern:** Der Kernel ist nur lesend.
-- **Ein leeres Projekt gilt als ungültig**, weil mindestens ein Bauteil Pflicht ist.
 - **Keine echte Geometrie im Kernel:** nur Hüllquader, keine Körper und keine Planlinien. Den Volumenkörper der geraden Wand rechnet seit P1 das Geometry-Crate.
 - **Nicht ausgewertet** werden CAD-Attribute (`cad/`), Workflows und der Inhalt des Provenance Log.
 - **Vergleich nur über den Text:** Eine reine Formatierungsänderung zählt schon als „Updated“.

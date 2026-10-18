@@ -30,7 +30,6 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
 
     require_record(snapshot, "project.json", &mut diagnostics);
     require_record(snapshot, "storeys.json", &mut diagnostics);
-    require_object_record(snapshot, &mut diagnostics);
     validate_json_records(snapshot, &mut diagnostics);
     validate_project_record(snapshot, &mut diagnostics);
     validate_storey_record(snapshot, &mut diagnostics);
@@ -154,17 +153,6 @@ fn require_record(
     }
 }
 
-fn require_object_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
-    let has_object_record = snapshot.object_records().next().is_some();
-
-    if !has_object_record {
-        diagnostics.push(ValidationDiagnostic::error(
-            Some(PathBuf::from("objects")),
-            "missing at least one 3D Object Project Record",
-        ));
-    }
-}
-
 fn validate_json_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
     for record in snapshot.json_records() {
         if record.json().is_none() {
@@ -193,8 +181,8 @@ fn validate_project_record(
         record,
         json,
         "type",
-        "cadAgentProject",
-        "project.json must identify the project record as cadAgentProject",
+        "formwerkProject",
+        "project.json must identify the project record as formwerkProject",
         diagnostics,
     );
 }

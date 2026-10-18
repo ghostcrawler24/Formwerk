@@ -1,6 +1,6 @@
 {
   "id": "project-invalid-missing-asset-reference",
   "recordSchemaVersion": 1,
-  "type": "cadAgentProject",
+  "type": "formwerkProject",
   "name": "Invalid Missing Asset Reference"
 }

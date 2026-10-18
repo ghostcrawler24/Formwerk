@@ -10,7 +10,21 @@ pub struct ProjectFixture {
 }
 
 impl ProjectFixture {
+    /// The minimal valid project: the empty project plus the wall `wall-001`.
+    // Not every test program needs a 3D Object.
+    #[allow(dead_code)]
     pub fn new() -> Self {
+        let fixture = Self::empty_project();
+        fixture.write(
+            "objects/wall-001/object.json",
+            include_str!("../../fixtures/minimal-valid-project/objects/wall-001/object.json"),
+        );
+        fixture
+    }
+
+    /// A project of only `project.json` and `storeys.json`, without any 3D Object,
+    /// as a new project starts out.
+    pub fn empty_project() -> Self {
         static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
         let fixture = loop {
             let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -32,10 +46,6 @@ impl ProjectFixture {
             (
                 "storeys.json",
                 include_str!("../../fixtures/minimal-valid-project/storeys.json"),
-            ),
-            (
-                "objects/wall-001/object.json",
-                include_str!("../../fixtures/minimal-valid-project/objects/wall-001/object.json"),
             ),
         ] {
             fixture.write(path, text);
