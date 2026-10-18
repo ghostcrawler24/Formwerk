@@ -1,10 +1,23 @@
-//! Changes to the open project: „Wand anlegen“. The Project Kernel applies each change
-//! („Änderung anwenden“), validates it and decides whether it is written or blocked; the
-//! orchestrator passes the input on and reloads the project through the kernel afterwards.
+//! Changes to the open project: „Wand anlegen“, Rückgängig and Wiederholen. The Project
+//! Kernel applies each change („Änderung anwenden“), validates it and decides whether it is
+//! written or blocked; the orchestrator passes the input on, keeps the Undo Steps and
+//! reloads the project through the kernel afterwards.
+//!
+//! Every change takes the same path, [`Orchestrator::apply`]: through the kernel; once
+//! accepted, an Undo Step with the change's name and the kernel's Rückgängig and Wiederholen
+//! goes on top, and Wiederholen is emptied; then the reload and the [`ChangeResult`]. A new
+//! kind of change is one operation here that builds the kernel's change and names its step
+//! and the start of its message when blocked.
 
-use project_kernel::{ChangeOutcome, ProjectChange, ValidationSeverity, load_project};
+use std::path::{Path, PathBuf};
+
+use project_kernel::{
+    ChangeOutcome, ProjectChange, ProjectKernelError, ValidationSeverity,
+    format_project_record_path, load_project,
+};
 use serde::{Deserialize, Serialize};
 
+use crate::history::Direction;
 use crate::projects::kernel_error;
 use crate::{Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState};
 
@@ -30,7 +43,8 @@ pub struct NewWall {
 pub enum ChangeStatus {
     /// The project with the change has no Validation Error, and the change was written.
     Accepted,
-    /// The project with the change would have a Validation Error; no file was changed.
+    /// The project with the change would have a Validation Error, or a file that Rückgängig
+    /// or Wiederholen would restore was changed outside Formwerk; no file was changed.
     Blocked,
 }
 
@@ -41,9 +55,11 @@ pub struct ChangeResult {
     /// Whether the change was written or blocked.
     pub status: ChangeStatus,
     /// Validation Errors and Warnings of the project with the change, in the kernel's
-    /// order, whether it was written or blocked.
+    /// order, whether it was written or blocked; empty if a file to restore was changed
+    /// outside Formwerk, because then nothing was validated.
     pub report: Vec<ProjectDiagnostic>,
-    /// Text for the UI when the change is blocked: the kernel's Validation Errors.
+    /// Text for the UI when the change is blocked: the kernel's Validation Errors, or the
+    /// file changed outside Formwerk.
     pub message: Option<String>,
     /// State of the open project after the change, reloaded through the kernel; for a
     /// blocked change the state before it.
@@ -52,13 +68,13 @@ pub struct ChangeResult {
 
 impl Orchestrator {
     /// Creates a straight wall in the open project through „Änderung anwenden“ of the
-    /// Project Kernel, then reloads the project through the kernel.
+    /// Project Kernel, then reloads the project through the kernel. An accepted wall is the
+    /// Undo Step „Wand anlegen“.
     ///
     /// A wall the kernel blocks is a result with [`ChangeStatus::Blocked`], not an error.
     /// An error means there is no open project or the kernel could not read or write the
     /// project folder; if the reload fails, the open project stays as it was before.
     pub fn create_wall(&mut self, wall: &NewWall) -> Result<ChangeResult, OrchestratorError> {
-        let folder = self.current_project()?.snapshot.root().to_path_buf();
         let change = ProjectChange::CreateWall(project_kernel::NewWall {
             base_storey: wall.base_storey.clone(),
             start: wall.start,
@@ -66,14 +82,95 @@ impl Orchestrator {
             thickness: wall.thickness,
             height: wall.height,
         });
-        let outcome = project_kernel::apply_change(&folder, &change)
+        self.apply(&change, "Wand anlegen", "Die Wand wurde nicht angelegt")
+    }
+
+    /// Rückgängig: takes back the latest Undo Step through the kernel, which restores the
+    /// Project Records it changed; accepted, the step is next for Wiederholen. Blocked, the
+    /// step stays, and the message („Rückgängig ist nicht möglich: …“) names the kernel's
+    /// Validation Errors. If a file to restore was changed outside Formwerk, the result is
+    /// blocked as well, without a report, its message names the file, and both stacks are
+    /// emptied. Without a step, the error „Es gibt nichts rückgängig zu machen.“
+    pub fn undo(&mut self) -> Result<ChangeResult, OrchestratorError> {
+        self.step(Direction::Undo)
+    }
+
+    /// Wiederholen: applies the latest Undo Step taken back again, like [`Self::undo`] the
+    /// other way round („Wiederholen ist nicht möglich: …“, „Es gibt nichts zu
+    /// wiederholen.“).
+    pub fn redo(&mut self) -> Result<ChangeResult, OrchestratorError> {
+        self.step(Direction::Redo)
+    }
+
+    /// The common path of every change to the open project: the kernel applies `change`;
+    /// once accepted, it becomes the Undo Step `step_name` and Wiederholen is emptied. Then
+    /// the project is reloaded. The message of a blocked change starts with `not_done`.
+    fn apply(
+        &mut self,
+        change: &ProjectChange,
+        step_name: &'static str,
+        not_done: &str,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let folder = self.open_folder()?;
+        let outcome = project_kernel::apply_change(&folder, change)
             .map_err(|error| kernel_error(&folder, error))?;
+        if let (Some(undo), Some(redo)) = (outcome.undo(), outcome.redo()) {
+            self.history.record(step_name, undo.clone(), redo.clone());
+        }
+        self.reloaded(&folder, &outcome, not_done)
+    }
 
-        let snapshot = load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
-        let project = self.load(snapshot);
-        let state = ProjectState::of(&project);
-        self.open_project = Some(project);
+    /// Rückgängig or Wiederholen of the next Undo Step in `direction`.
+    fn step(&mut self, direction: Direction) -> Result<ChangeResult, OrchestratorError> {
+        let folder = self.open_folder()?;
+        let (nothing, not_possible) = match direction {
+            Direction::Undo => (
+                OrchestratorError::NothingToUndo,
+                "Rückgängig ist nicht möglich",
+            ),
+            Direction::Redo => (
+                OrchestratorError::NothingToRedo,
+                "Wiederholen ist nicht möglich",
+            ),
+        };
+        let step = self.history.next(direction).ok_or(nothing)?;
+        let outcome = match project_kernel::apply_change(&folder, step.change(direction)) {
+            Ok(outcome) => outcome,
+            Err(ProjectKernelError::RestoreConflict { path }) => {
+                // Changed outside Formwerk: no step is sure to fit the files any more.
+                self.history.clear();
+                return Ok(ChangeResult {
+                    status: ChangeStatus::Blocked,
+                    report: Vec::new(),
+                    message: Some(format!(
+                        "{not_possible}: {} wurde außerhalb von Formwerk geändert.",
+                        format_project_record_path(&path)
+                    )),
+                    state: self.reload(&folder)?,
+                });
+            }
+            Err(error) => return Err(kernel_error(&folder, error)),
+        };
+        if outcome.status() == project_kernel::ChangeStatus::Accepted {
+            self.history.stepped(direction);
+        }
+        self.reloaded(&folder, &outcome, not_possible)
+    }
 
+    /// The folder of the open project.
+    fn open_folder(&self) -> Result<PathBuf, OrchestratorError> {
+        Ok(self.current_project()?.snapshot.root().to_path_buf())
+    }
+
+    /// Reloads the project in `folder` after the change with `outcome` and gives its result;
+    /// the message of a blocked change starts with `not_done`.
+    fn reloaded(
+        &mut self,
+        folder: &Path,
+        outcome: &ChangeOutcome,
+        not_done: &str,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let state = self.reload(folder)?;
         let status = match outcome.status() {
             project_kernel::ChangeStatus::Accepted => ChangeStatus::Accepted,
             project_kernel::ChangeStatus::Blocked => ChangeStatus::Blocked,
@@ -86,10 +183,19 @@ impl Orchestrator {
                 .iter()
                 .map(ProjectDiagnostic::from)
                 .collect(),
-            message: (status == ChangeStatus::Blocked)
-                .then(|| blocked_message("Die Wand wurde nicht angelegt", &outcome)),
+            message: (status == ChangeStatus::Blocked).then(|| blocked_message(not_done, outcome)),
             state,
         })
+    }
+
+    /// Reloads the open project from `folder` through the kernel and gives its state; if
+    /// that fails, the open project stays as it was.
+    fn reload(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
+        let snapshot = load_project(folder).map_err(|error| kernel_error(folder, error))?;
+        let project = self.load(snapshot);
+        let state = ProjectState::of(&project, &self.history);
+        self.open_project = Some(project);
+        Ok(state)
     }
 }
 

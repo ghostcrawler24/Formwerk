@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { ProjectDiagnostic, ProjectState, StoreyScene } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -16,7 +16,9 @@ import { ValidationPanel } from "./ValidationPanel";
  * arrangement to the shell. A component that changes the project, like the wall tool,
  * hands the new state from the backend to `onChanged`. „Projekt schließen“ closes the
  * project in the backend and then hands on to `onClosed`. Short messages of the
- * components, like the confirmation of a Model Commit, appear as a toast.
+ * components, like the confirmation of a Model Commit, appear as a toast. It counts the
+ * Rückgängig and Wiederholen started in the topbar, so that the floor plan drops an input
+ * it has begun.
  */
 export function Workspace({
   project,
@@ -29,13 +31,23 @@ export function Workspace({
 }) {
   const backend = useBackend();
   const { toast, showToast } = useToast();
+  const [historySteps, setHistorySteps] = useState(0);
+  const countHistoryStep = useCallback(() => setHistorySteps((count) => count + 1), []);
   const closeProject = useCallback(async () => {
     await backend.closeProject();
     onClosed();
   }, [backend, onClosed]);
   const registrations = useMemo(
-    () => workspaceRegistrations(project, onChanged, () => void closeProject(), showToast),
-    [project, onChanged, closeProject, showToast],
+    () =>
+      workspaceRegistrations({
+        project,
+        onChanged,
+        closeProject: () => void closeProject(),
+        showToast,
+        historySteps,
+        countHistoryStep,
+      }),
+    [project, onChanged, closeProject, showToast, historySteps, countHistoryStep],
   );
   return (
     <>
@@ -48,20 +60,40 @@ export function Workspace({
 /**
  * Every component of the open project, with its preferred place. A new panel, tab or
  * dialog gets its entry here; it gets what it needs of the project as props, `onChanged`
- * if it changes the project, and `showToast` for a short message.
+ * if it changes the project, and `showToast` for a short message. `historySteps` counts the
+ * Rückgängig and Wiederholen started so far; `countHistoryStep` counts one more.
  */
-function workspaceRegistrations(
-  project: ProjectState,
-  onChanged: (state: ProjectState) => void,
-  closeProject: () => void,
-  showToast: (message: string) => void,
-): Registration[] {
+function workspaceRegistrations({
+  project,
+  onChanged,
+  closeProject,
+  showToast,
+  historySteps,
+  countHistoryStep,
+}: {
+  project: ProjectState;
+  onChanged: (state: ProjectState) => void;
+  closeProject: () => void;
+  showToast: (message: string) => void;
+  historySteps: number;
+  countHistoryStep: () => void;
+}): Registration[] {
   return [
     {
       id: "topbar",
       title: "Topbar",
       place: "topbar",
-      component: <Topbar projectName={project.name} onCloseProject={closeProject} />,
+      component: (
+        <Topbar
+          projectName={project.name}
+          undo={project.undo}
+          redo={project.redo}
+          onHistoryStep={countHistoryStep}
+          onChanged={onChanged}
+          notify={showToast}
+          onCloseProject={closeProject}
+        />
+      ),
     },
     ...project.storeys.map(
       (storey): Registration => ({
@@ -72,6 +104,7 @@ function workspaceRegistrations(
           <FloorPlan
             storey={storey}
             scene={sceneOf(project, storey.id)}
+            historySteps={historySteps}
             onChanged={onChanged}
             notify={showToast}
           />

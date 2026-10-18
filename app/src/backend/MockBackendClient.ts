@@ -39,6 +39,16 @@ export type MockFolder = { project: ProjectState; workingChanges?: boolean } | {
 /** Longest list of recently used projects, as in the core. */
 const MAX_RECENT_PROJECTS = 10;
 
+/** Most Undo Steps kept, as in the core; with one more, the oldest falls out. */
+const MAX_UNDO_STEPS = 100;
+
+/** An Undo Step of the mock: the name of the change and the project state around it. */
+interface MockUndoStep {
+  name: string;
+  before: ProjectState;
+  after: ProjectState;
+}
+
 /**
  * {@link BackendClient} without Rust, for UI tests and for the UI in the browser
  * (`npm run dev`). It keeps its data in memory and answers like the core would, with the
@@ -53,6 +63,17 @@ export class MockBackendClient implements BackendClient {
   #openFolder: string | null = null;
   /** How many Model Commits the mock made, for their IDs. */
   #commitCount = 0;
+  /**
+   * The Undo Steps of the open project, the latest last; like the core, they last as long
+   * as the project is open.
+   */
+  #undoSteps: MockUndoStep[] = [];
+  #redoSteps: MockUndoStep[] = [];
+  /**
+   * The highest wall number given out per folder, like `id-counters.json`: Rückgängig of a
+   * new wall does not give its ID out again.
+   */
+  readonly #wallCounters = new Map<string, number>();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -103,6 +124,8 @@ export class MockBackendClient implements BackendClient {
 
   closeProject(): Promise<void> {
     this.#openFolder = null;
+    this.#undoSteps = [];
+    this.#redoSteps = [];
     return Promise.resolve();
   }
 
@@ -112,7 +135,7 @@ export class MockBackendClient implements BackendClient {
     if (contents === undefined || !("project" in contents)) {
       return error("Es ist kein Projekt geöffnet.");
     }
-    return Promise.resolve({ status: "ok", data: structuredClone(contents.project) });
+    return Promise.resolve({ status: "ok", data: this.#state(contents.project) });
   }
 
   createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
@@ -122,7 +145,8 @@ export class MockBackendClient implements BackendClient {
       return error("Es ist kein Projekt geöffnet.");
     }
     const project = contents.project;
-    const entityId = nextWallId(project);
+    const wallNumber = nextWallNumber(project, this.#wallCounters.get(folder) ?? 0);
+    const entityId = `wall-${String(wallNumber).padStart(3, "0")}`;
     // The kernel's rules a wall from the wall tool can break, in its order and wording.
     const storey = project.storeys.find((candidate) => candidate.id === wall.baseStorey);
     const errors: string[] = [];
@@ -151,7 +175,7 @@ export class MockBackendClient implements BackendClient {
           status: "blocked",
           report,
           message: `Die Wand wurde nicht angelegt: ${errors.join("; ")}.`,
-          state: structuredClone(project),
+          state: this.#state(project),
         },
       });
     }
@@ -169,15 +193,21 @@ export class MockBackendClient implements BackendClient {
       ),
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    return Promise.resolve({
-      status: "ok",
-      data: {
-        status: "accepted",
-        report: structuredClone(changed.diagnostics),
-        message: null,
-        state: structuredClone(changed),
-      },
-    });
+    this.#wallCounters.set(folder, wallNumber);
+    this.#undoSteps.push({ name: "Wand anlegen", before: project, after: changed });
+    if (this.#undoSteps.length > MAX_UNDO_STEPS) {
+      this.#undoSteps.shift();
+    }
+    this.#redoSteps = [];
+    return accepted(this.#state(changed));
+  }
+
+  undo(): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#step("undo");
+  }
+
+  redo(): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#step("redo");
   }
 
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
@@ -212,9 +242,52 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve({ status: "ok", data: { commitId } });
   }
 
-  /** Opens `project`: it becomes the open project and the first recently used one. */
+  /**
+   * Rückgängig or Wiederholen of the open project: the state before or after the next Undo
+   * Step that way. Every step is accepted; the mock has no files to change outside it.
+   */
+  #step(direction: "undo" | "redo"): Promise<Result<ChangeResult, ErrorMessage>> {
+    const folder = this.#openFolder;
+    const contents = folder === null ? undefined : this.#folders.get(folder);
+    if (folder === null || contents === undefined || !("project" in contents)) {
+      return error("Es ist kein Projekt geöffnet.");
+    }
+    const [from, to] =
+      direction === "undo" ? [this.#undoSteps, this.#redoSteps] : [this.#redoSteps, this.#undoSteps];
+    const step = from.pop();
+    if (step === undefined) {
+      return error(
+        direction === "undo"
+          ? "Es gibt nichts rückgängig zu machen."
+          : "Es gibt nichts zu wiederholen.",
+      );
+    }
+    to.push(step);
+    const project = direction === "undo" ? step.before : step.after;
+    this.#folders.set(folder, { project, workingChanges: true });
+    return accepted(this.#state(project));
+  }
+
+  /**
+   * A copy of `project`, the state of the open project, with the names of its next Undo
+   * Steps, for an answer.
+   */
+  #state(project: ProjectState): ProjectState {
+    return {
+      ...structuredClone(project),
+      undo: this.#undoSteps.at(-1)?.name ?? null,
+      redo: this.#redoSteps.at(-1)?.name ?? null,
+    };
+  }
+
+  /**
+   * Opens `project`: it becomes the open project, without Undo Steps, and the first
+   * recently used one.
+   */
   #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
     this.#openFolder = project.folder;
+    this.#undoSteps = [];
+    this.#redoSteps = [];
     const entry: RecentProject = {
       folder: project.folder,
       name: project.name,
@@ -224,7 +297,7 @@ export class MockBackendClient implements BackendClient {
       entry,
       ...this.#recentProjects.filter((other) => other.folder !== project.folder),
     ].slice(0, MAX_RECENT_PROJECTS);
-    return Promise.resolve({ status: "ok", data: structuredClone(project) });
+    return Promise.resolve({ status: "ok", data: this.#state(project) });
   }
 }
 
@@ -240,6 +313,8 @@ export function mockProject(folder: string, name: string): ProjectState {
     diagnostics: [],
     geometryHints: [],
     scenes: [{ storeyId: "storey-ground", meshes: [] }],
+    undo: null,
+    redo: null,
   };
 }
 
@@ -314,19 +389,33 @@ function newProject(folder: string): ProjectState {
 }
 
 /**
- * The ID the kernel gives the next wall of `project`: `wall-` and the number after the
- * highest one of its walls so far, with three digits, e.g. `wall-001` for the first.
+ * The number the kernel gives the next wall of `project`, whose highest wall number given
+ * out so far is `counter`: one more than that and than the highest number of its walls,
+ * e.g. 1 for `wall-001`, the first.
  */
-function nextWallId(project: ProjectState): string {
+function nextWallNumber(project: ProjectState, counter: number): number {
   const ids = [
     ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
     ...project.geometryHints.map((hint) => hint.entityId),
   ];
   const highest = Math.max(
-    0,
+    counter,
     ...ids.map((id) => Number(/^wall-(\d+)$/.exec(id)?.[1] ?? 0)),
   );
-  return `wall-${String(highest + 1).padStart(3, "0")}`;
+  return highest + 1;
+}
+
+/** The answer to an accepted change, after which the open project has the state `state`. */
+function accepted(state: ProjectState): Promise<Result<ChangeResult, ErrorMessage>> {
+  return Promise.resolve({
+    status: "ok",
+    data: {
+      status: "accepted",
+      report: structuredClone(state.diagnostics),
+      message: null,
+      state,
+    },
+  });
 }
 
 function error<T>(message: string): Promise<Result<T, ErrorMessage>> {

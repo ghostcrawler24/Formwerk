@@ -184,7 +184,7 @@ Storeys werden **wie in ArchiCAD** verwaltet. Ein Befehl in der **Topbar** öffn
 
 ### Bearbeiten: Auswählen, Verschieben, Löschen, Undo/Redo
 
-**Stand:** Beschlossen am 16.10.2026, präzisiert in der Spec von M2 ([#36](https://github.com/ghostcrawler24/Formwerk/issues/36)). Gebaut in M2 im Grundriss: Auswählen per Klick ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)), Mehrfachauswahl mit Shift+Klick und Rechteck ([#43](https://github.com/ghostcrawler24/Formwerk/issues/43)). Verschieben, Löschen sowie Rückgängig und Wiederholen sind beschlossen, aber nicht gebaut.
+**Stand:** Beschlossen am 16.10.2026, präzisiert in der Spec von M2 ([#36](https://github.com/ghostcrawler24/Formwerk/issues/36)). Gebaut in M2 im Grundriss: Auswählen per Klick ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)), Mehrfachauswahl mit Shift+Klick und Rechteck ([#43](https://github.com/ghostcrawler24/Formwerk/issues/43)), Rückgängig und Wiederholen ([#40](https://github.com/ghostcrawler24/Formwerk/issues/40)), bisher für „Wand anlegen“. Verschieben und Löschen sind beschlossen, aber nicht gebaut.
 
 Auswählen, Verschieben, Löschen sowie Rückgängig und Wiederholen funktionieren mit **derselben Mechanik wie in ArchiCAD**, in jeder View. Jede dieser Aktionen außer dem Auswählen geht als Änderung über den Project Kernel; Rückgängig und Wiederholen machen eine solche Änderung zurück bzw. erneut. Tastenkürzel: siehe [Tastenkürzel](#tastenkürzel).
 
@@ -195,6 +195,9 @@ Auswählen, Verschieben, Löschen sowie Rückgängig und Wiederholen funktionier
 - **Klick bleibt Klick:** Erst wenn sich der Zeiger bei gedrückter Taste um mehr als 4 px bewegt, ist es ein Rechteck; eine kleinere Bewegung zählt noch als Klick.
 - **Was die Auswahl ist:** Sie gehört zum Grundriss des aktiven Tabs und ist kein Teil des Projekts. Auswählen ruft das Backend nicht auf und ist kein Undo-Schritt. Ein Tabwechsel und das Aktivieren der Wand heben sie auf; ändert sich das Projekt, bleiben nur IDs ausgewählt, die es danach noch gibt.
 - **Logik außerhalb des Viewports:** Werkzeuge und Auswahl liegen in der UI, nicht im Viewport; er zeichnet nur, welche IDs hervorgehoben sind und welches Rechteck die Vorschau zeigt, und meldet, welche Bauteile ein Rechteck berührt. So kann die 3D-View aus M3 sie übernehmen.
+- **Rückgängig und Wiederholen:** **Strg+Z** nimmt die letzte Änderung zurück, **Strg+Shift+Z** wendet sie wieder an, mehrere Schritte nacheinander in umgekehrter Reihenfolge. Jede angenommene Änderung ist genau ein Undo-Schritt, benannt nach der Aktion („Wand anlegen“; „Verschieben“, „Löschen“ und „Geschosse ändern“ kommen dazu). Die Aktionen *Rückgängig* und *Wiederholen* gehören zum Projekt, nicht zum Tab, und wirken in jedem Grundriss, auch auf eine Änderung in einem anderen Storey. Ohne Schritt sind sie ausgegraut; ihr Titel nennt den Schritt, z. B. „Rückgängig: Wand anlegen (Strg+Z)“. Eine begonnene Eingabe im Grundriss (erster Punkt einer Wand) wird dabei abgebrochen. Eine blockierte Änderung ist kein Schritt, und eine neue Änderung verwirft Wiederholen.
+- **Was Rückgängig tut:** Der Kern stellt die Dateien wieder her, die die Änderung geändert hat, byte-genau und sofort auf der Platte, und prüft das Ergebnis wie jede Änderung ([ADR 0005](../../docs/adr/0005-rueckgaengig-stellt-project-records-wieder-her.md)). `id-counters.json` bleibt, eine ID kommt also nie wieder. Wurde eine betroffene Datei außerhalb von Formwerk geändert, schreibt er nichts, die Meldung nennt die Datei („Rückgängig ist nicht möglich: … wurde außerhalb von Formwerk geändert.“), und Rückgängig und Wiederholen sind danach leer. Blockiert, Konflikt und Fehler erscheinen als Toast.
+- **Wie lange der Verlauf hält:** höchstens 100 Schritte, nur im Speicher. Anlegen, Öffnen und Schließen eines Projekts und das Beenden von Formwerk beenden ihn; ein Model Commit nicht.
 
 ### Einstellungen
 
@@ -272,7 +275,7 @@ Im Template liegen statt der beiden Balken Glas-Overlays: oben rechts Logo und A
 
 Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem Dialog liegt. Buchstaben und Entf/Backspace gelten nur ohne Strg, Alt und Meta; Strg+Z und Strg+Shift+Z sind eigene Kürzel.
 
-**Stand:** Gebaut in M1 **W** und **Escape**, in M2 **Q** und die Reihenfolge von Escape ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)), alle über einen gemeinsamen Baustein in der UI. Die übrigen Kürzel sind beschlossen, aber nicht gebaut.
+**Stand:** Gebaut in M1 **W** und **Escape**, in M2 **Q** und die Reihenfolge von Escape ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)) sowie **Strg+Z** und **Strg+Shift+Z** ([#40](https://github.com/ghostcrawler24/Formwerk/issues/40)), alle über einen gemeinsamen Baustein in der UI. In einem Eingabefeld bleibt Strg+Z das Rückgängig des Feldes. Die übrigen Kürzel sind beschlossen, aber nicht gebaut.
 
 | Taste | Aktion | Objekttyp |
 | --- | --- | --- |

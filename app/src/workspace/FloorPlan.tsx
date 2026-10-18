@@ -16,22 +16,25 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * which comes with the project state from the backend. It is no Project Record. It holds
  * the tools for its Storey (see {@link useTools}): „Auswahl“, whose selection it shows
  * highlighted, and „Wand“, which hands the project's state after a new wall to
- * `onChanged` and its messages to `notify`. The status bar shows the pointer in project
- * coordinates (metres, to the millimetre).
+ * `onChanged` and its messages to `notify`. A change of `historySteps`, the count of
+ * Rückgängig and Wiederholen, drops what the tools have begun. The status bar shows the
+ * pointer in project coordinates (metres, to the millimetre).
  */
 export function FloorPlan({
   storey,
   scene,
+  historySteps,
   onChanged,
   notify,
 }: {
   storey: ProjectStorey;
   scene: StoreyScene;
+  historySteps: number;
   onChanged: (state: ProjectState) => void;
   notify: (message: string) => void;
 }) {
   const contract = useLayoutContract();
-  const tools = useTools({ storeyId: storey.id, scene, onChanged, notify });
+  const tools = useTools({ storeyId: storey.id, scene, historySteps, onChanged, notify });
   const followPointer = (pointer: ViewportPointer) => {
     contract.setStatus("coordinates", formatCoordinates(pointer.point));
     tools.onPointer(pointer);

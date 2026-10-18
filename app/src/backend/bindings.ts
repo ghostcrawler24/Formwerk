@@ -79,6 +79,35 @@ async createWall(wall: NewWall) : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
+ * Rückgängig: takes back the latest change of the open project, its Undo Step (named in
+ * `ProjectState.undo`), through the Project Kernel, which restores the files the change
+ * changed and validates the result like every change. A blocked Rückgängig keeps its step
+ * and is a result with the kernel's message; a file changed outside Formwerk blocks it as
+ * well, the message names the file, and Rückgängig and Wiederholen are empty afterwards.
+ * Without a step, an error.
+ */
+async undo() : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("undo") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Wiederholen: applies the latest Undo Step taken back again (named in
+ * `ProjectState.redo`), like `undo` the other way round. Every new change empties
+ * Wiederholen. Without a step, an error.
+ */
+async redo() : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("redo") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Makes a Model Commit of the open project with the user's `message`: it records
  * everything in the project folder that `.gitignore` does not exclude, with the author
  * from the Git configuration. Nothing is committed if the message is empty, the project
@@ -115,11 +144,13 @@ export type ChangeResult = {
 status: ChangeStatus; 
 /**
  * Validation Errors and Warnings of the project with the change, in the kernel's
- * order, whether it was written or blocked.
+ * order, whether it was written or blocked; empty if a file to restore was changed
+ * outside Formwerk, because then nothing was validated.
  */
 report: ProjectDiagnostic[]; 
 /**
- * Text for the UI when the change is blocked: the kernel's Validation Errors.
+ * Text for the UI when the change is blocked: the kernel's Validation Errors, or the
+ * file changed outside Formwerk.
  */
 message: string | null; 
 /**
@@ -136,7 +167,8 @@ export type ChangeStatus =
  */
 "accepted" | 
 /**
- * The project with the change would have a Validation Error; no file was changed.
+ * The project with the change would have a Validation Error, or a file that Rückgängig
+ * or Wiederholen would restore was changed outside Formwerk; no file was changed.
  */
 "blocked"
 /**
@@ -252,7 +284,16 @@ geometryHints: GeometryHint[];
 /**
  * The scene of each Storey, in the order of `storeys`.
  */
-scenes: StoreyScene[] }
+scenes: StoreyScene[]; 
+/**
+ * Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
+ * if there is none.
+ */
+undo: string | null; 
+/**
+ * Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
+ */
+redo: string | null }
 /**
  * A Storey of the open project.
  */

@@ -752,10 +752,32 @@ impl EntityKind {
 
 #[derive(Debug)]
 pub enum ProjectKernelError {
-    NotDirectory { path: PathBuf },
-    ReadPath { path: PathBuf, source: io::Error },
-    DirectoryNotEmpty { path: PathBuf },
-    WritePath { path: PathBuf, source: io::Error },
+    NotDirectory {
+        path: PathBuf,
+    },
+    ReadPath {
+        path: PathBuf,
+        source: io::Error,
+    },
+    DirectoryNotEmpty {
+        path: PathBuf,
+    },
+    WritePath {
+        path: PathBuf,
+        source: io::Error,
+    },
+    /// A record to restore does not have the expected text on disk, so it was changed
+    /// outside the kernel; nothing was written. `path` is relative to the project folder,
+    /// joined with `/`.
+    RestoreConflict {
+        path: PathBuf,
+    },
+    /// The change cannot be applied as given, e.g. it names an unknown ID or a record it may
+    /// not touch; it was not validated and nothing was written. `reason` says why, naming
+    /// the ID or path.
+    InvalidChange {
+        reason: String,
+    },
 }
 
 impl fmt::Display for ProjectKernelError {
@@ -773,6 +795,14 @@ impl fmt::Display for ProjectKernelError {
             ProjectKernelError::WritePath { path, source } => {
                 write!(formatter, "could not write {}: {source}", path.display())
             }
+            ProjectKernelError::RestoreConflict { path } => write!(
+                formatter,
+                "could not restore {}: it was changed since",
+                format_project_record_path(path)
+            ),
+            ProjectKernelError::InvalidChange { reason } => {
+                write!(formatter, "invalid change: {reason}")
+            }
         }
     }
 }
@@ -781,7 +811,9 @@ impl Error for ProjectKernelError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             ProjectKernelError::NotDirectory { .. }
-            | ProjectKernelError::DirectoryNotEmpty { .. } => None,
+            | ProjectKernelError::DirectoryNotEmpty { .. }
+            | ProjectKernelError::RestoreConflict { .. }
+            | ProjectKernelError::InvalidChange { .. } => None,
             ProjectKernelError::ReadPath { source, .. }
             | ProjectKernelError::WritePath { source, .. } => Some(source),
         }

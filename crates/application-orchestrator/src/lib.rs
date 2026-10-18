@@ -10,9 +10,10 @@
 //! UI, never a panic. Each group of operations has its own module with an `impl
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
-//! the open project, like „Wand anlegen“) and `model_commit.rs` (the Model Commit).
-//! `scene.rs` builds the scene of each Storey whenever a project is loaded, with the
-//! display meshes in memory.
+//! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen) and
+//! `model_commit.rs` (the Model Commit). `scene.rs` builds the scene of each Storey
+//! whenever a project is loaded, with the display meshes in memory; `history.rs` keeps the
+//! Undo Steps of the open project.
 //!
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
@@ -23,10 +24,12 @@ use geometry::GeometryEngine;
 use project_kernel::{ProjectSnapshot, ValidationReport, validate_project};
 use version_control::VersionControl;
 
+use crate::history::History;
 use crate::scene::{ProjectScenes, WallMeshes};
 
 mod changes;
 mod error;
+mod history;
 mod model_commit;
 mod projects;
 mod recent_projects;
@@ -50,6 +53,9 @@ pub struct Orchestrator {
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's walls under the kernel's cache key.
     wall_meshes: WallMeshes,
+    /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
+    /// reload after a change replaces.
+    history: History,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -74,6 +80,7 @@ impl Orchestrator {
             user_data_folder: user_data_folder.into(),
             open_project: None,
             wall_meshes: WallMeshes::default(),
+            history: History::default(),
         }
     }
 

@@ -88,6 +88,24 @@ export interface BackendClient {
   createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
+   * Rückgängig: takes back the latest change of the open project, its Undo Step, which
+   * `ProjectState.undo` names (e.g. „Wand anlegen“). The Project Kernel restores the files
+   * the change changed and validates the result like every change: `blocked` keeps the
+   * step, with the message „Rückgängig ist nicht möglich: …“. A file changed outside
+   * Formwerk is `blocked` as well, its message names the file, and Rückgängig and
+   * Wiederholen are empty afterwards. Accepted, the step is next for {@link redo}. Without a
+   * step an error, „Es gibt nichts rückgängig zu machen.“
+   */
+  undo(): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * Wiederholen: applies the latest Undo Step taken back again, which `ProjectState.redo`
+   * names; like {@link undo} the other way round („Wiederholen ist nicht möglich: …“, „Es
+   * gibt nichts zu wiederholen.“). Every new change empties Wiederholen.
+   */
+  redo(): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
    * Makes a Model Commit of the open project with the user's `message`, trimmed. Nothing is
    * committed if the message is empty, the project has Validation Errors, nothing changed
    * since the last Model Commit („Keine Änderungen“) or the Git configuration names no

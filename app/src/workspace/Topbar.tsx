@@ -1,19 +1,34 @@
+import type { ProjectState } from "../backend/BackendClient";
 import { useActions } from "../layout/contract";
+import { useHistoryActions } from "./History";
 import { useModelCommitAction } from "./ModelCommitDialog";
 
 /**
  * The topbar of the open project: the name of the project, the actions offered through the
  * layout contract (e.g. the wall tool), and „Projekt schließen“, which hands on to
- * `onCloseProject`. It offers „Model Commit“ itself, as an action like the others, so a
- * later shell can show it elsewhere.
+ * `onCloseProject`. It offers the actions of the project itself, like the others, so a
+ * later shell can show them elsewhere: „Rückgängig“ and „Wiederholen“ with the names of
+ * the next Undo Steps `undo` and `redo` (see {@link useHistoryActions}, which gets
+ * `onHistoryStep`, `onChanged` and `notify`), and „Model Commit“.
  */
 export function Topbar({
   projectName,
+  undo,
+  redo,
+  onHistoryStep,
+  onChanged,
+  notify,
   onCloseProject,
 }: {
   projectName: string;
+  undo: string | null;
+  redo: string | null;
+  onHistoryStep: () => void;
+  onChanged: (state: ProjectState) => void;
+  notify: (message: string) => void;
   onCloseProject: () => void;
 }) {
+  useHistoryActions({ undo, redo, onStep: onHistoryStep, onChanged, notify });
   useModelCommitAction();
   const actions = useActions();
   return (

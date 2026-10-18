@@ -54,15 +54,17 @@ impl Orchestrator {
     }
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
-    /// walls.
+    /// walls and its Undo Steps.
     pub fn close_project(&mut self) {
         self.open_project = None;
         self.wall_meshes.clear();
+        self.history.clear();
     }
 
     /// The state of the open project.
     pub fn project_state(&self) -> Result<ProjectState, OrchestratorError> {
-        self.current_project().map(ProjectState::of)
+        self.current_project()
+            .map(|project| ProjectState::of(project, &self.history))
     }
 
     fn ensure_repository(&self, folder: &Path) -> Result<(), OrchestratorError> {
@@ -74,11 +76,12 @@ impl Orchestrator {
             })
     }
 
-    /// Makes the loaded project the open one, validated by the kernel and with its scenes,
-    /// and the most recently used.
+    /// Makes the loaded project the open one, validated by the kernel, with its scenes and
+    /// without Undo Steps, and the most recently used.
     fn open(&mut self, snapshot: ProjectSnapshot) -> ProjectState {
+        self.history.clear();
         let project = self.load(snapshot);
-        let state = ProjectState::of(&project);
+        let state = ProjectState::of(&project, &self.history);
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);
         state

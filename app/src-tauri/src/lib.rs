@@ -78,6 +78,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::close_project,
         commands::project_state,
         commands::create_wall,
+        commands::undo,
+        commands::redo,
         commands::model_commit,
     ])
 }

@@ -39,17 +39,21 @@ export interface Tools {
  * „Auswahl“ and „Wand“ (the latter once more goes back to „Auswahl“) and listen to the
  * keys (see {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“. Escape takes
  * back one step, the first in its order that does something: the first point of a wall,
- * then „Wand“ back to „Auswahl“, then the selection. The hint text of the status bar
- * shows the hint of the tool that is on, otherwise that of the selection.
+ * then „Wand“ back to „Auswahl“, then the selection. Each Rückgängig and Wiederholen,
+ * counted by `historySteps`, drops the first point of a wall, so the wall does not go on
+ * on another state. The hint text of the status bar shows the hint of the tool that is on,
+ * otherwise that of the selection.
  */
 export function useTools({
   storeyId,
   scene,
+  historySteps,
   onChanged,
   notify,
 }: {
   storeyId: string;
   scene: SelectableScene;
+  historySteps: number;
   onChanged: (state: ProjectState) => void;
   notify: (message: string) => void;
 }): Tools {
@@ -105,6 +109,11 @@ export function useTools({
     W: () => switchTo("wall"),
     Escape: () => escapeSteps.some((step) => step()),
   });
+
+  // Runs on each new count, with the wall tool of that render.
+  useEffect(() => {
+    wallTool.cancel();
+  }, [historySteps]);
 
   const hint = wallTool.hint ?? selection.hint;
   useEffect(() => {

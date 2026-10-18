@@ -10,10 +10,12 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
+use crate::restoration::{restore_records, undo_and_redo};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, write_changed_records};
 use crate::{
-    ProjectKernelError, ProjectSnapshot, Storey, ValidationReport, load_project, validate_project,
+    ProjectKernelError, ProjectSnapshot, RecordRestoration, Storey, ValidationReport, load_project,
+    validate_project,
 };
 
 /// A change to a project, one variant per kind of change.
@@ -21,6 +23,10 @@ use crate::{
 pub enum ProjectChange {
     /// „Wand anlegen“: a new straight wall standing on a Storey.
     CreateWall(NewWall),
+    /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
+    /// back, once every file on disk has the expected text. Every accepted change comes with
+    /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
+    RestoreRecords(Vec<RecordRestoration>),
 }
 
 /// Input of „Wand anlegen“, in metres.
@@ -78,6 +84,8 @@ pub struct ChangeOutcome {
     report: ValidationReport,
     changed_records: Vec<ChangedRecord>,
     new_entity_ids: Vec<String>,
+    undo: Option<ProjectChange>,
+    redo: Option<ProjectChange>,
 }
 
 impl ChangeOutcome {
@@ -101,20 +109,37 @@ impl ChangeOutcome {
     pub fn new_entity_ids(&self) -> &[String] {
         &self.new_entity_ids
     }
+
+    /// Rückgängig of an accepted change: [`ProjectChange::RestoreRecords`], which expects
+    /// every changed record with its text after the change and gives it its text from
+    /// before, except `id-counters.json`, so no ID counter goes back. `None` when blocked.
+    pub fn undo(&self) -> Option<&ProjectChange> {
+        self.undo.as_ref()
+    }
+
+    /// Wiederholen of an accepted change after [`Self::undo`]: [`ProjectChange::RestoreRecords`]
+    /// the other way round. `None` when blocked.
+    pub fn redo(&self) -> Option<&ProjectChange> {
+        self.redo.as_ref()
+    }
 }
 
 /// Applies `change` to the project in the folder `project`, as it is on disk now.
 ///
 /// The returned report always describes the project state with the change. An `Err` means the
-/// project could not be read or the change could not be written, not that it was blocked.
+/// project could not be read, the change is invalid (and was not validated) or could not be
+/// written, not that it was blocked.
 pub fn apply_change(
     project: impl AsRef<Path>,
     change: &ProjectChange,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
     let snapshot = load_project(project)?;
     let (new_entity_ids, texts) = match change {
-        ProjectChange::CreateWall(wall) => create_wall(&snapshot, wall),
-    };
+        ProjectChange::CreateWall(wall) => Ok(create_wall(&snapshot, wall)),
+        ProjectChange::RestoreRecords(restorations) => {
+            restore_records(&snapshot, restorations).map(|texts| (Vec::new(), texts))
+        }
+    }?;
     let changed_records = texts
         .into_iter()
         .map(|(path, after)| ChangedRecord {
@@ -133,21 +158,26 @@ pub fn apply_change(
             report,
             changed_records: Vec::new(),
             new_entity_ids: Vec::new(),
+            undo: None,
+            redo: None,
         });
     }
 
     write_changed_records(snapshot.root(), &changed_records)?;
+    let (undo, redo) = undo_and_redo(&changed_records);
     Ok(ChangeOutcome {
         status: ChangeStatus::Accepted,
         report,
         changed_records,
         new_entity_ids,
+        undo: Some(undo),
+        redo: Some(redo),
     })
 }
 
 /// Texts of the Project Records a change leaves, by path relative to the project folder;
 /// `None` for a record it deletes.
-type RecordTexts = Vec<(PathBuf, Option<String>)>;
+pub(crate) type RecordTexts = Vec<(PathBuf, Option<String>)>;
 
 /// „Wand anlegen“: the ID of the new wall, its object record and `id-counters.json` with
 /// the counter of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the

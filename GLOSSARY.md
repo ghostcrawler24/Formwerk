@@ -153,6 +153,10 @@ _Avoid_: Current Version
 Eine Änderung, benannt nach dem Bauteil, nicht nach der Datei.
 _Avoid_: Changed File, Diff Item
 
+**Undo Step (Undo-Schritt)**:
+Eine angenommene Änderung über den Project Kernel, die Rückgängig als Ganzes zurücknimmt und Wiederholen erneut anwendet; lebt nur im Speicher, solange das Projekt offen ist.
+_Avoid_: Checkpoint, Version
+
 **Change Summary**:
 Vom Project Kernel berechneter Vergleich zweier Projektstände: die Liste der Change Entries (erstellt, geändert, gelöscht), jeweils mit Prüfergebnis und den Pfaden der Project Records vorher und nachher. Baustein der Working-Changes-Ansicht.
 

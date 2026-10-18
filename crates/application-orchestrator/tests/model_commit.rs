@@ -6,7 +6,9 @@
 
 use std::path::Path;
 
-use application_orchestrator::{ModelCommit, Orchestrator, OrchestratorError};
+use application_orchestrator::{
+    ChangeStatus, ModelCommit, NewWall, Orchestrator, OrchestratorError,
+};
 use git2::Repository;
 
 mod support;
@@ -274,6 +276,36 @@ fn without_an_author_in_the_git_configuration_the_error_names_the_missing_settin
         assert_eq!(error.to_string(), text);
         assert_no_commit(folder.path());
     }
+}
+
+#[test]
+fn a_model_commit_keeps_rueckgaengig_and_wiederholen() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    let wall = |y: f64| NewWall {
+        base_storey: "storey-ground".to_string(),
+        start: [0.0, y],
+        end: [4.0, y],
+        thickness: 0.24,
+        height: 2.8,
+    };
+    orchestrator.create_wall(&wall(0.0)).unwrap();
+    orchestrator.create_wall(&wall(3.0)).unwrap();
+    orchestrator.undo().unwrap();
+
+    orchestrator.model_commit("Eine Wand").unwrap();
+
+    let state = orchestrator.project_state().unwrap();
+    assert_eq!(
+        (state.undo.as_deref(), state.redo.as_deref()),
+        (Some("Wand anlegen"), Some("Wand anlegen"))
+    );
+    let undone = orchestrator.undo().unwrap();
+    assert_eq!(undone.status, ChangeStatus::Accepted);
+    assert!(!folder.path().join("objects/wall-001").exists());
 }
 
 #[test]

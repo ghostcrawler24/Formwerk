@@ -9,6 +9,7 @@ mod derivation;
 mod id_counters;
 mod numerical_interpretation;
 mod representation;
+mod restoration;
 mod validation;
 mod writing;
 
@@ -30,6 +31,7 @@ pub use representation::{
     ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot, ProvenanceLog, Storey,
     View, ViewOverride, load_project,
 };
+pub use restoration::RecordRestoration;
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };

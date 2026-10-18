@@ -43,6 +43,14 @@ export class TauriBackendClient implements BackendClient {
     return commands.createWall(wall);
   }
 
+  undo(): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.undo();
+  }
+
+  redo(): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.redo();
+  }
+
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
     return commands.modelCommit(message);
   }
