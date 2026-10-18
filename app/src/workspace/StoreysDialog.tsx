@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
+import { changeHandler } from "./Changes";
 import {
   canDelete,
   changesStoreys,
@@ -87,17 +88,11 @@ export function StoreysDialog({
     setBusy(true);
     setRefusal(null);
     try {
-      const result = await backend.changeStoreys(entries);
-      if (result.status === "error") {
-        setRefusal(result.error.message);
-        return;
+      // The core's message stays in the popup, not in a toast.
+      const handleChange = changeHandler(onChanged, setRefusal);
+      if (handleChange(await backend.changeStoreys(entries)) === "accepted") {
+        close();
       }
-      onChanged(result.data.state);
-      if (result.data.status === "blocked") {
-        setRefusal(result.data.message);
-        return;
-      }
-      close();
     } finally {
       setBusy(false);
     }

@@ -14,6 +14,21 @@ pub(crate) enum Direction {
     Redo,
 }
 
+impl Direction {
+    /// `undo` for Rückgängig, `redo` for Wiederholen.
+    pub(crate) fn pick<T>(self, undo: T, redo: T) -> T {
+        match self {
+            Self::Undo => undo,
+            Self::Redo => redo,
+        }
+    }
+
+    /// The other direction: where a step goes once it went in this one.
+    fn opposite(self) -> Self {
+        self.pick(Self::Redo, Self::Undo)
+    }
+}
+
 /// An accepted change: its name for the UI and the two changes of the Project Kernel that
 /// take it back and apply it again.
 pub(crate) struct UndoStep {
@@ -25,10 +40,7 @@ pub(crate) struct UndoStep {
 impl UndoStep {
     /// The change of the kernel that goes one step in `direction`.
     pub(crate) fn change(&self, direction: Direction) -> &ProjectChange {
-        match direction {
-            Direction::Undo => &self.undo,
-            Direction::Redo => &self.redo,
-        }
+        direction.pick(&self.undo, &self.redo)
     }
 }
 
@@ -63,11 +75,8 @@ impl History {
 
     /// Moves the step that went in `direction` to the other stack.
     pub(crate) fn stepped(&mut self, direction: Direction) {
-        let (from, to) = match direction {
-            Direction::Undo => (&mut self.undo, &mut self.redo),
-            Direction::Redo => (&mut self.redo, &mut self.undo),
-        };
-        to.extend(from.pop());
+        let step = self.stack_mut(direction).pop();
+        self.stack_mut(direction.opposite()).extend(step);
     }
 
     /// Empties both stacks.
@@ -77,9 +86,10 @@ impl History {
     }
 
     fn stack(&self, direction: Direction) -> &[UndoStep] {
-        match direction {
-            Direction::Undo => &self.undo,
-            Direction::Redo => &self.redo,
-        }
+        direction.pick(&self.undo, &self.redo)
+    }
+
+    fn stack_mut(&mut self, direction: Direction) -> &mut Vec<UndoStep> {
+        direction.pick(&mut self.undo, &mut self.redo)
     }
 }

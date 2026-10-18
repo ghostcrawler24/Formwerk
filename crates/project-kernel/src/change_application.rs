@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::deletion::delete_objects;
-use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
+use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
@@ -79,6 +79,24 @@ pub struct ChangedRecord {
 }
 
 impl ChangedRecord {
+    /// The record at `path` (relative to the project folder, joined with `/`) that a change
+    /// gives the text `after`, `None` to delete it; its text before is the one on
+    /// `snapshot`, `None` if it has no such record.
+    pub(crate) fn new(
+        snapshot: &ProjectSnapshot,
+        path: impl Into<PathBuf>,
+        after: Option<String>,
+    ) -> Self {
+        let path = path.into();
+        Self {
+            before: snapshot
+                .record(&path)
+                .map(|record| record.text().to_string()),
+            path,
+            after,
+        }
+    }
+
     /// Path relative to the project folder, joined with `/`.
     pub fn path(&self) -> &Path {
         &self.path
@@ -153,29 +171,19 @@ pub fn apply_change(
     change: &ProjectChange,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
     let snapshot = load_project(project)?;
-    let (new_entity_ids, texts) = match change {
+    let (new_entity_ids, changed_records) = match change {
         ProjectChange::CreateWall(wall) => Ok(create_wall(&snapshot, wall)),
         ProjectChange::MoveObjects { entity_ids, offset } => {
-            move_objects(&snapshot, entity_ids, *offset).map(|texts| (Vec::new(), texts))
+            move_objects(&snapshot, entity_ids, *offset).map(|records| (Vec::new(), records))
         }
         ProjectChange::DeleteObjects(ids) => {
-            delete_objects(&snapshot, ids).map(|texts| (Vec::new(), texts))
+            delete_objects(&snapshot, ids).map(|records| (Vec::new(), records))
         }
         ProjectChange::ChangeStoreys(storeys) => change_storeys(&snapshot, storeys),
         ProjectChange::RestoreRecords(restorations) => {
-            restore_records(&snapshot, restorations).map(|texts| (Vec::new(), texts))
+            restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
         }
     }?;
-    let changed_records = texts
-        .into_iter()
-        .map(|(path, after)| ChangedRecord {
-            before: snapshot
-                .record(&path)
-                .map(|record| record.text().to_string()),
-            path,
-            after,
-        })
-        .collect::<Vec<_>>();
 
     let report = validate_project(&snapshot.with_changes(&changed_records));
     if !report.is_success() {
@@ -201,15 +209,11 @@ pub fn apply_change(
     })
 }
 
-/// Texts of the Project Records a change leaves, by path relative to the project folder;
-/// `None` for a record it deletes.
-pub(crate) type RecordTexts = Vec<(PathBuf, Option<String>)>;
-
 /// „Wand anlegen“: the ID of the new wall, its object record and `id-counters.json` with
 /// the counter of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the
 /// wall for its missing Storey. Numbers that are not finite are written as `null`, which
 /// validation blocks as well.
-fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, RecordTexts) {
+fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<ChangedRecord>) {
     let mut ids = IdAssignment::new(snapshot);
     let id = ids.next_id("wall");
     let z = snapshot
@@ -236,15 +240,13 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Reco
             thickness: wall.thickness,
         },
     });
-    let mut texts = vec![(
-        PathBuf::from(format!("objects/{id}/object.json")),
+    let mut records = vec![ChangedRecord::new(
+        snapshot,
+        format!("objects/{id}/object.json"),
         Some(text),
     )];
-    texts.extend(
-        ids.record_text()
-            .map(|text| (PathBuf::from(ID_COUNTERS_RECORD), Some(text))),
-    );
-    (vec![id], texts)
+    records.extend(ids.changed_record());
+    (vec![id], records)
 }
 
 #[derive(Serialize)]

@@ -27,11 +27,17 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss. */
+/**
+ * Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools
+ * listen to the keys and the status bar to them. That is a moment after the plan shows,
+ * in the same step in which the tools offer the action „Wand“.
+ */
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  return plan;
 }
 
 /** The button of the action `label` in the topbar. */
@@ -39,12 +45,26 @@ function action(label: string): Promise<HTMLElement> {
   return within(screen.getByRole("banner")).findByRole("button", { name: label });
 }
 
-/** Draws the wall from (0, 0) to (4, 0) with the wall tool and waits until it is there. */
+/**
+ * Waits until the action `label` is enabled, or greyed out with `enabled` false, and gives
+ * its button. After a change the topbar follows a moment after the plan.
+ */
+async function actionWhen(label: string, enabled: boolean): Promise<HTMLElement> {
+  const button = await action(label);
+  await waitFor(() => (enabled ? expect(button).toBeEnabled() : expect(button).toBeDisabled()));
+  return button;
+}
+
+/**
+ * Draws the wall from (0, 0) to (4, 0) with the wall tool and waits until it is there and
+ * Rückgängig offers to take it back.
+ */
 async function drawWall(plan: HTMLElement): Promise<void> {
   fireEvent.keyDown(document.body, { key: "w" });
   fireEvent.click(plan, { clientX: 400, clientY: 300 });
   fireEvent.click(plan, { clientX: 600, clientY: 300 });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  await actionWhen("Rückgängig", true);
 }
 
 test("Strg+Z and Strg+Shift+Z undo and redo through the backend; the titles name the step, and without one the actions are greyed out", async () => {
@@ -58,7 +78,6 @@ test("Strg+Z and Strg+Shift+Z undo and redo through the backend; the titles name
   expect(await action("Wiederholen")).toHaveAttribute("title", "Wiederholen (Strg+Shift+Z)");
 
   await drawWall(plan);
-  await waitFor(async () => expect(await action("Rückgängig")).toBeEnabled());
   expect(await action("Rückgängig")).toHaveAttribute(
     "title",
     "Rückgängig: Wand anlegen (Strg+Z)",
@@ -68,9 +87,8 @@ test("Strg+Z and Strg+Shift+Z undo and redo through the backend; the titles name
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
   expect(undo).toHaveBeenCalledOnce();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
-  expect(await action("Rückgängig")).toBeDisabled();
-  expect(await action("Wiederholen")).toBeEnabled();
-  expect(await action("Wiederholen")).toHaveAttribute(
+  await actionWhen("Rückgängig", false);
+  expect(await actionWhen("Wiederholen", true)).toHaveAttribute(
     "title",
     "Wiederholen: Wand anlegen (Strg+Shift+Z)",
   );
@@ -78,7 +96,7 @@ test("Strg+Z and Strg+Shift+Z undo and redo through the backend; the titles name
   fireEvent.keyDown(document.body, { key: "Z", ctrlKey: true, shiftKey: true });
   expect(redo).toHaveBeenCalledOnce();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
-  expect(await action("Wiederholen")).toBeDisabled();
+  await actionWhen("Wiederholen", false);
 });
 
 test("the actions „Rückgängig“ and „Wiederholen“ undo and redo through the backend", async () => {
@@ -92,7 +110,7 @@ test("the actions „Rückgängig“ and „Wiederholen“ undo and redo through
   expect(undo).toHaveBeenCalledOnce();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
 
-  fireEvent.click(await action("Wiederholen"));
+  fireEvent.click(await actionWhen("Wiederholen", true));
   expect(redo).toHaveBeenCalledOnce();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 });
@@ -160,5 +178,5 @@ test("a blocked Rückgängig shows the core's message as a toast", async () => {
   fireEvent.click(await action("Rückgängig"));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
-  await waitFor(async () => expect(await action("Rückgängig")).toBeDisabled());
+  await actionWhen("Rückgängig", false);
 });

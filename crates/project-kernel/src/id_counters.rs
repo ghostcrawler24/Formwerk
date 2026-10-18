@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::ProjectSnapshot;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::format_project_record;
+use crate::{ChangedRecord, ProjectSnapshot};
 
 /// Path of the record, relative to the project folder.
 pub(crate) const ID_COUNTERS_RECORD: &str = "id-counters.json";
@@ -41,9 +41,9 @@ impl<'a> IdAssignment<'a> {
             .snapshot
             .index()
             .entities()
-            .filter_map(|entry| entry.id().strip_prefix(prefix)?.strip_prefix('-'))
-            .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
-            .filter_map(|digits| digits.parse::<u64>().ok())
+            .filter_map(|entry| numbered_id(entry.id()))
+            .filter(|(id_prefix, _)| *id_prefix == prefix)
+            .map(|(_, number)| number)
             .max()
             .unwrap_or(0);
         let highest_assigned = self.assigned.get(prefix).copied().unwrap_or(0);
@@ -72,11 +72,23 @@ impl<'a> IdAssignment<'a> {
         }
     }
 
+    /// `id-counters.json` as this change leaves it, with the counter of every prefix it gave
+    /// out or retired an ID for; `None` if there is none, so the change leaves the record
+    /// alone.
+    pub(crate) fn changed_record(&self) -> Option<ChangedRecord> {
+        let text = self.record_text()?;
+        Some(ChangedRecord::new(
+            self.snapshot,
+            ID_COUNTERS_RECORD,
+            Some(text),
+        ))
+    }
+
     /// Text of `id-counters.json` with the counter of every prefix this change gave out or
     /// retired an ID for; `None` if there is none. A new record holds only these counters.
     /// An existing one keeps its other fields and their order; a record that cannot take
     /// the counters stays as it is, and validation blocks the change for it.
-    pub(crate) fn record_text(&self) -> Option<String> {
+    fn record_text(&self) -> Option<String> {
         if self.assigned.is_empty() {
             return None;
         }

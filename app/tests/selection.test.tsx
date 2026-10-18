@@ -64,11 +64,17 @@ const ACROSS_WALL_002 = [
   { clientX: 500, clientY: 120 },
 ] as const;
 
-/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss. */
+/**
+ * Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools
+ * listen to the keys and the status bar to them. That is a moment after the plan shows,
+ * in the same step in which the tools offer the action „Wand“.
+ */
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  return plan;
 }
 
 test("a click on a wall selects just this wall: the plan shows it highlighted and the hint text its ID", async () => {

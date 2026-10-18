@@ -164,16 +164,14 @@ impl Orchestrator {
     /// Rückgängig or Wiederholen of the next Undo Step in `direction`.
     fn step(&mut self, direction: Direction) -> Result<ChangeResult, OrchestratorError> {
         let folder = self.open_folder()?;
-        let (nothing, not_possible) = match direction {
-            Direction::Undo => (
-                OrchestratorError::NothingToUndo,
-                "Rückgängig ist nicht möglich",
-            ),
-            Direction::Redo => (
-                OrchestratorError::NothingToRedo,
-                "Wiederholen ist nicht möglich",
-            ),
-        };
+        let not_possible = direction.pick(
+            "Rückgängig ist nicht möglich",
+            "Wiederholen ist nicht möglich",
+        );
+        let nothing = direction.pick(
+            OrchestratorError::NothingToUndo,
+            OrchestratorError::NothingToRedo,
+        );
         let step = self.history.next(direction).ok_or(nothing)?;
         let outcome = match project_kernel::apply_change(&folder, step.change(direction)) {
             Ok(outcome) => outcome,

@@ -3,11 +3,9 @@
 //! Overrides that refer to a deleted 3D Object stay; validation warns them as orphaned.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
-use crate::change_application::RecordTexts;
-use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
-use crate::{ProjectKernelError, ProjectSnapshot};
+use crate::id_counters::IdAssignment;
+use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// The records „Löschen“ of the 3D Objects `ids` deletes, by path: theirs and those of
 /// every 3D Object whose `references.hostRef` names a deleted one, level by level until
@@ -18,7 +16,7 @@ use crate::{ProjectKernelError, ProjectSnapshot};
 pub(crate) fn delete_objects(
     snapshot: &ProjectSnapshot,
     ids: &[String],
-) -> Result<RecordTexts, ProjectKernelError> {
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     if ids.is_empty() {
         return Err(ProjectKernelError::InvalidChange {
             reason: "nothing to delete: no ID given".to_string(),
@@ -59,16 +57,12 @@ pub(crate) fn delete_objects(
     for id in &deleted {
         counters.retire(id);
     }
-    let mut texts = snapshot
+    let mut records = snapshot
         .objects()
         .iter()
         .filter(|object| deleted.contains(object.id()))
-        .map(|object| (object.record_path().to_path_buf(), None))
-        .collect::<RecordTexts>();
-    texts.extend(
-        counters
-            .record_text()
-            .map(|text| (PathBuf::from(ID_COUNTERS_RECORD), Some(text))),
-    );
-    Ok(texts)
+        .map(|object| ChangedRecord::new(snapshot, object.record_path(), None))
+        .collect::<Vec<_>>();
+    records.extend(counters.changed_record());
+    Ok(records)
 }

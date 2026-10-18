@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
-import type { ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportPointer } from "../viewport";
+import type { ChangeHandler } from "./Changes";
 import { useDeleteAction } from "./Deletion";
 import { useMoveMode } from "./MoveMode";
 import { useSelection, type SelectableScene } from "./Selection";
@@ -35,49 +35,51 @@ export interface Tools {
  * can take them over. „Auswahl“ is on until another tool is chosen; with it a click or a
  * rectangle selects (see {@link useSelection}), and the mode „Verschieben“ moves the
  * selection with two clicks instead (see {@link useMoveMode}). With „Wand“ two clicks make
- * a wall (see {@link useWallTool}); switching it on clears the selection. Both changes hand
- * the project's state to `onChanged` and their messages to `notify`.
+ * a wall (see {@link useWallTool}); switching it on clears the selection. The answers of
+ * the backend to their changes go to `handleChange`.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
  * „Auswahl“, „Wand“ (once more goes back to „Auswahl“) and „Verschieben“ (greyed out
  * without a selection, once more cancels the move) and listen to the keys (see
- * {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, G starts a move. Escape
- * takes back one step, the first in its order that does something: a move with its
- * reference point or the first point of a wall, then „Wand“ back to „Auswahl“, then the
- * selection. Each Rückgängig and Wiederholen, counted by `historySteps`, cancels a move and
- * drops the first point of a wall, so neither goes on on another state. The hint text of
- * the status bar shows the hint of the tool or the move that is on, otherwise that of the
- * selection.
+ * {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, G starts a move. Choosing a
+ * tool, „Auswahl“ included, cancels a move, which is a mode of „Auswahl“. Escape takes
+ * back one step, the first in its order that does something: a move with its reference
+ * point or the first point of a wall, then „Wand“ back to „Auswahl“, then the selection.
+ * Each new value of `cancelInputSignal` (with each Rückgängig and Wiederholen) cancels a
+ * move and drops the first point of a wall, so neither goes on on another state. The hint
+ * text of the status bar shows the hint of the tool or the move that is on, otherwise that
+ * of the selection.
  *
  * The action „Löschen“, Entf and Backspace delete the selection and cancel a move (see
- * {@link useDeleteAction}, which gets `onChanged` and `notify` as well).
+ * {@link useDeleteAction}, which hands its answer to `handleChange` as well).
  */
 export function useTools({
   storeyId,
   scene,
-  historySteps,
-  onChanged,
-  notify,
+  cancelInputSignal,
+  handleChange,
 }: {
   storeyId: string;
   scene: SelectableScene;
-  historySteps: number;
-  onChanged: (state: ProjectState) => void;
-  notify: (message: string) => void;
+  cancelInputSignal: number;
+  handleChange: ChangeHandler;
 }): Tools {
   const contract = useLayoutContract();
   const [tool, setTool] = useState<Tool>("selection");
   const selection = useSelection(scene);
-  const wallTool = useWallTool({ active: tool === "wall", storeyId, onChanged, notify });
-  const move = useMoveMode({ selection: selection.ids, onChanged, notify });
+  const wallTool = useWallTool({ active: tool === "wall", storeyId, handleChange });
+  const move = useMoveMode({ selection: selection.ids, handleChange });
 
-  /** Switches `next` on; what the tool switched off had begun is dropped. */
+  /**
+   * Switches `next` on; what the tool switched off had begun is dropped. A move ends with
+   * any choice, also of „Auswahl“ while it is on.
+   */
   const switchTo = (next: Tool) => {
+    move.cancel();
     if (next === tool) {
       return;
     }
     wallTool.cancel();
-    move.cancel();
     if (next === "wall") {
       selection.clear();
     }
@@ -129,13 +131,13 @@ export function useTools({
     G: move.start,
     Escape: () => escapeSteps.some((step) => step()),
   });
-  useDeleteAction({ selection, onDelete: move.cancel, onChanged, notify });
+  useDeleteAction({ selection, onDelete: move.cancel, handleChange });
 
-  // Runs on each new count, with the tools of that render.
+  // Runs on each new signal, with the tools of that render.
   useEffect(() => {
     wallTool.cancel();
     move.cancel();
-  }, [historySteps]);
+  }, [cancelInputSignal]);
 
   // A move and the wall tool are never on together; G without a selection says so in both.
   const hint = move.hint ?? wallTool.hint ?? selection.hint;

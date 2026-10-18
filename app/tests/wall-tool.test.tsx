@@ -30,12 +30,18 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-/** Opens Musterhaus from the start screen and then the tab `tab`; returns its plan. */
+/**
+ * Opens Musterhaus from the start screen and then the tab `tab`; returns its plan once its
+ * tools listen to the keys and the status bar to them. That is a moment after the plan
+ * shows, in the same step in which the tools offer the action „Wand“.
+ */
 async function openPlan(backend: MockBackendClient, tab = "Grundriss Erdgeschoss") {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   fireEvent.click(await screen.findByRole("tab", { name: tab }));
-  return screen.getByRole("img", { name: tab });
+  const plan = screen.getByRole("img", { name: tab });
+  await wallTool();
+  return plan;
 }
 
 /**

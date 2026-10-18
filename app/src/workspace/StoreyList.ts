@@ -1,4 +1,5 @@
 import type { ProjectStorey, StoreyEntry } from "../backend/BackendClient";
+import { roundToMillimetres } from "./Millimetres";
 
 /** Storey height of a new Storey without a neighbour on the side it is inserted at, in m. */
 const STOREY_HEIGHT = 3;
@@ -79,11 +80,14 @@ export function settleElevation(list: StoreyList, key: string): StoreyList {
 
 /**
  * The elevation of `row` in metres, rounded to millimetres; `null` if its field holds no
- * number. A number is written with a point, e.g. `3`, `-3.5` or `.25`.
+ * number. A number is written with a point or, as in German, with a comma, e.g. `3`,
+ * `-3.5`, `3,25` or `.25`.
  */
 export function elevationOf(row: StoreyRow): number | null {
   const text = row.elevationText.trim();
-  return /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text) ? roundToMillimetres(Number(text)) : null;
+  return /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(text)
+    ? roundToMillimetres(Number(text.replace(",", ".")))
+    : null;
 }
 
 /**
@@ -196,9 +200,4 @@ function updateRow(
 /** `metres` as the field „Höhenlage“ shows it, rounded to millimetres with three decimals. */
 function formatElevation(metres: number): string {
   return roundToMillimetres(metres).toFixed(3);
-}
-
-/** `metres` rounded to millimetres, without −0. */
-function roundToMillimetres(metres: number): number {
-  return Math.round(metres * 1000) / 1000 + 0;
 }

@@ -1,7 +1,8 @@
-import type { ChangeResult, ErrorMessage, ProjectState, Result } from "../backend/BackendClient";
+import type { ChangeResult, ErrorMessage, Result } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
+import type { ChangeHandler } from "./Changes";
 
 /**
  * Offers Rückgängig and Wiederholen of the open project while the calling component is
@@ -13,36 +14,25 @@ import { useShortcuts } from "../shortcuts/useShortcuts";
  * (Strg+Z)“. A key always asks the backend, which answers without a step with its message.
  *
  * Each Rückgängig and Wiederholen first calls `onStep`, so the views drop an input they
- * have begun; then the project state afterwards goes to `onChanged`. A blocked step (also
- * a file changed outside Formwerk) and an error of the backend go to `notify` with the
- * message of the core.
+ * have begun; then the answer of the backend goes to `handleChange`, which shows the
+ * message of a blocked step (also a file changed outside Formwerk) or of an error.
  */
 export function useHistoryActions({
   undo,
   redo,
   onStep,
-  onChanged,
-  notify,
+  handleChange,
 }: {
   undo: string | null;
   redo: string | null;
   onStep: () => void;
-  onChanged: (state: ProjectState) => void;
-  notify: (message: string) => void;
+  handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
 
   async function step(change: () => Promise<Result<ChangeResult, ErrorMessage>>) {
     onStep();
-    const result = await change();
-    if (result.status === "error") {
-      notify(result.error.message);
-      return;
-    }
-    onChanged(result.data.state);
-    if (result.data.status === "blocked" && result.data.message !== null) {
-      notify(result.data.message);
-    }
+    handleChange(await change());
   }
   const undoStep = () => void step(() => backend.undo());
   const redoStep = () => void step(() => backend.redo());

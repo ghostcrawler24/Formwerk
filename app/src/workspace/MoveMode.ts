@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 
-import type { ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
-import { roundToMillimetres } from "./WallTool";
+import type { ChangeHandler } from "./Changes";
+import { pointToMillimetres } from "./Millimetres";
 
 /** What the mode „Verschieben“ gives the tools of the floor plan. */
 export interface MoveMode {
@@ -36,19 +36,16 @@ const NOTHING_SELECTED = "Zuerst Bauteile auswählen.";
  * selected components through `BackendClient` by the difference of the two points, each
  * rounded to millimetres („Bezugspunkt klicken.“ → click → preview → „Zielpunkt klicken,
  * Escape bricht ab.“ → click). Afterwards the mode is off and the selection stays. Two clicks
- * on the same point move nothing. The state of the project after the move goes to
- * `onChanged`; a move the kernel blocks, or an error of the backend, goes to `notify` with
- * the message of the core. When the mode is started and the keys are up to the tools of the
- * floor plan (see `useTools`).
+ * on the same point move nothing. The answer of the backend goes to `handleChange`, which
+ * shows the message of a move the kernel blocks or of an error. When the mode is started
+ * and the keys are up to the tools of the floor plan (see `useTools`).
  */
 export function useMoveMode({
   selection,
-  onChanged,
-  notify,
+  handleChange,
 }: {
   selection: ReadonlySet<string>;
-  onChanged: (state: ProjectState) => void;
-  notify: (message: string) => void;
+  handleChange: ChangeHandler;
 }): MoveMode {
   const backend = useBackend();
   const [active, setActive] = useState(false);
@@ -81,15 +78,7 @@ export function useMoveMode({
   };
 
   async function move(entityIds: string[], offset: ProjectPoint): Promise<void> {
-    const result = await backend.moveObjects(entityIds, [offset.x, offset.y]);
-    if (result.status === "error") {
-      notify(result.error.message);
-      return;
-    }
-    onChanged(result.data.state);
-    if (result.data.status === "blocked" && result.data.message !== null) {
-      notify(result.data.message);
-    }
+    handleChange(await backend.moveObjects(entityIds, [offset.x, offset.y]));
   }
 
   const onPointer = (event: ViewportPointer) => {
@@ -99,7 +88,7 @@ export function useMoveMode({
     if (!active) {
       return;
     }
-    const point = roundToMillimetres(event.point);
+    const point = pointToMillimetres(event.point);
     if (event.kind === "move") {
       if (reference !== null) {
         setPointer(point);
@@ -140,5 +129,5 @@ export function useMoveMode({
 
 /** How far `to` lies from `from`, to the millimetre like the points themselves. */
 function difference(from: ProjectPoint, to: ProjectPoint): ProjectPoint {
-  return roundToMillimetres({ x: to.x - from.x, y: to.y - from.y });
+  return pointToMillimetres({ x: to.x - from.x, y: to.y - from.y });
 }

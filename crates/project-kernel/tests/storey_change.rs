@@ -349,6 +349,62 @@ fn deleting_an_empty_storey_removes_it_and_its_id_is_never_given_out_again() {
 }
 
 #[test]
+fn deleting_a_storey_above_its_counter_raises_the_counter_so_its_id_never_comes_back() {
+    // storey-001 written by hand, without id-counters.json, as in a project from M1.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "storeys.json",
+        r#"{
+  "recordSchemaVersion": 1,
+  "type": "storeyCollection",
+  "storeys": [
+    {
+      "id": "storey-ground",
+      "name": "Ground Storey",
+      "elevation": 0.0
+    },
+    {
+      "id": "storey-001",
+      "name": "Obergeschoss",
+      "elevation": 3.0
+    }
+  ]
+}
+"#,
+    );
+    let ground = storey(Some("storey-ground"), "Ground Storey", 0.0);
+
+    let deleted = apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeStoreys(vec![ground.clone()]),
+    )
+    .unwrap();
+
+    assert_eq!(deleted.status(), ChangeStatus::Accepted);
+    assert_eq!(
+        changed_paths(&deleted),
+        [Path::new("storeys.json"), Path::new("id-counters.json")]
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.path().join("id-counters.json")).unwrap(),
+        r#"{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "storey": 1
+  }
+}
+"#
+    );
+    let added = apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeStoreys(vec![ground, storey(None, "Obergeschoss", 3.0)]),
+    )
+    .unwrap();
+    assert_eq!(added.new_entity_ids(), ["storey-002"]);
+}
+
+#[test]
 fn undo_of_a_storey_change_restores_storeys_json_and_every_moved_wall_byte_for_byte() {
     let fixture = two_storeys();
     let files_before = fixture.files();

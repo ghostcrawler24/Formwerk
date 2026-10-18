@@ -5,7 +5,6 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::change_application::RecordTexts;
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::{
     ChangedRecord, ProjectChange, ProjectKernelError, ProjectRecord, ProjectSnapshot,
@@ -23,15 +22,15 @@ pub struct RecordRestoration {
     pub target: Option<String>,
 }
 
-/// The texts `restorations` leave, once every entry is valid and every file on `snapshot`'s
-/// disk has its expected text. An entry for `id-counters.json` or for a path outside the
-/// project folder is a [`ProjectKernelError::InvalidChange`]; a file without the expected
-/// text was changed outside the kernel, a [`ProjectKernelError::RestoreConflict`] naming
-/// the first one.
+/// The records `restorations` change, each to its target text, once every entry is valid
+/// and every file on `snapshot`'s disk has its expected text. An entry for
+/// `id-counters.json` or for a path outside the project folder is a
+/// [`ProjectKernelError::InvalidChange`]; a file without the expected text was changed
+/// outside the kernel, a [`ProjectKernelError::RestoreConflict`] naming the first one.
 pub(crate) fn restore_records(
     snapshot: &ProjectSnapshot,
     restorations: &[RecordRestoration],
-) -> Result<RecordTexts, ProjectKernelError> {
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     let paths = restorations
         .iter()
         .map(|restoration| restored_path(&restoration.path))
@@ -46,7 +45,7 @@ pub(crate) fn restore_records(
     Ok(paths
         .into_iter()
         .zip(restorations)
-        .map(|(path, restoration)| (path, restoration.target.clone()))
+        .map(|(path, restoration)| ChangedRecord::new(snapshot, path, restoration.target.clone()))
         .collect())
 }
 

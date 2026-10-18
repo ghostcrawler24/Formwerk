@@ -2,8 +2,6 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
 
-import { BackendProvider } from "../src/backend/BackendContext";
-import { MockBackendClient } from "../src/backend/MockBackendClient";
 import {
   useAction,
   useLayoutContract,
@@ -200,19 +198,7 @@ const topbar: Registration = {
   id: "topbar",
   title: "Topbar",
   place: "topbar",
-  component: (
-    <BackendProvider backend={new MockBackendClient()}>
-      <Topbar
-        projectName="Musterhaus"
-        undo={null}
-        redo={null}
-        onHistoryStep={() => {}}
-        onChanged={() => {}}
-        notify={() => {}}
-        onCloseProject={() => {}}
-      />
-    </BackendProvider>
-  ),
+  component: <Topbar projectName="Musterhaus" onCloseProject={() => {}} />,
 };
 
 const statusbar: Registration = {

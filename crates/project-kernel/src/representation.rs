@@ -836,6 +836,9 @@ pub(crate) fn require_directory(path: &Path) -> Result<(), ProjectKernelError> {
     }
 }
 
+/// Path of the Storey collection, relative to the project folder.
+pub(crate) const STOREYS_RECORD: &str = "storeys.json";
+
 /// Folders without Project Records, skipped at any depth while loading: `.cache/`
 /// holds derived outputs, `.git/` the Git repository that every project is.
 const SKIPPED_DIRECTORIES: &[&str] = &[".cache", ".git"];
@@ -914,7 +917,7 @@ fn parse_project_metadata(records: &[ProjectRecord]) -> Option<ProjectMetadata> 
 }
 
 fn parse_storeys(records: &[ProjectRecord]) -> Vec<Storey> {
-    let Some(record) = record_by_path(records, "storeys.json") else {
+    let Some(record) = record_by_path(records, STOREYS_RECORD) else {
         return Vec::new();
     };
     let Some(storeys) = record

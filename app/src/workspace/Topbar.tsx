@@ -1,37 +1,17 @@
-import type { ProjectState } from "../backend/BackendClient";
 import { useActions } from "../layout/contract";
-import { useHistoryActions } from "./History";
-import { useModelCommitAction } from "./ModelCommitDialog";
-import { useStoreysAction } from "./StoreysDialog";
 
 /**
  * The topbar of the open project: the name of the project, the actions offered through the
- * layout contract (e.g. the wall tool), and „Projekt schließen“, which hands on to
- * `onCloseProject`. It offers the actions of the project itself, like the others, so a
- * later shell can show them elsewhere: „Rückgängig“ and „Wiederholen“ with the names of
- * the next Undo Steps `undo` and `redo` (see {@link useHistoryActions}, which gets
- * `onHistoryStep`, `onChanged` and `notify`), „Model Commit“ and „Geschosse“.
+ * layout contract (e.g. the wall tool, or those of the project itself, see
+ * `ProjectActions`), and „Projekt schließen“, which hands on to `onCloseProject`.
  */
 export function Topbar({
   projectName,
-  undo,
-  redo,
-  onHistoryStep,
-  onChanged,
-  notify,
   onCloseProject,
 }: {
   projectName: string;
-  undo: string | null;
-  redo: string | null;
-  onHistoryStep: () => void;
-  onChanged: (state: ProjectState) => void;
-  notify: (message: string) => void;
   onCloseProject: () => void;
 }) {
-  useHistoryActions({ undo, redo, onStep: onHistoryStep, onChanged, notify });
-  useModelCommitAction();
-  useStoreysAction();
   const actions = useActions();
   return (
     <div className="topbar">

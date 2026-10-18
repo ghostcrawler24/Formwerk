@@ -6,10 +6,9 @@
 
 use serde_json::{Number, Value};
 
-use crate::change_application::RecordTexts;
 use crate::numerical_interpretation::round_coordinate;
 use crate::writing::format_project_record;
-use crate::{Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// The records of the components `entity_ids` moved by `offset`, `[dx, dy]` in metres. A
 /// Subblock listed together with its host drops out. An empty list, an ID that is no 3D
@@ -20,7 +19,7 @@ pub(crate) fn move_objects(
     snapshot: &ProjectSnapshot,
     entity_ids: &[String],
     offset: [f64; 2],
-) -> Result<RecordTexts, ProjectKernelError> {
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     if entity_ids.is_empty() {
         return Err(invalid("moving needs at least one 3D Object".to_string()));
     }
@@ -33,10 +32,10 @@ pub(crate) fn move_objects(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let mut texts = RecordTexts::new();
+    let mut records = Vec::<ChangedRecord>::new();
     for object in objects {
         let path = object.record_path();
-        if texts.iter().any(|(moved, _)| moved == path) {
+        if records.iter().any(|moved| moved.path() == path) {
             continue;
         }
         let json = snapshot.record(path).and_then(ProjectRecord::json);
@@ -74,9 +73,13 @@ pub(crate) fn move_objects(
                 }
             }
         }
-        texts.push((path.to_path_buf(), Some(format_project_record(&moved))));
+        records.push(ChangedRecord::new(
+            snapshot,
+            path,
+            Some(format_project_record(&moved)),
+        ));
     }
-    Ok(texts)
+    Ok(records)
 }
 
 /// Whether the host of the Subblock `object` is among `entity_ids`.

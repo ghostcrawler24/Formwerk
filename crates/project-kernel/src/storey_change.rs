@@ -4,19 +4,13 @@
 //! Objects on a Storey follow its new elevation (Storey Reference). Everything else, such
 //! as a deleted Storey that a 3D Object still references, is up to validation.
 
-use std::path::PathBuf;
-
 use serde_json::{Map, Value};
 
-use crate::change_application::RecordTexts;
-use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
+use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::round_coordinate;
-use crate::representation::string_field;
+use crate::representation::{STOREYS_RECORD, string_field};
 use crate::writing::format_project_record;
-use crate::{ProjectKernelError, ProjectRecord, ProjectSnapshot};
-
-/// Path of the Storey collection, relative to the project folder.
-const STOREYS_RECORD: &str = "storeys.json";
+use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// One Storey in the new list of [`crate::ProjectChange::ChangeStoreys`].
 #[derive(Debug, Clone, PartialEq)]
@@ -29,17 +23,18 @@ pub struct StoreyEntry {
 }
 
 /// „Geschosse ändern“ to the list `entries`: the IDs of the new Storeys, in the order of
-/// `entries`, and the texts of `storeys.json`, of every 3D Object whose Base Storey gets a
-/// new elevation and of `id-counters.json`. A record that would keep its content is left
-/// out, so a list without a difference changes no file. An entry with an ID that names no
-/// Storey is a [`ProjectKernelError::InvalidChange`].
+/// `entries`, and the changed records: `storeys.json`, every 3D Object whose Base Storey
+/// gets a new elevation, and `id-counters.json` for the new IDs and for a deleted Storey
+/// whose number is above its counter, so that its ID never comes back. A record that would
+/// keep its content is left out, so a list without a difference changes no file. An entry
+/// with an ID that names no Storey is a [`ProjectKernelError::InvalidChange`].
 ///
 /// Without a Storey collection to rewrite, the project is invalid already and the change
 /// changes nothing; validation then blocks it.
 pub(crate) fn change_storeys(
     snapshot: &ProjectSnapshot,
     entries: &[StoreyEntry],
-) -> Result<(Vec<String>, RecordTexts), ProjectKernelError> {
+) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
     let Some(collection) = snapshot
         .record(STOREYS_RECORD)
         .and_then(ProjectRecord::json)
@@ -92,8 +87,16 @@ pub(crate) fn change_storeys(
         storeys.push((entry.elevation, storey));
     }
     storeys.sort_by(|(left, _), (right, _)| left.total_cmp(right));
+    // The ID of a deleted Storey never comes back, also where its counter is behind it.
+    let deleted = existing
+        .iter()
+        .filter_map(|storey| string_field(storey, "id"))
+        .filter(|id| !entries.iter().any(|entry| entry.id.as_deref() == Some(id)));
+    for id in deleted {
+        ids.retire(id);
+    }
 
-    let mut texts = RecordTexts::new();
+    let mut records = Vec::new();
     let mut changed_collection = collection.clone();
     if let Some(fields) = changed_collection.as_object_mut() {
         fields.insert(
@@ -102,20 +105,22 @@ pub(crate) fn change_storeys(
         );
     }
     if changed_collection != *collection {
-        texts.push((
-            PathBuf::from(STOREYS_RECORD),
+        records.push(ChangedRecord::new(
+            snapshot,
+            STOREYS_RECORD,
             Some(format_project_record(&changed_collection)),
         ));
     }
-    texts.extend(snapshot.object_records().filter_map(|record| {
+    records.extend(snapshot.object_records().filter_map(|record| {
         let text = moved_with_base_storey(record, &moves)?;
-        Some((record.relative_path().to_path_buf(), Some(text)))
+        Some(ChangedRecord::new(
+            snapshot,
+            record.relative_path(),
+            Some(text),
+        ))
     }));
-    texts.extend(
-        ids.record_text()
-            .map(|text| (PathBuf::from(ID_COUNTERS_RECORD), Some(text))),
-    );
-    Ok((new_entity_ids, texts))
+    records.extend(ids.changed_record());
+    Ok((new_entity_ids, records))
 }
 
 /// The text of the 3D Object `record` with the z of every point of its `placement.axis`

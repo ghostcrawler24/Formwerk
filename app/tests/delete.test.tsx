@@ -49,16 +49,32 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss. */
+/**
+ * Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools
+ * listen to the keys and the status bar to them. That is a moment after the plan shows,
+ * in the same step in which the tools offer the action „Wand“.
+ */
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  return plan;
 }
 
 /** The button of the action `label` in the topbar. */
 function action(label: string): Promise<HTMLElement> {
   return within(screen.getByRole("banner")).findByRole("button", { name: label });
+}
+
+/**
+ * Waits until the action `label` is enabled, or greyed out with `enabled` false, and gives
+ * its button. After a change the topbar follows a moment after the plan.
+ */
+async function actionWhen(label: string, enabled: boolean): Promise<HTMLElement> {
+  const button = await action(label);
+  await waitFor(() => (enabled ? expect(button).toBeEnabled() : expect(button).toBeDisabled()));
+  return button;
 }
 
 test("Entf and Backspace delete all selected walls in one call, without asking, and nothing is selected afterwards", async () => {
@@ -69,14 +85,19 @@ test("Entf and Backspace delete all selected walls in one call, without asking, 
   fireEvent.click(plan, ON_WALL_001);
   fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
   fireEvent.keyDown(document.body, { key: "Delete" });
+  // A second press while the core deletes sends the same IDs no second time.
+  fireEvent.keyDown(document.body, { key: "Delete" });
 
   expect(deleteObjects).toHaveBeenCalledOnce();
   expect(deleteObjects).toHaveBeenCalledWith(["wall-001", "wall-002"]);
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
-  expect(screen.getByRole("contentinfo")).toHaveTextContent("Bereit.");
+  await waitFor(() => expect(screen.getByRole("contentinfo")).toHaveTextContent("Bereit."));
   // Deleting is one Undo Step.
-  expect(await action("Rückgängig")).toHaveAttribute("title", "Rückgängig: Löschen (Strg+Z)");
+  expect(await actionWhen("Rückgängig", true)).toHaveAttribute(
+    "title",
+    "Rückgängig: Löschen (Strg+Z)",
+  );
 
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]));
@@ -122,7 +143,7 @@ test("the action „Löschen“ is greyed out without a selection and deletes th
 
   expect(deleteObjects).toHaveBeenCalledWith(["wall-002"]);
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
-  expect(await action("Löschen")).toBeDisabled();
+  await actionWhen("Löschen", false);
 });
 
 test("Entf during a move deletes the selection and cancels the move, so the next click moves nothing", async () => {
@@ -140,13 +161,13 @@ test("Entf during a move deletes the selection and cancels the move, so the next
 
   expect(deleteObjects).toHaveBeenCalledWith(["wall-001"]);
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-002"]));
-  expect(statusbar).toHaveTextContent("Bereit.");
+  await waitFor(() => expect(statusbar).toHaveTextContent("Bereit."));
   expect(viewportContent(plan)?.preview).toEqual([]);
   fireEvent.click(plan, { clientX: 500, clientY: 300 });
   expect(moveObjects).not.toHaveBeenCalled();
 });
 
-test("a blocked deletion shows the core's message as a toast", async () => {
+test("a blocked deletion and an error of the backend show their message as a toast, and the selection stays", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   const before = await backend.projectState();
@@ -154,14 +175,32 @@ test("a blocked deletion shows the core's message as a toast", async () => {
     throw new Error(before.error.message);
   }
   const message = "Die Bauteile wurden nicht gelöscht: wall wall-002 must declare parameters.height.";
-  vi.spyOn(backend, "deleteObjects").mockResolvedValue({
-    status: "ok",
-    data: { status: "blocked", report: [], message, state: before.data },
-  });
+  const deleteObjects = vi
+    .spyOn(backend, "deleteObjects")
+    .mockResolvedValueOnce({
+      status: "ok",
+      data: { status: "blocked", report: [], message, state: before.data },
+    })
+    .mockResolvedValueOnce({
+      status: "error",
+      error: { message: "invalid change: cannot delete wall-001: no Project Entity has this ID" },
+    });
 
   fireEvent.click(plan, ON_WALL_001);
   fireEvent.keyDown(document.body, { key: "Delete" });
 
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  expect(await action("Löschen")).toBeEnabled();
+
+  fireEvent.keyDown(document.body, { key: "Backspace" });
+
+  await waitFor(() =>
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "invalid change: cannot delete wall-001: no Project Entity has this ID",
+    ),
+  );
+  expect(deleteObjects).toHaveBeenCalledTimes(2);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
 });

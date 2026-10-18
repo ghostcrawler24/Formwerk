@@ -44,6 +44,16 @@ const MAX_RECENT_PROJECTS = 10;
 /** Most Undo Steps kept, as in the core; with one more, the oldest falls out. */
 const MAX_UNDO_STEPS = 100;
 
+/** The core's error for a call that needs an open project, without one. */
+const NO_OPEN_PROJECT = "Es ist kein Projekt geöffnet.";
+
+/** The open project of the mock: its folder and the state in it. */
+interface OpenProject {
+  folder: string;
+  project: ProjectState;
+  workingChanges?: boolean;
+}
+
 /** An Undo Step of the mock: the name of the change and the project state around it. */
 interface MockUndoStep {
   name: string;
@@ -134,22 +144,21 @@ export class MockBackendClient implements BackendClient {
   }
 
   projectState(): Promise<Result<ProjectState, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
-    return Promise.resolve({ status: "ok", data: this.#state(contents.project) });
+    return Promise.resolve({ status: "ok", data: this.#state(open.project) });
   }
 
   createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (folder === null || contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
-    const project = contents.project;
-    const wallNumber = nextWallNumber(project, this.#wallCounters.get(folder) ?? 0);
+    const { folder, project } = open;
+    const wallNumber =
+      highestNumber(entityIdsOf(project), "wall", this.#wallCounters.get(folder) ?? 0) + 1;
     const entityId = `wall-${String(wallNumber).padStart(3, "0")}`;
     // The kernel's rules a wall from the wall tool can break, in its order and wording.
     const storey = project.storeys.find((candidate) => candidate.id === wall.baseStorey);
@@ -162,9 +171,10 @@ export class MockBackendClient implements BackendClient {
     }
     // A missing Storey is among the errors; checked again so that it is known below.
     if (errors.length > 0 || storey === undefined) {
-      const report = [
-        ...project.diagnostics,
-        ...errors.map(
+      return blocked(
+        this.#state(project),
+        "Die Wand wurde nicht angelegt",
+        errors.map(
           (message): ProjectDiagnostic => ({
             severity: "error",
             entityId,
@@ -172,16 +182,7 @@ export class MockBackendClient implements BackendClient {
             message,
           }),
         ),
-      ];
-      return Promise.resolve({
-        status: "ok",
-        data: {
-          status: "blocked",
-          report,
-          message: `Die Wand wurde nicht angelegt: ${errors.join("; ")}.`,
-          state: this.#state(project),
-        },
-      });
+      );
     }
 
     const mesh = mockWallMesh(
@@ -206,12 +207,11 @@ export class MockBackendClient implements BackendClient {
     entityIds: string[],
     offset: [number, number],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (folder === null || contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
-    const project = contents.project;
+    const { folder, project } = open;
     // The kernel's invalid changes the UI can send, in its wording. The mock knows walls only
     // by their meshes, so it has neither Subblocks nor components without an axis.
     const shown = new Set(
@@ -262,12 +262,11 @@ export class MockBackendClient implements BackendClient {
    * so nothing sits in a wall, and every deletion is accepted.
    */
   deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (folder === null || contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
-    const project = contents.project;
+    const { folder, project } = open;
     if (entityIds.length === 0) {
       return error("invalid change: nothing to delete: no ID given");
     }
@@ -287,29 +286,32 @@ export class MockBackendClient implements BackendClient {
       })),
     };
     // Like id-counters.json: the number of a deleted wall is not given out again.
-    this.#wallCounters.set(folder, nextWallNumber(project, this.#wallCounters.get(folder) ?? 0) - 1);
+    this.#wallCounters.set(
+      folder,
+      highestNumber(entityIdsOf(project), "wall", this.#wallCounters.get(folder) ?? 0),
+    );
     this.#folders.set(folder, { project: changed, workingChanges: true });
     this.#record({ name: "Löschen", before: project, after: changed });
     return accepted(this.#state(changed));
   }
 
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (folder === null || contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
+    const { folder, project, workingChanges } = open;
     if (message.trim() === "") {
       return error("Ein Model Commit braucht eine Nachricht.");
     }
     // Like the core, which checks the folder again: the diagnostics of the folder count.
-    const errorCount = contents.project.diagnostics.filter(
+    const errorCount = project.diagnostics.filter(
       (diagnostic) => diagnostic.severity === "error",
     ).length;
     if (errorCount > 0) {
       return error(`Kein Model Commit möglich: Das Projekt hat ${errorCount} Fehler.`);
     }
-    if (contents.workingChanges !== true) {
+    if (workingChanges !== true) {
       return error("Keine Änderungen");
     }
     const missing = this.#missingAuthorSettings;
@@ -319,19 +321,18 @@ export class MockBackendClient implements BackendClient {
         `Für den Autor des Model Commits ${verb} in der Git-Konfiguration ${missing.join(" und ")}.`,
       );
     }
-    this.#folders.set(folder, { ...contents, workingChanges: false });
+    this.#folders.set(folder, { project, workingChanges: false });
     this.#commitCount += 1;
     const commitId = this.#commitCount.toString(16).padStart(40, "0");
     return Promise.resolve({ status: "ok", data: { commitId } });
   }
 
   changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (folder === null || contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
-    const project = contents.project;
+    const { folder, project } = open;
     const unknown = storeys.find(
       (entry) => entry.id !== null && !project.storeys.some((storey) => storey.id === entry.id),
     );
@@ -339,7 +340,11 @@ export class MockBackendClient implements BackendClient {
       return error(`invalid change: there is no Storey ${unknown.id}`);
     }
     // New IDs in the order of the list, like the kernel never given out twice.
-    let storeyNumber = highestStoreyNumber(project, this.#storeyCounters.get(folder) ?? 0);
+    let storeyNumber = highestNumber(
+      project.storeys.map((storey) => storey.id),
+      "storey",
+      this.#storeyCounters.get(folder) ?? 0,
+    );
     const changedStoreys = storeys
       .map((entry): ProjectStorey => {
         if (entry.id !== null) {
@@ -353,25 +358,18 @@ export class MockBackendClient implements BackendClient {
 
     const errors = storeyErrors(project, changedStoreys);
     if (errors.length > 0) {
-      return Promise.resolve({
-        status: "ok",
-        data: {
-          status: "blocked",
-          report: [
-            ...project.diagnostics,
-            ...errors.map(
-              (message): ProjectDiagnostic => ({
-                severity: "error",
-                entityId: null,
-                recordPath: "storeys.json",
-                message,
-              }),
-            ),
-          ],
-          message: `Die Geschosse wurden nicht geändert: ${errors.join("; ")}.`,
-          state: this.#state(project),
-        },
-      });
+      return blocked(
+        this.#state(project),
+        "Die Geschosse wurden nicht geändert",
+        errors.map(
+          (message): ProjectDiagnostic => ({
+            severity: "error",
+            entityId: null,
+            recordPath: "storeys.json",
+            message,
+          }),
+        ),
+      );
     }
     const unchanged =
       changedStoreys.length === project.storeys.length &&
@@ -430,11 +428,11 @@ export class MockBackendClient implements BackendClient {
    * Step that way. Every step is accepted; the mock has no files to change outside it.
    */
   #step(direction: "undo" | "redo"): Promise<Result<ChangeResult, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (folder === null || contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
+    const { folder } = open;
     const [from, to] =
       direction === "undo" ? [this.#undoSteps, this.#redoSteps] : [this.#redoSteps, this.#undoSteps];
     const step = from.pop();
@@ -449,6 +447,16 @@ export class MockBackendClient implements BackendClient {
     const project = direction === "undo" ? step.before : step.after;
     this.#folders.set(folder, { project, workingChanges: true });
     return accepted(this.#state(project));
+  }
+
+  /** The open project; `null` without one. */
+  #openProject(): OpenProject | null {
+    const folder = this.#openFolder;
+    const contents = folder === null ? undefined : this.#folders.get(folder);
+    if (folder === null || contents === undefined || !("project" in contents)) {
+      return null;
+    }
+    return { folder, ...contents };
   }
 
   /**
@@ -572,16 +580,13 @@ function newProject(folder: string): ProjectState {
 }
 
 /**
- * The number the kernel gives the next wall of `project`, whose highest wall number given
- * out so far is `counter`: one more than that and than the highest number of its walls,
- * e.g. 1 for `wall-001`, the first.
+ * The highest number of `prefix` given out so far, like the kernel counts it: the higher of
+ * the counter `counter` and of the highest number among the IDs `ids` of the form
+ * `<prefix>-<digits>`; `storey-ground` does not count. The next ID gets one more.
  */
-function nextWallNumber(project: ProjectState, counter: number): number {
-  const highest = Math.max(
-    counter,
-    ...entityIdsOf(project).map((id) => Number(/^wall-(\d+)$/.exec(id)?.[1] ?? 0)),
-  );
-  return highest + 1;
+function highestNumber(ids: readonly string[], prefix: string, counter: number): number {
+  const numbered = new RegExp(`^${prefix}-(\\d+)$`);
+  return Math.max(counter, ...ids.map((id) => Number(numbered.exec(id)?.[1] ?? 0)));
 }
 
 /** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */
@@ -590,18 +595,6 @@ function entityIdsOf(project: ProjectState): string[] {
     ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
     ...project.geometryHints.map((hint) => hint.entityId),
   ];
-}
-
-/**
- * The highest Storey number given out in `project` so far, whose counter is `counter`: the
- * higher of that and of the highest number of its Storeys `storey-<digits>`;
- * `storey-ground` does not count.
- */
-function highestStoreyNumber(project: ProjectState, counter: number): number {
-  return Math.max(
-    counter,
-    ...project.storeys.map((storey) => Number(/^storey-(\d+)$/.exec(storey.id)?.[1] ?? 0)),
-  );
 }
 
 /**
@@ -637,6 +630,27 @@ function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]):
     }
   }
   return errors;
+}
+
+/**
+ * The answer to a change the kernel blocks with the Validation Errors `errors`: the report
+ * of the open project in the state `state` with them, and the message starting with
+ * `notDone`, e.g. „Die Wand wurde nicht angelegt: …“.
+ */
+function blocked(
+  state: ProjectState,
+  notDone: string,
+  errors: readonly ProjectDiagnostic[],
+): Promise<Result<ChangeResult, ErrorMessage>> {
+  return Promise.resolve({
+    status: "ok",
+    data: {
+      status: "blocked",
+      report: [...structuredClone(state.diagnostics), ...errors],
+      message: `${notDone}: ${errors.map((diagnostic) => diagnostic.message).join("; ")}.`,
+      state,
+    },
+  });
 }
 
 /** The answer to an accepted change, after which the open project has the state `state`. */

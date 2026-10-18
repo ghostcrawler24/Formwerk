@@ -11,7 +11,9 @@ use serde_json::Value;
 
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{number_field, wall_axis, wall_axis_length, wall_height};
-use crate::representation::{documentation_object_reference, object_host_reference, string_field};
+use crate::representation::{
+    STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
+};
 use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
@@ -225,7 +227,7 @@ fn validate_project_record(
 }
 
 fn validate_storey_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
-    let Some(record) = snapshot.record("storeys.json") else {
+    let Some(record) = snapshot.record(STOREYS_RECORD) else {
         return;
     };
     let Some(json) = record.json() else {

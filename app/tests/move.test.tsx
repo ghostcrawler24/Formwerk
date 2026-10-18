@@ -50,11 +50,17 @@ const TARGET = { clientX: 565, clientY: 383 };
 /** From {@link REFERENCE} to {@link TARGET}, both to the millimetre. */
 const OFFSET = { x: 1.025, y: -0.538 };
 
-/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss. */
+/**
+ * Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools
+ * listen to the keys and the status bar to them. That is a moment after the plan shows,
+ * in the same step in which the tools offer the action „Wand“.
+ */
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  return plan;
 }
 
 /** The button of the action `label` in the topbar. */
@@ -157,6 +163,33 @@ test("Escape cancels a move begun with G or with the action and keeps the select
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
+  expect(moveObjects).not.toHaveBeenCalled();
+});
+
+test("Q and the action „Auswahl“ cancel a move like W and keep the selection", async () => {
+  const backend = musterhausBackend();
+  const moveObjects = vi.spyOn(backend, "moveObjects");
+  const plan = await openPlan(backend);
+  const statusbar = screen.getByRole("contentinfo");
+  selectBoth(plan);
+
+  fireEvent.keyDown(document.body, { key: "g" });
+  fireEvent.click(plan, REFERENCE);
+  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.keyDown(document.body, { key: "q" });
+  expect(viewportContent(plan)?.preview).toEqual([]);
+  expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
+  expect(await action("Verschieben")).toHaveAttribute("aria-pressed", "false");
+
+  fireEvent.keyDown(document.body, { key: "g" });
+  fireEvent.click(plan, REFERENCE);
+  fireEvent.click(await action("Auswahl"));
+  expect(viewportContent(plan)?.preview).toEqual([]);
+  expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
+
+  // The next click selects again instead of being a target point.
+  fireEvent.click(plan, ON_WALL_002);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
   expect(moveObjects).not.toHaveBeenCalled();
 });
 

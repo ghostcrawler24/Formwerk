@@ -1,7 +1,9 @@
-import type { ProjectState } from "../backend/BackendClient";
+import { useRef } from "react";
+
 import { useBackend } from "../backend/BackendContext";
 import { useAction } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
+import type { ChangeHandler } from "./Changes";
 import type { Selection } from "./Selection";
 
 /**
@@ -13,43 +15,40 @@ import type { Selection } from "./Selection";
  * through `hostRef` as well.
  *
  * It first calls `onDelete`, so an input begun on the selection (a move) stops. The
- * selection is cleared at once, so a second key press does not delete the same IDs again.
- * The project state afterwards goes to `onChanged`; a blocked deletion and an error of the
- * backend go to `notify` with the message of the core.
+ * answer of the backend goes to `handleChange`. Accepted, the selection is empty; blocked
+ * or after an error, it stays, since nothing was deleted. While the backend deletes, a
+ * second key press does not send the same IDs again.
  */
 export function useDeleteAction({
   selection,
   onDelete,
-  onChanged,
-  notify,
+  handleChange,
 }: {
   selection: Selection;
   onDelete: () => void;
-  onChanged: (state: ProjectState) => void;
-  notify: (message: string) => void;
+  handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
+  // While the backend deletes.
+  const deleting = useRef(false);
 
   async function deleteObjects(entityIds: string[]): Promise<void> {
-    const result = await backend.deleteObjects(entityIds);
-    if (result.status === "error") {
-      notify(result.error.message);
-      return;
-    }
-    onChanged(result.data.state);
-    if (result.data.status === "blocked" && result.data.message !== null) {
-      notify(result.data.message);
+    deleting.current = true;
+    try {
+      if (handleChange(await backend.deleteObjects(entityIds)) === "accepted") {
+        selection.clear();
+      }
+    } finally {
+      deleting.current = false;
     }
   }
 
   const deleteSelection = () => {
-    if (selection.ids.size === 0) {
+    if (selection.ids.size === 0 || deleting.current) {
       return;
     }
-    const entityIds = [...selection.ids];
     onDelete();
-    selection.clear();
-    void deleteObjects(entityIds);
+    void deleteObjects([...selection.ids]);
   };
 
   useAction({

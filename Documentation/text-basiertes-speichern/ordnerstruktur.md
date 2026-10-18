@@ -69,7 +69,7 @@ Aus dem Ordner `Haus Müller` wird so:
 }
 ```
 
-Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. `id-counters.json` kommt erst mit der ersten vergebenen ID dazu, in M2 mit der ersten Wand oder dem ersten neuen Storey (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)). Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
+Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. `id-counters.json` kommt erst mit der ersten vergebenen ID dazu, in M2 mit der ersten Wand oder dem ersten neuen Storey, oder wenn ein Löschen einen Zähler auf die Nummer einer gelöschten ID heben muss (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)). Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
 
 Wo die einzelnen Teile beschrieben sind:
 
@@ -106,7 +106,7 @@ Storeys ändern sich nur über die Änderung „Geschosse ändern“ des Project
 
 - **Neue Storeys** bekommen IDs `storey-001`, `storey-002` … in der Reihenfolge der Liste, über `id-counters.json` (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)); eine gelöschte ID kommt nie wieder, `storey-ground` zählt nicht mit. Geschrieben werden sie mit `id`, `name` und `elevation`.
 - **Vorhandene Storeys:** Es ändern sich nur `name` und `elevation`; weitere Felder eines Storeys und der Sammlung bleiben samt ihrer Reihenfolge.
-- **Gelöscht** wird jeder Storey, der in der Liste fehlt. Steht noch ein Bauteil auf ihm (Base oder Top Storey), blockiert die Prüfung die Änderung (`baseStorey references missing Storey …`); mitgelöscht wird nichts.
+- **Gelöscht** wird jeder Storey, der in der Liste fehlt. Steht noch ein Bauteil auf ihm (Base oder Top Storey), blockiert die Prüfung die Änderung (`baseStorey references missing Storey …`); mitgelöscht wird nichts. Liegt der Zähler `storey` in `id-counters.json` unter der Nummer eines gelöschten Storeys (etwa ein von Hand angelegter `storey-001` ohne die Datei), hebt der Kernel ihn in derselben Änderung darauf, damit die ID nie wiederkommt.
 - **Reihenfolge:** Der Kernel schreibt `storeys.json` aufsteigend nach Höhenlage.
 - **Bauteile folgen ihrem Storey:** Ändert sich die Höhenlage eines bleibenden Storeys um Δ, verschiebt der Kernel in derselben Änderung das z aller Achspunkte jedes Bauteils mit diesem Base Storey und einer `placement.axis` um Δ, auf 1e-9 m gerundet (siehe [Wand](../zeichenwerkzeuge/wand.md)).
 - Eine **ID, die keinen Storey nennt**, ist eine ungültige Änderung; geschrieben wird nichts. Alles andere, auch die Regeln oben, entscheidet die Prüfung. Eine Liste ohne Unterschied ändert keine Datei.

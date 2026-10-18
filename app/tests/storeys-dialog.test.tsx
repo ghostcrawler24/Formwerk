@@ -229,6 +229,18 @@ test("OK hands the list from bottom to top to changeStoreys; accepted, the popup
   ]);
 });
 
+test("after OK the tab that was shown stays shown, also with a new Storey below it", async () => {
+  const backend = backendWith(musterhaus());
+  const dialog = await openStoreys(backend);
+  click(dialog, "Darunter einfügen");
+
+  click(dialog, "OK");
+
+  await waitFor(() => expect(tabs()).toEqual(["Grundriss Neues Geschoss", "Grundriss Erdgeschoss"]));
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Erdgeschoss");
+  expect(screen.getByRole("img", { name: "Grundriss Erdgeschoss" })).toBeInTheDocument();
+});
+
 test("a blocked result keeps the popup open with the message and its list", async () => {
   const backend = backendWith(musterhaus());
   const message = "Die Geschosse wurden nicht geändert: Storey storey-002 must have a name that is not blank.";
@@ -378,6 +390,25 @@ test("an elevation that is no number marks its field and greys out OK and insert
   expect(field).toHaveValue("3.500");
   expect(button(dialog, "OK")).toBeEnabled();
   expect(button(dialog, "Darüber einfügen")).toBeEnabled();
+});
+
+test("an elevation typed with a comma, as in German, counts like one with a point", async () => {
+  const backend = backendWith(musterhaus({ upper: true }));
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+  const field = elevationField(row(dialog, "Obergeschoss"));
+
+  type(field, "3,25");
+
+  expect(field).toHaveAttribute("aria-invalid", "false");
+  expect(field).toHaveValue("3.250");
+  click(dialog, "OK");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0 },
+    { id: "storey-001", name: "Obergeschoss", elevation: 3.25 },
+  ]);
 });
 
 test("„Löschen“ removes the marked row and marks the one below; with the last Storey it is greyed out", async () => {

@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 
-import type { ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
+import type { ChangeHandler } from "./Changes";
+import { pointToMillimetres } from "./Millimetres";
 
 /**
  * Thickness of a new wall in metres. Fixed in M1 (confirmed in #15); M3 takes it from the
@@ -32,20 +33,17 @@ export interface WallTool {
  * Its states: ready → first point → (second click) „Wand anlegen“ → ready again; it stays
  * on after a wall. Both points are rounded to millimetres. Every wall gets the Storey
  * `storeyId` and the start values {@link WALL_THICKNESS} and {@link WALL_HEIGHT}, which its
- * hint names. The state of the project after the change goes to `onChanged`, so the new
- * wall appears at once; a wall the kernel blocks, or an error of the backend, goes to
- * `notify` with the message of the core.
+ * hint names. The answer of the backend goes to `handleChange`, so the new wall appears at
+ * once, and a wall the kernel blocks, or an error of the backend, shows its message.
  */
 export function useWallTool({
   active,
   storeyId,
-  onChanged,
-  notify,
+  handleChange,
 }: {
   active: boolean;
   storeyId: string;
-  onChanged: (state: ProjectState) => void;
-  notify: (message: string) => void;
+  handleChange: ChangeHandler;
 }): WallTool {
   const backend = useBackend();
   // The first point of the wall being drawn, and the pointer since.
@@ -67,28 +65,22 @@ export function useWallTool({
       : `${startValues}. Anfangspunkt klicken.`;
 
   async function createWall(start: ProjectPoint, end: ProjectPoint): Promise<void> {
-    const result = await backend.createWall({
-      baseStorey: storeyId,
-      start: [start.x, start.y],
-      end: [end.x, end.y],
-      thickness: WALL_THICKNESS,
-      height: WALL_HEIGHT,
-    });
-    if (result.status === "error") {
-      notify(result.error.message);
-      return;
-    }
-    onChanged(result.data.state);
-    if (result.data.status === "blocked" && result.data.message !== null) {
-      notify(result.data.message);
-    }
+    handleChange(
+      await backend.createWall({
+        baseStorey: storeyId,
+        start: [start.x, start.y],
+        end: [end.x, end.y],
+        thickness: WALL_THICKNESS,
+        height: WALL_HEIGHT,
+      }),
+    );
   }
 
   const onPointer = (event: ViewportPointer) => {
     if (!active) {
       return;
     }
-    const point = roundToMillimetres(event.point);
+    const point = pointToMillimetres(event.point);
     if (event.kind === "move") {
       if (drawing) {
         setPointer(point);
@@ -112,10 +104,4 @@ export function useWallTool({
     [first, pointer],
   );
   return { preview, hint, onPointer, cancel };
-}
-
-/** `point` rounded to millimetres, without −0. */
-export function roundToMillimetres(point: ProjectPoint): ProjectPoint {
-  const round = (metres: number) => Math.round(metres * 1000) / 1000 || 0;
-  return { x: round(point.x), y: round(point.y) };
 }
