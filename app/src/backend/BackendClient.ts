@@ -2,6 +2,7 @@ import type {
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
+  ModelCommit,
   ProjectDiagnostic,
   ProjectState,
   ProjectStorey,
@@ -15,6 +16,7 @@ export type {
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
+  ModelCommit,
   ProjectDiagnostic,
   ProjectState,
   ProjectStorey,
@@ -60,4 +62,12 @@ export interface BackendClient {
 
   /** Closes the open project, if there is one; it stays among the recently used projects. */
   closeProject(): Promise<void>;
+
+  /**
+   * Makes a Model Commit of the open project with the user's `message`, trimmed. Nothing is
+   * committed if the message is empty, the project has Validation Errors, nothing changed
+   * since the last Model Commit („Keine Änderungen“) or the Git configuration names no
+   * author; the message says which.
+   */
+  modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>>;
 }

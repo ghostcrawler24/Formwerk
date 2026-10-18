@@ -1,6 +1,7 @@
 import type {
   BackendClient,
   ErrorMessage,
+  ModelCommit,
   ProjectState,
   RecentProject,
   Result,
@@ -16,14 +17,20 @@ export interface MockBackendState {
    * cancelled dialog. Without it, every dialog is cancelled.
    */
   folderDialog?: (title: string) => string | null;
+  /**
+   * The settings for the author of a Model Commit that the Git configuration lacks, e.g.
+   * `["user.email"]`; left out, the configuration names the author.
+   */
+  missingAuthorSettings?: string[];
 }
 
 /**
  * A folder on disk: a Formwerk project with the state the core would load from it, or a
  * folder that is no Formwerk project, with the names of the files in it (none: an empty
- * folder).
+ * folder). `workingChanges` says whether the project changed since its last Model Commit
+ * (or was never committed); left out, there is nothing to commit.
  */
-export type MockFolder = { project: ProjectState } | { files: string[] };
+export type MockFolder = { project: ProjectState; workingChanges?: boolean } | { files: string[] };
 
 /** Longest list of recently used projects, as in the core. */
 const MAX_RECENT_PROJECTS = 10;
@@ -37,11 +44,17 @@ export class MockBackendClient implements BackendClient {
   #recentProjects: RecentProject[];
   readonly #folders: Map<string, MockFolder>;
   readonly #folderDialog: (title: string) => string | null;
+  readonly #missingAuthorSettings: string[];
+  /** The folder of the open project; `null` without one. */
+  #openFolder: string | null = null;
+  /** How many Model Commits the mock made, for their IDs. */
+  #commitCount = 0;
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
     this.#folders = new Map(Object.entries(state.folders ?? {}));
     this.#folderDialog = state.folderDialog ?? (() => null);
+    this.#missingAuthorSettings = [...(state.missingAuthorSettings ?? [])];
   }
 
   recentProjects(): Promise<RecentProject[]> {
@@ -63,7 +76,8 @@ export class MockBackendClient implements BackendClient {
       );
     }
     const project = newProject(folder);
-    this.#folders.set(folder, { project });
+    // Not committed yet: the first Model Commit of the user is the first commit.
+    this.#folders.set(folder, { project, workingChanges: true });
     return this.#open(project);
   }
 
@@ -84,12 +98,45 @@ export class MockBackendClient implements BackendClient {
   }
 
   closeProject(): Promise<void> {
-    // The mock keeps no open project: what it was opened with stays in its folder.
+    this.#openFolder = null;
     return Promise.resolve();
   }
 
-  /** Opens `project`: it becomes the first recently used project. */
+  modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
+    const folder = this.#openFolder;
+    const contents = folder === null ? undefined : this.#folders.get(folder);
+    if (folder === null || contents === undefined || !("project" in contents)) {
+      return error("Es ist kein Projekt geöffnet.");
+    }
+    if (message.trim() === "") {
+      return error("Ein Model Commit braucht eine Nachricht.");
+    }
+    // Like the core, which checks the folder again: the diagnostics of the folder count.
+    const errorCount = contents.project.diagnostics.filter(
+      (diagnostic) => diagnostic.severity === "error",
+    ).length;
+    if (errorCount > 0) {
+      return error(`Kein Model Commit möglich: Das Projekt hat ${errorCount} Fehler.`);
+    }
+    if (contents.workingChanges !== true) {
+      return error("Keine Änderungen");
+    }
+    const missing = this.#missingAuthorSettings;
+    if (missing.length > 0) {
+      const verb = missing.length === 1 ? "fehlt" : "fehlen";
+      return error(
+        `Für den Autor des Model Commits ${verb} in der Git-Konfiguration ${missing.join(" und ")}.`,
+      );
+    }
+    this.#folders.set(folder, { ...contents, workingChanges: false });
+    this.#commitCount += 1;
+    const commitId = this.#commitCount.toString(16).padStart(40, "0");
+    return Promise.resolve({ status: "ok", data: { commitId } });
+  }
+
+  /** Opens `project`: it becomes the open project and the first recently used one. */
   #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
+    this.#openFolder = project.folder;
     const entry: RecentProject = {
       folder: project.folder,
       name: project.name,
@@ -124,6 +171,6 @@ function newProject(folder: string): ProjectState {
   return mockProject(folder, name);
 }
 
-function error(message: string): Promise<Result<ProjectState, ErrorMessage>> {
+function error<T>(message: string): Promise<Result<T, ErrorMessage>> {
   return Promise.resolve({ status: "error", error: { message } });
 }

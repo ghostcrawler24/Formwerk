@@ -11,7 +11,7 @@ use crate::projects::kernel_error;
 use crate::{Orchestrator, OrchestratorError};
 
 /// A Model Commit that was made.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCommit {
     /// ID of the commit; for Git the SHA-1 in hexadecimal, as `git log` shows it.

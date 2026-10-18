@@ -6,7 +6,9 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use application_orchestrator::{ErrorMessage, Orchestrator, ProjectState, RecentProject};
+use application_orchestrator::{
+    ErrorMessage, ModelCommit, Orchestrator, ProjectState, RecentProject,
+};
 use tauri::{State, Window};
 
 use crate::folder_dialog;
@@ -59,6 +61,22 @@ pub fn open_project(
 #[specta::specta]
 pub fn close_project(orchestrator: State<'_, Mutex<Orchestrator>>) {
     lock(&orchestrator).close_project();
+}
+
+/// Makes a Model Commit of the open project with the user's `message`: it records
+/// everything in the project folder that `.gitignore` does not exclude, with the author
+/// from the Git configuration. Nothing is committed if the message is empty, the project
+/// has Validation Errors, nothing changed since the last Model Commit („Keine Änderungen“)
+/// or the author is missing; the message says which.
+#[tauri::command]
+#[specta::specta]
+pub fn model_commit(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    message: String,
+) -> Result<ModelCommit, ErrorMessage> {
+    lock(&orchestrator)
+        .model_commit(&message)
+        .map_err(ErrorMessage::from)
 }
 
 /// The orchestrator for one command. A command that panicked while holding it leaves its

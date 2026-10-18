@@ -8,7 +8,7 @@ const TOAST_DURATION_MS = 6000;
 
 /**
  * A toast: a short message at the bottom of the screen that goes away by itself, for
- * errors and blocked changes. `showToast` shows a message, replacing the one before;
+ * errors, blocked changes and confirmations. `showToast` shows a message, replacing the one before;
  * `toast` is the element to render.
  */
 export function useToast(): { toast: ReactNode; showToast: (message: string) => void } {

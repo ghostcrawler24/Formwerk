@@ -32,7 +32,7 @@ Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus
 `BackendClient` (`src/backend/BackendClient.ts`) ist die einzige Verbindung der UI zum Kern. Komponenten holen ihn mit `useBackend()`, nie über Tauri direkt. Umsetzungen:
 
 - `TauriBackendClient`: in der Desktop-App, über die erzeugten Befehle.
-- `MockBackendClient`: in Tests und im Browser; hält seine Daten im Speicher und antwortet wie der Kern, mit dessen Meldungen. Ein Test gibt ihm die Ordner auf der Platte (Projekt oder andere Dateien) und die Antwort des Ordner-Dialogs mit. `src/main.tsx` wählt ihn, wenn die UI nicht in Tauri läuft; dort fragt der Ordner-Dialog nach einem Pfad.
+- `MockBackendClient`: in Tests und im Browser; hält seine Daten im Speicher und antwortet wie der Kern, mit dessen Meldungen. Ein Test gibt ihm die Ordner auf der Platte (Projekt oder andere Dateien, bei einem Projekt auch, ob es Working Changes hat), die Antwort des Ordner-Dialogs und die in der Git-Konfiguration fehlenden Angaben zum Autor mit. `src/main.tsx` wählt ihn, wenn die UI nicht in Tauri läuft; dort fragt der Ordner-Dialog nach einem Pfad.
 
 Eine Operation, die nicht stattfindet, antwortet mit `{ status: "error", error: { message } }`; die UI zeigt `message` als Toast. Die Texte kommen aus dem Orchestrator (`OrchestratorError`), die UI formuliert keine eigenen.
 

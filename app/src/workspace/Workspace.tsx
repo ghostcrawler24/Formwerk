@@ -4,32 +4,46 @@ import type { ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
+import { useToast } from "../toast/useToast";
+import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import { Statusbar } from "./Statusbar";
 import { Topbar } from "./Topbar";
 
 /**
  * The open project: registers its components with the layout contract and leaves their
  * arrangement to the shell. „Projekt schließen“ closes the project in the backend and then
- * hands on to `onClosed`.
+ * hands on to `onClosed`. Short messages of the components, like the confirmation of a
+ * Model Commit, appear as a toast.
  */
 export function Workspace({ project, onClosed }: { project: ProjectState; onClosed: () => void }) {
   const backend = useBackend();
+  const { toast, showToast } = useToast();
   const closeProject = useCallback(async () => {
     await backend.closeProject();
     onClosed();
   }, [backend, onClosed]);
   const registrations = useMemo(
-    () => workspaceRegistrations(project, () => void closeProject()),
-    [project, closeProject],
+    () => workspaceRegistrations(project, () => void closeProject(), showToast),
+    [project, closeProject, showToast],
   );
-  return <Shell registrations={registrations} />;
+  return (
+    <>
+      <Shell registrations={registrations} />
+      {toast}
+    </>
+  );
 }
 
 /**
  * Every component of the open project, with its preferred place. A new panel, tab or
- * dialog gets its entry here; it gets what it needs of the project as props.
+ * dialog gets its entry here; it gets what it needs of the project as props, and
+ * `showToast` for a short message.
  */
-function workspaceRegistrations(project: ProjectState, closeProject: () => void): Registration[] {
+function workspaceRegistrations(
+  project: ProjectState,
+  closeProject: () => void,
+  showToast: (message: string) => void,
+): Registration[] {
   return [
     {
       id: "topbar",
@@ -38,5 +52,11 @@ function workspaceRegistrations(project: ProjectState, closeProject: () => void)
       component: <Topbar projectName={project.name} onCloseProject={closeProject} />,
     },
     { id: "statusbar", title: "Statusleiste", place: "statusbar", component: <Statusbar /> },
+    {
+      id: MODEL_COMMIT_DIALOG,
+      title: "Model Commit",
+      place: "dialog",
+      component: <ModelCommitDialog notify={showToast} />,
+    },
   ];
 }

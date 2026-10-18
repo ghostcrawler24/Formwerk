@@ -1,6 +1,7 @@
 import type {
   BackendClient,
   ErrorMessage,
+  ModelCommit,
   ProjectState,
   RecentProject,
   Result,
@@ -30,5 +31,9 @@ export class TauriBackendClient implements BackendClient {
 
   closeProject(): Promise<void> {
     return commands.closeProject();
+  }
+
+  modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
+    return commands.modelCommit(message);
   }
 }

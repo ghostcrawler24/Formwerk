@@ -12,7 +12,7 @@ import "./styles.css";
  * Tauri in the desktop app. In the browser (`npm run dev`) the UI runs against the mock
  * with a few example projects, without Rust and OpenCascade. There the folder dialog asks
  * for a path; `C:\Projekte\Neu` is an empty folder for a new project, and the folder of
- * the last recently used project is gone.
+ * the last recently used project is gone. Musterhaus has Working Changes for a Model Commit.
  */
 function backendClient(): BackendClient {
   if (isTauri()) {
@@ -25,7 +25,10 @@ function backendClient(): BackendClient {
       { folder: "D:\\Archiv\\Musterhaus", name: "Musterhaus", lastOpened: "2026-10-12T08:00:00Z" },
     ],
     folders: {
-      "C:\\Projekte\\Musterhaus": { project: mockProject("C:\\Projekte\\Musterhaus", "Musterhaus") },
+      "C:\\Projekte\\Musterhaus": {
+        project: mockProject("C:\\Projekte\\Musterhaus", "Musterhaus"),
+        workingChanges: true,
+      },
       "C:\\Projekte\\Garage": { project: mockProject("C:\\Projekte\\Garage", "Garage") },
       "C:\\Projekte\\Neu": { files: [] },
       "C:\\Projekte\\Notizen": { files: ["notizen.txt"] },

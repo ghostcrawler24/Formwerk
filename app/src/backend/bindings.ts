@@ -50,6 +50,21 @@ async openProject(folder: string) : Promise<Result<ProjectState, ErrorMessage>> 
  */
 async closeProject() : Promise<void> {
     await TAURI_INVOKE("close_project");
+},
+/**
+ * Makes a Model Commit of the open project with the user's `message`: it records
+ * everything in the project folder that `.gitignore` does not exclude, with the author
+ * from the Git configuration. Nothing is committed if the message is empty, the project
+ * has Validation Errors, nothing changed since the last Model Commit („Keine Änderungen“)
+ * or the author is missing; the message says which.
+ */
+async modelCommit(message: string) : Promise<Result<ModelCommit, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("model_commit", { message }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -97,6 +112,14 @@ entityId: string;
  * Message of the engine (English in M1).
  */
 message: string }
+/**
+ * A Model Commit that was made.
+ */
+export type ModelCommit = { 
+/**
+ * ID of the commit; for Git the SHA-1 in hexadecimal, as `git log` shows it.
+ */
+commitId: string }
 /**
  * A Validation Error or Warning of the Project Kernel.
  */
