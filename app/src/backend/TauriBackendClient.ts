@@ -27,4 +27,8 @@ export class TauriBackendClient implements BackendClient {
   openProject(folder: string): Promise<Result<ProjectState, ErrorMessage>> {
     return commands.openProject(folder);
   }
+
+  closeProject(): Promise<void> {
+    return commands.closeProject();
+  }
 }

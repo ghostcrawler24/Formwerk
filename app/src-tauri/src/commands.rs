@@ -54,6 +54,13 @@ pub fn open_project(
         .map_err(ErrorMessage::from)
 }
 
+/// Closes the open project, if there is one; it stays among the recently used projects.
+#[tauri::command]
+#[specta::specta]
+pub fn close_project(orchestrator: State<'_, Mutex<Orchestrator>>) {
+    lock(&orchestrator).close_project();
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

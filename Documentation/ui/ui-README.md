@@ -12,7 +12,7 @@ In der [Zielarchitektur](../software-architektur/software-architektur-README.md)
 
 - **Das Konzept des Templates bleibt.** Es braucht aber **mehr Präzision**: genaue Maße, Zustände und Abläufe für jede Oberfläche (siehe [Abgleich mit dem Projektmodell](#abgleich-mit-dem-projektmodell)).
 - **Feste Grundanordnung, frei umstellbar** (beschlossen am 12.10.2026, präzisiert am 13.10.2026): Die [Grundanordnung](#grundanordnung) ist der Standard. Wer will, kann alles neu anordnen, mit einem **einfachen, intuitiven Snapping** (Panel ziehen, Andock-Zonen werden angezeigt). Der modulare Aufbau soll sich **ergänzend** anfühlen und das Arbeiten nie komplizierter machen. Zusätzliche Funktionen lassen sich als eigene Panels anhängen.
-  - Jedes Panel ist dafür eine **abgeschlossene Komponente**, wie der [Viewport](../software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente). Es kennt seinen Platz im Layout nicht.
+  - Jedes Panel ist dafür eine **abgeschlossene Komponente**, wie der [Viewport](../software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente). Es kennt seinen Platz im Layout nicht; angemeldet wird es über den [Layout-Vertrag](#layout-vertrag).
   - Die Anordnung wird **pro Nutzer lokal** gespeichert, nicht im Projekt, wie bei VS Code. So landet sie nicht in Git und jeder im Team behält seine eigene Anordnung.
   - Zur Grundanordnung kann man jederzeit zurückkehren.
 - **Node-Ansicht** wird parallel zu den Werkzeugen entwickelt (siehe [Node-Flow](../node-flow/node-flow-README.md#umfang-im-mvp)).
@@ -97,6 +97,19 @@ Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert
 | **Statusleiste** | Koordinaten x/y, Hinweistext, Zähler „n Blöcke · m Sub-Blöcke“; wahlweise die [Infobox](#infobox) |
 
 Beide Seitenpanels lassen sich ausblenden, ganz entfernen oder per Snapping an einen anderen Platz ziehen.
+
+### Layout-Vertrag
+
+**Stand:** Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), gebaut in M1 mit einer festen Anordnung
+
+Der *Layout Contract* (Layout-Vertrag) trennt die Komponenten der Oberfläche von ihrer Anordnung. So kann M4 die vereinfachte Anordnung aus M4L ersetzen, ohne eine Komponente anzufassen.
+
+- **Plätze:** Topbar, linkes Panel, Mitte (Tabs), rechtes Panel, Statusleiste, dazu der modale Dialog über allem.
+- **Anmeldung:** Jede Komponente meldet sich mit eindeutiger id, Titel und **bevorzugtem** Platz an; eine doppelte id ist ein Fehler. Wo sie wirklich steht, entscheidet die Shell, und die Komponente erfährt es nie.
+- **Was eine Komponente darf**, an jedem Platz gleich: Dialoge per id öffnen und schließen, Tabs per id öffnen, Aktionen anbieten (z. B. ein Werkzeug, in M1 als Knopf in der Topbar) und in die Statusleiste schreiben (Koordinaten, Hinweistext, Zähler).
+- **Shell in M1:** jede Komponente an ihrem bevorzugten Platz; mehrere an einem Seitenplatz stehen untereinander, jede in der Mitte ist ein Tab, höchstens ein Dialog ist offen. Panels ein- und ausblenden, Tabs schließen, Werkzeugleiste und Infobox kommen mit M4L.
+
+Für Entwickler beschreibt [`app/README.md`](../../app/README.md#layout-vertrag) die Schnittstelle im Code.
 
 ### Mitte: Tabs und Split-Views
 

@@ -44,11 +44,24 @@ FORMWERK_UPDATE_BINDINGS=1 cargo test -p formwerk-desktop --test bindings
 
 Eine neue Operation bekommt einen Befehl in `commands.rs` (eingetragen in `specta_builder` in `src-tauri/src/lib.rs`), eine Methode in `BackendClient` und je eine Umsetzung in `TauriBackendClient` und `MockBackendClient`.
 
+## Layout-Vertrag
+
+Der *Layout Contract* (Layout-Vertrag, `src/layout/contract.ts`) legt fest, wie eine Komponente auf den Bildschirm kommt, ohne zu wissen, wo. Die Anordnung bestimmt allein die Shell (`src/layout/Shell.tsx`); M4L und M4 ersetzen nur die Shell, Vertrag und Komponenten bleiben.
+
+- **Plätze:** `topbar`, `left`, `center` (Tabs), `right`, `statusbar` und `dialog` (modal, über allem).
+- **Anmeldung:** Eine `Registration` hat eine `id` (eindeutig, eine doppelte ist ein Fehler), einen `title`, den bevorzugten Platz `place` und die Komponente `component` als Element mit ihren Props, z. B. `<Topbar projectName={project.name} … />`. Die Anmeldungen des offenen Projekts stehen in `workspaceRegistrations` in `src/workspace/Workspace.tsx`; eine neue Komponente bekommt dort ihren Eintrag und vom Projekt, was sie braucht, als Props. Den Titel zeigt die Shell (Tab, Kopf des Panels oder Dialogs), nicht die Komponente.
+- **Ihren Platz erfährt eine Komponente nie:** Die Shell gibt keine Props dazu, und der Vertrag ist an jedem Platz derselbe. Über ihn kann sie:
+  - mit `useLayout()` Dialoge per id öffnen und schließen (`openDialog`, `closeDialog`), Tabs per id öffnen (`openTab`) und in die Statusleiste schreiben: `setStatus(feld, text)` mit den Feldern `coordinates`, `hint` und `counters`. Ein Text bleibt stehen, bis jemand anderes schreibt; mit `null` gibt sie das Feld zurück, z. B. beim Aushängen. Eine id, die nicht als Dialog bzw. Tab angemeldet ist, ist ein Fehler;
+  - mit `useAction({ id, label, title, pressed, disabled, run })` eine Aktion anbieten, solange sie eingehängt ist, z. B. ein Werkzeug (`pressed`: an oder aus). In M1 steht jede Aktion als Knopf in der Topbar.
+- **Shell in M1:** feste Anordnung, jede Komponente an ihrem bevorzugten Platz. Mehrere an einem Seitenplatz stehen untereinander; jede Anmeldung in `center` ist ein Tab, und nur der aktive Tab ist eingehängt. Eine Komponente muss also damit rechnen, jederzeit aus- und wieder eingehängt zu werden. Höchstens ein Dialog ist offen, als `<dialog>` mit `showModal()`: Ein neuer verdrängt den offenen, Escape schließt ihn. Panels ein- und ausblenden, Tabs schließen, Werkzeugleiste und Infobox kommen mit M4L.
+- **Eine andere Shell** prüft die Anmeldungen mit `registrationsById` und legt `LayoutProvider` (`src/layout/LayoutContext.tsx`) um alles, was sie rendert. Selbst entscheidet sie nur, welcher Dialog offen und welcher Tab aktiv ist (`navigation`); Statusleiste und Aktionen kommen aus dem Provider. Topbar (`useActions()`) und Statusleiste (`useStatus()`) sind gewöhnliche angemeldete Komponenten.
+
 ## Tests
 
 - Tests liegen unter `tests/` als `<thema>.test.tsx`, nicht neben dem Code in `src/`.
 - Sie prüfen, was der Nutzer sieht und auslöst: Rollen, Texte und Eingaben über React Testing Library. Auf interne Komponenten und ihren Zustand greifen sie nicht zu (Seam C in [ADR 0001](../docs/adr/0001-teststrategie.md)). Das Backend ersetzt im Test ein `MockBackendClient` mit den Daten, die der Test braucht: `render(<App backend={new MockBackendClient({ … })} />)`.
-- Sie laufen in jsdom, ohne Browser und ohne WebGL. `tests/setup.ts` lädt die Matcher von jest-dom (z. B. `toBeInTheDocument`) und räumt nach jedem Test das DOM ab.
+- Sie laufen in jsdom, ohne Browser und ohne WebGL. `tests/setup.ts` lädt die Matcher von jest-dom (z. B. `toBeInTheDocument`), räumt nach jedem Test das DOM ab und ergänzt `showModal()` und `close()` von `<dialog>`, die jsdom nicht kennt.
+- Den Layout-Vertrag prüfen Tests mit Testkomponenten in einer `Shell` (`tests/layout-contract.test.tsx`); was eine angemeldete Komponente zeigt, prüfen sie über `App` mit dem Mock.
 - Funktionen von Vitest werden importiert (`import { expect, test } from "vitest"`); globale Testfunktionen gibt es nicht.
 
 ## Abhängigkeiten

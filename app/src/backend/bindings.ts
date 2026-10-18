@@ -44,6 +44,12 @@ async openProject(folder: string) : Promise<Result<ProjectState, ErrorMessage>> 
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Closes the open project, if there is one; it stays among the recently used projects.
+ */
+async closeProject() : Promise<void> {
+    await TAURI_INVOKE("close_project");
 }
 }
 

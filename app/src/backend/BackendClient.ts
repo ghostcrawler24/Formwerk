@@ -57,4 +57,7 @@ export interface BackendClient {
    * Formwerk project; a folder that no longer exists leaves the recently used projects.
    */
   openProject(folder: string): Promise<Result<ProjectState, ErrorMessage>>;
+
+  /** Closes the open project, if there is one; it stays among the recently used projects. */
+  closeProject(): Promise<void>;
 }

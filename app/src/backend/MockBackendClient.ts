@@ -83,6 +83,11 @@ export class MockBackendClient implements BackendClient {
     return this.#open(contents.project);
   }
 
+  closeProject(): Promise<void> {
+    // The mock keeps no open project: what it was opened with stays in its folder.
+    return Promise.resolve();
+  }
+
   /** Opens `project`: it becomes the first recently used project. */
   #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
     const entry: RecentProject = {

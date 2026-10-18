@@ -221,19 +221,230 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* The open project until the shell takes its place: logo and project name in a bar like
-   the template's topbar. */
-.open-project {
+/* Shell of M1: topbar 44px and status bar 26px like the template; the left and the right
+   panel beside the middle. Bars and panels touch the window edge or each other, so none
+   of them is rounded. */
+.shell {
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr) 26px;
+  grid-template-columns: 240px minmax(0, 1fr) 300px;
+  height: 100%;
+}
+
+.shell-topbar,
+.shell-statusbar {
   display: flex;
+  grid-column: 1 / -1;
   align-items: center;
-  gap: 10px;
-  height: 44px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--line);
+  min-width: 0;
   background: var(--panel);
 }
 
-.open-project-name {
+.shell-topbar {
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-statusbar {
+  border-top: 1px solid var(--line);
+}
+
+/* A component in a bar; several share its width. */
+.shell-bar-item {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.shell-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.shell-left {
+  border-right: 1px solid var(--line);
+}
+
+.shell-right {
+  border-left: 1px solid var(--line);
+}
+
+/* Components at the same side place share its height, one below the other. */
+.shell-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.shell-panel + .shell-panel {
+  border-top: 1px solid var(--line);
+}
+
+/* Like the panel heads of the template (.side-head). */
+.shell-panel-head {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.shell-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.shell-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Tabs like those of the template's side panel: the active one in the accent colour,
+   underlined. */
+.shell-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  overflow-x: auto;
+}
+
+.shell-tab {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shell-tab:hover {
+  color: var(--text);
+}
+
+.shell-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.shell-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.shell-tabpanel {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.shell-empty {
+  margin: auto;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* Topbar like the template's: logo, project name, the offered actions, and closing the
+   project at the right end. */
+.topbar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.topbar-project {
+  overflow: hidden;
   font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.topbar-actions {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* An action that is switched on, like the active tool of the template. */
+.btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn[aria-pressed="true"]:hover:not(:disabled) {
+  color: #fff;
+}
+
+/* Status bar like the template's: coordinates, hint and counters in small mono type. */
+.statusbar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+  padding: 0 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.statusbar-coordinates {
+  flex: none;
+  min-width: 190px;
+  color: var(--text);
+}
+
+.statusbar-hint {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.statusbar-counters {
+  flex: none;
+}
+
+/* Dialog like the template's, with the corner radius of dialogs (xl). It lies over
+   everything, so it has a shadow. */
+.dialog {
+  width: 340px;
+  max-width: calc(100% - 32px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--panel);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.dialog-title {
+  margin-bottom: 12px;
+  font-size: 14px;
   font-weight: 600;
 }

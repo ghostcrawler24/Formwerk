@@ -62,5 +62,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::pick_folder,
         commands::create_project,
         commands::open_project,
+        commands::close_project,
     ])
 }
