@@ -64,6 +64,7 @@ name = "application-orchestrator"
 version = "0.1.0"
 dependencies = [
  "geometry",
+ "geometry-occt",
  "git2",
  "project-kernel",
  "serde",

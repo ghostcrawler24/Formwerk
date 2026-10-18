@@ -2,13 +2,11 @@
 //! („Änderung anwenden“), validates it and decides whether it is written or blocked; the
 //! orchestrator passes the input on and reloads the project through the kernel afterwards.
 
-use project_kernel::{
-    ChangeOutcome, ProjectChange, ValidationSeverity, load_project, validate_project,
-};
+use project_kernel::{ChangeOutcome, ProjectChange, ValidationSeverity, load_project};
 use serde::{Deserialize, Serialize};
 
 use crate::projects::kernel_error;
-use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState};
+use crate::{Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState};
 
 /// Input of „Wand anlegen“, as the UI sends it; lengths in metres.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -77,10 +75,7 @@ impl Orchestrator {
             .map_err(|error| kernel_error(&folder, error))?;
 
         let snapshot = load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
-        let project = OpenProject {
-            report: validate_project(&snapshot),
-            snapshot,
-        };
+        let project = self.load(snapshot);
         let state = ProjectState::of(&project);
         self.open_project = Some(project);
 

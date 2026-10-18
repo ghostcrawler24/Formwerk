@@ -18,7 +18,7 @@ Der Project Kernel bietet für jede Wand, deren Werte lesbar sind, **typisierte 
 
 ## Nur geänderte Wände neu rechnen
 
-Der Application Orchestrator hält die Anzeige-Meshes im Speicher unter dem Cache-Key der typisierten Wandparameter. Nach jeder Änderung lädt er das Projekt über den Kernel neu, und nur Wände mit einem Key, den er noch nicht kennt, gehen an die Engine. Gebaut im Ticket „Orchestrator liefert die Szene eines Storeys“ ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). `.cache/` auf der Platte kommt später.
+Der Application Orchestrator hält die Anzeige-Meshes im Speicher unter dem Cache-Key der typisierten Wandparameter. Nach jeder Änderung lädt er das Projekt über den Kernel neu, und nur Wände mit einem Key, den er noch nicht kennt, gehen an die Engine. Auch eine Ablehnung der Engine (Geometrie-Hinweis) behält er, bis sich die Wand ändert. Wände, die es nach dem Laden nicht mehr gibt oder deren Key sich geändert hat, fallen aus dem Speicher, und beim Schließen des Projekts leert er sich. Gebaut im Ticket „Orchestrator liefert die Szene eines Storeys“ ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). `.cache/` auf der Platte kommt später.
 
 ## Considered Options
 

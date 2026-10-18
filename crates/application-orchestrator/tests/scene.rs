@@ -1,0 +1,187 @@
+//! The scene of each Storey and the geometry hints in the project state, at Seam B
+//! (ADR 0001), with a fake geometry engine.
+
+use std::fs;
+
+use application_orchestrator::{ChangeStatus, GeometryHint, NewWall, ProjectState, SceneMesh};
+
+mod support;
+use support::{FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with};
+
+#[test]
+fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_storey() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.diagnostics, []);
+    assert_eq!(
+        scene_walls(&state),
+        [
+            ("storey-ground", vec!["wall-001", "wall-003"]),
+            ("storey-upper", vec!["wall-002"]),
+        ]
+    );
+    assert_eq!(
+        state.scenes[0].meshes[0],
+        SceneMesh {
+            entity_id: "wall-001".to_string(),
+            positions: vec![0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0, 0.0, 2.8],
+            normals: vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0],
+            indices: vec![0, 1, 2],
+        },
+        "the scene holds the engine's mesh as number sequences in project coordinates"
+    );
+}
+
+#[test]
+fn only_a_new_wall_goes_to_the_engine_and_without_a_change_none_does() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap();
+    assert_eq!(engine.built_walls(), ["wall-001"]);
+
+    let state = orchestrator
+        .create_wall(&wall_from([4.0, 0.0], [4.0, 3.0]))
+        .unwrap()
+        .state;
+
+    assert_eq!(
+        engine.built_walls(),
+        ["wall-001", "wall-002"],
+        "only the second wall is new"
+    );
+    assert_eq!(
+        scene_walls(&state),
+        [("storey-ground", vec!["wall-001", "wall-002"])]
+    );
+
+    let blocked = orchestrator
+        .create_wall(&wall_from([1.0, 1.0], [1.0, 1.0]))
+        .unwrap();
+    assert_eq!(blocked.status, ChangeStatus::Blocked);
+    assert_eq!(orchestrator.project_state(), Ok(state.clone()));
+    orchestrator.open_project(folder.path()).unwrap();
+    assert_eq!(
+        engine.built_walls(),
+        ["wall-001", "wall-002"],
+        "a blocked change, the project state and opening the open project again change no wall"
+    );
+}
+
+#[test]
+fn a_changed_wall_is_built_again_and_a_deleted_wall_is_forgotten() {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::new();
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator
+        .create_wall(&wall_from([4.0, 0.0], [4.0, 3.0]))
+        .unwrap();
+    assert_eq!(engine.built_walls(), ["wall-001", "wall-002"]);
+    let wall_002 = fs::read_to_string(project.path().join("objects/wall-002/object.json")).unwrap();
+
+    // By hand: wall-001 becomes thicker, wall-002 is deleted.
+    project.write(
+        "objects/wall-001/object.json",
+        include_str!("../../../fixtures/minimal-valid-project/objects/wall-001/object.json")
+            .replace("0.24", "0.3"),
+    );
+    fs::remove_dir_all(project.path().join("objects/wall-002")).unwrap();
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(engine.built_walls(), ["wall-001", "wall-002", "wall-001"]);
+    assert_eq!(scene_walls(&state), [("storey-ground", vec!["wall-001"])]);
+
+    // wall-002 comes back unchanged, but its mesh was dropped with it.
+    project.write("objects/wall-002/object.json", wall_002);
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(
+        engine.built_walls(),
+        ["wall-001", "wall-002", "wall-001", "wall-002"]
+    );
+    assert_eq!(
+        scene_walls(&state),
+        [("storey-ground", vec!["wall-001", "wall-002"])]
+    );
+}
+
+#[test]
+fn a_wall_the_engine_rejects_is_a_geometry_hint_and_the_other_walls_still_appear() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let engine = FakeEngine::rejecting("wall-002");
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap();
+
+    let result = orchestrator
+        .create_wall(&wall_from([4.0, 0.0], [4.0, 3.0]))
+        .unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "the kernel accepts the wall"
+    );
+    let state = result.state;
+    assert_eq!(state.diagnostics, []);
+    assert_eq!(
+        state.geometry_hints,
+        [GeometryHint {
+            entity_id: "wall-002".to_string(),
+            message: format!("geometry engine failed for `wall-002`: {REJECTION}"),
+        }]
+    );
+    assert_eq!(scene_walls(&state), [("storey-ground", vec!["wall-001"])]);
+
+    orchestrator.close_project();
+    let state = orchestrator.open_project(folder.path()).unwrap();
+    assert_eq!(
+        engine.built_walls(),
+        ["wall-001", "wall-002", "wall-001", "wall-002"],
+        "closing the project forgets its walls"
+    );
+    assert_eq!(state.geometry_hints.len(), 1);
+    assert_eq!(scene_walls(&state), [("storey-ground", vec!["wall-001"])]);
+}
+
+/// A wall on the ground Storey of a new project with the wall tool's start values.
+fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
+    NewWall {
+        base_storey: "storey-ground".to_string(),
+        start,
+        end,
+        thickness: 0.24,
+        height: 2.8,
+    }
+}
+
+/// Every Storey's scene as the Storey's ID and the IDs of its meshes, in order.
+fn scene_walls(state: &ProjectState) -> Vec<(&str, Vec<&str>)> {
+    state
+        .scenes
+        .iter()
+        .map(|scene| {
+            (
+                scene.storey_id.as_str(),
+                scene
+                    .meshes
+                    .iter()
+                    .map(|mesh| mesh.entity_id.as_str())
+                    .collect(),
+            )
+        })
+        .collect()
+}

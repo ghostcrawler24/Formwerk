@@ -3,9 +3,9 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use project_kernel::{ProjectKernelError, ProjectSnapshot, validate_project};
+use project_kernel::{ProjectKernelError, ProjectSnapshot};
 
-use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectState};
+use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 impl Orchestrator {
     /// Creates a new project in the empty folder `folder`: the Project Kernel writes its
@@ -53,9 +53,11 @@ impl Orchestrator {
         Ok(self.open(snapshot))
     }
 
-    /// Closes the open project, if there is one.
+    /// Closes the open project, if there is one, and forgets the display meshes of its
+    /// walls.
     pub fn close_project(&mut self) {
         self.open_project = None;
+        self.wall_meshes.clear();
     }
 
     /// The state of the open project.
@@ -75,13 +77,10 @@ impl Orchestrator {
             })
     }
 
-    /// Makes the loaded project the open one, validated by the kernel, and the most
-    /// recently used.
+    /// Makes the loaded project the open one, validated by the kernel and with its scenes,
+    /// and the most recently used.
     fn open(&mut self, snapshot: ProjectSnapshot) -> ProjectState {
-        let project = OpenProject {
-            report: validate_project(&snapshot),
-            snapshot,
-        };
+        let project = self.load(snapshot);
         let state = ProjectState::of(&project);
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);

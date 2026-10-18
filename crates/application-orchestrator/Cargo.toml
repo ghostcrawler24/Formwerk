@@ -18,8 +18,10 @@ serde_json = "1"
 specta = { workspace = true }
 
 # Seam B (ADR 0001): echtes Git über version-control-git; git2 nur, um das angelegte
-# Repository im Test zu prüfen. Die Tests nutzen eine Fake-Engine und linken kein
-# OpenCascade.
+# Repository im Test zu prüfen. Die echte Engine aus geometry-occt nutzt nur
+# tests/open_cascade_engine.rs; die übrigen Testprogramme nutzen eine Fake-Engine und
+# linken kein OpenCascade, weil Rust ein Crate nur linkt, wenn das Programm es nennt.
 [dev-dependencies]
 version-control-git = { path = "../version-control-git" }
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }
+geometry-occt = { path = "../geometry-occt" }

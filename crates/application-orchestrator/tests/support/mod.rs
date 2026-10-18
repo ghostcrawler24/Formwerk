@@ -1,6 +1,7 @@
 //! Seam B (ADR 0001): an Application Orchestrator with the real Project Kernel, real Git
 //! through `version-control-git` and a temporary user-local folder. The geometry engine is
-//! a fake, so these test programs do not link OpenCascade.
+//! [`FakeEngine`], so the test programs using only this module do not link OpenCascade;
+//! a test program with the real engine names `geometry_occt` itself.
 
 // Not every test program uses every helper.
 #![allow(dead_code)]
@@ -9,6 +10,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use application_orchestrator::Orchestrator;
 use geometry::{DisplayMesh, GeometryEngine, GeometryError, StraightWall};
@@ -18,25 +20,120 @@ use version_control_git::GitVersionControl;
 mod project_fixture;
 pub use project_fixture::ProjectFixture;
 
-/// An orchestrator over real Git that keeps its user-local data in `user_data`.
+/// An orchestrator over real Git and [`FakeEngine`] that keeps its user-local data in
+/// `user_data`.
 pub fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {
+    orchestrator_with(FakeEngine::new(), user_data)
+}
+
+/// An orchestrator over real Git and `engine` that keeps its user-local data in
+/// `user_data`.
+pub fn orchestrator_with(
+    engine: impl GeometryEngine + Send + 'static,
+    user_data: &UserDataFolder,
+) -> Orchestrator {
     Orchestrator::new(
-        Box::new(NoMeshEngine),
+        Box::new(engine),
         Box::new(GitVersionControl),
         user_data.path(),
     )
 }
 
-/// Geometry engine for tests that never ask for a display mesh.
-pub struct NoMeshEngine;
+/// Geometry engine without OpenCascade. It turns every wall into a display mesh of one
+/// triangle, standing on the wall's axis and as high as the wall, except the walls it
+/// rejects, and records every wall it is asked for. Clones share the record, so a test
+/// keeps a clone of the engine it gives to the orchestrator.
+#[derive(Clone, Default)]
+pub struct FakeEngine {
+    built_walls: Arc<Mutex<Vec<String>>>,
+    rejected_walls: Vec<String>,
+}
 
-impl GeometryEngine for NoMeshEngine {
+impl FakeEngine {
+    /// An engine that builds every wall.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// An engine that builds every wall but the one with the ID `entity_id`.
+    pub fn rejecting(entity_id: &str) -> Self {
+        Self {
+            rejected_walls: vec![entity_id.to_string()],
+            ..Self::default()
+        }
+    }
+
+    /// The IDs of the walls the engine was asked for, in order, rejected ones included.
+    pub fn built_walls(&self) -> Vec<String> {
+        self.built_walls.lock().unwrap().clone()
+    }
+}
+
+/// What [`FakeEngine`] reports for a wall it rejects.
+pub const REJECTION: &str = "the fake engine rejects this wall";
+
+impl GeometryEngine for FakeEngine {
     fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
-        Err(GeometryError::Engine {
+        self.built_walls
+            .lock()
+            .unwrap()
+            .push(wall.entity_id.clone());
+        if self.rejected_walls.contains(&wall.entity_id) {
+            return Err(GeometryError::Engine {
+                entity_id: wall.entity_id.clone(),
+                message: REJECTION.to_string(),
+            });
+        }
+        let [start, end] = [wall.axis_start, wall.axis_end];
+        let top = [end[0], end[1], end[2] + wall.height];
+        // The triangle faces to the right of the axis: (end - start) × Z, unit length.
+        let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
+        let length = dx.hypot(dy);
+        let normal = [dy / length, -dx / length, 0.0];
+        Ok(DisplayMesh {
             entity_id: wall.entity_id.clone(),
-            message: "the test engine builds no display meshes".to_string(),
+            positions: [start, end, top]
+                .concat()
+                .iter()
+                .map(|&value| value as f32)
+                .collect(),
+            normals: [normal; 3]
+                .concat()
+                .iter()
+                .map(|&value| value as f32)
+                .collect(),
+            indices: vec![0, 1, 2],
         })
     }
+}
+
+/// A copy of the fixture project `fixtures/<name>` in a temporary folder of the same name,
+/// so opening it (which sets up a repository) leaves the fixture unchanged.
+pub fn fixture_project(name: &str) -> ProjectFixture {
+    fn copy(source: &Path, target: &Path, project: &ProjectFixture) {
+        for entry in fs::read_dir(source).expect("fixture folder should be readable") {
+            let path = entry.expect("fixture entry should be readable").path();
+            let target = target.join(path.file_name().expect("entry has a name"));
+            if path.is_dir() {
+                copy(&path, &target, project);
+            } else {
+                let relative_path = target
+                    .strip_prefix(project.path())
+                    .expect("copy lies below the project folder");
+                project.write(
+                    &project_kernel::format_project_record_path(relative_path),
+                    fs::read(&path).expect("fixture file should be readable"),
+                );
+            }
+        }
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures")
+        .join(name);
+    let project = ProjectFixture::empty_folder(name);
+    copy(&source, project.path(), &project);
+    project
 }
 
 /// Temporary user-local folder like the app data folder of Tauri: it does not exist

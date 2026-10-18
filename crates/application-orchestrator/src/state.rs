@@ -1,13 +1,13 @@
 //! Project state: what the UI shows of the open project, as plain data. Everything in it
-//! comes from the Project Kernel; this module only copies it into types without kernel
-//! types, so it can cross to the UI.
+//! comes from the Project Kernel, and the scenes from the geometry engine; this module only
+//! copies it into types without kernel types, so it can cross to the UI.
 
 use std::path::PathBuf;
 
 use project_kernel::{ValidationDiagnostic, ValidationSeverity, format_project_record_path};
 use serde::Serialize;
 
-use crate::OpenProject;
+use crate::{GeometryHint, OpenProject, StoreyScene};
 
 /// State of the open project after every operation.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -21,6 +21,10 @@ pub struct ProjectState {
     pub storeys: Vec<ProjectStorey>,
     /// Validation Errors and Warnings of the Project Kernel, in its order.
     pub diagnostics: Vec<ProjectDiagnostic>,
+    /// Geometry hints: the walls the geometry engine rejected, next to the diagnostics.
+    pub geometry_hints: Vec<GeometryHint>,
+    /// The scene of each Storey, in the order of `storeys`.
+    pub scenes: Vec<StoreyScene>,
 }
 
 /// A Storey of the open project.
@@ -84,6 +88,8 @@ impl ProjectState {
                 .iter()
                 .map(ProjectDiagnostic::from)
                 .collect(),
+            geometry_hints: project.scenes.geometry_hints.clone(),
+            scenes: project.scenes.scenes.clone(),
         }
     }
 }

@@ -25,7 +25,7 @@ flowchart TD
 
 ## Aufbau: Schichten und Schnittstellen
 
-**Stand:** Prototyp für die gerade Wand (P1), seit M1 in zwei Crates. Den Application Orchestrator gibt es seit M1 (`crates/application-orchestrator`, [#23](https://github.com/ghostcrawler24/Formwerk/issues/23)); er bekommt eine Engine, ruft sie aber erst mit der Szene eines Storeys auf ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). `BackendClient` (auf dem Desktop über Tauri IPC) und Viewport sind beschlossen, nicht gebaut.
+**Stand:** Prototyp für die gerade Wand (P1), seit M1 in zwei Crates. Den Application Orchestrator gibt es seit M1 (`crates/application-orchestrator`, [#23](https://github.com/ghostcrawler24/Formwerk/issues/23)); für die Szene eines Storeys ruft er die Engine mit jeder Wand auf, deren Cache-Key er noch nicht kennt ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). `BackendClient` (auf dem Desktop über Tauri IPC) und Viewport sind beschlossen, nicht gebaut.
 
 Der Baustein *Geometry and Rendering* hat zwei Hälften in drei Sprachen:
 
@@ -77,10 +77,10 @@ flowchart TB
     vp --> three --> gpu
 
     classDef built fill:#c8e6c9,stroke:#2e7d32,color:#000
-    class kernel,api,occe,hl,sys,occt built
+    class kernel,orch,api,occe,hl,sys,occt built
 ```
 
-*Grün: gebaut (P1, seit M1 in zwei Crates und mit typisierten Wandparametern, [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)). Blau: beschlossen, nicht gebaut. Die Rahmen `geometry` und `geometry-occt` sind die beiden Crates der Geometrie ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md), siehe [Crates und Abhängigkeiten](#crates-und-abhängigkeiten)).*
+*Grün: gebaut (P1, seit M1 in zwei Crates und mit typisierten Wandparametern, [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md); der Orchestrator mit der Szene eines Storeys, [#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). Blau: beschlossen, nicht gebaut. Die Rahmen `geometry` und `geometry-occt` sind die beiden Crates der Geometrie ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md), siehe [Crates und Abhängigkeiten](#crates-und-abhängigkeiten)).*
 
 *Als Datei: [SVG](diagramme/svg/geometry-aufbau.svg) · [PNG](diagramme/png/geometry-aufbau.png)*
 
@@ -89,9 +89,9 @@ flowchart TB
 | | Grenze | Schnittstelle | Was darüber geht | Stand |
 | --- | --- | --- | --- | --- |
 | ① | Project Kernel → Orchestrator und `geometry` | typisierte Wandparameter: `derive_wall_parameters(&ProjectSnapshot)` → `WallParameters` | pro Wand mit lesbaren Werten: ID, Base Storey, Achse (zwei 3D-Punkte in Metern), Dicke (bei `assemblyRef` bis M3 die Standarddicke des Kernels), Höhe und Cache-Key | Gebaut für die gerade Wand ([#21](https://github.com/ghostcrawler24/Formwerk/issues/21), [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)). `geometry` macht daraus `StraightWall` und liest kein JSON. |
-| ② | Orchestrator → `geometry` | `trait GeometryEngine` mit `wall_mesh(&StraightWall) -> Result<DisplayMesh, GeometryError>`, dazu `wall_meshes(&dyn GeometryEngine, &ProjectSnapshot)` für alle Wände mit typisierten Wandparametern | rein: ID, Achse, Dicke und Höhe in Metern · raus pro Wand: Eckpunkte, Normalen, Dreiecke und ID oder ein Fehler | Prototyp für die gerade Wand. Der Orchestrator nimmt eine Engine entgegen, ruft sie aber erst mit der Szene eines Storeys auf ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)); heute rufen Tests und der Messbefehl in `geometry-occt` (`examples/measure.rs`) die Schnittstelle auf. |
+| ② | Orchestrator → `geometry` | `trait GeometryEngine` mit `wall_mesh(&StraightWall) -> Result<DisplayMesh, GeometryError>`, dazu `wall_meshes(&dyn GeometryEngine, &ProjectSnapshot)` für alle Wände mit typisierten Wandparametern | rein: ID, Achse, Dicke und Höhe in Metern · raus pro Wand: Eckpunkte, Normalen, Dreiecke und ID oder ein Fehler | Gebaut für die gerade Wand. Der Orchestrator ruft `wall_mesh` für jede Wand mit typisierten Wandparametern auf, deren Base Storey ein Storey des Projekts ist, und hält das Ergebnis unter dem Cache-Key im Speicher; nur Wände mit neuem Key gehen an die Engine ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26), [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)). `wall_meshes` nutzen Tests und der Messbefehl in `geometry-occt` (`examples/measure.rs`). |
 | ③ | `geometry-occt` → OpenCascade | opencascade-rs: `opencascade` (Rust-API) über `opencascade-sys` (Brücke mit `cxx`) | Typen von OpenCascade (`Shape`, `Solid`, `Mesh`); sie verlassen `geometry-occt` nicht | Prototyp |
-| ④ | Backend ↔ übrige UI | `BackendClient`, auf dem Desktop über Tauri IPC; einzige Verbindung der UI zum Backend | zur UI: Anzeige-Daten (Eckpunkte, Normalen, Dreiecke, später Linien, je mit ID) und Prüfergebnisse · zum Backend: Absichten wie „Wand anlegen“. Ziel sind Binärdaten; M1 schickt die Meshes zuerst als Zahlenfolgen im JSON ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)) | Beschlossen |
+| ④ | Backend ↔ übrige UI | `BackendClient`, auf dem Desktop über Tauri IPC; einzige Verbindung der UI zum Backend | zur UI: Anzeige-Daten (Eckpunkte, Normalen, Dreiecke, später Linien, je mit ID) und Prüfergebnisse · zum Backend: Absichten wie „Wand anlegen“. Ziel sind Binärdaten; M1 schickt die Meshes zuerst als Zahlenfolgen im JSON ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)) | Beschlossen. Der Orchestrator liefert die Anzeige-Daten schon als einfache Daten im Projektzustand: `scenes` mit einer Szene pro Storey (`SceneMesh` mit Bauteil-ID, Positionen, Normalen und Indizes in Projektkoordinaten, Meter, Z oben) und `geometryHints` mit Bauteil-ID und Meldung jeder Wand, die die Engine ablehnt ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). |
 | ⑤ | Viewport ↔ übrige UI | `setScene(...)` und `onPick(id)` | Anzeige-Daten hinein, Bauteil-ID heraus. Der Viewport kennt `BackendClient` nicht (siehe [Viewport](#viewport-als-abgeschlossene-komponente)) | Beschlossen |
 
 **Welche Engine rechnet**, legt nur der Start der App fest (Desktop: `OpenCascadeEngine`). Der Orchestrator bekommt sie als `&dyn GeometryEngine` und kennt nur den Trait (siehe [Modularität](software-architektur-README.md#modularität)). Eine andere Engine, etwa für das Web, setzt denselben Trait um; Kernel, Orchestrator und UI bleiben gleich. Damit das ohne Umbau geht, liegen Trait und Umsetzung in getrennten Crates (siehe unten).

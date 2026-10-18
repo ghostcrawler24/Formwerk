@@ -11,6 +11,8 @@
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“) and `model_commit.rs` (the Model Commit).
+//! `scene.rs` builds the scene of each Storey whenever a project is loaded, with the
+//! display meshes in memory.
 //!
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
@@ -18,40 +20,43 @@
 use std::path::PathBuf;
 
 use geometry::GeometryEngine;
-use project_kernel::{ProjectSnapshot, ValidationReport};
+use project_kernel::{ProjectSnapshot, ValidationReport, validate_project};
 use version_control::VersionControl;
+
+use crate::scene::{ProjectScenes, WallMeshes};
 
 mod changes;
 mod error;
 mod model_commit;
 mod projects;
 mod recent_projects;
+mod scene;
 mod state;
 
 pub use changes::{ChangeResult, ChangeStatus, NewWall};
 pub use error::OrchestratorError;
 pub use model_commit::ModelCommit;
 pub use recent_projects::RecentProject;
+pub use scene::{GeometryHint, SceneMesh, StoreyScene};
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 
 /// The Application Orchestrator with at most one open project.
 ///
 /// It is `Send`, so the app can keep it behind a mutex.
 pub struct Orchestrator {
-    #[expect(
-        dead_code,
-        reason = "the scene of a Storey (#26) builds its display meshes with the engine"
-    )]
     geometry_engine: Box<dyn GeometryEngine + Send>,
     version_control: Box<dyn VersionControl + Send>,
     user_data_folder: PathBuf,
     open_project: Option<OpenProject>,
+    /// Display meshes of the open project's walls under the kernel's cache key.
+    wall_meshes: WallMeshes,
 }
 
-/// The open project as the Project Kernel loaded and validated it.
+/// The open project as the Project Kernel loaded and validated it, with its scenes.
 struct OpenProject {
     snapshot: ProjectSnapshot,
     report: ValidationReport,
+    scenes: ProjectScenes,
 }
 
 impl Orchestrator {
@@ -68,6 +73,19 @@ impl Orchestrator {
             version_control,
             user_data_folder: user_data_folder.into(),
             open_project: None,
+            wall_meshes: WallMeshes::default(),
+        }
+    }
+
+    /// The project the kernel loaded, validated by the kernel and with the scene of each
+    /// Storey; only walls with a new cache key go to the engine.
+    fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
+        OpenProject {
+            report: validate_project(&snapshot),
+            scenes: self
+                .wall_meshes
+                .scenes(self.geometry_engine.as_ref(), &snapshot),
+            snapshot,
         }
     }
 }
