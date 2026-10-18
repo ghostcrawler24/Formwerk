@@ -78,6 +78,20 @@ Im offenen Projekt legt der Application Orchestrator die Wand an (`create_wall`,
 
 In der App zeichnet man die Wand mit dem **Wandwerkzeug** im Grundriss ([#31](https://github.com/ghostcrawler24/Formwerk/issues/31)): Knopf „Wand“ in der Topbar oder Taste **W**, dann zwei Klicks für Anfangs- und Endpunkt, auf Millimeter gerundet; dazwischen zeigt eine Vorschaulinie die Achse, **Escape** bricht ab. Dicke 0.24 m und Höhe 2.80 m sind in M1 fest; M3 nimmt sie aus den Werkzeug-Voreinstellungen. Eine blockierte Wand erscheint als kurze Meldung mit dem Text des Kernels. Im Code: *Viewport* in [`app/README.md`](../../app/README.md#viewport).
 
+## Wand verschieben
+
+Seit M2 verschiebt der Project Kernel Wände mit der Änderung **„Verschieben“** (`MoveObjects`, [#42](https://github.com/ghostcrawler24/Formwerk/issues/42)). Eingabe sind die IDs von 3D Objects (mindestens eine) und ein Versatz `[dx, dy]` in Metern im Grundriss. Der Kernel
+
+- addiert den Versatz auf x und y jedes Achspunkts; z bleibt, die Wand bleibt also auf ihrem Storey. Das Ergebnis rundet er auf 1e-9 m, damit Reste der Fließkommarechnung wie `0.30000000000000004` nicht in die Datei kommen: 0.1 um 0.2 verschoben steht als `0.3` da;
+- schreibt nur die `object.json` der verschobenen Wände um. Felder, die er nicht kennt, und die Reihenfolge der Felder bleiben; das Format ist danach seines, wie bei einer neuen Wand. Er vergibt keine ID, `id-counters.json` bleibt;
+- lässt gehostete Fenster und Türen mitwandern, ohne ihre Datei zu ändern: Sie liegen im Bezugssystem ihrer Wand (`coordinateFrame` `host`). Steht ein Fenster mit seiner Wand in der Liste, fällt es heraus;
+- verschiebt nur Bauteile mit `coordinateFrame` `project` und `axis`, in M2 also Wände. Ein Fenster oder eine Tür allein (einzeln verschieben kommt mit M5), ein Bauteil ohne Achse (Decke, `genericObject`), eine unbekannte ID und eine leere Liste sind eine ungültige Änderung: ein Fehler, der die ID nennt, etwa „invalid change: wall-009 is no 3D Object of the project“, und nichts wird geschrieben;
+- prüft wie beim Anlegen vorher den neuen Stand im Speicher; ergibt er einen Validation Error, ist die Änderung blockiert, und keine Datei ändert sich.
+
+Im offenen Projekt verschiebt der Application Orchestrator (`move_objects`) auf demselben Weg wie „Wand anlegen“: Eine angenommene Verschiebung ist der Undo-Schritt „Verschieben“, danach lädt er neu, und nur die verschobenen Wände gehen neu an die Geometrie-Engine. Eine blockierte meldet „Die Bauteile wurden nicht verschoben: …“ mit den Validation Errors des Kernels.
+
+In der App wählt man die Wände aus und drückt **G** oder den Knopf „Verschieben“ in der Topbar; ohne Auswahl ist er ausgegraut, und G zeigt „Zuerst Bauteile auswählen.“. Wie *Ziehen* in ArchiCAD folgen zwei Klicks, Bezugspunkt und Zielpunkt, beide auf Millimeter gerundet; dazwischen zeigt die Vorschau eine Linie vom Bezugspunkt zum Zeiger und die Umrisse der Auswahl am Versatz. Zwei Klicks auf denselben Punkt verschieben nichts und sind kein Undo-Schritt. **Escape**, Rückgängig und ein Tabwechsel brechen ab; die Auswahl bleibt, auch nach dem Verschieben. Blockiert und Fehler erscheinen als kurze Meldung. Siehe [Bearbeiten](../ui/ui-README.md#bearbeiten-auswählen-verschieben-löschen-undoredo).
+
 ## z folgt dem Storey
 
 **Stand:** Gebaut in M2 ([#44](https://github.com/ghostcrawler24/Formwerk/issues/44))

@@ -34,6 +34,13 @@ pub(super) fn wall_axis_length(json: &Value) -> Option<f64> {
     Some(((end_x - start_x).powi(2) + (end_y - start_y).powi(2) + (end_z - start_z).powi(2)).sqrt())
 }
 
+/// `metres` rounded to 1e-9 m, without −0. For coordinates the kernel computes itself, such
+/// as a moved axis point or a z that follows its Storey, so that rests of floating point
+/// arithmetic like `0.30000000000000004` do not reach the files.
+pub(super) fn round_coordinate(metres: f64) -> f64 {
+    (metres * 1e9).round() / 1e9 + 0.0
+}
+
 pub(super) fn wall_height(json: &Value) -> Option<f64> {
     json.get("parameters")
         .and_then(|parameters| number_field(parameters, "height"))

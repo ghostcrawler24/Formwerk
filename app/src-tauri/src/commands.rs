@@ -91,6 +91,26 @@ pub fn create_wall(
         .map_err(ErrorMessage::from)
 }
 
+/// Moves the components `entity_ids` of the open project by `offset`, `[dx, dy]` in metres
+/// in plan („Verschieben“, the Undo Step of that name): the Project Kernel adds it to the
+/// axis of each wall, whose windows and doors move with it, validates the result and
+/// writes it unless it is blocked; the result holds the state of the project afterwards.
+/// A blocked move is a result with the kernel's message, not an error; an error means
+/// there is no open project, the kernel cannot move what `entity_ids` names (none, an
+/// unknown ID, a window or door without its wall, a component without an axis), or the
+/// project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn move_objects(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+    offset: [f64; 2],
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .move_objects(&entity_ids, offset)
+        .map_err(ErrorMessage::from)
+}
+
 /// Rückgängig: takes back the latest change of the open project, its Undo Step (named in
 /// `ProjectState.undo`), through the Project Kernel, which restores the files the change
 /// changed and validates the result like every change. A blocked Rückgängig keeps its step

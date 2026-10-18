@@ -44,6 +44,13 @@ export class TauriBackendClient implements BackendClient {
     return commands.createWall(wall);
   }
 
+  moveObjects(
+    entityIds: string[],
+    offset: [number, number],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.moveObjects(entityIds, offset);
+  }
+
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.undo();
   }

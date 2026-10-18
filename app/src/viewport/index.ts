@@ -10,6 +10,7 @@ export {
   Viewport,
   viewportContent,
   type PreviewLine,
+  type PreviewOutlines,
   type PreviewRectangle,
   type PreviewShape,
   type ProjectPoint,

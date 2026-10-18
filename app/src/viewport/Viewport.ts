@@ -10,7 +10,8 @@
  * down along Z. The middle mouse button moves the view, the wheel zooms about the pointer.
  * It draws components highlighted when told their IDs, e.g. those of the selection, whose
  * logic it does not know. A drag with the primary button it reports as a rectangle and,
- * once released, with the components the rectangle touches.
+ * once released, with the components the rectangle touches. Over the scene it shows the
+ * preview of a tool: lines, rectangles and the outlines of components at an offset.
  */
 
 import {
@@ -26,6 +27,7 @@ import {
   LineSegments,
   Mesh,
   MeshBasicMaterial,
+  Object3D,
   OrthographicCamera,
   Raycaster,
   Scene,
@@ -77,10 +79,22 @@ export interface PreviewRectangle {
 }
 
 /**
+ * The outlines of shown components, moved by `offset` in the plan, e.g. where the
+ * components being moved would go. An ID the scene does not show has no outline.
+ */
+export interface PreviewOutlines {
+  readonly kind: "outlines";
+  /** The IDs of the components whose outlines it shows. */
+  readonly entityIds: readonly string[];
+  /** How far the outlines lie from their components, in metres along x and y. */
+  readonly offset: ProjectPoint;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
-export type PreviewShape = PreviewLine | PreviewRectangle;
+export type PreviewShape = PreviewLine | PreviewRectangle | PreviewOutlines;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -139,7 +153,10 @@ export interface ViewportOptions {
 export interface ViewportContent {
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
-  /** The shapes of the preview as last set, in their order; none without a preview. */
+  /**
+   * The shapes of the preview as last set, in their order; none without a preview. Outlines
+   * name only the IDs of shown components, in the order of the scene.
+   */
   readonly preview: readonly PreviewShape[];
   /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
   readonly highlightedIds: readonly string[];
@@ -200,7 +217,7 @@ export class Viewport {
   readonly #highlightOutlineMaterial: LineBasicMaterial;
   /** The IDs to draw highlighted, also in a later scene. */
   #highlighted: ReadonlySet<string> = new Set();
-  /** One line per shape of the preview. */
+  /** One line per shape of the preview, for outlines a group of them. */
   readonly #previewShapes = new Group();
   readonly #previewMaterial: LineBasicMaterial;
   #preview: readonly PreviewShape[] = [];
@@ -305,6 +322,8 @@ export class Viewport {
       this.#fills.push(fill);
     }
     this.#applyHighlight();
+    // Outlines in the preview follow the new scene.
+    this.#drawPreview();
     this.#scene.updateMatrixWorld();
     this.#requestRender();
   }
@@ -319,19 +338,13 @@ export class Viewport {
     this.#requestRender();
   }
 
-  /** Shows `shapes` as the preview, over the scene, instead of the previous one; `[]`: none. */
+  /**
+   * Shows `shapes` as the preview, over the scene, instead of the previous one; `[]`: none.
+   * Outlines follow later scenes.
+   */
   setPreview(shapes: readonly PreviewShape[]): void {
     this.#preview = structuredClone(shapes);
-    this.#clearPreview();
-    for (const shape of shapes) {
-      const geometry = new BufferGeometry().setFromPoints(
-        previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
-      );
-      const line = new Line(geometry, this.#previewMaterial);
-      line.frustumCulled = false;
-      line.renderOrder = 2;
-      this.#previewShapes.add(line);
-    }
+    this.#drawPreview();
     this.#requestRender();
   }
 
@@ -362,7 +375,11 @@ export class Viewport {
   content(): ViewportContent {
     return {
       objectIds: this.#objects.children.map((object) => object.name),
-      preview: this.#preview,
+      preview: this.#preview.map((shape) =>
+        shape.kind === "outlines"
+          ? { ...shape, entityIds: this.#shownOf(shape.entityIds).map((object) => object.name) }
+          : shape,
+      ),
       highlightedIds: this.#objects.children
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
@@ -699,18 +716,56 @@ export class Viewport {
     this.#fills = [];
   }
 
+  /** Draws the shapes of {@link setPreview} with the components of the scene. */
+  #drawPreview(): void {
+    this.#clearPreview();
+    for (const shape of this.#preview) {
+      if (shape.kind === "outlines") {
+        // The outlines of the components themselves, moved; they keep their geometry.
+        const outlines = new Group();
+        outlines.position.set(shape.offset.x, shape.offset.y, 0);
+        for (const object of this.#shownOf(shape.entityIds)) {
+          for (const part of object.children) {
+            if (part instanceof LineSegments) {
+              outlines.add(previewLine(new LineSegments(part.geometry, this.#previewMaterial)));
+            }
+          }
+        }
+        this.#previewShapes.add(outlines);
+        continue;
+      }
+      const geometry = new BufferGeometry().setFromPoints(
+        previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
+      );
+      this.#previewShapes.add(previewLine(new Line(geometry, this.#previewMaterial)));
+    }
+  }
+
+  /** The objects of the shown components among `ids`, in the order of the scene. */
+  #shownOf(ids: readonly string[]): Object3D[] {
+    return this.#objects.children.filter((object) => ids.includes(object.name));
+  }
+
+  /** Removes the preview; the geometry of moved outlines belongs to the scene. */
   #clearPreview(): void {
-    for (const line of this.#previewShapes.children) {
-      if (line instanceof Line) {
-        line.geometry.dispose();
+    for (const shape of this.#previewShapes.children) {
+      if (shape instanceof Line) {
+        shape.geometry.dispose();
       }
     }
     this.#previewShapes.clear();
   }
 }
 
+/** `line` drawn as part of the preview: over the scene, wherever it lies. */
+function previewLine<T extends Line>(line: T): T {
+  line.frustumCulled = false;
+  line.renderOrder = 2;
+  return line;
+}
+
 /** The points of `shape` in the plan, in the order a line through them draws it. */
-function previewPoints(shape: PreviewShape): ProjectPoint[] {
+function previewPoints(shape: PreviewLine | PreviewRectangle): ProjectPoint[] {
   switch (shape.kind) {
     case "line":
       return [shape.start, shape.end];

@@ -12,7 +12,9 @@ export interface ViewportViewProps {
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */
   label: string;
   scene: ViewportScene;
-  /** The shapes of the preview, e.g. a line or a rectangle; without it, none. */
+  /**
+   * The shapes of the preview, e.g. a line, a rectangle or moved outlines; without it, none.
+   */
   preview?: readonly PreviewShape[];
   /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
   highlighted?: ReadonlySet<string>;

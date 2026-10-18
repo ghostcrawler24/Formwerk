@@ -1,7 +1,7 @@
-//! Changes to the open project: „Wand anlegen“, Rückgängig and Wiederholen. The Project
-//! Kernel applies each change („Änderung anwenden“), validates it and decides whether it is
-//! written or blocked; the orchestrator passes the input on, keeps the Undo Steps and
-//! reloads the project through the kernel afterwards.
+//! Changes to the open project: „Wand anlegen“, „Verschieben“, Rückgängig and Wiederholen.
+//! The Project Kernel applies each change („Änderung anwenden“), validates it and decides
+//! whether it is written or blocked; the orchestrator passes the input on, keeps the Undo
+//! Steps and reloads the project through the kernel afterwards.
 //!
 //! Every change takes the same path, [`Orchestrator::apply`]: through the kernel; once
 //! accepted, an Undo Step with the change's name and the kernel's Rückgängig and Wiederholen
@@ -84,6 +84,30 @@ impl Orchestrator {
             height: wall.height,
         });
         self.apply(&change, "Wand anlegen", "Die Wand wurde nicht angelegt")
+    }
+
+    /// Moves the 3D Objects `entity_ids` of the open project by `offset`, `[dx, dy]` in
+    /// metres in plan, through „Änderung anwenden“ of the Project Kernel; their Subblocks
+    /// move with them. An accepted move is the Undo Step „Verschieben“.
+    ///
+    /// A move the kernel blocks is a result with [`ChangeStatus::Blocked`] („Die Bauteile
+    /// wurden nicht verschoben: …“). An error means there is no open project, the kernel
+    /// cannot move what `entity_ids` names (none, an unknown ID, a Subblock without its
+    /// host, a component without an axis), or it could not read or write the project folder.
+    pub fn move_objects(
+        &mut self,
+        entity_ids: &[String],
+        offset: [f64; 2],
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::MoveObjects {
+            entity_ids: entity_ids.to_vec(),
+            offset,
+        };
+        self.apply(
+            &change,
+            "Verschieben",
+            "Die Bauteile wurden nicht verschoben",
+        )
     }
 
     /// Rückgängig: takes back the latest Undo Step through the kernel, which restores the

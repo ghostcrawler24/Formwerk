@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::change_application::RecordTexts;
 use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
+use crate::numerical_interpretation::round_coordinate;
 use crate::representation::string_field;
 use crate::writing::format_project_record;
 use crate::{ProjectKernelError, ProjectRecord, ProjectSnapshot};
@@ -136,7 +137,7 @@ fn moved_with_base_storey(record: &ProjectRecord, moves: &[(&str, f64)]) -> Opti
     let mut moved = false;
     for z in axis.iter_mut().filter_map(|point| point.get_mut(2)) {
         if let Some(before) = z.as_f64() {
-            let after = rounded(before + difference);
+            let after = round_coordinate(before + difference);
             if after != before {
                 *z = Value::from(after);
                 moved = true;
@@ -144,11 +145,4 @@ fn moved_with_base_storey(record: &ProjectRecord, moves: &[(&str, f64)]) -> Opti
         }
     }
     moved.then(|| format_project_record(&json))
-}
-
-/// `value` rounded to 1e-9 m, so remainders of floating point arithmetic such as
-/// `1.7349999999999999` do not reach the file; never `-0.0`.
-fn rounded(value: f64) -> f64 {
-    let rounded = (value * 1e9).round() / 1e9;
-    if rounded == 0.0 { 0.0 } else { rounded }
 }

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
+use crate::moving::move_objects;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::validation::RECORD_SCHEMA_VERSION;
@@ -24,6 +25,14 @@ use crate::{
 pub enum ProjectChange {
     /// „Wand anlegen“: a new straight wall standing on a Storey.
     CreateWall(NewWall),
+    /// „Verschieben“: the 3D Objects `entity_ids` (at least one) move by `offset`, `[dx, dy]`
+    /// in metres in plan. Movable are components with an axis in the project's coordinate
+    /// frame, i.e. walls; their Subblocks move with them, unchanged. A Subblock alone, a
+    /// component without an axis or an unknown ID is an invalid change.
+    MoveObjects {
+        entity_ids: Vec<String>,
+        offset: [f64; 2],
+    },
     /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without
     /// ID is a new Storey, a Storey missing from the list is deleted; the 3D Objects on a
     /// Storey with a new elevation follow it.
@@ -141,6 +150,9 @@ pub fn apply_change(
     let snapshot = load_project(project)?;
     let (new_entity_ids, texts) = match change {
         ProjectChange::CreateWall(wall) => Ok(create_wall(&snapshot, wall)),
+        ProjectChange::MoveObjects { entity_ids, offset } => {
+            move_objects(&snapshot, entity_ids, *offset).map(|texts| (Vec::new(), texts))
+        }
         ProjectChange::ChangeStoreys(storeys) => change_storeys(&snapshot, storeys),
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|texts| (Vec::new(), texts))

@@ -7,6 +7,7 @@ mod change_summary;
 mod creation;
 mod derivation;
 mod id_counters;
+mod moving;
 mod numerical_interpretation;
 mod representation;
 mod restoration;

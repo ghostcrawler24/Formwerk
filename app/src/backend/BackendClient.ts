@@ -90,6 +90,21 @@ export interface BackendClient {
   createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
+   * Moves the components `entityIds` of the open project by `offset`, `[dx, dy]` in metres
+   * in plan („Verschieben“, the Undo Step of that name). The Project Kernel adds it to the
+   * axis of each wall, whose windows and doors move with it, and validates the result: a
+   * move that would give the project a Validation Error is `blocked`, nothing is written,
+   * and `message` says „Die Bauteile wurden nicht verschoben: …“. Either way `state` is the
+   * state of the project afterwards. An error means there is no open project, the kernel
+   * cannot move what `entityIds` names (none, an unknown ID, a window or door without its
+   * wall, a component without an axis), or the project folder could not be read or written.
+   */
+  moveObjects(
+    entityIds: string[],
+    offset: [number, number],
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
    * Rückgängig: takes back the latest change of the open project, its Undo Step, which
    * `ProjectState.undo` names (e.g. „Wand anlegen“). The Project Kernel restores the files
    * the change changed and validates the result like every change: `blocked` keeps the

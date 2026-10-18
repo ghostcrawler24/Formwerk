@@ -4,6 +4,7 @@ import type { ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportPointer } from "../viewport";
+import { useMoveMode } from "./MoveMode";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useWallTool } from "./WallTool";
 
@@ -15,8 +16,8 @@ export interface Tools {
   /** The IDs to show highlighted: the selection. */
   readonly highlighted: ReadonlySet<string>;
   /**
-   * The preview of the tool that is on: the axis of the wall being drawn, or the rectangle
-   * being dragged with „Auswahl“.
+   * The preview of the tool that is on: the axis of the wall being drawn, or with „Auswahl“
+   * the rectangle being dragged or the line and outlines of a move.
    */
   readonly preview: readonly PreviewShape[];
   /** Hands the tools the pointer of the viewport, in project coordinates. */
@@ -31,18 +32,21 @@ export interface Tools {
  * The tools of the floor plan of the Storey `storeyId`, which shows `scene`: the tool
  * model and the selection, outside the viewport, so that another view (the 3D view of M3)
  * can take them over. „Auswahl“ is on until another tool is chosen; with it a click or a
- * rectangle selects (see {@link useSelection}). With „Wand“ two clicks make a wall (see
- * {@link useWallTool}, which gets `onChanged` and `notify`); switching it on clears the
- * selection.
+ * rectangle selects (see {@link useSelection}), and the mode „Verschieben“ moves the
+ * selection with two clicks instead (see {@link useMoveMode}). With „Wand“ two clicks make
+ * a wall (see {@link useWallTool}); switching it on clears the selection. Both changes hand
+ * the project's state to `onChanged` and their messages to `notify`.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
- * „Auswahl“ and „Wand“ (the latter once more goes back to „Auswahl“) and listen to the
- * keys (see {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“. Escape takes
- * back one step, the first in its order that does something: the first point of a wall,
- * then „Wand“ back to „Auswahl“, then the selection. Each Rückgängig and Wiederholen,
- * counted by `historySteps`, drops the first point of a wall, so the wall does not go on
- * on another state. The hint text of the status bar shows the hint of the tool that is on,
- * otherwise that of the selection.
+ * „Auswahl“, „Wand“ (once more goes back to „Auswahl“) and „Verschieben“ (greyed out
+ * without a selection, once more cancels the move) and listen to the keys (see
+ * {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, G starts a move. Escape
+ * takes back one step, the first in its order that does something: a move with its
+ * reference point or the first point of a wall, then „Wand“ back to „Auswahl“, then the
+ * selection. Each Rückgängig and Wiederholen, counted by `historySteps`, cancels a move and
+ * drops the first point of a wall, so neither goes on on another state. The hint text of
+ * the status bar shows the hint of the tool or the move that is on, otherwise that of the
+ * selection.
  */
 export function useTools({
   storeyId,
@@ -61,6 +65,7 @@ export function useTools({
   const [tool, setTool] = useState<Tool>("selection");
   const selection = useSelection(scene);
   const wallTool = useWallTool({ active: tool === "wall", storeyId, onChanged, notify });
+  const move = useMoveMode({ selection: selection.ids, onChanged, notify });
 
   /** Switches `next` on; what the tool switched off had begun is dropped. */
   const switchTo = (next: Tool) => {
@@ -68,6 +73,7 @@ export function useTools({
       return;
     }
     wallTool.cancel();
+    move.cancel();
     if (next === "wall") {
       selection.clear();
     }
@@ -88,12 +94,21 @@ export function useTools({
     pressed: tool === "wall",
     run: () => switchTo(tool === "wall" ? "selection" : "wall"),
   });
+  useAction({
+    id: "move",
+    label: "Verschieben",
+    title: "Verschieben (G)",
+    pressed: move.active,
+    disabled: selection.ids.size === 0,
+    run: () => (move.active ? move.cancel() : move.start()),
+  });
 
   /**
-   * What Escape takes back, in this order: the first point of a wall; „Wand“, back to
-   * „Auswahl“; the selection. Each says whether it did something.
+   * What Escape takes back, in this order: a move with its reference point; the first point
+   * of a wall; „Wand“, back to „Auswahl“; the selection. Each says whether it did something.
    */
   const escapeSteps: (() => boolean)[] = [
+    move.cancel,
     wallTool.cancel,
     () => {
       if (tool !== "wall") {
@@ -107,15 +122,18 @@ export function useTools({
   useShortcuts({
     Q: () => switchTo("selection"),
     W: () => switchTo("wall"),
+    G: move.start,
     Escape: () => escapeSteps.some((step) => step()),
   });
 
-  // Runs on each new count, with the wall tool of that render.
+  // Runs on each new count, with the tools of that render.
   useEffect(() => {
     wallTool.cancel();
+    move.cancel();
   }, [historySteps]);
 
-  const hint = wallTool.hint ?? selection.hint;
+  // A move and the wall tool are never on together; G without a selection says so in both.
+  const hint = move.hint ?? wallTool.hint ?? selection.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -123,15 +141,19 @@ export function useTools({
 
   return {
     highlighted: selection.ids,
-    preview: tool === "wall" ? wallTool.preview : selection.preview,
-    onPointer: wallTool.onPointer,
+    preview: tool === "wall" ? wallTool.preview : move.active ? move.preview : selection.preview,
+    onPointer: (pointer) => {
+      wallTool.onPointer(pointer);
+      move.onPointer(pointer);
+    },
+    // While a move is on, its clicks are its points, and a drag selects nothing.
     onPick: (entityId, pointer) => {
-      if (tool === "selection") {
+      if (tool === "selection" && !move.active) {
         selection.click(entityId, pointer.shift);
       }
     },
     onDrag: (drag) => {
-      if (tool === "selection") {
+      if (tool === "selection" && !move.active) {
         selection.drag(drag);
       }
     },

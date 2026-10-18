@@ -63,6 +63,31 @@ test("the highlighted IDs are in its data, as far as it shows them, also after a
   expect(viewportContent(host)?.highlightedIds).toEqual([]);
 });
 
+test("the preview of a move shows the line and the outlines of components at the offset, as far as it shows them, also after a new scene", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene({ meshes: [wall001, wall002] });
+  const line = { kind: "line", start: { x: 1, y: 0 }, end: { x: 2.5, y: -0.25 } } as const;
+  const offset = { x: 1.5, y: -0.25 };
+
+  viewport.setPreview([
+    line,
+    { kind: "outlines", entityIds: ["wall-002", "wall-009", "wall-001"], offset },
+  ]);
+  expect(viewportContent(host)?.preview).toEqual([
+    line,
+    { kind: "outlines", entityIds: ["wall-001", "wall-002"], offset },
+  ]);
+
+  viewport.setScene({ meshes: [wall002] });
+  expect(viewportContent(host)?.preview).toEqual([
+    line,
+    { kind: "outlines", entityIds: ["wall-002"], offset },
+  ]);
+
+  viewport.setPreview([]);
+  expect(viewportContent(host)?.preview).toEqual([]);
+});
+
 test("a click on the screen position of a wall reports its ID, a click beside reports none", () => {
   const onPick = vi.fn();
   const onPointer = vi.fn();

@@ -79,6 +79,24 @@ async createWall(wall: NewWall) : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
+ * Moves the components `entity_ids` of the open project by `offset`, `[dx, dy]` in metres
+ * in plan („Verschieben“, the Undo Step of that name): the Project Kernel adds it to the
+ * axis of each wall, whose windows and doors move with it, validates the result and
+ * writes it unless it is blocked; the result holds the state of the project afterwards.
+ * A blocked move is a result with the kernel's message, not an error; an error means
+ * there is no open project, the kernel cannot move what `entity_ids` names (none, an
+ * unknown ID, a window or door without its wall, a component without an axis), or the
+ * project folder could not be read or written.
+ */
+async moveObjects(entityIds: string[], offset: [number, number]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_objects", { entityIds, offset }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Rückgängig: takes back the latest change of the open project, its Undo Step (named in
  * `ProjectState.undo`), through the Project Kernel, which restores the files the change
  * changed and validates the result like every change. A blocked Rückgängig keeps its step

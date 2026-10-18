@@ -206,6 +206,56 @@ export class MockBackendClient implements BackendClient {
     return accepted(this.#state(changed));
   }
 
+  moveObjects(
+    entityIds: string[],
+    offset: [number, number],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const folder = this.#openFolder;
+    const contents = folder === null ? undefined : this.#folders.get(folder);
+    if (folder === null || contents === undefined || !("project" in contents)) {
+      return error("Es ist kein Projekt geöffnet.");
+    }
+    const project = contents.project;
+    // The kernel's invalid changes the UI can send, in its wording. The mock knows walls only
+    // by their meshes, so it has neither Subblocks nor components without an axis.
+    const shown = new Set(
+      project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
+    );
+    const unknown = entityIds.find((id) => !shown.has(id));
+    if (entityIds.length === 0) {
+      return error("invalid change: moving needs at least one 3D Object");
+    }
+    if (unknown !== undefined) {
+      return error(`invalid change: ${unknown} is no 3D Object of the project`);
+    }
+
+    // The meshes of the walls move along x and y; z stays.
+    const [dx, dy] = offset;
+    const moved: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        meshes: scene.meshes.map((mesh) =>
+          entityIds.includes(mesh.entityId)
+            ? {
+                ...mesh,
+                positions: mesh.positions.map((value, index) =>
+                  index % 3 === 0 ? value + dx : index % 3 === 1 ? value + dy : value,
+                ),
+              }
+            : mesh,
+        ),
+      })),
+    };
+    this.#folders.set(folder, { project: moved, workingChanges: true });
+    this.#undoSteps.push({ name: "Verschieben", before: project, after: moved });
+    if (this.#undoSteps.length > MAX_UNDO_STEPS) {
+      this.#undoSteps.shift();
+    }
+    this.#redoSteps = [];
+    return accepted(this.#state(moved));
+  }
+
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#step("undo");
   }
