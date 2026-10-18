@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
-import type { PreviewLine, ViewportPointer } from "../viewport";
+import type { PreviewShape, ViewportDrag, ViewportPointer } from "../viewport";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useWallTool } from "./WallTool";
 
@@ -14,19 +14,24 @@ type Tool = "selection" | "wall";
 export interface Tools {
   /** The IDs to show highlighted: the selection. */
   readonly highlighted: ReadonlySet<string>;
-  /** The preview line of the tool that is on; or `null`. */
-  readonly preview: PreviewLine | null;
+  /**
+   * The preview of the tool that is on: the axis of the wall being drawn, or the rectangle
+   * being dragged with „Auswahl“.
+   */
+  readonly preview: readonly PreviewShape[];
   /** Hands the tools the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
-  /** Hands the tools the ID of a clicked component, `null` beside every one. */
-  readonly onPick: (entityId: string | null) => void;
+  /** Hands the tools the ID of a clicked component, `null` beside every one, and the click. */
+  readonly onPick: (entityId: string | null, pointer: ViewportPointer) => void;
+  /** Hands the tools a drag of the viewport. */
+  readonly onDrag: (drag: ViewportDrag) => void;
 }
 
 /**
  * The tools of the floor plan of the Storey `storeyId`, which shows `scene`: the tool
  * model and the selection, outside the viewport, so that another view (the 3D view of M3)
- * can take them over. „Auswahl“ is on until another tool is chosen; with it a click
- * selects (see {@link useSelection}). With „Wand“ two clicks make a wall (see
+ * can take them over. „Auswahl“ is on until another tool is chosen; with it a click or a
+ * rectangle selects (see {@link useSelection}). With „Wand“ two clicks make a wall (see
  * {@link useWallTool}, which gets `onChanged` and `notify`); switching it on clears the
  * selection.
  *
@@ -109,11 +114,16 @@ export function useTools({
 
   return {
     highlighted: selection.ids,
-    preview: wallTool.preview,
+    preview: tool === "wall" ? wallTool.preview : selection.preview,
     onPointer: wallTool.onPointer,
-    onPick: (entityId) => {
+    onPick: (entityId, pointer) => {
       if (tool === "selection") {
-        selection.click(entityId);
+        selection.click(entityId, pointer.shift);
+      }
+    },
+    onDrag: (drag) => {
+      if (tool === "selection") {
+        selection.drag(drag);
       }
     },
   };

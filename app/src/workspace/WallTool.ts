@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 
 import type { ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import type { PreviewLine, ProjectPoint, ViewportPointer } from "../viewport";
+import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 
 /**
  * Thickness of a new wall in metres. Fixed in M1 (confirmed in #15); M3 takes it from the
@@ -14,8 +14,8 @@ export const WALL_HEIGHT = 2.8;
 
 /** What the wall tool gives the tools of the floor plan. */
 export interface WallTool {
-  /** The axis of the wall being drawn, from its first point to the pointer; or `null`. */
-  readonly preview: PreviewLine | null;
+  /** The preview: the axis of the wall being drawn, from its first point to the pointer. */
+  readonly preview: readonly PreviewShape[];
   /** While the tool is on, what the hint text says: the start values and the next step. */
   readonly hint: string | null;
   /** Hands the tool the pointer of the viewport, in project coordinates. */
@@ -107,7 +107,8 @@ export function useWallTool({
   };
 
   const preview = useMemo(
-    () => (first === null || pointer === null ? null : { start: first, end: pointer }),
+    (): readonly PreviewShape[] =>
+      first === null || pointer === null ? [] : [{ kind: "line", start: first, end: pointer }],
     [first, pointer],
   );
   return { preview, hint, onPointer, cancel };

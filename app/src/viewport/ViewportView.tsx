@@ -1,45 +1,57 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { Viewport, type PreviewLine, type ViewportPointer, type ViewportScene } from "./Viewport";
+import {
+  Viewport,
+  type PreviewShape,
+  type ViewportDrag,
+  type ViewportPointer,
+  type ViewportScene,
+} from "./Viewport";
 
 export interface ViewportViewProps {
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */
   label: string;
   scene: ViewportScene;
-  /** The preview line; without it, none. */
-  preview?: PreviewLine | null;
+  /** The shapes of the preview, e.g. a line or a rectangle; without it, none. */
+  preview?: readonly PreviewShape[];
   /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
   highlighted?: ReadonlySet<string>;
   /** See {@link ViewportOptions.onPick}. */
-  onPick?: (entityId: string | null) => void;
+  onPick?: (entityId: string | null, pointer: ViewportPointer) => void;
   /** See {@link ViewportOptions.onPointer}. */
   onPointer?: (pointer: ViewportPointer) => void;
+  /** See {@link ViewportOptions.onDrag}. */
+  onDrag?: (drag: ViewportDrag) => void;
 }
 
 /** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
 const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
+/** For {@link ViewportViewProps.preview} left out: the same empty list every render. */
+const NO_PREVIEW: readonly PreviewShape[] = [];
 
 /**
  * The {@link Viewport} as a React component: fills its parent, shows `scene`, `preview`
- * and the components in `highlighted` highlighted, and reports clicks and the pointer. When it is mounted it shows the whole
- * scene; a later scene keeps the view as it is, so a new wall does not move the plan. It
- * draws where the browser has WebGL 2 and otherwise only reports.
+ * and the components in `highlighted` highlighted, and reports clicks, drags and the
+ * pointer. When it is mounted it shows the whole scene; a later scene keeps the view as it
+ * is, so a new wall does not move the plan. It draws where the browser has WebGL 2 and
+ * otherwise only reports.
  */
 export function ViewportView({
   label,
   scene,
-  preview = null,
+  preview = NO_PREVIEW,
   highlighted = NOTHING_HIGHLIGHTED,
   onPick,
   onPointer,
+  onDrag,
 }: ViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<Viewport | null>(null);
   const showAll = useRef(false);
   // The latest handlers, so that new functions on every render reach the same viewport.
-  const handlers = useRef({ onPick, onPointer });
+  const handlers = useRef({ onPick, onPointer, onDrag });
   useLayoutEffect(() => {
-    handlers.current = { onPick, onPointer };
+    handlers.current = { onPick, onPointer, onDrag };
   });
 
   useLayoutEffect(() => {
@@ -48,8 +60,9 @@ export function ViewportView({
       return;
     }
     const created = new Viewport(element, {
-      onPick: (entityId) => handlers.current.onPick?.(entityId),
+      onPick: (entityId, pointer) => handlers.current.onPick?.(entityId, pointer),
       onPointer: (pointer) => handlers.current.onPointer?.(pointer),
+      onDrag: (drag) => handlers.current.onDrag?.(drag),
     });
     viewport.current = created;
     showAll.current = true;

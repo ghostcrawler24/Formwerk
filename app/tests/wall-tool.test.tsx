@@ -75,16 +75,20 @@ test("after the first click the plan previews the wall up to the pointer; Escape
   // At (1, 0), then the pointer to (3, 1).
   fireEvent.click(plan, { clientX: 450, clientY: 300 });
   fireEvent.pointerMove(plan, { clientX: 550, clientY: 250, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual({ start: { x: 1, y: 0 }, end: { x: 3, y: 1 } });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "line", start: { x: 1, y: 0 }, end: { x: 3, y: 1 } },
+  ]);
 
   fireEvent.keyDown(document.body, { key: "Escape" });
-  expect(viewportContent(plan)?.preview).toBeNull();
+  expect(viewportContent(plan)?.preview).toEqual([]);
 
   // The tool stays on, and the next click is the first point of a new wall.
   fireEvent.click(plan, { clientX: 550, clientY: 250 });
   expect(createWall).not.toHaveBeenCalled();
   expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
-  expect(viewportContent(plan)?.preview).toEqual({ start: { x: 3, y: 1 }, end: { x: 3, y: 1 } });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "line", start: { x: 3, y: 1 }, end: { x: 3, y: 1 } },
+  ]);
 });
 
 test("W switches the wall tool on, but not in an input field; after a wall it stays on", async () => {

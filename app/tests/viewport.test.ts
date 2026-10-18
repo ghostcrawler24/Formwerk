@@ -74,10 +74,62 @@ test("a click on the screen position of a wall reports its ID, a click beside re
   fireEvent.click(host, { clientX: 500, clientY: 300 });
   fireEvent.click(host, { clientX: 500, clientY: 225 });
 
-  expect(onPick.mock.calls).toEqual([["wall-002"], ["wall-001"], [null]]);
+  expect(onPick.mock.calls.map(([entityId]) => entityId)).toEqual(["wall-002", "wall-001", null]);
   expect(onPointer).toHaveBeenCalledTimes(3);
   expectPointer(onPointer.mock.calls[0][0], "click", { x: 2, y: 3 });
   expectPointer(onPointer.mock.calls[2][0], "click", { x: 2, y: 1.5 });
+});
+
+test("a drag over two of three walls reports its corners and, when released, exactly these two IDs, and no click; a move under 4 px is a click", () => {
+  const onPick = vi.fn();
+  const onPointer = vi.fn();
+  const onDrag = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onPointer, onDrag });
+  // wall-003 runs diagonally from (−4, 2) to (2, 8): its bounding box reaches into the
+  // rectangle below, the wall itself stays far from it.
+  const wall003 = mockWallMesh("wall-003", { x: -4, y: 2 }, { x: 2, y: 8 });
+  viewport.setScene({ meshes: [wall001, wall002, wall003] });
+
+  // With Shift from (1, −1) over (2, 2) to (3, 4): across wall-001 and wall-002.
+  const shift = { shiftKey: true };
+  press(host, 450, 350, shift);
+  moveHeld(host, 500, 200, shift);
+  moveHeld(host, 550, 100, shift);
+  release(host, 550, 100, shift);
+
+  const corners = [near(1, -1), near(3, 4)];
+  expect(onDrag.mock.calls.map(([drag]) => drag)).toEqual([
+    { kind: "move", corners: [near(1, -1), near(2, 2)], shift: true, entityIds: [] },
+    { kind: "move", corners, shift: true, entityIds: [] },
+    { kind: "end", corners, shift: true, entityIds: ["wall-001", "wall-002"] },
+  ]);
+  expect(onPick).not.toHaveBeenCalled();
+  expect(onPointer.mock.calls.map(([pointer]) => pointer.kind)).not.toContain("click");
+
+  // From (2, 0) on wall-001 by 3 px to the right and 2 px down: a click.
+  onDrag.mockClear();
+  press(host, 500, 300);
+  moveHeld(host, 503, 302);
+  release(host, 503, 302);
+  expect(onDrag).not.toHaveBeenCalled();
+  expect(onPick).toHaveBeenCalledOnce();
+  expect(onPick.mock.calls[0][0]).toBe("wall-001");
+  expect(onPointer).toHaveBeenLastCalledWith(pointerOf("click", false));
+});
+
+test("pointer events say whether Shift was held", () => {
+  const onPick = vi.fn();
+  const onPointer = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onPointer });
+  viewport.setScene({ meshes: [wall001, wall002] });
+
+  fireEvent.pointerMove(host, { clientX: 500, clientY: 150, pointerId: 1, shiftKey: true });
+  expect(onPointer).toHaveBeenLastCalledWith(pointerOf("move", true));
+  fireEvent.click(host, { clientX: 500, clientY: 150, shiftKey: true });
+  expect(onPointer).toHaveBeenLastCalledWith(pointerOf("click", true));
+  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", true));
+  fireEvent.click(host, { clientX: 500, clientY: 150 });
+  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", false));
 });
 
 test("the pointer arrives in project coordinates, also after moving the view with the middle button and zooming", () => {
@@ -106,7 +158,7 @@ test("the pointer arrives in project coordinates, also after moving the view wit
   expectPointer(pointerAt(500, 150), "move", { x: 4, y: 4 });
   // wall-002 went along with the plan: (2, 3) now lies at (400, 200).
   fireEvent.click(host, { clientX: 400, clientY: 200 });
-  expect(onPick).toHaveBeenLastCalledWith("wall-002");
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-002");
 
   // The wheel zooms about the pointer: the point under it stays, others come closer.
   fireEvent.wheel(host, { deltaY: -100, clientX: 400, clientY: 200 });
@@ -118,6 +170,38 @@ test("the pointer arrives in project coordinates, also after moving the view wit
   fireEvent.wheel(host, { deltaY: 100, clientX: 400, clientY: 200 });
   expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });
 });
+
+/** The keys held during a pointer event. */
+type Keys = { shiftKey?: boolean };
+
+/** Presses the primary button at (`clientX`, `clientY`), as the browser reports it. */
+function press(host: HTMLElement, clientX: number, clientY: number, keys: Keys = {}) {
+  fireEvent.pointerDown(host, { button: 0, buttons: 1, clientX, clientY, pointerId: 1, ...keys });
+}
+
+/** Moves the pointer to (`clientX`, `clientY`) with the primary button down. */
+function moveHeld(host: HTMLElement, clientX: number, clientY: number, keys: Keys = {}) {
+  fireEvent.pointerMove(host, { buttons: 1, clientX, clientY, pointerId: 1, ...keys });
+}
+
+/**
+ * Releases the primary button at (`clientX`, `clientY`): like the browser, the release and
+ * then the click, also after the pointer moved.
+ */
+function release(host: HTMLElement, clientX: number, clientY: number, keys: Keys = {}) {
+  fireEvent.pointerUp(host, { button: 0, buttons: 0, clientX, clientY, pointerId: 1, ...keys });
+  fireEvent.click(host, { button: 0, clientX, clientY, ...keys });
+}
+
+/** The project point (x, y), up to rounding. */
+function near(x: number, y: number) {
+  return { x: expect.closeTo(x, 9), y: expect.closeTo(y, 9) };
+}
+
+/** A pointer of the kind `kind`, with Shift held or not, wherever it is. */
+function pointerOf(kind: "move" | "click", shift: boolean) {
+  return expect.objectContaining({ kind, shift });
+}
 
 function expectPointer(
   pointer: { kind: string; point: { x: number; y: number } },

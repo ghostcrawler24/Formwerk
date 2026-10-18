@@ -9,7 +9,8 @@
  * In M1 it is a floor plan: an orthographic view from above onto the meshes, looking
  * down along Z. The middle mouse button moves the view, the wheel zooms about the pointer.
  * It draws components highlighted when told their IDs, e.g. those of the selection, whose
- * logic it does not know.
+ * logic it does not know. A drag with the primary button it reports as a rectangle and,
+ * once released, with the components the rectangle touches.
  */
 
 import {
@@ -28,6 +29,7 @@ import {
   OrthographicCamera,
   Raycaster,
   Scene,
+  Triangle,
   Uint32BufferAttribute,
   Vector2,
   Vector3,
@@ -61,17 +63,54 @@ export interface ViewportScene {
   readonly meshes: readonly ViewportMesh[];
 }
 
-/** The preview: one line, e.g. the axis of the wall the wall tool would create. */
+/** A line of the preview, e.g. the axis of the wall the wall tool would create. */
 export interface PreviewLine {
+  readonly kind: "line";
   readonly start: ProjectPoint;
   readonly end: ProjectPoint;
 }
+
+/** A rectangle of the preview from two opposite corners, e.g. the one a drag spans. */
+export interface PreviewRectangle {
+  readonly kind: "rectangle";
+  readonly corners: readonly [ProjectPoint, ProjectPoint];
+}
+
+/**
+ * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
+ * which shape it is.
+ */
+export type PreviewShape = PreviewLine | PreviewRectangle;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
   /** `"click"`: a click with the primary button. */
   readonly kind: "move" | "click";
   readonly point: ProjectPoint;
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+}
+
+/**
+ * A drag with the primary button: the pointer moved more than 4 px while the button was
+ * down, which is no click. Its rectangle in the plan spans from where the button went down
+ * to the pointer.
+ */
+export interface ViewportDrag {
+  /**
+   * `"move"` while the button is down; `"end"` once it is released; `"cancel"` when the
+   * browser takes the pointer away before.
+   */
+  readonly kind: "move" | "end" | "cancel";
+  /** The two corners in project coordinates: where the button went down, and the pointer. */
+  readonly corners: readonly [ProjectPoint, ProjectPoint];
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /**
+   * With `"end"`, the IDs of the components whose display mesh the rectangle touches in the
+   * plan, in the order of the scene; otherwise none.
+   */
+  readonly entityIds: readonly string[];
 }
 
 export interface ViewportOptions {
@@ -84,23 +123,30 @@ export interface ViewportOptions {
   readonly renderer?: "webgl" | "none";
   /**
    * A click with the primary button: the ID of the component under the pointer, `null`
-   * beside every component. Comes after `onPointer` with `"click"`.
+   * beside every component, and the click as `onPointer` got it just before.
    */
-  readonly onPick?: (entityId: string | null) => void;
-  /** The pointer moved or clicked; not while the middle button moves the view. */
+  readonly onPick?: (entityId: string | null, pointer: ViewportPointer) => void;
+  /**
+   * The pointer moved or clicked; not while the middle button moves the view. During a
+   * drag it moves, but there is no click.
+   */
   readonly onPointer?: (pointer: ViewportPointer) => void;
+  /** A drag with the primary button, each move after `onPointer`. */
+  readonly onDrag?: (drag: ViewportDrag) => void;
 }
 
 /** What a viewport shows, as plain data, e.g. for tests, which run without WebGL. */
 export interface ViewportContent {
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
-  /** The preview line as last set, `null` without one. */
-  readonly preview: PreviewLine | null;
+  /** The shapes of the preview as last set, in their order; none without a preview. */
+  readonly preview: readonly PreviewShape[];
   /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
   readonly highlightedIds: readonly string[];
 }
 
+/** A press of the primary button that moves farther than this, in px, is a drag. */
+const DRAG_PIXELS = 4;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
 const DEFAULT_PIXELS_PER_METRE = 50;
 /** Zoom limits: 0.5 px per metre (800 px show 1.6 km) up to 20 px per millimetre. */
@@ -154,8 +200,10 @@ export class Viewport {
   readonly #highlightOutlineMaterial: LineBasicMaterial;
   /** The IDs to draw highlighted, also in a later scene. */
   #highlighted: ReadonlySet<string> = new Set();
-  readonly #previewLine: Line<BufferGeometry, LineBasicMaterial>;
-  #preview: PreviewLine | null = null;
+  /** One line per shape of the preview. */
+  readonly #previewShapes = new Group();
+  readonly #previewMaterial: LineBasicMaterial;
+  #preview: readonly PreviewShape[] = [];
 
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
@@ -166,6 +214,20 @@ export class Viewport {
   #showAllPending = false;
   /** While the middle button moves the view: its pointer and where it was last. */
   #pan: { pointerId: number; x: number; y: number } | null = null;
+  /**
+   * While the primary button is down: its pointer, where it went down (in px and in project
+   * coordinates), where the pointer was last, and whether it has become a drag.
+   */
+  #press: {
+    pointerId: number;
+    x: number;
+    y: number;
+    start: ProjectPoint;
+    end: ProjectPoint;
+    dragging: boolean;
+  } | null = null;
+  /** After a drag, the click the browser sends on release is none. */
+  #swallowClick = false;
 
   readonly #listening = new AbortController();
   readonly #resizeObserver: ResizeObserver | null;
@@ -202,16 +264,11 @@ export class Viewport {
       color: colour("--accent", "#0a84ff"),
       depthTest: false,
     });
-    const previewGeometry = new BufferGeometry();
-    previewGeometry.setAttribute("position", new Float32BufferAttribute(new Array(6).fill(0), 3));
-    this.#previewLine = new Line(
-      previewGeometry,
-      new LineBasicMaterial({ color: colour("--accent", "#0a84ff"), depthTest: false }),
-    );
-    this.#previewLine.visible = false;
-    this.#previewLine.frustumCulled = false;
-    this.#previewLine.renderOrder = 2;
-    this.#scene.add(this.#objects, this.#previewLine);
+    this.#previewMaterial = new LineBasicMaterial({
+      color: colour("--accent", "#0a84ff"),
+      depthTest: false,
+    });
+    this.#scene.add(this.#objects, this.#previewShapes);
 
     this.#listen();
     this.#resizeObserver =
@@ -262,16 +319,19 @@ export class Viewport {
     this.#requestRender();
   }
 
-  /** Shows `line` as the preview, or with `null` no preview. */
-  setPreview(line: PreviewLine | null): void {
-    this.#preview = line === null ? null : { start: { ...line.start }, end: { ...line.end } };
-    if (line !== null) {
-      const position = this.#previewLine.geometry.getAttribute("position");
-      position.setXYZ(0, line.start.x, line.start.y, 0);
-      position.setXYZ(1, line.end.x, line.end.y, 0);
-      position.needsUpdate = true;
+  /** Shows `shapes` as the preview, over the scene, instead of the previous one; `[]`: none. */
+  setPreview(shapes: readonly PreviewShape[]): void {
+    this.#preview = structuredClone(shapes);
+    this.#clearPreview();
+    for (const shape of shapes) {
+      const geometry = new BufferGeometry().setFromPoints(
+        previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
+      );
+      const line = new Line(geometry, this.#previewMaterial);
+      line.frustumCulled = false;
+      line.renderOrder = 2;
+      this.#previewShapes.add(line);
     }
-    this.#previewLine.visible = line !== null;
     this.#requestRender();
   }
 
@@ -320,8 +380,8 @@ export class Viewport {
     this.#outlineMaterial.dispose();
     this.#highlightFillMaterial.dispose();
     this.#highlightOutlineMaterial.dispose();
-    this.#previewLine.geometry.dispose();
-    this.#previewLine.material.dispose();
+    this.#clearPreview();
+    this.#previewMaterial.dispose();
     this.#renderer?.dispose();
     this.#canvas.remove();
   }
@@ -332,6 +392,21 @@ export class Viewport {
     host.addEventListener(
       "pointerdown",
       (event) => {
+        if (event.button === 0) {
+          this.#swallowClick = false;
+          const start = this.#toProject(event);
+          this.#press =
+            start === null
+              ? null
+              : {
+                  pointerId: event.pointerId,
+                  x: event.clientX,
+                  y: event.clientY,
+                  start,
+                  end: start,
+                  dragging: false,
+                };
+        }
         if (event.button === 1) {
           event.preventDefault();
           this.#showAllPending = false;
@@ -368,7 +443,8 @@ export class Viewport {
         }
         const point = this.#toProject(event);
         if (point !== null) {
-          this.#options.onPointer?.({ kind: "move", point });
+          this.#options.onPointer?.({ kind: "move", point, shift: event.shiftKey });
+          this.#followPress(event, point);
         }
       },
       options,
@@ -378,15 +454,34 @@ export class Viewport {
         this.#pan = null;
       }
     };
-    host.addEventListener("pointerup", endPan, options);
-    host.addEventListener("pointercancel", endPan, options);
+    host.addEventListener(
+      "pointerup",
+      (event) => {
+        endPan(event);
+        this.#endPress(event, "end");
+      },
+      options,
+    );
+    host.addEventListener(
+      "pointercancel",
+      (event) => {
+        endPan(event);
+        this.#endPress(event, "cancel");
+      },
+      options,
+    );
     host.addEventListener(
       "click",
       (event) => {
+        if (this.#swallowClick) {
+          this.#swallowClick = false;
+          return;
+        }
         const point = event.button === 0 ? this.#toProject(event) : null;
         if (point !== null) {
-          this.#options.onPointer?.({ kind: "click", point });
-          this.#options.onPick?.(this.#pick(event));
+          const pointer: ViewportPointer = { kind: "click", point, shift: event.shiftKey };
+          this.#options.onPointer?.(pointer);
+          this.#options.onPick?.(this.#pick(event), pointer);
         }
       },
       options,
@@ -405,6 +500,61 @@ export class Viewport {
       },
       { ...options, passive: false },
     );
+  }
+
+  /**
+   * Follows the press of the primary button to the pointer of `event` at `point`: once it
+   * has moved more than {@link DRAG_PIXELS}, it is a drag, reported with every move.
+   */
+  #followPress(event: PointerEvent, point: ProjectPoint): void {
+    const press = this.#press;
+    if (press === null || press.pointerId !== event.pointerId) {
+      return;
+    }
+    if ((event.buttons & 1) === 0) {
+      // Released where the viewport did not see it.
+      this.#endPress(event, "end");
+      return;
+    }
+    press.end = point;
+    if (!press.dragging) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= DRAG_PIXELS) {
+        return;
+      }
+      press.dragging = true;
+      // Keeps the pointer while the rectangle grows, also beyond the element.
+      this.#host.setPointerCapture?.(event.pointerId);
+    }
+    this.#options.onDrag?.({
+      kind: "move",
+      corners: [press.start, point],
+      shift: event.shiftKey,
+      entityIds: [],
+    });
+  }
+
+  /**
+   * Ends the press of the primary button by the pointer of `event`. A drag reports how it
+   * ended, once released with the components its rectangle touches; the click the browser
+   * sends after the release is none.
+   */
+  #endPress(event: PointerEvent, kind: "end" | "cancel"): void {
+    const press = this.#press;
+    if (press === null || press.pointerId !== event.pointerId) {
+      return;
+    }
+    this.#press = null;
+    if (!press.dragging) {
+      return;
+    }
+    this.#swallowClick = kind === "end";
+    const corners = [press.start, this.#toProject(event) ?? press.end] as const;
+    this.#options.onDrag?.({
+      kind,
+      corners,
+      shift: event.shiftKey,
+      entityIds: kind === "end" ? this.#touched(corners) : [],
+    });
   }
 
   /** Zooms by `factor` (above 1: closer) so that the point under the pointer stays. */
@@ -457,6 +607,25 @@ export class Viewport {
     this.#raycaster.setFromCamera(device, this.#camera);
     const [hit] = this.#raycaster.intersectObjects(this.#fills, false);
     return hit?.object.parent?.name ?? null;
+  }
+
+  /**
+   * The IDs of the components whose display mesh the rectangle `corners` touches in the
+   * plan, in the order of the scene: a triangle of the mesh, seen from above, overlaps it
+   * or meets its edge.
+   */
+  #touched(corners: readonly [ProjectPoint, ProjectPoint]): string[] {
+    const [a, b] = corners;
+    // Seen from above, the rectangle is a column through everything the camera sees.
+    const column = new Box3(
+      new Vector3(Math.min(a.x, b.x), Math.min(a.y, b.y), -CAMERA_HEIGHT),
+      new Vector3(Math.max(a.x, b.x), Math.max(a.y, b.y), CAMERA_HEIGHT),
+    );
+    return this.#objects.children
+      .filter((object) =>
+        object.children.some((part) => part instanceof Mesh && meets(part.geometry, column)),
+      )
+      .map((object) => object.name);
   }
 
   #resize(): void {
@@ -529,6 +698,27 @@ export class Viewport {
     this.#objects.clear();
     this.#fills = [];
   }
+
+  #clearPreview(): void {
+    for (const line of this.#previewShapes.children) {
+      if (line instanceof Line) {
+        line.geometry.dispose();
+      }
+    }
+    this.#previewShapes.clear();
+  }
+}
+
+/** The points of `shape` in the plan, in the order a line through them draws it. */
+function previewPoints(shape: PreviewShape): ProjectPoint[] {
+  switch (shape.kind) {
+    case "line":
+      return [shape.start, shape.end];
+    case "rectangle": {
+      const [a, b] = shape.corners;
+      return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }, a];
+    }
+  }
 }
 
 /** The renderer `choice` asks for; without a choice WebGL 2 where the browser has it. */
@@ -549,6 +739,23 @@ function createRenderer(
     console.error("The viewport cannot draw: WebGL 2 is not available.", error);
     return null;
   }
+}
+
+/** Whether a triangle of `geometry`, whose triangles its index lists, meets `box`. */
+function meets(geometry: BufferGeometry, box: Box3): boolean {
+  const position = geometry.getAttribute("position");
+  const index = geometry.getIndex();
+  if (index === null) {
+    return false;
+  }
+  const triangle = new Triangle();
+  for (let i = 0; i + 2 < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (box.intersectsTriangle(triangle.setFromAttributeAndIndices(position, a, b, c))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function clampScale(pixelsPerMetre: number): number {

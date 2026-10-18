@@ -184,14 +184,17 @@ Storeys werden **wie in ArchiCAD** verwaltet. Ein Befehl in der **Topbar** öffn
 
 ### Bearbeiten: Auswählen, Verschieben, Löschen, Undo/Redo
 
-**Stand:** Beschlossen am 16.10.2026, präzisiert in der Spec von M2 ([#36](https://github.com/ghostcrawler24/Formwerk/issues/36)). Gebaut in M2 im Grundriss: Auswählen per Klick ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)). Mehrfachauswahl (Shift+Klick, Rechteck), Verschieben, Löschen sowie Rückgängig und Wiederholen sind beschlossen, aber nicht gebaut.
+**Stand:** Beschlossen am 16.10.2026, präzisiert in der Spec von M2 ([#36](https://github.com/ghostcrawler24/Formwerk/issues/36)). Gebaut in M2 im Grundriss: Auswählen per Klick ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)), Mehrfachauswahl mit Shift+Klick und Rechteck ([#43](https://github.com/ghostcrawler24/Formwerk/issues/43)). Verschieben, Löschen sowie Rückgängig und Wiederholen sind beschlossen, aber nicht gebaut.
 
 Auswählen, Verschieben, Löschen sowie Rückgängig und Wiederholen funktionieren mit **derselben Mechanik wie in ArchiCAD**, in jeder View. Jede dieser Aktionen außer dem Auswählen geht als Änderung über den Project Kernel; Rückgängig und Wiederholen machen eine solche Änderung zurück bzw. erneut. Tastenkürzel: siehe [Tastenkürzel](#tastenkürzel).
 
 - **Werkzeuge:** Im Grundriss ist **Auswahl** (Q) das Standardwerkzeug, daneben **Wand** (W); immer ist genau eins aktiv. Beide sind Aktionen über den [Layout-Vertrag](#layout-vertrag), in M2 Knöpfe in der Topbar; ein zweiter Klick auf *Wand* führt zurück zu *Auswahl*.
-- **Auswählen per Klick:** Ein Klick auf ein Bauteil wählt genau dieses aus, ein Klick ins Leere oder Escape hebt die Auswahl auf. Ausgewählte Bauteile sind hervorgehoben, in `--accent-dim` gefüllt und in `--accent` umrandet. Der Hinweistext der Statusleiste zeigt die ID des ausgewählten Bauteils; Hinweise eines laufenden Werkzeugs (z. B. der Wand) gehen vor.
+- **Auswählen per Klick:** Ein Klick auf ein Bauteil wählt genau dieses aus, ein Klick ins Leere oder Escape hebt die Auswahl auf. Ausgewählte Bauteile sind hervorgehoben, in `--accent-dim` gefüllt und in `--accent` umrandet. Der Hinweistext der Statusleiste zeigt die ID des ausgewählten Bauteils, bei mehreren „n Bauteile ausgewählt“; Hinweise eines laufenden Werkzeugs (z. B. der Wand) gehen vor.
+- **Shift+Klick** nimmt ein Bauteil zur Auswahl dazu oder wieder heraus; Shift+Klick ins Leere ändert nichts.
+- **Rechteck:** Mit gedrückter linker Maustaste zieht man ein Rechteck auf, das beim Ziehen in `--accent` umrandet zu sehen ist. Beim Loslassen ist jedes Bauteil ausgewählt, das das Rechteck im Grundriss berührt, auch nur zum Teil; die bisherige Auswahl wird ersetzt, mit Shift beim Loslassen kommen die Bauteile dazu. Ein Rechteck, das nichts berührt, hebt die Auswahl auf.
+- **Klick bleibt Klick:** Erst wenn sich der Zeiger bei gedrückter Taste um mehr als 4 px bewegt, ist es ein Rechteck; eine kleinere Bewegung zählt noch als Klick.
 - **Was die Auswahl ist:** Sie gehört zum Grundriss des aktiven Tabs und ist kein Teil des Projekts. Auswählen ruft das Backend nicht auf und ist kein Undo-Schritt. Ein Tabwechsel und das Aktivieren der Wand heben sie auf; ändert sich das Projekt, bleiben nur IDs ausgewählt, die es danach noch gibt.
-- **Logik außerhalb des Viewports:** Werkzeuge und Auswahl liegen in der UI, nicht im Viewport; er zeichnet nur, welche IDs hervorgehoben sind. So kann die 3D-View aus M3 sie übernehmen.
+- **Logik außerhalb des Viewports:** Werkzeuge und Auswahl liegen in der UI, nicht im Viewport; er zeichnet nur, welche IDs hervorgehoben sind und welches Rechteck die Vorschau zeigt, und meldet, welche Bauteile ein Rechteck berührt. So kann die 3D-View aus M3 sie übernehmen.
 
 ### Einstellungen
 

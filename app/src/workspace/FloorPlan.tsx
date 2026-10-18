@@ -47,6 +47,7 @@ export function FloorPlan({
       highlighted={tools.highlighted}
       onPick={tools.onPick}
       onPointer={followPointer}
+      onDrag={tools.onDrag}
     />
   );
 }
