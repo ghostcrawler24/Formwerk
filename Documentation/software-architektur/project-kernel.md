@@ -2,12 +2,12 @@
 
 Der lauffähige Code ist ein Rust-Workspace. Den Project Kernel bilden zwei Teile davon:
 
-- [`crates/project-kernel`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/crates/project-kernel/src/): die Bibliothek, ca. 3.400 Zeilen. Einzige Abhängigkeit ist `serde_json`.
-- [`crates/cad-agent-kernel`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs): ein kleines Kommandozeilen-Programm (CLI) mit 183 Zeilen.
+- [`crates/project-kernel`](../../crates/project-kernel/src/): die Bibliothek, ca. 4.000 Zeilen. Abhängigkeiten sind nur `serde` und `serde_json`.
+- [`crates/cad-agent-kernel`](../../crates/cad-agent-kernel/src/main.rs): ein kleines Kommandozeilen-Programm (CLI) mit 182 Zeilen.
 
-Dazu kommen 99 Tests und 14 Testprojekte.
+Dazu kommen 121 Tests und 15 Testprojekte (Stand M1).
 
-Seit P1 gehört als dritter Teil das Geometry-Crate [`crates/geometry`](../../crates/geometry/) zum Workspace: Es lädt ein Projekt über den Project Kernel und macht aus jeder geraden Wand über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Der Kernel hängt nicht davon ab. Mit M1 teilt es sich in `crates/geometry` (Schnittstelle, ohne OpenCascade) und `crates/geometry-occt` (Umsetzung mit OpenCascade), siehe [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md).
+Seit P1 gehört die Geometrie zum Workspace, seit M1 als zwei Crates ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)): [`crates/geometry`](../../crates/geometry/) ist die Schnittstelle ohne OpenCascade; es nimmt die typisierten Wandparameter, die der Project Kernel für ein geladenes Projekt anbietet ([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)), und gibt jede gerade Wand an eine austauschbare Engine. [`crates/geometry-occt`](../../crates/geometry-occt/) macht daraus über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Seit M1 gehören außerdem der Application Orchestrator ([`crates/application-orchestrator`](../../crates/application-orchestrator/)), die Git Integration ([`crates/version-control`](../../crates/version-control/), [`crates/version-control-git`](../../crates/version-control-git/)) und die Desktop-App ([`app/src-tauri`](../../app/README.md)) dazu. Der Kernel hängt von keinem dieser Crates ab; sie nutzen ihn.
 
 ## Überblick: Wer ruft was auf
 
@@ -18,22 +18,40 @@ flowchart TD
         cmdS["Befehl: summarize VORHER NACHHER"]
     end
 
+    subgraph orch["Application Orchestrator – application-orchestrator/src"]
+        opNew["Projekt anlegen"]
+        opOpen["Projekt öffnen"]
+        opWall["Wand anlegen"]
+        opCommit["Model Commit"]
+    end
+
     subgraph lib["Bibliothek – project-kernel/src"]
+        create["create_project<br/>creation.rs"]
+        apply["apply_change<br/>change_application.rs"]
         load["load_project<br/>representation.rs"]
         snap[("ProjectSnapshot<br/>alle Dateien + ProjectIndex")]
         val["validate_project<br/>validation.rs"]
         sum["summarize_project_change<br/>change_summary.rs"]
         der["derive_project_outputs<br/>derivation.rs"]
+        wall["derive_wall_parameters<br/>derivation.rs"]
     end
 
     report["ValidationReport<br/>Fehler + Warnungen"]
     changes["ChangeSummary<br/>Liste der Change Entries"]
     outs["DerivedProjectOutputs<br/>Hüllquader, Mengen, View-Infos"]
+    walls["WallParameters<br/>je Wand, mit Cache-Key"]
     outV["Konsole: Validation succeeded / failed<br/>Exit-Code 0 = ok, 1 = ungültig, 2 = Fehler"]
     outS["Konsole: Change Summary"]
 
     cmdV --> load
     cmdS -->|"zweimal: vorher + nachher"| load
+    opNew --> create
+    create -->|"schreibt project.json, storeys.json"| load
+    opOpen --> load
+    opWall --> apply
+    apply -->|"prüft den neuen Stand,<br/>schreibt nur ohne Fehler"| val
+    opWall -->|"danach neu laden"| load
+    opCommit -->|"prüft den Ordner"| load
     load --> snap
     snap --> val
     val --> report
@@ -44,6 +62,8 @@ flowchart TD
     changes --> outS
     snap -.->|"nur von Tests genutzt"| der
     der --> outs
+    snap --> wall
+    wall -->|"für die Szene je Storey"| walls
 ```
 
 *Als Datei: [SVG](diagramme/svg/project-kernel-uebersicht.svg) · [PNG](diagramme/png/project-kernel-uebersicht.png)*
@@ -54,23 +74,31 @@ flowchart TD
 flowchart LR
     subgraph L["load_project – Laden"]
         direction TB
-        l1["Ist es ein Ordner?"] --> l2["alle Dateien einsammeln<br/>und nach Pfad sortieren"]
+        l1["Ist es ein Ordner?"] --> l2["alle Dateien einsammeln,<br/>ohne .cache/ und .git/,<br/>und nach Pfad sortieren"]
         l2 --> l3["nach Art einlesen:<br/>project, storeys, assets, objects,<br/>views, annotations, overrides, provenance"]
         l3 --> l4["ProjectIndex bauen:<br/>IDs, Pfade, Verweise,<br/>Hosting, Geschosse, View-Bezüge"]
     end
 
     subgraph V["validate_project – Prüfen"]
         direction TB
-        v1["Pflichtdateien da?<br/>project.json, storeys.json,<br/>mind. 1 Bauteil"] --> v2["JSON lesbar?<br/>Schema-Version gültig?"]
-        v2 --> v3["Projekt, Geschosse, Assets"]
+        v1["Pflichtdateien da?<br/>project.json, storeys.json"] --> v2["JSON lesbar?<br/>Schema-Version gültig?"]
+        v2 --> v3["Projekt (Typ formwerkProject),<br/>Geschosse, Assets"]
         v3 --> v4["Bauteile: Typ, Rolle, Geschossbezug,<br/>Host, Öffnung passt in Wand,<br/>Dicke ODER Aufbau"]
-        v4 --> v5["Views, Annotationen, Overrides"]
+        v4 --> vw["Wände: Achse aus zwei Punkten,<br/>mit Länge im Grundriss, waagerecht;<br/>Höhe größer null"]
+        vw --> v5["Views, Annotationen, Overrides"]
         v5 --> v6["Warnungen: veraltete<br/>oder verwaiste Doku"]
         v6 --> v7["doppelte IDs?"]
     end
 
+    subgraph W["derive_wall_parameters – typisierte Wandparameter"]
+        direction TB
+        w1["jede Wand mit lesbaren Werten,<br/>auch mit Validation Error"] --> w2["ID, Base Storey, Achse, Höhe,<br/>Dicke (bei Aufbau 0,25 m)"]
+        w2 --> w3["Cache-Key: ID +<br/>Hash des Project Record"]
+    end
+
     l4 --> snap[("ProjectSnapshot")]
     snap --> v1
+    snap --> w1
 ```
 
 *Als Datei: [SVG](diagramme/svg/project-kernel-laden-pruefen.svg) · [PNG](diagramme/png/project-kernel-laden-pruefen.png)*
@@ -82,23 +110,25 @@ flowchart LR
 | [`lib.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/lib.rs) | 45 | Öffentliche Schnittstelle: legt fest, was von außen nutzbar ist |
 | [`representation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/representation.rs) | 1.162 | Projektordner laden → `ProjectSnapshot` + `ProjectIndex` |
 | [`validation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/validation.rs) | 1.060 | Alle Prüfregeln → `ValidationReport` mit Fehlern und Warnungen |
-| [`derivation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/derivation.rs) | 776 | Hüllquader, Mengen, View-Infos, Cache-Schlüssel |
+| [`derivation.rs`](../../crates/project-kernel/src/derivation.rs) | 846 | Hüllquader, Mengen, View-Infos, typisierte Wandparameter, Cache-Schlüssel |
 | [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) | 331 | Zwei Stände vergleichen → Change Entries |
 | [`numerical_interpretation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/numerical_interpretation.rs) | 36 | Gemeinsame Zahlenauswertung |
+| [`creation.rs`](../../crates/project-kernel/src/creation.rs) | 133 | Neues Projekt in einem leeren Ordner anlegen |
+| [`writing.rs`](../../crates/project-kernel/src/writing.rs) | 44 | Format geschriebener Project Records, neue Datei schreiben |
+| [`change_application.rs`](../../crates/project-kernel/src/change_application.rs) | 191 | Änderung anwenden: neuen Stand im Speicher prüfen, nur ohne Fehler schreiben |
 | [`main.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs) | 183 | CLI: Argumente lesen, Kernel aufrufen, Ergebnis ausgeben |
 | [`tests/support/project_fixture.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/tests/support/project_fixture.rs) | 66 | Test-Hilfe: baut temporäre Projektordner |
 
 ## Was der Code noch nicht kann
 
-- **Nicht speichern und nicht ändern:** Der Kernel ist nur lesend.
-- **Ein leeres Projekt gilt als ungültig**, weil mindestens ein Bauteil Pflicht ist.
-- **Keine echte Geometrie im Kernel:** nur Hüllquader, keine Körper und keine Planlinien. Den Volumenkörper der geraden Wand rechnet seit P1 das Geometry-Crate.
+- **Ändern nur durch neue Wände:** Ein vorhandenes Projekt ändert der Kernel nur über „Änderung anwenden“ (`apply_change`), und die einzige Änderungsart ist „Wand anlegen“ (siehe [Neue Wand](../zeichenwerkzeuge/wand.md#neue-wand)). Er baut den neuen Stand im Speicher, prüft ihn und schreibt nur, wenn er keinen Validation Error hat; sonst ist die Änderung blockiert, und keine Datei ändert sich. Verschieben, Löschen, Storeys und Undo kommen in M2 als weitere Änderungsarten dazu. Sonst schreibt der Kernel nur beim Anlegen eines neuen Projekts in einem leeren Ordner (`create_project`, siehe [Neues Projekt](../text-basiertes-speichern/ordnerstruktur.md#neues-projekt)).
+- **Keine echte Geometrie im Kernel:** nur Hüllquader, keine Körper und keine Planlinien. Den Volumenkörper der geraden Wand rechnet seit P1 OpenCascade, seit M1 im Crate `geometry-occt`.
 - **Nicht ausgewertet** werden CAD-Attribute (`cad/`), Workflows und der Inhalt des Provenance Log.
 - **Vergleich nur über den Text:** Eine reine Formatierungsänderung zählt schon als „Updated“.
 
 ## Ausführen
 
-Rust muss installiert sein. `cargo test --workspace` baut auch das Geometry-Crate und braucht dafür CMake und Ninja im PATH; der erste Build kompiliert OpenCascade und dauert rund 45 Minuten ([Vor dem Start](../../docs/plan.md#vor-dem-start)). Nur den Kernel testet `cargo test -p project-kernel -p cad-agent-kernel`.
+Rust muss installiert sein. `cargo test --workspace` baut auch `geometry-occt` und braucht dafür CMake und Ninja im PATH; der erste Build kompiliert OpenCascade und dauert rund 45 Minuten ([Vor dem Start](../../docs/plan.md#vor-dem-start)). Zum Workspace gehört auch die Desktop-App, die das gebaute Frontend einbettet: Vorher einmal in `app/` `npm ci` und `npm run build` ausführen ([Frontend und Desktop-App](../../app/README.md)). Nur den Kernel testet `cargo test -p project-kernel -p cad-agent-kernel`; mit `-p geometry` kommt die Schnittstelle der Geometrie dazu, weiter ohne OpenCascade.
 
 ```sh
 cargo test --workspace

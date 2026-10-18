@@ -1,0 +1,114 @@
+//! Commands of `BackendClient`: each one forwards to one operation of the
+//! [`Orchestrator`] (or to the folder dialog) and returns its result, without logic of its
+//! own, so everything worth testing lies at the orchestrator's seam (ADR 0001, Seam B).
+//! The documentation of a command ends up in the TypeScript bindings.
+
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use application_orchestrator::{
+    ChangeResult, ErrorMessage, ModelCommit, NewWall, Orchestrator, ProjectState, RecentProject,
+};
+use tauri::{State, Window};
+
+use crate::folder_dialog;
+
+/// The recently used projects, the last opened first.
+#[tauri::command]
+#[specta::specta]
+pub fn recent_projects(orchestrator: State<'_, Mutex<Orchestrator>>) -> Vec<RecentProject> {
+    lock(&orchestrator).recent_projects()
+}
+
+/// Asks the user for a folder with the native dialog of the operating system, titled
+/// `title`; `null` if the user cancelled the dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn pick_folder(window: Window, title: String) -> Option<PathBuf> {
+    // Async, so the dialog waits for the user outside the main thread.
+    folder_dialog::pick_folder(&window, &title)
+}
+
+/// Creates a new project in the empty folder `folder`, named after the folder, and opens
+/// it. A folder that is not empty stays as it is.
+#[tauri::command]
+#[specta::specta]
+pub fn create_project(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    folder: PathBuf,
+) -> Result<ProjectState, ErrorMessage> {
+    lock(&orchestrator)
+        .create_project(&folder)
+        .map_err(ErrorMessage::from)
+}
+
+/// Opens the project in `folder`. A folder without `project.json` or `storeys.json` is no
+/// Formwerk project and stays as it is; a folder that no longer exists leaves the recently
+/// used projects.
+#[tauri::command]
+#[specta::specta]
+pub fn open_project(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    folder: PathBuf,
+) -> Result<ProjectState, ErrorMessage> {
+    lock(&orchestrator)
+        .open_project(&folder)
+        .map_err(ErrorMessage::from)
+}
+
+/// Closes the open project, if there is one; it stays among the recently used projects.
+#[tauri::command]
+#[specta::specta]
+pub fn close_project(orchestrator: State<'_, Mutex<Orchestrator>>) {
+    lock(&orchestrator).close_project();
+}
+
+/// The state of the open project: name, Storeys, diagnostics, geometry hints and the scene
+/// of each Storey. An error if no project is open.
+#[tauri::command]
+#[specta::specta]
+pub fn project_state(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+) -> Result<ProjectState, ErrorMessage> {
+    lock(&orchestrator)
+        .project_state()
+        .map_err(ErrorMessage::from)
+}
+
+/// Creates a straight wall in the open project („Wand anlegen“): the Project Kernel
+/// applies and validates the change and writes it unless it is blocked; the result holds
+/// the state of the project afterwards. A blocked wall is a result with the kernel's
+/// message, not an error; an error means there is no open project or the project folder
+/// could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn create_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall: NewWall,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .create_wall(&wall)
+        .map_err(ErrorMessage::from)
+}
+
+/// Makes a Model Commit of the open project with the user's `message`: it records
+/// everything in the project folder that `.gitignore` does not exclude, with the author
+/// from the Git configuration. Nothing is committed if the message is empty, the project
+/// has Validation Errors, nothing changed since the last Model Commit („Keine Änderungen“)
+/// or the author is missing; the message says which.
+#[tauri::command]
+#[specta::specta]
+pub fn model_commit(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    message: String,
+) -> Result<ModelCommit, ErrorMessage> {
+    lock(&orchestrator)
+        .model_commit(&message)
+        .map_err(ErrorMessage::from)
+}
+
+/// The orchestrator for one command. A command that panicked while holding it leaves its
+/// state as it was at the panic; the next command still gets it.
+fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
+    orchestrator.lock().unwrap_or_else(PoisonError::into_inner)
+}

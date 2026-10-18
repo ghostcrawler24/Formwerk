@@ -1,0 +1,276 @@
+//! Seam B (ADR 0001): an Application Orchestrator with the real Project Kernel, real Git
+//! through `version-control-git` and a temporary user-local folder. The geometry engine is
+//! [`FakeEngine`], so the test programs using only this module do not link OpenCascade;
+//! a test program with the real engine names `geometry_occt` itself.
+
+// Not every test program uses every helper.
+#![allow(dead_code)]
+
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, Once};
+
+use application_orchestrator::Orchestrator;
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, StraightWall};
+use git2::{ConfigLevel, ErrorCode, Repository};
+use version_control_git::GitVersionControl;
+
+#[path = "../../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+pub use project_fixture::ProjectFixture;
+
+/// An orchestrator over real Git and [`FakeEngine`] that keeps its user-local data in
+/// `user_data`.
+pub fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {
+    orchestrator_with(FakeEngine::new(), user_data)
+}
+
+/// An orchestrator over real Git and `engine` that keeps its user-local data in
+/// `user_data`.
+pub fn orchestrator_with(
+    engine: impl GeometryEngine + Send + 'static,
+    user_data: &UserDataFolder,
+) -> Orchestrator {
+    Orchestrator::new(
+        Box::new(engine),
+        Box::new(GitVersionControl),
+        user_data.path(),
+    )
+}
+
+/// Geometry engine without OpenCascade. It turns every wall into a display mesh of one
+/// triangle, standing on the wall's axis and as high as the wall, except the walls it
+/// rejects, and records every wall it is asked for. Clones share the record, so a test
+/// keeps a clone of the engine it gives to the orchestrator.
+#[derive(Clone, Default)]
+pub struct FakeEngine {
+    built_walls: Arc<Mutex<Vec<String>>>,
+    rejected_walls: Vec<String>,
+}
+
+impl FakeEngine {
+    /// An engine that builds every wall.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// An engine that builds every wall but the one with the ID `entity_id`.
+    pub fn rejecting(entity_id: &str) -> Self {
+        Self {
+            rejected_walls: vec![entity_id.to_string()],
+            ..Self::default()
+        }
+    }
+
+    /// The IDs of the walls the engine was asked for, in order, rejected ones included.
+    pub fn built_walls(&self) -> Vec<String> {
+        self.built_walls.lock().unwrap().clone()
+    }
+}
+
+/// What [`FakeEngine`] reports for a wall it rejects.
+pub const REJECTION: &str = "the fake engine rejects this wall";
+
+impl GeometryEngine for FakeEngine {
+    fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
+        self.built_walls
+            .lock()
+            .unwrap()
+            .push(wall.entity_id.clone());
+        if self.rejected_walls.contains(&wall.entity_id) {
+            return Err(GeometryError::Engine {
+                entity_id: wall.entity_id.clone(),
+                message: REJECTION.to_string(),
+            });
+        }
+        let [start, end] = [wall.axis_start, wall.axis_end];
+        let top = [end[0], end[1], end[2] + wall.height];
+        // The triangle faces to the right of the axis: (end - start) × Z, unit length.
+        let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
+        let length = dx.hypot(dy);
+        let normal = [dy / length, -dx / length, 0.0];
+        Ok(DisplayMesh {
+            entity_id: wall.entity_id.clone(),
+            positions: [start, end, top]
+                .concat()
+                .iter()
+                .map(|&value| value as f32)
+                .collect(),
+            normals: [normal; 3]
+                .concat()
+                .iter()
+                .map(|&value| value as f32)
+                .collect(),
+            indices: vec![0, 1, 2],
+        })
+    }
+}
+
+/// A copy of the fixture project `fixtures/<name>` in a temporary folder of the same name,
+/// so opening it (which sets up a repository) leaves the fixture unchanged.
+pub fn fixture_project(name: &str) -> ProjectFixture {
+    fn copy(source: &Path, target: &Path, project: &ProjectFixture) {
+        for entry in fs::read_dir(source).expect("fixture folder should be readable") {
+            let path = entry.expect("fixture entry should be readable").path();
+            let target = target.join(path.file_name().expect("entry has a name"));
+            if path.is_dir() {
+                copy(&path, &target, project);
+            } else {
+                let relative_path = target
+                    .strip_prefix(project.path())
+                    .expect("copy lies below the project folder");
+                project.write(
+                    &project_kernel::format_project_record_path(relative_path),
+                    fs::read(&path).expect("fixture file should be readable"),
+                );
+            }
+        }
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures")
+        .join(name);
+    let project = ProjectFixture::empty_folder(name);
+    copy(&source, project.path(), &project);
+    project
+}
+
+/// Temporary user-local folder like the app data folder of Tauri: it does not exist
+/// before the orchestrator first writes to it, and it is removed on drop.
+pub struct UserDataFolder {
+    temporary: PathBuf,
+}
+
+impl UserDataFolder {
+    pub fn new() -> Self {
+        static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
+        loop {
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let temporary = std::env::temp_dir()
+                .join(format!("formwerk-user-data-{}-{id}", std::process::id()));
+            match fs::create_dir(&temporary) {
+                Ok(()) => break Self { temporary },
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("could not create temporary user data folder: {error}"),
+            }
+        }
+    }
+
+    pub fn path(&self) -> PathBuf {
+        self.temporary.join("Formwerk")
+    }
+}
+
+impl Drop for UserDataFolder {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_dir_all(&self.temporary) {
+            if !std::thread::panicking() {
+                panic!("could not clean up temporary user data folder: {error}");
+            }
+        }
+    }
+}
+
+/// Makes libgit2 find no system, XDG, global or ProgramData configuration (and no global
+/// ignore file) for the rest of the test program, so only the configuration of each
+/// temporary repository counts and no test depends on the machine's Git configuration.
+/// libgit2 honours `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_NOSYSTEM` only for repositories
+/// opened from the environment, which `GitVersionControl` does not do, and changing `HOME`
+/// would affect the whole process as well; the search paths of libgit2 are the switch that
+/// fits. In a test program that calls it, every test must call it before its first Git
+/// operation.
+pub fn hide_machine_git_configuration() {
+    static HIDDEN: Once = Once::new();
+    HIDDEN.call_once(|| {
+        for level in [
+            ConfigLevel::ProgramData,
+            ConfigLevel::System,
+            ConfigLevel::XDG,
+            ConfigLevel::Global,
+        ] {
+            // SAFETY: Changing the search paths is not synchronized with other libgit2 calls
+            // in the process. Each test of a program that hides the configuration calls this
+            // function before its first Git operation, and `Once` holds back every other
+            // caller until the paths are set, so no thread uses libgit2 meanwhile. Other test
+            // programs run in processes of their own and keep the machine's configuration.
+            unsafe { git2::opts::set_search_path(level, "") }
+                .expect("the search path of a configuration level should be settable");
+        }
+    });
+}
+
+/// Names [`AUTHOR_NAME`] and [`AUTHOR_EMAIL`] as the author in the configuration of the
+/// project's repository.
+pub fn set_test_author(project_folder: &Path) {
+    set_author(project_folder, Some(AUTHOR_NAME), Some(AUTHOR_EMAIL));
+}
+
+pub const AUTHOR_NAME: &str = "Erika Mustermann";
+pub const AUTHOR_EMAIL: &str = "erika@example.invalid";
+
+/// Sets `user.name` and `user.email` in the configuration of the project's repository; a
+/// `None` leaves the setting out.
+pub fn set_author(project_folder: &Path, name: Option<&str>, email: Option<&str>) {
+    let mut config = Repository::open(project_folder)
+        .unwrap()
+        .config()
+        .unwrap()
+        .open_level(ConfigLevel::Local)
+        .unwrap();
+    for (setting, value) in [("user.name", name), ("user.email", email)] {
+        if let Some(value) = value {
+            config.set_str(setting, value).unwrap();
+        }
+    }
+}
+
+/// Messages of all commits reachable from HEAD, the newest first; empty while the branch of
+/// HEAD has no commit. (`Repository::is_empty` would compare HEAD with `init.defaultBranch`
+/// of the hidden configuration and miss `main`.)
+pub fn history(repository: &Repository) -> Vec<String> {
+    let head = match repository.head() {
+        Ok(head) => head.peel_to_commit().unwrap(),
+        Err(error) if error.code() == ErrorCode::UnbornBranch => return Vec::new(),
+        Err(error) => panic!("HEAD should be readable: {error}"),
+    };
+    let mut walk = repository.revwalk().unwrap();
+    walk.push(head.id()).unwrap();
+    walk.map(|id| {
+        repository
+            .find_commit(id.unwrap())
+            .unwrap()
+            .message()
+            .unwrap()
+            .to_string()
+    })
+    .collect()
+}
+
+/// Every file below `folder` with its bytes, as paths relative to `folder` joined with
+/// `/`, sorted.
+pub fn folder_contents(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    fn collect(root: &Path, current: &Path, contents: &mut Vec<(String, Vec<u8>)>) {
+        for entry in fs::read_dir(current).expect("folder should be readable") {
+            let path = entry.expect("folder entry should be readable").path();
+            if path.is_dir() {
+                collect(root, &path, contents);
+            } else {
+                let relative_path = project_kernel::format_project_record_path(
+                    path.strip_prefix(root)
+                        .expect("entry lies below the folder"),
+                );
+                contents.push((
+                    relative_path,
+                    fs::read(&path).expect("file should be readable"),
+                ));
+            }
+        }
+    }
+
+    let mut contents = Vec::new();
+    collect(folder, folder, &mut contents);
+    contents.sort();
+    contents
+}

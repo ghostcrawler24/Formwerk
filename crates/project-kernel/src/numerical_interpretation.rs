@@ -16,7 +16,7 @@ pub(super) fn point3(json: &Value) -> Option<[f64; 3]> {
     ])
 }
 
-pub(super) fn wall_axis_length(json: &Value) -> Option<f64> {
+pub(super) fn wall_axis(json: &Value) -> Option<[[f64; 3]; 2]> {
     let axis = json
         .get("placement")
         .and_then(|placement| placement.get("axis"))
@@ -24,8 +24,12 @@ pub(super) fn wall_axis_length(json: &Value) -> Option<f64> {
     let [start, end] = axis.as_slice() else {
         return None;
     };
-    let [start_x, start_y, start_z] = point3(start)?;
-    let [end_x, end_y, end_z] = point3(end)?;
+
+    Some([point3(start)?, point3(end)?])
+}
+
+pub(super) fn wall_axis_length(json: &Value) -> Option<f64> {
+    let [[start_x, start_y, start_z], [end_x, end_y, end_z]] = wall_axis(json)?;
 
     Some(((end_x - start_x).powi(2) + (end_y - start_y).powi(2) + (end_z - start_z).powi(2)).sqrt())
 }

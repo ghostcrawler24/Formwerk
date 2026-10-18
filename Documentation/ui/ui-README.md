@@ -4,7 +4,7 @@ Grundlage ist das UI-Template [`Refernez/formwerk-ui.html`](../Refernez/formwerk
 
 In der [Zielarchitektur](../software-architektur/software-architektur-README.md) ist die Oberfläche die **UI Shell** (React + TypeScript in Tauri). Sie zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern. Prüfen, Speichern, Geometrie, Provenance und Git-Zustand gehören **nicht** in die UI.
 
-**Stand:** Template vorhanden (reines HTML/CSS/JS, ohne Anbindung). Die React-Umsetzung ist beschlossen, aber nicht gebaut.
+**Stand:** Gebaut in M1 als React-Umsetzung in der Tauri-App ([`app/`](../../app/README.md)): die [Startseite](#startseite), eine feste [Grundanordnung](#grundanordnung) über den [Layout-Vertrag](#layout-vertrag), der Grundriss mit dem Wandwerkzeug, das Panel [Prüfung](#prüfung) und der Dialog *Model Commit*. Das Template (reines HTML/CSS/JS, ohne Anbindung) bleibt die Vorlage für das Aussehen. Alles Weitere auf dieser Seite ist beschlossen, aber nicht gebaut, wo der Abschnitt nichts anderes sagt.
 
 ## Umfang im MVP
 
@@ -12,7 +12,7 @@ In der [Zielarchitektur](../software-architektur/software-architektur-README.md)
 
 - **Das Konzept des Templates bleibt.** Es braucht aber **mehr Präzision**: genaue Maße, Zustände und Abläufe für jede Oberfläche (siehe [Abgleich mit dem Projektmodell](#abgleich-mit-dem-projektmodell)).
 - **Feste Grundanordnung, frei umstellbar** (beschlossen am 12.10.2026, präzisiert am 13.10.2026): Die [Grundanordnung](#grundanordnung) ist der Standard. Wer will, kann alles neu anordnen, mit einem **einfachen, intuitiven Snapping** (Panel ziehen, Andock-Zonen werden angezeigt). Der modulare Aufbau soll sich **ergänzend** anfühlen und das Arbeiten nie komplizierter machen. Zusätzliche Funktionen lassen sich als eigene Panels anhängen.
-  - Jedes Panel ist dafür eine **abgeschlossene Komponente**, wie der [Viewport](../software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente). Es kennt seinen Platz im Layout nicht.
+  - Jedes Panel ist dafür eine **abgeschlossene Komponente**, wie der [Viewport](../software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente). Es kennt seinen Platz im Layout nicht; angemeldet wird es über den [Layout-Vertrag](#layout-vertrag).
   - Die Anordnung wird **pro Nutzer lokal** gespeichert, nicht im Projekt, wie bei VS Code. So landet sie nicht in Git und jeder im Team behält seine eigene Anordnung.
   - Zur Grundanordnung kann man jederzeit zurückkehren.
 - **Node-Ansicht** wird parallel zu den Werkzeugen entwickelt (siehe [Node-Flow](../node-flow/node-flow-README.md#umfang-im-mvp)).
@@ -56,7 +56,7 @@ Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. Grundlag
 
 ## Startseite
 
-**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+**Stand:** Beschlossen am 16.10.2026, gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27), [#28](https://github.com/ghostcrawler24/Formwerk/issues/28)) bis auf das Anmelden (M17). Ein neues Projekt entsteht in M1 in einem leeren Ordner, den man im Ordner-Dialog wählt, und heißt wie der Ordner.
 
 Beim Start zeigt Formwerk eine **Startseite** statt eines leeren Projekts. Dort kann man:
 
@@ -69,7 +69,7 @@ Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert
 
 ## Grundanordnung
 
-**Stand:** Beschlossen am 13.10.2026, nicht gebaut. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
+**Stand:** Beschlossen am 13.10.2026. Gebaut in M1 nur als feste Anordnung ([#29](https://github.com/ghostcrawler24/Formwerk/issues/29), Shell des [Layout-Vertrags](#layout-vertrag)): Topbar, Mitte mit Tabs, rechtes Panel und Statusleiste; das linke Panel gibt es als Platz, in M1 steht dort noch nichts. Ein- und Ausblenden der Panels, Werkzeugleiste und Infobox kommen mit M4L, Split-Views und Umstellen per Snapping mit M4. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -94,9 +94,28 @@ Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert
 | **Mitte** | Die geöffneten Views und Layouts als **Tabs**, in **1 bis 4 Split-Views** aufteilbar (siehe [Mitte](#mitte-tabs-und-split-views)) |
 | **Werkzeugleiste** | An **jeder der 4 Seiten** der Mitte andockbar |
 | **Rechtes Panel** | [KI-Chat](#ki-chat), darüber oder darunter die zuschaltbare [Bauteil-Liste](#bauteil-liste) |
-| **Statusleiste** | Koordinaten x/y, Hinweistext, Zähler „n Blöcke · m Sub-Blöcke“; wahlweise die [Infobox](#infobox) |
+| **Statusleiste** | Koordinaten x/y, Hinweistext, Zähler „n Blöcke · m Sub-Blöcke“ und „n Fehler · m Warnungen“ (siehe [Prüfung](#prüfung)); wahlweise die [Infobox](#infobox) |
 
 Beide Seitenpanels lassen sich ausblenden, ganz entfernen oder per Snapping an einen anderen Platz ziehen.
+
+### Prüfung
+
+**Stand:** Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), gebaut in M1
+
+Das Panel **Prüfung** listet die [Validation Errors und Warnings](../software-architektur/software-architektur-README.md#fehler-und-warnungen) des Projekts mit Stufe (*Fehler* oder *Warnung*), Bauteil-ID und Meldung, danach die **Geometrie-Hinweise** mit der Stufe *Geometrie-Hinweis*: Wände, die der Kernel annimmt, die `GeometryEngine` aber nicht bauen kann. Ohne Einträge sagt es das. Die Meldungen stehen in M1 im Wortlaut von Kernel bzw. Engine (englisch). Nach jeder Änderung zeigt es den neuen Stand des Projekts. Die Statusleiste zählt dazu „n Fehler · m Warnungen“; Geometrie-Hinweise zählen nicht mit. In M1 meldet sich die Prüfung für das rechte Panel an.
+
+### Layout-Vertrag
+
+**Stand:** Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), gebaut in M1 mit einer festen Anordnung
+
+Der *Layout Contract* (Layout-Vertrag) trennt die Komponenten der Oberfläche von ihrer Anordnung. So kann M4 die vereinfachte Anordnung aus M4L ersetzen, ohne eine Komponente anzufassen.
+
+- **Plätze:** Topbar, linkes Panel, Mitte (Tabs), rechtes Panel, Statusleiste, dazu der modale Dialog über allem.
+- **Anmeldung:** Jede Komponente meldet sich mit eindeutiger id, Titel und **bevorzugtem** Platz an; eine doppelte id ist ein Fehler. Wo sie wirklich steht, entscheidet die Shell, und die Komponente erfährt es nie.
+- **Was eine Komponente darf**, an jedem Platz gleich: Dialoge per id öffnen und schließen, Tabs per id öffnen, Aktionen anbieten (z. B. ein Werkzeug, in M1 als Knopf in der Topbar) und in die Statusleiste schreiben (Koordinaten, Hinweistext, Zähler).
+- **Shell in M1:** jede Komponente an ihrem bevorzugten Platz; mehrere an einem Seitenplatz stehen untereinander, jede in der Mitte ist ein Tab, höchstens ein Dialog ist offen. Panels ein- und ausblenden, Tabs schließen, Werkzeugleiste und Infobox kommen mit M4L.
+
+Für Entwickler beschreibt [`app/README.md`](../../app/README.md#layout-vertrag) die Schnittstelle im Code.
 
 ### Mitte: Tabs und Split-Views
 
@@ -243,12 +262,13 @@ Im Template liegen statt der beiden Balken Glas-Overlays: oben rechts Logo und A
 
 ## Tastenkürzel
 
-Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld liegt.
+Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem Dialog liegt.
 
 | Taste | Aktion | Objekttyp |
 | --- | --- | --- |
 | **Q** | Auswahl | – |
 | **W** | [Wand](../zeichenwerkzeuge/wand.md) | `wall` |
+| **Escape** | Zeichnen abbrechen; ohne begonnenes Bauteil das Werkzeug ausschalten | – |
 | **F** | [Decke](../zeichenwerkzeuge/decke.md) | `slab` |
 | **N** | [Fenster](../zeichenwerkzeuge/fenster-tuer.md) | `window` |
 | **D** | [Tür](../zeichenwerkzeuge/fenster-tuer.md) | `door` |
@@ -263,7 +283,7 @@ Tastenkürzel für Treppe, Dach, Objekt, Freiform und die 2D-Werkzeuge werden be
 
 ## Schnittstelle zum Backend
 
-Das Template ist **nur für das Aussehen** maßgeblich. Die Ziel-Schnittstelle zwischen UI und Kern ist `BackendClient` (siehe [Modularität](../software-architektur/software-architektur-README.md#modularität)). Die folgenden Objekte beschreiben nur, wie das Template selbst verdrahtet ist.
+Das Template ist **nur für das Aussehen** maßgeblich. Die Schnittstelle zwischen UI und Kern ist `BackendClient` (siehe [Modularität](../software-architektur/software-architektur-README.md#modularität)), gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27); im Code: [`app/README.md`](../../app/README.md#backendclient)). Die folgenden Objekte beschreiben nur, wie das Template selbst verdrahtet ist.
 
 Das Template hängt über zwei globale Objekte am Backend. Alle Element-IDs sind identisch zur funktionalen Referenz `formwerk-flow.html`, damit sich die Logik 1:1 zurückverdrahten lässt.
 

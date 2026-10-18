@@ -9,11 +9,13 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::numerical_interpretation::{number_field, wall_axis_length, wall_height};
+use crate::numerical_interpretation::{number_field, wall_axis, wall_axis_length, wall_height};
 use crate::representation::{documentation_object_reference, object_host_reference, string_field};
 use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
-const RECORD_SCHEMA_VERSION: i64 = 1;
+pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
+/// Project Records every Formwerk project has, in the order their absence is reported.
+pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
 const MVP_OBJECT_TYPES: &[&str] = &[
     "wall",
     "slab",
@@ -28,9 +30,9 @@ const OBJECT_ROLES: &[&str] = &["block", "subblock"];
 pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     let mut diagnostics = Vec::new();
 
-    require_record(snapshot, "project.json", &mut diagnostics);
-    require_record(snapshot, "storeys.json", &mut diagnostics);
-    require_object_record(snapshot, &mut diagnostics);
+    for relative_path in REQUIRED_PROJECT_RECORDS {
+        require_record(snapshot, relative_path, &mut diagnostics);
+    }
     validate_json_records(snapshot, &mut diagnostics);
     validate_project_record(snapshot, &mut diagnostics);
     validate_storey_record(snapshot, &mut diagnostics);
@@ -64,9 +66,9 @@ pub struct ValidationReport {
 impl ValidationReport {
     pub fn status(&self) -> ValidationStatus {
         if self
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.severity == ValidationSeverity::Error)
+            .diagnostics_of(ValidationSeverity::Error)
+            .next()
+            .is_some()
         {
             ValidationStatus::Invalid
         } else {
@@ -80,6 +82,16 @@ impl ValidationReport {
 
     pub fn diagnostics(&self) -> &[ValidationDiagnostic] {
         &self.diagnostics
+    }
+
+    /// The diagnostics of level `severity`, in the order of [`Self::diagnostics`].
+    pub fn diagnostics_of(
+        &self,
+        severity: ValidationSeverity,
+    ) -> impl Iterator<Item = &ValidationDiagnostic> {
+        self.diagnostics
+            .iter()
+            .filter(move |diagnostic| diagnostic.severity == severity)
     }
 }
 
@@ -154,17 +166,6 @@ fn require_record(
     }
 }
 
-fn require_object_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
-    let has_object_record = snapshot.object_records().next().is_some();
-
-    if !has_object_record {
-        diagnostics.push(ValidationDiagnostic::error(
-            Some(PathBuf::from("objects")),
-            "missing at least one 3D Object Project Record",
-        ));
-    }
-}
-
 fn validate_json_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
     for record in snapshot.json_records() {
         if record.json().is_none() {
@@ -193,8 +194,8 @@ fn validate_project_record(
         record,
         json,
         "type",
-        "cadAgentProject",
-        "project.json must identify the project record as cadAgentProject",
+        "formwerkProject",
+        "project.json must identify the project record as formwerkProject",
         diagnostics,
     );
 }
@@ -304,6 +305,7 @@ fn validate_object_records(
         validate_hosted_opening_placement(record, json, snapshot, diagnostics);
         validate_generic_object_parameters(record, json, &asset_ids, diagnostics);
         validate_wall_slab_thickness(record, json, diagnostics);
+        validate_wall_axis_and_height(record, json, diagnostics);
     }
 }
 
@@ -715,6 +717,64 @@ fn validate_wall_slab_thickness(
             Some(record.relative_path().to_path_buf()),
             format!("{object_type} {id} parameters.assemblyRef must be a non-empty string"),
         ));
+    }
+}
+
+/// Requires the wall shape the Geometry Engine builds: a straight, horizontal axis with a
+/// length in plan and a positive height. Arcs and sloped axes stay errors until M3 defines
+/// them; minimum and maximum dimensions are checked by the engine only.
+fn validate_wall_axis_and_height(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") {
+        return;
+    }
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+
+    match wall_axis(json).filter(|axis| axis.iter().flatten().all(|value| value.is_finite())) {
+        None => diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "wall {id} placement.axis must contain exactly two points with three finite numbers each"
+            ),
+        )),
+        Some([[start_x, start_y, start_z], [end_x, end_y, end_z]]) => {
+            if (end_x - start_x).hypot(end_y - start_y) <= 0.0 {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!("wall {id} placement.axis must have a length greater than zero in plan"),
+                ));
+            }
+            if start_z != end_z {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!("wall {id} placement.axis endpoints must have the same z coordinate"),
+                ));
+            }
+        }
+    }
+
+    match json
+        .get("parameters")
+        .and_then(|parameters| parameters.get("height"))
+    {
+        None => diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("wall {id} must declare parameters.height"),
+        )),
+        Some(height)
+            if height
+                .as_f64()
+                .is_none_or(|height| !height.is_finite() || height <= 0.0) =>
+        {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("wall {id} parameters.height must be greater than zero"),
+            ));
+        }
+        Some(_) => {}
     }
 }
 

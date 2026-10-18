@@ -101,7 +101,7 @@ fn missing_ids_skip_projections_while_raw_records_still_receive_validation() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "project.json",
-        r#"{"recordSchemaVersion":1,"type":"cadAgentProject"}"#,
+        r#"{"recordSchemaVersion":1,"type":"formwerkProject"}"#,
     );
     fixture.write("storeys.json", r#"{"id":"collection-evidence","recordSchemaVersion":1,"type":"storeyCollection","storeys":[{"name":"No ID","elevation":3}]}"#);
     fixture.write(
@@ -212,7 +212,7 @@ fn retained_projections_default_missing_fields_without_implying_successful_valid
     let fixture = ProjectFixture::new();
     fixture.write(
         "project.json",
-        r#"{"id":"project-minimal","recordSchemaVersion":1,"type":"cadAgentProject"}"#,
+        r#"{"id":"project-minimal","recordSchemaVersion":1,"type":"formwerkProject"}"#,
     );
     fixture.write("storeys.json", r#"{"recordSchemaVersion":1,"type":"storeyCollection","storeys":[{"id":"storey-ground"},{"id":"storey-wrong-types","name":42,"elevation":"3.5"}]}"#);
     fixture.write(

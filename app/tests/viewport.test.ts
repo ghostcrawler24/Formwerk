@@ -1,0 +1,113 @@
+import { fireEvent } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { mockWallMesh } from "../src/backend/MockBackendClient";
+import { Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
+
+// Two walls of 4 m along x, 3 m apart: wall-001 on y = 0, wall-002 on y = 3.
+const wall001 = mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 });
+const wall002 = mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 });
+
+const opened: { viewport: Viewport; host: HTMLElement }[] = [];
+
+afterEach(() => {
+  for (const { viewport, host } of opened.splice(0)) {
+    viewport.dispose();
+    host.remove();
+  }
+});
+
+/**
+ * A viewport of 800 × 600 px with the renderer switched off: jsdom has neither WebGL nor
+ * a layout, so the test gives the element its size. Before anyone moves it, the viewport
+ * shows the project origin in its middle at 50 px per metre, x to the right and y up; so
+ * the point (x, y) lies at (400 + 50·x, 300 − 50·y) px.
+ */
+function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
+  viewport: Viewport;
+  host: HTMLElement;
+} {
+  const host = document.createElement("div");
+  Object.defineProperty(host, "clientWidth", { value: 800 });
+  Object.defineProperty(host, "clientHeight", { value: 600 });
+  document.body.append(host);
+  const viewport = new Viewport(host, { ...options, renderer: "none" });
+  opened.push({ viewport, host });
+  return { viewport, host };
+}
+
+test("a scene with two walls gives one object per ID, and a new scene replaces it", () => {
+  const { viewport, host } = openViewport();
+
+  viewport.setScene({ meshes: [wall001, wall002] });
+  expect(viewportContent(host)?.objectIds).toEqual(["wall-001", "wall-002"]);
+
+  viewport.setScene({ meshes: [wall002] });
+  expect(viewportContent(host)?.objectIds).toEqual(["wall-002"]);
+});
+
+test("a click on the screen position of a wall reports its ID, a click beside reports none", () => {
+  const onPick = vi.fn();
+  const onPointer = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onPointer });
+  viewport.setScene({ meshes: [wall001, wall002] });
+
+  // (2, 3) on wall-002, (2, 0) on wall-001, (2, 1.5) between them.
+  fireEvent.click(host, { clientX: 500, clientY: 150 });
+  fireEvent.click(host, { clientX: 500, clientY: 300 });
+  fireEvent.click(host, { clientX: 500, clientY: 225 });
+
+  expect(onPick.mock.calls).toEqual([["wall-002"], ["wall-001"], [null]]);
+  expect(onPointer).toHaveBeenCalledTimes(3);
+  expectPointer(onPointer.mock.calls[0][0], "click", { x: 2, y: 3 });
+  expectPointer(onPointer.mock.calls[2][0], "click", { x: 2, y: 1.5 });
+});
+
+test("the pointer arrives in project coordinates, also after moving the view with the middle button and zooming", () => {
+  const onPick = vi.fn();
+  const onPointer = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onPointer });
+  viewport.setScene({ meshes: [wall001, wall002] });
+  const pointerAt = (clientX: number, clientY: number) => {
+    onPointer.mockClear();
+    fireEvent.pointerMove(host, { clientX, clientY, pointerId: 1 });
+    expect(onPointer).toHaveBeenCalledTimes(1);
+    return onPointer.mock.calls[0][0];
+  };
+
+  expectPointer(pointerAt(500, 150), "move", { x: 2, y: 3 });
+  expectPointer(pointerAt(0, 600), "move", { x: -8, y: -6 });
+
+  // The middle button drags the plan 100 px to the left and 50 px down; meanwhile the
+  // pointer is not reported.
+  onPointer.mockClear();
+  fireEvent.pointerDown(host, { button: 1, buttons: 4, clientX: 500, clientY: 150, pointerId: 1 });
+  fireEvent.pointerMove(host, { buttons: 4, clientX: 450, clientY: 175, pointerId: 1 });
+  fireEvent.pointerMove(host, { buttons: 4, clientX: 400, clientY: 200, pointerId: 1 });
+  fireEvent.pointerUp(host, { button: 1, clientX: 400, clientY: 200, pointerId: 1 });
+  expect(onPointer).not.toHaveBeenCalled();
+  expectPointer(pointerAt(500, 150), "move", { x: 4, y: 4 });
+  // wall-002 went along with the plan: (2, 3) now lies at (400, 200).
+  fireEvent.click(host, { clientX: 400, clientY: 200 });
+  expect(onPick).toHaveBeenLastCalledWith("wall-002");
+
+  // The wheel zooms about the pointer: the point under it stays, others come closer.
+  fireEvent.wheel(host, { deltaY: -100, clientX: 400, clientY: 200 });
+  expectPointer(pointerAt(400, 200), "move", { x: 2, y: 3 });
+  const zoomedIn = pointerAt(500, 200).point;
+  expect(zoomedIn.x).toBeGreaterThan(2);
+  expect(zoomedIn.x).toBeLessThan(4);
+  // Turned back as far, the scale is 50 px per metre again.
+  fireEvent.wheel(host, { deltaY: 100, clientX: 400, clientY: 200 });
+  expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });
+});
+
+function expectPointer(
+  pointer: { kind: string; point: { x: number; y: number } },
+  kind: string,
+  point: { x: number; y: number },
+): void {
+  expect(pointer.kind).toBe(kind);
+  expect(pointer.point.x).toBeCloseTo(point.x, 9);
+  expect(pointer.point.y).toBeCloseTo(point.y, 9);
+}

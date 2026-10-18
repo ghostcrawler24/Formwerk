@@ -1,6 +1,6 @@
 {
   "id": "project-stale-documentation-warning",
   "recordSchemaVersion": 1,
-  "type": "cadAgentProject",
+  "type": "formwerkProject",
   "name": "Stale Documentation Warning"
 }

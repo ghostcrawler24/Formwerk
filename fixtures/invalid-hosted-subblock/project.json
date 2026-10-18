@@ -1,6 +1,6 @@
 {
   "id": "project-invalid-hosted-subblock",
   "recordSchemaVersion": 1,
-  "type": "cadAgentProject",
+  "type": "formwerkProject",
   "name": "Invalid Hosted Subblock"
 }

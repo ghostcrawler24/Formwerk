@@ -1,0 +1,608 @@
+/*
+ * Colours and fonts come from the UI template (Documentation/Refernez/formwerk-ui.html);
+ * the own palette is chosen at the end. Corner radii follow "Eckradien" in
+ * Documentation/ui/ui-README.md: nothing is rounded by more than 8px, and panels and bars
+ * that touch the window edge or each other are not rounded at all. No Inter, no glow,
+ * no frosted glass, no gradients (see "Gestaltung: was vermeiden" there).
+ */
+:root {
+  --bg: #f4f4f6;
+  --panel: #ffffff;
+  --panel2: #f1f1f4;
+  --line: #e3e3e9;
+  --text: #1d1d1f;
+  --dim: #86868b;
+  --accent: #0a84ff;
+  --accent-dim: #8ab8f0;
+  --ok: #34c759;
+  --danger: #ff3b30;
+  --mono: "SF Mono", "IBM Plex Mono", Consolas, monospace;
+  --sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+
+  /* xs: checkboxes, toggles · s: buttons, fields, toasts · m: list rows, tooltips ·
+     l: menus · xl: dialogs, command palette. */
+  --radius-xs: 1px;
+  --radius-s: 3px;
+  --radius-m: 4px;
+  --radius-l: 6px;
+  --radius-xl: 8px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.logo {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--accent);
+}
+
+/* Buttons like the template's .btn, with the corner radius of buttons (s). */
+.btn {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.btn.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  color: #fff;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* Toast like the template's, at the bottom in the middle of the window, with the corner
+   radius of toasts (s). It lies over the content, so it has a shadow. */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 50;
+  max-width: 70%;
+  padding: 8px 16px;
+  transform: translateX(-50%);
+  border: 1px solid var(--accent-dim);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Start screen: one column in the middle of the window. */
+.start-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: min(560px, 100% - 32px);
+  height: 100%;
+  margin: 0 auto;
+  padding: 64px 0 24px;
+}
+
+.start-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.start-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+}
+
+/* Like the panel heads of the template (.side-head). */
+.start-section-heading {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.start-hint {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.recent-projects {
+  overflow-y: auto;
+  list-style: none;
+}
+
+.recent-projects > li + li {
+  border-top: 1px solid rgba(0, 0, 0, 0.03);
+}
+
+/* Like the list rows of the template (.elem-row); the whole row opens the project. */
+.recent-project {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-project:hover:not(:disabled) {
+  background: var(--panel2);
+}
+
+.recent-project:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.recent-project:disabled {
+  cursor: default;
+}
+
+.recent-project-name {
+  font-weight: 600;
+}
+
+/* Long folders wrap instead of being cut: their end tells projects with the same name
+   apart. */
+.recent-project-folder {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+/* Shell of M1: topbar 44px and status bar 26px like the template; the left and the right
+   panel beside the middle. Bars and panels touch the window edge or each other, so none
+   of them is rounded. */
+.shell {
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr) 26px;
+  grid-template-columns: 240px minmax(0, 1fr) 300px;
+  height: 100%;
+}
+
+.shell-topbar,
+.shell-statusbar {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  min-width: 0;
+  background: var(--panel);
+}
+
+.shell-topbar {
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-statusbar {
+  border-top: 1px solid var(--line);
+}
+
+/* A component in a bar; several share its width. */
+.shell-bar-item {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.shell-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.shell-left {
+  border-right: 1px solid var(--line);
+}
+
+.shell-right {
+  border-left: 1px solid var(--line);
+}
+
+/* Components at the same side place share its height, one below the other. */
+.shell-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.shell-panel + .shell-panel {
+  border-top: 1px solid var(--line);
+}
+
+/* Like the panel heads of the template (.side-head). */
+.shell-panel-head {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.shell-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.shell-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Tabs like those of the template's side panel: the active one in the accent colour,
+   underlined. */
+.shell-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  overflow-x: auto;
+}
+
+.shell-tab {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shell-tab:hover {
+  color: var(--text);
+}
+
+.shell-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.shell-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.shell-tabpanel {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.shell-empty {
+  margin: auto;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* Viewport: fills its parent, the canvas of three.js fills the viewport. It takes the
+   colours of walls (--dim, outlined in --text), of the preview (--accent) and of the
+   background (--panel) from these variables when it starts. Touch and pen do not scroll
+   the page there. */
+.viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--panel);
+  touch-action: none;
+}
+
+.viewport-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+/* Topbar like the template's: logo, project name, the offered actions, and closing the
+   project at the right end. */
+.topbar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.topbar-project {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.topbar-actions {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* An action that is switched on, like the active tool of the template. */
+.btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn[aria-pressed="true"]:hover:not(:disabled) {
+  color: #fff;
+}
+
+/* Status bar like the template's: coordinates, hint and counters in small mono type. */
+.statusbar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+  padding: 0 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.statusbar-coordinates {
+  flex: none;
+  min-width: 190px;
+  color: var(--text);
+}
+
+.statusbar-hint {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.statusbar-counters {
+  flex: none;
+}
+
+/* Dialog like the template's, with the corner radius of dialogs (xl). It lies over
+   everything, so it has a shadow. */
+.dialog {
+  width: 340px;
+  max-width: calc(100% - 32px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--panel);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.dialog-title {
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Why the core did not do what the dialog asked, in its words. */
+.dialog-refusal {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* The buttons of a dialog at the bottom right, the one that does it first. */
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* A text field with its label above, like the template's fields, with the corner radius
+   of fields (s). */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-label {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.field-input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.field-input:focus {
+  outline: 1px solid var(--accent-dim);
+}
+
+/* Panel „Prüfung“: one row per entry like the template's list rows (.elem-row), the ID in
+   mono type in the accent colour, the column heads like the panel heads. The template has
+   no colour for warnings, so the level says what an entry is: errors in --danger,
+   warnings in the text colour, geometry hints dim. */
+.validation-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+
+/* Fixed columns: a long ID or message wraps instead of pushing the message out of the
+   panel. The level column fits „Geometrie-“ of „Geometrie-Hinweis“. */
+.validation-table th:nth-child(1) {
+  width: 80px;
+}
+
+.validation-table th:nth-child(2) {
+  width: 32%;
+}
+
+.validation-table th,
+.validation-table td {
+  padding: 5px 4px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.validation-table th:first-child,
+.validation-table td:first-child {
+  padding-left: 12px;
+}
+
+.validation-table th:last-child,
+.validation-table td:last-child {
+  padding-right: 12px;
+}
+
+/* The column heads stay in view while the list scrolls. */
+.validation-table th {
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+.validation-table tbody tr + tr td {
+  border-top: 1px solid rgba(0, 0, 0, 0.03);
+}
+
+.validation-error .validation-level {
+  color: var(--danger);
+}
+
+.validation-geometry .validation-level {
+  color: var(--dim);
+}
+
+.validation-id {
+  font-family: var(--mono);
+  color: var(--accent);
+}
+
+/* IDs and messages of the kernel can have long words, like paths and IDs. */
+.validation-id,
+.validation-message {
+  overflow-wrap: anywhere;
+}
+
+.validation-record {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.validation-empty {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--dim);
+}

@@ -2,9 +2,9 @@
 
 **Formwerk** (bisher *CAD Agent*) ist eine CAD/BIM-App für Architektur: zuerst als lokale Desktop-App, später auch als Web- und iPad-Version (siehe [Plattformen](software-architektur/plattformen.md)). Sie verbindet ArchiCAD-Präzision, SketchUp-Einfachheit und Grasshopper-Workflows mit einer KI, die mitzeichnet. Ein Projekt ist ein **Git-Ordner aus kleinen Textdateien** statt einer Binärdatei.
 
-**Gebaut ist bisher nur der Project Kernel:** eine Rust-Bibliothek mit CLI, die ein Projekt liest, prüft und zwei Stände vergleicht. Alles andere ist beschlossen, aber nicht umgesetzt.
+**Gebaut ist bisher der Walking Skeleton aus M1:** die Desktop-App (Tauri 2, React) mit Startseite, fester Anordnung der Oberfläche, Grundriss mit Wandwerkzeug, Panel *Prüfung* und Model Commit. Darunter liegen der Project Kernel (Rust-Bibliothek mit CLI: Projekt anlegen, lesen und prüfen, Wand anlegen, zwei Stände vergleichen), der Application Orchestrator, die Geometrie der geraden Wand über OpenCascade und lokales Git. Alles andere ist beschlossen, aber nicht umgesetzt; was genau gebaut ist, sagt der Stand auf jeder Seite.
 
-> **Stand:** 13. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](Refernez/formwerk-ui.html)
+> **Stand:** 18. Oktober 2026 · **Grundlage:** [`Refernez/Projekt.md`](Refernez/Projekt.md) und [`Refernez/formwerk-ui.html`](Refernez/formwerk-ui.html)
 > Quellenlinks zeigen auf das alte Repo [`ghostcrawler24/CAD-Agent`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135), Commit `4471135`.
 > Die Diagramme sind **Mermaid**-Flowcharts. GitHub zeigt sie direkt an; in VS Code braucht die Markdown-Vorschau die Erweiterung *Markdown Preview Mermaid Support*. Unter jedem Diagramm liegt es zusätzlich als **SVG** (zum Hineinzoomen) und **PNG** (für Word oder PDF) im Ordner `diagramme/` des Bereichs. Die Quelle ist immer der Mermaid-Code; nach einer Änderung werden SVG und PNG neu erzeugt.
 
@@ -27,6 +27,7 @@
 
 Alle Bereiche markieren den Umsetzungsstand mit denselben Begriffen:
 
+- **Gebaut:** In der App bzw. im Code umgesetzt, meist mit Angabe des Meilensteins („gebaut in M1“). Was davon noch fehlt, steht dabei.
 - **Prototyp:** Der Kernel kann es lesen und prüfen.
 - **Beschlossen:** Für das MVP festgelegt, aber noch nicht gebaut.
 - **Später:** Bewusst aus dem MVP gestrichen.

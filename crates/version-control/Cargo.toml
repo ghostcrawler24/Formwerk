@@ -1,0 +1,10 @@
+[package]
+name = "version-control"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+# Nur die Schnittstelle der Git Integration, ohne nativen Code: Die Umsetzung mit libgit2
+# liegt in version-control-git (ADR 0003), und crates/geometry/tests/dependency_tree.rs
+# prüft, dass git2 nicht im Abhängigkeitsbaum steht.
+[dependencies]

@@ -1,0 +1,25 @@
+import { expect, test } from "vitest";
+
+// Every module of the UI and every test, as text, by its path relative to this file.
+const sources = import.meta.glob<string>(["../src/**/*.{ts,tsx}", "./**/*.{ts,tsx}"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+/** Whether `source` imports the npm package three or one of its entries ("three/…"). */
+function importsThree(source: string): boolean {
+  const specifier = String.raw`["']three(?:/[^"']*)?["']`;
+  return new RegExp(
+    String.raw`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)${specifier}`,
+  ).test(source);
+}
+
+test("outside the viewport no module imports three.js", () => {
+  const importing = Object.entries(sources)
+    .filter(([, source]) => importsThree(source))
+    .map(([path]) => path);
+
+  expect(importing.length).toBeGreaterThan(0);
+  expect(importing.filter((path) => !path.startsWith("../src/viewport/"))).toEqual([]);
+});

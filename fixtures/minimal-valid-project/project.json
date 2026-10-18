@@ -1,6 +1,6 @@
 {
   "id": "project-minimal",
   "recordSchemaVersion": 1,
-  "type": "cadAgentProject",
+  "type": "formwerkProject",
   "name": "Minimal Valid Project"
 }

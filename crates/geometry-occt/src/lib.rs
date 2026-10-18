@@ -1,4 +1,6 @@
-//! [`GeometryEngine`] implemented with OpenCascade through opencascade-rs.
+//! [`GeometryEngine`] of the crate `geometry` implemented with OpenCascade through
+//! opencascade-rs. Only this crate depends on OpenCascade (ADR 0003); whoever uses the
+//! interface alone depends on `geometry` and does not build OpenCascade.
 //!
 //! Per wall: footprint at axis height → solid (extruded upwards) → triangulation →
 //! conversion into flat sequences. [`OpenCascadeEngine::wall_mesh_timed`] reports how
@@ -14,11 +16,13 @@
 //!
 //! The engine builds horizontal axes only. For an inclined axis the kernel derives the
 //! volume length × thickness × height, while a footprint extruded upwards holds only
-//! cos²θ of it (θ: the axis' inclination). What an inclined axis means is open
+//! cos²θ of it (θ: the axis' inclination). What an inclined axis means is open until M3
 //! (ADR 0002), so the check rejects it.
 //!
-//! These checks decide validity outside the Project Kernel, beyond ADR 0001; ADR 0002
-//! records why and what M1 decides.
+//! The Project Kernel reports an axis without length in plan, an inclined axis and a
+//! height of zero as Validation Errors; only the minimum and maximum dimensions are the
+//! engine's own (ADR 0004). The checks still cover every wall, because a project with
+//! Validation Errors still opens and its walls still reach the engine.
 
 use std::ops::{AddAssign, Div};
 use std::time::{Duration, Instant};
@@ -27,7 +31,7 @@ use glam::DVec3;
 use opencascade::mesh::{Mesh, Mesher};
 use opencascade::primitives::{Shape, Solid};
 
-use crate::{DisplayMesh, GeometryEngine, GeometryError, StraightWall, WallDimension};
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, StraightWall, WallDimension};
 
 /// [`GeometryEngine`] on OpenCascade 7.8 (opencascade-rs, feature `builtin`).
 #[derive(Debug, Clone, Copy, Default)]

@@ -11,9 +11,9 @@
 
 ## Zielarchitektur
 
-Beschlossen, aber bis auf den Project Kernel und den Anfang des Geometry-Crates (gerade Wand über OpenCascade, P1) **nicht gebaut**.
+Beschlossen. **Gebaut** ist der Walking Skeleton aus M1, in jedem Baustein nur so weit, wie die gerade Wand ihn braucht: der Project Kernel, die UI Shell in der Tauri-App (Startseite, feste Anordnung, Grundriss mit Wandwerkzeug, Prüfung, Model Commit), der Application Orchestrator (Projekt anlegen, öffnen und schließen, zuletzt verwendet, Wand anlegen, Szene eines Storeys), die Git Integration (lokales Repository, Model Commit) und die Geometrie (gerade Wand über OpenCascade, seit P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates). Die übrigen Bausteine sind **nicht gebaut**.
 
-- **Grün:** gibt es schon (Prototyp).
+- **Grün:** gebaut (Prototyp oder M1).
 - **Blau:** im MVP (Desktop), beschlossen, nicht gebaut.
 - **Grau gestrichelt:** nicht im MVP (Plugins, Web, iPad).
 
@@ -61,7 +61,7 @@ flowchart TB
 
     classDef built fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef notMvp fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#607d8b
-    class kernel,ws built
+    class kernel,ws,ui,orch,gitint,geo built
     class plug,dev,web,ipad notMvp
     style later fill:#fafafa,stroke:#b0bec5,stroke-dasharray:5 4,color:#607d8b
 ```
@@ -73,7 +73,7 @@ flowchart TB
 | Baustein | Aufgabe | Mehr dazu |
 | --- | --- | --- |
 | **UI Shell** | Zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern | [UI](../ui/ui-README.md) |
-| **Application Orchestrator** | Koordiniert alle Bausteine; interpretiert selbst keine Projektdaten | |
+| **Application Orchestrator** | Koordiniert alle Bausteine; interpretiert selbst keine Projektdaten | [`crates/application-orchestrator`](../../crates/application-orchestrator/) |
 | **Project Kernel** | **Wichtigster Baustein.** Einzige Stelle, die Projektdateien liest, prüft und ändert | [project-kernel.md](project-kernel.md) |
 | **AI Orchestrator** | Baut KI-Anfragen, wertet strukturierte Antworten aus, leitet Änderungen durch den Kernel | [ki-aenderungsablauf.md](ki-aenderungsablauf.md) |
 | **Git Integration** | Branches, Working Changes, Historie, Commits, Push/Pull, Merge und Issues mit GitHub | [Git-Struktur](../git-struktur/git-struktur-README.md) |
@@ -85,7 +85,7 @@ flowchart TB
 
 ## Fehler und Warnungen
 
-**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+**Stand:** Beschlossen am 12.10.2026. Gebaut in M1: das Blockieren im Project Kernel bei „Wand anlegen“ (siehe [Neue Wand](../zeichenwerkzeuge/wand.md#neue-wand)), die Anzeige in der UI (Panel [Prüfung](../ui/ui-README.md#prüfung) mit Stufe, Bauteil-ID und Meldung, Zähler „n Fehler · m Warnungen“ in der Statusleiste, eine blockierte Wand als kurze Meldung) und die Warnungen in der Nachricht des Model Commit (siehe [Stand der Git-Struktur](../git-struktur/git-struktur-README.md#stand)). Markieren im Modell, KI, Import und Merge folgen mit ihren Meilensteinen.
 
 Der Project Kernel teilt jedes Prüfergebnis in zwei Stufen ein, wie sein `ValidationReport` schon heute (siehe [Project Kernel](project-kernel.md)). Das gilt für jeden Weg: Nutzer, KI, Import und Merge.
 
@@ -113,9 +113,9 @@ Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstell
 | Trait | Baustein | Mögliche Umsetzungen |
 | --- | --- | --- |
 | `AiProvider` | AI Orchestrator | Claude und OpenAI im MVP, lokale Modelle über die OpenAI-Schnittstelle; später weitere |
-| `VersionControl` | Git Integration | lokales Git über libgit2 (Desktop, MVP; ab M1 im eigenen Crate `version-control-git`), Anbieter wie GitHub (Web, iPad) |
+| `VersionControl` | Git Integration | lokales Git über libgit2 (Desktop, MVP; im eigenen Crate `version-control-git`), Anbieter wie GitHub (Web, iPad) |
 | `ProjectStore` | Projektablage | Ordner auf der Festplatte, Browser-Speicher, Gerätespeicher |
-| `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP; ab M1 im eigenen Crate `geometry-occt`); später eine leichtere Engine für das Web |
+| `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP; im eigenen Crate `geometry-occt`); später eine leichtere Engine für das Web |
 | `AccountService` | Formwerk-Konto | gehosteter Dienst für Anmeldung und Abgleich (z. B. Supabase, Firebase, Clerk) |
 | `Exporter` | Export | im MVP DWG, DXF, IFC, OBJ; später STEP, glTF, USD … |
 

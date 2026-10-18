@@ -1,0 +1,111 @@
+/**
+ * The layout contract (Layout-Vertrag): how a component of the UI gets onto the screen
+ * without knowing where. A component is registered with an id, a title and the place it
+ * would like to be at; the shell arranges what is registered. The component is never told
+ * its place. Whatever it wants of the shell goes through {@link useLayoutContract} and
+ * {@link useAction}, which work the same at every place.
+ *
+ * The shell of M1 (`Shell.tsx`) fulfils the contract with a fixed arrangement; M4L and M4
+ * replace the shell, not the contract and not the components. A shell checks the
+ * registrations with {@link registrationsById} and wraps what it renders in
+ * `LayoutContractProvider`. See "Layout-Vertrag" in app/README.md.
+ */
+
+import type { ReactElement } from "react";
+
+export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutContractProvider";
+
+/**
+ * The places of the layout: the bar at the top, the panels on the left and on the right,
+ * the middle with tabs, the status bar at the bottom, and `dialog` for a modal dialog over
+ * everything.
+ */
+export type Place = "topbar" | "left" | "center" | "right" | "statusbar" | "dialog";
+
+/** A component registered with the layout. */
+export interface Registration {
+  /** Unique among all registrations; dialogs and tabs are opened by it. */
+  readonly id: string;
+  /**
+   * Shown by the shell, not by the component: as the tab, as the head of a panel or
+   * dialog; in the topbar and the status bar it names the component for screen readers.
+   */
+  readonly title: string;
+  /** Where the component would like to be. The shell decides; the component never learns. */
+  readonly place: Place;
+  /**
+   * The component as an element with its props, e.g. `<Topbar projectName="Musterhaus" … />`.
+   * The shell renders it as it is and adds no props.
+   */
+  readonly component: ReactElement;
+}
+
+/**
+ * What a component can do through the layout contract, wherever it is. Every method throws
+ * for an id that is not registered for it: that is a mistake in the code, not something a
+ * user can cause.
+ */
+export interface LayoutContract {
+  /**
+   * Opens the dialog registered as `id`, modally over everything. At most one dialog is
+   * open: one that is already open gives way to it.
+   */
+  openDialog(id: string): void;
+  /** Closes the dialog registered as `id` if it is open; otherwise nothing happens. */
+  closeDialog(id: string): void;
+  /** Shows the tab registered as `id` (place `center`) and makes it the active one. */
+  openTab(id: string): void;
+  /**
+   * Writes `text` into the field `field` of the status bar, or with `null` gives the field
+   * back to what the status bar shows by itself. The last text written stays: whoever
+   * writes takes it back with `null` when it no longer holds, e.g. on unmount.
+   */
+  setStatus(field: StatusField, text: string | null): void;
+}
+
+/**
+ * The fields of the status bar: the coordinates of the pointer, the hint text, and the
+ * counters (e.g. "1 Fehler · 0 Warnungen").
+ */
+export type StatusField = "coordinates" | "hint" | "counters";
+
+/** What is written into the status bar, by field; `null` where nothing is written. */
+export type Status = Readonly<Record<StatusField, string | null>>;
+
+/**
+ * Something a component offers the user to do, with {@link useAction}, e.g. a tool to
+ * switch on or a command. A registered component shows the offered actions with
+ * {@link useActions} (in M1 the topbar, as buttons); the component that offers one does
+ * not know where.
+ */
+export interface Action {
+  /** Unique among the actions offered at the same time. */
+  readonly id: string;
+  /** Text of the button. */
+  readonly label: string;
+  /** Longer description, e.g. with the key: "Wand (W)". */
+  readonly title?: string;
+  /** For something that is switched on or off, like a tool: whether it is on. */
+  readonly pressed?: boolean;
+  /** Whether it cannot be done right now. */
+  readonly disabled?: boolean;
+  /** Does it. */
+  readonly run: () => void;
+}
+
+/**
+ * The registrations by id. Throws if two have the same id: every shell checks its
+ * registrations with this.
+ */
+export function registrationsById(
+  registrations: readonly Registration[],
+): ReadonlyMap<string, Registration> {
+  const byId = new Map<string, Registration>();
+  for (const registration of registrations) {
+    if (byId.has(registration.id)) {
+      throw new Error(`Layout contract: the id "${registration.id}" is registered twice`);
+    }
+    byId.set(registration.id, registration);
+  }
+  return byId;
+}

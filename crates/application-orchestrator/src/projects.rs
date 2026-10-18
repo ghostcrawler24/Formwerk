@@ -1,0 +1,105 @@
+//! Creating, opening and closing a project, and the state of the open one.
+
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use project_kernel::{ProjectKernelError, ProjectSnapshot};
+
+use crate::{Orchestrator, OrchestratorError, ProjectState};
+
+impl Orchestrator {
+    /// Creates a new project in the empty folder `folder`: the Project Kernel writes its
+    /// records, version control makes the folder a repository, and the project becomes the
+    /// open one and the first recently used project.
+    pub fn create_project(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
+        let folder = absolute(folder);
+        let snapshot = project_kernel::create_project(&folder).map_err(|error| match error {
+            ProjectKernelError::DirectoryNotEmpty { .. } => OrchestratorError::FolderNotEmpty {
+                folder: folder.clone(),
+            },
+            error => kernel_error(&folder, error),
+        })?;
+        self.ensure_repository(&folder)?;
+        Ok(self.open(snapshot))
+    }
+
+    /// Opens the project in `folder`, also one with Validation Errors, so the user sees
+    /// what is wrong. A folder without `project.json` or `storeys.json` is no Formwerk
+    /// project and stays unchanged; otherwise version control makes sure the folder is a
+    /// repository, and the project becomes the open one and the first recently used
+    /// project. A folder that no longer exists also leaves the recently used projects.
+    pub fn open_project(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
+        let folder = absolute(folder);
+        let missing_records = match project_kernel::missing_required_records(&folder) {
+            Ok(missing_records) => missing_records,
+            Err(error) => {
+                let error = kernel_error(&folder, error);
+                if let OrchestratorError::FolderMissing { folder } = &error {
+                    self.forget_project(folder);
+                }
+                return Err(error);
+            }
+        };
+        if !missing_records.is_empty() {
+            return Err(OrchestratorError::NotAFormwerkProject {
+                folder,
+                missing_records: missing_records.into_iter().map(String::from).collect(),
+            });
+        }
+
+        self.ensure_repository(&folder)?;
+        let snapshot =
+            project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
+        Ok(self.open(snapshot))
+    }
+
+    /// Closes the open project, if there is one, and forgets the display meshes of its
+    /// walls.
+    pub fn close_project(&mut self) {
+        self.open_project = None;
+        self.wall_meshes.clear();
+    }
+
+    /// The state of the open project.
+    pub fn project_state(&self) -> Result<ProjectState, OrchestratorError> {
+        self.current_project().map(ProjectState::of)
+    }
+
+    fn ensure_repository(&self, folder: &Path) -> Result<(), OrchestratorError> {
+        self.version_control
+            .ensure_repository(folder)
+            .map(|_| ())
+            .map_err(|error| OrchestratorError::VersionControl {
+                message: error.to_string(),
+            })
+    }
+
+    /// Makes the loaded project the open one, validated by the kernel and with its scenes,
+    /// and the most recently used.
+    fn open(&mut self, snapshot: ProjectSnapshot) -> ProjectState {
+        let project = self.load(snapshot);
+        let state = ProjectState::of(&project);
+        self.remember_project(&state.folder, &state.name);
+        self.open_project = Some(project);
+        state
+    }
+}
+
+/// `folder` as an absolute path, so every project is listed under one path. The file
+/// system is not asked, so a missing folder stays missing.
+fn absolute(folder: &Path) -> PathBuf {
+    std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf())
+}
+
+pub(crate) fn kernel_error(folder: &Path, error: ProjectKernelError) -> OrchestratorError {
+    match error {
+        ProjectKernelError::ReadPath { path, source }
+            if path == folder && source.kind() == ErrorKind::NotFound =>
+        {
+            OrchestratorError::FolderMissing { folder: path }
+        }
+        error => OrchestratorError::ProjectKernel {
+            message: error.to_string(),
+        },
+    }
+}

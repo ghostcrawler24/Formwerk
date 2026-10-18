@@ -1,0 +1,207 @@
+# Frontend und Desktop-App
+
+Die Oberfläche von Formwerk: React und TypeScript, gebaut mit Vite, Pakete über npm. Getestet wird mit Vitest, React Testing Library und jsdom. Die Desktop-App ist eine Tauri-2-App; ihr Rust-Teil liegt in `src-tauri/` und gehört zum Cargo-Workspace.
+
+Voraussetzung ist Node.js 22 mit npm, dieselbe Hauptversion wie in der CI.
+
+## Befehle
+
+Alle npm-Befehle laufen im Ordner `app/`.
+
+| Befehl | Was er tut |
+| --- | --- |
+| `npm ci` | Installiert die Abhängigkeiten genau nach `package-lock.json`. Einmal vorab und nach jeder Änderung an der Datei. |
+| `npm run dev` | Startet den Entwicklungsserver von Vite; die UI läuft dann im Browser unter <http://localhost:5173>, gegen das Mock-Backend mit Beispielprojekten. |
+| `npm test` | Führt die UI-Tests einmal aus (Vitest). Im Watch-Modus: `npx vitest`. |
+| `npm run typecheck` | Prüft die Typen mit TypeScript, ohne etwas auszugeben. |
+| `npm run build` | Typecheck und Build für die Auslieferung nach `dist/`. |
+| `cargo run -p formwerk-desktop` | Startet die Desktop-App (im Wurzelordner des Repos). Vorher `npm run build`; der erste Build dauert lange (siehe [Desktop-App bauen und starten](#desktop-app-bauen-und-starten)). |
+| `npm run e2e` | Führt den End-to-End-Test in der gebauten Desktop-App aus, nur lokal unter Windows (siehe [End-to-End-Test](#end-to-end-test)). |
+
+Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus; der Job *Rust (Windows)* baut das Frontend mit `npm ci` und `npm run build`, bevor er Clippy und die Tests startet. Den End-to-End-Test führt sie nicht aus.
+
+## Desktop-App bauen und starten
+
+In **PowerShell** (im Terminal von VS Code über das Menü neben „+“ wählbar), im Ordner `app/`:
+
+```powershell
+cd C:\Users\pswaa\Programming\Formwerk\app   # Pfad des eigenen Klons
+npm ci                                       # einmal und nach jeder Änderung an package-lock.json
+npm run build                                # baut dist/, das Tauri in die App einbettet
+cargo build -p formwerk-desktop              # baut die Debug-App
+```
+
+- **Der erste Build dauert rund 50 Minuten**, weil er OpenCascade baut (siehe *Vor dem Start* in [`docs/plan.md`](../docs/plan.md)). Er landet im Target-Ordner von Cargo, ohne `CARGO_TARGET_DIR` in `target\` im Repo. Gibt es schon einen Target-Ordner mit gebautem OpenCascade (auf Pascals Rechner `C:\Users\pswaa\fwt` aus dem Bau von M1), vor dem Build `$env:CARGO_TARGET_DIR = 'C:\Users\pswaa\fwt'` setzen; dann dauert er rund eine Minute. Die Variable gilt nur im aktuellen Terminal.
+- **Starten:** `cargo run -p formwerk-desktop` baut bei Bedarf und startet. Oder die gebaute Datei direkt: `<Target-Ordner>\debug\formwerk-desktop.exe`, ohne `CARGO_TARGET_DIR` also `target\debug\formwerk-desktop.exe` im Repo.
+  - Im Explorer (Windows-Taste + E) den Ordner `debug` in die Adressleiste eingeben, dann Doppelklick auf `formwerk-desktop.exe`. Oder Windows-Taste + R und den vollen Pfad der Datei.
+  - Verknüpfung auf dem Desktop: Rechtsklick auf die Datei → *Weitere Optionen anzeigen* → *Senden an* → *Desktop (Verknüpfung erstellen)*. Jeder Build überschreibt die Datei; die Verknüpfung startet also immer den zuletzt gebauten Stand.
+- Nach einer Änderung an UI oder Rust erst `npm run build`, dann `cargo build -p formwerk-desktop`; ohne `npm run build` zeigt die App die alte Oberfläche.
+- Nur die Oberfläche, ohne Desktop-App und ohne Build von OpenCascade: `npm run dev` (Mock-Backend, nichts wird auf die Platte geschrieben).
+
+**Zum Ausprobieren, was M1 kann:**
+
+1. *Neues Projekt*, im Ordner-Dialog einen leeren Ordner anlegen und wählen. Ein nicht leerer Ordner ergibt eine Meldung, *Abbrechen* hat keine Folgen.
+2. **W** oder *Wand*, dann Anfangs- und Endpunkt klicken. Die Wand erscheint sofort, das Werkzeug bleibt aktiv; die Statusleiste zeigt die Koordinaten und Dicke und Höhe der neuen Wand. **Escape** bricht ab, ein zweites Escape schaltet das Werkzeug aus. Zweimal derselbe Punkt ergibt die Meldung des Kernels.
+3. Mausrad zoomt, gedrückte mittlere Maustaste verschiebt. Ein Klick auf eine Wand ohne Werkzeug zeigt ihre ID in der Statusleiste.
+4. *Model Commit* mit Nachricht. Ein zweiter Commit ohne Änderung meldet „Keine Änderungen“.
+5. *Projekt schließen*, dann über „Zuletzt verwendet“ wieder öffnen: Die Wand ist da. Im Projektordner zeigt `git log` den Commit.
+
+## Desktop-App
+
+- Tauri bettet `dist/` beim Kompilieren in die App ein, auch im Debug-Build. Deshalb braucht jeder Build des Workspace (`cargo build`, `cargo clippy`, `cargo test --workspace`) vorher `npm run build`; ohne `dist/` bricht `tauri::generate_context!` ab. Nach einer Änderung an der UI zeigt die App sie erst nach `npm run build` und einem neuen Build.
+- Bundle-Identifier: `de.formwerk.desktop` (in `src-tauri/tauri.conf.json`). Er bestimmt den Ordner für nutzerlokale Daten, unter Windows `%APPDATA%\de.formwerk.desktop`; dort liegt z. B. `recent-projects.json` („Zuletzt verwendet“). Wird er geändert, ist die Liste weg.
+- Die Befehle in `src-tauri/src/commands.rs` sind dünne Adapter auf den Application Orchestrator (Zustand hinter einem Mutex), ohne eigene Logik. Getestet wird der Orchestrator selbst (Seam B in [ADR 0001](../docs/adr/0001-teststrategie.md)).
+- Den Ordner-Dialog („Ordner wählen“) öffnet der Rust-Teil über das Dialog-Plugin von Tauri, nur in `src-tauri/src/folder_dialog.rs`. Die UI ruft das Plugin nicht selbst auf; deshalb braucht es kein npm-Paket und keinen Eintrag in `capabilities/`. Im End-to-End-Test ersetzt ihn ein Debug-Build durch einen festen Ordner, ebenso den Ordner für nutzerlokale Daten (siehe [Was der Test ersetzt](#was-der-test-ersetzt)).
+- Das Programm-Icon (`src-tauri/icons/`) ist das Wand-Symbol des UI-Templates in Weiß auf der Akzentfarbe.
+
+## `BackendClient`
+
+`BackendClient` (`src/backend/BackendClient.ts`) ist die einzige Verbindung der UI zum Kern. Komponenten holen ihn mit `useBackend()`, nie über Tauri direkt. Umsetzungen:
+
+- `TauriBackendClient`: in der Desktop-App, über die erzeugten Befehle.
+- `MockBackendClient`: in Tests und im Browser; hält seine Daten im Speicher und antwortet wie der Kern, mit dessen Meldungen. Ein Test gibt ihm die Ordner auf der Platte (Projekt oder andere Dateien, bei einem Projekt auch, ob es Working Changes hat), die Antwort des Ordner-Dialogs und die in der Git-Konfiguration fehlenden Angaben zum Autor mit. `src/main.tsx` wählt ihn, wenn die UI nicht in Tauri läuft; dort fragt der Ordner-Dialog nach einem Pfad.
+
+Eine Operation, die nicht stattfindet, antwortet mit `{ status: "error", error: { message } }`; die UI zeigt `message` als Toast. Die Texte kommen aus dem Orchestrator (`OrchestratorError`), die UI formuliert keine eigenen.
+
+Den Projektzustand (`ProjectState`: Name, Storeys, Diagnosen, Geometrie-Hinweise, Szenen) liefern `createProject` und `openProject` beim Öffnen, jede Änderung danach in ihrem Ergebnis und `projectState()` jederzeit für das offene Projekt (ohne eins ein Fehler). Die Szene eines Storeys steckt im Zustand: `scenes` hat je Storey ein `StoreyScene` mit `storeyId` und den Anzeige-Meshes seiner Wände, in der Reihenfolge von `storeys`. Eine eigene Methode nur für die Szene gibt es in M1 nicht; der Grundriss nimmt die Szene seines Storeys aus dem Zustand.
+
+Eine Änderung am Projekt, in M1 `createWall` („Wand anlegen“), antwortet mit einem `ChangeResult`: `status` ist `accepted` (geschrieben) oder `blocked` (der Kernel hat einen Validation Error gefunden, nichts wurde geschrieben, `message` nennt ihn im Wortlaut), `state` ist in beiden Fällen der Projektzustand danach. Den gibt die Komponente an `onChanged` weiter; `App` ersetzt damit den Zustand des offenen Projekts, und alles, was davon abhängt, zeichnet neu. Der Mock legt Wände wie der Kernel an: IDs `wall-001`, `wall-002`, …, das Mesh aus `mockWallMesh` auf der Höhenlage des Storeys; eine Wand ohne Länge oder auf einem fehlenden Storey blockiert er mit der Meldung des Kernels.
+
+Die Typen und Befehle in `src/backend/bindings.ts` erzeugt tauri-specta aus Rust; die Datei ist eingecheckt und wird nicht von Hand bearbeitet. Der Test `src-tauri/tests/bindings.rs` erzeugt sie neu und schlägt fehl, wenn sie abweicht. Nach einer Änderung an einem Befehl oder seinen Typen (im Wurzelordner des Repos):
+
+```sh
+FORMWERK_UPDATE_BINDINGS=1 cargo test -p formwerk-desktop --test bindings
+```
+
+Eine neue Operation bekommt einen Befehl in `commands.rs` (eingetragen in `specta_builder` in `src-tauri/src/lib.rs`), eine Methode in `BackendClient` und je eine Umsetzung in `TauriBackendClient` und `MockBackendClient`.
+
+## Layout-Vertrag
+
+Der *Layout Contract* (Layout-Vertrag, `src/layout/contract.ts`) legt fest, wie eine Komponente auf den Bildschirm kommt, ohne zu wissen, wo. Die Anordnung bestimmt allein die Shell (`src/layout/Shell.tsx`); M4L und M4 ersetzen nur die Shell, Vertrag und Komponenten bleiben.
+
+- **Plätze:** `topbar`, `left`, `center` (Tabs), `right`, `statusbar` und `dialog` (modal, über allem).
+- **Anmeldung:** Eine `Registration` hat eine `id` (eindeutig, eine doppelte ist ein Fehler), einen `title`, den bevorzugten Platz `place` und die Komponente `component` als Element mit ihren Props, z. B. `<Topbar projectName={project.name} … />`. Die Anmeldungen des offenen Projekts stehen in `workspaceRegistrations` in `src/workspace/Workspace.tsx`; eine neue Komponente bekommt dort ihren Eintrag und vom Projekt, was sie braucht, als Props. Den Titel zeigt die Shell (Tab, Kopf des Panels oder Dialogs), nicht die Komponente.
+- **Ihren Platz erfährt eine Komponente nie:** Die Shell gibt keine Props dazu, und der Vertrag ist an jedem Platz derselbe. Über ihn kann sie:
+  - mit `useLayoutContract()` Dialoge per id öffnen und schließen (`openDialog`, `closeDialog`), Tabs per id öffnen (`openTab`) und in die Statusleiste schreiben: `setStatus(feld, text)` mit den Feldern `coordinates`, `hint` und `counters`. Ein Text bleibt stehen, bis jemand anderes schreibt; mit `null` gibt sie das Feld zurück, z. B. beim Aushängen, und die Statusleiste zeigt dort wieder, was sie von sich aus zeigt. Eine id, die nicht als Dialog bzw. Tab angemeldet ist, ist ein Fehler;
+  - mit `useAction({ id, label, title, pressed, disabled, run })` eine Aktion anbieten, solange sie eingehängt ist, z. B. ein Werkzeug (`pressed`: an oder aus). In M1 steht jede Aktion als Knopf in der Topbar.
+- **Shell in M1:** feste Anordnung, jede Komponente an ihrem bevorzugten Platz. Mehrere an einem Seitenplatz stehen untereinander; jede Anmeldung in `center` ist ein Tab, und nur der aktive Tab ist eingehängt. Eine Komponente muss also damit rechnen, jederzeit aus- und wieder eingehängt zu werden. Höchstens ein Dialog ist offen, als `<dialog>` mit `showModal()`: Ein neuer verdrängt den offenen, Escape schließt ihn. Panels ein- und ausblenden, Tabs schließen, Werkzeugleiste und Infobox kommen mit M4L.
+- **Eine andere Shell** prüft die Anmeldungen mit `registrationsById` und legt `LayoutContractProvider` (`src/layout/LayoutContractProvider.tsx`) um alles, was sie rendert. Selbst entscheidet sie nur, welcher Dialog offen und welcher Tab aktiv ist (`navigation`); Statusleiste und Aktionen kommen aus dem Provider. Topbar (`useActions()`) und Statusleiste (`useStatus()`) sind gewöhnliche angemeldete Komponenten.
+
+## Viewport
+
+Der Viewport (`src/viewport/`) zeigt Anzeige-Meshes und meldet Klicks und den Mauszeiger. Er ist das einzige Modul, das three.js benutzt; alle anderen importieren ihn aus `src/viewport/index.ts` und reden mit ihm in einfachen Daten, damit sich die Engine austauschen lässt. `BackendClient` kennt er nicht: Die übrige UI holt die Szene über `BackendClient` und gibt sie ihm. `tests/three-boundary.test.ts` schlägt fehl, sobald ein Modul außerhalb von `src/viewport/` three.js importiert.
+
+- **Schnittstelle:** `new Viewport(element, { onPick, onPointer, renderer })` legt ein `<canvas>` in `element` und füllt es.
+  - `setScene({ meshes })` zeigt die Meshes, ein Objekt pro Bauteil-ID. Ein Mesh hat `entityId`, `positions`, `normals` und `indices` in Projektkoordinaten (Meter, Z oben); ein `StoreyScene` aus `BackendClient` passt so, wie es ist. Verschiebung und Maßstab bleiben dabei stehen.
+  - `setPreview(linie)` zeigt eine Vorschaulinie (`{ start, end }`), `setPreview(null)` keine.
+  - `showAll()` zeigt die ganze Szene mittig; `dispose()` räumt auf.
+  - `onPick(id)`: Klick mit der linken Maustaste, die ID des getroffenen Bauteils oder `null` daneben. `onPointer({ kind, point })`: Zeiger bewegt (`"move"`) oder geklickt (`"click"`, vor `onPick`), `point` in Projektkoordinaten (Meter). Während die mittlere Maustaste verschiebt, kommt kein `onPointer`.
+- **Grundriss in M1:** orthografische Draufsicht, Blick von oben auf Z, x nach rechts, y nach oben. Zu Beginn liegt der Projektursprung in der Mitte, 1 m sind 50 px. Die mittlere Maustaste verschiebt, das Mausrad zoomt um den Mauszeiger. Wände sind in `--dim` gefüllt und in `--text` umrandet, die Vorschau ist `--accent`; die Farben liest der Viewport beim Start aus den CSS-Variablen.
+- **In React:** `<ViewportView label scene preview onPick onPointer />` legt den Viewport in ein `<div role="img">` mit dem Namen `label`. Beim Einhängen zeigt er die ganze Szene; danach bleiben Verschiebung und Maßstab, auch wenn eine neue Szene kommt (z. B. nach einer neuen Wand).
+- **Renderer:** WebGL 2 über `WebGLRenderer` von three.js; WebGPU kommt später. Ohne Angabe zeichnet der Viewport, wo der Browser WebGL 2 hat, in jsdom also nicht; `renderer: "none"` schaltet das Zeichnen ab. Szenenaufbau, Klick auf Bauteil und Umrechnung in Projektkoordinaten laufen auch ohne Renderer, deshalb lassen sie sich in jsdom testen. `viewportContent(element)` liefert, was der Viewport in `element` zeigt (IDs der Objekte, Vorschau), als Daten für Tests.
+
+Der **Grundriss** (`src/workspace/FloorPlan.tsx`) meldet sich für jeden Storey in `center` an, mit dem Titel „Grundriss “ + Name des Storeys, z. B. „Grundriss Erdgeschoss“. Er zeigt die Szene seines Storeys aus dem aktuellen Projektzustand und schreibt die Koordinaten des Mauszeigers in Metern, auf den Millimeter gerundet, in die Statusleiste (`x 1.235 m · y -0.500 m`). Ohne aktives Werkzeug schreibt ein Klick die ID der getroffenen Wand in den Hinweistext der Statusleiste; ein Klick daneben gibt den Hinweis zurück.
+
+Das **Wandwerkzeug** (`src/workspace/WallTool.ts`, `useWallTool`) gehört zum Grundriss und liegt außerhalb des Viewports; es kennt three.js nicht, nur Punkte in Projektkoordinaten und die Vorschaulinie.
+
+- Es bietet sich als Aktion „Wand“ an (in M1 ein Knopf in der Topbar, `pressed` = an). **W** schaltet es ein; **Escape** verwirft den ersten Punkt einer Wand oder schaltet das Werkzeug ohne einen aus. Tasten in einem Eingabefeld oder Dialog und mit Strg, Alt oder Meta beachtet es nicht.
+- Ablauf: bereit → erster Punkt → zweiter Klick legt die Wand an → wieder bereit; das Werkzeug bleibt an. Nach dem ersten Klick zeigt der Viewport die Vorschau vom ersten Punkt zum Mauszeiger. Beide Punkte werden auf Millimeter gerundet.
+- Es schickt `createWall` mit dem Storey des Tabs und den festen Startwerten Dicke 0.24 m und Höhe 2.80 m (`WALL_THICKNESS`, `WALL_HEIGHT`; M3 nimmt sie aus den Werkzeug-Voreinstellungen). Solange es an ist, nennt der Hinweistext die Startwerte und den nächsten Schritt. Den neuen Projektzustand gibt es an `onChanged`, die neue Wand erscheint also sofort; eine blockierte Wand oder ein Fehler erscheint als Toast mit der Meldung des Kerns.
+
+## Prüfung
+
+Das Panel **Prüfung** (`src/workspace/ValidationPanel.tsx`) meldet sich in `right` an. Es bekommt `diagnostics` und `geometryHints` aus dem Projektzustand als Props und zeigt sie als Tabelle mit den Spalten Stufe, Bauteil-ID und Meldung: zuerst die Diagnosen des Kernels in seiner Reihenfolge („Fehler“, „Warnung“), dann die Geometrie-Hinweise („Geometrie-Hinweis“). Die Meldungen stehen im Wortlaut von Kernel und Engine, die UI übersetzt nichts. Hat eine Diagnose keine Bauteil-ID, steht „—“ in der Spalte und der Pfad des Project Records unter der Meldung. Ohne Einträge zeigt das Panel einen Hinweis.
+
+Die Zähler „n Fehler · m Warnungen“ (bei genau einer „1 Warnung“) in der Statusleiste hängen nicht am Panel: `Workspace` zählt die Diagnosen des Projektzustands und gibt den Text der Statusleiste als Prop `counters` mit; sie zeigt ihn im Feld `counters`, solange keine Komponente dort etwas anderes schreibt. So bleiben die Zähler stehen, auch wenn eine spätere Shell das Panel ausblendet. Geometrie-Hinweise zählen nicht mit. Weil Panel und Statusleiste nur aus den Props zeichnen, ersetzt jeder neue Projektzustand, den die App nach einer Änderung weitergibt, Liste und Zähler.
+
+## Tests
+
+- Tests liegen unter `tests/` als `<thema>.test.tsx`, nicht neben dem Code in `src/`.
+- Sie prüfen, was der Nutzer sieht und auslöst: Rollen, Texte und Eingaben über React Testing Library. Auf interne Komponenten und ihren Zustand greifen sie nicht zu (Seam C in [ADR 0001](../docs/adr/0001-teststrategie.md)). Das Backend ersetzt im Test ein `MockBackendClient` mit den Daten, die der Test braucht: `render(<App backend={new MockBackendClient({ … })} />)`.
+- Sie laufen in jsdom, ohne Browser und ohne WebGL. `tests/setup.ts` lädt die Matcher von jest-dom (z. B. `toBeInTheDocument`), räumt nach jedem Test das DOM ab und ergänzt `showModal()` und `close()` von `<dialog>`, die jsdom nicht kennt.
+- Den Layout-Vertrag prüfen Tests mit Testkomponenten in einer `Shell` (`tests/layout-contract.test.tsx`); was eine angemeldete Komponente zeigt, prüfen sie über `App` mit dem Mock.
+- Den Viewport prüfen Tests ohne WebGL (`tests/viewport.test.ts`): Sie geben dem Element eine Größe, weil jsdom nichts anordnet, schalten den Renderer ab und lösen Zeiger-Ereignisse aus. Was er zeigt, lesen sie und Tests über `App` mit `viewportContent`. Die Szene einer Wand für den Mock baut `mockWallMesh` (in `src/backend/MockBackendClient.ts`).
+- Funktionen von Vitest werden importiert (`import { expect, test } from "vitest"`); globale Testfunktionen gibt es nicht.
+- Der End-to-End-Test liegt nicht unter `tests/`, sondern unter `e2e/`, mit eigener Konfiguration (`vitest.e2e.config.ts`); `npm test` führt ihn nicht aus.
+
+## End-to-End-Test
+
+Der End-to-End-Test (`e2e/demo.e2e.ts`, Seam D in [ADR 0001](../docs/adr/0001-teststrategie.md)) spielt die „Fertig, wenn“-Demo von M1 in der laufenden Desktop-App durch: App starten → „Neues Projekt“ → Wand mit zwei Klicks in den Grundriss zeichnen → Model Commit mit Nachricht → Projekt schließen → über „Zuletzt verwendet“ wieder öffnen → die Wand ist im Grundriss (ein Klick in seine Mitte zeigt `wall-001` im Hinweistext der Statusleiste) → `git log` im Projektordner zeigt genau diesen Commit. Klappt ein Schritt nicht, schlägt der Test fehl und nennt den Schritt, z. B. ohne Model Commit: „Step „`git log` in the project folder shows the Model Commit with the wall“ failed: … does not have any commits yet“.
+
+Er steuert die App über **tauri-driver** und **WebdriverIO**: tauri-driver ist ein WebDriver-Server, der msedgedriver startet; msedgedriver startet die App und steuert ihre WebView2. Der Test läuft mit Vitest (`remote()` von WebdriverIO, ohne dessen Testrunner), nur lokal unter Windows vor dem PR, nicht in der CI.
+
+### Voraussetzungen
+
+Einmal einrichten:
+
+1. **tauri-driver:** `cargo install tauri-driver --locked` (getestet mit 2.1.0). Es landet in `%USERPROFILE%\.cargo\bin` und damit im PATH; ein anderer Pfad geht über `TAURI_DRIVER`.
+2. **msedgedriver passend zur WebView2-Runtime**, nicht zum Browser Edge: Die App zeichnet in der WebView2, und deren Version weicht oft von der des Browsers ab (am 18.10.2026 WebView2 155.0.4283.62, Edge 154.0.4258.62). Die Version der WebView2 steht in der Registry:
+
+   ```powershell
+   (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+   ```
+
+   Dazu `https://msedgedriver.microsoft.com/<Version>/edgedriver_win64.zip` laden und außerhalb des Repos entpacken, z. B. nach `%LOCALAPPDATA%\msedgedriver\<Version>\`. `MSEDGEDRIVER` nennt den Pfad zu `msedgedriver.exe`; ohne die Variable sucht tauri-driver `msedgedriver.exe` im PATH. Nach einem Update der WebView2-Runtime braucht es den passenden neuen msedgedriver; mit einem unpassenden hängt der Start oder bricht ab.
+3. **Git** im PATH: Der Test liest `git log` im Projektordner.
+4. `npm ci` in `app/` (bringt WebdriverIO mit).
+
+### Aufruf
+
+Am einfachsten in **PowerShell** (nicht in der Eingabeaufforderung oder Git Bash, die `$env:` nicht kennen), im Ordner `app/`, mit geschlossenem Formwerk:
+
+```powershell
+cd C:\Users\pswaa\Programming\Formwerk\app   # Pfad des eigenen Klons
+$env:CARGO_TARGET_DIR = 'C:\Users\pswaa\fwt' # nur, wenn die App dort gebaut wird (siehe Desktop-App bauen und starten)
+$env:MSEDGEDRIVER = "$env:LOCALAPPDATA\msedgedriver\155.0.4283.62\msedgedriver.exe"
+npm run build                                # nur nach Änderungen an UI oder Rust
+cargo build -p formwerk-desktop              # nur nach Änderungen an UI oder Rust
+npm run e2e
+```
+
+Der Test startet die gebaute Debug-App und baut sie nicht selbst. Ohne Änderung seit dem letzten Build reichen die beiden Variablen und `npm run e2e`. Die Variablen gelten nur im aktuellen Terminal.
+
+- Die App sucht der Test unter `target\debug\formwerk-desktop.exe` im Repo, mit `CARGO_TARGET_DIR` in dessen Ordner `debug\`; `FORMWERK_E2E_APP` nennt einen anderen Pfad.
+- tauri-driver lauscht auf Port 4444, msedgedriver auf 4445; beide müssen frei sein.
+- Während des Laufs (rund 20 s) öffnet sich das Fenster der App und wird ferngesteuert; Maus und Tastatur ruhen lassen.
+- Zeilen mit `FORMWERK_E2E_PICKED_FOLDER` und `FORMWERK_E2E_USER_DATA_FOLDER` am Anfang sind Hinweise der App, keine Fehler; PowerShell zeigt sie manchmal rot.
+- Grün endet der Lauf mit `Test Files  1 passed (1)`.
+
+### Wenn er nicht startet
+
+| Meldung | Ursache und Abhilfe |
+| --- | --- |
+| `… is not recognized …` oder `command not found` bei `$env:` | Falsches Terminal: PowerShell nehmen. |
+| `npm error Missing script: "e2e"` | Falscher Ordner: erst `cd` in `app/`. |
+| `The desktop app is missing at …` | Die App ist nicht gebaut, oder `CARGO_TARGET_DIR` zeigt auf einen anderen Ordner als beim Build: bauen oder die Variable wie beim Build setzen. |
+| `tauri-driver could not start …` | tauri-driver fehlt: `cargo install tauri-driver --locked`. |
+| `tauri-driver exited with code …` oder `tauri-driver did not listen on port 4444 …` | msedgedriver nicht gefunden (`MSEDGEDRIVER` nicht gesetzt oder falscher Pfad), passt nicht zur WebView2-Runtime (Version prüfen, siehe [Voraussetzungen](#voraussetzungen)), oder Port 4444/4445 ist belegt, weil Formwerk oder ein alter Lauf noch offen ist. |
+
+### Was der Test ersetzt
+
+- **Ordner-Dialog und nutzerlokaler Ordner:** Ein Debug-Build liest zwei Umgebungsvariablen (`src-tauri/src/test_overrides.rs`). `FORMWERK_E2E_PICKED_FOLDER` ist die Antwort jedes Ordner-Dialogs, ohne dass einer erscheint (ersetzt in `src-tauri/src/folder_dialog.rs`); `FORMWERK_E2E_USER_DATA_FOLDER` ist der Ordner für nutzerlokale Daten statt `%APPDATA%\de.formwerk.desktop`. Ist eine gesetzt, schreibt die App das beim Start in ihre Konsole. Ein Release-Build (`cargo build --release`, die App für Nutzer) beachtet beide nicht; das belegt `src-tauri/tests/test_overrides.rs`.
+- **Alles im temporären Ordner:** Projektordner, nutzerlokaler Ordner (die eigene Liste „Zuletzt verwendet“ bleibt unberührt) und über `WEBVIEW2_USER_DATA_FOLDER` die Daten der WebView2. Nach einem grünen Lauf löscht der Test den Ordner; nach einem roten bleibt er stehen, und der Test nennt den Pfad.
+- **Autor des Commits:** Die App nimmt Name und E-Mail aus der Git-Konfiguration, die des Repositorys vor der des Nutzers; Umgebungsvariablen wie `GIT_AUTHOR_NAME` liest libgit2 nicht. Der Test setzt deshalb nach dem Anlegen `user.name` und `user.email` in der Konfiguration des neuen Projekts (`Formwerk E2E <e2e@formwerk.invalid>`) und erwartet genau diesen Autor im `git log`. So hängt er nicht von der Git-Identität des Rechners ab. Seine eigenen Git-Aufrufe laufen ohne globale und System-Konfiguration.
+
+## Abhängigkeiten
+
+Alle Versionen stehen exakt in `package.json`, ohne `^`; `.npmrc` sorgt dafür auch bei `npm install <paket>`. `package-lock.json` ist eingecheckt.
+
+three.js steht auf `0.186.1`, die Typen `@types/three` auf `0.186.0`, den neuesten Typen für 0.186 (geprüft auf npm am 18.10.2026). three.js allein hat rund 600 kB; deshalb liegt die Warnschwelle von Vite für die Größe eines Bundles in `vite.config.ts` bei 1000 kB.
+
+WebdriverIO (`webdriverio`, nur für den End-to-End-Test) steht auf `10.0.2`, der neuesten Version (geprüft auf npm am 18.10.2026; verlangt Node.js ab 22.19). Die letzte 9er-Version 9.32.0 zieht über `@puppeteer/browsers` Pakete mit bekannten Sicherheitslücken (`basic-ftp`, `extract-zip`; `npm audit`), 10.0.2 keine. Der Test verbindet sich nur mit tauri-driver; WebdriverIO lädt dabei weder Browser noch Treiber herunter.
+
+Tauri und tauri-specta nur in Versionen, die zueinander passen (geprüft auf crates.io und npm am 18.10.2026):
+
+| Paket | Version | Warum |
+| --- | --- | --- |
+| `tauri` (Rust) | 2.12.4 | neueste 2.x; ab 2.12 hält Tauri seine eigenen Crates mit `~` zusammen |
+| `tauri-build` (Rust) | 2.7.3 | gehört zu `tauri` 2.12.4 |
+| `@tauri-apps/api` (npm) | 2.12.4 | dieselbe Haupt- und Nebenversion wie `tauri` |
+| `tauri-specta` (Rust) | 2.0.0-rc.21 | noch eine RC-Reihe; verlangt `specta` =2.0.0-rc.22 und `specta-typescript` 0.0.9 |
+| `specta` (Rust) | 2.0.0-rc.22 | in `[workspace.dependencies]`, weil auch der Orchestrator seine Typen damit beschreibt |
+| `specta-typescript` (Rust) | 0.0.9 | passend zu `tauri-specta` |
+| `tauri-plugin-dialog` (Rust) | 2.8.3 | neueste 2.x, verlangt `tauri` ^2.12; 3.0 ist noch Alpha |
+
+## Gestaltung
+
+Farben und Schriften kommen aus dem [UI-Template](../Documentation/Refernez/formwerk-ui.html), Eckradien und No-Gos aus der [UI-Doku](../Documentation/ui/ui-README.md). Die Werte stehen als CSS-Variablen in `src/styles.css`.

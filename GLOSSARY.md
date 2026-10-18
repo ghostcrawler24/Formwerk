@@ -133,6 +133,12 @@ _Avoid_: Draft Element, View Geometry
 Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linienart, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View.
 _Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry, 2D Patch, Style Edit, Graphic Patch, Model Edit, 2D Geometry Edit
 
+## Oberfläche
+
+**Layout Contract (Layout-Vertrag)**:
+Abmachung, über die sich jede Komponente der Oberfläche (Panel, Tab, Dialog, Topbar, Statusleiste) mit id, Titel und bevorzugtem Platz bei der UI Shell anmeldet, ohne ihren Platz je zu erfahren; die Anordnung bestimmt allein die Shell. Hat mit dem Layout (Plan) nichts zu tun.
+_Avoid_: Layout (für die Anordnung der Oberfläche), Panel-Layout
+
 ## Git und Änderungen
 
 **Save**:

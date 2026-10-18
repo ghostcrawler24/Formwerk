@@ -4,3 +4,13 @@
 *.toml      text eol=lf
 Cargo.lock  text eol=lf
 fixtures/** text eol=lf
+
+# Frontend: dieselben Zeilenenden unter Windows und Linux, damit Dateien, die ein Werkzeug
+# erzeugt und ein Test mit der eingecheckten Fassung vergleicht (z. B. TypeScript-Bindings),
+# nach jedem Checkout byte-gleich sind.
+app/**/*.ts   text eol=lf
+app/**/*.tsx  text eol=lf
+app/**/*.json text eol=lf
+app/**/*.css  text eol=lf
+app/**/*.html text eol=lf
+app/**/*.md   text eol=lf

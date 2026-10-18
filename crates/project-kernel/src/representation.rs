@@ -25,50 +25,12 @@ use crate::format_project_record_path;
 
 pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
     let root = source.as_ref().to_path_buf();
-    let metadata = fs::metadata(&root).map_err(|source| ProjectKernelError::ReadPath {
-        path: root.clone(),
-        source,
-    })?;
-
-    if !metadata.is_dir() {
-        return Err(ProjectKernelError::NotDirectory { path: root });
-    }
+    require_directory(&root)?;
 
     let mut records = Vec::new();
     collect_project_records(&root, &root, &mut records)?;
-    records.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
 
-    let project_metadata = parse_project_metadata(&records);
-    let storeys = parse_storeys(&records);
-    let assets = parse_assets(&records);
-    let objects = parse_objects(&records);
-    let views = parse_views(&records);
-    let annotation_objects = parse_annotation_objects(&records);
-    let view_overrides = parse_view_overrides(&records);
-    let provenance_logs = parse_provenance_logs(&records);
-    let index = ProjectIndex::build(
-        project_metadata.as_ref(),
-        &storeys,
-        &assets,
-        &objects,
-        &views,
-        &annotation_objects,
-        &view_overrides,
-    );
-
-    Ok(ProjectSnapshot {
-        root,
-        records,
-        project_metadata,
-        storeys,
-        assets,
-        objects,
-        views,
-        annotation_objects,
-        view_overrides,
-        provenance_logs,
-        index,
-    })
+    Ok(ProjectSnapshot::from_records(root, records))
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +49,56 @@ pub struct ProjectSnapshot {
 }
 
 impl ProjectSnapshot {
+    /// Builds projections and Project Index from `records`, in any order.
+    fn from_records(root: PathBuf, mut records: Vec<ProjectRecord>) -> Self {
+        records.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
+
+        let project_metadata = parse_project_metadata(&records);
+        let storeys = parse_storeys(&records);
+        let assets = parse_assets(&records);
+        let objects = parse_objects(&records);
+        let views = parse_views(&records);
+        let annotation_objects = parse_annotation_objects(&records);
+        let view_overrides = parse_view_overrides(&records);
+        let provenance_logs = parse_provenance_logs(&records);
+        let index = ProjectIndex::build(
+            project_metadata.as_ref(),
+            &storeys,
+            &assets,
+            &objects,
+            &views,
+            &annotation_objects,
+            &view_overrides,
+        );
+
+        Self {
+            root,
+            records,
+            project_metadata,
+            storeys,
+            assets,
+            objects,
+            views,
+            annotation_objects,
+            view_overrides,
+            provenance_logs,
+            index,
+        }
+    }
+
+    /// The project state with `record` added, or replacing the record at its path, built in
+    /// memory exactly as if it had been loaded from the project folder.
+    pub(crate) fn with_record(&self, record: ProjectRecord) -> Self {
+        let mut records = self
+            .records
+            .iter()
+            .filter(|existing| existing.relative_path != record.relative_path)
+            .cloned()
+            .collect::<Vec<_>>();
+        records.push(record);
+        Self::from_records(self.root.clone(), records)
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -219,6 +231,26 @@ pub struct ProjectRecord {
 }
 
 impl ProjectRecord {
+    /// A record with the text `text` at `relative_path` (joined with `/`). JSON records are
+    /// parsed here, so invalid JSON keeps its text and lacks only the parsed value.
+    pub(crate) fn new(relative_path: PathBuf, text: String) -> Self {
+        let json = if relative_path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            == Some("json")
+        {
+            serde_json::from_str(&text).ok()
+        } else {
+            None
+        };
+
+        Self {
+            relative_path,
+            text,
+            json,
+        }
+    }
+
     pub fn relative_path(&self) -> &Path {
         &self.relative_path
     }
@@ -718,6 +750,8 @@ impl EntityKind {
 pub enum ProjectKernelError {
     NotDirectory { path: PathBuf },
     ReadPath { path: PathBuf, source: io::Error },
+    DirectoryNotEmpty { path: PathBuf },
+    WritePath { path: PathBuf, source: io::Error },
 }
 
 impl fmt::Display for ProjectKernelError {
@@ -729,6 +763,12 @@ impl fmt::Display for ProjectKernelError {
             ProjectKernelError::ReadPath { path, source } => {
                 write!(formatter, "could not read {}: {source}", path.display())
             }
+            ProjectKernelError::DirectoryNotEmpty { path } => {
+                write!(formatter, "{} is not an empty directory", path.display())
+            }
+            ProjectKernelError::WritePath { path, source } => {
+                write!(formatter, "could not write {}: {source}", path.display())
+            }
         }
     }
 }
@@ -736,11 +776,33 @@ impl fmt::Display for ProjectKernelError {
 impl Error for ProjectKernelError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            ProjectKernelError::NotDirectory { .. } => None,
-            ProjectKernelError::ReadPath { source, .. } => Some(source),
+            ProjectKernelError::NotDirectory { .. }
+            | ProjectKernelError::DirectoryNotEmpty { .. } => None,
+            ProjectKernelError::ReadPath { source, .. }
+            | ProjectKernelError::WritePath { source, .. } => Some(source),
         }
     }
 }
+
+/// `Ok` if `path` is a folder: [`ProjectKernelError::ReadPath`] if it cannot be read, e.g.
+/// because it does not exist, [`ProjectKernelError::NotDirectory`] if it is something else.
+pub(crate) fn require_directory(path: &Path) -> Result<(), ProjectKernelError> {
+    let metadata = fs::metadata(path).map_err(|source| ProjectKernelError::ReadPath {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    if metadata.is_dir() {
+        Ok(())
+    } else {
+        Err(ProjectKernelError::NotDirectory {
+            path: path.to_path_buf(),
+        })
+    }
+}
+
+/// Folders without Project Records, skipped at any depth while loading: `.cache/`
+/// holds derived outputs, `.git/` the Git repository that every project is.
+const SKIPPED_DIRECTORIES: &[&str] = &[".cache", ".git"];
 
 fn collect_project_records(
     root: &Path,
@@ -753,7 +815,8 @@ fn collect_project_records(
         let file_type = entry.file_type().map_err(read_path_error(root, &path))?;
 
         if file_type.is_dir() {
-            if entry.file_name() != ".cache" {
+            let file_name = entry.file_name();
+            if !SKIPPED_DIRECTORIES.iter().any(|name| file_name == *name) {
                 collect_project_records(root, &path, records)?;
             }
             continue;
@@ -761,19 +824,7 @@ fn collect_project_records(
 
         if is_project_record_path(&path) {
             let text = fs::read_to_string(&path).map_err(read_path_error(root, &path))?;
-            let relative_path = project_relative_path(root, &path);
-            let json = if path.extension().and_then(|extension| extension.to_str()) == Some("json")
-            {
-                serde_json::from_str(&text).ok()
-            } else {
-                None
-            };
-
-            records.push(ProjectRecord {
-                relative_path,
-                text,
-                json,
-            });
+            records.push(ProjectRecord::new(project_relative_path(root, &path), text));
         }
     }
 

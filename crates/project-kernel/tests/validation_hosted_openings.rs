@@ -246,38 +246,51 @@ fn hosted_openings_require_an_existing_wall_block_host() {
 }
 
 #[test]
-fn unavailable_or_malformed_host_wall_dimensions_do_not_add_opening_diagnostics() {
+fn unreadable_host_wall_dimensions_are_reported_on_the_wall_instead_of_the_opening() {
     let cases = [
         (
             "missing wall axis",
             r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project"},"parameters":{"height":2.8,"thickness":0.24}}"#,
             r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":99,"width":2,"height":1},"sillHeight":0.8}}"#,
+            "wall wall-001 placement.axis must contain exactly two points with three finite numbers each",
         ),
         (
             "malformed wall axis",
             r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":"not-an-axis"},"parameters":{"height":2.8,"thickness":0.24}}"#,
             r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":99,"width":2,"height":1},"sillHeight":0.8}}"#,
+            "wall wall-001 placement.axis must contain exactly two points with three finite numbers each",
         ),
         (
             "missing wall height",
             r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]},"parameters":{"thickness":0.24}}"#,
             r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":99}}}"#,
+            "wall wall-001 must declare parameters.height",
         ),
         (
             "malformed wall height",
             r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]},"parameters":{"height":"not-a-number","thickness":0.24}}"#,
             r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":99}}}"#,
+            "wall wall-001 parameters.height must be greater than zero",
         ),
     ];
 
-    for (case, wall, opening) in cases {
+    for (case, wall, opening, wall_message) in cases {
         let fixture = ProjectFixture::new();
         fixture.write("objects/wall-001/object.json", wall);
         fixture.write("objects/wall-001/window-issue-54.json", opening);
 
         let report = validate(&fixture);
 
-        assert_eq!(report.status(), ValidationStatus::Valid, "{case}");
-        assert_eq!(diagnostic_tuples(&report), [], "{case}");
+        assert_eq!(report.status(), ValidationStatus::Invalid, "{case}");
+        assert_eq!(
+            diagnostic_tuples(&report),
+            [(
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/object.json")),
+                Some("wall-001"),
+                wall_message,
+            )],
+            "{case}"
+        );
     }
 }

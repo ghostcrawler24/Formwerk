@@ -20,4 +20,4 @@ Quelle: [bschwind/opencascade-rs](https://github.com/bschwind/opencascade-rs). `
 
 **Lizenz:** LGPL-2.1, Text in [`LICENSE-opencascade-rs`](LICENSE-opencascade-rs). Die Änderungen sind der Patch oben. Was das für ein weitergegebenes Formwerk bedeutet, hält [ADR 0002](../docs/adr/0002-opencascade-binding-und-build.md) fest.
 
-**Zurück zu crates.io:** Sobald ein Release von opencascade-rs den Patch enthält, die beiden Ordner und die Einträge in `[patch.crates-io]` löschen und die Version im Geometry-Crate anheben.
+**Zurück zu crates.io:** Sobald ein Release von opencascade-rs den Patch enthält, die beiden Ordner und die Einträge in `[patch.crates-io]` löschen und die Version in `crates/geometry-occt` anheben.

@@ -1,0 +1,122 @@
+//! Errors of the orchestrator's operations, each with a message for the UI (German, like
+//! the UI; messages of the Project Kernel pass on in its wording).
+
+use std::error::Error;
+use std::fmt;
+use std::path::PathBuf;
+
+use serde::Serialize;
+
+/// Why an operation of the orchestrator did not take place. Nothing was changed unless a
+/// variant says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OrchestratorError {
+    /// The folder does not exist (any more). A recently used project in it is no longer
+    /// listed.
+    FolderMissing { folder: PathBuf },
+    /// A new project needs an empty folder; nothing was written.
+    FolderNotEmpty { folder: PathBuf },
+    /// The folder lacks Project Records every Formwerk project has, so it was left as it
+    /// is, without a repository.
+    NotAFormwerkProject {
+        folder: PathBuf,
+        /// The missing Project Records, e.g. `project.json`.
+        missing_records: Vec<String>,
+    },
+    /// The operation needs an open project.
+    NoOpenProject,
+    /// The Project Kernel could not read or write the project folder.
+    ProjectKernel { message: String },
+    /// Version control failed. A project created before stays on disk, but is not open; a
+    /// Model Commit was not made.
+    VersionControl { message: String },
+    /// A Model Commit needs a message; an empty one or one of only spaces was given.
+    EmptyCommitMessage,
+    /// The project has Validation Errors, so no Model Commit was made.
+    CommitBlocked {
+        /// Number of Validation Errors.
+        error_count: usize,
+    },
+    /// Nothing changed since the last Model Commit, so no empty commit was made.
+    NoChanges,
+    /// The Git configuration names no author, so no Model Commit was made.
+    CommitAuthorMissing {
+        /// The missing settings, e.g. `user.name` and `user.email`.
+        missing_settings: Vec<String>,
+    },
+}
+
+impl fmt::Display for OrchestratorError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::FolderMissing { folder } => {
+                write!(
+                    formatter,
+                    "Der Ordner „{}“ existiert nicht.",
+                    folder.display()
+                )
+            }
+            Self::FolderNotEmpty { folder } => write!(
+                formatter,
+                "Der Ordner „{}“ ist nicht leer. Ein neues Projekt braucht einen leeren Ordner.",
+                folder.display()
+            ),
+            Self::NotAFormwerkProject {
+                folder,
+                missing_records,
+            } => write!(
+                formatter,
+                "„{}“ ist kein Formwerk-Projekt: {} {}.",
+                folder.display(),
+                missing_records.join(" und "),
+                missing_verb(missing_records)
+            ),
+            Self::NoOpenProject => formatter.write_str("Es ist kein Projekt geöffnet."),
+            Self::ProjectKernel { message } | Self::VersionControl { message } => {
+                formatter.write_str(message)
+            }
+            Self::EmptyCommitMessage => {
+                formatter.write_str("Ein Model Commit braucht eine Nachricht.")
+            }
+            Self::CommitBlocked { error_count } => write!(
+                formatter,
+                "Kein Model Commit möglich: Das Projekt hat {error_count} Fehler."
+            ),
+            Self::NoChanges => formatter.write_str("Keine Änderungen"),
+            Self::CommitAuthorMissing { missing_settings } => write!(
+                formatter,
+                "Für den Autor des Model Commits {} in der Git-Konfiguration {}.",
+                missing_verb(missing_settings),
+                missing_settings.join(" und ")
+            ),
+        }
+    }
+}
+
+/// „fehlt“ for one missing thing, „fehlen“ for several.
+fn missing_verb(missing: &[String]) -> &'static str {
+    if missing.len() == 1 {
+        "fehlt"
+    } else {
+        "fehlen"
+    }
+}
+
+impl Error for OrchestratorError {}
+
+/// Why an operation did not take place, as the UI gets it: the UI shows the message and
+/// needs nothing else of the error.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct ErrorMessage {
+    /// Message for the user, in German; messages of the Project Kernel in its wording.
+    pub message: String,
+}
+
+/// The message of an [`OrchestratorError`] is its text (`Display`).
+impl From<OrchestratorError> for ErrorMessage {
+    fn from(error: OrchestratorError) -> Self {
+        Self {
+            message: error.to_string(),
+        }
+    }
+}

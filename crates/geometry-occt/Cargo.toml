@@ -1,0 +1,21 @@
+[package]
+name = "geometry-occt"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+# Jeder Doctest wäre ein eigenes Programm, das OpenCascade statisch linkt.
+doctest = false
+
+[dependencies]
+geometry = { path = "../geometry" }
+# Standard-Feature `builtin`: OpenCascade 7.8 aus dem Quellcode, statisch gelinkt.
+# Braucht CMake und Ninja im PATH (docs/plan.md, Vor dem Start).
+opencascade = "0.3"
+# Version von opencascade 0.3 (nimmt glam::DVec3 entgegen, exportiert glam nicht).
+glam = "0.24"
+
+[dev-dependencies]
+project-kernel = { path = "../project-kernel" }
+serde_json = "1"

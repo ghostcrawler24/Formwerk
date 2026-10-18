@@ -1,19 +1,22 @@
-//! Seam "geometry crate with fixture project", for P1 in addition to the seams of
-//! ADR 0001 (see ADR 0002): load a project through the Project Kernel, build display
-//! meshes and check them against what the kernel derives for the same walls. Expected
-//! values come from `derive_project_outputs`. An invalid or incomplete wall yields an
-//! error value for that wall only, and the test process keeps running. The three.js
-//! `BufferGeometry` JSON of a display mesh keeps its vertices and triangles.
+//! Seam G of ADR 0001: `geometry-occt` with fixture project, for the checks before
+//! OpenCascade (ADR 0002). Load a project through the Project Kernel, build display
+//! meshes with `OpenCascadeEngine` from the kernel's typed wall parameters (ADR 0004) and
+//! check them against what the kernel derives for the same walls. Expected values come
+//! from `derive_project_outputs`. A wall the engine cannot build yields an error value for
+//! that wall only, and the test process keeps running. The three.js `BufferGeometry` JSON
+//! of a display mesh keeps its vertices and triangles. `OpenCascadeEngine` also runs the
+//! contract of every engine from `geometry`; it lives in this test program because every
+//! test program here links OpenCascade.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use geometry::{
-    DisplayMesh, GeometryError, OpenCascadeEngine, StraightWall, WallDimension, wall_meshes,
-};
+use geometry::{DisplayMesh, GeometryError, StraightWall, WallDimension, contract, wall_meshes};
+use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
-    DerivedProjectOutputs, ProjectSnapshot, derive_project_outputs, load_project,
+    DerivedProjectOutputs, ProjectSnapshot, derive_project_outputs, derive_wall_parameters,
+    load_project,
 };
 use serde_json::{Value, json};
 
@@ -25,6 +28,11 @@ use project_fixture::ProjectFixture;
 const COORDINATE_TOLERANCE: f64 = 1e-5;
 /// Allowed relative deviation of the mesh volume from the kernel's `volume` quantity.
 const VOLUME_TOLERANCE: f64 = 1e-5;
+
+#[test]
+fn open_cascade_engine_fulfils_the_contract_of_every_engine() {
+    contract::assert_fulfilled_by(&OpenCascadeEngine);
+}
 
 #[test]
 fn minimal_valid_project_yields_one_display_mesh_for_wall_001() {
@@ -101,7 +109,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         thickness: 0.2,
         height: 3.0,
     };
-    let snapshot = snapshot_with_record(&wall_record(&wall));
+    let snapshot = snapshot_with_wall(&wall);
     let outputs = derive_project_outputs(&snapshot);
 
     let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
@@ -115,30 +123,6 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
     assert_valid_buffers(mesh);
     assert_matches_kernel(mesh, &outputs);
     assert_closed_and_outward(mesh);
-}
-
-#[test]
-fn wall_record_without_height_reports_an_incomplete_wall_and_other_walls_still_mesh() {
-    let snapshot = snapshot_with_record(&json!({
-        "id": "wall-open",
-        "recordSchemaVersion": 1,
-        "type": "wall",
-        "role": "block",
-        "placement": {
-            "coordinateFrame": "project",
-            "axis": [[0.0, 3.0, 0.0], [4.0, 3.0, 0.0]],
-        },
-        "parameters": { "thickness": 0.24 },
-    }));
-
-    let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
-
-    assert_only_error(
-        &meshes,
-        &GeometryError::IncompleteWall {
-            entity_id: "wall-open".to_string(),
-        },
-    );
 }
 
 #[test]
@@ -250,6 +234,7 @@ fn wall_record(wall: &StraightWall) -> Value {
         "recordSchemaVersion": 1,
         "type": "wall",
         "role": "block",
+        "references": { "baseStorey": "storey-ground" },
         "placement": {
             "coordinateFrame": "project",
             "axis": [wall.axis_start, wall.axis_end],
@@ -258,24 +243,31 @@ fn wall_record(wall: &StraightWall) -> Value {
     })
 }
 
-/// Snapshot of a test project with wall-001 and one more 3D Object from its Project
-/// Record.
-fn snapshot_with_record(record: &Value) -> ProjectSnapshot {
-    let entity_id = record["id"].as_str().expect("record should have an ID");
+/// Snapshot of a test project with wall-001 and the given wall. The kernel offers the
+/// wall as typed wall parameters with exactly its values, so it reaches the engine as
+/// given.
+fn snapshot_with_wall(wall: &StraightWall) -> ProjectSnapshot {
     let fixture = ProjectFixture::new();
     fixture.write(
-        &format!("objects/{entity_id}/object.json"),
-        record.to_string(),
+        &format!("objects/{}/object.json", wall.entity_id),
+        wall_record(wall).to_string(),
     );
-    load_project(fixture.path()).expect("test project should load")
+    let snapshot = load_project(fixture.path()).expect("test project should load");
+    let typed_walls: Vec<StraightWall> = derive_wall_parameters(&snapshot)
+        .iter()
+        .map(StraightWall::from)
+        .collect();
+    assert!(
+        typed_walls.contains(wall),
+        "the kernel should offer {} with the given values, offers {typed_walls:?}",
+        wall.entity_id
+    );
+    snapshot
 }
 
 /// Display meshes of a test project with wall-001 and the given wall.
 fn meshes_with_wall(wall: &StraightWall) -> Vec<Result<DisplayMesh, GeometryError>> {
-    wall_meshes(
-        &OpenCascadeEngine,
-        &snapshot_with_record(&wall_record(wall)),
-    )
+    wall_meshes(&OpenCascadeEngine, &snapshot_with_wall(wall))
 }
 
 /// Only the given wall fails, as invalid in the given dimension.

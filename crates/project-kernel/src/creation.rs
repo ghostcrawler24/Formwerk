@@ -1,0 +1,130 @@
+//! Project creation: the kernel turns an empty folder into a new project of
+//! exactly `project.json` and `storeys.json`. Git is not part of the kernel.
+
+use std::fs;
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::representation::require_directory;
+use crate::validation::RECORD_SCHEMA_VERSION;
+use crate::writing::{format_project_record, write_new_project_record};
+use crate::{ProjectKernelError, ProjectSnapshot, load_project};
+
+/// Creates a new project in the empty folder `folder` and returns it as loaded
+/// from there.
+///
+/// `project.json` takes the folder name as project name and derives the project
+/// ID from it; `storeys.json` holds the one Storey `storey-ground` „Erdgeschoss“
+/// at elevation 0.0. A folder with any entry is rejected before anything is
+/// written, so a project never mixes with foreign files.
+pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
+    let folder = folder.as_ref();
+    let read_error = |source| ProjectKernelError::ReadPath {
+        path: folder.to_path_buf(),
+        source,
+    };
+
+    require_directory(folder)?;
+    if let Some(entry) = fs::read_dir(folder).map_err(read_error)?.next() {
+        entry.map_err(read_error)?;
+        return Err(ProjectKernelError::DirectoryNotEmpty {
+            path: folder.to_path_buf(),
+        });
+    }
+
+    let name = folder_name(folder).map_err(read_error)?;
+    let records = [
+        (
+            "project.json",
+            format_project_record(&ProjectJson {
+                id: project_id(&name),
+                record_schema_version: RECORD_SCHEMA_VERSION,
+                record_type: "formwerkProject",
+                name: &name,
+            }),
+        ),
+        (
+            "storeys.json",
+            format_project_record(&StoreyCollectionJson {
+                record_schema_version: RECORD_SCHEMA_VERSION,
+                record_type: "storeyCollection",
+                storeys: [StoreyJson {
+                    id: "storey-ground",
+                    name: "Erdgeschoss",
+                    elevation: 0.0,
+                }],
+            }),
+        ),
+    ];
+    for (relative_path, text) in &records {
+        write_new_project_record(folder, relative_path, text)?;
+    }
+
+    load_project(folder)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectJson<'a> {
+    id: String,
+    record_schema_version: i64,
+    #[serde(rename = "type")]
+    record_type: &'static str,
+    name: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StoreyCollectionJson {
+    record_schema_version: i64,
+    #[serde(rename = "type")]
+    record_type: &'static str,
+    storeys: [StoreyJson; 1],
+}
+
+#[derive(Serialize)]
+struct StoreyJson {
+    id: &'static str,
+    name: &'static str,
+    elevation: f64,
+}
+
+/// Name of the folder as its last path component; `.` and `..` resolve to the
+/// folder they stand for. A file system root has no name.
+fn folder_name(folder: &Path) -> std::io::Result<String> {
+    let name = match folder.file_name() {
+        Some(name) => name.to_owned(),
+        None => fs::canonicalize(folder)?
+            .file_name()
+            .map(ToOwned::to_owned)
+            .unwrap_or_default(),
+    };
+    Ok(name.to_string_lossy().into_owned())
+}
+
+/// `project-` plus the folder name in lower case, with umlauts and ß transliterated
+/// first (ä → ae, ö → oe, ü → ue, ß → ss) and every run of characters other than
+/// a–z and 0–9 joined into one `-`, without `-` at either end of the name part.
+fn project_id(folder_name: &str) -> String {
+    let mut transliterated = String::new();
+    for character in folder_name.to_lowercase().chars() {
+        match character {
+            'ä' => transliterated.push_str("ae"),
+            'ö' => transliterated.push_str("oe"),
+            'ü' => transliterated.push_str("ue"),
+            'ß' => transliterated.push_str("ss"),
+            // Combining diaeresis of a decomposed umlaut (a + ◌̈), as macOS may
+            // store folder names.
+            '\u{308}' if transliterated.ends_with(['a', 'o', 'u']) => transliterated.push('e'),
+            _ => transliterated.push(character),
+        }
+    }
+    let words = transliterated
+        .split(|character: char| !matches!(character, 'a'..='z' | '0'..='9'))
+        .filter(|word| !word.is_empty());
+    std::iter::once("project")
+        .chain(words)
+        .collect::<Vec<_>>()
+        .join("-")
+}

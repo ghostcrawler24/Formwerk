@@ -1,6 +1,6 @@
 {
   "id": "project-invalid-object-role",
   "recordSchemaVersion": 1,
-  "type": "cadAgentProject",
+  "type": "formwerkProject",
   "name": "Invalid Object Role"
 }

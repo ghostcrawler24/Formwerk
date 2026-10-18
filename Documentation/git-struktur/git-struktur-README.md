@@ -33,7 +33,7 @@ flowchart LR
 
 ## Umfang im MVP
 
-**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+**Stand:** Beschlossen am 12.10.2026. Gebaut ist davon in M1 nur der Model Commit im lokalen Repository (siehe [Stand](#stand)); Branches, Push/Pull, Merge, Issues und die Darstellung als Grafik sind nicht gebaut.
 
 Git ist im MVP **lokal und online (GitHub) verbunden**. Ein Projekt lässt sich zwischen **mindestens zwei Computern** austauschen und gemeinsam bearbeiten.
 
@@ -83,7 +83,16 @@ Details: [Plattformen](../software-architektur/plattformen.md).
 
 ## Stand
 
-Git selbst ist **noch nicht angebunden**. Beschlossen ist der Aufbau der Git Integration (17.10.2026, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md#versioncontrol-version-control-und-version-control-git), gebaut mit M1): `trait VersionControl` im Crate `version-control`, lokales Git über libgit2 im Crate `version-control-git`; der Application Orchestrator kennt nur den Trait, sodass Web und iPad später eine Umsetzung über GitHub bekommen können. Gebaut ist der Baustein für die spätere Working-Changes-Ansicht: `cad-agent-kernel summarize` vergleicht zwei Projektordner und listet die Änderungen pro Bauteil auf (siehe [Project Kernel](../software-architektur/project-kernel.md)). Der folgende Ausgabetext ist in einem Test festgehalten:
+Git ist **zum Teil angebunden**, gebaut in M1 ([#23](https://github.com/ghostcrawler24/Formwerk/issues/23), [#25](https://github.com/ghostcrawler24/Formwerk/issues/25), [#33](https://github.com/ghostcrawler24/Formwerk/issues/33)). Der Aufbau der Git Integration ist gebaut, wie am 17.10.2026 beschlossen ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md#versioncontrol-version-control-und-version-control-git)): `trait VersionControl` im Crate `version-control`, lokales Git über libgit2 (gebündelt, statisch gelinkt) im Crate `version-control-git`; der Application Orchestrator kennt nur den Trait, sodass Web und iPad später eine Umsetzung über GitHub bekommen können. Sie kann ein **Repository sicherstellen**: Ist ein Projektordner beim Anlegen oder Öffnen selbst kein Repository, wird eines angelegt, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt, ohne Commit. Übergeordnete Ordner werden nie durchsucht; ein Projekt in einem anderen Repository bekommt ein eigenes, und das andere bleibt unverändert. Außerdem kann sie prüfen, ob es **Working Changes** gibt, und einen **Model Commit** machen, den der Application Orchestrator anbietet; in der App kommt er mit dem Dialog in der Topbar ([#33](https://github.com/ghostcrawler24/Formwerk/issues/33)). Der Model Commit nimmt alles im Projektordner auf, was `.gitignore` nicht ausschließt, also nie `.cache/`, auch gelöschte Dateien. Autor sind Name und E-Mail aus der Git-Konfiguration (`user.name`, `user.email`); fehlen sie, nennt die Meldung die fehlenden Einstellungen. Ohne Nachricht, solange der Kernel im Projektordner Fehler findet, und ohne Working Changes („Keine Änderungen“) entsteht kein Commit. Beim Anlegen eines Projekts entsteht keiner; der erste Model Commit des Nutzers ist der erste Commit. Die Nachricht beginnt mit der Nachricht des Nutzers; gibt es Warnungen, folgt nach einer Leerzeile der Abschnitt `Warnungen:` mit einer Zeile pro Warnung (Bauteil-ID, Meldung des Kernels), z. B.:
+
+```text
+Notiz zur Tür
+
+Warnungen:
+- annotation-orphaned-door-note: annotation annotation-orphaned-door-note is orphaned: related 3D Object door-missing is missing
+```
+
+Eine Ansicht der Working Changes gibt es noch nicht (M8). Gebaut ist außerdem der Baustein für die spätere Working-Changes-Ansicht: `cad-agent-kernel summarize` vergleicht zwei Projektordner und listet die Änderungen pro Bauteil auf (siehe [Project Kernel](../software-architektur/project-kernel.md)). Der folgende Ausgabetext ist in einem Test festgehalten:
 
 ```text
 Change Summary

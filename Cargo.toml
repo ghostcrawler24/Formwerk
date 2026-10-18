@@ -1,5 +1,14 @@
 [workspace]
-members = ["crates/cad-agent-kernel", "crates/geometry", "crates/project-kernel"]
+members = [
+    "app/src-tauri",
+    "crates/application-orchestrator",
+    "crates/cad-agent-kernel",
+    "crates/geometry",
+    "crates/geometry-occt",
+    "crates/project-kernel",
+    "crates/version-control",
+    "crates/version-control-git",
+]
 # Vendorte Fremd-Crates: keine Workspace-Mitglieder, also ohne fmt/Clippy der Gates.
 exclude = ["third_party"]
 resolver = "2"
@@ -7,6 +16,11 @@ resolver = "2"
 [workspace.package]
 edition = "2024"
 rust-version = "1.85"
+
+[workspace.dependencies]
+# Typen von BackendClient für TypeScript (Orchestrator und Tauri-App). Exakt dieselbe
+# Version, die tauri-specta in app/src-tauri verlangt; specta 2 ist noch eine RC-Reihe.
+specta = { version = "=2.0.0-rc.22", features = ["derive"] }
 
 # opencascade-rs 0.3.0 baut unter MSVC nicht; die gepatchten Kopien liegen in
 # third_party/ (siehe third_party/README.md).

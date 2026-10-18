@@ -10,14 +10,14 @@ Einmal pro Rechner, bevor M0 beginnt:
 
 - [x] Git, Node, Rust (rustup), GitHub CLI `gh`, VS 2022 Build Tools mit C++ installiert (16.10.2026)
 - [x] **Bei GitHub anmelden (16.10.2026):** im Prompt von Claude Code `! gh auth login` eingeben (das `!` führt den Befehl direkt im Terminal aus), dann *GitHub.com* → *HTTPS* → *Login with a web browser* wählen und den angezeigten Code im Browser bestätigen. Prüfen mit `! gh auth status`.
-- [ ] **CMake und Ninja in den PATH (ab P1):** Das Geometry-Crate baut OpenCascade beim ersten Build aus dem Quellcode und braucht dafür CMake und Ninja im PATH. Beide liegen in den VS 2022 Build Tools, Cargo findet sie dort aber nicht von selbst. Einmal in PowerShell ausführen, danach Terminal, VS Code und Claude Code neu starten:
+- [ ] **CMake und Ninja in den PATH (ab P1):** Das Crate `geometry-occt` baut OpenCascade beim ersten Build aus dem Quellcode und braucht dafür CMake und Ninja im PATH. Beide liegen in den VS 2022 Build Tools, Cargo findet sie dort aber nicht von selbst. Einmal in PowerShell ausführen, danach Terminal, VS Code und Claude Code neu starten:
   ```powershell
   $cm = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake'
   $user = [Environment]::GetEnvironmentVariable('Path', 'User')
   [Environment]::SetEnvironmentVariable('Path', "$user;$cm\CMake\bin;$cm\Ninja", 'User')
   ```
   Prüfen mit `cmake --version` und `ninja --version`. Eine eigene Installation von CMake (auch 4.x) und Ninja geht ebenso; Generator und CMake-Richtlinie setzt `.cargo/config.toml`.
-  **Der erste Build dauert rund 45 Minuten:** Der erste `cargo build` oder `cargo test --workspace` kompiliert OpenCascade 7.8 (rund 5.400 Dateien; gemessen am 16.10.2026 mit `-j 8` auf 8 Kernen/16 Threads und 16 GB RAM: 34,5 Minuten OpenCascade, rund 4 Minuten Bindings und Crates; ein kalter `cargo test --workspace --no-run` in einem Lauf am 17.10.2026: 46,5 Minuten ohne Ruhezustand). Danach dauert ein Build nach einer Änderung im Geometry-Crate Sekunden; der erste `cargo build --release` braucht noch einmal rund 5 Minuten (OpenCascade wird nur geprüft, die Bindings neu kompiliert). Jeder Worktree mit eigenem `target/` und jedes `cargo clean` baut OpenCascade neu. Bei wenig freiem RAM mit `-j 8` oder `-j 4` bauen. Den Pfad zum `target/`-Ordner kurz halten (höchstens rund 110 Zeichen), sonst stoßen die Objektdateien von OpenCascade an die Pfadgrenze von Windows (260 Zeichen).
+  **Der erste Build dauert rund 45 Minuten:** Der erste `cargo build` oder `cargo test --workspace` kompiliert OpenCascade 7.8 (rund 5.400 Dateien; gemessen am 16.10.2026 mit `-j 8` auf 8 Kernen/16 Threads und 16 GB RAM: 34,5 Minuten OpenCascade, rund 4 Minuten Bindings und Crates; ein kalter `cargo test --workspace --no-run` in einem Lauf am 17.10.2026: 46,5 Minuten ohne Ruhezustand). Danach dauert ein Build nach einer Änderung in `geometry-occt` Sekunden; der erste `cargo build --release` braucht noch einmal rund 5 Minuten (OpenCascade wird nur geprüft, die Bindings neu kompiliert). Jeder Worktree mit eigenem `target/` und jedes `cargo clean` baut OpenCascade neu. Bei wenig freiem RAM mit `-j 8` oder `-j 4` bauen. Den Pfad zum `target/`-Ordner kurz halten (höchstens rund 110 Zeichen), sonst stoßen die Objektdateien von OpenCascade an die Pfadgrenze von Windows (260 Zeichen).
 
 ## Termine
 
@@ -71,7 +71,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | --- | --- | --- | --- | --- | --- | --- |
 | M0 | Übernahme und Tooling | – | Basis | Pascal | fertig | [#1](https://github.com/ghostcrawler24/Formwerk/issues/1) |
 | P1 | Prototyp: OpenCascade aus Rust | M0 | Basis | Pascal | fertig | [#8](https://github.com/ghostcrawler24/Formwerk/issues/8) |
-| M1 | Walking Skeleton | P1 | Basis | Pascal | Spec | [#15](https://github.com/ghostcrawler24/Formwerk/issues/15) |
+| M1 | Walking Skeleton | P1 | Basis | Pascal | fertig | [#15](https://github.com/ghostcrawler24/Formwerk/issues/15) |
 | M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | offen | |
 | M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | offen | |
 | M4L | Minimal-Shell | M1 | UI | Pascal | offen | |
@@ -153,7 +153,7 @@ flowchart LR
 
 - **Ziel:** Ein dünner Pfad durch die ganze Architektur.
 - **Umfang:** Tauri-App mit React-Shell; [Startseite](../Documentation/ui/ui-README.md#startseite) mit neuem Projekt, Öffnen und zuletzt verwendet; `BackendClient` mit aus Rust erzeugten TypeScript-Typen; Application Orchestrator; Viewport als abgeschlossene Komponente; **Layout-Vertrag** (Plätze Topbar, links, Mitte mit Tabs, rechts, Statusleiste; wie sich eine Komponente mit id, Titel und bevorzugtem Platz anmeldet) mit einer einfachen Shell, die ihn erfüllt; `GeometryEngine` mit dem Ergebnis aus P1, Schnittstelle (`geometry`) und OpenCascade (`geometry-occt`) in getrennten Crates ([ADR 0003](adr/0003-trait-und-umsetzung-in-getrennten-crates.md)); gerade Wand mit Achse, Dicke und Höhe im Grundriss eines Standard-Storeys; Validation Errors und Warnings sichtbar; lokaler Model Commit über `trait VersionControl`, Trait (`version-control`) und lokales Git (`version-control-git`) ebenfalls in getrennten Crates; CI um Frontend-Tests und Typecheck erweitert.
-- **Kernel anpassen (erste Tickets):** Ein leeres Projekt ist gültig (heute Validation Error „mindestens ein 3D Object“); `.git/` beim Laden überspringen; Schreiben über den Kernel: Projekt anlegen (`project.json`, `storeys.json` mit Standard-Storey), Wand anlegen und speichern; Projekttyp `cadAgentProject` umbenennen oder bewusst behalten.
+- **Kernel anpassen (erste Tickets):** Ein leeres Projekt ist gültig (vorher Validation Error „mindestens ein 3D Object“); `.git/` beim Laden überspringen; Schreiben über den Kernel: Projekt anlegen (`project.json`, `storeys.json` mit Standard-Storey), Wand anlegen und speichern; Projekttyp `cadAgentProject` in `formwerkProject` umbenennen.
 - **Nicht drin:** Einstellungsdialog, Schichten, 3D-View, Bearbeiten, Branches.
 - **Fertig, wenn:** App starten → neues Projekt → Wand zeichnen → Model Commit; das Projekt schließen und über „Zuletzt verwendet“ wieder öffnen, die Wand ist da, und `git log` im Projektordner zeigt den Commit.
 - **Doku:** [Software-Architektur](../Documentation/software-architektur/software-architektur-README.md), [Fehler und Warnungen](../Documentation/software-architektur/software-architektur-README.md#fehler-und-warnungen), [Schnittstelle zum Backend](../Documentation/ui/ui-README.md#schnittstelle-zum-backend), [Viewport](../Documentation/software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente), [Ordnerstruktur](../Documentation/text-basiertes-speichern/ordnerstruktur.md), [Git-Ablauf](../Documentation/git-struktur/git-struktur-README.md#ablauf)

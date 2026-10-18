@@ -1,11 +1,12 @@
 # Wand (`wall`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Prototyp (gerade Wand); gebogene und schräge Wände beschlossen, nicht gebaut
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Gerade Wand gebaut in M1 (Wandwerkzeug im Grundriss, siehe [Neue Wand](#neue-wand)); Bezugsseite, Aufbau, gebogene und schräge Wände beschlossen, nicht gebaut
 
 - **Achse:** gerade Strecke aus zwei Punkten. Eine Polylinien-Wand (Polywand) besteht aus mehreren Wänden, die direkt miteinander verknüpft sind.
   - **Gebogene Wände** sind im MVP (beschlossen am 13.10.2026, bisher „später“). ADR [0064](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0064-mvp-walls-use-straight-segment-axes.md) (nur gerade Achsen) wird angepasst.
   - **Schräge Wände** sind im MVP (beschlossen am 13.10.2026), wie in ArchiCAD.
 - **Höhe** und **Dicke**. Die Dicke kommt entweder direkt aus `thickness` (einfache Wand, optional mit einem [Baustoff](cad-attribute.md#baustoff) über `materialRef`) oder aus `assemblyRef` (mehrschichtiger Aufbau) – genau eins von beiden, das prüft der Kernel.
+- **Prüfung im Kernel** (seit M1, damit Kernel und Geometry Engine dieselben Wände annehmen): `placement.axis` besteht aus genau zwei Punkten mit je drei endlichen Zahlen, hat im Grundriss eine Länge größer null, und beide Endpunkte liegen exakt gleich hoch; `parameters.height` ist vorhanden und größer null. Sonst ist die Wand ein Validation Error. Die Einschränkung auf zwei Punkte gilt, bis M3 den Bogen einführt, die auf gleich hohe Endpunkte, bis M3 die Neigung festlegt. Mindest- und Höchstmaße prüft nur die Engine.
 - **Bezugsseite** `referenceSide`: Sie legt fest, wohin die Dicke von der Achse aus wächst. Beschlossen, vom Kernel aber noch nicht geprüft.
   - `left` / `right` / `center`: Achse an der linken Kante, rechten Kante oder in der Mitte. Die Mitte heißt bei Wand und Decke einheitlich `center` (beschlossen am 12.10.2026); ADR 0068 schreibt noch `centered`.
   - **Schicht** (neu, 12.10.2026): Die Achse liegt am **Übergang zwischen zwei Schichten** des Aufbaus, z. B. zwischen Tragwerk und Dämmung.
@@ -28,6 +29,53 @@
   "parameters": { "height": 2.8, "thickness": 0.24 }
 }
 ```
+
+## Neue Wand
+
+Seit M1 legt der Project Kernel eine Wand mit der Änderung **„Wand anlegen“** an (`apply_change`, siehe [Project Kernel](../software-architektur/project-kernel.md#was-der-code-noch-nicht-kann)). Eingabe sind Base Storey (ID), Start- und Endpunkt im Grundriss (x, y in m), Dicke und Höhe. Der Kernel
+
+- vergibt die ID `wall-NNN` (mindestens dreistellig) als höchste vorhandene Nummer plus 1. Lücken füllt er nicht: Gibt es `wall-007`, kommt `wall-008`, auch wenn `wall-002` fehlt;
+- setzt z beider Achspunkte auf die Höhenlage (`elevation`) des Base Storey; was ein Versatz bedeutet, legt M3 fest;
+- schreibt `objects/wall-NNN/object.json` mit `id`, `recordSchemaVersion` 1, `type` `wall`, `role` `block`, `name` „Wand“, `references.baseStorey`, `placement` (`coordinateFrame` `project`, `axis`) und `parameters` (`height`, `thickness`), ohne `referenceSide` und `layerRef` (beides M3). Das Format ist dasselbe wie bei einem [neuen Projekt](../text-basiertes-speichern/ordnerstruktur.md#neues-projekt);
+- prüft vorher das Projekt mit der neuen Wand im Speicher. Ergibt das einen Validation Error, etwa bei einer Wand ohne Länge oder auf einem unbekannten Storey, ist die Änderung **blockiert**, und keine Datei ändert sich. Ein Projekt, das schon einen Fehler hat, nimmt deshalb erst eine Wand an, wenn der Fehler behoben ist. Warnungen blockieren nicht.
+
+Eine 4 m lange Wand auf dem Erdgeschoss eines neuen Projekts, Dicke 0.24 m, Höhe 2.80 m:
+
+```json
+{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wand",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+Im offenen Projekt legt der Application Orchestrator die Wand an (`create_wall`, [#24](https://github.com/ghostcrawler24/Formwerk/issues/24)): Er gibt die Eingabe an „Änderung anwenden“ weiter, lädt das Projekt danach über den Kernel neu und gibt den neuen Projektzustand zurück (Name, Storeys, Diagnosen, Geometrie-Hinweise und die Szene jedes Storeys). Die neue Wand steht darin in der Szene ihres Base Storey; nur sie geht an die Geometrie-Engine, die übrigen Meshes hält der Orchestrator im Speicher ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). Eine blockierte Wand ist ein Ergebnis „blockiert“, kein Fehler: Es enthält den Prüfbericht und eine Meldung für die UI mit den Validation Errors des Kernels, etwa „Die Wand wurde nicht angelegt: wall wall-001 placement.axis must have a length greater than zero in plan.“, und der Projektzustand bleibt unverändert. Ohne offenes Projekt meldet der Orchestrator „Es ist kein Projekt geöffnet.“
+
+In der App zeichnet man die Wand mit dem **Wandwerkzeug** im Grundriss ([#31](https://github.com/ghostcrawler24/Formwerk/issues/31)): Knopf „Wand“ in der Topbar oder Taste **W**, dann zwei Klicks für Anfangs- und Endpunkt, auf Millimeter gerundet; dazwischen zeigt eine Vorschaulinie die Achse, **Escape** bricht ab. Dicke 0.24 m und Höhe 2.80 m sind in M1 fest; M3 nimmt sie aus den Werkzeug-Voreinstellungen. Eine blockierte Wand erscheint als kurze Meldung mit dem Text des Kernels. Im Code: *Viewport* in [`app/README.md`](../../app/README.md#viewport).
 
 ## Offen
 

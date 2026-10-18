@@ -54,7 +54,7 @@ fn metadata_tuple(metadata: &DerivedOutputMetadata) -> (&str, DerivedOutputKind,
 fn duplicate_objects_retain_every_projection_but_index_the_last_and_report_each_predecessor() {
     let fixture = ProjectFixture::new();
     // The Project is indexed before other kinds but sorts after them by ID.
-    fixture.write("project.json", r#"{"id":"z-project","recordSchemaVersion":1,"type":"cadAgentProject","name":"Late-sorting project"}"#);
+    fixture.write("project.json", r#"{"id":"z-project","recordSchemaVersion":1,"type":"formwerkProject","name":"Late-sorting project"}"#);
     // Write in reverse discovery order. Three occurrences distinguish the
     // immediately preceding record from the original record in diagnostics.
     fixture.write("objects/wall-001/object.json", LAST_HOST);
@@ -145,7 +145,7 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
         (
             Project,
             "project.json",
-            r#"{"id":"shared","recordSchemaVersion":1,"type":"cadAgentProject","name":"Shared project"}"#,
+            r#"{"id":"shared","recordSchemaVersion":1,"type":"formwerkProject","name":"Shared project"}"#,
         ),
         (
             Storey,
