@@ -34,7 +34,7 @@ mod scene;
 mod state;
 
 pub use changes::{ChangeResult, ChangeStatus, NewWall};
-pub use error::OrchestratorError;
+pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use recent_projects::RecentProject;
 pub use scene::{GeometryHint, SceneMesh, StoreyScene};

@@ -4,7 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use application_orchestrator::{
-    DiagnosticSeverity, Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectStorey,
+    DiagnosticSeverity, ErrorMessage, Orchestrator, OrchestratorError, ProjectDiagnostic,
+    ProjectStorey,
 };
 
 mod support;
@@ -96,6 +97,23 @@ fn the_message_for_a_folder_that_is_no_formwerk_project_names_the_missing_record
     assert_eq!(
         message(&["project.json", "storeys.json"]),
         "„C:/Notizen“ ist kein Formwerk-Projekt: project.json und storeys.json fehlen."
+    );
+}
+
+#[test]
+fn an_error_crosses_to_the_ui_as_its_message() {
+    let error = OrchestratorError::FolderNotEmpty {
+        folder: PathBuf::from("C:/Notizen"),
+    };
+
+    let json =
+        serde_json::to_value(ErrorMessage::from(error)).expect("an error message should serialize");
+
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "message": "Der Ordner „C:/Notizen“ ist nicht leer. Ein neues Projekt braucht einen leeren Ordner."
+        })
     );
 }
 

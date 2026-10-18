@@ -6,8 +6,9 @@
 //! [`Orchestrator`], together with Tauri's app data folder for user-local data (for the
 //! bundle identifier `de.formwerk.desktop`, on Windows `%APPDATA%\de.formwerk.desktop`).
 //! The commands in [`commands`] are thin adapters on the orchestrator without knowledge of
-//! projects. tauri-specta generates the TypeScript bindings of `BackendClient` from them,
-//! see [`typescript_bindings`].
+//! projects; the folder dialog is the native one of Tauri's dialog plugin
+//! ([`folder_dialog`]). tauri-specta generates the TypeScript bindings of `BackendClient`
+//! from the commands, see [`typescript_bindings`].
 
 use std::sync::Mutex;
 
@@ -19,11 +20,13 @@ use tauri_specta::collect_commands;
 use version_control_git::GitVersionControl;
 
 mod commands;
+mod folder_dialog;
 
 /// Starts the app and returns when its window is closed.
 pub fn run() {
     let specta = specta_builder();
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(specta.invoke_handler())
         .setup(|app| {
             let user_data_folder = app.path().app_data_dir()?;
@@ -54,6 +57,10 @@ const BINDINGS_HEADER: &str = "// @ts-nocheck
 
 /// Every command of `BackendClient`, for the app and for the bindings.
 fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
-    tauri_specta::Builder::<tauri::Wry>::new()
-        .commands(collect_commands![commands::recent_projects])
+    tauri_specta::Builder::<tauri::Wry>::new().commands(collect_commands![
+        commands::recent_projects,
+        commands::pick_folder,
+        commands::create_project,
+        commands::open_project,
+    ])
 }

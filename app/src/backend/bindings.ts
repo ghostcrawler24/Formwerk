@@ -12,6 +12,38 @@ export const commands = {
  */
 async recentProjects() : Promise<RecentProject[]> {
     return await TAURI_INVOKE("recent_projects");
+},
+/**
+ * Asks the user for a folder with the native dialog of the operating system, titled
+ * `title`; `null` if the user cancelled the dialog.
+ */
+async pickFolder(title: string) : Promise<string | null> {
+    return await TAURI_INVOKE("pick_folder", { title });
+},
+/**
+ * Creates a new project in the empty folder `folder`, named after the folder, and opens
+ * it. A folder that is not empty stays as it is.
+ */
+async createProject(folder: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_project", { folder }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Opens the project in `folder`. A folder without `project.json` or `storeys.json` is no
+ * Formwerk project and stays as it is; a folder that no longer exists leaves the recently
+ * used projects.
+ */
+async openProject(folder: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("open_project", { folder }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -25,6 +57,104 @@ async recentProjects() : Promise<RecentProject[]> {
 
 /** user-defined types **/
 
+/**
+ * Level of a [`ProjectDiagnostic`].
+ */
+export type DiagnosticSeverity = 
+/**
+ * Validation Error: the project is invalid.
+ */
+"error" | 
+/**
+ * Validation Warning: the project stays valid.
+ */
+"warning"
+/**
+ * Why an operation did not take place, as the UI gets it: the UI shows the message and
+ * needs nothing else of the error.
+ */
+export type ErrorMessage = { 
+/**
+ * Message for the user, in German; messages of the Project Kernel in its wording.
+ */
+message: string }
+/**
+ * Geometry hint: a wall the geometry engine could not turn into a display mesh. It
+ * stands next to the kernel's diagnostics, and the other walls still appear.
+ */
+export type GeometryHint = { 
+/**
+ * ID of the wall's 3D Object.
+ */
+entityId: string; 
+/**
+ * Message of the engine (English in M1).
+ */
+message: string }
+/**
+ * A Validation Error or Warning of the Project Kernel.
+ */
+export type ProjectDiagnostic = { 
+/**
+ * Error or Warning.
+ */
+severity: DiagnosticSeverity; 
+/**
+ * ID of the Project Entity the diagnostic belongs to, if the kernel knows it.
+ */
+entityId: string | null; 
+/**
+ * Path of the Project Record relative to the project folder, joined with `/`.
+ */
+recordPath: string | null; 
+/**
+ * Message of the kernel in its wording (English in M1).
+ */
+message: string }
+/**
+ * State of the open project after every operation.
+ */
+export type ProjectState = { 
+/**
+ * The project folder.
+ */
+folder: string; 
+/**
+ * Project name from `project.json`; empty if the kernel cannot read one.
+ */
+name: string; 
+/**
+ * The project's Storeys in the order of `storeys.json`.
+ */
+storeys: ProjectStorey[]; 
+/**
+ * Validation Errors and Warnings of the Project Kernel, in its order.
+ */
+diagnostics: ProjectDiagnostic[]; 
+/**
+ * Geometry hints: the walls the geometry engine rejected, next to the diagnostics.
+ */
+geometryHints: GeometryHint[]; 
+/**
+ * The scene of each Storey, in the order of `storeys`.
+ */
+scenes: StoreyScene[] }
+/**
+ * A Storey of the open project.
+ */
+export type ProjectStorey = { 
+/**
+ * ID of the Storey (a Project Entity ID).
+ */
+id: string; 
+/**
+ * Name of the Storey, e.g. „Erdgeschoss“.
+ */
+name: string; 
+/**
+ * Elevation of the Storey (metres).
+ */
+elevation: number }
 /**
  * A recently used project.
  */
@@ -42,6 +172,42 @@ name: string;
  * `2026-10-18T09:30:00Z`.
  */
 lastOpened: string }
+/**
+ * Display mesh of one 3D Object as number sequences, in project coordinates (metres) with
+ * Z up. Every face has its own vertices; triangles run counter-clockwise seen from
+ * outside.
+ */
+export type SceneMesh = { 
+/**
+ * ID of the 3D Object (a Project Entity ID).
+ */
+entityId: string; 
+/**
+ * Vertex positions as consecutive x, y, z.
+ */
+positions: number[]; 
+/**
+ * Unit normal per vertex as consecutive x, y, z.
+ */
+normals: number[]; 
+/**
+ * Every three indices into the vertices form one triangle.
+ */
+indices: number[] }
+/**
+ * The display meshes of the walls whose Base Storey is one Storey.
+ */
+export type StoreyScene = { 
+/**
+ * ID of the Storey.
+ */
+storeyId: string; 
+/**
+ * One display mesh per wall of the Storey with typed wall parameters, in the order
+ * of the project's 3D Objects. A wall the engine rejects is missing here and stands
+ * in the geometry hints instead.
+ */
+meshes: SceneMesh[] }
 
 /** tauri-specta globals **/
 

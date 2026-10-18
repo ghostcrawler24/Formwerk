@@ -1,4 +1,10 @@
-import type { BackendClient, RecentProject } from "./BackendClient";
+import type {
+  BackendClient,
+  ErrorMessage,
+  ProjectState,
+  RecentProject,
+  Result,
+} from "./BackendClient";
 import { commands } from "./bindings";
 
 /**
@@ -8,5 +14,17 @@ import { commands } from "./bindings";
 export class TauriBackendClient implements BackendClient {
   recentProjects(): Promise<RecentProject[]> {
     return commands.recentProjects();
+  }
+
+  pickFolder(title: string): Promise<string | null> {
+    return commands.pickFolder(title);
+  }
+
+  createProject(folder: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return commands.createProject(folder);
+  }
+
+  openProject(folder: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return commands.openProject(folder);
   }
 }

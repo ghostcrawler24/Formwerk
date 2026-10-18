@@ -34,3 +34,4 @@ tauri = { version = "=2.12.4", features = [] }
 tauri-specta = { version = "=2.0.0-rc.21", features = ["typescript"] }
 specta = { workspace = true }
 specta-typescript = "=0.0.9"
+tauri-plugin-dialog = "=2.8.3"

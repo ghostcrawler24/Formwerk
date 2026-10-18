@@ -13,7 +13,7 @@ use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
 use serde::Serialize;
 
 /// The display meshes of the walls whose Base Storey is one Storey.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreyScene {
     /// ID of the Storey.
@@ -27,7 +27,7 @@ pub struct StoreyScene {
 /// Display mesh of one 3D Object as number sequences, in project coordinates (metres) with
 /// Z up. Every face has its own vertices; triangles run counter-clockwise seen from
 /// outside.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneMesh {
     /// ID of the 3D Object (a Project Entity ID).
@@ -42,7 +42,7 @@ pub struct SceneMesh {
 
 /// Geometry hint: a wall the geometry engine could not turn into a display mesh. It
 /// stands next to the kernel's diagnostics, and the other walls still appear.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GeometryHint {
     /// ID of the wall's 3D Object.

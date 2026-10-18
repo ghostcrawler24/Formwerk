@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::{GeometryHint, OpenProject, StoreyScene};
 
 /// State of the open project after every operation.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectState {
     /// The project folder.
@@ -28,7 +28,7 @@ pub struct ProjectState {
 }
 
 /// A Storey of the open project.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectStorey {
     /// ID of the Storey (a Project Entity ID).
@@ -40,7 +40,7 @@ pub struct ProjectStorey {
 }
 
 /// A Validation Error or Warning of the Project Kernel.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectDiagnostic {
     /// Error or Warning.
@@ -54,7 +54,7 @@ pub struct ProjectDiagnostic {
 }
 
 /// Level of a [`ProjectDiagnostic`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum DiagnosticSeverity {
     /// Validation Error: the project is invalid.

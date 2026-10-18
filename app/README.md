@@ -24,6 +24,7 @@ Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus
 - Tauri bettet `dist/` beim Kompilieren in die App ein, auch im Debug-Build. Deshalb braucht jeder Build des Workspace (`cargo build`, `cargo clippy`, `cargo test --workspace`) vorher `npm run build`; ohne `dist/` bricht `tauri::generate_context!` ab. Nach einer Änderung an der UI zeigt die App sie erst nach `npm run build` und einem neuen Build.
 - Bundle-Identifier: `de.formwerk.desktop` (in `src-tauri/tauri.conf.json`). Er bestimmt den Ordner für nutzerlokale Daten, unter Windows `%APPDATA%\de.formwerk.desktop`; dort liegt z. B. `recent-projects.json` („Zuletzt verwendet“). Wird er geändert, ist die Liste weg.
 - Die Befehle in `src-tauri/src/commands.rs` sind dünne Adapter auf den Application Orchestrator (Zustand hinter einem Mutex), ohne eigene Logik. Getestet wird der Orchestrator selbst (Seam B in [ADR 0001](../docs/adr/0001-teststrategie.md)).
+- Den Ordner-Dialog („Ordner wählen“) öffnet der Rust-Teil über das Dialog-Plugin von Tauri, nur in `src-tauri/src/folder_dialog.rs`. Die UI ruft das Plugin nicht selbst auf; deshalb braucht es kein npm-Paket und keinen Eintrag in `capabilities/`.
 - Das Programm-Icon (`src-tauri/icons/`) ist das Wand-Symbol des UI-Templates in Weiß auf der Akzentfarbe.
 
 ## `BackendClient`
@@ -31,7 +32,9 @@ Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus
 `BackendClient` (`src/backend/BackendClient.ts`) ist die einzige Verbindung der UI zum Kern. Komponenten holen ihn mit `useBackend()`, nie über Tauri direkt. Umsetzungen:
 
 - `TauriBackendClient`: in der Desktop-App, über die erzeugten Befehle.
-- `MockBackendClient`: in Tests und im Browser; hält seine Daten im Speicher. `src/main.tsx` wählt ihn, wenn die UI nicht in Tauri läuft.
+- `MockBackendClient`: in Tests und im Browser; hält seine Daten im Speicher und antwortet wie der Kern, mit dessen Meldungen. Ein Test gibt ihm die Ordner auf der Platte (Projekt oder andere Dateien) und die Antwort des Ordner-Dialogs mit. `src/main.tsx` wählt ihn, wenn die UI nicht in Tauri läuft; dort fragt der Ordner-Dialog nach einem Pfad.
+
+Eine Operation, die nicht stattfindet, antwortet mit `{ status: "error", error: { message } }`; die UI zeigt `message` als Toast. Die Texte kommen aus dem Orchestrator (`OrchestratorError`), die UI formuliert keine eigenen.
 
 Die Typen und Befehle in `src/backend/bindings.ts` erzeugt tauri-specta aus Rust; die Datei ist eingecheckt und wird nicht von Hand bearbeitet. Der Test `src-tauri/tests/bindings.rs` erzeugt sie neu und schlägt fehl, wenn sie abweicht. Nach einer Änderung an einem Befehl oder seinen Typen (im Wurzelordner des Repos):
 
@@ -62,6 +65,7 @@ Tauri und tauri-specta nur in Versionen, die zueinander passen (geprüft auf cra
 | `tauri-specta` (Rust) | 2.0.0-rc.21 | noch eine RC-Reihe; verlangt `specta` =2.0.0-rc.22 und `specta-typescript` 0.0.9 |
 | `specta` (Rust) | 2.0.0-rc.22 | in `[workspace.dependencies]`, weil auch der Orchestrator seine Typen damit beschreibt |
 | `specta-typescript` (Rust) | 0.0.9 | passend zu `tauri-specta` |
+| `tauri-plugin-dialog` (Rust) | 2.8.3 | neueste 2.x, verlangt `tauri` ^2.12; 3.0 ist noch Alpha |
 
 ## Gestaltung
 

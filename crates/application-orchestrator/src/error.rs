@@ -5,6 +5,8 @@ use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
 
+use serde::Serialize;
+
 /// Why an operation of the orchestrator did not take place. Nothing was changed unless a
 /// variant says so.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,3 +106,20 @@ impl fmt::Display for OrchestratorError {
 }
 
 impl Error for OrchestratorError {}
+
+/// Why an operation did not take place, as the UI gets it: the UI shows the message and
+/// needs nothing else of the error.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct ErrorMessage {
+    /// Message for the user, in German; messages of the Project Kernel in its wording.
+    pub message: String,
+}
+
+/// The message of an [`OrchestratorError`] is its text (`Display`).
+impl From<OrchestratorError> for ErrorMessage {
+    fn from(error: OrchestratorError) -> Self {
+        Self {
+            message: error.to_string(),
+        }
+    }
+}
