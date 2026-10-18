@@ -36,39 +36,8 @@ pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, Project
 
     let mut records = Vec::new();
     collect_project_records(&root, &root, &mut records)?;
-    records.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
 
-    let project_metadata = parse_project_metadata(&records);
-    let storeys = parse_storeys(&records);
-    let assets = parse_assets(&records);
-    let objects = parse_objects(&records);
-    let views = parse_views(&records);
-    let annotation_objects = parse_annotation_objects(&records);
-    let view_overrides = parse_view_overrides(&records);
-    let provenance_logs = parse_provenance_logs(&records);
-    let index = ProjectIndex::build(
-        project_metadata.as_ref(),
-        &storeys,
-        &assets,
-        &objects,
-        &views,
-        &annotation_objects,
-        &view_overrides,
-    );
-
-    Ok(ProjectSnapshot {
-        root,
-        records,
-        project_metadata,
-        storeys,
-        assets,
-        objects,
-        views,
-        annotation_objects,
-        view_overrides,
-        provenance_logs,
-        index,
-    })
+    Ok(ProjectSnapshot::from_records(root, records))
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +56,56 @@ pub struct ProjectSnapshot {
 }
 
 impl ProjectSnapshot {
+    /// Builds projections and Project Index from `records`, in any order.
+    fn from_records(root: PathBuf, mut records: Vec<ProjectRecord>) -> Self {
+        records.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
+
+        let project_metadata = parse_project_metadata(&records);
+        let storeys = parse_storeys(&records);
+        let assets = parse_assets(&records);
+        let objects = parse_objects(&records);
+        let views = parse_views(&records);
+        let annotation_objects = parse_annotation_objects(&records);
+        let view_overrides = parse_view_overrides(&records);
+        let provenance_logs = parse_provenance_logs(&records);
+        let index = ProjectIndex::build(
+            project_metadata.as_ref(),
+            &storeys,
+            &assets,
+            &objects,
+            &views,
+            &annotation_objects,
+            &view_overrides,
+        );
+
+        Self {
+            root,
+            records,
+            project_metadata,
+            storeys,
+            assets,
+            objects,
+            views,
+            annotation_objects,
+            view_overrides,
+            provenance_logs,
+            index,
+        }
+    }
+
+    /// The project state with `record` added, or replacing the record at its path, built in
+    /// memory exactly as if it had been loaded from the project folder.
+    pub(crate) fn with_record(&self, record: ProjectRecord) -> Self {
+        let mut records = self
+            .records
+            .iter()
+            .filter(|existing| existing.relative_path != record.relative_path)
+            .cloned()
+            .collect::<Vec<_>>();
+        records.push(record);
+        Self::from_records(self.root.clone(), records)
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -219,6 +238,26 @@ pub struct ProjectRecord {
 }
 
 impl ProjectRecord {
+    /// A record with the text `text` at `relative_path` (joined with `/`). JSON records are
+    /// parsed here, so invalid JSON keeps its text and lacks only the parsed value.
+    pub(crate) fn new(relative_path: PathBuf, text: String) -> Self {
+        let json = if relative_path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            == Some("json")
+        {
+            serde_json::from_str(&text).ok()
+        } else {
+            None
+        };
+
+        Self {
+            relative_path,
+            text,
+            json,
+        }
+    }
+
     pub fn relative_path(&self) -> &Path {
         &self.relative_path
     }
@@ -776,19 +815,7 @@ fn collect_project_records(
 
         if is_project_record_path(&path) {
             let text = fs::read_to_string(&path).map_err(read_path_error(root, &path))?;
-            let relative_path = project_relative_path(root, &path);
-            let json = if path.extension().and_then(|extension| extension.to_str()) == Some("json")
-            {
-                serde_json::from_str(&text).ok()
-            } else {
-                None
-            };
-
-            records.push(ProjectRecord {
-                relative_path,
-                text,
-                json,
-            });
+            records.push(ProjectRecord::new(project_relative_path(root, &path), text));
         }
     }
 

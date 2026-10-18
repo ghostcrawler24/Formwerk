@@ -1,38 +1,10 @@
-use std::fs;
-use std::path::Path;
-
 use project_kernel::{
-    ProjectKernelError, ValidationStatus, create_project, format_project_record_path, load_project,
-    validate_project,
+    ProjectKernelError, ValidationStatus, create_project, load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
 use project_fixture::ProjectFixture;
-
-/// Every file below `folder` with its contents, as paths relative to `folder` joined with `/`.
-fn folder_contents(folder: &Path) -> Vec<(String, String)> {
-    fn collect(root: &Path, current: &Path, contents: &mut Vec<(String, String)>) {
-        for entry in fs::read_dir(current).expect("folder should be readable") {
-            let path = entry.expect("folder entry should be readable").path();
-            if path.is_dir() {
-                collect(root, &path, contents);
-            } else {
-                let relative_path = format_project_record_path(
-                    path.strip_prefix(root)
-                        .expect("entry lies below the folder"),
-                );
-                let text = fs::read_to_string(&path).expect("file should be readable as UTF-8");
-                contents.push((relative_path, text));
-            }
-        }
-    }
-
-    let mut contents = Vec::new();
-    collect(folder, folder, &mut contents);
-    contents.sort();
-    contents
-}
 
 /// `project.json` of a new project in the folder `Musterhaus`.
 const MUSTERHAUS_PROJECT_RECORD: &str = r#"{
@@ -64,7 +36,7 @@ fn creating_a_project_in_an_empty_folder_writes_exactly_the_two_records_byte_for
     create_project(fixture.path()).expect("project should be created in an empty folder");
 
     assert_eq!(
-        folder_contents(fixture.path()),
+        fixture.files(),
         [
             ("project.json", MUSTERHAUS_PROJECT_RECORD),
             ("storeys.json", NEW_STOREYS_RECORD),
@@ -98,7 +70,7 @@ fn creating_a_project_in_a_folder_that_is_not_empty_fails_and_leaves_the_folder_
     for (relative_path, text) in cases {
         let fixture = ProjectFixture::empty_folder("Musterhaus");
         fixture.write(relative_path, text);
-        let before = folder_contents(fixture.path());
+        let before = fixture.files();
 
         let error = create_project(fixture.path())
             .expect_err("a folder that is not empty should be rejected");
@@ -111,7 +83,7 @@ fn creating_a_project_in_a_folder_that_is_not_empty_fails_and_leaves_the_folder_
             error.to_string(),
             format!("{} is not an empty directory", fixture.path().display())
         );
-        assert_eq!(folder_contents(fixture.path()), before, "{relative_path}");
+        assert_eq!(fixture.files(), before, "{relative_path}");
     }
 }
 

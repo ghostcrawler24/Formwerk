@@ -85,7 +85,7 @@ flowchart TB
 
 ## Fehler und Warnungen
 
-**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+**Stand:** Beschlossen am 12.10.2026; gebaut ist bisher nur das Blockieren im Project Kernel bei „Wand anlegen“ (seit M1, siehe [Neue Wand](../zeichenwerkzeuge/wand.md#neue-wand))
 
 Der Project Kernel teilt jedes Prüfergebnis in zwei Stufen ein, wie sein `ValidationReport` schon heute (siehe [Project Kernel](project-kernel.md)). Das gilt für jeden Weg: Nutzer, KI, Import und Merge.
 

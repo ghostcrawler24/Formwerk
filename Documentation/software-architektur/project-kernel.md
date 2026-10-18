@@ -95,12 +95,13 @@ flowchart LR
 | [`numerical_interpretation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/numerical_interpretation.rs) | 36 | Gemeinsame Zahlenauswertung |
 | [`creation.rs`](../../crates/project-kernel/src/creation.rs) | 133 | Neues Projekt in einem leeren Ordner anlegen |
 | [`writing.rs`](../../crates/project-kernel/src/writing.rs) | 44 | Format geschriebener Project Records, neue Datei schreiben |
+| [`change_application.rs`](../../crates/project-kernel/src/change_application.rs) | 191 | Änderung anwenden: neuen Stand im Speicher prüfen, nur ohne Fehler schreiben |
 | [`main.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs) | 183 | CLI: Argumente lesen, Kernel aufrufen, Ergebnis ausgeben |
 | [`tests/support/project_fixture.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/tests/support/project_fixture.rs) | 66 | Test-Hilfe: baut temporäre Projektordner |
 
 ## Was der Code noch nicht kann
 
-- **Kein vorhandenes Projekt ändern:** Schreiben kann der Kernel bisher nur beim Anlegen eines neuen Projekts in einem leeren Ordner (`create_project`, siehe [Neues Projekt](../text-basiertes-speichern/ordnerstruktur.md#neues-projekt)).
+- **Ändern nur durch neue Wände:** Ein vorhandenes Projekt ändert der Kernel nur über „Änderung anwenden“ (`apply_change`), und die einzige Änderungsart ist „Wand anlegen“ (siehe [Neue Wand](../zeichenwerkzeuge/wand.md#neue-wand)). Er baut den neuen Stand im Speicher, prüft ihn und schreibt nur, wenn er keinen Validation Error hat; sonst ist die Änderung blockiert, und keine Datei ändert sich. Verschieben, Löschen, Storeys und Undo kommen in M2 als weitere Änderungsarten dazu. Sonst schreibt der Kernel nur beim Anlegen eines neuen Projekts in einem leeren Ordner (`create_project`, siehe [Neues Projekt](../text-basiertes-speichern/ordnerstruktur.md#neues-projekt)).
 - **Keine echte Geometrie im Kernel:** nur Hüllquader, keine Körper und keine Planlinien. Den Volumenkörper der geraden Wand rechnet seit P1 OpenCascade, seit M1 im Crate `geometry-occt`.
 - **Nicht ausgewertet** werden CAD-Attribute (`cad/`), Workflows und der Inhalt des Provenance Log.
 - **Vergleich nur über den Text:** Eine reine Formatierungsänderung zählt schon als „Updated“.

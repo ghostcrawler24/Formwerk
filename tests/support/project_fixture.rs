@@ -68,6 +68,39 @@ impl ProjectFixture {
             .expect("fixture directory should be created");
         fs::write(path, contents).expect("fixture file should be written");
     }
+
+    /// Every file in the project folder with its contents, sorted by path relative to the
+    /// project folder and joined with `/`.
+    // Only tests of writing operations compare whole folders.
+    #[allow(dead_code)]
+    pub fn files(&self) -> Vec<(String, String)> {
+        fn collect(root: &Path, current: &Path, files: &mut Vec<(String, String)>) {
+            for entry in fs::read_dir(current).expect("fixture folder should be readable") {
+                let path = entry
+                    .expect("fixture folder entry should be readable")
+                    .path();
+                if path.is_dir() {
+                    collect(root, &path, files);
+                } else {
+                    let relative_path = path
+                        .strip_prefix(root)
+                        .expect("entry lies below the project folder")
+                        .components()
+                        .map(|component| component.as_os_str().to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/");
+                    let text = fs::read_to_string(&path)
+                        .expect("fixture file should be readable as UTF-8");
+                    files.push((relative_path, text));
+                }
+            }
+        }
+
+        let mut files = Vec::new();
+        collect(&self.root, &self.root, &mut files);
+        files.sort();
+        files
+    }
 }
 
 fn create_temporary_folder() -> PathBuf {
