@@ -1,0 +1,148 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px. Its Storeys have no walls, so the
+  // plan shows the project origin in its middle at 50 px per metre: the point (x, y) lies
+  // at (400 + 50·x, 300 − 50·y) px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** The mock with the empty project Musterhaus: an Erdgeschoss and an Obergeschoss. */
+function musterhausBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8 });
+  project.scenes.push({ storeyId: "storey-upper", meshes: [] });
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+/** Opens Musterhaus from the start screen and then the tab `tab`; returns its plan. */
+async function openPlan(backend: MockBackendClient, tab = "Grundriss Erdgeschoss") {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  fireEvent.click(await screen.findByRole("tab", { name: tab }));
+  return screen.getByRole("img", { name: tab });
+}
+
+/** The button of the wall tool in the topbar. */
+function wallTool(): HTMLElement {
+  return within(screen.getByRole("banner")).getByRole("button", { name: "Wand" });
+}
+
+test("two clicks create a wall through the backend with the points rounded to millimetres, the Storey of the tab and the start values; it appears at once", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend, "Grundriss Obergeschoss");
+  fireEvent.click(wallTool());
+
+  // At (1.2346, 0.5002) and (4.0008, 2.0004).
+  fireEvent.click(plan, { clientX: 461.73, clientY: 274.99 });
+  fireEvent.click(plan, { clientX: 600.04, clientY: 199.98 });
+
+  expect(createWall).toHaveBeenCalledExactlyOnceWith({
+    baseStorey: "storey-upper",
+    start: [1.235, 0.5],
+    end: [4.001, 2],
+    thickness: 0.24,
+    height: 2.8,
+  });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+});
+
+test("after the first click the plan previews the wall up to the pointer; Escape creates none and removes the preview", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  fireEvent.click(wallTool());
+
+  // At (1, 0), then the pointer to (3, 1).
+  fireEvent.click(plan, { clientX: 450, clientY: 300 });
+  fireEvent.pointerMove(plan, { clientX: 550, clientY: 250, pointerId: 1 });
+  expect(viewportContent(plan)?.preview).toEqual({ start: { x: 1, y: 0 }, end: { x: 3, y: 1 } });
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(viewportContent(plan)?.preview).toBeNull();
+
+  // The tool stays on, and the next click is the first point of a new wall.
+  fireEvent.click(plan, { clientX: 550, clientY: 250 });
+  expect(createWall).not.toHaveBeenCalled();
+  expect(wallTool()).toHaveAttribute("aria-pressed", "true");
+  expect(viewportContent(plan)?.preview).toEqual({ start: { x: 3, y: 1 }, end: { x: 3, y: 1 } });
+});
+
+test("W switches the wall tool on, but not in an input field; after a wall it stays on", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  expect(wallTool()).toHaveAttribute("aria-pressed", "false");
+
+  // In the message field of the dialog „Model Commit“, W is a letter.
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Model Commit" }));
+  const dialog = screen.getByRole("dialog", { name: "Model Commit" });
+  fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Nachricht" }), { key: "w" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+  expect(wallTool()).toHaveAttribute("aria-pressed", "false");
+
+  fireEvent.keyDown(document.body, { key: "w" });
+  expect(wallTool()).toHaveAttribute("aria-pressed", "true");
+
+  // From (0, 0) to (4, 0), then on from (4, 0) to (4, 3).
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  expect(wallTool()).toHaveAttribute("aria-pressed", "true");
+
+  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, { clientX: 600, clientY: 150 });
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+  expect(createWall).toHaveBeenCalledTimes(2);
+  expect(createWall).toHaveBeenLastCalledWith(
+    expect.objectContaining({ start: [4, 0], end: [4, 3] }),
+  );
+});
+
+test("a wall the kernel blocks shows the kernel's message as a toast and does not appear", async () => {
+  const plan = await openPlan(musterhausBackend());
+  fireEvent.click(wallTool());
+
+  // Twice the same point: a wall without length.
+  fireEvent.click(plan, { clientX: 500, clientY: 250 });
+  fireEvent.click(plan, { clientX: 500, clientY: 250 });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Die Wand wurde nicht angelegt: wall wall-001 placement.axis must have a length greater than zero in plan.",
+  );
+  expect(viewportContent(plan)?.objectIds).toEqual([]);
+});
+
+test("the status bar shows the coordinates of the pointer in metres and, while the wall tool is on, its start values", async () => {
+  const plan = await openPlan(musterhausBackend());
+  const statusbar = screen.getByRole("contentinfo");
+
+  // At (1.2346, −0.5002).
+  fireEvent.pointerMove(plan, { clientX: 461.73, clientY: 325.01, pointerId: 1 });
+  expect(statusbar).toHaveTextContent("x 1.235 m · y -0.500 m");
+  expect(statusbar).not.toHaveTextContent("0.24 m");
+
+  fireEvent.click(wallTool());
+  expect(statusbar).toHaveTextContent("Dicke 0.24 m · Höhe 2.80 m");
+
+  fireEvent.click(wallTool());
+  expect(statusbar).not.toHaveTextContent("0.24 m");
+});

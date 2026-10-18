@@ -9,7 +9,7 @@ use crate::projects::kernel_error;
 use crate::{Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState};
 
 /// Input of „Wand anlegen“, as the UI sends it; lengths in metres.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct NewWall {
     /// ID of the Base Storey, e.g. `storey-ground`.
@@ -25,7 +25,7 @@ pub struct NewWall {
 }
 
 /// Whether a change reached the project folder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ChangeStatus {
     /// The project with the change has no Validation Error, and the change was written.
@@ -35,9 +35,10 @@ pub enum ChangeStatus {
 }
 
 /// Result of a change to the open project.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeResult {
+    /// Whether the change was written or blocked.
     pub status: ChangeStatus,
     /// Validation Errors and Warnings of the project with the change, in the kernel's
     /// order, whether it was written or blocked.

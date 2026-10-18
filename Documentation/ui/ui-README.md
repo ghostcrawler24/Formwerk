@@ -262,12 +262,13 @@ Im Template liegen statt der beiden Balken Glas-Overlays: oben rechts Logo und A
 
 ## Tastenkürzel
 
-Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld liegt.
+Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem Dialog liegt.
 
 | Taste | Aktion | Objekttyp |
 | --- | --- | --- |
 | **Q** | Auswahl | – |
 | **W** | [Wand](../zeichenwerkzeuge/wand.md) | `wall` |
+| **Escape** | Zeichnen abbrechen; ohne begonnenes Bauteil das Werkzeug ausschalten | – |
 | **F** | [Decke](../zeichenwerkzeuge/decke.md) | `slab` |
 | **N** | [Fenster](../zeichenwerkzeuge/fenster-tuer.md) | `window` |
 | **D** | [Tür](../zeichenwerkzeuge/fenster-tuer.md) | `door` |

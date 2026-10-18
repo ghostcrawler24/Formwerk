@@ -1,7 +1,10 @@
 import type {
   BackendClient,
+  ChangeResult,
   ErrorMessage,
   ModelCommit,
+  NewWall,
+  ProjectDiagnostic,
   ProjectState,
   RecentProject,
   Result,
@@ -101,6 +104,71 @@ export class MockBackendClient implements BackendClient {
   closeProject(): Promise<void> {
     this.#openFolder = null;
     return Promise.resolve();
+  }
+
+  createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
+    const folder = this.#openFolder;
+    const contents = folder === null ? undefined : this.#folders.get(folder);
+    if (folder === null || contents === undefined || !("project" in contents)) {
+      return error("Es ist kein Projekt geöffnet.");
+    }
+    const project = contents.project;
+    const entityId = nextWallId(project);
+    // The kernel's rules a wall from the wall tool can break, in its order and wording.
+    const storey = project.storeys.find((candidate) => candidate.id === wall.baseStorey);
+    const errors: string[] = [];
+    if (storey === undefined) {
+      errors.push(`baseStorey references missing Storey ${wall.baseStorey}`);
+    }
+    if (wall.start[0] === wall.end[0] && wall.start[1] === wall.end[1]) {
+      errors.push(`wall ${entityId} placement.axis must have a length greater than zero in plan`);
+    }
+    // A missing Storey is among the errors; checked again so that it is known below.
+    if (errors.length > 0 || storey === undefined) {
+      const report = [
+        ...project.diagnostics,
+        ...errors.map(
+          (message): ProjectDiagnostic => ({
+            severity: "error",
+            entityId,
+            recordPath: `objects/${entityId}/object.json`,
+            message,
+          }),
+        ),
+      ];
+      return Promise.resolve({
+        status: "ok",
+        data: {
+          status: "blocked",
+          report,
+          message: `Die Wand wurde nicht angelegt: ${errors.join("; ")}.`,
+          state: structuredClone(project),
+        },
+      });
+    }
+
+    const mesh = mockWallMesh(
+      entityId,
+      { x: wall.start[0], y: wall.start[1] },
+      { x: wall.end[0], y: wall.end[1] },
+      { thickness: wall.thickness, height: wall.height, elevation: storey.elevation },
+    );
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) =>
+        scene.storeyId === storey.id ? { ...scene, meshes: [...scene.meshes, mesh] } : scene,
+      ),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    return Promise.resolve({
+      status: "ok",
+      data: {
+        status: "accepted",
+        report: structuredClone(changed.diagnostics),
+        message: null,
+        state: structuredClone(changed),
+      },
+    });
   }
 
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
@@ -234,6 +302,22 @@ export function mockWallMesh(
 function newProject(folder: string): ProjectState {
   const name = folder.split(/[\\/]/).filter((part) => part !== "").at(-1) ?? folder;
   return mockProject(folder, name);
+}
+
+/**
+ * The ID the kernel gives the next wall of `project`: `wall-` and the number after the
+ * highest one of its walls so far, with three digits, e.g. `wall-001` for the first.
+ */
+function nextWallId(project: ProjectState): string {
+  const ids = [
+    ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
+    ...project.geometryHints.map((hint) => hint.entityId),
+  ];
+  const highest = Math.max(
+    0,
+    ...ids.map((id) => Number(/^wall-(\d+)$/.exec(id)?.[1] ?? 0)),
+  );
+  return `wall-${String(highest + 1).padStart(3, "0")}`;
 }
 
 function error<T>(message: string): Promise<Result<T, ErrorMessage>> {

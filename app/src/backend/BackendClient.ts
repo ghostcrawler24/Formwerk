@@ -1,8 +1,11 @@
 import type {
+  ChangeResult,
+  ChangeStatus,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
   ModelCommit,
+  NewWall,
   ProjectDiagnostic,
   ProjectState,
   ProjectStorey,
@@ -13,10 +16,13 @@ import type {
 } from "./bindings";
 
 export type {
+  ChangeResult,
+  ChangeStatus,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
   ModelCommit,
+  NewWall,
   ProjectDiagnostic,
   ProjectState,
   ProjectStorey,
@@ -62,6 +68,17 @@ export interface BackendClient {
 
   /** Closes the open project, if there is one; it stays among the recently used projects. */
   closeProject(): Promise<void>;
+
+  /**
+   * Creates a straight wall in the open project („Wand anlegen“) on the Storey
+   * `wall.baseStorey`, with its axis from `wall.start` to `wall.end` (project coordinates
+   * in metres) and the given thickness and height. The Project Kernel validates it: a wall
+   * that would give the project a Validation Error is `blocked`, nothing is written, and
+   * `message` holds the kernel's text for the user. Either way `state` is the state of the
+   * project afterwards. An error means there is no open project or the project folder could
+   * not be read or written.
+   */
+  createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
    * Makes a Model Commit of the open project with the user's `message`, trimmed. Nothing is

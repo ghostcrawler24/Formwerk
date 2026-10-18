@@ -122,7 +122,7 @@ test("a new project state after a change replaces the list and the counters", as
   };
   const workspace = (project: ProjectState) => (
     <BackendProvider backend={backend}>
-      <Workspace project={project} onClosed={() => {}} />
+      <Workspace project={project} onChanged={() => {}} onClosed={() => {}} />
     </BackendProvider>
   );
   const { rerender } = render(workspace(before));

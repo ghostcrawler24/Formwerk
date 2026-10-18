@@ -36,6 +36,8 @@ Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus
 
 Eine Operation, die nicht stattfindet, antwortet mit `{ status: "error", error: { message } }`; die UI zeigt `message` als Toast. Die Texte kommen aus dem Orchestrator (`OrchestratorError`), die UI formuliert keine eigenen.
 
+Eine Änderung am Projekt, in M1 `createWall` („Wand anlegen“), antwortet mit einem `ChangeResult`: `status` ist `accepted` (geschrieben) oder `blocked` (der Kernel hat einen Validation Error gefunden, nichts wurde geschrieben, `message` nennt ihn im Wortlaut), `state` ist in beiden Fällen der Projektzustand danach. Den gibt die Komponente an `onChanged` weiter; `App` ersetzt damit den Zustand des offenen Projekts, und alles, was davon abhängt, zeichnet neu. Der Mock legt Wände wie der Kernel an: IDs `wall-001`, `wall-002`, …, das Mesh aus `mockWallMesh` auf der Höhenlage des Storeys; eine Wand ohne Länge oder auf einem fehlenden Storey blockiert er mit der Meldung des Kernels.
+
 Die Typen und Befehle in `src/backend/bindings.ts` erzeugt tauri-specta aus Rust; die Datei ist eingecheckt und wird nicht von Hand bearbeitet. Der Test `src-tauri/tests/bindings.rs` erzeugt sie neu und schlägt fehl, wenn sie abweicht. Nach einer Änderung an einem Befehl oder seinen Typen (im Wurzelordner des Repos):
 
 ```sh
@@ -69,7 +71,13 @@ Der Viewport (`src/viewport/`) zeigt Anzeige-Meshes und meldet Klicks und den Ma
 - **In React:** `<ViewportView label scene preview onPick onPointer />` legt den Viewport in ein `<div role="img">` mit dem Namen `label`. Beim Einhängen zeigt er die ganze Szene; danach bleiben Verschiebung und Maßstab, auch wenn eine neue Szene kommt (z. B. nach einer neuen Wand).
 - **Renderer:** WebGL 2 über `WebGLRenderer` von three.js; WebGPU kommt später. Ohne Angabe zeichnet der Viewport, wo der Browser WebGL 2 hat, in jsdom also nicht; `renderer: "none"` schaltet das Zeichnen ab. Szenenaufbau, Klick auf Bauteil und Umrechnung in Projektkoordinaten laufen auch ohne Renderer, deshalb lassen sie sich in jsdom testen. `viewportContent(element)` liefert, was der Viewport in `element` zeigt (IDs der Objekte, Vorschau), als Daten für Tests.
 
-Der **Grundriss** (`src/workspace/FloorPlan.tsx`) meldet sich für jeden Storey in `center` an, mit dem Titel „Grundriss “ + Name des Storeys, z. B. „Grundriss Erdgeschoss“. Er zeigt die Szene seines Storeys aus dem Projektzustand, den `BackendClient` beim Öffnen liefert. Ohne aktives Werkzeug schreibt ein Klick die ID der getroffenen Wand in den Hinweistext der Statusleiste; ein Klick daneben gibt den Hinweis zurück.
+Der **Grundriss** (`src/workspace/FloorPlan.tsx`) meldet sich für jeden Storey in `center` an, mit dem Titel „Grundriss “ + Name des Storeys, z. B. „Grundriss Erdgeschoss“. Er zeigt die Szene seines Storeys aus dem aktuellen Projektzustand und schreibt die Koordinaten des Mauszeigers in Metern, auf den Millimeter gerundet, in die Statusleiste (`x 1.235 m · y -0.500 m`). Ohne aktives Werkzeug schreibt ein Klick die ID der getroffenen Wand in den Hinweistext der Statusleiste; ein Klick daneben gibt den Hinweis zurück.
+
+Das **Wandwerkzeug** (`src/workspace/WallTool.ts`, `useWallTool`) gehört zum Grundriss und liegt außerhalb des Viewports; es kennt three.js nicht, nur Punkte in Projektkoordinaten und die Vorschaulinie.
+
+- Es bietet sich als Aktion „Wand“ an (in M1 ein Knopf in der Topbar, `pressed` = an). **W** schaltet es ein; **Escape** verwirft den ersten Punkt einer Wand oder schaltet das Werkzeug ohne einen aus. Tasten in einem Eingabefeld oder Dialog und mit Strg, Alt oder Meta beachtet es nicht.
+- Ablauf: bereit → erster Punkt → zweiter Klick legt die Wand an → wieder bereit; das Werkzeug bleibt an. Nach dem ersten Klick zeigt der Viewport die Vorschau vom ersten Punkt zum Mauszeiger. Beide Punkte werden auf Millimeter gerundet.
+- Es schickt `createWall` mit dem Storey des Tabs und den festen Startwerten Dicke 0.24 m und Höhe 2.80 m (`WALL_THICKNESS`, `WALL_HEIGHT`; M3 nimmt sie aus den Werkzeug-Voreinstellungen). Solange es an ist, nennt der Hinweistext die Startwerte und den nächsten Schritt. Den neuen Projektzustand gibt es an `onChanged`, die neue Wand erscheint also sofort; eine blockierte Wand oder ein Fehler erscheint als Toast mit der Meldung des Kerns.
 
 ## Prüfung
 

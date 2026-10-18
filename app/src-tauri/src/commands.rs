@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
-    ErrorMessage, ModelCommit, Orchestrator, ProjectState, RecentProject,
+    ChangeResult, ErrorMessage, ModelCommit, NewWall, Orchestrator, ProjectState, RecentProject,
 };
 use tauri::{State, Window};
 
@@ -61,6 +61,22 @@ pub fn open_project(
 #[specta::specta]
 pub fn close_project(orchestrator: State<'_, Mutex<Orchestrator>>) {
     lock(&orchestrator).close_project();
+}
+
+/// Creates a straight wall in the open project („Wand anlegen“): the Project Kernel
+/// applies and validates the change and writes it unless it is blocked; the result holds
+/// the state of the project afterwards. A blocked wall is a result with the kernel's
+/// message, not an error; an error means there is no open project or the project folder
+/// could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn create_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall: NewWall,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .create_wall(&wall)
+        .map_err(ErrorMessage::from)
 }
 
 /// Makes a Model Commit of the open project with the user's `message`: it records

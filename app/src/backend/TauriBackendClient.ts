@@ -1,7 +1,9 @@
 import type {
   BackendClient,
+  ChangeResult,
   ErrorMessage,
   ModelCommit,
+  NewWall,
   ProjectState,
   RecentProject,
   Result,
@@ -31,6 +33,10 @@ export class TauriBackendClient implements BackendClient {
 
   closeProject(): Promise<void> {
     return commands.closeProject();
+  }
+
+  createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.createWall(wall);
   }
 
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {

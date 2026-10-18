@@ -13,11 +13,20 @@ import { ValidationPanel } from "./ValidationPanel";
 
 /**
  * The open project: registers its components with the layout contract and leaves their
- * arrangement to the shell. „Projekt schließen“ closes the project in the backend and then
- * hands on to `onClosed`. Short messages of the components, like the confirmation of a
- * Model Commit, appear as a toast.
+ * arrangement to the shell. A component that changes the project, like the wall tool,
+ * hands the new state from the backend to `onChanged`. „Projekt schließen“ closes the
+ * project in the backend and then hands on to `onClosed`. Short messages of the
+ * components, like the confirmation of a Model Commit, appear as a toast.
  */
-export function Workspace({ project, onClosed }: { project: ProjectState; onClosed: () => void }) {
+export function Workspace({
+  project,
+  onChanged,
+  onClosed,
+}: {
+  project: ProjectState;
+  onChanged: (state: ProjectState) => void;
+  onClosed: () => void;
+}) {
   const backend = useBackend();
   const { toast, showToast } = useToast();
   const closeProject = useCallback(async () => {
@@ -25,8 +34,8 @@ export function Workspace({ project, onClosed }: { project: ProjectState; onClos
     onClosed();
   }, [backend, onClosed]);
   const registrations = useMemo(
-    () => workspaceRegistrations(project, () => void closeProject(), showToast),
-    [project, closeProject, showToast],
+    () => workspaceRegistrations(project, onChanged, () => void closeProject(), showToast),
+    [project, onChanged, closeProject, showToast],
   );
   return (
     <>
@@ -38,11 +47,12 @@ export function Workspace({ project, onClosed }: { project: ProjectState; onClos
 
 /**
  * Every component of the open project, with its preferred place. A new panel, tab or
- * dialog gets its entry here; it gets what it needs of the project as props, and
- * `showToast` for a short message.
+ * dialog gets its entry here; it gets what it needs of the project as props, `onChanged`
+ * if it changes the project, and `showToast` for a short message.
  */
 function workspaceRegistrations(
   project: ProjectState,
+  onChanged: (state: ProjectState) => void,
   closeProject: () => void,
   showToast: (message: string) => void,
 ): Registration[] {
@@ -58,7 +68,14 @@ function workspaceRegistrations(
         id: `floor-plan:${storey.id}`,
         title: floorPlanTitle(storey),
         place: "center",
-        component: <FloorPlan storey={storey} scene={sceneOf(project, storey.id)} />,
+        component: (
+          <FloorPlan
+            storey={storey}
+            scene={sceneOf(project, storey.id)}
+            onChanged={onChanged}
+            notify={showToast}
+          />
+        ),
       }),
     ),
     {

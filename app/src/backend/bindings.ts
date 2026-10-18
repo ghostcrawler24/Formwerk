@@ -52,6 +52,21 @@ async closeProject() : Promise<void> {
     await TAURI_INVOKE("close_project");
 },
 /**
+ * Creates a straight wall in the open project („Wand anlegen“): the Project Kernel
+ * applies and validates the change and writes it unless it is blocked; the result holds
+ * the state of the project afterwards. A blocked wall is a result with the kernel's
+ * message, not an error; an error means there is no open project or the project folder
+ * could not be read or written.
+ */
+async createWall(wall: NewWall) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_wall", { wall }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Makes a Model Commit of the open project with the user's `message`: it records
  * everything in the project folder that `.gitignore` does not exclude, with the author
  * from the Git configuration. Nothing is committed if the message is empty, the project
@@ -78,6 +93,40 @@ async modelCommit(message: string) : Promise<Result<ModelCommit, ErrorMessage>> 
 
 /** user-defined types **/
 
+/**
+ * Result of a change to the open project.
+ */
+export type ChangeResult = { 
+/**
+ * Whether the change was written or blocked.
+ */
+status: ChangeStatus; 
+/**
+ * Validation Errors and Warnings of the project with the change, in the kernel's
+ * order, whether it was written or blocked.
+ */
+report: ProjectDiagnostic[]; 
+/**
+ * Text for the UI when the change is blocked: the kernel's Validation Errors.
+ */
+message: string | null; 
+/**
+ * State of the open project after the change, reloaded through the kernel; for a
+ * blocked change the state before it.
+ */
+state: ProjectState }
+/**
+ * Whether a change reached the project folder.
+ */
+export type ChangeStatus = 
+/**
+ * The project with the change has no Validation Error, and the change was written.
+ */
+"accepted" | 
+/**
+ * The project with the change would have a Validation Error; no file was changed.
+ */
+"blocked"
 /**
  * Level of a [`ProjectDiagnostic`].
  */
@@ -120,6 +169,30 @@ export type ModelCommit = {
  * ID of the commit; for Git the SHA-1 in hexadecimal, as `git log` shows it.
  */
 commitId: string }
+/**
+ * Input of „Wand anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewWall = { 
+/**
+ * ID of the Base Storey, e.g. `storey-ground`.
+ */
+baseStorey: string; 
+/**
+ * Start point of the axis in plan, `[x, y]`.
+ */
+start: [number, number]; 
+/**
+ * End point of the axis in plan, `[x, y]`.
+ */
+end: [number, number]; 
+/**
+ * Thickness of the wall.
+ */
+thickness: number; 
+/**
+ * Height of the wall above its Base Storey.
+ */
+height: number }
 /**
  * A Validation Error or Warning of the Project Kernel.
  */
