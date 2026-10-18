@@ -94,9 +94,15 @@ Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert
 | **Mitte** | Die geöffneten Views und Layouts als **Tabs**, in **1 bis 4 Split-Views** aufteilbar (siehe [Mitte](#mitte-tabs-und-split-views)) |
 | **Werkzeugleiste** | An **jeder der 4 Seiten** der Mitte andockbar |
 | **Rechtes Panel** | [KI-Chat](#ki-chat), darüber oder darunter die zuschaltbare [Bauteil-Liste](#bauteil-liste) |
-| **Statusleiste** | Koordinaten x/y, Hinweistext, Zähler „n Blöcke · m Sub-Blöcke“; wahlweise die [Infobox](#infobox) |
+| **Statusleiste** | Koordinaten x/y, Hinweistext, Zähler „n Blöcke · m Sub-Blöcke“ und „n Fehler · m Warnungen“ (siehe [Prüfung](#prüfung)); wahlweise die [Infobox](#infobox) |
 
 Beide Seitenpanels lassen sich ausblenden, ganz entfernen oder per Snapping an einen anderen Platz ziehen.
+
+### Prüfung
+
+**Stand:** Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), gebaut in M1
+
+Das Panel **Prüfung** listet die [Validation Errors und Warnings](../software-architektur/software-architektur-README.md#fehler-und-warnungen) des Projekts mit Stufe (*Fehler* oder *Warnung*), Bauteil-ID und Meldung, danach die **Geometrie-Hinweise** mit der Stufe *Geometrie-Hinweis*: Wände, die der Kernel annimmt, die `GeometryEngine` aber nicht bauen kann. Ohne Einträge sagt es das. Die Meldungen stehen in M1 im Wortlaut von Kernel bzw. Engine (englisch). Nach jeder Änderung zeigt es den neuen Stand des Projekts. Die Statusleiste zählt dazu „n Fehler · m Warnungen“; Geometrie-Hinweise zählen nicht mit. In M1 meldet sich die Prüfung für das rechte Panel an.
 
 ### Layout-Vertrag
 

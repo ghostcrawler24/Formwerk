@@ -71,6 +71,12 @@ Der Viewport (`src/viewport/`) zeigt Anzeige-Meshes und meldet Klicks und den Ma
 
 Der **Grundriss** (`src/workspace/FloorPlan.tsx`) meldet sich für jeden Storey in `center` an, mit dem Titel „Grundriss “ + Name des Storeys, z. B. „Grundriss Erdgeschoss“. Er zeigt die Szene seines Storeys aus dem Projektzustand, den `BackendClient` beim Öffnen liefert. Ohne aktives Werkzeug schreibt ein Klick die ID der getroffenen Wand in den Hinweistext der Statusleiste; ein Klick daneben gibt den Hinweis zurück.
 
+## Prüfung
+
+Das Panel **Prüfung** (`src/workspace/ValidationPanel.tsx`) meldet sich in `right` an. Es bekommt `diagnostics` und `geometryHints` aus dem Projektzustand als Props und zeigt sie als Tabelle mit den Spalten Stufe, Bauteil-ID und Meldung: zuerst die Diagnosen des Kernels in seiner Reihenfolge („Fehler“, „Warnung“), dann die Geometrie-Hinweise („Geometrie-Hinweis“). Die Meldungen stehen im Wortlaut von Kernel und Engine, die UI übersetzt nichts. Hat eine Diagnose keine Bauteil-ID, steht „—“ in der Spalte und der Pfad des Project Records unter der Meldung. Ohne Einträge zeigt das Panel einen Hinweis.
+
+Solange es eingehängt ist, schreibt es die Zähler „n Fehler · m Warnungen“ (bei genau einer „1 Warnung“) mit `setStatus("counters", …)` in die Statusleiste; Geometrie-Hinweise zählen nicht mit. Weil es nur aus den Props zeichnet, ersetzt jeder neue Projektzustand, den die App nach einer Änderung weitergibt, Liste und Zähler.
+
 ## Tests
 
 - Tests liegen unter `tests/` als `<thema>.test.tsx`, nicht neben dem Code in `src/`.

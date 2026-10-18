@@ -9,6 +9,7 @@ import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import { Statusbar } from "./Statusbar";
 import { Topbar } from "./Topbar";
+import { ValidationPanel } from "./ValidationPanel";
 
 /**
  * The open project: registers its components with the layout contract and leaves their
@@ -60,6 +61,14 @@ function workspaceRegistrations(
         component: <FloorPlan storey={storey} scene={sceneOf(project, storey.id)} />,
       }),
     ),
+    {
+      id: "validation",
+      title: "Prüfung",
+      place: "right",
+      component: (
+        <ValidationPanel diagnostics={project.diagnostics} geometryHints={project.geometryHints} />
+      ),
+    },
     { id: "statusbar", title: "Statusleiste", place: "statusbar", component: <Statusbar /> },
     {
       id: MODEL_COMMIT_DIALOG,
