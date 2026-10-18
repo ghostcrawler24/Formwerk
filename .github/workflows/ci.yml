@@ -70,6 +70,22 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      # Die Desktop-App (app/src-tauri) bettet das gebaute Frontend beim Kompilieren ein
+      # (tauri::generate_context! liest app/dist, auch im Debug-Build); ohne app/dist brechen
+      # Clippy und Test ab. Node 22 und npm-Cache wie im Job Frontend.
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Frontend bauen
+        working-directory: app
+        run: |
+          npm ci
+          npm run build
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 

@@ -11,6 +11,9 @@
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“) and `model_commit.rs` (the Model Commit).
+//!
+//! Data types that the app hands to the UI derive `specta::Type`: the app generates the
+//! TypeScript types of `BackendClient` from them, documentation included.
 
 use std::path::PathBuf;
 

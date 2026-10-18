@@ -1,9 +1,12 @@
-/** Placeholder screen of the desktop app until the start screen replaces it. */
-export function App() {
+import type { BackendClient } from "./backend/BackendClient";
+import { BackendProvider } from "./backend/BackendContext";
+import { StartScreen } from "./start/StartScreen";
+
+/** The UI of Formwerk. It reaches the core only through `backend`. */
+export function App({ backend }: { backend: BackendClient }) {
   return (
-    <main className="placeholder">
-      <h1 className="logo">FORMWERK</h1>
-      <p>Platzhalter: Hier entsteht die Startseite.</p>
-    </main>
+    <BackendProvider backend={backend}>
+      <StartScreen />
+    </BackendProvider>
   );
 }

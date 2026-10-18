@@ -1,33 +1,67 @@
-# Frontend
+# Frontend und Desktop-App
 
-Die Oberfläche der Desktop-App: React und TypeScript, gebaut mit Vite, Pakete über npm. Getestet wird mit Vitest, React Testing Library und jsdom. Bisher zeigt sie nur einen Platzhalter und hat noch keine Anbindung an Rust.
+Die Oberfläche von Formwerk: React und TypeScript, gebaut mit Vite, Pakete über npm. Getestet wird mit Vitest, React Testing Library und jsdom. Die Desktop-App ist eine Tauri-2-App; ihr Rust-Teil liegt in `src-tauri/` und gehört zum Cargo-Workspace.
 
 Voraussetzung ist Node.js 22 mit npm, dieselbe Hauptversion wie in der CI.
 
 ## Befehle
 
-Alle Befehle laufen im Ordner `app/`.
+Alle npm-Befehle laufen im Ordner `app/`.
 
 | Befehl | Was er tut |
 | --- | --- |
 | `npm ci` | Installiert die Abhängigkeiten genau nach `package-lock.json`. Einmal vorab und nach jeder Änderung an der Datei. |
-| `npm run dev` | Startet den Entwicklungsserver von Vite; die UI läuft dann im Browser unter <http://localhost:5173>. |
+| `npm run dev` | Startet den Entwicklungsserver von Vite; die UI läuft dann im Browser unter <http://localhost:5173>, gegen das Mock-Backend mit Beispielprojekten. |
 | `npm test` | Führt die UI-Tests einmal aus (Vitest). Im Watch-Modus: `npx vitest`. |
 | `npm run typecheck` | Prüft die Typen mit TypeScript, ohne etwas auszugeben. |
 | `npm run build` | Typecheck und Build für die Auslieferung nach `dist/`. |
+| `cargo run -p formwerk-desktop` | Startet die Desktop-App (im Wurzelordner des Repos). Vorher `npm run build`. |
 
-Die CI (Job *Frontend*) führt `npm ci`, `npm run typecheck` und `npm test` aus.
+Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus; der Job *Rust (Windows)* baut das Frontend mit `npm ci` und `npm run build`, bevor er Clippy und die Tests startet.
+
+## Desktop-App
+
+- Tauri bettet `dist/` beim Kompilieren in die App ein, auch im Debug-Build. Deshalb braucht jeder Build des Workspace (`cargo build`, `cargo clippy`, `cargo test --workspace`) vorher `npm run build`; ohne `dist/` bricht `tauri::generate_context!` ab. Nach einer Änderung an der UI zeigt die App sie erst nach `npm run build` und einem neuen Build.
+- Bundle-Identifier: `de.formwerk.desktop` (in `src-tauri/tauri.conf.json`). Er bestimmt den Ordner für nutzerlokale Daten, unter Windows `%APPDATA%\de.formwerk.desktop`; dort liegt z. B. `recent-projects.json` („Zuletzt verwendet“). Wird er geändert, ist die Liste weg.
+- Die Befehle in `src-tauri/src/commands.rs` sind dünne Adapter auf den Application Orchestrator (Zustand hinter einem Mutex), ohne eigene Logik. Getestet wird der Orchestrator selbst (Seam B in [ADR 0001](../docs/adr/0001-teststrategie.md)).
+- Das Programm-Icon (`src-tauri/icons/`) ist das Wand-Symbol des UI-Templates in Weiß auf der Akzentfarbe.
+
+## `BackendClient`
+
+`BackendClient` (`src/backend/BackendClient.ts`) ist die einzige Verbindung der UI zum Kern. Komponenten holen ihn mit `useBackend()`, nie über Tauri direkt. Umsetzungen:
+
+- `TauriBackendClient`: in der Desktop-App, über die erzeugten Befehle.
+- `MockBackendClient`: in Tests und im Browser; hält seine Daten im Speicher. `src/main.tsx` wählt ihn, wenn die UI nicht in Tauri läuft.
+
+Die Typen und Befehle in `src/backend/bindings.ts` erzeugt tauri-specta aus Rust; die Datei ist eingecheckt und wird nicht von Hand bearbeitet. Der Test `src-tauri/tests/bindings.rs` erzeugt sie neu und schlägt fehl, wenn sie abweicht. Nach einer Änderung an einem Befehl oder seinen Typen (im Wurzelordner des Repos):
+
+```sh
+FORMWERK_UPDATE_BINDINGS=1 cargo test -p formwerk-desktop --test bindings
+```
+
+Eine neue Operation bekommt einen Befehl in `commands.rs` (eingetragen in `specta_builder` in `src-tauri/src/lib.rs`), eine Methode in `BackendClient` und je eine Umsetzung in `TauriBackendClient` und `MockBackendClient`.
 
 ## Tests
 
 - Tests liegen unter `tests/` als `<thema>.test.tsx`, nicht neben dem Code in `src/`.
-- Sie prüfen, was der Nutzer sieht und auslöst: Rollen, Texte und Eingaben über React Testing Library. Auf interne Komponenten und ihren Zustand greifen sie nicht zu (Seam C in [ADR 0001](../docs/adr/0001-teststrategie.md)). Das Backend ersetzt im Test ein Mock von `BackendClient`, sobald es diese Schnittstelle gibt.
+- Sie prüfen, was der Nutzer sieht und auslöst: Rollen, Texte und Eingaben über React Testing Library. Auf interne Komponenten und ihren Zustand greifen sie nicht zu (Seam C in [ADR 0001](../docs/adr/0001-teststrategie.md)). Das Backend ersetzt im Test ein `MockBackendClient` mit den Daten, die der Test braucht: `render(<App backend={new MockBackendClient({ … })} />)`.
 - Sie laufen in jsdom, ohne Browser und ohne WebGL. `tests/setup.ts` lädt die Matcher von jest-dom (z. B. `toBeInTheDocument`) und räumt nach jedem Test das DOM ab.
 - Funktionen von Vitest werden importiert (`import { expect, test } from "vitest"`); globale Testfunktionen gibt es nicht.
 
 ## Abhängigkeiten
 
 Alle Versionen stehen exakt in `package.json`, ohne `^`; `.npmrc` sorgt dafür auch bei `npm install <paket>`. `package-lock.json` ist eingecheckt.
+
+Tauri und tauri-specta nur in Versionen, die zueinander passen (geprüft auf crates.io und npm am 18.10.2026):
+
+| Paket | Version | Warum |
+| --- | --- | --- |
+| `tauri` (Rust) | 2.12.4 | neueste 2.x; ab 2.12 hält Tauri seine eigenen Crates mit `~` zusammen |
+| `tauri-build` (Rust) | 2.7.3 | gehört zu `tauri` 2.12.4 |
+| `@tauri-apps/api` (npm) | 2.12.4 | dieselbe Haupt- und Nebenversion wie `tauri` |
+| `tauri-specta` (Rust) | 2.0.0-rc.21 | noch eine RC-Reihe; verlangt `specta` =2.0.0-rc.22 und `specta-typescript` 0.0.9 |
+| `specta` (Rust) | 2.0.0-rc.22 | in `[workspace.dependencies]`, weil auch der Orchestrator seine Typen damit beschreibt |
+| `specta-typescript` (Rust) | 0.0.9 | passend zu `tauri-specta` |
 
 ## Gestaltung
 

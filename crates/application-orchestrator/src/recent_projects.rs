@@ -35,7 +35,7 @@ const RECENT_PROJECTS_FILE: &str = "recent-projects.json";
 const MAX_RECENT_PROJECTS: usize = 10;
 
 /// A recently used project.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentProject {
     /// The project folder.

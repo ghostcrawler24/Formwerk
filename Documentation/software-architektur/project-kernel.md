@@ -108,7 +108,7 @@ flowchart LR
 
 ## Ausführen
 
-Rust muss installiert sein. `cargo test --workspace` baut auch `geometry-occt` und braucht dafür CMake und Ninja im PATH; der erste Build kompiliert OpenCascade und dauert rund 45 Minuten ([Vor dem Start](../../docs/plan.md#vor-dem-start)). Nur den Kernel testet `cargo test -p project-kernel -p cad-agent-kernel`; mit `-p geometry` kommt die Schnittstelle der Geometrie dazu, weiter ohne OpenCascade.
+Rust muss installiert sein. `cargo test --workspace` baut auch `geometry-occt` und braucht dafür CMake und Ninja im PATH; der erste Build kompiliert OpenCascade und dauert rund 45 Minuten ([Vor dem Start](../../docs/plan.md#vor-dem-start)). Zum Workspace gehört auch die Desktop-App, die das gebaute Frontend einbettet: Vorher einmal in `app/` `npm ci` und `npm run build` ausführen ([Frontend und Desktop-App](../../app/README.md)). Nur den Kernel testet `cargo test -p project-kernel -p cad-agent-kernel`; mit `-p geometry` kommt die Schnittstelle der Geometrie dazu, weiter ohne OpenCascade.
 
 ```sh
 cargo test --workspace
