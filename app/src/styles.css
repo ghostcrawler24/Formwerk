@@ -518,9 +518,19 @@ body {
   outline: 1px solid var(--accent-dim);
 }
 
-/* Popup „Geschosse“: the buttons for inserting above the list, a row per Storey with the
-   column heads of the panel „Prüfung“, elevations in mono type like the coordinates of the
-   status bar. The marked row is filled in the accent colour, like a pressed button. */
+/* A field whose content is not valid, e.g. an elevation that is no number. */
+.field-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.field-input[aria-invalid="true"]:focus {
+  outline-color: var(--danger);
+}
+
+/* Popup „Geschosse“: the buttons for inserting and deleting above the list, a row per Storey
+   with the column heads of the panel „Prüfung“ and fields for name and elevation, the
+   elevation in mono type like the coordinates of the status bar. The marked row is filled
+   in the accent colour, like a pressed button. */
 .dialog:has(.storeys-form) {
   width: 400px;
 }
@@ -551,6 +561,15 @@ body {
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--dim);
+}
+
+/* The text of a field lines up with its column head. */
+.storeys-table td {
+  padding: 3px 0;
+}
+
+.storeys-table td + td {
+  padding-left: 8px;
 }
 
 .storeys-table th:last-child,

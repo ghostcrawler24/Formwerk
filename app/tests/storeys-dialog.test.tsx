@@ -1,11 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ChangeResult, ProjectState } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { MockBackendClient, mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /** Musterhaus with its Erdgeschoss at 0.00 m and, with `upper`, an Obergeschoss at 3.00 m. */
 function musterhaus({ upper = false } = {}): ProjectState {
@@ -30,43 +35,93 @@ function backendWith(project: ProjectState): MockBackendClient {
 
 /** Opens Musterhaus from the start screen and then the popup „Geschosse“ from the topbar. */
 async function openStoreys(backend: MockBackendClient): Promise<HTMLElement> {
+  await openMusterhaus(backend);
+  return openStoreysAgain();
+}
+
+/** Opens Musterhaus from the start screen, as far as the topbar with „Geschosse“. */
+async function openMusterhaus(backend: MockBackendClient): Promise<void> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  const topbar = await screen.findByRole("banner");
-  fireEvent.click(await within(topbar).findByRole("button", { name: "Geschosse" }));
+  await within(await screen.findByRole("banner")).findByRole("button", { name: "Geschosse" });
+}
+
+/** Opens the popup „Geschosse“ of the open project from the topbar. */
+function openStoreysAgain(): HTMLElement {
+  fireEvent.click(topbarButton("Geschosse"));
   return screen.getByRole("dialog", { name: "Geschosse" });
 }
 
-/** Name and elevation of each row of the popup, from top to bottom. */
+/** The button of the action `name` in the topbar. */
+function topbarButton(name: string): HTMLElement {
+  return within(screen.getByRole("banner")).getByRole("button", { name });
+}
+
+/** Spies on every method of `backend`; returns the names of those called since. */
+function spyOnEveryMethod(backend: MockBackendClient): () => string[] {
+  const prototype = MockBackendClient.prototype;
+  const spies = Object.getOwnPropertyNames(prototype)
+    .filter(
+      (name) =>
+        name !== "constructor" &&
+        typeof Object.getOwnPropertyDescriptor(prototype, name)?.value === "function",
+    )
+    .map((name) => ({ name, spy: vi.spyOn(backend, name as keyof MockBackendClient) }));
+  return () => spies.filter(({ spy }) => spy.mock.calls.length > 0).map(({ name }) => name);
+}
+
+/** The rows of the popup with a Storey, from top to bottom. */
+function storeyRows(dialog: HTMLElement): HTMLElement[] {
+  return within(dialog).getAllByRole("row").slice(1);
+}
+
+/** The field „Name“ of `row`. */
+function nameField(row: HTMLElement): HTMLInputElement {
+  return within(row).getByRole("textbox", { name: "Name" });
+}
+
+/** The field „Höhenlage“ of `row`. */
+function elevationField(row: HTMLElement): HTMLInputElement {
+  return within(row).getByRole("textbox", { name: "Höhenlage" });
+}
+
+/** Name and elevation of each row of the popup, from top to bottom, as the fields show them. */
 function rows(dialog: HTMLElement): string[][] {
-  return within(dialog)
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent ?? ""));
+  return storeyRows(dialog).map((row) => [nameField(row).value, elevationField(row).value]);
 }
 
 /** The name of the marked row. */
 function marked(dialog: HTMLElement): string | undefined {
-  const selected = within(dialog)
-    .getAllByRole("row")
-    .filter((row) => row.getAttribute("aria-selected") === "true");
+  const selected = storeyRows(dialog).filter(
+    (row) => row.getAttribute("aria-selected") === "true",
+  );
   expect(selected).toHaveLength(1);
-  return within(selected[0]).getAllByRole("cell")[0].textContent ?? undefined;
+  return nameField(selected[0]).value;
 }
 
 /** The row named `name`. */
 function row(dialog: HTMLElement, name: string): HTMLElement {
-  const found = within(dialog)
-    .getAllByRole("row")
-    .find((candidate) => within(candidate).queryAllByRole("cell")[0]?.textContent === name);
+  const found = storeyRows(dialog).find((candidate) => nameField(candidate).value === name);
   if (found === undefined) {
     throw new Error(`no row ${name}`);
   }
   return found;
 }
 
-function click(dialog: HTMLElement, button: string): void {
-  fireEvent.click(within(dialog).getByRole("button", { name: button }));
+/** Types `text` into `field`, replacing what it held, and leaves it. */
+function type(field: HTMLInputElement, text: string): void {
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.blur(field);
+}
+
+/** The button `name` of the popup. */
+function button(dialog: HTMLElement, name: string): HTMLElement {
+  return within(dialog).getByRole("button", { name });
+}
+
+function click(dialog: HTMLElement, name: string): void {
+  fireEvent.click(button(dialog, name));
 }
 
 /** The titles of the tabs, in their order. */
@@ -208,10 +263,7 @@ test("„Abbrechen“ and Escape close the popup without a change", async () => 
   click(dialog, "Abbrechen");
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  fireEvent.click(
-    within(screen.getByRole("banner")).getByRole("button", { name: "Geschosse" }),
-  );
-  const again = screen.getByRole("dialog", { name: "Geschosse" });
+  const again = openStoreysAgain();
   expect(rows(again)).toEqual([["Erdgeschoss", "0.000"]]);
   click(again, "Darunter einfügen");
   // jsdom does not close a dialog on Escape; the browser closes it like this.
@@ -220,4 +272,178 @@ test("„Abbrechen“ and Escape close the popup without a change", async () => 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(changeStoreys).not.toHaveBeenCalled();
   expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+});
+
+test("renaming a Storey and typing a new elevation send them with changeStoreys, the elevation rounded to millimetres", async () => {
+  const backend = backendWith(musterhaus({ upper: true }));
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+
+  type(nameField(row(dialog, "Obergeschoss")), "Dachgeschoss");
+  type(elevationField(row(dialog, "Dachgeschoss")), "3.2456");
+
+  // Shown with three decimals, as it goes to the core.
+  expect(rows(dialog)).toEqual([
+    ["Dachgeschoss", "3.246"],
+    ["Erdgeschoss", "0.000"],
+  ]);
+  click(dialog, "OK");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0 },
+    { id: "storey-001", name: "Dachgeschoss", elevation: 3.246 },
+  ]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss", "Grundriss Dachgeschoss"]);
+});
+
+test("the name of a new row has the focus and is selected, so typing renames it at once", async () => {
+  const backend = backendWith(musterhaus());
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+
+  click(dialog, "Darüber einfügen");
+
+  const field = nameField(row(dialog, "Neues Geschoss"));
+  expect(field).toHaveFocus();
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, "Neues Geschoss".length]);
+  type(field, "Obergeschoss");
+  click(dialog, "OK");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0 },
+    { id: null, name: "Obergeschoss", elevation: 3 },
+  ]);
+});
+
+test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace and W are typing: none reaches the floor plan or the backend", async () => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px and shows wall-001 from (0, 0) to
+  // (4, 0) in its middle, so the wall lies at (400, 300) px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+  const project = musterhaus({ upper: true });
+  const backend = backendWith({
+    ...project,
+    scenes: [
+      { storeyId: "storey-ground", meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })] },
+      project.scenes[1],
+    ],
+  });
+  await openMusterhaus(backend);
+  const plan = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
+  // A selected wall, which Entf in the floor plan would delete.
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  const dialog = openStoreysAgain();
+  const calls = spyOnEveryMethod(backend);
+
+  for (const field of [
+    nameField(row(dialog, "Erdgeschoss")),
+    elevationField(row(dialog, "Erdgeschoss")),
+  ]) {
+    fireEvent.focus(field);
+    fireEvent.keyDown(field, { key: "z", ctrlKey: true });
+    fireEvent.keyDown(field, { key: "Z", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(field, { key: "Delete" });
+    fireEvent.keyDown(field, { key: "Backspace" });
+    fireEvent.keyDown(field, { key: "w" });
+  }
+
+  expect(calls()).toEqual([]);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  expect(topbarButton("Wand")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("an elevation that is no number marks its field and greys out OK and inserting until it is one again", async () => {
+  const backend = backendWith(musterhaus({ upper: true }));
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+  const field = elevationField(row(dialog, "Obergeschoss"));
+  expect(field).toHaveAttribute("aria-invalid", "false");
+
+  type(field, "3,5 m");
+
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(field).toHaveValue("3,5 m");
+  expect(button(dialog, "OK")).toBeDisabled();
+  expect(button(dialog, "Darüber einfügen")).toBeDisabled();
+  expect(button(dialog, "Darunter einfügen")).toBeDisabled();
+  // Enter in a field submits the form, as OK would.
+  fireEvent.submit(field);
+  expect(changeStoreys).not.toHaveBeenCalled();
+
+  type(field, "3.5");
+
+  expect(field).toHaveAttribute("aria-invalid", "false");
+  expect(field).toHaveValue("3.500");
+  expect(button(dialog, "OK")).toBeEnabled();
+  expect(button(dialog, "Darüber einfügen")).toBeEnabled();
+});
+
+test("„Löschen“ removes the marked row and marks the one below; with the last Storey it is greyed out", async () => {
+  const backend = backendWith(musterhaus({ upper: true }));
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+  fireEvent.click(row(dialog, "Erdgeschoss"));
+  click(dialog, "Darunter einfügen");
+  fireEvent.click(row(dialog, "Obergeschoss"));
+
+  click(dialog, "Löschen");
+
+  expect(rows(dialog)).toEqual([
+    ["Erdgeschoss", "0.000"],
+    ["Neues Geschoss", "-3.000"],
+  ]);
+  expect(marked(dialog)).toBe("Erdgeschoss");
+  click(dialog, "Löschen");
+  expect(rows(dialog)).toEqual([["Neues Geschoss", "-3.000"]]);
+  expect(marked(dialog)).toBe("Neues Geschoss");
+  expect(button(dialog, "Löschen")).toBeDisabled();
+  expect(changeStoreys).not.toHaveBeenCalled();
+});
+
+test("OK after „Löschen“ sends the list without the row; accepted, the Storey's tab is gone", async () => {
+  const backend = backendWith(musterhaus({ upper: true }));
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss"]);
+
+  click(dialog, "Löschen");
+  click(dialog, "OK");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0 },
+  ]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+});
+
+test("deleting a Storey with a wall on it is blocked: the popup stays open with the message, and nothing is deleted", async () => {
+  const project = musterhaus({ upper: true });
+  const backend = backendWith({
+    ...project,
+    scenes: [
+      project.scenes[0],
+      {
+        storeyId: "storey-001",
+        meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3 })],
+      },
+    ],
+  });
+  const dialog = await openStoreys(backend);
+
+  click(dialog, "Löschen");
+  click(dialog, "OK");
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Die Geschosse wurden nicht geändert: baseStorey references missing Storey storey-001.",
+  );
+  expect(screen.getByRole("dialog", { name: "Geschosse" })).toBe(dialog);
+  expect(rows(dialog)).toEqual([["Erdgeschoss", "0.000"]]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss"]);
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.storeys.map((storey) => storey.id)).toEqual([
+    "storey-ground",
+    "storey-001",
+  ]);
 });
