@@ -1,9 +1,12 @@
 [workspace]
 members = [
+    "crates/application-orchestrator",
     "crates/cad-agent-kernel",
     "crates/geometry",
     "crates/geometry-occt",
     "crates/project-kernel",
+    "crates/version-control",
+    "crates/version-control-git",
 ]
 # Vendorte Fremd-Crates: keine Workspace-Mitglieder, also ohne fmt/Clippy der Gates.
 exclude = ["third_party"]

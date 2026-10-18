@@ -3,8 +3,7 @@
 //! the dependency tree (`cargo tree -p <crate> -e normal`); dev and build dependencies do
 //! not count, because they never reach a crate that uses the trait.
 //!
-//! Further crates go into [`RULES`], e.g. `version-control` without libgit2 and the
-//! Application Orchestrator without OpenCascade and libgit2.
+//! Further crates go into [`RULES`].
 
 use std::path::Path;
 use std::process::Command;
@@ -12,9 +11,17 @@ use std::process::Command;
 /// OpenCascade and its binding opencascade-rs (ADR 0002).
 const OPENCASCADE: &[&str] = &["opencascade", "opencascade-sys", "occt-sys"];
 
+/// libgit2 and its binding `git2`.
+const LIBGIT2: &[&str] = &["git2", "libgit2-sys"];
+
 /// Every crate that knows only traits, with the native libraries that must not be in its
-/// dependency tree.
-const RULES: &[(&str, &[&[&str]])] = &[("geometry", &[OPENCASCADE])];
+/// dependency tree: the trait crates without their implementation, and the Application
+/// Orchestrator without any.
+const RULES: &[(&str, &[&[&str]])] = &[
+    ("geometry", &[OPENCASCADE]),
+    ("version-control", &[LIBGIT2]),
+    ("application-orchestrator", &[OPENCASCADE, LIBGIT2]),
+];
 
 #[test]
 fn crates_that_know_only_traits_have_no_native_library_in_their_dependency_tree() {

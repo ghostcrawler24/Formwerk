@@ -1,0 +1,71 @@
+//! Errors of the orchestrator's operations, each with a message for the UI (German, like
+//! the UI; messages of the Project Kernel pass on in its wording).
+
+use std::error::Error;
+use std::fmt;
+use std::path::PathBuf;
+
+/// Why an operation of the orchestrator did not take place. Nothing was changed unless a
+/// variant says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OrchestratorError {
+    /// The folder does not exist (any more). A recently used project in it is no longer
+    /// listed.
+    FolderMissing { folder: PathBuf },
+    /// A new project needs an empty folder; nothing was written.
+    FolderNotEmpty { folder: PathBuf },
+    /// The folder lacks Project Records every Formwerk project has, so it was left as it
+    /// is, without a repository.
+    NotAFormwerkProject {
+        folder: PathBuf,
+        /// The missing Project Records, e.g. `project.json`.
+        missing_records: Vec<String>,
+    },
+    /// The operation needs an open project.
+    NoOpenProject,
+    /// The Project Kernel could not read or write the project folder.
+    ProjectKernel { message: String },
+    /// Version control failed. A project created before stays on disk, but is not open.
+    VersionControl { message: String },
+}
+
+impl fmt::Display for OrchestratorError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::FolderMissing { folder } => {
+                write!(
+                    formatter,
+                    "Der Ordner „{}“ existiert nicht.",
+                    folder.display()
+                )
+            }
+            Self::FolderNotEmpty { folder } => write!(
+                formatter,
+                "Der Ordner „{}“ ist nicht leer. Ein neues Projekt braucht einen leeren Ordner.",
+                folder.display()
+            ),
+            Self::NotAFormwerkProject {
+                folder,
+                missing_records,
+            } => {
+                let verb = if missing_records.len() == 1 {
+                    "fehlt"
+                } else {
+                    "fehlen"
+                };
+                write!(
+                    formatter,
+                    "„{}“ ist kein Formwerk-Projekt: {} {verb}.",
+                    folder.display(),
+                    missing_records.join(" und ")
+                )
+            }
+            Self::NoOpenProject => formatter.write_str("Es ist kein Projekt geöffnet."),
+            Self::ProjectKernel { message } | Self::VersionControl { message } => {
+                formatter.write_str(message)
+            }
+        }
+    }
+}
+
+impl Error for OrchestratorError {}

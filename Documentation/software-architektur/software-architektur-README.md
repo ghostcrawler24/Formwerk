@@ -11,7 +11,7 @@
 
 ## Zielarchitektur
 
-Beschlossen, aber bis auf den Project Kernel und den Anfang der Geometrie (gerade Wand über OpenCascade, P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates) **nicht gebaut**.
+Beschlossen, aber bis auf den Project Kernel, den Anfang der Geometrie (gerade Wand über OpenCascade, P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates) und den Anfang von Application Orchestrator und Git Integration (Projekt anlegen und öffnen, Repository sicherstellen; seit M1) **nicht gebaut**.
 
 - **Grün:** gibt es schon (Prototyp).
 - **Blau:** im MVP (Desktop), beschlossen, nicht gebaut.
@@ -73,7 +73,7 @@ flowchart TB
 | Baustein | Aufgabe | Mehr dazu |
 | --- | --- | --- |
 | **UI Shell** | Zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern | [UI](../ui/ui-README.md) |
-| **Application Orchestrator** | Koordiniert alle Bausteine; interpretiert selbst keine Projektdaten | |
+| **Application Orchestrator** | Koordiniert alle Bausteine; interpretiert selbst keine Projektdaten | [`crates/application-orchestrator`](../../crates/application-orchestrator/) |
 | **Project Kernel** | **Wichtigster Baustein.** Einzige Stelle, die Projektdateien liest, prüft und ändert | [project-kernel.md](project-kernel.md) |
 | **AI Orchestrator** | Baut KI-Anfragen, wertet strukturierte Antworten aus, leitet Änderungen durch den Kernel | [ki-aenderungsablauf.md](ki-aenderungsablauf.md) |
 | **Git Integration** | Branches, Working Changes, Historie, Commits, Push/Pull, Merge und Issues mit GitHub | [Git-Struktur](../git-struktur/git-struktur-README.md) |
@@ -113,7 +113,7 @@ Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstell
 | Trait | Baustein | Mögliche Umsetzungen |
 | --- | --- | --- |
 | `AiProvider` | AI Orchestrator | Claude und OpenAI im MVP, lokale Modelle über die OpenAI-Schnittstelle; später weitere |
-| `VersionControl` | Git Integration | lokales Git über libgit2 (Desktop, MVP; ab M1 im eigenen Crate `version-control-git`), Anbieter wie GitHub (Web, iPad) |
+| `VersionControl` | Git Integration | lokales Git über libgit2 (Desktop, MVP; im eigenen Crate `version-control-git`), Anbieter wie GitHub (Web, iPad) |
 | `ProjectStore` | Projektablage | Ordner auf der Festplatte, Browser-Speicher, Gerätespeicher |
 | `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP; im eigenen Crate `geometry-occt`); später eine leichtere Engine für das Web |
 | `AccountService` | Formwerk-Konto | gehosteter Dienst für Anmeldung und Abgleich (z. B. Supabase, Firebase, Clerk) |

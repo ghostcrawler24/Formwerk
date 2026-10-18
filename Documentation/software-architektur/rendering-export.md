@@ -25,7 +25,7 @@ flowchart TD
 
 ## Aufbau: Schichten und Schnittstellen
 
-**Stand:** Prototyp für die gerade Wand (P1), seit M1 in zwei Crates. Application Orchestrator, `BackendClient` (auf dem Desktop über Tauri IPC) und Viewport sind beschlossen, nicht gebaut.
+**Stand:** Prototyp für die gerade Wand (P1), seit M1 in zwei Crates. Den Application Orchestrator gibt es seit M1 (`crates/application-orchestrator`, [#23](https://github.com/ghostcrawler24/Formwerk/issues/23)); er bekommt eine Engine, ruft sie aber erst mit der Szene eines Storeys auf ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). `BackendClient` (auf dem Desktop über Tauri IPC) und Viewport sind beschlossen, nicht gebaut.
 
 Der Baustein *Geometry and Rendering* hat zwei Hälften in drei Sprachen:
 
@@ -89,7 +89,7 @@ flowchart TB
 | | Grenze | Schnittstelle | Was darüber geht | Stand |
 | --- | --- | --- | --- | --- |
 | ① | Project Kernel → Orchestrator und `geometry` | typisierte Wandparameter: `derive_wall_parameters(&ProjectSnapshot)` → `WallParameters` | pro Wand mit lesbaren Werten: ID, Base Storey, Achse (zwei 3D-Punkte in Metern), Dicke (bei `assemblyRef` bis M3 die Standarddicke des Kernels), Höhe und Cache-Key | Gebaut für die gerade Wand ([#21](https://github.com/ghostcrawler24/Formwerk/issues/21), [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)). `geometry` macht daraus `StraightWall` und liest kein JSON. |
-| ② | Orchestrator → `geometry` | `trait GeometryEngine` mit `wall_mesh(&StraightWall) -> Result<DisplayMesh, GeometryError>`, dazu `wall_meshes(&dyn GeometryEngine, &ProjectSnapshot)` für alle Wände mit typisierten Wandparametern | rein: ID, Achse, Dicke und Höhe in Metern · raus pro Wand: Eckpunkte, Normalen, Dreiecke und ID oder ein Fehler | Prototyp für die gerade Wand. Den Orchestrator gibt es noch nicht; heute rufen Tests und der Messbefehl in `geometry-occt` (`examples/measure.rs`) die Schnittstelle auf. |
+| ② | Orchestrator → `geometry` | `trait GeometryEngine` mit `wall_mesh(&StraightWall) -> Result<DisplayMesh, GeometryError>`, dazu `wall_meshes(&dyn GeometryEngine, &ProjectSnapshot)` für alle Wände mit typisierten Wandparametern | rein: ID, Achse, Dicke und Höhe in Metern · raus pro Wand: Eckpunkte, Normalen, Dreiecke und ID oder ein Fehler | Prototyp für die gerade Wand. Der Orchestrator nimmt eine Engine entgegen, ruft sie aber erst mit der Szene eines Storeys auf ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)); heute rufen Tests und der Messbefehl in `geometry-occt` (`examples/measure.rs`) die Schnittstelle auf. |
 | ③ | `geometry-occt` → OpenCascade | opencascade-rs: `opencascade` (Rust-API) über `opencascade-sys` (Brücke mit `cxx`) | Typen von OpenCascade (`Shape`, `Solid`, `Mesh`); sie verlassen `geometry-occt` nicht | Prototyp |
 | ④ | Backend ↔ übrige UI | `BackendClient`, auf dem Desktop über Tauri IPC; einzige Verbindung der UI zum Backend | zur UI: Anzeige-Daten (Eckpunkte, Normalen, Dreiecke, später Linien, je mit ID) und Prüfergebnisse · zum Backend: Absichten wie „Wand anlegen“. Ziel sind Binärdaten; M1 schickt die Meshes zuerst als Zahlenfolgen im JSON ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)) | Beschlossen |
 | ⑤ | Viewport ↔ übrige UI | `setScene(...)` und `onPick(id)` | Anzeige-Daten hinein, Bauteil-ID heraus. Der Viewport kennt `BackendClient` nicht (siehe [Viewport](#viewport-als-abgeschlossene-komponente)) | Beschlossen |
@@ -98,7 +98,7 @@ flowchart TB
 
 ### Crates und Abhängigkeiten
 
-**Stand:** Beschlossen am 17.10.2026 ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)). `geometry` und `geometry-occt` sind gebaut ([#18](https://github.com/ghostcrawler24/Formwerk/issues/18)); Orchestrator und Tauri-App entstehen mit M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)).
+**Stand:** Beschlossen am 17.10.2026 ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)). `geometry` und `geometry-occt` sind gebaut ([#18](https://github.com/ghostcrawler24/Formwerk/issues/18)), ebenso der Orchestrator im Crate `application-orchestrator` ([#23](https://github.com/ghostcrawler24/Formwerk/issues/23)); die Tauri-App entsteht mit M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)).
 
 Die Schnittstelle und die Umsetzung mit OpenCascade sind zwei Crates. Nur die App kennt beide und entscheidet beim Start, welche Engine rechnet; der Orchestrator hängt nur an der Schnittstelle.
 
@@ -116,6 +116,7 @@ flowchart TB
     app --> orch
     app --> occt
     orch --> geo
+    orch --> kernel
     occt --> geo
     web -.-> geo
     geo --> kernel
@@ -123,7 +124,7 @@ flowchart TB
 
     classDef built fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef notMvp fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#607d8b
-    class kernel,geo,occt,ocrs,lib built
+    class kernel,orch,geo,occt,ocrs,lib built
     class web notMvp
 ```
 
@@ -135,7 +136,7 @@ flowchart TB
 | --- | --- | --- |
 | `geometry` | `trait GeometryEngine`, `StraightWall`, `DisplayMesh` mit Umwandlung in three.js-JSON, `GeometryError`; Zuordnung der Wand des Project Kernel zu `StraightWall`; Vertragstests, die jede Engine bestehen muss | `project-kernel`, `serde_json`; kein OpenCascade |
 | `geometry-occt` | `OpenCascadeEngine` mit Prüfung vor OpenCascade, Grundriss, Extrusion, Triangulierung; Messbefehl; Tests mit OpenCascade | `geometry`, `opencascade`, `glam` |
-| Application Orchestrator | nutzt die Engine nur über den Trait | `geometry` |
+| `application-orchestrator` | Application Orchestrator; nutzt die Engine nur über den Trait | `geometry`, dazu `project-kernel` und `version-control` |
 | Tauri-App | erzeugt `OpenCascadeEngine` und übergibt sie dem Orchestrator | Orchestrator, `geometry-occt` |
 
 - **Engine wechseln:** ein neues Crate, das `GeometryEngine` umsetzt, und eine Zeile in der App. Kernel, Orchestrator, UI und die Projekte (sie speichern nur Parameter) bleiben unverändert.
@@ -146,7 +147,7 @@ flowchart TB
 | Mittel | Was es garantiert | Wer es durchsetzt |
 | --- | --- | --- |
 | **Abhängigkeiten in `Cargo.toml`** | Der Project Kernel hängt nur von `serde_json` ab und kann OpenCascade nicht aufrufen. Nur `geometry-occt` trägt `opencascade` ein. | Cargo: Ohne Eintrag kompiliert `use opencascade` nicht |
-| **Getrennte Crates** | Der Orchestrator trägt nur `geometry` ein und kann `OpenCascadeEngine` nicht einmal benennen; nur die App kennt OpenCascade. `geometry` hat OpenCascade nicht im Abhängigkeitsbaum. | Cargo; ein Test prüft den Abhängigkeitsbaum von `geometry` (`crates/geometry/tests/dependency_tree.rs`, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)) |
+| **Getrennte Crates** | Der Orchestrator trägt nur `geometry` ein und kann `OpenCascadeEngine` nicht einmal benennen; nur die App kennt OpenCascade. Weder `geometry` noch der Orchestrator haben OpenCascade im Abhängigkeitsbaum. | Cargo; ein Test prüft den Abhängigkeitsbaum von `geometry`, `version-control` und dem Orchestrator (`crates/geometry/tests/dependency_tree.rs`, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)) |
 | **Eine Richtung** | `geometry-occt` hängt von `geometry` ab, `geometry` vom Kernel, nie umgekehrt. | Cargo lehnt Zyklen zwischen Crates ab; nur Test-Abhängigkeiten (`dev-dependencies`) dürften zurückzeigen |
 | **Private Module** | Prüfung, Grundriss und Umwandlung sind private Funktionen von `geometry-occt` und lassen sich nicht direkt aufrufen. Von außen sichtbar sind nur die Typen und Vertragstests aus `geometry` sowie `OpenCascadeEngine` und `StepTimings`. | Rust-Compiler |
 | **Neutrale Typen** | Ein- und Ausgabe sind Zahlen, Listen und Text; einen Fehler von OpenCascade gibt `GeometryError::Engine` als Text weiter. Wer die Schnittstelle nutzt, braucht OpenCascade nicht zu kennen. | Nur Konvention und Review: Der Compiler ließe Typen von OpenCascade in der Schnittstelle zu |

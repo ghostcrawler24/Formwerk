@@ -1,0 +1,12 @@
+[package]
+name = "version-control-git"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+version-control = { path = "../version-control" }
+# libgit2 gebündelt und statisch gelinkt: Auf dem Rechner des Nutzers muss kein Git
+# installiert sein. Ohne die Standard-Features ssh und https, also ohne OpenSSL und
+# libssh2; Push und Pull (M9) brauchen sie wieder.
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }

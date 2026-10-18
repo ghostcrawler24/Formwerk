@@ -14,6 +14,8 @@ use crate::representation::{documentation_object_reference, object_host_referenc
 use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
+/// Project Records every Formwerk project has, in the order their absence is reported.
+pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
 const MVP_OBJECT_TYPES: &[&str] = &[
     "wall",
     "slab",
@@ -28,8 +30,9 @@ const OBJECT_ROLES: &[&str] = &["block", "subblock"];
 pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     let mut diagnostics = Vec::new();
 
-    require_record(snapshot, "project.json", &mut diagnostics);
-    require_record(snapshot, "storeys.json", &mut diagnostics);
+    for relative_path in REQUIRED_PROJECT_RECORDS {
+        require_record(snapshot, relative_path, &mut diagnostics);
+    }
     validate_json_records(snapshot, &mut diagnostics);
     validate_project_record(snapshot, &mut diagnostics);
     validate_storey_record(snapshot, &mut diagnostics);

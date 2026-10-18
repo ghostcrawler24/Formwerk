@@ -1,0 +1,22 @@
+[package]
+name = "application-orchestrator"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+# Nur der Kernel und die Trait-Crates, keine Umsetzung (ADR 0003): Der Orchestrator kann
+# OpenCascade und libgit2 nicht erreichen; crates/geometry/tests/dependency_tree.rs prüft
+# den Abhängigkeitsbaum.
+[dependencies]
+project-kernel = { path = "../project-kernel" }
+geometry = { path = "../geometry" }
+version-control = { path = "../version-control" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Seam B (ADR 0001): echtes Git über version-control-git; git2 nur, um das angelegte
+# Repository im Test zu prüfen. Die Tests nutzen eine Fake-Engine und linken kein
+# OpenCascade.
+[dev-dependencies]
+version-control-git = { path = "../version-control-git" }
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }

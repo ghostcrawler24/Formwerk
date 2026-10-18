@@ -1,0 +1,103 @@
+//! Project state: what the UI shows of the open project, as plain data. Everything in it
+//! comes from the Project Kernel; this module only copies it into types without kernel
+//! types, so it can cross to the UI.
+
+use std::path::PathBuf;
+
+use project_kernel::{ValidationDiagnostic, ValidationSeverity, format_project_record_path};
+use serde::Serialize;
+
+use crate::OpenProject;
+
+/// State of the open project after every operation.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectState {
+    /// The project folder.
+    pub folder: PathBuf,
+    /// Project name from `project.json`; empty if the kernel cannot read one.
+    pub name: String,
+    /// The project's Storeys in the order of `storeys.json`.
+    pub storeys: Vec<ProjectStorey>,
+    /// Validation Errors and Warnings of the Project Kernel, in its order.
+    pub diagnostics: Vec<ProjectDiagnostic>,
+}
+
+/// A Storey of the open project.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectStorey {
+    /// ID of the Storey (a Project Entity ID).
+    pub id: String,
+    /// Name of the Storey, e.g. „Erdgeschoss“.
+    pub name: String,
+    /// Elevation of the Storey (metres).
+    pub elevation: f64,
+}
+
+/// A Validation Error or Warning of the Project Kernel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDiagnostic {
+    /// Error or Warning.
+    pub severity: DiagnosticSeverity,
+    /// ID of the Project Entity the diagnostic belongs to, if the kernel knows it.
+    pub entity_id: Option<String>,
+    /// Path of the Project Record relative to the project folder, joined with `/`.
+    pub record_path: Option<String>,
+    /// Message of the kernel in its wording (English in M1).
+    pub message: String,
+}
+
+/// Level of a [`ProjectDiagnostic`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiagnosticSeverity {
+    /// Validation Error: the project is invalid.
+    Error,
+    /// Validation Warning: the project stays valid.
+    Warning,
+}
+
+impl ProjectState {
+    pub(crate) fn of(project: &OpenProject) -> Self {
+        Self {
+            folder: project.snapshot.root().to_path_buf(),
+            name: project
+                .snapshot
+                .project_metadata()
+                .map(|metadata| metadata.name().to_string())
+                .unwrap_or_default(),
+            storeys: project
+                .snapshot
+                .storeys()
+                .iter()
+                .map(|storey| ProjectStorey {
+                    id: storey.id().to_string(),
+                    name: storey.name().to_string(),
+                    elevation: storey.elevation(),
+                })
+                .collect(),
+            diagnostics: project
+                .report
+                .diagnostics()
+                .iter()
+                .map(ProjectDiagnostic::from)
+                .collect(),
+        }
+    }
+}
+
+impl From<&ValidationDiagnostic> for ProjectDiagnostic {
+    fn from(diagnostic: &ValidationDiagnostic) -> Self {
+        Self {
+            severity: match diagnostic.severity() {
+                ValidationSeverity::Error => DiagnosticSeverity::Error,
+                ValidationSeverity::Warning => DiagnosticSeverity::Warning,
+            },
+            entity_id: diagnostic.project_entity_id().map(str::to_string),
+            record_path: diagnostic.path().map(format_project_record_path),
+            message: diagnostic.message().to_string(),
+        }
+    }
+}

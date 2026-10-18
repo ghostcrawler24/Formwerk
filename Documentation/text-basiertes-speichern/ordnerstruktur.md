@@ -68,7 +68,7 @@ Aus dem Ordner `Haus Müller` wird so:
 }
 ```
 
-Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator; beim Anlegen entsteht kein Commit.
+Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
 
 Wo die einzelnen Teile beschrieben sind:
 
