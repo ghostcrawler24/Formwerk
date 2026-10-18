@@ -100,6 +100,8 @@ pub struct ValidationDiagnostic {
     severity: ValidationSeverity,
     path: Option<PathBuf>,
     project_entity_id: Option<String>,
+    /// Whether the Project Entity is looked up from `path` once all rules have run.
+    entity_from_path: bool,
     message: String,
 }
 
@@ -109,6 +111,7 @@ impl ValidationDiagnostic {
             severity: ValidationSeverity::Error,
             path,
             project_entity_id: None,
+            entity_from_path: true,
             message: message.into(),
         }
     }
@@ -118,15 +121,34 @@ impl ValidationDiagnostic {
             severity: ValidationSeverity::Warning,
             path,
             project_entity_id: None,
+            entity_from_path: true,
+            message: message.into(),
+        }
+    }
+
+    /// An error about one Storey in `record`. The record holds every Storey, so its path
+    /// does not name the Storey; the error names `storey_id`, or none if it is unknown.
+    fn storey_error(
+        record: &ProjectRecord,
+        storey_id: Option<&str>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            severity: ValidationSeverity::Error,
+            path: Some(record.relative_path().to_path_buf()),
+            project_entity_id: storey_id.map(str::to_string),
+            entity_from_path: false,
             message: message.into(),
         }
     }
 
     fn with_project_context(mut self, snapshot: &ProjectSnapshot) -> Self {
-        self.project_entity_id = self
-            .path
-            .as_deref()
-            .and_then(|path| snapshot.project_entity_id_for_record_path(path));
+        if self.entity_from_path {
+            self.project_entity_id = self
+                .path
+                .as_deref()
+                .and_then(|path| snapshot.project_entity_id_for_record_path(path));
+        }
         self
     }
 
@@ -225,14 +247,58 @@ fn validate_storey_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<Vali
         ));
         return;
     };
+    if storeys.is_empty() {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "storeys.json must contain at least one Storey",
+        ));
+    }
 
+    // Elevations rise strictly in file order: each Storey is compared with the nearest
+    // Storey before it that has a valid elevation.
+    let mut preceding: Option<(&str, f64)> = None;
     for storey in storeys {
-        if string_field(storey, "id").is_none() {
+        let id = string_field(storey, "id");
+        if id.is_none() {
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
                 "Storey records must contain stable id fields",
             ));
         }
+        let label = id.unwrap_or("<unknown>");
+
+        if string_field(storey, "name").is_none_or(|name| name.trim().is_empty()) {
+            diagnostics.push(ValidationDiagnostic::storey_error(
+                record,
+                id,
+                format!("Storey {label} must have a name that is not blank"),
+            ));
+        }
+
+        let Some(elevation) = storey
+            .get("elevation")
+            .and_then(Value::as_f64)
+            .filter(|elevation| elevation.is_finite())
+        else {
+            diagnostics.push(ValidationDiagnostic::storey_error(
+                record,
+                id,
+                format!("Storey {label} elevation must be a finite number"),
+            ));
+            continue;
+        };
+        if let Some((preceding_label, preceding_elevation)) = preceding {
+            if elevation <= preceding_elevation {
+                diagnostics.push(ValidationDiagnostic::storey_error(
+                    record,
+                    id,
+                    format!(
+                        "Storey {label} elevation {elevation} must be greater than elevation {preceding_elevation} of the preceding Storey {preceding_label}"
+                    ),
+                ));
+            }
+        }
+        preceding = Some((label, elevation));
     }
 }
 

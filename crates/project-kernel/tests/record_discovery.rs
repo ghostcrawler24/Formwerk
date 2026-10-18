@@ -309,6 +309,30 @@ fn retained_projections_default_missing_fields_without_implying_successful_valid
         [
             (
                 Error,
+                Some(Path::new("storeys.json")),
+                Some("storey-ground"),
+                "Storey storey-ground must have a name that is not blank"
+            ),
+            (
+                Error,
+                Some(Path::new("storeys.json")),
+                Some("storey-ground"),
+                "Storey storey-ground elevation must be a finite number"
+            ),
+            (
+                Error,
+                Some(Path::new("storeys.json")),
+                Some("storey-wrong-types"),
+                "Storey storey-wrong-types must have a name that is not blank"
+            ),
+            (
+                Error,
+                Some(Path::new("storeys.json")),
+                Some("storey-wrong-types"),
+                "Storey storey-wrong-types elevation must be a finite number"
+            ),
+            (
+                Error,
                 Some(Path::new("objects/wall-001/object.json")),
                 Some("wall-001"),
                 "3D Object records must contain a type field"

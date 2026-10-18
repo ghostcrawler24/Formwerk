@@ -84,4 +84,16 @@ Wo die einzelnen Teile beschrieben sind:
 
 > **Unterschied zur Ursprungsidee:** Ursprünglich war das Modell geschossweise geordnet (`model/eg/blocks/<uuid>/block.json`, dazu 2D unter `model/eg/draft/`) und arbeitete mit UUIDs. Heute liegen alle Bauteile flach unter `objects/<id>/`, 2D gehört zu den Views, und IDs sind lesbar (`wall-001`).
 
+## Regeln für `storeys.json`
+
+`storeys.json` listet alle Storeys des Projekts von unten nach oben. Der Project Kernel prüft die Datei bei jedem Laden und vor jeder Änderung; jeder Verstoß ist ein eigener Validation Error mit dem Pfad `storeys.json` und, wo bekannt, der ID des Storeys:
+
+- `recordSchemaVersion` ist 1, `type` ist `storeyCollection`, und `storeys` ist ein Array mit **mindestens einem Storey**.
+- Jeder Storey hat eine stabile `id`.
+- Jeder Storey hat einen `name`, der ohne Leerzeichen am Rand nicht leer ist.
+- Jeder Storey hat als `elevation` (Höhenlage in m) eine endliche Zahl.
+- Die Höhenlagen **steigen in der Reihenfolge der Datei streng an**: Jeder Storey liegt höher als der vor ihm, zwei Storeys auf derselben Höhe sind also ein Fehler. Verglichen wird mit dem nächsten Storey davor, der eine gültige Höhenlage hat.
+
+Die Meldungen stehen wie alle des Kernels auf Englisch, z. B. `Storey storey-001 elevation 0 must be greater than elevation 0 of the preceding Storey storey-ground`. Ein Projekt mit einem solchen Fehler nimmt wie jedes ungültige Projekt keine Änderung an.
+
 Quellen: [`dokumentation/cadagent/git/ordnerstruktur.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/ordnerstruktur.md), [`verbindungen.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/verbindungen.md) · Alle Beispiele: [`fixtures/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/) · Konventionen: [`README.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/README.md)

@@ -26,8 +26,8 @@ fn summarize_command_succeeds_and_prints_invalid_storeys_and_warning_references(
     let storeys = r#"{
         "recordSchemaVersion": 1, "type": "storeyCollection",
         "storeys": [
-            {"id":"storey-upper", "name":"Upper", "elevation":3},
-            {"id":"storey-ground", "name":"Ground", "elevation":0}
+            {"id":"storey-ground", "name":"Ground", "elevation":0},
+            {"id":"storey-upper", "name":"Upper", "elevation":3}
         ]
     }"#;
     before.write("storeys.json", storeys);

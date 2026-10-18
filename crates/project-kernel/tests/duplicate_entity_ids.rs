@@ -385,7 +385,11 @@ fn duplicate_storey_diagnostics_use_unique_index_attribution_then_raw_id_fallbac
             storeys["storeys"]
                 .as_array_mut()
                 .unwrap()
-                .push(serde_json::json!({"id":format!("survivor-{number}")}));
+                .push(serde_json::json!({
+                    "id": format!("survivor-{number}"),
+                    "name": format!("Survivor {number}"),
+                    "elevation": 12 + 3 * number
+                }));
         }
         fixture.write("storeys.json", storeys.to_string());
         if add_asset {

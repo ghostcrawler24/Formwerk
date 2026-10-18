@@ -82,7 +82,7 @@ flowchart LR
     subgraph V["validate_project – Prüfen"]
         direction TB
         v1["Pflichtdateien da?<br/>project.json, storeys.json"] --> v2["JSON lesbar?<br/>Schema-Version gültig?"]
-        v2 --> v3["Projekt (Typ formwerkProject),<br/>Geschosse, Assets"]
+        v2 --> v3["Projekt (Typ formwerkProject);<br/>Geschosse: mindestens eins, mit Name<br/>und Höhenlage, streng steigend;<br/>Assets"]
         v3 --> v4["Bauteile: Typ, Rolle, Geschossbezug,<br/>Host, Öffnung passt in Wand,<br/>Dicke ODER Aufbau"]
         v4 --> vw["Wände: Achse aus zwei Punkten,<br/>mit Länge im Grundriss, waagerecht;<br/>Höhe größer null"]
         vw --> v5["Views, Annotationen, Overrides"]
