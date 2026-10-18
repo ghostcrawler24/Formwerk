@@ -340,8 +340,11 @@ fn assert_new_repository(folder: &Path) {
             .symbolic_target(),
         Some("refs/heads/main")
     );
-    assert!(
-        repository.is_empty().unwrap(),
+    // Not `Repository::is_empty`: libgit2 compares HEAD with `init.defaultBranch` from the
+    // machine's Git config there, so the check would depend on the machine.
+    assert_eq!(
+        repository.head().err().map(|error| error.code()),
+        Some(git2::ErrorCode::UnbornBranch),
         "setting up the repository should not commit"
     );
     assert_eq!(
