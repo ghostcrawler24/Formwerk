@@ -1,6 +1,6 @@
 # Plattformen: Desktop, Web, iPad
 
-**Stand:** Beschlossen am 08.10.2026, nicht gebaut
+**Stand:** Beschlossen am 08.10.2026. Gebaut ist der Anfang der Desktop-App (Tauri 2, unter Windows, M1; siehe [`app/README.md`](../../app/README.md)). Die UI läuft dabei nur über `BackendClient` und im Browser auch gegen ein Mock-Backend. Web und iPad sind nicht gebaut.
 
 Formwerk wird **zuerst als Desktop-App** gebaut. Die Architektur bleibt aber so modular, dass später eine **Web-Version** und eine **für das iPad optimierte Version** ohne Neubau möglich sind. Dafür sind die Stellen, die sich je Plattform unterscheiden, hinter Schnittstellen gelegt (siehe [Modularität](software-architektur-README.md#modularität)).
 

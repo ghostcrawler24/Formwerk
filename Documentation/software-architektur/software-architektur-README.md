@@ -11,9 +11,9 @@
 
 ## Zielarchitektur
 
-Beschlossen, aber bis auf den Project Kernel, den Anfang der Geometrie (gerade Wand über OpenCascade, P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates) und den Anfang von Application Orchestrator und Git Integration (Projekt anlegen und öffnen, Repository sicherstellen, Model Commit; seit M1) **nicht gebaut**.
+Beschlossen. **Gebaut** ist der Walking Skeleton aus M1, in jedem Baustein nur so weit, wie die gerade Wand ihn braucht: der Project Kernel, die UI Shell in der Tauri-App (Startseite, feste Anordnung, Grundriss mit Wandwerkzeug, Prüfung, Model Commit), der Application Orchestrator (Projekt anlegen, öffnen und schließen, zuletzt verwendet, Wand anlegen, Szene eines Storeys), die Git Integration (lokales Repository, Model Commit) und die Geometrie (gerade Wand über OpenCascade, seit P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates). Die übrigen Bausteine sind **nicht gebaut**.
 
-- **Grün:** gibt es schon (Prototyp).
+- **Grün:** gebaut (Prototyp oder M1).
 - **Blau:** im MVP (Desktop), beschlossen, nicht gebaut.
 - **Grau gestrichelt:** nicht im MVP (Plugins, Web, iPad).
 
@@ -61,7 +61,7 @@ flowchart TB
 
     classDef built fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef notMvp fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#607d8b
-    class kernel,ws built
+    class kernel,ws,ui,orch,gitint,geo built
     class plug,dev,web,ipad notMvp
     style later fill:#fafafa,stroke:#b0bec5,stroke-dasharray:5 4,color:#607d8b
 ```
@@ -85,7 +85,7 @@ flowchart TB
 
 ## Fehler und Warnungen
 
-**Stand:** Beschlossen am 12.10.2026; gebaut ist bisher nur das Blockieren im Project Kernel bei „Wand anlegen“ (seit M1, siehe [Neue Wand](../zeichenwerkzeuge/wand.md#neue-wand))
+**Stand:** Beschlossen am 12.10.2026. Gebaut in M1: das Blockieren im Project Kernel bei „Wand anlegen“ (siehe [Neue Wand](../zeichenwerkzeuge/wand.md#neue-wand)), die Anzeige in der UI (Panel [Prüfung](../ui/ui-README.md#prüfung) mit Stufe, Bauteil-ID und Meldung, Zähler „n Fehler · m Warnungen“ in der Statusleiste, eine blockierte Wand als kurze Meldung) und die Warnungen in der Nachricht des Model Commit (siehe [Stand der Git-Struktur](../git-struktur/git-struktur-README.md#stand)). Markieren im Modell, KI, Import und Merge folgen mit ihren Meilensteinen.
 
 Der Project Kernel teilt jedes Prüfergebnis in zwei Stufen ein, wie sein `ValidationReport` schon heute (siehe [Project Kernel](project-kernel.md)). Das gilt für jeden Weg: Nutzer, KI, Import und Merge.
 

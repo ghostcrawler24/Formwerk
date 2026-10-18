@@ -12,6 +12,10 @@ Unter dem Kernel gibt es eine Seam für die Geometrie, aber nur für das, was di
 
 Dazu kommen **Vertragstests** in `geometry` (`geometry::contract`), die jede Engine bestehen muss: Bauteil-ID am Mesh, Indizes im Bereich, Normalen mit Länge 1, Hüllquader und Volumen passend zur Wand. `geometry` führt sie mit einer Test-Engine ohne OpenCascade aus, `geometry-occt` mit `OpenCascadeEngine`, eine spätere Engine in ihrem eigenen Crate mit sich selbst.
 
+## Seam D: End-to-End der laufenden Tauri-App, nur „Fertig, wenn“
+
+Ein Test pro Meilenstein spielt dessen „Fertig, wenn“-Demo in der gebauten Desktop-App durch (`app/e2e/`), mit **tauri-driver** und **WebdriverIO**, und prüft am Ende, was außerhalb der App bleibt, in M1 `git log` im Projektordner. Er läuft lokal vor dem PR, nicht in der CI, weil er die gebaute App, die WebView2 von Windows und einen msedgedriver in deren Version braucht. Damit er ohne Hand am nativen Ordner-Dialog auskommt und die Daten des Nutzers nicht berührt, ersetzen in **Debug-Builds** zwei Umgebungsvariablen die Antwort des Ordner-Dialogs und den nutzerlokalen Ordner; ein Release-Build beachtet sie nicht, das belegt ein Rust-Test. Was gilt und wie die Teile reagieren, prüfen weiter die Seams A bis C; Seam D belegt nur, dass sie in der App zusammenspielen. Voraussetzungen und Aufruf: *End-to-End-Test* in [`app/README.md`](../../app/README.md#end-to-end-test). Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), gebaut mit [#34](https://github.com/ghostcrawler24/Formwerk/issues/34).
+
 ## Consequences
 
 Tests hängen am Dateiformat, an `BackendClient`, an den Operationen des Orchestrators und an der Schnittstelle von `geometry`, nicht an internen Modulen; ein Umbau innerhalb eines Crates bricht keine Tests, solange Format und Schnittstelle gleich bleiben. Eine neue Engine braucht keine neue Seam: Sie besteht die Vertragstests und belegt nur ihre eigenen Prüfungen vor einer nativen Bibliothek wie Seam G.

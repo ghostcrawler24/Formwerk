@@ -12,7 +12,7 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 
 | Werkzeug | `type` | Rolle | Priorität | Stand | Details |
 | --- | --- | --- | --- | --- | --- |
-| Wand | `wall` | Block | 1 | Prototyp (gerade Wand) | [wand.md](wand.md) |
+| Wand | `wall` | Block | 1 | Gebaut (gerade Wand, M1) | [wand.md](wand.md) |
 | Decke / Boden, mit Aussparungen | `slab` | Block | 1 | Prototyp (vereinfacht) | [decke.md](decke.md) |
 | Fenster | `window` | Subblock (in Wand) | 1 | Prototyp | [fenster-tuer.md](fenster-tuer.md) |
 | Tür | `door` | Subblock (in Wand) | 1 | Prototyp | [fenster-tuer.md](fenster-tuer.md) |

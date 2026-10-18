@@ -4,7 +4,7 @@ Grundlage ist das UI-Template [`Refernez/formwerk-ui.html`](../Refernez/formwerk
 
 In der [Zielarchitektur](../software-architektur/software-architektur-README.md) ist die Oberfläche die **UI Shell** (React + TypeScript in Tauri). Sie zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern. Prüfen, Speichern, Geometrie, Provenance und Git-Zustand gehören **nicht** in die UI.
 
-**Stand:** Template vorhanden (reines HTML/CSS/JS, ohne Anbindung). Die React-Umsetzung ist beschlossen, aber nicht gebaut.
+**Stand:** Gebaut in M1 als React-Umsetzung in der Tauri-App ([`app/`](../../app/README.md)): die [Startseite](#startseite), eine feste [Grundanordnung](#grundanordnung) über den [Layout-Vertrag](#layout-vertrag), der Grundriss mit dem Wandwerkzeug, das Panel [Prüfung](#prüfung) und der Dialog *Model Commit*. Das Template (reines HTML/CSS/JS, ohne Anbindung) bleibt die Vorlage für das Aussehen. Alles Weitere auf dieser Seite ist beschlossen, aber nicht gebaut, wo der Abschnitt nichts anderes sagt.
 
 ## Umfang im MVP
 
@@ -56,7 +56,7 @@ Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. Grundlag
 
 ## Startseite
 
-**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+**Stand:** Beschlossen am 16.10.2026, gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27), [#28](https://github.com/ghostcrawler24/Formwerk/issues/28)) bis auf das Anmelden (M17). Ein neues Projekt entsteht in M1 in einem leeren Ordner, den man im Ordner-Dialog wählt, und heißt wie der Ordner.
 
 Beim Start zeigt Formwerk eine **Startseite** statt eines leeren Projekts. Dort kann man:
 
@@ -69,7 +69,7 @@ Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert
 
 ## Grundanordnung
 
-**Stand:** Beschlossen am 13.10.2026, nicht gebaut. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
+**Stand:** Beschlossen am 13.10.2026. Gebaut in M1 nur als feste Anordnung ([#29](https://github.com/ghostcrawler24/Formwerk/issues/29), Shell des [Layout-Vertrags](#layout-vertrag)): Topbar, Mitte mit Tabs, rechtes Panel und Statusleiste; das linke Panel gibt es als Platz, in M1 steht dort noch nichts. Ein- und Ausblenden der Panels, Werkzeugleiste und Infobox kommen mit M4L, Split-Views und Umstellen per Snapping mit M4. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -283,7 +283,7 @@ Tastenkürzel für Treppe, Dach, Objekt, Freiform und die 2D-Werkzeuge werden be
 
 ## Schnittstelle zum Backend
 
-Das Template ist **nur für das Aussehen** maßgeblich. Die Ziel-Schnittstelle zwischen UI und Kern ist `BackendClient` (siehe [Modularität](../software-architektur/software-architektur-README.md#modularität)). Die folgenden Objekte beschreiben nur, wie das Template selbst verdrahtet ist.
+Das Template ist **nur für das Aussehen** maßgeblich. Die Schnittstelle zwischen UI und Kern ist `BackendClient` (siehe [Modularität](../software-architektur/software-architektur-README.md#modularität)), gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27); im Code: [`app/README.md`](../../app/README.md#backendclient)). Die folgenden Objekte beschreiben nur, wie das Template selbst verdrahtet ist.
 
 Das Template hängt über zwei globale Objekte am Backend. Alle Element-IDs sind identisch zur funktionalen Referenz `formwerk-flow.html`, damit sich die Logik 1:1 zurückverdrahten lässt.
 

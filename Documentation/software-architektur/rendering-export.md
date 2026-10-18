@@ -1,6 +1,6 @@
 # Rendering und Export
 
-**Stand:** Beschlossen am 08.10.2026, nicht gebaut. Ausnahmen: die Geometrie für die gerade Wand (P1, seit M1 in den Crates `geometry` und `geometry-occt`, siehe [Womit gerendert wird](#womit-gerendert-wird) und [Aufbau](#aufbau-schichten-und-schnittstellen)) und der Viewport als Grundriss (seit M1, siehe [Viewport](#viewport-als-abgeschlossene-komponente)).
+**Stand:** Beschlossen am 08.10.2026. Gebaut ist der Weg von den Projektdateien bis zum Bild für die gerade Wand: die Geometrie (P1, seit M1 in den Crates `geometry` und `geometry-occt`, siehe [Womit gerendert wird](#womit-gerendert-wird)), der Application Orchestrator mit der Szene eines Storeys, `BackendClient` über Tauri IPC und der Viewport als Grundriss (alle M1, siehe [Aufbau](#aufbau-schichten-und-schnittstellen) und [Viewport](#viewport-als-abgeschlossene-komponente)). Nicht gebaut sind Planlinien, die 3D-View, Binärdaten über IPC, `.cache/` und der Export.
 
 ## Womit gerendert wird
 
@@ -25,7 +25,7 @@ flowchart TD
 
 ## Aufbau: Schichten und Schnittstellen
 
-**Stand:** Prototyp für die gerade Wand (P1), seit M1 in zwei Crates. Den Application Orchestrator gibt es seit M1 (`crates/application-orchestrator`, [#23](https://github.com/ghostcrawler24/Formwerk/issues/23)); für die Szene eines Storeys ruft er die Engine mit jeder Wand auf, deren Cache-Key er noch nicht kennt ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). `BackendClient` gibt es seit M1, auf dem Desktop über Tauri IPC ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27)), ebenso den Viewport, in M1 als Grundriss ([#30](https://github.com/ghostcrawler24/Formwerk/issues/30), siehe [Viewport](#viewport-als-abgeschlossene-komponente)).
+**Stand:** Gebaut für die gerade Wand (P1, seit M1 in zwei Crates). Den Application Orchestrator gibt es seit M1 (`crates/application-orchestrator`, [#23](https://github.com/ghostcrawler24/Formwerk/issues/23)); für die Szene eines Storeys ruft er die Engine mit jeder Wand auf, deren Cache-Key er noch nicht kennt ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). `BackendClient` gibt es seit M1, auf dem Desktop über Tauri IPC ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27)), ebenso den Viewport, in M1 als Grundriss ([#30](https://github.com/ghostcrawler24/Formwerk/issues/30), siehe [Viewport](#viewport-als-abgeschlossene-komponente)).
 
 Der Baustein *Geometry and Rendering* hat zwei Hälften in drei Sprachen:
 
@@ -58,7 +58,7 @@ flowchart TB
         direction TB
         bc["BackendClient<br/>einzige Verbindung zum Backend"]
         shell["übrige UI<br/>Panels, Werkzeuge, Dialoge"]
-        vp["Viewport<br/>setScene · onPick"]
+        vp["Viewport<br/>setScene · setPreview · onPick · onPointer"]
         three["three.js<br/>Szene, Kamera, Licht"]
         gpu["WebGPU / WebGL2"]
     end
@@ -72,15 +72,15 @@ flowchart TB
     orch <-->|"④ Tauri IPC"| bc
     bc -->|Anzeige-Daten| shell
     shell -->|Absicht| bc
-    shell -->|"⑤ setScene"| vp
-    vp -->|"⑤ onPick(id)"| shell
+    shell -->|"⑤ setScene · setPreview"| vp
+    vp -->|"⑤ onPick(id) · onPointer"| shell
     vp --> three --> gpu
 
     classDef built fill:#c8e6c9,stroke:#2e7d32,color:#000
-    class kernel,orch,api,occe,hl,sys,occt built
+    class kernel,orch,api,occe,hl,sys,occt,bc,shell,vp,three built
 ```
 
-*Grün: gebaut (P1, seit M1 in zwei Crates und mit typisierten Wandparametern, [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md); der Orchestrator mit der Szene eines Storeys, [#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). Blau: beschlossen, nicht gebaut. Die Rahmen `geometry` und `geometry-occt` sind die beiden Crates der Geometrie ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md), siehe [Crates und Abhängigkeiten](#crates-und-abhängigkeiten)).*
+*Grün: gebaut (P1, seit M1 in zwei Crates und mit typisierten Wandparametern, [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md); in M1 der Orchestrator mit der Szene eines Storeys, [#26](https://github.com/ghostcrawler24/Formwerk/issues/26), `BackendClient`, [#27](https://github.com/ghostcrawler24/Formwerk/issues/27), die UI mit Startseite, Shell, Wandwerkzeug, Prüfung und Model Commit, [#28](https://github.com/ghostcrawler24/Formwerk/issues/28)–[#33](https://github.com/ghostcrawler24/Formwerk/issues/33), und der Viewport mit three.js als Grundriss, [#30](https://github.com/ghostcrawler24/Formwerk/issues/30)). Blau: beschlossen, nicht gebaut; der Viewport zeichnet in M1 über WebGL2, WebGPU kommt später. Die Rahmen `geometry` und `geometry-occt` sind die beiden Crates der Geometrie ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md), siehe [Crates und Abhängigkeiten](#crates-und-abhängigkeiten)).*
 
 *Als Datei: [SVG](diagramme/svg/geometry-aufbau.svg) · [PNG](diagramme/png/geometry-aufbau.png)*
 
@@ -90,15 +90,15 @@ flowchart TB
 | --- | --- | --- | --- | --- |
 | ① | Project Kernel → Orchestrator und `geometry` | typisierte Wandparameter: `derive_wall_parameters(&ProjectSnapshot)` → `WallParameters` | pro Wand mit lesbaren Werten: ID, Base Storey, Achse (zwei 3D-Punkte in Metern), Dicke (bei `assemblyRef` bis M3 die Standarddicke des Kernels), Höhe und Cache-Key | Gebaut für die gerade Wand ([#21](https://github.com/ghostcrawler24/Formwerk/issues/21), [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)). `geometry` macht daraus `StraightWall` und liest kein JSON. |
 | ② | Orchestrator → `geometry` | `trait GeometryEngine` mit `wall_mesh(&StraightWall) -> Result<DisplayMesh, GeometryError>`, dazu `wall_meshes(&dyn GeometryEngine, &ProjectSnapshot)` für alle Wände mit typisierten Wandparametern | rein: ID, Achse, Dicke und Höhe in Metern · raus pro Wand: Eckpunkte, Normalen, Dreiecke und ID oder ein Fehler | Gebaut für die gerade Wand. Der Orchestrator ruft `wall_mesh` für jede Wand mit typisierten Wandparametern auf, deren Base Storey ein Storey des Projekts ist, und hält das Ergebnis unter dem Cache-Key im Speicher; nur Wände mit neuem Key gehen an die Engine ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26), [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)). `wall_meshes` nutzen Tests und der Messbefehl in `geometry-occt` (`examples/measure.rs`). |
-| ③ | `geometry-occt` → OpenCascade | opencascade-rs: `opencascade` (Rust-API) über `opencascade-sys` (Brücke mit `cxx`) | Typen von OpenCascade (`Shape`, `Solid`, `Mesh`); sie verlassen `geometry-occt` nicht | Prototyp |
-| ④ | Backend ↔ übrige UI | `BackendClient`, auf dem Desktop über Tauri IPC; einzige Verbindung der UI zum Backend | zur UI: Anzeige-Daten (Eckpunkte, Normalen, Dreiecke, später Linien, je mit ID) und Prüfergebnisse · zum Backend: Absichten wie „Wand anlegen“. Ziel sind Binärdaten; M1 schickt die Meshes zuerst als Zahlenfolgen im JSON ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)) | Beschlossen. Der Orchestrator liefert die Anzeige-Daten schon als einfache Daten im Projektzustand: `scenes` mit einer Szene pro Storey (`SceneMesh` mit Bauteil-ID, Positionen, Normalen und Indizes in Projektkoordinaten, Meter, Z oben) und `geometryHints` mit Bauteil-ID und Meldung jeder Wand, die die Engine ablehnt ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). |
+| ③ | `geometry-occt` → OpenCascade | opencascade-rs: `opencascade` (Rust-API) über `opencascade-sys` (Brücke mit `cxx`) | Typen von OpenCascade (`Shape`, `Solid`, `Mesh`); sie verlassen `geometry-occt` nicht | Gebaut (P1) |
+| ④ | Backend ↔ übrige UI | `BackendClient`, auf dem Desktop über Tauri IPC; einzige Verbindung der UI zum Backend | zur UI: Anzeige-Daten (Eckpunkte, Normalen, Dreiecke, später Linien, je mit ID) und Prüfergebnisse · zum Backend: Absichten wie „Wand anlegen“. Ziel sind Binärdaten; M1 schickt die Meshes zuerst als Zahlenfolgen im JSON ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)) | Gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27)), mit den Meshes als Zahlenfolgen im JSON; Binärdaten kommen, wenn die Performance es verlangt. Der Orchestrator liefert die Anzeige-Daten als einfache Daten im Projektzustand: `scenes` mit einer Szene pro Storey (`SceneMesh` mit Bauteil-ID, Positionen, Normalen und Indizes in Projektkoordinaten, Meter, Z oben) und `geometryHints` mit Bauteil-ID und Meldung jeder Wand, die die Engine ablehnt ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). |
 | ⑤ | Viewport ↔ übrige UI | `setScene(...)`, `setPreview(...)`, `onPick(id)` und `onPointer(...)` | Anzeige-Daten und eine Vorschaulinie hinein; die Bauteil-ID eines Klicks und die Zeigerposition in Projektkoordinaten (Meter) heraus. Der Viewport kennt `BackendClient` nicht (siehe [Viewport](#viewport-als-abgeschlossene-komponente)) | Gebaut für den Grundriss ([#30](https://github.com/ghostcrawler24/Formwerk/issues/30)), in `app/src/viewport/` |
 
 **Welche Engine rechnet**, legt nur der Start der App fest (Desktop: `OpenCascadeEngine`). Der Orchestrator bekommt sie als `&dyn GeometryEngine` und kennt nur den Trait (siehe [Modularität](software-architektur-README.md#modularität)). Eine andere Engine, etwa für das Web, setzt denselben Trait um; Kernel, Orchestrator und UI bleiben gleich. Damit das ohne Umbau geht, liegen Trait und Umsetzung in getrennten Crates (siehe unten).
 
 ### Crates und Abhängigkeiten
 
-**Stand:** Beschlossen am 17.10.2026 ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)). `geometry` und `geometry-occt` sind gebaut ([#18](https://github.com/ghostcrawler24/Formwerk/issues/18)), ebenso der Orchestrator im Crate `application-orchestrator` ([#23](https://github.com/ghostcrawler24/Formwerk/issues/23)); die Tauri-App entsteht mit M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)).
+**Stand:** Beschlossen am 17.10.2026 ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)). `geometry` und `geometry-occt` sind gebaut ([#18](https://github.com/ghostcrawler24/Formwerk/issues/18)), ebenso der Orchestrator im Crate `application-orchestrator` ([#23](https://github.com/ghostcrawler24/Formwerk/issues/23)) und die Tauri-App im Crate `formwerk-desktop` unter `app/src-tauri/` ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27)).
 
 Die Schnittstelle und die Umsetzung mit OpenCascade sind zwei Crates. Nur die App kennt beide und entscheidet beim Start, welche Engine rechnet; der Orchestrator hängt nur an der Schnittstelle.
 
@@ -124,7 +124,7 @@ flowchart TB
 
     classDef built fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef notMvp fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#607d8b
-    class kernel,orch,geo,occt,ocrs,lib built
+    class app,kernel,orch,geo,occt,ocrs,lib built
     class web notMvp
 ```
 
@@ -137,7 +137,7 @@ flowchart TB
 | `geometry` | `trait GeometryEngine`, `StraightWall`, `DisplayMesh` mit Umwandlung in three.js-JSON, `GeometryError`; Zuordnung der Wand des Project Kernel zu `StraightWall`; Vertragstests, die jede Engine bestehen muss | `project-kernel`, `serde_json`; kein OpenCascade |
 | `geometry-occt` | `OpenCascadeEngine` mit Prüfung vor OpenCascade, Grundriss, Extrusion, Triangulierung; Messbefehl; Tests mit OpenCascade | `geometry`, `opencascade`, `glam` |
 | `application-orchestrator` | Application Orchestrator; nutzt die Engine nur über den Trait | `geometry`, dazu `project-kernel` und `version-control` |
-| Tauri-App | erzeugt `OpenCascadeEngine` und übergibt sie dem Orchestrator | Orchestrator, `geometry-occt` |
+| Tauri-App (`formwerk-desktop`) | erzeugt `OpenCascadeEngine` und `GitVersionControl` und übergibt beide dem Orchestrator | Orchestrator, `geometry-occt`, `version-control-git`, Tauri |
 
 - **Engine wechseln:** ein neues Crate, das `GeometryEngine` umsetzt, und eine Zeile in der App. Kernel, Orchestrator, UI und die Projekte (sie speichern nur Parameter) bleiben unverändert.
 - **Kein Cargo-Feature:** Cargo vereinigt Features über alle Crates eines Builds; mit einem Feature `occt` in `geometry` hätte bei `cargo test --workspace` auch der Orchestrator OpenCascade (siehe ADR 0003).

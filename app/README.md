@@ -16,15 +16,16 @@ Alle npm-Befehle laufen im Ordner `app/`.
 | `npm run typecheck` | Prüft die Typen mit TypeScript, ohne etwas auszugeben. |
 | `npm run build` | Typecheck und Build für die Auslieferung nach `dist/`. |
 | `cargo run -p formwerk-desktop` | Startet die Desktop-App (im Wurzelordner des Repos). Vorher `npm run build`. |
+| `npm run e2e` | Führt den End-to-End-Test in der gebauten Desktop-App aus, nur lokal unter Windows (siehe [End-to-End-Test](#end-to-end-test)). |
 
-Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus; der Job *Rust (Windows)* baut das Frontend mit `npm ci` und `npm run build`, bevor er Clippy und die Tests startet.
+Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus; der Job *Rust (Windows)* baut das Frontend mit `npm ci` und `npm run build`, bevor er Clippy und die Tests startet. Den End-to-End-Test führt sie nicht aus.
 
 ## Desktop-App
 
 - Tauri bettet `dist/` beim Kompilieren in die App ein, auch im Debug-Build. Deshalb braucht jeder Build des Workspace (`cargo build`, `cargo clippy`, `cargo test --workspace`) vorher `npm run build`; ohne `dist/` bricht `tauri::generate_context!` ab. Nach einer Änderung an der UI zeigt die App sie erst nach `npm run build` und einem neuen Build.
 - Bundle-Identifier: `de.formwerk.desktop` (in `src-tauri/tauri.conf.json`). Er bestimmt den Ordner für nutzerlokale Daten, unter Windows `%APPDATA%\de.formwerk.desktop`; dort liegt z. B. `recent-projects.json` („Zuletzt verwendet“). Wird er geändert, ist die Liste weg.
 - Die Befehle in `src-tauri/src/commands.rs` sind dünne Adapter auf den Application Orchestrator (Zustand hinter einem Mutex), ohne eigene Logik. Getestet wird der Orchestrator selbst (Seam B in [ADR 0001](../docs/adr/0001-teststrategie.md)).
-- Den Ordner-Dialog („Ordner wählen“) öffnet der Rust-Teil über das Dialog-Plugin von Tauri, nur in `src-tauri/src/folder_dialog.rs`. Die UI ruft das Plugin nicht selbst auf; deshalb braucht es kein npm-Paket und keinen Eintrag in `capabilities/`.
+- Den Ordner-Dialog („Ordner wählen“) öffnet der Rust-Teil über das Dialog-Plugin von Tauri, nur in `src-tauri/src/folder_dialog.rs`. Die UI ruft das Plugin nicht selbst auf; deshalb braucht es kein npm-Paket und keinen Eintrag in `capabilities/`. Im End-to-End-Test ersetzt ihn ein Debug-Build durch einen festen Ordner, ebenso den Ordner für nutzerlokale Daten (siehe [Was der Test ersetzt](#was-der-test-ersetzt)).
 - Das Programm-Icon (`src-tauri/icons/`) ist das Wand-Symbol des UI-Templates in Weiß auf der Akzentfarbe.
 
 ## `BackendClient`
@@ -93,12 +94,57 @@ Solange es eingehängt ist, schreibt es die Zähler „n Fehler · m Warnungen�
 - Den Layout-Vertrag prüfen Tests mit Testkomponenten in einer `Shell` (`tests/layout-contract.test.tsx`); was eine angemeldete Komponente zeigt, prüfen sie über `App` mit dem Mock.
 - Den Viewport prüfen Tests ohne WebGL (`tests/viewport.test.ts`): Sie geben dem Element eine Größe, weil jsdom nichts anordnet, schalten den Renderer ab und lösen Zeiger-Ereignisse aus. Was er zeigt, lesen sie und Tests über `App` mit `viewportContent`. Die Szene einer Wand für den Mock baut `mockWallMesh` (in `src/backend/MockBackendClient.ts`).
 - Funktionen von Vitest werden importiert (`import { expect, test } from "vitest"`); globale Testfunktionen gibt es nicht.
+- Der End-to-End-Test liegt nicht unter `tests/`, sondern unter `e2e/`, mit eigener Konfiguration (`vitest.e2e.config.ts`); `npm test` führt ihn nicht aus.
+
+## End-to-End-Test
+
+Der End-to-End-Test (`e2e/demo.e2e.ts`, Seam D in [ADR 0001](../docs/adr/0001-teststrategie.md)) spielt die „Fertig, wenn“-Demo von M1 in der laufenden Desktop-App durch: App starten → „Neues Projekt“ → Wand mit zwei Klicks in den Grundriss zeichnen → Model Commit mit Nachricht → Projekt schließen → über „Zuletzt verwendet“ wieder öffnen → die Wand ist im Grundriss (ein Klick in seine Mitte zeigt `wall-001` im Hinweistext der Statusleiste) → `git log` im Projektordner zeigt genau diesen Commit. Klappt ein Schritt nicht, schlägt der Test fehl und nennt den Schritt, z. B. ohne Model Commit: „Step „`git log` in the project folder shows the Model Commit with the wall“ failed: … does not have any commits yet“.
+
+Er steuert die App über **tauri-driver** und **WebdriverIO**: tauri-driver ist ein WebDriver-Server, der msedgedriver startet; msedgedriver startet die App und steuert ihre WebView2. Der Test läuft mit Vitest (`remote()` von WebdriverIO, ohne dessen Testrunner), nur lokal unter Windows vor dem PR, nicht in der CI.
+
+### Voraussetzungen
+
+Einmal einrichten:
+
+1. **tauri-driver:** `cargo install tauri-driver --locked` (getestet mit 2.1.0). Es landet in `%USERPROFILE%\.cargo\bin` und damit im PATH; ein anderer Pfad geht über `TAURI_DRIVER`.
+2. **msedgedriver passend zur WebView2-Runtime**, nicht zum Browser Edge: Die App zeichnet in der WebView2, und deren Version weicht oft von der des Browsers ab (am 18.10.2026 WebView2 155.0.4283.62, Edge 154.0.4258.62). Die Version der WebView2 steht in der Registry:
+
+   ```powershell
+   (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+   ```
+
+   Dazu `https://msedgedriver.microsoft.com/<Version>/edgedriver_win64.zip` laden und außerhalb des Repos entpacken, z. B. nach `%LOCALAPPDATA%\msedgedriver\<Version>\`. `MSEDGEDRIVER` nennt den Pfad zu `msedgedriver.exe`; ohne die Variable sucht tauri-driver `msedgedriver.exe` im PATH. Nach einem Update der WebView2-Runtime braucht es den passenden neuen msedgedriver; mit einem unpassenden hängt der Start oder bricht ab.
+3. **Git** im PATH: Der Test liest `git log` im Projektordner.
+4. `npm ci` in `app/` (bringt WebdriverIO mit).
+
+### Aufruf
+
+Der Test startet die gebaute Debug-App. Nach jeder Änderung an UI oder Rust deshalb erst bauen (PowerShell, im Ordner `app/`):
+
+```powershell
+npm run build
+cargo build -p formwerk-desktop
+$env:MSEDGEDRIVER = "$env:LOCALAPPDATA\msedgedriver\155.0.4283.62\msedgedriver.exe"
+npm run e2e
+```
+
+- Die App sucht der Test unter `target\debug\formwerk-desktop.exe` im Repo, mit `CARGO_TARGET_DIR` in dessen Ordner `debug\`; `FORMWERK_E2E_APP` nennt einen anderen Pfad.
+- tauri-driver lauscht auf Port 4444, msedgedriver auf 4445; beide müssen frei sein.
+- Während des Laufs (rund 20 s) öffnet sich das Fenster der App und wird ferngesteuert; Maus und Tastatur ruhen lassen.
+
+### Was der Test ersetzt
+
+- **Ordner-Dialog und nutzerlokaler Ordner:** Ein Debug-Build liest zwei Umgebungsvariablen (`src-tauri/src/test_overrides.rs`). `FORMWERK_E2E_PICKED_FOLDER` ist die Antwort jedes Ordner-Dialogs, ohne dass einer erscheint (ersetzt in `src-tauri/src/folder_dialog.rs`); `FORMWERK_E2E_USER_DATA_FOLDER` ist der Ordner für nutzerlokale Daten statt `%APPDATA%\de.formwerk.desktop`. Ist eine gesetzt, schreibt die App das beim Start in ihre Konsole. Ein Release-Build (`cargo build --release`, die App für Nutzer) beachtet beide nicht; das belegt `src-tauri/tests/test_overrides.rs`.
+- **Alles im temporären Ordner:** Projektordner, nutzerlokaler Ordner (die eigene Liste „Zuletzt verwendet“ bleibt unberührt) und über `WEBVIEW2_USER_DATA_FOLDER` die Daten der WebView2. Nach einem grünen Lauf löscht der Test den Ordner; nach einem roten bleibt er stehen, und der Test nennt den Pfad.
+- **Autor des Commits:** Die App nimmt Name und E-Mail aus der Git-Konfiguration, die des Repositorys vor der des Nutzers; Umgebungsvariablen wie `GIT_AUTHOR_NAME` liest libgit2 nicht. Der Test setzt deshalb nach dem Anlegen `user.name` und `user.email` in der Konfiguration des neuen Projekts (`Formwerk E2E <e2e@formwerk.invalid>`) und erwartet genau diesen Autor im `git log`. So hängt er nicht von der Git-Identität des Rechners ab. Seine eigenen Git-Aufrufe laufen ohne globale und System-Konfiguration.
 
 ## Abhängigkeiten
 
 Alle Versionen stehen exakt in `package.json`, ohne `^`; `.npmrc` sorgt dafür auch bei `npm install <paket>`. `package-lock.json` ist eingecheckt.
 
 three.js steht auf `0.186.1`, die Typen `@types/three` auf `0.186.0`, den neuesten Typen für 0.186 (geprüft auf npm am 18.10.2026). three.js allein hat rund 600 kB; deshalb liegt die Warnschwelle von Vite für die Größe eines Bundles in `vite.config.ts` bei 1000 kB.
+
+WebdriverIO (`webdriverio`, nur für den End-to-End-Test) steht auf `10.0.2`, der neuesten Version (geprüft auf npm am 18.10.2026; verlangt Node.js ab 22.19). Die letzte 9er-Version 9.32.0 zieht über `@puppeteer/browsers` Pakete mit bekannten Sicherheitslücken (`basic-ftp`, `extract-zip`; `npm audit`), 10.0.2 keine. Der Test verbindet sich nur mit tauri-driver; WebdriverIO lädt dabei weder Browser noch Treiber herunter.
 
 Tauri und tauri-specta nur in Versionen, die zueinander passen (geprüft auf crates.io und npm am 18.10.2026):
 

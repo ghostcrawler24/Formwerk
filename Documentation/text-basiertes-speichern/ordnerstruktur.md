@@ -2,11 +2,11 @@
 
 ```text
 projekt/                                = Git-Repository
-├── project.json                        Manifest: ID, Schema-Version, Typ, Name      Prototyp
-├── storeys.json                        Geschosse mit Höhenlage                      Prototyp
+├── project.json                        Manifest: ID, Schema-Version, Typ, Name      Gebaut
+├── storeys.json                        Geschosse mit Höhenlage                      Gebaut
 ├── objects/
 │   ├── wall-001/                       Ordnername = stabile ID
-│   │   ├── object.json                 Wand (Block)                                 Prototyp
+│   │   ├── object.json                 Wand (Block)                                 Gebaut
 │   │   ├── window-001.json             Fenster (Subblock, liegt beim Host)          Prototyp
 │   │   ├── door-001.json               Tür (Subblock)                               Prototyp
 │   │   └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen

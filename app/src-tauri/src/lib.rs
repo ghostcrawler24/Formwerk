@@ -9,6 +9,9 @@
 //! projects; the folder dialog is the native one of Tauri's dialog plugin
 //! ([`folder_dialog`]). tauri-specta generates the TypeScript bindings of `BackendClient`
 //! from the commands, see [`typescript_bindings`].
+//!
+//! For the end-to-end test, a debug build lets environment variables replace the folder
+//! dialog and the user-local data folder ([`TestOverrides`]).
 
 use std::sync::Mutex;
 
@@ -21,21 +24,31 @@ use version_control_git::GitVersionControl;
 
 mod commands;
 mod folder_dialog;
+mod test_overrides;
+
+pub use test_overrides::{Build, TestOverrides};
 
 /// Starts the app and returns when its window is closed.
 pub fn run() {
     let specta = specta_builder();
+    let overrides = TestOverrides::of_this_build();
+    overrides.announce();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(specta.invoke_handler())
-        .setup(|app| {
-            let user_data_folder = app.path().app_data_dir()?;
+        .setup(move |app| {
+            let user_data_folder = match &overrides.user_data_folder {
+                Some(folder) => folder.clone(),
+                None => app.path().app_data_dir()?,
+            };
             let orchestrator = Orchestrator::new(
                 Box::new(OpenCascadeEngine),
                 Box::new(GitVersionControl),
                 user_data_folder,
             );
             app.manage(Mutex::new(orchestrator));
+            // For the folder dialog.
+            app.manage(overrides);
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -1,0 +1,89 @@
+//! For the end-to-end test (Seam D in ADR 0001), two environment variables replace the
+//! answer of the folder dialog and the user-local data folder, so the test needs no hand on
+//! the native dialog and leaves the user's „Zuletzt verwendet“ alone. Only a debug build
+//! reads them; the app a user gets (a release build) always asks with the native dialog
+//! and keeps its data in Tauri's app data folder, whatever the environment says.
+//!
+//! The variables are spelled out here, not taken from the crate, because the end-to-end
+//! test in `app/e2e/` sets them by these names.
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use formwerk_desktop::{Build, TestOverrides};
+
+/// An environment with exactly `variables`, as [`TestOverrides::from_variables`] reads it.
+fn environment(variables: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
+    let variables = variables
+        .iter()
+        .map(|(name, value)| (name.to_string(), OsString::from(value)))
+        .collect::<Vec<_>>();
+    move |name| {
+        variables
+            .iter()
+            .find(|(variable, _)| variable == name)
+            .map(|(_, value)| value.clone())
+    }
+}
+
+/// Both variables, as the end-to-end test sets them.
+fn end_to_end_environment() -> impl Fn(&str) -> Option<OsString> {
+    environment(&[
+        ("FORMWERK_E2E_PICKED_FOLDER", r"C:\e2e\E2E-Projekt"),
+        ("FORMWERK_E2E_USER_DATA_FOLDER", r"C:\e2e\user-data"),
+    ])
+}
+
+#[test]
+fn in_a_debug_build_the_variables_replace_the_folder_dialog_and_the_user_data_folder() {
+    let overrides = TestOverrides::from_variables(Build::Debug, end_to_end_environment());
+
+    assert_eq!(
+        overrides,
+        TestOverrides {
+            picked_folder: Some(PathBuf::from(r"C:\e2e\E2E-Projekt")),
+            user_data_folder: Some(PathBuf::from(r"C:\e2e\user-data")),
+        }
+    );
+}
+
+#[test]
+fn a_release_build_ignores_the_variables() {
+    let overrides = TestOverrides::from_variables(Build::Release, end_to_end_environment());
+
+    assert_eq!(
+        overrides,
+        TestOverrides {
+            picked_folder: None,
+            user_data_folder: None,
+        }
+    );
+}
+
+#[test]
+fn without_the_variables_the_dialog_asks_and_the_data_stays_in_the_app_data_folder() {
+    let unset = TestOverrides::from_variables(Build::Debug, environment(&[]));
+    let empty = TestOverrides::from_variables(
+        Build::Debug,
+        environment(&[
+            ("FORMWERK_E2E_PICKED_FOLDER", ""),
+            ("FORMWERK_E2E_USER_DATA_FOLDER", ""),
+        ]),
+    );
+
+    assert_eq!(unset, TestOverrides::default());
+    assert_eq!(empty, TestOverrides::default());
+}
+
+#[test]
+fn only_a_build_with_debug_assertions_reads_the_variables() {
+    // `cargo build` and `cargo test` have debug assertions, `cargo build --release` has
+    // none; `cargo test --release` checks the release side of this.
+    let expected = if cfg!(debug_assertions) {
+        Build::Debug
+    } else {
+        Build::Release
+    };
+
+    assert_eq!(Build::CURRENT, expected);
+}
