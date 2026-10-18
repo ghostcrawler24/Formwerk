@@ -22,8 +22,9 @@ function musterhausBackend(state: MockBackendState = {}): MockBackendClient {
 /** Opens Musterhaus from the start screen and then the dialog „Model Commit“ from the topbar. */
 async function openCommitDialog(): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  // The topbar shows an action only once it is offered, after the topbar itself.
   const topbar = await screen.findByRole("banner");
-  fireEvent.click(within(topbar).getByRole("button", { name: "Model Commit" }));
+  fireEvent.click(await within(topbar).findByRole("button", { name: "Model Commit" }));
   return screen.getByRole("dialog", { name: "Model Commit" });
 }
 

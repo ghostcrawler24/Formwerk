@@ -2,18 +2,18 @@
  * The layout contract (Layout-Vertrag): how a component of the UI gets onto the screen
  * without knowing where. A component is registered with an id, a title and the place it
  * would like to be at; the shell arranges what is registered. The component is never told
- * its place. Whatever it wants of the layout goes through {@link useLayout} and
+ * its place. Whatever it wants of the shell goes through {@link useLayoutContract} and
  * {@link useAction}, which work the same at every place.
  *
  * The shell of M1 (`Shell.tsx`) fulfils the contract with a fixed arrangement; M4L and M4
  * replace the shell, not the contract and not the components. A shell checks the
  * registrations with {@link registrationsById} and wraps what it renders in
- * `LayoutProvider`. See "Layout-Vertrag" in app/README.md.
+ * `LayoutContractProvider`. See "Layout-Vertrag" in app/README.md.
  */
 
 import type { ReactElement } from "react";
 
-export { useAction, useActions, useLayout, useStatus } from "./LayoutContext";
+export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutContractProvider";
 
 /**
  * The places of the layout: the bar at the top, the panels on the left and on the right,
@@ -41,11 +41,11 @@ export interface Registration {
 }
 
 /**
- * What a component can do through the layout, wherever it is. Every method throws for an
- * id that is not registered for it: that is a mistake in the code, not something a user
- * can cause.
+ * What a component can do through the layout contract, wherever it is. Every method throws
+ * for an id that is not registered for it: that is a mistake in the code, not something a
+ * user can cause.
  */
-export interface Layout {
+export interface LayoutContract {
   /**
    * Opens the dialog registered as `id`, modally over everything. At most one dialog is
    * open: one that is already open gives way to it.
@@ -74,8 +74,9 @@ export type Status = Readonly<Record<StatusField, string | null>>;
 
 /**
  * Something a component offers the user to do, with {@link useAction}, e.g. a tool to
- * switch on or a command. The shell shows it (in M1 as a button in the topbar); the
- * component does not know where.
+ * switch on or a command. A registered component shows the offered actions with
+ * {@link useActions} (in M1 the topbar, as buttons); the component that offers one does
+ * not know where.
  */
 export interface Action {
   /** Unique among the actions offered at the same time. */

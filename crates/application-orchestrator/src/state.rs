@@ -89,7 +89,7 @@ impl ProjectState {
                 .map(ProjectDiagnostic::from)
                 .collect(),
             geometry_hints: project.scenes.geometry_hints.clone(),
-            scenes: project.scenes.scenes.clone(),
+            scenes: project.scenes.per_storey.clone(),
         }
     }
 }

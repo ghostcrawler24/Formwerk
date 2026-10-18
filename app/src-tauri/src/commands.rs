@@ -63,6 +63,18 @@ pub fn close_project(orchestrator: State<'_, Mutex<Orchestrator>>) {
     lock(&orchestrator).close_project();
 }
 
+/// The state of the open project: name, Storeys, diagnostics, geometry hints and the scene
+/// of each Storey. An error if no project is open.
+#[tauri::command]
+#[specta::specta]
+pub fn project_state(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+) -> Result<ProjectState, ErrorMessage> {
+    lock(&orchestrator)
+        .project_state()
+        .map_err(ErrorMessage::from)
+}
+
 /// Creates a straight wall in the open project („Wand anlegen“): the Project Kernel
 /// applies and validates the change and writes it unless it is blocked; the result holds
 /// the state of the project afterwards. A blocked wall is a result with the kernel's

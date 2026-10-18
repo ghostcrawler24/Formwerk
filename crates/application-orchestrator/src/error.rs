@@ -64,19 +64,13 @@ impl fmt::Display for OrchestratorError {
             Self::NotAFormwerkProject {
                 folder,
                 missing_records,
-            } => {
-                let verb = if missing_records.len() == 1 {
-                    "fehlt"
-                } else {
-                    "fehlen"
-                };
-                write!(
-                    formatter,
-                    "„{}“ ist kein Formwerk-Projekt: {} {verb}.",
-                    folder.display(),
-                    missing_records.join(" und ")
-                )
-            }
+            } => write!(
+                formatter,
+                "„{}“ ist kein Formwerk-Projekt: {} {}.",
+                folder.display(),
+                missing_records.join(" und "),
+                missing_verb(missing_records)
+            ),
             Self::NoOpenProject => formatter.write_str("Es ist kein Projekt geöffnet."),
             Self::ProjectKernel { message } | Self::VersionControl { message } => {
                 formatter.write_str(message)
@@ -89,19 +83,22 @@ impl fmt::Display for OrchestratorError {
                 "Kein Model Commit möglich: Das Projekt hat {error_count} Fehler."
             ),
             Self::NoChanges => formatter.write_str("Keine Änderungen"),
-            Self::CommitAuthorMissing { missing_settings } => {
-                let verb = if missing_settings.len() == 1 {
-                    "fehlt"
-                } else {
-                    "fehlen"
-                };
-                write!(
-                    formatter,
-                    "Für den Autor des Model Commits {verb} in der Git-Konfiguration {}.",
-                    missing_settings.join(" und ")
-                )
-            }
+            Self::CommitAuthorMissing { missing_settings } => write!(
+                formatter,
+                "Für den Autor des Model Commits {} in der Git-Konfiguration {}.",
+                missing_verb(missing_settings),
+                missing_settings.join(" und ")
+            ),
         }
+    }
+}
+
+/// „fehlt“ for one missing thing, „fehlen“ for several.
+fn missing_verb(missing: &[String]) -> &'static str {
+    if missing.len() == 1 {
+        "fehlt"
+    } else {
+        "fehlen"
     }
 }
 

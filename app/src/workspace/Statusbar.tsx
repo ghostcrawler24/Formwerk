@@ -2,16 +2,17 @@ import { useStatus } from "../layout/contract";
 
 /**
  * The status bar: the coordinates of the pointer, the hint text and the counters, as other
- * components write them through the layout contract. A field nobody writes shows its
- * placeholder, like the template: „x — · y —“, „Bereit.“ and nothing for the counters.
+ * components write them through the layout contract. A field nobody writes shows what the
+ * status bar shows by itself: the placeholders of the template, „x — · y —“ and „Bereit.“,
+ * and for the counters `counters`, the Validation Errors and Warnings of the open project.
  */
-export function Statusbar() {
+export function Statusbar({ counters }: { counters: string }) {
   const status = useStatus();
   return (
     <div className="statusbar">
       <span className="statusbar-coordinates">{status.coordinates ?? "x — · y —"}</span>
       <span className="statusbar-hint">{status.hint ?? "Bereit."}</span>
-      <span className="statusbar-counters">{status.counters}</span>
+      <span className="statusbar-counters">{status.counters ?? counters}</span>
     </div>
   );
 }

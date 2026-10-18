@@ -5,13 +5,15 @@
 //! program hides it from libgit2 altogether (see [`hide_machine_git_configuration`]).
 
 use std::path::Path;
-use std::sync::Once;
 
 use application_orchestrator::{ModelCommit, Orchestrator, OrchestratorError};
-use git2::{ConfigLevel, ErrorCode, Repository};
+use git2::Repository;
 
 mod support;
-use support::{ProjectFixture, UserDataFolder};
+use support::{
+    AUTHOR_EMAIL, AUTHOR_NAME, ProjectFixture, UserDataFolder, hide_machine_git_configuration,
+    history, set_author, set_test_author,
+};
 
 #[test]
 fn a_model_commit_of_a_new_project_is_the_first_commit_and_holds_its_records_and_gitignore() {
@@ -285,6 +287,33 @@ fn a_model_commit_needs_an_open_project() {
 }
 
 #[test]
+fn an_unreadable_git_index_reports_that_the_working_changes_could_not_be_read() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    std::fs::write(folder.path().join(".git/index"), "kein Git-Index\n").unwrap();
+
+    let error = orchestrator
+        .model_commit("Erster Stand")
+        .expect_err("without a readable index the Working Changes are unknown");
+
+    let OrchestratorError::VersionControl { message } = &error else {
+        panic!("expected an error of version control, got {error:?}");
+    };
+    let expected = format!(
+        "Die Working Changes in „{}“ ließen sich nicht ermitteln: ",
+        folder.path().display()
+    );
+    assert!(
+        message.starts_with(&expected),
+        "{message:?} should start with {expected:?}"
+    );
+    assert_no_commit(folder.path());
+}
+
+#[test]
 fn the_message_of_a_model_commit_is_trimmed() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
@@ -346,79 +375,6 @@ const WALL_WITHOUT_HEIGHT: &str = r#"{
 fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {
     hide_machine_git_configuration();
     support::orchestrator(user_data)
-}
-
-/// Makes libgit2 find no system, XDG, global or ProgramData configuration (and no global
-/// ignore file) for the rest of this test program, so only the configuration of each
-/// temporary repository counts. libgit2 honours `GIT_CONFIG_GLOBAL` and
-/// `GIT_CONFIG_NOSYSTEM` only for repositories opened from the environment, which
-/// `GitVersionControl` does not do, and changing `HOME` would affect the whole process as
-/// well; the search paths of libgit2 are the switch that fits.
-fn hide_machine_git_configuration() {
-    static HIDDEN: Once = Once::new();
-    HIDDEN.call_once(|| {
-        for level in [
-            ConfigLevel::ProgramData,
-            ConfigLevel::System,
-            ConfigLevel::XDG,
-            ConfigLevel::Global,
-        ] {
-            // SAFETY: Changing the search paths is not synchronized with other libgit2 calls
-            // in the process. Each test of this program calls this function before its first
-            // Git operation, and `Once` holds back every other caller until the paths are
-            // set, so no thread uses libgit2 meanwhile. Other test programs run in processes
-            // of their own and keep the machine's configuration.
-            unsafe { git2::opts::set_search_path(level, "") }
-                .expect("the search path of a configuration level should be settable");
-        }
-    });
-}
-
-/// Names [`AUTHOR_NAME`] and [`AUTHOR_EMAIL`] as the author in the configuration of the
-/// project's repository.
-fn set_test_author(project_folder: &Path) {
-    set_author(project_folder, Some(AUTHOR_NAME), Some(AUTHOR_EMAIL));
-}
-
-const AUTHOR_NAME: &str = "Erika Mustermann";
-const AUTHOR_EMAIL: &str = "erika@example.invalid";
-
-/// Sets `user.name` and `user.email` in the configuration of the project's repository; a
-/// `None` leaves the setting out.
-fn set_author(project_folder: &Path, name: Option<&str>, email: Option<&str>) {
-    let mut config = Repository::open(project_folder)
-        .unwrap()
-        .config()
-        .unwrap()
-        .open_level(ConfigLevel::Local)
-        .unwrap();
-    for (setting, value) in [("user.name", name), ("user.email", email)] {
-        if let Some(value) = value {
-            config.set_str(setting, value).unwrap();
-        }
-    }
-}
-
-/// Messages of all commits reachable from HEAD, the newest first; empty while the branch of
-/// HEAD has no commit. (`Repository::is_empty` would compare HEAD with `init.defaultBranch`
-/// of the hidden configuration and miss `main`.)
-fn history(repository: &Repository) -> Vec<String> {
-    let head = match repository.head() {
-        Ok(head) => head.peel_to_commit().unwrap(),
-        Err(error) if error.code() == ErrorCode::UnbornBranch => return Vec::new(),
-        Err(error) => panic!("HEAD should be readable: {error}"),
-    };
-    let mut walk = repository.revwalk().unwrap();
-    walk.push(head.id()).unwrap();
-    walk.map(|id| {
-        repository
-            .find_commit(id.unwrap())
-            .unwrap()
-            .message()
-            .unwrap()
-            .to_string()
-    })
-    .collect()
 }
 
 /// The project's repository has no commit.

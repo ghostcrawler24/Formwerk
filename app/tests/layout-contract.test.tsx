@@ -4,8 +4,8 @@ import { expect, test, vi } from "vitest";
 
 import {
   useAction,
-  useLayout,
-  type Layout,
+  useLayoutContract,
+  type LayoutContract,
   type Place,
   type Registration,
 } from "../src/layout/contract";
@@ -14,14 +14,14 @@ import { Statusbar } from "../src/workspace/Statusbar";
 import { Topbar } from "../src/workspace/Topbar";
 
 /** What each probe saw when it rendered last, by its name. */
-const seen = new Map<string, { props: object; layout: Layout }>();
+const seen = new Map<string, { props: object; contract: LayoutContract }>();
 
 /**
  * A test component: shows its name and notes what it got, from its props and through the
  * layout contract.
  */
 function Probe(props: { name: string }) {
-  seen.set(props.name, { props, layout: useLayout() });
+  seen.set(props.name, { props, contract: useLayoutContract() });
   return <p>{props.name}</p>;
 }
 
@@ -29,13 +29,13 @@ function probeAt(place: Place, name: string, id = name): Registration {
   return { id, title: `Titel von ${name}`, place, component: <Probe name={name} /> };
 }
 
-/** The layout as the probe `name` got it. */
-function layoutOf(name: string): Layout {
+/** The layout contract as the probe `name` got it. */
+function contractOf(name: string): LayoutContract {
   const record = seen.get(name);
   if (record === undefined) {
     throw new Error(`the probe ${name} has not rendered`);
   }
-  return record.layout;
+  return record.contract;
 }
 
 test("a test component at every place appears there and is not told its place", () => {
@@ -62,19 +62,19 @@ test("a test component at every place appears there and is not told its place", 
   expect(within(screen.getByRole("contentinfo")).getByText("Probe E")).toBeInTheDocument();
   // A dialog shows only once it is opened.
   expect(screen.queryByText("Probe F")).not.toBeInTheDocument();
-  act(() => layoutOf("Probe A").openDialog("Probe F"));
+  act(() => contractOf("Probe A").openDialog("Probe F"));
   const dialog = screen.getByRole("dialog", { name: "Titel von Probe F" });
   expect(within(dialog).getByText("Probe F")).toBeInTheDocument();
 
-  // Every probe got exactly the props of its registration, and the same layout wherever
-  // it is: nothing tells it its place.
+  // Every probe got exactly the props of its registration, and the same layout contract
+  // wherever it is: nothing tells it its place.
   expect([...seen.keys()].sort()).toEqual(
     ["Probe A", "Probe B", "Probe C", "Probe D", "Probe E", "Probe F"],
   );
   for (const [name, record] of seen) {
     expect(record.props).toEqual({ name });
   }
-  expect(new Set([...seen.values()].map((record) => record.layout)).size).toBe(1);
+  expect(new Set([...seen.values()].map((record) => record.contract)).size).toBe(1);
 });
 
 test("a dialog opens modally through the contract and closes again; at most one is open", () => {
@@ -90,26 +90,26 @@ test("a dialog opens modally through the contract and closes again; at most one 
         ]}
       />,
     );
-    const layout = layoutOf("Probe A");
+    const contract = contractOf("Probe A");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    act(() => layout.openDialog("Probe B"));
+    act(() => contract.openDialog("Probe B"));
     const first = screen.getByRole("dialog", { name: "Titel von Probe B" });
     expect(within(first).getByText("Probe B")).toBeInTheDocument();
     expect(showModal).toHaveBeenCalledTimes(1);
 
     // The second dialog takes the place of the first.
-    act(() => layout.openDialog("Probe C"));
+    act(() => contract.openDialog("Probe C"));
     const second = screen.getByRole("dialog");
     expect(second).toHaveAccessibleName("Titel von Probe C");
     expect(screen.queryByText("Probe B")).not.toBeInTheDocument();
     expect(showModal).toHaveBeenCalledTimes(2);
 
     // Closing a dialog that is not open leaves the open one.
-    act(() => layout.closeDialog("Probe B"));
+    act(() => contract.closeDialog("Probe B"));
     expect(screen.getByRole("dialog")).toHaveAccessibleName("Titel von Probe C");
 
-    act(() => layout.closeDialog("Probe C"));
+    act(() => contract.closeDialog("Probe C"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Probe C")).not.toBeInTheDocument();
   } finally {
@@ -120,13 +120,13 @@ test("a dialog opens modally through the contract and closes again; at most one 
 test("a dialog the browser closes by itself, as on Escape, is closed for the shell and opens again", () => {
   seen.clear();
   render(<Shell registrations={[probeAt("left", "Probe A"), probeAt("dialog", "Probe B")]} />);
-  const layout = layoutOf("Probe A");
-  act(() => layout.openDialog("Probe B"));
+  const contract = contractOf("Probe A");
+  act(() => contract.openDialog("Probe B"));
 
   act(() => (screen.getByRole("dialog") as HTMLDialogElement).close());
   expect(screen.queryByText("Probe B")).not.toBeInTheDocument();
 
-  act(() => layout.openDialog("Probe B"));
+  act(() => contract.openDialog("Probe B"));
   expect(screen.getByRole("dialog", { name: "Titel von Probe B" })).toBeInTheDocument();
 });
 
@@ -148,7 +148,7 @@ test("registrations in center appear as tabs with their title, and openTab shows
   expect(screen.getByRole("tabpanel", { name: "Titel von Probe A" })).toHaveTextContent("Probe A");
   expect(screen.queryByText("Probe C")).not.toBeInTheDocument();
 
-  act(() => layoutOf("Probe B").openTab("Probe C"));
+  act(() => contractOf("Probe B").openTab("Probe C"));
   expect(screen.getByRole("tab", { name: "Titel von Probe C" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -165,7 +165,7 @@ test("registrations in center appear as tabs with their title, and openTab shows
  * writes into the status bar or takes it back.
  */
 function ProbeTool() {
-  const layout = useLayout();
+  const contract = useLayoutContract();
   const [on, setOn] = useState(false);
   useAction({
     id: "probe-tool",
@@ -175,9 +175,9 @@ function ProbeTool() {
     run: () => setOn((wasOn) => !wasOn),
   });
   const write = (coordinates: string | null, hint: string | null, counters: string | null) => {
-    layout.setStatus("coordinates", coordinates);
-    layout.setStatus("hint", hint);
-    layout.setStatus("counters", counters);
+    contract.setStatus("coordinates", coordinates);
+    contract.setStatus("hint", hint);
+    contract.setStatus("counters", counters);
   };
   return (
     <>
@@ -205,7 +205,7 @@ const statusbar: Registration = {
   id: "statusbar",
   title: "Statusleiste",
   place: "statusbar",
-  component: <Statusbar />,
+  component: <Statusbar counters="3 Fehler · 0 Warnungen" />,
 };
 
 test("a component offers an action in the topbar and writes into the status bar, wherever it is", () => {
@@ -221,6 +221,7 @@ test("a component offers an action in the topbar and writes into the status bar,
   const status = screen.getByRole("contentinfo");
   expect(status).toHaveTextContent("x — · y —");
   expect(status).toHaveTextContent("Bereit.");
+  expect(status).toHaveTextContent("3 Fehler · 0 Warnungen");
 
   const action = within(screen.getByRole("banner")).getByRole("button", { name: "Probe" });
   expect(action).toHaveAttribute("title", "Probe (P)");
@@ -233,10 +234,12 @@ test("a component offers an action in the topbar and writes into the status bar,
   expect(within(status).getByText("Ersten Punkt klicken")).toBeInTheDocument();
   expect(within(status).getByText("1 Fehler · 2 Warnungen")).toBeInTheDocument();
 
+  // Taken back, every field shows again what the status bar shows by itself.
   fireEvent.click(screen.getByRole("button", { name: "Zurücknehmen" }));
   expect(status).toHaveTextContent("x — · y —");
   expect(status).toHaveTextContent("Bereit.");
-  expect(status).not.toHaveTextContent("Fehler");
+  expect(status).toHaveTextContent("3 Fehler · 0 Warnungen");
+  expect(status).not.toHaveTextContent("1 Fehler");
 });
 
 test("an action leaves the topbar with the component that offers it", () => {
@@ -262,15 +265,15 @@ test("an action leaves the topbar with the component that offers it", () => {
 test("opening an id that is not registered as a dialog or tab is an error", () => {
   seen.clear();
   render(<Shell registrations={[probeAt("left", "Probe A"), probeAt("center", "Probe B")]} />);
-  const layout = layoutOf("Probe A");
+  const contract = contractOf("Probe A");
 
-  expect(() => layout.openDialog("Probe B")).toThrow(
+  expect(() => contract.openDialog("Probe B")).toThrow(
     'Layout contract: "Probe B" is registered for center, not dialog',
   );
-  expect(() => layout.openTab("Probe A")).toThrow(
+  expect(() => contract.openTab("Probe A")).toThrow(
     'Layout contract: "Probe A" is registered for left, not center',
   );
-  expect(() => layout.closeDialog("Probe Z")).toThrow(
+  expect(() => contract.closeDialog("Probe Z")).toThrow(
     'Layout contract: nothing is registered as "Probe Z"',
   );
 });

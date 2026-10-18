@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from "react";
 
 import type { ProjectState, ProjectStorey, StoreyScene } from "../backend/BackendClient";
-import { useLayout } from "../layout/contract";
+import { useLayoutContract } from "../layout/contract";
 import { ViewportView, type ProjectPoint, type ViewportPointer } from "../viewport";
 import { roundToMillimetres, useWallTool } from "./WallTool";
 
@@ -30,23 +30,23 @@ export function FloorPlan({
   onChanged: (state: ProjectState) => void;
   notify: (message: string) => void;
 }) {
-  const layout = useLayout();
+  const contract = useLayoutContract();
   const wallTool = useWallTool({ storeyId: storey.id, onChanged, notify });
   const showPicked = useCallback(
-    (entityId: string | null) => layout.setStatus("hint", entityId),
-    [layout],
+    (entityId: string | null) => contract.setStatus("hint", entityId),
+    [contract],
   );
   const followPointer = (pointer: ViewportPointer) => {
-    layout.setStatus("coordinates", formatCoordinates(pointer.point));
+    contract.setStatus("coordinates", formatCoordinates(pointer.point));
     wallTool.onPointer(pointer);
   };
   // Hint and coordinates hold only while the plan is there.
   useEffect(
     () => () => {
-      layout.setStatus("hint", null);
-      layout.setStatus("coordinates", null);
+      contract.setStatus("hint", null);
+      contract.setStatus("coordinates", null);
     },
-    [layout],
+    [contract],
   );
 
   return (

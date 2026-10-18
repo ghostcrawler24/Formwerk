@@ -77,6 +77,14 @@ impl Orchestrator {
         }
     }
 
+    /// The open project, or [`OrchestratorError::NoOpenProject`] for an operation that
+    /// needs one.
+    fn current_project(&self) -> Result<&OpenProject, OrchestratorError> {
+        self.open_project
+            .as_ref()
+            .ok_or(OrchestratorError::NoOpenProject)
+    }
+
     /// The project the kernel loaded, validated by the kernel and with the scene of each
     /// Storey; only walls with a new cache key go to the engine.
     fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {

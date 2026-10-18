@@ -2,10 +2,10 @@
 
 Der lauffähige Code ist ein Rust-Workspace. Den Project Kernel bilden zwei Teile davon:
 
-- [`crates/project-kernel`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/crates/project-kernel/src/): die Bibliothek, ca. 3.400 Zeilen. Abhängigkeiten sind nur `serde` und `serde_json`.
-- [`crates/cad-agent-kernel`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs): ein kleines Kommandozeilen-Programm (CLI) mit 183 Zeilen.
+- [`crates/project-kernel`](../../crates/project-kernel/src/): die Bibliothek, ca. 4.000 Zeilen. Abhängigkeiten sind nur `serde` und `serde_json`.
+- [`crates/cad-agent-kernel`](../../crates/cad-agent-kernel/src/main.rs): ein kleines Kommandozeilen-Programm (CLI) mit 182 Zeilen.
 
-Dazu kommen 99 Tests und 14 Testprojekte.
+Dazu kommen 121 Tests und 15 Testprojekte (Stand M1).
 
 Seit P1 gehört die Geometrie zum Workspace, seit M1 als zwei Crates ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)): [`crates/geometry`](../../crates/geometry/) ist die Schnittstelle ohne OpenCascade; es nimmt die typisierten Wandparameter, die der Project Kernel für ein geladenes Projekt anbietet ([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)), und gibt jede gerade Wand an eine austauschbare Engine. [`crates/geometry-occt`](../../crates/geometry-occt/) macht daraus über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Seit M1 gehören außerdem der Application Orchestrator ([`crates/application-orchestrator`](../../crates/application-orchestrator/)), die Git Integration ([`crates/version-control`](../../crates/version-control/), [`crates/version-control-git`](../../crates/version-control-git/)) und die Desktop-App ([`app/src-tauri`](../../app/README.md)) dazu. Der Kernel hängt von keinem dieser Crates ab; sie nutzen ihn.
 
@@ -18,22 +18,40 @@ flowchart TD
         cmdS["Befehl: summarize VORHER NACHHER"]
     end
 
+    subgraph orch["Application Orchestrator – application-orchestrator/src"]
+        opNew["Projekt anlegen"]
+        opOpen["Projekt öffnen"]
+        opWall["Wand anlegen"]
+        opCommit["Model Commit"]
+    end
+
     subgraph lib["Bibliothek – project-kernel/src"]
+        create["create_project<br/>creation.rs"]
+        apply["apply_change<br/>change_application.rs"]
         load["load_project<br/>representation.rs"]
         snap[("ProjectSnapshot<br/>alle Dateien + ProjectIndex")]
         val["validate_project<br/>validation.rs"]
         sum["summarize_project_change<br/>change_summary.rs"]
         der["derive_project_outputs<br/>derivation.rs"]
+        wall["derive_wall_parameters<br/>derivation.rs"]
     end
 
     report["ValidationReport<br/>Fehler + Warnungen"]
     changes["ChangeSummary<br/>Liste der Change Entries"]
     outs["DerivedProjectOutputs<br/>Hüllquader, Mengen, View-Infos"]
+    walls["WallParameters<br/>je Wand, mit Cache-Key"]
     outV["Konsole: Validation succeeded / failed<br/>Exit-Code 0 = ok, 1 = ungültig, 2 = Fehler"]
     outS["Konsole: Change Summary"]
 
     cmdV --> load
     cmdS -->|"zweimal: vorher + nachher"| load
+    opNew --> create
+    create -->|"schreibt project.json, storeys.json"| load
+    opOpen --> load
+    opWall --> apply
+    apply -->|"prüft den neuen Stand,<br/>schreibt nur ohne Fehler"| val
+    opWall -->|"danach neu laden"| load
+    opCommit -->|"prüft den Ordner"| load
     load --> snap
     snap --> val
     val --> report
@@ -44,6 +62,8 @@ flowchart TD
     changes --> outS
     snap -.->|"nur von Tests genutzt"| der
     der --> outs
+    snap --> wall
+    wall -->|"für die Szene je Storey"| walls
 ```
 
 *Als Datei: [SVG](diagramme/svg/project-kernel-uebersicht.svg) · [PNG](diagramme/png/project-kernel-uebersicht.png)*
@@ -90,7 +110,7 @@ flowchart LR
 | [`lib.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/lib.rs) | 45 | Öffentliche Schnittstelle: legt fest, was von außen nutzbar ist |
 | [`representation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/representation.rs) | 1.162 | Projektordner laden → `ProjectSnapshot` + `ProjectIndex` |
 | [`validation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/validation.rs) | 1.060 | Alle Prüfregeln → `ValidationReport` mit Fehlern und Warnungen |
-| [`derivation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/derivation.rs) | 776 | Hüllquader, Mengen, View-Infos, typisierte Wandparameter, Cache-Schlüssel |
+| [`derivation.rs`](../../crates/project-kernel/src/derivation.rs) | 846 | Hüllquader, Mengen, View-Infos, typisierte Wandparameter, Cache-Schlüssel |
 | [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) | 331 | Zwei Stände vergleichen → Change Entries |
 | [`numerical_interpretation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/numerical_interpretation.rs) | 36 | Gemeinsame Zahlenauswertung |
 | [`creation.rs`](../../crates/project-kernel/src/creation.rs) | 133 | Neues Projekt in einem leeren Ordner anlegen |

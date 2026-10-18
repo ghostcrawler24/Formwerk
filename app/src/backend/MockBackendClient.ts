@@ -106,6 +106,15 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve();
   }
 
+  projectState(): Promise<Result<ProjectState, ErrorMessage>> {
+    const folder = this.#openFolder;
+    const contents = folder === null ? undefined : this.#folders.get(folder);
+    if (contents === undefined || !("project" in contents)) {
+      return error("Es ist kein Projekt geöffnet.");
+    }
+    return Promise.resolve({ status: "ok", data: structuredClone(contents.project) });
+  }
+
   createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
     const folder = this.#openFolder;
     const contents = folder === null ? undefined : this.#folders.get(folder);

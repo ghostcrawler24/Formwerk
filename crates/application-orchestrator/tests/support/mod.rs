@@ -10,10 +10,11 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::Orchestrator;
 use geometry::{DisplayMesh, GeometryEngine, GeometryError, StraightWall};
+use git2::{ConfigLevel, ErrorCode, Repository};
 use version_control_git::GitVersionControl;
 
 #[path = "../../../../tests/support/project_fixture.rs"]
@@ -170,6 +171,81 @@ impl Drop for UserDataFolder {
             }
         }
     }
+}
+
+/// Makes libgit2 find no system, XDG, global or ProgramData configuration (and no global
+/// ignore file) for the rest of the test program, so only the configuration of each
+/// temporary repository counts and no test depends on the machine's Git configuration.
+/// libgit2 honours `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_NOSYSTEM` only for repositories
+/// opened from the environment, which `GitVersionControl` does not do, and changing `HOME`
+/// would affect the whole process as well; the search paths of libgit2 are the switch that
+/// fits. In a test program that calls it, every test must call it before its first Git
+/// operation.
+pub fn hide_machine_git_configuration() {
+    static HIDDEN: Once = Once::new();
+    HIDDEN.call_once(|| {
+        for level in [
+            ConfigLevel::ProgramData,
+            ConfigLevel::System,
+            ConfigLevel::XDG,
+            ConfigLevel::Global,
+        ] {
+            // SAFETY: Changing the search paths is not synchronized with other libgit2 calls
+            // in the process. Each test of a program that hides the configuration calls this
+            // function before its first Git operation, and `Once` holds back every other
+            // caller until the paths are set, so no thread uses libgit2 meanwhile. Other test
+            // programs run in processes of their own and keep the machine's configuration.
+            unsafe { git2::opts::set_search_path(level, "") }
+                .expect("the search path of a configuration level should be settable");
+        }
+    });
+}
+
+/// Names [`AUTHOR_NAME`] and [`AUTHOR_EMAIL`] as the author in the configuration of the
+/// project's repository.
+pub fn set_test_author(project_folder: &Path) {
+    set_author(project_folder, Some(AUTHOR_NAME), Some(AUTHOR_EMAIL));
+}
+
+pub const AUTHOR_NAME: &str = "Erika Mustermann";
+pub const AUTHOR_EMAIL: &str = "erika@example.invalid";
+
+/// Sets `user.name` and `user.email` in the configuration of the project's repository; a
+/// `None` leaves the setting out.
+pub fn set_author(project_folder: &Path, name: Option<&str>, email: Option<&str>) {
+    let mut config = Repository::open(project_folder)
+        .unwrap()
+        .config()
+        .unwrap()
+        .open_level(ConfigLevel::Local)
+        .unwrap();
+    for (setting, value) in [("user.name", name), ("user.email", email)] {
+        if let Some(value) = value {
+            config.set_str(setting, value).unwrap();
+        }
+    }
+}
+
+/// Messages of all commits reachable from HEAD, the newest first; empty while the branch of
+/// HEAD has no commit. (`Repository::is_empty` would compare HEAD with `init.defaultBranch`
+/// of the hidden configuration and miss `main`.)
+pub fn history(repository: &Repository) -> Vec<String> {
+    let head = match repository.head() {
+        Ok(head) => head.peel_to_commit().unwrap(),
+        Err(error) if error.code() == ErrorCode::UnbornBranch => return Vec::new(),
+        Err(error) => panic!("HEAD should be readable: {error}"),
+    };
+    let mut walk = repository.revwalk().unwrap();
+    walk.push(head.id()).unwrap();
+    walk.map(|id| {
+        repository
+            .find_commit(id.unwrap())
+            .unwrap()
+            .message()
+            .unwrap()
+            .to_string()
+    })
+    .collect()
 }
 
 /// Every file below `folder` with its bytes, as paths relative to `folder` joined with

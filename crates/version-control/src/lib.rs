@@ -55,6 +55,13 @@ pub enum VersionControlError {
         /// What went wrong, as the implementation reports it.
         message: String,
     },
+    /// Whether the project folder has Working Changes could not be determined.
+    WorkingChanges {
+        /// The project folder.
+        folder: PathBuf,
+        /// What went wrong, as the implementation reports it.
+        message: String,
+    },
     /// The configuration of version control names no author, so nothing was committed.
     AuthorMissing {
         /// The missing settings, e.g. `user.name` and `user.email`.
@@ -75,6 +82,11 @@ impl fmt::Display for VersionControlError {
             Self::Repository { folder, message } => write!(
                 formatter,
                 "Das Git-Repository in „{}“ ließ sich nicht öffnen oder anlegen: {message}",
+                folder.display()
+            ),
+            Self::WorkingChanges { folder, message } => write!(
+                formatter,
+                "Die Working Changes in „{}“ ließen sich nicht ermitteln: {message}",
                 folder.display()
             ),
             Self::AuthorMissing { missing_settings } => write!(

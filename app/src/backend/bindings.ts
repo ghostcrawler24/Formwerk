@@ -52,6 +52,18 @@ async closeProject() : Promise<void> {
     await TAURI_INVOKE("close_project");
 },
 /**
+ * The state of the open project: name, Storeys, diagnostics, geometry hints and the scene
+ * of each Storey. An error if no project is open.
+ */
+async projectState() : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("project_state") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Creates a straight wall in the open project („Wand anlegen“): the Project Kernel
  * applies and validates the change and writes it unless it is blocked; the result holds
  * the state of the project afterwards. A blocked wall is a result with the kernel's

@@ -146,7 +146,7 @@ flowchart TB
 
 | Mittel | Was es garantiert | Wer es durchsetzt |
 | --- | --- | --- |
-| **Abhängigkeiten in `Cargo.toml`** | Der Project Kernel hängt nur von `serde_json` ab und kann OpenCascade nicht aufrufen. Nur `geometry-occt` trägt `opencascade` ein. | Cargo: Ohne Eintrag kompiliert `use opencascade` nicht |
+| **Abhängigkeiten in `Cargo.toml`** | Der Project Kernel hängt nur von `serde` und `serde_json` ab und kann OpenCascade nicht aufrufen. Nur `geometry-occt` trägt `opencascade` ein. | Cargo: Ohne Eintrag kompiliert `use opencascade` nicht |
 | **Getrennte Crates** | Der Orchestrator trägt nur `geometry` ein und kann `OpenCascadeEngine` nicht einmal benennen; nur die App kennt OpenCascade. Weder `geometry` noch der Orchestrator haben OpenCascade im Abhängigkeitsbaum. | Cargo; ein Test prüft den Abhängigkeitsbaum von `geometry`, `version-control` und dem Orchestrator (`crates/geometry/tests/dependency_tree.rs`, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)) |
 | **Eine Richtung** | `geometry-occt` hängt von `geometry` ab, `geometry` vom Kernel, nie umgekehrt. | Cargo lehnt Zyklen zwischen Crates ab; nur Test-Abhängigkeiten (`dev-dependencies`) dürften zurückzeigen |
 | **Private Module** | Prüfung, Grundriss und Umwandlung sind private Funktionen von `geometry-occt` und lassen sich nicht direkt aufrufen. Von außen sichtbar sind nur die Typen und Vertragstests aus `geometry` sowie `OpenCascadeEngine` und `StepTimings`. | Rust-Compiler |

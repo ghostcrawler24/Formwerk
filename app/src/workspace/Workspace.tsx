@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 
-import type { ProjectState, StoreyScene } from "../backend/BackendClient";
+import type { ProjectDiagnostic, ProjectState, StoreyScene } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
@@ -86,7 +86,14 @@ function workspaceRegistrations(
         <ValidationPanel diagnostics={project.diagnostics} geometryHints={project.geometryHints} />
       ),
     },
-    { id: "statusbar", title: "Statusleiste", place: "statusbar", component: <Statusbar /> },
+    {
+      id: "statusbar",
+      title: "Statusleiste",
+      place: "statusbar",
+      // From the project state, so the counters stay whether the panel „Prüfung“ is shown
+      // or not.
+      component: <Statusbar counters={countersText(project.diagnostics)} />,
+    },
     {
       id: MODEL_COMMIT_DIALOG,
       title: "Model Commit",
@@ -94,6 +101,17 @@ function workspaceRegistrations(
       component: <ModelCommitDialog notify={showToast} />,
     },
   ];
+}
+
+/**
+ * The counters of the status bar, „n Fehler · m Warnungen“ (with „1 Warnung“ for a single
+ * one), of the Validation Errors and Warnings; geometry hints are neither and are not
+ * counted.
+ */
+function countersText(diagnostics: readonly ProjectDiagnostic[]): string {
+  const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
+  const warnings = diagnostics.length - errors;
+  return `${errors} Fehler · ${warnings} ${warnings === 1 ? "Warnung" : "Warnungen"}`;
 }
 
 /** The scene of the Storey `storeyId`; empty if the project state has none for it. */

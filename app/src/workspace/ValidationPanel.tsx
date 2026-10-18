@@ -1,17 +1,12 @@
-import { useEffect } from "react";
-
 import type { GeometryHint, ProjectDiagnostic } from "../backend/BackendClient";
-import { useLayout } from "../layout/contract";
 
 /**
  * The panel „Prüfung“: the Validation Errors and Warnings of the project with level, ID of
  * the Project Entity and message, in the kernel's order, then the geometry hints, each with
  * the level „Geometrie-Hinweis“. Messages appear in the wording of the kernel and of the
  * geometry engine (English in M1). Both lists come with the project state, so a new state
- * after a change replaces what the panel shows.
- *
- * While it is mounted, the panel writes the counters „n Fehler · m Warnungen“ into the
- * status bar; geometry hints are neither and are not counted.
+ * after a change replaces what the panel shows. The counters in the status bar do not
+ * depend on the panel (see `Workspace`).
  */
 export function ValidationPanel({
   diagnostics,
@@ -20,12 +15,6 @@ export function ValidationPanel({
   diagnostics: readonly ProjectDiagnostic[];
   geometryHints: readonly GeometryHint[];
 }) {
-  const layout = useLayout();
-  const counters = countersText(diagnostics);
-  useEffect(() => layout.setStatus("counters", counters), [layout, counters]);
-  // The counters hold only while the panel is there.
-  useEffect(() => () => layout.setStatus("counters", null), [layout]);
-
   if (diagnostics.length === 0 && geometryHints.length === 0) {
     return <p className="validation-empty">Keine Fehler, Warnungen oder Geometrie-Hinweise.</p>;
   }
@@ -64,11 +53,4 @@ export function ValidationPanel({
       </tbody>
     </table>
   );
-}
-
-/** „n Fehler · m Warnungen“, with „1 Warnung“ for a single one. */
-function countersText(diagnostics: readonly ProjectDiagnostic[]): string {
-  const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
-  const warnings = diagnostics.length - errors;
-  return `${errors} Fehler · ${warnings} ${warnings === 1 ? "Warnung" : "Warnungen"}`;
 }

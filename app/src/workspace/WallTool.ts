@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import type { ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayout } from "../layout/contract";
+import { useAction, useLayoutContract } from "../layout/contract";
 import type { PreviewLine, ProjectPoint, ViewportPointer } from "../viewport";
 
 /**
@@ -52,7 +52,7 @@ export function useWallTool({
   notify: (message: string) => void;
 }): WallTool {
   const backend = useBackend();
-  const layout = useLayout();
+  const contract = useLayoutContract();
   const [active, setActive] = useState(false);
   // The first point of the wall being drawn, and the pointer since.
   const [first, setFirst] = useState<ProjectPoint | null>(null);
@@ -106,14 +106,14 @@ export function useWallTool({
       return;
     }
     const startValues = `Wand: Dicke ${WALL_THICKNESS.toFixed(2)} m · Höhe ${WALL_HEIGHT.toFixed(2)} m`;
-    layout.setStatus(
+    contract.setStatus(
       "hint",
       drawing
         ? `${startValues}. Endpunkt klicken, Escape bricht ab.`
         : `${startValues}. Anfangspunkt klicken.`,
     );
-    return () => layout.setStatus("hint", null);
-  }, [layout, active, drawing]);
+    return () => contract.setStatus("hint", null);
+  }, [contract, active, drawing]);
 
   async function createWall(start: ProjectPoint, end: ProjectPoint): Promise<void> {
     const result = await backend.createWall({

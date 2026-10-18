@@ -65,7 +65,7 @@ impl From<DisplayMesh> for SceneMesh {
 /// The scenes of a loaded project and its geometry hints.
 pub(crate) struct ProjectScenes {
     /// One scene per Storey, in the order of the project's Storeys.
-    pub(crate) scenes: Vec<StoreyScene>,
+    pub(crate) per_storey: Vec<StoreyScene>,
     /// The walls the engine rejected, in the order of the project's 3D Objects.
     pub(crate) geometry_hints: Vec<GeometryHint>,
 }
@@ -115,7 +115,7 @@ impl WallMeshes {
 
         let built = |wall: &WallParameters| &self.built[cache_key(wall)];
         ProjectScenes {
-            scenes: storeys
+            per_storey: storeys
                 .iter()
                 .map(|storey| StoreyScene {
                     storey_id: storey.id().to_string(),

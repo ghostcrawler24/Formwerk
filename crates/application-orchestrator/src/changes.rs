@@ -58,13 +58,7 @@ impl Orchestrator {
     /// An error means there is no open project or the kernel could not read or write the
     /// project folder; if the reload fails, the open project stays as it was before.
     pub fn create_wall(&mut self, wall: &NewWall) -> Result<ChangeResult, OrchestratorError> {
-        let folder = self
-            .open_project
-            .as_ref()
-            .ok_or(OrchestratorError::NoOpenProject)?
-            .snapshot
-            .root()
-            .to_path_buf();
+        let folder = self.current_project()?.snapshot.root().to_path_buf();
         let change = ProjectChange::CreateWall(project_kernel::NewWall {
             base_storey: wall.base_storey.clone(),
             start: wall.start,
@@ -103,9 +97,7 @@ impl Orchestrator {
 fn blocked_message(prefix: &str, outcome: &ChangeOutcome) -> String {
     let errors = outcome
         .report()
-        .diagnostics()
-        .iter()
-        .filter(|diagnostic| diagnostic.severity() == ValidationSeverity::Error)
+        .diagnostics_of(ValidationSeverity::Error)
         .map(|diagnostic| diagnostic.message())
         .collect::<Vec<_>>();
     format!("{prefix}: {}.", errors.join("; "))

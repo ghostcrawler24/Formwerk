@@ -25,10 +25,7 @@ impl Orchestrator {
     /// project has Validation Errors, nothing changed since the last Model Commit („Keine
     /// Änderungen“) or the author is missing; the error says which.
     pub fn model_commit(&self, message: &str) -> Result<ModelCommit, OrchestratorError> {
-        let project = self
-            .open_project
-            .as_ref()
-            .ok_or(OrchestratorError::NoOpenProject)?;
+        let project = self.current_project()?;
         let message = message.trim();
         if message.is_empty() {
             return Err(OrchestratorError::EmptyCommitMessage);
@@ -38,11 +35,7 @@ impl Orchestrator {
         // project was opened, so the kernel checks the folder again: no state with a
         // Validation Error may reach the history.
         let report = validate_project_path(folder).map_err(|error| kernel_error(folder, error))?;
-        let error_count = report
-            .diagnostics()
-            .iter()
-            .filter(|diagnostic| diagnostic.severity() == ValidationSeverity::Error)
-            .count();
+        let error_count = report.diagnostics_of(ValidationSeverity::Error).count();
         if error_count > 0 {
             return Err(OrchestratorError::CommitBlocked { error_count });
         }
@@ -67,9 +60,7 @@ impl Orchestrator {
 /// with a line break, as with `git commit`.
 fn commit_message(message: &str, report: &ValidationReport) -> String {
     let warnings = report
-        .diagnostics()
-        .iter()
-        .filter(|diagnostic| diagnostic.severity() == ValidationSeverity::Warning)
+        .diagnostics_of(ValidationSeverity::Warning)
         .map(|warning| match warning.project_entity_id() {
             Some(entity_id) => format!("- {entity_id}: {}\n", warning.message()),
             None => format!("- {}\n", warning.message()),

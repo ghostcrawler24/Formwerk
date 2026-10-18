@@ -66,9 +66,9 @@ pub struct ValidationReport {
 impl ValidationReport {
     pub fn status(&self) -> ValidationStatus {
         if self
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.severity == ValidationSeverity::Error)
+            .diagnostics_of(ValidationSeverity::Error)
+            .next()
+            .is_some()
         {
             ValidationStatus::Invalid
         } else {
@@ -82,6 +82,16 @@ impl ValidationReport {
 
     pub fn diagnostics(&self) -> &[ValidationDiagnostic] {
         &self.diagnostics
+    }
+
+    /// The diagnostics of level `severity`, in the order of [`Self::diagnostics`].
+    pub fn diagnostics_of(
+        &self,
+        severity: ValidationSeverity,
+    ) -> impl Iterator<Item = &ValidationDiagnostic> {
+        self.diagnostics
+            .iter()
+            .filter(move |diagnostic| diagnostic.severity == severity)
     }
 }
 

@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
+use crate::representation::require_directory;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, write_new_project_record};
 use crate::{ProjectKernelError, ProjectSnapshot, load_project};
@@ -24,11 +25,7 @@ pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, Proje
         source,
     };
 
-    if !fs::metadata(folder).map_err(read_error)?.is_dir() {
-        return Err(ProjectKernelError::NotDirectory {
-            path: folder.to_path_buf(),
-        });
-    }
+    require_directory(folder)?;
     if let Some(entry) = fs::read_dir(folder).map_err(read_error)?.next() {
         entry.map_err(read_error)?;
         return Err(ProjectKernelError::DirectoryNotEmpty {

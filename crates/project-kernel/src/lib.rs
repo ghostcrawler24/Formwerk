@@ -46,15 +46,7 @@ pub fn missing_required_records(
     source: impl AsRef<Path>,
 ) -> Result<Vec<&'static str>, ProjectKernelError> {
     let root = source.as_ref();
-    let metadata = fs::metadata(root).map_err(|source| ProjectKernelError::ReadPath {
-        path: root.to_path_buf(),
-        source,
-    })?;
-    if !metadata.is_dir() {
-        return Err(ProjectKernelError::NotDirectory {
-            path: root.to_path_buf(),
-        });
-    }
+    representation::require_directory(root)?;
 
     let mut missing = Vec::new();
     for relative_path in validation::REQUIRED_PROJECT_RECORDS {

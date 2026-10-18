@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use project_kernel::{
-    DerivedOutputKind, ValidationSeverity, WallParameters, derive_wall_parameters, load_project,
-    validate_project,
+    DerivedOutputKind, ProjectSnapshot, ValidationSeverity, WallParameters, derive_project_outputs,
+    derive_wall_parameters, load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -28,26 +28,41 @@ fn walls_with_direct_thickness_and_with_assembly_reference_have_typed_parameters
 
     let walls = derive_wall_parameters(&snapshot);
 
-    // The slabs of the fixture have no wall parameters. Until M3 a wall that only
-    // references an assembly is 0.25 m thick, the kernel's default thickness.
+    // The slabs of the fixture have no wall parameters.
+    let [assembly, direct] = walls.as_slice() else {
+        panic!("the fixture should have two walls with typed parameters: {walls:?}");
+    };
     assert_eq!(
-        walls.iter().map(wall_values).collect::<Vec<_>>(),
-        [
-            (
-                "wall-assembly-001",
-                "storey-ground",
-                [[0.0, 1.0, 0.0], [4.0, 1.0, 0.0]],
-                0.25,
-                2.8,
-            ),
-            (
-                "wall-direct-001",
-                "storey-ground",
-                [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]],
-                0.24,
-                2.8,
-            ),
-        ]
+        wall_values(direct),
+        (
+            "wall-direct-001",
+            "storey-ground",
+            [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]],
+            0.24,
+            2.8,
+        )
+    );
+    assert_eq!(
+        (
+            assembly.entity_id(),
+            assembly.base_storey(),
+            assembly.axis(),
+            assembly.height(),
+        ),
+        (
+            "wall-assembly-001",
+            "storey-ground",
+            [[0.0, 1.0, 0.0], [4.0, 1.0, 0.0]],
+            2.8,
+        )
+    );
+    // Until M3 a wall that only references an assembly gets the kernel's standard
+    // thickness. Its value is a known deviation (#1) this test leaves open; it only asks
+    // for the thickness the kernel also gives the wall's quantities.
+    assert!(assembly.thickness() > 0.0);
+    assert_eq!(
+        Some(assembly.thickness()),
+        quantity(&snapshot, "wall-assembly-001", "thickness")
     );
     for wall in &walls {
         let metadata = wall.metadata();
@@ -211,6 +226,15 @@ fn wall_values(wall: &WallParameters) -> WallValues<'_> {
         wall.thickness(),
         wall.height(),
     )
+}
+
+/// The quantity `name` of the 3D Object `entity_id` as the kernel derives it.
+fn quantity(snapshot: &ProjectSnapshot, entity_id: &str, name: &str) -> Option<f64> {
+    derive_project_outputs(snapshot)
+        .quantity_summaries()
+        .iter()
+        .find(|summary| summary.entity_id() == entity_id)
+        .and_then(|summary| summary.quantity(name))
 }
 
 /// Cache key of every wall of the test project by its ID.

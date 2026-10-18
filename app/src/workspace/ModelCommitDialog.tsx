@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayout } from "../layout/contract";
+import { useAction, useLayoutContract } from "../layout/contract";
 
 /** The id of the dialog „Model Commit“ with the layout contract, and of its action. */
 export const MODEL_COMMIT_DIALOG = "model-commit";
@@ -11,12 +11,12 @@ export const MODEL_COMMIT_DIALOG = "model-commit";
  * dialog registered as {@link MODEL_COMMIT_DIALOG}.
  */
 export function useModelCommitAction(): void {
-  const layout = useLayout();
+  const contract = useLayoutContract();
   useAction({
     id: MODEL_COMMIT_DIALOG,
     label: "Model Commit",
     title: "Den Stand des Projekts mit einer Nachricht festhalten",
-    run: () => layout.openDialog(MODEL_COMMIT_DIALOG),
+    run: () => contract.openDialog(MODEL_COMMIT_DIALOG),
   });
 }
 
@@ -30,7 +30,7 @@ export function useModelCommitAction(): void {
  */
 export function ModelCommitDialog({ notify }: { notify: (message: string) => void }) {
   const backend = useBackend();
-  const layout = useLayout();
+  const contract = useLayoutContract();
   const [message, setMessage] = useState("");
   // Why the core made no commit, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export function ModelCommitDialog({ notify }: { notify: (message: string) => voi
       const result = await backend.modelCommit(message);
       if (result.status === "ok") {
         notify(`Model Commit „${message.trim()}“ erstellt.`);
-        layout.closeDialog(MODEL_COMMIT_DIALOG);
+        contract.closeDialog(MODEL_COMMIT_DIALOG);
         return;
       }
       setRefusal(result.error.message);
@@ -81,7 +81,7 @@ export function ModelCommitDialog({ notify }: { notify: (message: string) => voi
         <button
           type="button"
           className="btn"
-          onClick={() => layout.closeDialog(MODEL_COMMIT_DIALOG)}
+          onClick={() => contract.closeDialog(MODEL_COMMIT_DIALOG)}
         >
           Abbrechen
         </button>

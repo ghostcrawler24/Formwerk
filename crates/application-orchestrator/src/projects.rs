@@ -62,10 +62,7 @@ impl Orchestrator {
 
     /// The state of the open project.
     pub fn project_state(&self) -> Result<ProjectState, OrchestratorError> {
-        self.open_project
-            .as_ref()
-            .map(ProjectState::of)
-            .ok_or(OrchestratorError::NoOpenProject)
+        self.current_project().map(ProjectState::of)
     }
 
     fn ensure_repository(&self, folder: &Path) -> Result<(), OrchestratorError> {

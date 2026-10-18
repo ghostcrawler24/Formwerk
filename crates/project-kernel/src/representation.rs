@@ -25,14 +25,7 @@ use crate::format_project_record_path;
 
 pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
     let root = source.as_ref().to_path_buf();
-    let metadata = fs::metadata(&root).map_err(|source| ProjectKernelError::ReadPath {
-        path: root.clone(),
-        source,
-    })?;
-
-    if !metadata.is_dir() {
-        return Err(ProjectKernelError::NotDirectory { path: root });
-    }
+    require_directory(&root)?;
 
     let mut records = Vec::new();
     collect_project_records(&root, &root, &mut records)?;
@@ -788,6 +781,22 @@ impl Error for ProjectKernelError {
             ProjectKernelError::ReadPath { source, .. }
             | ProjectKernelError::WritePath { source, .. } => Some(source),
         }
+    }
+}
+
+/// `Ok` if `path` is a folder: [`ProjectKernelError::ReadPath`] if it cannot be read, e.g.
+/// because it does not exist, [`ProjectKernelError::NotDirectory`] if it is something else.
+pub(crate) fn require_directory(path: &Path) -> Result<(), ProjectKernelError> {
+    let metadata = fs::metadata(path).map_err(|source| ProjectKernelError::ReadPath {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    if metadata.is_dir() {
+        Ok(())
+    } else {
+        Err(ProjectKernelError::NotDirectory {
+            path: path.to_path_buf(),
+        })
     }
 }
 

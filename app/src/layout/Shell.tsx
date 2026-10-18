@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { registrationsById, type Place, type Registration } from "./contract";
-import { LayoutProvider, type LayoutNavigation } from "./LayoutContext";
+import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 
 /**
  * The shell of M1: fulfils the layout contract with a fixed arrangement. Topbar at the
@@ -19,12 +19,12 @@ export function Shell({ registrations }: { registrations: readonly Registration[
   const [openDialogId, setOpenDialogId] = useState<string | null>(null);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
 
-  // The registrations as of the last render, for the methods of the layout.
+  // The registrations as of the last render, for the methods of the layout contract.
   const current = useRef(byId);
   useLayoutEffect(() => {
     current.current = byId;
   });
-  const navigation = useMemo<LayoutNavigation>(() => {
+  const navigation = useMemo<ShellNavigation>(() => {
     const require = (id: string, place: Place): void => {
       const registration = current.current.get(id);
       if (registration === undefined) {
@@ -56,7 +56,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
 
   return (
-    <LayoutProvider navigation={navigation}>
+    <LayoutContractProvider navigation={navigation}>
       <div className="shell">
         <header className="shell-topbar">
           {at("topbar").map((registration) => (
@@ -81,7 +81,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           onClosed={() => setOpenDialogId((open) => (open === dialog.id ? null : open))}
         />
       )}
-    </LayoutProvider>
+    </LayoutContractProvider>
   );
 }
 

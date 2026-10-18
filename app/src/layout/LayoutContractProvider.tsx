@@ -11,21 +11,21 @@ import {
   type ReactNode,
 } from "react";
 
-import type { Action, Layout, Status, StatusField } from "./contract";
+import type { Action, LayoutContract, Status, StatusField } from "./contract";
 
 /**
  * What a shell decides by itself: which dialog is open and which tab is shown. The rest of
- * {@link Layout} (status bar, actions) is the same in every shell and comes from
- * {@link LayoutProvider}.
+ * the {@link LayoutContract} (status bar, actions) is the same in every shell and comes
+ * from {@link LayoutContractProvider}.
  */
-export type LayoutNavigation = Pick<Layout, "openDialog" | "closeDialog" | "openTab">;
+export type ShellNavigation = Pick<LayoutContract, "openDialog" | "closeDialog" | "openTab">;
 
 /**
  * What components write for others to show: the fields of the status bar and the offered
  * actions. Kept outside React state, so that writing, e.g. the coordinates on every move
  * of the pointer, renders only the components that show it.
  */
-class LayoutBoard {
+class LayoutContractBoard {
   #status: Status = { coordinates: null, hint: null, counters: null };
   /** By id, in the order they were first offered, with the component that offers each. */
   readonly #actions = new Map<string, { owner: string; action: Action }>();
@@ -78,39 +78,48 @@ class LayoutBoard {
   }
 }
 
-const LayoutContext = createContext<{ layout: Layout; board: LayoutBoard } | null>(null);
+/** What the provider gives the components inside. */
+interface Provided {
+  readonly contract: LayoutContract;
+  readonly board: LayoutContractBoard;
+}
+
+const LayoutContractContext = createContext<Provided | null>(null);
 
 /**
  * Gives every component inside the layout contract. A shell wraps everything it renders
  * in it and passes what it decides by itself as `navigation`; status bar and actions
- * come from here. The {@link Layout} stays the same object while the provider lives.
+ * come from here. The {@link LayoutContract} stays the same object while the provider
+ * lives.
  */
-export function LayoutProvider({
+export function LayoutContractProvider({
   navigation,
   children,
 }: {
-  navigation: LayoutNavigation;
+  navigation: ShellNavigation;
   children: ReactNode;
 }) {
-  const [board] = useState(() => new LayoutBoard());
+  const [board] = useState(() => new LayoutContractBoard());
   const current = useRef(navigation);
   useLayoutEffect(() => {
     current.current = navigation;
   });
-  const value = useMemo(() => {
-    const layout: Layout = {
+  const value = useMemo((): Provided => {
+    const contract: LayoutContract = {
       openDialog: (id) => current.current.openDialog(id),
       closeDialog: (id) => current.current.closeDialog(id),
       openTab: (id) => current.current.openTab(id),
       setStatus: (field, text) => board.setStatus(field, text),
     };
-    return { layout, board };
+    return { contract, board };
   }, [board]);
-  return <LayoutContext.Provider value={value}>{children}</LayoutContext.Provider>;
+  return (
+    <LayoutContractContext.Provider value={value}>{children}</LayoutContractContext.Provider>
+  );
 }
 
-function useLayoutContext(): { layout: Layout; board: LayoutBoard } {
-  const context = useContext(LayoutContext);
+function useLayoutContractContext(): Provided {
+  const context = useContext(LayoutContractContext);
   if (context === null) {
     throw new Error("the layout contract needs a shell around the component");
   }
@@ -118,17 +127,17 @@ function useLayoutContext(): { layout: Layout; board: LayoutBoard } {
 }
 
 /** The layout contract for this component: the same wherever the component is. */
-export function useLayout(): Layout {
-  return useLayoutContext().layout;
+export function useLayoutContract(): LayoutContract {
+  return useLayoutContractContext().contract;
 }
 
 /**
- * Offers `action` while the component is mounted; the shell shows it and keeps it up to
- * date when label, title, `pressed` or `disabled` change. Throws if another component
- * offers an action with the same id.
+ * Offers `action` while the component is mounted; whatever shows the offered actions
+ * ({@link useActions}) keeps it up to date when label, title, `pressed` or `disabled`
+ * change. Throws if another component offers an action with the same id.
  */
 export function useAction(action: Action): void {
-  const { board } = useLayoutContext();
+  const { board } = useLayoutContractContext();
   const owner = useId();
   // The latest `run`, so a new function on every render does not offer the action anew.
   const run = useRef(action.run);
@@ -144,12 +153,12 @@ export function useAction(action: Action): void {
 
 /** The offered actions, in the order they were first offered: for the component that shows them. */
 export function useActions(): readonly Action[] {
-  const { board } = useLayoutContext();
+  const { board } = useLayoutContractContext();
   return useSyncExternalStore(board.subscribe, board.actions);
 }
 
 /** What is written into the status bar: for the component that shows it. */
 export function useStatus(): Status {
-  const { board } = useLayoutContext();
+  const { board } = useLayoutContractContext();
   return useSyncExternalStore(board.subscribe, board.status);
 }

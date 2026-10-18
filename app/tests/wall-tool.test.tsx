@@ -38,16 +38,19 @@ async function openPlan(backend: MockBackendClient, tab = "Grundriss Erdgeschoss
   return screen.getByRole("img", { name: tab });
 }
 
-/** The button of the wall tool in the topbar. */
-function wallTool(): HTMLElement {
-  return within(screen.getByRole("banner")).getByRole("button", { name: "Wand" });
+/**
+ * The button of the wall tool in the topbar. The topbar shows an action only once the plan
+ * offers it, after the plan itself, so the button is waited for.
+ */
+function wallTool(): Promise<HTMLElement> {
+  return within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
 }
 
 test("two clicks create a wall through the backend with the points rounded to millimetres, the Storey of the tab and the start values; it appears at once", async () => {
   const backend = musterhausBackend();
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend, "Grundriss Obergeschoss");
-  fireEvent.click(wallTool());
+  fireEvent.click(await wallTool());
 
   // At (1.2346, 0.5002) and (4.0008, 2.0004).
   fireEvent.click(plan, { clientX: 461.73, clientY: 274.99 });
@@ -67,7 +70,7 @@ test("after the first click the plan previews the wall up to the pointer; Escape
   const backend = musterhausBackend();
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
-  fireEvent.click(wallTool());
+  fireEvent.click(await wallTool());
 
   // At (1, 0), then the pointer to (3, 1).
   fireEvent.click(plan, { clientX: 450, clientY: 300 });
@@ -80,7 +83,7 @@ test("after the first click the plan previews the wall up to the pointer; Escape
   // The tool stays on, and the next click is the first point of a new wall.
   fireEvent.click(plan, { clientX: 550, clientY: 250 });
   expect(createWall).not.toHaveBeenCalled();
-  expect(wallTool()).toHaveAttribute("aria-pressed", "true");
+  expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
   expect(viewportContent(plan)?.preview).toEqual({ start: { x: 3, y: 1 }, end: { x: 3, y: 1 } });
 });
 
@@ -88,23 +91,25 @@ test("W switches the wall tool on, but not in an input field; after a wall it st
   const backend = musterhausBackend();
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
-  expect(wallTool()).toHaveAttribute("aria-pressed", "false");
+  expect(await wallTool()).toHaveAttribute("aria-pressed", "false");
 
   // In the message field of the dialog „Model Commit“, W is a letter.
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Model Commit" }));
+  fireEvent.click(
+    await within(screen.getByRole("banner")).findByRole("button", { name: "Model Commit" }),
+  );
   const dialog = screen.getByRole("dialog", { name: "Model Commit" });
   fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Nachricht" }), { key: "w" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
-  expect(wallTool()).toHaveAttribute("aria-pressed", "false");
+  expect(await wallTool()).toHaveAttribute("aria-pressed", "false");
 
   fireEvent.keyDown(document.body, { key: "w" });
-  expect(wallTool()).toHaveAttribute("aria-pressed", "true");
+  expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
 
   // From (0, 0) to (4, 0), then on from (4, 0) to (4, 3).
   fireEvent.click(plan, { clientX: 400, clientY: 300 });
   fireEvent.click(plan, { clientX: 600, clientY: 300 });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
-  expect(wallTool()).toHaveAttribute("aria-pressed", "true");
+  expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
 
   fireEvent.click(plan, { clientX: 600, clientY: 300 });
   fireEvent.click(plan, { clientX: 600, clientY: 150 });
@@ -119,7 +124,7 @@ test("W switches the wall tool on, but not in an input field; after a wall it st
 
 test("a wall the kernel blocks shows the kernel's message as a toast and does not appear", async () => {
   const plan = await openPlan(musterhausBackend());
-  fireEvent.click(wallTool());
+  fireEvent.click(await wallTool());
 
   // Twice the same point: a wall without length.
   fireEvent.click(plan, { clientX: 500, clientY: 250 });
@@ -140,9 +145,9 @@ test("the status bar shows the coordinates of the pointer in metres and, while t
   expect(statusbar).toHaveTextContent("x 1.235 m · y -0.500 m");
   expect(statusbar).not.toHaveTextContent("0.24 m");
 
-  fireEvent.click(wallTool());
+  fireEvent.click(await wallTool());
   expect(statusbar).toHaveTextContent("Dicke 0.24 m · Höhe 2.80 m");
 
-  fireEvent.click(wallTool());
+  fireEvent.click(await wallTool());
   expect(statusbar).not.toHaveTextContent("0.24 m");
 });

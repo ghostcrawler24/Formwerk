@@ -35,6 +35,10 @@ export class TauriBackendClient implements BackendClient {
     return commands.closeProject();
   }
 
+  projectState(): Promise<Result<ProjectState, ErrorMessage>> {
+    return commands.projectState();
+  }
+
   createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.createWall(wall);
   }

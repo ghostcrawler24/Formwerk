@@ -39,12 +39,7 @@ impl VersionControl for GitVersionControl {
             message,
         };
 
-        // NO_SEARCH: only the project folder itself counts, never a repository above it.
-        match Repository::open_ext(
-            project_folder,
-            RepositoryOpenFlags::NO_SEARCH,
-            std::iter::empty::<&OsStr>(),
-        ) {
+        match open_own_repository(project_folder) {
             Ok(_) => return Ok(RepositorySetup::Existing),
             Err(open_error) if open_error.code() == ErrorCode::NotFound => {}
             Err(open_error) => return Err(error(open_error.message().to_string())),
@@ -71,9 +66,12 @@ impl VersionControl for GitVersionControl {
             // Every file on its own, so a folder of only ignored files is no change.
             .recurse_untracked_dirs(true)
             .include_ignored(false);
-        let statuses = repository
-            .statuses(Some(&mut options))
-            .map_err(commit_failed(project_folder))?;
+        let statuses = repository.statuses(Some(&mut options)).map_err(|error| {
+            VersionControlError::WorkingChanges {
+                folder: project_folder.to_path_buf(),
+                message: error.message().to_string(),
+            }
+        })?;
         Ok(!statuses.is_empty())
     }
 
@@ -142,15 +140,20 @@ fn commit_failed(project_folder: &Path) -> impl Fn(git2::Error) -> VersionContro
 
 /// Opens the repository of the project folder itself, never one above it.
 fn open_repository(project_folder: &Path) -> Result<Repository, VersionControlError> {
+    open_own_repository(project_folder).map_err(|error| VersionControlError::Repository {
+        folder: project_folder.to_path_buf(),
+        message: error.message().to_string(),
+    })
+}
+
+/// The repository of the project folder itself, with the error of libgit2. NO_SEARCH: only
+/// the project folder counts, never a repository above it.
+fn open_own_repository(project_folder: &Path) -> Result<Repository, git2::Error> {
     Repository::open_ext(
         project_folder,
         RepositoryOpenFlags::NO_SEARCH,
         std::iter::empty::<&OsStr>(),
     )
-    .map_err(|error| VersionControlError::Repository {
-        folder: project_folder.to_path_buf(),
-        message: error.message().to_string(),
-    })
 }
 
 /// Makes `.gitignore` in `folder` exclude `.cache/`: writes it if it is missing, or adds

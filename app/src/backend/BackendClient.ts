@@ -70,6 +70,13 @@ export interface BackendClient {
   closeProject(): Promise<void>;
 
   /**
+   * The state of the open project: name, Storeys, diagnostics, geometry hints and the scene
+   * of each Storey (`scenes`, one per Storey in the order of `storeys`). An error if no
+   * project is open.
+   */
+  projectState(): Promise<Result<ProjectState, ErrorMessage>>;
+
+  /**
    * Creates a straight wall in the open project („Wand anlegen“) on the Storey
    * `wall.baseStorey`, with its axis from `wall.start` to `wall.end` (project coordinates
    * in metres) and the given thickness and height. The Project Kernel validates it: a wall

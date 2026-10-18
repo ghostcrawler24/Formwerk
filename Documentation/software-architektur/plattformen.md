@@ -25,7 +25,7 @@ Was in die erste Version gehört, steht unter [MVP / Version 1.0](../mvp.md). De
 
 Weil die UI nur über `BackendClient` mit dem Kern spricht, bleibt **dieselbe React-UI auf allen drei Plattformen nutzbar**. Für das iPad kommt ein eigenes Layout für Touch dazu, die Logik bleibt gleich.
 
-Auf Web und iPad läuft Git wie bei Claude Code im Web über eine Verbindung zu einem Anbieter (GitHub o. ä.). Der [Project Kernel](project-kernel.md) prüft auf allen Plattformen gleich. Er hat nur `serde_json` als Abhängigkeit und lässt sich deshalb ohne Umbau nach WebAssembly und iOS kompilieren.
+Auf Web und iPad läuft Git wie bei Claude Code im Web über eine Verbindung zu einem Anbieter (GitHub o. ä.). Der [Project Kernel](project-kernel.md) prüft auf allen Plattformen gleich. Er hat nur `serde` und `serde_json` als Abhängigkeiten und lässt sich deshalb ohne Umbau nach WebAssembly und iOS kompilieren.
 
 ## Web: rein online
 
