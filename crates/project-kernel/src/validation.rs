@@ -13,7 +13,7 @@ use crate::numerical_interpretation::{number_field, wall_axis, wall_axis_length,
 use crate::representation::{documentation_object_reference, object_host_reference, string_field};
 use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
-const RECORD_SCHEMA_VERSION: i64 = 1;
+pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
 const MVP_OBJECT_TYPES: &[&str] = &[
     "wall",
     "slab",

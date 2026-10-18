@@ -718,6 +718,8 @@ impl EntityKind {
 pub enum ProjectKernelError {
     NotDirectory { path: PathBuf },
     ReadPath { path: PathBuf, source: io::Error },
+    DirectoryNotEmpty { path: PathBuf },
+    WritePath { path: PathBuf, source: io::Error },
 }
 
 impl fmt::Display for ProjectKernelError {
@@ -729,6 +731,12 @@ impl fmt::Display for ProjectKernelError {
             ProjectKernelError::ReadPath { path, source } => {
                 write!(formatter, "could not read {}: {source}", path.display())
             }
+            ProjectKernelError::DirectoryNotEmpty { path } => {
+                write!(formatter, "{} is not an empty directory", path.display())
+            }
+            ProjectKernelError::WritePath { path, source } => {
+                write!(formatter, "could not write {}: {source}", path.display())
+            }
         }
     }
 }
@@ -736,8 +744,10 @@ impl fmt::Display for ProjectKernelError {
 impl Error for ProjectKernelError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            ProjectKernelError::NotDirectory { .. } => None,
-            ProjectKernelError::ReadPath { source, .. } => Some(source),
+            ProjectKernelError::NotDirectory { .. }
+            | ProjectKernelError::DirectoryNotEmpty { .. } => None,
+            ProjectKernelError::ReadPath { source, .. }
+            | ProjectKernelError::WritePath { source, .. } => Some(source),
         }
     }
 }

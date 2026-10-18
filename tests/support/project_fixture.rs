@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub struct ProjectFixture {
+    /// Temporary folder that is removed on drop.
+    temporary: PathBuf,
+    /// Project folder: the temporary folder itself or a named folder inside it.
     root: PathBuf,
 }
 
@@ -25,18 +28,10 @@ impl ProjectFixture {
     /// A project of only `project.json` and `storeys.json`, without any 3D Object,
     /// as a new project starts out.
     pub fn empty_project() -> Self {
-        static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
-        let fixture = loop {
-            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-            let root = std::env::temp_dir().join(format!(
-                "cad-agent-record-discovery-{}-{id}",
-                std::process::id()
-            ));
-            match fs::create_dir(&root) {
-                Ok(()) => break Self { root },
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-                Err(error) => panic!("could not create temporary project: {error}"),
-            }
+        let temporary = create_temporary_folder();
+        let fixture = Self {
+            root: temporary.clone(),
+            temporary,
         };
         for (path, text) in [
             (
@@ -53,6 +48,16 @@ impl ProjectFixture {
         fixture
     }
 
+    /// An empty folder named `folder_name`, in which a new project can be created.
+    // Only project creation needs a folder without Project Records.
+    #[allow(dead_code)]
+    pub fn empty_folder(folder_name: &str) -> Self {
+        let temporary = create_temporary_folder();
+        let root = temporary.join(folder_name);
+        fs::create_dir(&root).expect("empty project folder should be created");
+        Self { temporary, root }
+    }
+
     pub fn path(&self) -> &Path {
         &self.root
     }
@@ -65,9 +70,25 @@ impl ProjectFixture {
     }
 }
 
+fn create_temporary_folder() -> PathBuf {
+    static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
+    loop {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!(
+            "cad-agent-record-discovery-{}-{id}",
+            std::process::id()
+        ));
+        match fs::create_dir(&folder) {
+            Ok(()) => break folder,
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => panic!("could not create temporary project: {error}"),
+        }
+    }
+}
+
 impl Drop for ProjectFixture {
     fn drop(&mut self) {
-        if let Err(error) = fs::remove_dir_all(&self.root) {
+        if let Err(error) = fs::remove_dir_all(&self.temporary) {
             if !std::thread::panicking() {
                 panic!("could not clean up temporary project: {error}");
             }

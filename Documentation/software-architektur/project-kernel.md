@@ -2,7 +2,7 @@
 
 Der lauffähige Code ist ein Rust-Workspace. Den Project Kernel bilden zwei Teile davon:
 
-- [`crates/project-kernel`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/crates/project-kernel/src/): die Bibliothek, ca. 3.400 Zeilen. Einzige Abhängigkeit ist `serde_json`.
+- [`crates/project-kernel`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/crates/project-kernel/src/): die Bibliothek, ca. 3.400 Zeilen. Abhängigkeiten sind nur `serde` und `serde_json`.
 - [`crates/cad-agent-kernel`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs): ein kleines Kommandozeilen-Programm (CLI) mit 183 Zeilen.
 
 Dazu kommen 99 Tests und 14 Testprojekte.
@@ -85,12 +85,14 @@ flowchart LR
 | [`derivation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/derivation.rs) | 776 | Hüllquader, Mengen, View-Infos, Cache-Schlüssel |
 | [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) | 331 | Zwei Stände vergleichen → Change Entries |
 | [`numerical_interpretation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/numerical_interpretation.rs) | 36 | Gemeinsame Zahlenauswertung |
+| [`creation.rs`](../../crates/project-kernel/src/creation.rs) | 133 | Neues Projekt in einem leeren Ordner anlegen |
+| [`writing.rs`](../../crates/project-kernel/src/writing.rs) | 44 | Format geschriebener Project Records, neue Datei schreiben |
 | [`main.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs) | 183 | CLI: Argumente lesen, Kernel aufrufen, Ergebnis ausgeben |
 | [`tests/support/project_fixture.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/tests/support/project_fixture.rs) | 66 | Test-Hilfe: baut temporäre Projektordner |
 
 ## Was der Code noch nicht kann
 
-- **Nicht speichern und nicht ändern:** Der Kernel ist nur lesend.
+- **Kein vorhandenes Projekt ändern:** Schreiben kann der Kernel bisher nur beim Anlegen eines neuen Projekts in einem leeren Ordner (`create_project`, siehe [Neues Projekt](../text-basiertes-speichern/ordnerstruktur.md#neues-projekt)).
 - **Keine echte Geometrie im Kernel:** nur Hüllquader, keine Körper und keine Planlinien. Den Volumenkörper der geraden Wand rechnet seit P1 OpenCascade, seit M1 im Crate `geometry-occt`.
 - **Nicht ausgewertet** werden CAD-Attribute (`cad/`), Workflows und der Inhalt des Provenance Log.
 - **Vergleich nur über den Text:** Eine reine Formatierungsänderung zählt schon als „Updated“.

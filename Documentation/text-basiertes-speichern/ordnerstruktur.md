@@ -2,7 +2,7 @@
 
 ```text
 projekt/                                = Git-Repository
-├── project.json                        Manifest: ID, Name, Schema-Version           Prototyp
+├── project.json                        Manifest: ID, Schema-Version, Typ, Name      Prototyp
 ├── storeys.json                        Geschosse mit Höhenlage                      Prototyp
 ├── objects/
 │   ├── wall-001/                       Ordnername = stabile ID
@@ -35,6 +35,40 @@ projekt/                                = Git-Repository
 ├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen
 ```
+
+## Neues Projekt
+
+Ein neues Projekt entsteht in einem **leeren Ordner**. Liegt darin schon irgendetwas, auch nur ein versteckter Ordner wie `.git/`, legt der Project Kernel nichts an und meldet einen Fehler, damit sich ein Projekt nie mit fremden Dateien vermischt. Sonst schreibt er genau zwei Project Records:
+
+- **`project.json`:** `id` = `project-` + Ordnername in Kleinbuchstaben, Umlaute vorher umschrieben (ä → ae, ö → oe, ü → ue, ß → ss), alles außer a–z und 0–9 zu einem `-` zusammengefasst, ohne `-` am Anfang und Ende; `recordSchemaVersion` 1; `type` `formwerkProject`; `name` = Ordnername.
+- **`storeys.json`:** `recordSchemaVersion` 1, `type` `storeyCollection` und ein Storey `storey-ground` „Erdgeschoss“ auf Höhenlage 0.0.
+
+Aus dem Ordner `Haus Müller` wird so:
+
+```json
+{
+  "id": "project-haus-mueller",
+  "recordSchemaVersion": 1,
+  "type": "formwerkProject",
+  "name": "Haus Müller"
+}
+```
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "storeyCollection",
+  "storeys": [
+    {
+      "id": "storey-ground",
+      "name": "Erdgeschoss",
+      "elevation": 0.0
+    }
+  ]
+}
+```
+
+Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator; beim Anlegen entsteht kein Commit.
 
 Wo die einzelnen Teile beschrieben sind:
 
