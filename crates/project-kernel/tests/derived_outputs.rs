@@ -962,6 +962,7 @@ fn assert_metadata(
         DerivedOutputKind::ObjectBoundingGeometry => "object-bounds",
         DerivedOutputKind::GeneratedViewGeometry => "generated-view-geometry",
         DerivedOutputKind::QuantitySummary => "quantity-summary",
+        DerivedOutputKind::WallParameters => "wall-parameters",
     };
     assert_eq!(metadata.project_entity_id(), entity_id);
     assert_eq!(metadata.output_kind(), output_kind);

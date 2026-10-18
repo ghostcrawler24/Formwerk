@@ -89,6 +89,85 @@ pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutpu
     }
 }
 
+/// Typed wall parameters of every wall whose values are readable, in the order of the
+/// snapshot's 3D Objects (ADR 0004). Readable means: a `references.baseStorey`, an axis of
+/// exactly two points with three numbers each, a numeric `parameters.height` and a numeric
+/// `parameters.thickness` or a `parameters.assemblyRef`. Validity is not required; a wall
+/// with Validation Errors keeps its parameters as long as they are readable, and every wall
+/// without them has a Validation Error.
+pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
+    snapshot
+        .objects()
+        .iter()
+        .filter(|object| object.object_type() == "wall")
+        .filter_map(|object| {
+            let record = snapshot.record(object.record_path())?;
+            let json = record.json()?;
+            let base_storey = json
+                .get("references")
+                .and_then(|references| string_field(references, "baseStorey"))?;
+
+            Some(WallParameters {
+                entity_id: object.id().to_string(),
+                base_storey: base_storey.to_string(),
+                axis: wall_axis(json)?,
+                thickness: object_thickness(json)?,
+                height: wall_height(json)?,
+                metadata: DerivedOutputMetadata::new(
+                    object.id(),
+                    DerivedOutputKind::WallParameters,
+                    record.text(),
+                ),
+            })
+        })
+        .collect()
+}
+
+/// Parameters of a straight wall as the kernel interprets its Project Record, also for its
+/// bounding box and quantities. The geometry builds the wall from them without reading
+/// Project Records. `metadata().cache_key()` is the wall's ID plus the hash of its Project
+/// Record's text: it changes whenever that record changes, and only then.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WallParameters {
+    entity_id: String,
+    base_storey: String,
+    axis: [[f64; 3]; 2],
+    thickness: f64,
+    height: f64,
+    metadata: DerivedOutputMetadata,
+}
+
+impl WallParameters {
+    pub fn entity_id(&self) -> &str {
+        &self.entity_id
+    }
+
+    /// ID of the Storey of the wall's Base Storey Reference.
+    pub fn base_storey(&self) -> &str {
+        &self.base_storey
+    }
+
+    /// Start and end point of the axis in project coordinates (metres).
+    pub fn axis(&self) -> [[f64; 3]; 2] {
+        self.axis
+    }
+
+    /// Total thickness across the axis (metres): `parameters.thickness`, or the kernel's
+    /// default thickness for a wall that only references an assembly (until M3).
+    pub fn thickness(&self) -> f64 {
+        self.thickness
+    }
+
+    /// Height above the axis (metres).
+    pub fn height(&self) -> f64 {
+        self.height
+    }
+
+    pub fn metadata(&self) -> &DerivedOutputMetadata {
+        &self.metadata
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DerivedProjectOutputs {
     bounding_geometry: Vec<ObjectBoundingGeometry>,
@@ -274,6 +353,7 @@ pub enum DerivedOutputKind {
     ObjectBoundingGeometry,
     GeneratedViewGeometry,
     QuantitySummary,
+    WallParameters,
 }
 
 impl DerivedOutputKind {
@@ -282,6 +362,7 @@ impl DerivedOutputKind {
             DerivedOutputKind::ObjectBoundingGeometry => "object-bounds",
             DerivedOutputKind::GeneratedViewGeometry => "generated-view-geometry",
             DerivedOutputKind::QuantitySummary => "quantity-summary",
+            DerivedOutputKind::WallParameters => "wall-parameters",
         }
     }
 }

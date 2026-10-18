@@ -15,7 +15,8 @@ pub use change_summary::{
 pub use creation::create_project;
 pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
-    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, derive_project_outputs,
+    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, WallParameters,
+    derive_project_outputs, derive_wall_parameters,
 };
 pub use representation::{
     AnnotationObject, Asset, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,

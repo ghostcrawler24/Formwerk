@@ -7,7 +7,7 @@ Der lauffähige Code ist ein Rust-Workspace. Den Project Kernel bilden zwei Teil
 
 Dazu kommen 99 Tests und 14 Testprojekte.
 
-Seit P1 gehört die Geometrie zum Workspace, seit M1 als zwei Crates ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)): [`crates/geometry`](../../crates/geometry/) ist die Schnittstelle ohne OpenCascade; es nimmt ein vom Project Kernel geladenes Projekt und gibt jede gerade Wand an eine austauschbare Engine. [`crates/geometry-occt`](../../crates/geometry-occt/) macht daraus über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Der Kernel hängt von keinem der beiden ab.
+Seit P1 gehört die Geometrie zum Workspace, seit M1 als zwei Crates ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)): [`crates/geometry`](../../crates/geometry/) ist die Schnittstelle ohne OpenCascade; es nimmt die typisierten Wandparameter, die der Project Kernel für ein geladenes Projekt anbietet ([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)), und gibt jede gerade Wand an eine austauschbare Engine. [`crates/geometry-occt`](../../crates/geometry-occt/) macht daraus über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Der Kernel hängt von keinem der beiden ab.
 
 ## Überblick: Wer ruft was auf
 
@@ -64,13 +64,21 @@ flowchart LR
         v1["Pflichtdateien da?<br/>project.json, storeys.json"] --> v2["JSON lesbar?<br/>Schema-Version gültig?"]
         v2 --> v3["Projekt (Typ formwerkProject),<br/>Geschosse, Assets"]
         v3 --> v4["Bauteile: Typ, Rolle, Geschossbezug,<br/>Host, Öffnung passt in Wand,<br/>Dicke ODER Aufbau"]
-        v4 --> v5["Views, Annotationen, Overrides"]
+        v4 --> vw["Wände: Achse aus zwei Punkten,<br/>mit Länge im Grundriss, waagerecht;<br/>Höhe größer null"]
+        vw --> v5["Views, Annotationen, Overrides"]
         v5 --> v6["Warnungen: veraltete<br/>oder verwaiste Doku"]
         v6 --> v7["doppelte IDs?"]
     end
 
+    subgraph W["derive_wall_parameters – typisierte Wandparameter"]
+        direction TB
+        w1["jede Wand mit lesbaren Werten,<br/>auch mit Validation Error"] --> w2["ID, Base Storey, Achse, Höhe,<br/>Dicke (bei Aufbau 0,25 m)"]
+        w2 --> w3["Cache-Key: ID +<br/>Hash des Project Record"]
+    end
+
     l4 --> snap[("ProjectSnapshot")]
     snap --> v1
+    snap --> w1
 ```
 
 *Als Datei: [SVG](diagramme/svg/project-kernel-laden-pruefen.svg) · [PNG](diagramme/png/project-kernel-laden-pruefen.png)*
@@ -82,7 +90,7 @@ flowchart LR
 | [`lib.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/lib.rs) | 45 | Öffentliche Schnittstelle: legt fest, was von außen nutzbar ist |
 | [`representation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/representation.rs) | 1.162 | Projektordner laden → `ProjectSnapshot` + `ProjectIndex` |
 | [`validation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/validation.rs) | 1.060 | Alle Prüfregeln → `ValidationReport` mit Fehlern und Warnungen |
-| [`derivation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/derivation.rs) | 776 | Hüllquader, Mengen, View-Infos, Cache-Schlüssel |
+| [`derivation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/derivation.rs) | 776 | Hüllquader, Mengen, View-Infos, typisierte Wandparameter, Cache-Schlüssel |
 | [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) | 331 | Zwei Stände vergleichen → Change Entries |
 | [`numerical_interpretation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/numerical_interpretation.rs) | 36 | Gemeinsame Zahlenauswertung |
 | [`creation.rs`](../../crates/project-kernel/src/creation.rs) | 133 | Neues Projekt in einem leeren Ordner anlegen |

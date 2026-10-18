@@ -39,8 +39,7 @@ flowchart TB
 
     subgraph geoif["geometry · Rust · nur die Schnittstelle"]
         direction TB
-        rec["wall_record.rs<br/>liest Achse, Dicke, Höhe"]
-        api["Schnittstelle · lib.rs<br/>trait GeometryEngine<br/>StraightWall → DisplayMesh oder GeometryError"]
+        api["Schnittstelle · lib.rs<br/>trait GeometryEngine<br/>StraightWall aus den typisierten Wandparametern<br/>→ DisplayMesh oder GeometryError"]
     end
     subgraph geoocct["geometry-occt · Rust · Umsetzung mit OpenCascade"]
         direction TB
@@ -64,10 +63,8 @@ flowchart TB
         gpu["WebGPU / WebGL2"]
     end
 
-    kernel -->|"① ProjectSnapshot"| orch
-    kernel -.->|"① rohes JSON, nur P1"| rec
+    kernel -->|"① typisierte Wandparameter"| orch
     orch -->|"② GeometryEngine"| api
-    rec --> api
     api -->|umgesetzt von| occe
     occe --> hl
     hl --> sys
@@ -80,10 +77,10 @@ flowchart TB
     vp --> three --> gpu
 
     classDef built fill:#c8e6c9,stroke:#2e7d32,color:#000
-    class kernel,rec,api,occe,hl,sys,occt built
+    class kernel,api,occe,hl,sys,occt built
 ```
 
-*Grün: gebaut (P1, seit M1 in zwei Crates). Blau: beschlossen, nicht gebaut. Gestrichelte Linie: Abweichung aus P1, die M1 auflöst ([ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md#offene-punkte-für-m1)). Die Rahmen `geometry` und `geometry-occt` sind die beiden Crates der Geometrie ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md), siehe [Crates und Abhängigkeiten](#crates-und-abhängigkeiten)).*
+*Grün: gebaut (P1, seit M1 in zwei Crates und mit typisierten Wandparametern, [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)). Blau: beschlossen, nicht gebaut. Die Rahmen `geometry` und `geometry-occt` sind die beiden Crates der Geometrie ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md), siehe [Crates und Abhängigkeiten](#crates-und-abhängigkeiten)).*
 
 *Als Datei: [SVG](diagramme/svg/geometry-aufbau.svg) · [PNG](diagramme/png/geometry-aufbau.png)*
 
@@ -91,8 +88,8 @@ flowchart TB
 
 | | Grenze | Schnittstelle | Was darüber geht | Stand |
 | --- | --- | --- | --- | --- |
-| ① | Project Kernel → `geometry` | `ProjectSnapshot` aus `load_project` | das geladene Projekt mit seinen Records | Prototyp. `wall_record.rs` liest daraus das rohe JSON der Wand und legt es selbst aus. Ob der Kernel die Wandparameter typisiert anbietet, entscheidet M1 ([ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md#offene-punkte-für-m1)). |
-| ② | Orchestrator → `geometry` | `trait GeometryEngine` mit `wall_mesh(&StraightWall) -> Result<DisplayMesh, GeometryError>`, dazu `wall_meshes(&dyn GeometryEngine, &ProjectSnapshot)` für alle Wände | rein: ID, Achse, Dicke und Höhe in Metern · raus pro Wand: Eckpunkte, Normalen, Dreiecke und ID oder ein Fehler | Prototyp für die gerade Wand. Den Orchestrator gibt es noch nicht; heute rufen Tests und der Messbefehl in `geometry-occt` (`examples/measure.rs`) die Schnittstelle auf. |
+| ① | Project Kernel → Orchestrator und `geometry` | typisierte Wandparameter: `derive_wall_parameters(&ProjectSnapshot)` → `WallParameters` | pro Wand mit lesbaren Werten: ID, Base Storey, Achse (zwei 3D-Punkte in Metern), Dicke (bei `assemblyRef` bis M3 die Standarddicke des Kernels), Höhe und Cache-Key | Gebaut für die gerade Wand ([#21](https://github.com/ghostcrawler24/Formwerk/issues/21), [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)). `geometry` macht daraus `StraightWall` und liest kein JSON. |
+| ② | Orchestrator → `geometry` | `trait GeometryEngine` mit `wall_mesh(&StraightWall) -> Result<DisplayMesh, GeometryError>`, dazu `wall_meshes(&dyn GeometryEngine, &ProjectSnapshot)` für alle Wände mit typisierten Wandparametern | rein: ID, Achse, Dicke und Höhe in Metern · raus pro Wand: Eckpunkte, Normalen, Dreiecke und ID oder ein Fehler | Prototyp für die gerade Wand. Den Orchestrator gibt es noch nicht; heute rufen Tests und der Messbefehl in `geometry-occt` (`examples/measure.rs`) die Schnittstelle auf. |
 | ③ | `geometry-occt` → OpenCascade | opencascade-rs: `opencascade` (Rust-API) über `opencascade-sys` (Brücke mit `cxx`) | Typen von OpenCascade (`Shape`, `Solid`, `Mesh`); sie verlassen `geometry-occt` nicht | Prototyp |
 | ④ | Backend ↔ übrige UI | `BackendClient`, auf dem Desktop über Tauri IPC; einzige Verbindung der UI zum Backend | zur UI: Anzeige-Daten (Eckpunkte, Normalen, Dreiecke, später Linien, je mit ID) und Prüfergebnisse · zum Backend: Absichten wie „Wand anlegen“. Ziel sind Binärdaten; M1 schickt die Meshes zuerst als Zahlenfolgen im JSON ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)) | Beschlossen |
 | ⑤ | Viewport ↔ übrige UI | `setScene(...)` und `onPick(id)` | Anzeige-Daten hinein, Bauteil-ID heraus. Der Viewport kennt `BackendClient` nicht (siehe [Viewport](#viewport-als-abgeschlossene-komponente)) | Beschlossen |
@@ -151,7 +148,7 @@ flowchart TB
 | **Abhängigkeiten in `Cargo.toml`** | Der Project Kernel hängt nur von `serde_json` ab und kann OpenCascade nicht aufrufen. Nur `geometry-occt` trägt `opencascade` ein. | Cargo: Ohne Eintrag kompiliert `use opencascade` nicht |
 | **Getrennte Crates** | Der Orchestrator trägt nur `geometry` ein und kann `OpenCascadeEngine` nicht einmal benennen; nur die App kennt OpenCascade. `geometry` hat OpenCascade nicht im Abhängigkeitsbaum. | Cargo; ein Test prüft den Abhängigkeitsbaum von `geometry` (`crates/geometry/tests/dependency_tree.rs`, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)) |
 | **Eine Richtung** | `geometry-occt` hängt von `geometry` ab, `geometry` vom Kernel, nie umgekehrt. | Cargo lehnt Zyklen zwischen Crates ab; nur Test-Abhängigkeiten (`dev-dependencies`) dürften zurückzeigen |
-| **Private Module** | `wall_record.rs` ist ein privates Modul von `geometry`. Prüfung, Grundriss und Umwandlung sind private Funktionen von `geometry-occt` und lassen sich nicht direkt aufrufen. Von außen sichtbar sind nur die Typen und Vertragstests aus `geometry` sowie `OpenCascadeEngine` und `StepTimings`. | Rust-Compiler |
+| **Private Module** | Prüfung, Grundriss und Umwandlung sind private Funktionen von `geometry-occt` und lassen sich nicht direkt aufrufen. Von außen sichtbar sind nur die Typen und Vertragstests aus `geometry` sowie `OpenCascadeEngine` und `StepTimings`. | Rust-Compiler |
 | **Neutrale Typen** | Ein- und Ausgabe sind Zahlen, Listen und Text; einen Fehler von OpenCascade gibt `GeometryError::Engine` als Text weiter. Wer die Schnittstelle nutzt, braucht OpenCascade nicht zu kennen. | Nur Konvention und Review: Der Compiler ließe Typen von OpenCascade in der Schnittstelle zu |
 | **Trait-Objekt** | `wall_meshes` nimmt `&dyn GeometryEngine` und läuft mit jeder Engine, auch mit einer Test-Engine. | Rust-Compiler |
 | **Test an der Seam** | `crates/geometry-occt/tests/display_mesh.rs` (Seam G, [ADR 0001](../../docs/adr/0001-teststrategie.md)) vergleicht jedes Mesh mit Hüllquader und Volumen, die der Kernel für dieselbe Wand ableitet, und belegt jede Prüfung vor OpenCascade mit ungültiger Eingabe. | CI |
@@ -160,7 +157,7 @@ flowchart TB
 **Nicht garantiert:**
 
 - **Trennung zur Laufzeit.** OpenCascade läuft im selben Prozess wie Kernel und Orchestrator. Eine C++-Ausnahme beendet das ganze Programm; davor schützt nur die Prüfung jeder Eingabe, bevor OpenCascade sie sieht ([ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md#triangulierung-und-ausnahmen)).
-- **Der Kernel als einziger Leser.** `ProjectRecord::json` gibt das rohe JSON jedes Records heraus. Dass nur der Kernel Records auslegt, ist deshalb eine Regel, keine Sperre; `geometry` weicht in P1 davon ab (①).
+- **Der Kernel als einziger Leser.** `ProjectRecord::json` gibt das rohe JSON jedes Records heraus. Dass nur der Kernel Records auslegt, ist deshalb eine Regel, keine Sperre. Seit M1 hält sich auch `geometry` daran: Es bekommt die Wand als typisierte Wandparameter (①, [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)) und liest keine Records mehr; in P1 las es das JSON der Wand selbst.
 - **Eine Schnittstelle ohne Bauteile.** `GeometryEngine` hat eine Methode pro Bauteil (`wall_mesh`), und wie aus Achse und Dicke der Grundriss wird, steht in `OpenCascadeEngine`. Eine zweite Engine müsste die Wand nachbauen. Wie viel eine neue Engine leisten muss, entscheidet der Aufbau des Traits, nicht die Aufteilung der Crates: Mit einer Methode pro Bauteil baut jede Engine jedes Bauteil nach; mit allgemeinen Operationen (Extrusion, Boolean, Triangulierung …) und der Bauteil-Logik in neutralem Code davor muss sie nur diese Operationen können. **Offen:** wie die Schnittstelle mit Decke, Fenster, Tür und Dach wächst; entschieden wird es im Spec von M3, bevor der Trait wächst. Ebenso offen: wie exakte Geometrie (B-Rep) für IFC und STEP neutral aus der Engine kommt ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)).
 
 ## Viewport als abgeschlossene Komponente
