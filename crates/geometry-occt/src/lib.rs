@@ -1,4 +1,6 @@
-//! [`GeometryEngine`] implemented with OpenCascade through opencascade-rs.
+//! [`GeometryEngine`] of the crate `geometry` implemented with OpenCascade through
+//! opencascade-rs. Only this crate depends on OpenCascade (ADR 0003); whoever uses the
+//! interface alone depends on `geometry` and does not build OpenCascade.
 //!
 //! Per wall: footprint at axis height → solid (extruded upwards) → triangulation →
 //! conversion into flat sequences. [`OpenCascadeEngine::wall_mesh_timed`] reports how
@@ -27,7 +29,7 @@ use glam::DVec3;
 use opencascade::mesh::{Mesh, Mesher};
 use opencascade::primitives::{Shape, Solid};
 
-use crate::{DisplayMesh, GeometryEngine, GeometryError, StraightWall, WallDimension};
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, StraightWall, WallDimension};
 
 /// [`GeometryEngine`] on OpenCascade 7.8 (opencascade-rs, feature `builtin`).
 #[derive(Debug, Clone, Copy, Default)]

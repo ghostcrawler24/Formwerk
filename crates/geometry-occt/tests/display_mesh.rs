@@ -1,16 +1,17 @@
-//! Seam "geometry crate with fixture project", for P1 in addition to the seams of
-//! ADR 0001 (see ADR 0002): load a project through the Project Kernel, build display
-//! meshes and check them against what the kernel derives for the same walls. Expected
-//! values come from `derive_project_outputs`. An invalid or incomplete wall yields an
-//! error value for that wall only, and the test process keeps running. The three.js
-//! `BufferGeometry` JSON of a display mesh keeps its vertices and triangles.
+//! Seam G of ADR 0001: `geometry-occt` with fixture project, for the checks before
+//! OpenCascade (ADR 0002). Load a project through the Project Kernel, build display
+//! meshes with `OpenCascadeEngine` and check them against what the kernel derives for the
+//! same walls. Expected values come from `derive_project_outputs`. An invalid or
+//! incomplete wall yields an error value for that wall only, and the test process keeps
+//! running. The three.js `BufferGeometry` JSON of a display mesh keeps its vertices and
+//! triangles. `OpenCascadeEngine` also runs the contract of every engine from `geometry`;
+//! it lives in this test program because every test program here links OpenCascade.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use geometry::{
-    DisplayMesh, GeometryError, OpenCascadeEngine, StraightWall, WallDimension, wall_meshes,
-};
+use geometry::{DisplayMesh, GeometryError, StraightWall, WallDimension, contract, wall_meshes};
+use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
     DerivedProjectOutputs, ProjectSnapshot, derive_project_outputs, load_project,
@@ -25,6 +26,11 @@ use project_fixture::ProjectFixture;
 const COORDINATE_TOLERANCE: f64 = 1e-5;
 /// Allowed relative deviation of the mesh volume from the kernel's `volume` quantity.
 const VOLUME_TOLERANCE: f64 = 1e-5;
+
+#[test]
+fn open_cascade_engine_fulfils_the_contract_of_every_engine() {
+    contract::assert_fulfilled_by(&OpenCascadeEngine);
+}
 
 #[test]
 fn minimal_valid_project_yields_one_display_mesh_for_wall_001() {

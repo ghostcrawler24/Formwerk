@@ -4,15 +4,8 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 
-[lib]
-# Jeder Doctest wäre ein eigenes Programm, das OpenCascade statisch linkt.
-doctest = false
-
+# Nur die Schnittstelle der Geometrie, ohne OpenCascade: Die Umsetzung liegt in
+# geometry-occt (ADR 0003), und tests/dependency_tree.rs prüft den Abhängigkeitsbaum.
 [dependencies]
 project-kernel = { path = "../project-kernel" }
 serde_json = "1"
-# Standard-Feature `builtin`: OpenCascade 7.8 aus dem Quellcode, statisch gelinkt.
-# Braucht CMake und Ninja im PATH (docs/plan.md, Vor dem Start).
-opencascade = "0.3"
-# Version von opencascade 0.3 (nimmt glam::DVec3 entgegen, exportiert glam nicht).
-glam = "0.24"

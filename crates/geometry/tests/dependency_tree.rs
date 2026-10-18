@@ -1,0 +1,63 @@
+//! Separation of trait and implementation (ADR 0003): a crate that knows only traits must
+//! not reach a native library through its normal dependencies. The test asks Cargo for
+//! the dependency tree (`cargo tree -p <crate> -e normal`); dev and build dependencies do
+//! not count, because they never reach a crate that uses the trait.
+//!
+//! Further crates go into [`RULES`], e.g. `version-control` without libgit2 and the
+//! Application Orchestrator without OpenCascade and libgit2.
+
+use std::path::Path;
+use std::process::Command;
+
+/// OpenCascade and its binding opencascade-rs (ADR 0002).
+const OPENCASCADE: &[&str] = &["opencascade", "opencascade-sys", "occt-sys"];
+
+/// Every crate that knows only traits, with the native libraries that must not be in its
+/// dependency tree.
+const RULES: &[(&str, &[&[&str]])] = &[("geometry", &[OPENCASCADE])];
+
+#[test]
+fn crates_that_know_only_traits_have_no_native_library_in_their_dependency_tree() {
+    let mut violations = Vec::new();
+    for &(package, libraries) in RULES {
+        let dependencies = normal_dependencies(package);
+        for &forbidden in libraries.iter().copied().flatten() {
+            if dependencies
+                .iter()
+                .any(|dependency| dependency == forbidden)
+            {
+                violations.push(format!("{package} depends on {forbidden}"));
+            }
+        }
+    }
+    assert_eq!(violations, Vec::<String>::new());
+}
+
+/// Names of the package and of every crate in its tree of normal dependencies, for the
+/// host platform, from the workspace's `Cargo.lock` without network access.
+fn normal_dependencies(package: &str) -> Vec<String> {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
+    let output = Command::new(env!("CARGO"))
+        .args(["tree", "--package", package, "--edges", "normal"])
+        .args(["--prefix", "none", "--frozen", "--manifest-path"])
+        .arg(&manifest)
+        .output()
+        .expect("cargo tree should start");
+    assert!(
+        output.status.success(),
+        "cargo tree -p {package} failed:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // Every line starts with the crate's name: `serde_json v1.0.149`.
+    let names: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        names.first().map(String::as_str),
+        Some(package),
+        "the tree should start with {package} itself"
+    );
+    names
+}

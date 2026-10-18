@@ -11,7 +11,7 @@
 
 ## Zielarchitektur
 
-Beschlossen, aber bis auf den Project Kernel und den Anfang des Geometry-Crates (gerade Wand über OpenCascade, P1) **nicht gebaut**.
+Beschlossen, aber bis auf den Project Kernel und den Anfang der Geometrie (gerade Wand über OpenCascade, P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates) **nicht gebaut**.
 
 - **Grün:** gibt es schon (Prototyp).
 - **Blau:** im MVP (Desktop), beschlossen, nicht gebaut.
@@ -115,7 +115,7 @@ Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstell
 | `AiProvider` | AI Orchestrator | Claude und OpenAI im MVP, lokale Modelle über die OpenAI-Schnittstelle; später weitere |
 | `VersionControl` | Git Integration | lokales Git über libgit2 (Desktop, MVP; ab M1 im eigenen Crate `version-control-git`), Anbieter wie GitHub (Web, iPad) |
 | `ProjectStore` | Projektablage | Ordner auf der Festplatte, Browser-Speicher, Gerätespeicher |
-| `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP; ab M1 im eigenen Crate `geometry-occt`); später eine leichtere Engine für das Web |
+| `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP; im eigenen Crate `geometry-occt`); später eine leichtere Engine für das Web |
 | `AccountService` | Formwerk-Konto | gehosteter Dienst für Anmeldung und Abgleich (z. B. Supabase, Firebase, Clerk) |
 | `Exporter` | Export | im MVP DWG, DXF, IFC, OBJ; später STEP, glTF, USD … |
 

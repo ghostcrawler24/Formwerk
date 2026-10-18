@@ -7,7 +7,7 @@ Der lauffähige Code ist ein Rust-Workspace. Den Project Kernel bilden zwei Teil
 
 Dazu kommen 99 Tests und 14 Testprojekte.
 
-Seit P1 gehört als dritter Teil das Geometry-Crate [`crates/geometry`](../../crates/geometry/) zum Workspace: Es lädt ein Projekt über den Project Kernel und macht aus jeder geraden Wand über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Der Kernel hängt nicht davon ab. Mit M1 teilt es sich in `crates/geometry` (Schnittstelle, ohne OpenCascade) und `crates/geometry-occt` (Umsetzung mit OpenCascade), siehe [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md).
+Seit P1 gehört die Geometrie zum Workspace, seit M1 als zwei Crates ([ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)): [`crates/geometry`](../../crates/geometry/) ist die Schnittstelle ohne OpenCascade; es nimmt ein vom Project Kernel geladenes Projekt und gibt jede gerade Wand an eine austauschbare Engine. [`crates/geometry-occt`](../../crates/geometry-occt/) macht daraus über OpenCascade ein Anzeige-Mesh ([Rendering und Export](rendering-export.md#womit-gerendert-wird), [ADR 0002](../../docs/adr/0002-opencascade-binding-und-build.md)). Der Kernel hängt von keinem der beiden ab.
 
 ## Überblick: Wer ruft was auf
 
@@ -91,13 +91,13 @@ flowchart LR
 ## Was der Code noch nicht kann
 
 - **Nicht speichern und nicht ändern:** Der Kernel ist nur lesend.
-- **Keine echte Geometrie im Kernel:** nur Hüllquader, keine Körper und keine Planlinien. Den Volumenkörper der geraden Wand rechnet seit P1 das Geometry-Crate.
+- **Keine echte Geometrie im Kernel:** nur Hüllquader, keine Körper und keine Planlinien. Den Volumenkörper der geraden Wand rechnet seit P1 OpenCascade, seit M1 im Crate `geometry-occt`.
 - **Nicht ausgewertet** werden CAD-Attribute (`cad/`), Workflows und der Inhalt des Provenance Log.
 - **Vergleich nur über den Text:** Eine reine Formatierungsänderung zählt schon als „Updated“.
 
 ## Ausführen
 
-Rust muss installiert sein. `cargo test --workspace` baut auch das Geometry-Crate und braucht dafür CMake und Ninja im PATH; der erste Build kompiliert OpenCascade und dauert rund 45 Minuten ([Vor dem Start](../../docs/plan.md#vor-dem-start)). Nur den Kernel testet `cargo test -p project-kernel -p cad-agent-kernel`.
+Rust muss installiert sein. `cargo test --workspace` baut auch `geometry-occt` und braucht dafür CMake und Ninja im PATH; der erste Build kompiliert OpenCascade und dauert rund 45 Minuten ([Vor dem Start](../../docs/plan.md#vor-dem-start)). Nur den Kernel testet `cargo test -p project-kernel -p cad-agent-kernel`; mit `-p geometry` kommt die Schnittstelle der Geometrie dazu, weiter ohne OpenCascade.
 
 ```sh
 cargo test --workspace

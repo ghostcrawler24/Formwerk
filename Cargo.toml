@@ -1,5 +1,10 @@
 [workspace]
-members = ["crates/cad-agent-kernel", "crates/geometry", "crates/project-kernel"]
+members = [
+    "crates/cad-agent-kernel",
+    "crates/geometry",
+    "crates/geometry-occt",
+    "crates/project-kernel",
+]
 # Vendorte Fremd-Crates: keine Workspace-Mitglieder, also ohne fmt/Clippy der Gates.
 exclude = ["third_party"]
 resolver = "2"

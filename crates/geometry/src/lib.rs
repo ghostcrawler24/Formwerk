@@ -1,10 +1,12 @@
-//! Geometry crate: turns the 3D Objects of a loaded project into display meshes.
+//! Interface of the geometry: turns the 3D Objects of a loaded project into display
+//! meshes.
 //!
 //! The interface is deliberately narrow and free of CAD-kernel types: a straight wall in
 //! neutral types goes in ([`StraightWall`]), a [`DisplayMesh`] or a [`GeometryError`]
-//! comes out. [`GeometryEngine`] is the replaceable part; [`OpenCascadeEngine`]
-//! implements it with OpenCascade. Coordinates are project coordinates in metres with
-//! Z up.
+//! comes out. [`GeometryEngine`] is the replaceable part; this crate holds no engine and
+//! does not depend on one. `OpenCascadeEngine` in the crate `geometry-occt` implements
+//! it with OpenCascade (ADR 0003), and [`contract`] checks what every engine must
+//! deliver. Coordinates are project coordinates in metres with Z up.
 
 use std::error::Error;
 use std::fmt;
@@ -12,10 +14,8 @@ use std::fmt;
 use project_kernel::ProjectSnapshot;
 
 mod buffer_geometry;
-mod open_cascade;
+pub mod contract;
 mod wall_record;
-
-pub use open_cascade::{OpenCascadeEngine, StepTimings};
 
 /// A straight wall, centred on its axis (Reference Side *center*) and reaching `height`
 /// upwards from the axis, like the Project Kernel's bounding box. Only a horizontal axis
@@ -51,7 +51,8 @@ pub struct DisplayMesh {
     pub indices: Vec<u32>,
 }
 
-/// Error of the geometry crate; it carries no CAD-kernel types.
+/// Error of the geometry interface, for every engine alike; it carries no CAD-kernel
+/// types.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GeometryError {
     /// The wall's Project Record has no readable axis, height or thickness.

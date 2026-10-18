@@ -1,8 +1,8 @@
-//! Measurement command of the geometry crate (not a test): how fast does display geometry
+//! Measurement command of `geometry-occt` (not a test): how fast does display geometry
 //! for three.js come out of OpenCascade?
 //!
 //! ```text
-//! cargo run --release -p geometry --example measure [-- <number of walls>]
+//! cargo run --release -p geometry-occt --example measure [-- <number of walls>]
 //! ```
 //!
 //! Times one wall (`wall-001` of `fixtures/minimal-valid-project`, read through the
@@ -16,10 +16,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use geometry::{
-    DisplayMesh, GeometryEngine, GeometryError, OpenCascadeEngine, StepTimings, StraightWall,
-    wall_meshes,
-};
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, StraightWall, wall_meshes};
+use geometry_occt::{OpenCascadeEngine, StepTimings};
 use project_kernel::load_project;
 
 const DEFAULT_WALL_COUNT: u32 = 1000;
@@ -83,7 +81,7 @@ fn wall_count() -> Result<u32, String> {
             .ok_or_else(|| {
                 format!(
                     "expected a positive number of walls, got `{argument}`\n\
-                     usage: cargo run --release -p geometry --example measure [-- <number of walls>]"
+                     usage: cargo run --release -p geometry-occt --example measure [-- <number of walls>]"
                 )
             }),
     }
