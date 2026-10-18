@@ -1,0 +1,510 @@
+/**
+ * The viewport: shows display meshes and reports clicks and the pointer. It is the only
+ * module of the UI that uses three.js; the rest of the UI hands it plain data and gets
+ * IDs and project coordinates back, so the engine that draws can be exchanged (see
+ * "Viewport als abgeschlossene Komponente" in
+ * Documentation/software-architektur/rendering-export.md). It does not know
+ * `BackendClient`.
+ *
+ * In M1 it is a floor plan: an orthographic view from above onto the meshes, looking
+ * down along Z. The middle mouse button moves the view, the wheel zooms about the pointer.
+ */
+
+import {
+  Box3,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  EdgesGeometry,
+  Float32BufferAttribute,
+  Group,
+  Line,
+  LineBasicMaterial,
+  LineSegments,
+  Mesh,
+  MeshBasicMaterial,
+  OrthographicCamera,
+  Raycaster,
+  Scene,
+  Uint32BufferAttribute,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+
+/** A point in project coordinates, in metres. In the floor plan x points right, y up. */
+export interface ProjectPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * The display mesh of one component, as the backend sends it: number sequences in project
+ * coordinates (metres, Z up) with the ID of the component. A `SceneMesh` of
+ * `BackendClient` is one.
+ */
+export interface ViewportMesh {
+  /** ID of the component (a Project Entity ID). */
+  readonly entityId: string;
+  /** Vertex positions as consecutive x, y, z. */
+  readonly positions: readonly number[];
+  /** Unit normal per vertex as consecutive x, y, z. */
+  readonly normals: readonly number[];
+  /** Every three indices into the vertices form one triangle. */
+  readonly indices: readonly number[];
+}
+
+/** What the viewport shows: display meshes, e.g. those of one Storey. */
+export interface ViewportScene {
+  readonly meshes: readonly ViewportMesh[];
+}
+
+/** The preview: one line, e.g. the axis of the wall the wall tool would create. */
+export interface PreviewLine {
+  readonly start: ProjectPoint;
+  readonly end: ProjectPoint;
+}
+
+/** The pointer over the viewport in project coordinates: moved, or clicked. */
+export interface ViewportPointer {
+  /** `"click"`: a click with the primary button. */
+  readonly kind: "move" | "click";
+  readonly point: ProjectPoint;
+}
+
+export interface ViewportOptions {
+  /**
+   * `"webgl"` draws with three.js on WebGL 2. `"none"` switches the renderer off: the
+   * viewport builds its scene, picks and converts coordinates just the same, but draws
+   * nothing, e.g. in jsdom, which has no WebGL. Without it, the viewport draws where the
+   * browser has WebGL 2.
+   */
+  readonly renderer?: "webgl" | "none";
+  /**
+   * A click with the primary button: the ID of the component under the pointer, `null`
+   * beside every component. Comes after `onPointer` with `"click"`.
+   */
+  readonly onPick?: (entityId: string | null) => void;
+  /** The pointer moved or clicked; not while the middle button moves the view. */
+  readonly onPointer?: (pointer: ViewportPointer) => void;
+}
+
+/** What a viewport shows, as plain data, e.g. for tests, which run without WebGL. */
+export interface ViewportContent {
+  /** The IDs of the shown components, one object per ID, in the order of the scene. */
+  readonly objectIds: readonly string[];
+  /** The preview line as last set, `null` without one. */
+  readonly preview: PreviewLine | null;
+}
+
+/** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
+const DEFAULT_PIXELS_PER_METRE = 50;
+/** Zoom limits: 0.5 px per metre (800 px show 1.6 km) up to 20 px per millimetre. */
+const MIN_PIXELS_PER_METRE = 0.5;
+const MAX_PIXELS_PER_METRE = 20_000;
+/** Zoom per pixel the wheel turns: one notch of 100 px zooms by about 16 %. */
+const ZOOM_PER_WHEEL_PIXEL = 0.0015;
+/** Pixels per line, for a wheel that counts in lines. */
+const WHEEL_LINE_PIXELS = 16;
+/** The share of width or height the scene fills after {@link Viewport.showAll}. */
+const SHOW_ALL_FILL = 0.8;
+/** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
+const CAMERA_HEIGHT = 5_000;
+
+/** The viewports that have not been disposed, by the element they fill. */
+const live = new Map<Element, Viewport>();
+
+/**
+ * What the viewport in `element` (or `element` itself) shows; `undefined` if there is no
+ * viewport in it. For tests, which see neither WebGL nor the picture.
+ */
+export function viewportContent(element: Element): ViewportContent | undefined {
+  for (const [host, viewport] of live) {
+    if (element.contains(host)) {
+      return viewport.content();
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A viewport filling the element `host`: it puts a `<canvas>` into it and listens to the
+ * pointer there. Before anyone moves the view, the project origin lies in the middle at
+ * 50 px per metre. Throw it away with {@link dispose}.
+ */
+export class Viewport {
+  readonly #host: HTMLElement;
+  readonly #options: ViewportOptions;
+  readonly #canvas: HTMLCanvasElement;
+  readonly #renderer: WebGLRenderer | null;
+  readonly #scene = new Scene();
+  readonly #camera = new OrthographicCamera();
+  readonly #raycaster = new Raycaster();
+  /** One group per component, named by its ID. */
+  readonly #objects = new Group();
+  /** The filled meshes of all components, which a click can hit. */
+  #fills: Mesh[] = [];
+  readonly #fillMaterial: MeshBasicMaterial;
+  readonly #outlineMaterial: LineBasicMaterial;
+  readonly #previewLine: Line<BufferGeometry, LineBasicMaterial>;
+  #preview: PreviewLine | null = null;
+
+  /** What the view shows: the project point in its middle and the scale. */
+  #centre: ProjectPoint = { x: 0, y: 0 };
+  #pixelsPerMetre = DEFAULT_PIXELS_PER_METRE;
+  #width = 0;
+  #height = 0;
+  /** {@link showAll} waits for the element to get a size. */
+  #showAllPending = false;
+  /** While the middle button moves the view: its pointer and where it was last. */
+  #pan: { pointerId: number; x: number; y: number } | null = null;
+
+  readonly #listening = new AbortController();
+  readonly #resizeObserver: ResizeObserver | null;
+  #frame = 0;
+
+  constructor(host: HTMLElement, options: ViewportOptions = {}) {
+    this.#host = host;
+    this.#options = options;
+    this.#canvas = document.createElement("canvas");
+    this.#canvas.className = "viewport-canvas";
+    host.append(this.#canvas);
+    this.#renderer = createRenderer(this.#canvas, options.renderer);
+
+    // Colours of the template, from the CSS variables of the page.
+    const colour = (variable: string, fallback: string) => {
+      const value = getComputedStyle(host).getPropertyValue(variable).trim();
+      return new Color(value === "" ? fallback : value);
+    };
+    this.#renderer?.setClearColor(colour("--panel", "#ffffff"));
+    this.#fillMaterial = new MeshBasicMaterial({
+      color: colour("--dim", "#86868b"),
+      side: DoubleSide,
+    });
+    // Lines lie in the planes of the faces; without the depth test they stay visible.
+    this.#outlineMaterial = new LineBasicMaterial({
+      color: colour("--text", "#1d1d1f"),
+      depthTest: false,
+    });
+    const previewGeometry = new BufferGeometry();
+    previewGeometry.setAttribute("position", new Float32BufferAttribute(new Array(6).fill(0), 3));
+    this.#previewLine = new Line(
+      previewGeometry,
+      new LineBasicMaterial({ color: colour("--accent", "#0a84ff"), depthTest: false }),
+    );
+    this.#previewLine.visible = false;
+    this.#previewLine.frustumCulled = false;
+    this.#previewLine.renderOrder = 2;
+    this.#scene.add(this.#objects, this.#previewLine);
+
+    this.#listen();
+    this.#resizeObserver =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.#resize());
+    this.#resizeObserver?.observe(host);
+    this.#resize();
+    live.set(host, this);
+  }
+
+  /**
+   * Shows `scene` instead of the previous one: one object per component ID. What the view
+   * shows stays as it is.
+   */
+  setScene(scene: ViewportScene): void {
+    this.#clearObjects();
+    const byId = new Map<string, Group>();
+    for (const mesh of scene.meshes) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
+      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
+      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+      const fill = new Mesh(geometry, this.#fillMaterial);
+      const outline = new LineSegments(new EdgesGeometry(geometry), this.#outlineMaterial);
+      outline.renderOrder = 1;
+
+      let object = byId.get(mesh.entityId);
+      if (object === undefined) {
+        object = new Group();
+        object.name = mesh.entityId;
+        byId.set(mesh.entityId, object);
+        this.#objects.add(object);
+      }
+      object.add(fill, outline);
+      this.#fills.push(fill);
+    }
+    this.#scene.updateMatrixWorld();
+    this.#requestRender();
+  }
+
+  /** Shows `line` as the preview, or with `null` no preview. */
+  setPreview(line: PreviewLine | null): void {
+    this.#preview = line === null ? null : { start: { ...line.start }, end: { ...line.end } };
+    if (line !== null) {
+      const position = this.#previewLine.geometry.getAttribute("position");
+      position.setXYZ(0, line.start.x, line.start.y, 0);
+      position.setXYZ(1, line.end.x, line.end.y, 0);
+      position.needsUpdate = true;
+    }
+    this.#previewLine.visible = line !== null;
+    this.#requestRender();
+  }
+
+  /**
+   * Moves and zooms the view so that it shows the whole scene, in the middle. An empty
+   * scene leaves the view as it is; before the element has a size, it waits for one.
+   */
+  showAll(): void {
+    const box = new Box3().setFromObject(this.#objects);
+    this.#showAllPending = false;
+    if (box.isEmpty()) {
+      return;
+    }
+    if (this.#width === 0 || this.#height === 0) {
+      this.#showAllPending = true;
+      return;
+    }
+    const size = box.getSize(new Vector3());
+    const centre = box.getCenter(new Vector3());
+    this.#centre = { x: centre.x, y: centre.y };
+    this.#pixelsPerMetre = clampScale(
+      SHOW_ALL_FILL * Math.min(this.#width / size.x, this.#height / size.y),
+    );
+    this.#updateCamera();
+  }
+
+  /** What the viewport shows, as plain data. */
+  content(): ViewportContent {
+    return {
+      objectIds: this.#objects.children.map((object) => object.name),
+      preview: this.#preview,
+    };
+  }
+
+  /** Stops listening, frees the resources of three.js and removes the canvas. */
+  dispose(): void {
+    live.delete(this.#host);
+    this.#listening.abort();
+    this.#resizeObserver?.disconnect();
+    cancelAnimationFrame(this.#frame);
+    this.#clearObjects();
+    this.#fillMaterial.dispose();
+    this.#outlineMaterial.dispose();
+    this.#previewLine.geometry.dispose();
+    this.#previewLine.material.dispose();
+    this.#renderer?.dispose();
+    this.#canvas.remove();
+  }
+
+  #listen(): void {
+    const host = this.#host;
+    const options = { signal: this.#listening.signal };
+    host.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (event.button === 1) {
+          event.preventDefault();
+          this.#showAllPending = false;
+          this.#pan = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+          // Keeps the pointer while the view moves, also beyond the element.
+          host.setPointerCapture?.(event.pointerId);
+        }
+      },
+      options,
+    );
+    // Without this, a middle click starts the browser's autoscroll on Windows.
+    host.addEventListener(
+      "mousedown",
+      (event) => {
+        if (event.button === 1) {
+          event.preventDefault();
+        }
+      },
+      options,
+    );
+    host.addEventListener(
+      "pointermove",
+      (event) => {
+        const pan = this.#pan;
+        if (pan !== null && pan.pointerId === event.pointerId) {
+          // The plan moves with the pointer.
+          this.#centre = {
+            x: this.#centre.x - (event.clientX - pan.x) / this.#pixelsPerMetre,
+            y: this.#centre.y + (event.clientY - pan.y) / this.#pixelsPerMetre,
+          };
+          this.#pan = { ...pan, x: event.clientX, y: event.clientY };
+          this.#updateCamera();
+          return;
+        }
+        const point = this.#toProject(event);
+        if (point !== null) {
+          this.#options.onPointer?.({ kind: "move", point });
+        }
+      },
+      options,
+    );
+    const endPan = (event: PointerEvent) => {
+      if (this.#pan?.pointerId === event.pointerId) {
+        this.#pan = null;
+      }
+    };
+    host.addEventListener("pointerup", endPan, options);
+    host.addEventListener("pointercancel", endPan, options);
+    host.addEventListener(
+      "click",
+      (event) => {
+        const point = event.button === 0 ? this.#toProject(event) : null;
+        if (point !== null) {
+          this.#options.onPointer?.({ kind: "click", point });
+          this.#options.onPick?.(this.#pick(event));
+        }
+      },
+      options,
+    );
+    host.addEventListener(
+      "wheel",
+      (event) => {
+        event.preventDefault();
+        const pixels =
+          event.deltaMode === WheelEvent.DOM_DELTA_LINE
+            ? event.deltaY * WHEEL_LINE_PIXELS
+            : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+              ? event.deltaY * this.#height
+              : event.deltaY;
+        this.#zoomAt(event, Math.exp(-pixels * ZOOM_PER_WHEEL_PIXEL));
+      },
+      { ...options, passive: false },
+    );
+  }
+
+  /** Zooms by `factor` (above 1: closer) so that the point under the pointer stays. */
+  #zoomAt(event: MouseEvent, factor: number): void {
+    const point = this.#toProject(event);
+    if (point === null) {
+      return;
+    }
+    this.#showAllPending = false;
+    this.#pixelsPerMetre = clampScale(this.#pixelsPerMetre * factor);
+    const { x, y } = this.#offset(event);
+    this.#centre = {
+      x: point.x - (x - this.#width / 2) / this.#pixelsPerMetre,
+      y: point.y + (y - this.#height / 2) / this.#pixelsPerMetre,
+    };
+    this.#updateCamera();
+  }
+
+  /** Where the pointer of `event` is in the element, in px from its top left corner. */
+  #offset(event: MouseEvent): { x: number; y: number } {
+    const box = this.#host.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  }
+
+  /** The pointer of `event` as normalised device coordinates of the camera. */
+  #deviceCoordinates(event: MouseEvent): Vector2 | null {
+    if (this.#width === 0 || this.#height === 0) {
+      return null;
+    }
+    const { x, y } = this.#offset(event);
+    return new Vector2((x / this.#width) * 2 - 1, 1 - (y / this.#height) * 2);
+  }
+
+  /** The project point under the pointer of `event`, through the camera that draws. */
+  #toProject(event: MouseEvent): ProjectPoint | null {
+    const device = this.#deviceCoordinates(event);
+    if (device === null) {
+      return null;
+    }
+    const point = new Vector3(device.x, device.y, 0).unproject(this.#camera);
+    return { x: point.x, y: point.y };
+  }
+
+  /** The ID of the component under the pointer of `event`, looking down from the camera. */
+  #pick(event: MouseEvent): string | null {
+    const device = this.#deviceCoordinates(event);
+    if (device === null) {
+      return null;
+    }
+    this.#raycaster.setFromCamera(device, this.#camera);
+    const [hit] = this.#raycaster.intersectObjects(this.#fills, false);
+    return hit?.object.parent?.name ?? null;
+  }
+
+  #resize(): void {
+    const width = this.#host.clientWidth;
+    const height = this.#host.clientHeight;
+    if (width === this.#width && height === this.#height) {
+      return;
+    }
+    this.#width = width;
+    this.#height = height;
+    this.#renderer?.setSize(width, height, false);
+    if (this.#showAllPending) {
+      this.showAll();
+    } else {
+      this.#updateCamera();
+    }
+  }
+
+  /** Points the camera at what the view shows: straight down, x right, y up. */
+  #updateCamera(): void {
+    const camera = this.#camera;
+    const halfWidth = this.#width / 2 / this.#pixelsPerMetre;
+    const halfHeight = this.#height / 2 / this.#pixelsPerMetre;
+    camera.left = -halfWidth;
+    camera.right = halfWidth;
+    camera.top = halfHeight;
+    camera.bottom = -halfHeight;
+    camera.near = 1;
+    camera.far = 2 * CAMERA_HEIGHT;
+    camera.position.set(this.#centre.x, this.#centre.y, CAMERA_HEIGHT);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    this.#requestRender();
+  }
+
+  /** Draws once at the next frame, if there is a renderer. */
+  #requestRender(): void {
+    const renderer = this.#renderer;
+    if (renderer === null || this.#frame !== 0) {
+      return;
+    }
+    this.#frame = requestAnimationFrame(() => {
+      this.#frame = 0;
+      renderer.render(this.#scene, this.#camera);
+    });
+  }
+
+  #clearObjects(): void {
+    for (const object of this.#objects.children) {
+      for (const part of object.children) {
+        if (part instanceof Mesh || part instanceof LineSegments) {
+          part.geometry.dispose();
+        }
+      }
+    }
+    this.#objects.clear();
+    this.#fills = [];
+  }
+}
+
+/** The renderer `choice` asks for; without a choice WebGL 2 where the browser has it. */
+function createRenderer(
+  canvas: HTMLCanvasElement,
+  choice: ViewportOptions["renderer"],
+): WebGLRenderer | null {
+  const renderer = choice ?? (typeof WebGL2RenderingContext === "undefined" ? "none" : "webgl");
+  if (renderer === "none") {
+    return null;
+  }
+  try {
+    const webgl = new WebGLRenderer({ canvas, antialias: true });
+    webgl.setPixelRatio(window.devicePixelRatio);
+    return webgl;
+  } catch (error) {
+    // Without a picture the viewport still reports clicks and the pointer.
+    console.error("The viewport cannot draw: WebGL 2 is not available.", error);
+    return null;
+  }
+}
+
+function clampScale(pixelsPerMetre: number): number {
+  return Math.min(MAX_PIXELS_PER_METRE, Math.max(MIN_PIXELS_PER_METRE, pixelsPerMetre));
+}

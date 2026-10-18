@@ -1,10 +1,11 @@
 import { useCallback, useMemo } from "react";
 
-import type { ProjectState } from "../backend/BackendClient";
+import type { ProjectState, StoreyScene } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
+import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import { Statusbar } from "./Statusbar";
 import { Topbar } from "./Topbar";
@@ -51,6 +52,14 @@ function workspaceRegistrations(
       place: "topbar",
       component: <Topbar projectName={project.name} onCloseProject={closeProject} />,
     },
+    ...project.storeys.map(
+      (storey): Registration => ({
+        id: `floor-plan:${storey.id}`,
+        title: floorPlanTitle(storey),
+        place: "center",
+        component: <FloorPlan storey={storey} scene={sceneOf(project, storey.id)} />,
+      }),
+    ),
     { id: "statusbar", title: "Statusleiste", place: "statusbar", component: <Statusbar /> },
     {
       id: MODEL_COMMIT_DIALOG,
@@ -59,4 +68,11 @@ function workspaceRegistrations(
       component: <ModelCommitDialog notify={showToast} />,
     },
   ];
+}
+
+/** The scene of the Storey `storeyId`; empty if the project state has none for it. */
+function sceneOf(project: ProjectState, storeyId: string): StoreyScene {
+  return (
+    project.scenes.find((scene) => scene.storeyId === storeyId) ?? { storeyId, meshes: [] }
+  );
 }

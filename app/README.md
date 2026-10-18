@@ -56,17 +56,35 @@ Der *Layout Contract* (Layout-Vertrag, `src/layout/contract.ts`) legt fest, wie 
 - **Shell in M1:** feste Anordnung, jede Komponente an ihrem bevorzugten Platz. Mehrere an einem Seitenplatz stehen untereinander; jede Anmeldung in `center` ist ein Tab, und nur der aktive Tab ist eingehängt. Eine Komponente muss also damit rechnen, jederzeit aus- und wieder eingehängt zu werden. Höchstens ein Dialog ist offen, als `<dialog>` mit `showModal()`: Ein neuer verdrängt den offenen, Escape schließt ihn. Panels ein- und ausblenden, Tabs schließen, Werkzeugleiste und Infobox kommen mit M4L.
 - **Eine andere Shell** prüft die Anmeldungen mit `registrationsById` und legt `LayoutProvider` (`src/layout/LayoutContext.tsx`) um alles, was sie rendert. Selbst entscheidet sie nur, welcher Dialog offen und welcher Tab aktiv ist (`navigation`); Statusleiste und Aktionen kommen aus dem Provider. Topbar (`useActions()`) und Statusleiste (`useStatus()`) sind gewöhnliche angemeldete Komponenten.
 
+## Viewport
+
+Der Viewport (`src/viewport/`) zeigt Anzeige-Meshes und meldet Klicks und den Mauszeiger. Er ist das einzige Modul, das three.js benutzt; alle anderen importieren ihn aus `src/viewport/index.ts` und reden mit ihm in einfachen Daten, damit sich die Engine austauschen lässt. `BackendClient` kennt er nicht: Die übrige UI holt die Szene über `BackendClient` und gibt sie ihm. `tests/three-boundary.test.ts` schlägt fehl, sobald ein Modul außerhalb von `src/viewport/` three.js importiert.
+
+- **Schnittstelle:** `new Viewport(element, { onPick, onPointer, renderer })` legt ein `<canvas>` in `element` und füllt es.
+  - `setScene({ meshes })` zeigt die Meshes, ein Objekt pro Bauteil-ID. Ein Mesh hat `entityId`, `positions`, `normals` und `indices` in Projektkoordinaten (Meter, Z oben); ein `StoreyScene` aus `BackendClient` passt so, wie es ist. Verschiebung und Maßstab bleiben dabei stehen.
+  - `setPreview(linie)` zeigt eine Vorschaulinie (`{ start, end }`), `setPreview(null)` keine.
+  - `showAll()` zeigt die ganze Szene mittig; `dispose()` räumt auf.
+  - `onPick(id)`: Klick mit der linken Maustaste, die ID des getroffenen Bauteils oder `null` daneben. `onPointer({ kind, point })`: Zeiger bewegt (`"move"`) oder geklickt (`"click"`, vor `onPick`), `point` in Projektkoordinaten (Meter). Während die mittlere Maustaste verschiebt, kommt kein `onPointer`.
+- **Grundriss in M1:** orthografische Draufsicht, Blick von oben auf Z, x nach rechts, y nach oben. Zu Beginn liegt der Projektursprung in der Mitte, 1 m sind 50 px. Die mittlere Maustaste verschiebt, das Mausrad zoomt um den Mauszeiger. Wände sind in `--dim` gefüllt und in `--text` umrandet, die Vorschau ist `--accent`; die Farben liest der Viewport beim Start aus den CSS-Variablen.
+- **In React:** `<ViewportView label scene preview onPick onPointer />` legt den Viewport in ein `<div role="img">` mit dem Namen `label`. Beim Einhängen zeigt er die ganze Szene; danach bleiben Verschiebung und Maßstab, auch wenn eine neue Szene kommt (z. B. nach einer neuen Wand).
+- **Renderer:** WebGL 2 über `WebGLRenderer` von three.js; WebGPU kommt später. Ohne Angabe zeichnet der Viewport, wo der Browser WebGL 2 hat, in jsdom also nicht; `renderer: "none"` schaltet das Zeichnen ab. Szenenaufbau, Klick auf Bauteil und Umrechnung in Projektkoordinaten laufen auch ohne Renderer, deshalb lassen sie sich in jsdom testen. `viewportContent(element)` liefert, was der Viewport in `element` zeigt (IDs der Objekte, Vorschau), als Daten für Tests.
+
+Der **Grundriss** (`src/workspace/FloorPlan.tsx`) meldet sich für jeden Storey in `center` an, mit dem Titel „Grundriss “ + Name des Storeys, z. B. „Grundriss Erdgeschoss“. Er zeigt die Szene seines Storeys aus dem Projektzustand, den `BackendClient` beim Öffnen liefert. Ohne aktives Werkzeug schreibt ein Klick die ID der getroffenen Wand in den Hinweistext der Statusleiste; ein Klick daneben gibt den Hinweis zurück.
+
 ## Tests
 
 - Tests liegen unter `tests/` als `<thema>.test.tsx`, nicht neben dem Code in `src/`.
 - Sie prüfen, was der Nutzer sieht und auslöst: Rollen, Texte und Eingaben über React Testing Library. Auf interne Komponenten und ihren Zustand greifen sie nicht zu (Seam C in [ADR 0001](../docs/adr/0001-teststrategie.md)). Das Backend ersetzt im Test ein `MockBackendClient` mit den Daten, die der Test braucht: `render(<App backend={new MockBackendClient({ … })} />)`.
 - Sie laufen in jsdom, ohne Browser und ohne WebGL. `tests/setup.ts` lädt die Matcher von jest-dom (z. B. `toBeInTheDocument`), räumt nach jedem Test das DOM ab und ergänzt `showModal()` und `close()` von `<dialog>`, die jsdom nicht kennt.
 - Den Layout-Vertrag prüfen Tests mit Testkomponenten in einer `Shell` (`tests/layout-contract.test.tsx`); was eine angemeldete Komponente zeigt, prüfen sie über `App` mit dem Mock.
+- Den Viewport prüfen Tests ohne WebGL (`tests/viewport.test.ts`): Sie geben dem Element eine Größe, weil jsdom nichts anordnet, schalten den Renderer ab und lösen Zeiger-Ereignisse aus. Was er zeigt, lesen sie und Tests über `App` mit `viewportContent`. Die Szene einer Wand für den Mock baut `mockWallMesh` (in `src/backend/MockBackendClient.ts`).
 - Funktionen von Vitest werden importiert (`import { expect, test } from "vitest"`); globale Testfunktionen gibt es nicht.
 
 ## Abhängigkeiten
 
 Alle Versionen stehen exakt in `package.json`, ohne `^`; `.npmrc` sorgt dafür auch bei `npm install <paket>`. `package-lock.json` ist eingecheckt.
+
+three.js steht auf `0.186.1`, die Typen `@types/three` auf `0.186.0`, den neuesten Typen für 0.186 (geprüft auf npm am 18.10.2026). three.js allein hat rund 600 kB; deshalb liegt die Warnschwelle von Vite für die Größe eines Bundles in `vite.config.ts` bei 1000 kB.
 
 Tauri und tauri-specta nur in Versionen, die zueinander passen (geprüft auf crates.io und npm am 18.10.2026):
 

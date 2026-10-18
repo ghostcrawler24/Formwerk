@@ -5,6 +5,7 @@ import type {
   ProjectState,
   RecentProject,
   Result,
+  SceneMesh,
 } from "./BackendClient";
 
 /** What the mock starts with; whatever is left out starts empty. */
@@ -163,6 +164,70 @@ export function mockProject(folder: string, name: string): ProjectState {
     geometryHints: [],
     scenes: [{ storeyId: "storey-ground", meshes: [] }],
   };
+}
+
+/** The measures of a wall for {@link mockWallMesh}, in metres. */
+export interface MockWallMeasures {
+  /** Default 0.24, like the wall tool. */
+  thickness?: number;
+  /** Default 2.80, like the wall tool. */
+  height?: number;
+  /** Height of the axis, the elevation of its Storey; default 0. */
+  elevation?: number;
+}
+
+/**
+ * The display mesh of a straight wall from `start` to `end` (project coordinates in
+ * metres, seen from above), as the geometry engine sends it: a box with its own vertices
+ * per face, triangles counter-clockwise seen from outside. For scenes of the mock.
+ */
+export function mockWallMesh(
+  entityId: string,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  { thickness = 0.24, height = 2.8, elevation = 0 }: MockWallMeasures = {},
+): SceneMesh {
+  const length = Math.hypot(end.x - start.x, end.y - start.y);
+  // Half the thickness to the left of the axis.
+  const left = {
+    x: (-(end.y - start.y) / length) * (thickness / 2),
+    y: ((end.x - start.x) / length) * (thickness / 2),
+  };
+  // The footprint, counter-clockwise seen from above.
+  const footprint = [
+    { x: start.x - left.x, y: start.y - left.y },
+    { x: end.x - left.x, y: end.y - left.y },
+    { x: end.x + left.x, y: end.y + left.y },
+    { x: start.x + left.x, y: start.y + left.y },
+  ];
+  const bottom = elevation;
+  const top = elevation + height;
+  const at = (corner: number, z: number): [number, number, number] => {
+    const point = footprint[corner % 4];
+    return [point.x, point.y, z];
+  };
+
+  const mesh: SceneMesh = { entityId, positions: [], normals: [], indices: [] };
+  const face = (corners: [number, number, number][], normal: [number, number, number]) => {
+    const first = mesh.positions.length / 3;
+    for (const corner of corners) {
+      mesh.positions.push(...corner);
+      mesh.normals.push(...normal);
+    }
+    mesh.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  };
+  face([at(0, top), at(1, top), at(2, top), at(3, top)], [0, 0, 1]);
+  face([at(0, bottom), at(3, bottom), at(2, bottom), at(1, bottom)], [0, 0, -1]);
+  for (let corner = 0; corner < 4; corner++) {
+    const from = footprint[corner];
+    const to = footprint[(corner + 1) % 4];
+    const side = Math.hypot(to.x - from.x, to.y - from.y);
+    face(
+      [at(corner, bottom), at(corner + 1, bottom), at(corner + 1, top), at(corner, top)],
+      [(to.y - from.y) / side, -(to.x - from.x) / side, 0],
+    );
+  }
+  return mesh;
 }
 
 /** A new project as the core creates it: named after its folder, with one Storey. */

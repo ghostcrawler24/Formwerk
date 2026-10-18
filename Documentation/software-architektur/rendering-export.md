@@ -1,6 +1,6 @@
 # Rendering und Export
 
-**Stand:** Beschlossen am 08.10.2026, nicht gebaut. Ausnahme: die Geometrie für die gerade Wand (P1, seit M1 in den Crates `geometry` und `geometry-occt`, siehe [Womit gerendert wird](#womit-gerendert-wird) und [Aufbau](#aufbau-schichten-und-schnittstellen)).
+**Stand:** Beschlossen am 08.10.2026, nicht gebaut. Ausnahmen: die Geometrie für die gerade Wand (P1, seit M1 in den Crates `geometry` und `geometry-occt`, siehe [Womit gerendert wird](#womit-gerendert-wird) und [Aufbau](#aufbau-schichten-und-schnittstellen)) und der Viewport als Grundriss (seit M1, siehe [Viewport](#viewport-als-abgeschlossene-komponente)).
 
 ## Womit gerendert wird
 
@@ -25,7 +25,7 @@ flowchart TD
 
 ## Aufbau: Schichten und Schnittstellen
 
-**Stand:** Prototyp für die gerade Wand (P1), seit M1 in zwei Crates. Den Application Orchestrator gibt es seit M1 (`crates/application-orchestrator`, [#23](https://github.com/ghostcrawler24/Formwerk/issues/23)); für die Szene eines Storeys ruft er die Engine mit jeder Wand auf, deren Cache-Key er noch nicht kennt ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). `BackendClient` (auf dem Desktop über Tauri IPC) und Viewport sind beschlossen, nicht gebaut.
+**Stand:** Prototyp für die gerade Wand (P1), seit M1 in zwei Crates. Den Application Orchestrator gibt es seit M1 (`crates/application-orchestrator`, [#23](https://github.com/ghostcrawler24/Formwerk/issues/23)); für die Szene eines Storeys ruft er die Engine mit jeder Wand auf, deren Cache-Key er noch nicht kennt ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). `BackendClient` gibt es seit M1, auf dem Desktop über Tauri IPC ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27)), ebenso den Viewport, in M1 als Grundriss ([#30](https://github.com/ghostcrawler24/Formwerk/issues/30), siehe [Viewport](#viewport-als-abgeschlossene-komponente)).
 
 Der Baustein *Geometry and Rendering* hat zwei Hälften in drei Sprachen:
 
@@ -92,7 +92,7 @@ flowchart TB
 | ② | Orchestrator → `geometry` | `trait GeometryEngine` mit `wall_mesh(&StraightWall) -> Result<DisplayMesh, GeometryError>`, dazu `wall_meshes(&dyn GeometryEngine, &ProjectSnapshot)` für alle Wände mit typisierten Wandparametern | rein: ID, Achse, Dicke und Höhe in Metern · raus pro Wand: Eckpunkte, Normalen, Dreiecke und ID oder ein Fehler | Gebaut für die gerade Wand. Der Orchestrator ruft `wall_mesh` für jede Wand mit typisierten Wandparametern auf, deren Base Storey ein Storey des Projekts ist, und hält das Ergebnis unter dem Cache-Key im Speicher; nur Wände mit neuem Key gehen an die Engine ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26), [ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)). `wall_meshes` nutzen Tests und der Messbefehl in `geometry-occt` (`examples/measure.rs`). |
 | ③ | `geometry-occt` → OpenCascade | opencascade-rs: `opencascade` (Rust-API) über `opencascade-sys` (Brücke mit `cxx`) | Typen von OpenCascade (`Shape`, `Solid`, `Mesh`); sie verlassen `geometry-occt` nicht | Prototyp |
 | ④ | Backend ↔ übrige UI | `BackendClient`, auf dem Desktop über Tauri IPC; einzige Verbindung der UI zum Backend | zur UI: Anzeige-Daten (Eckpunkte, Normalen, Dreiecke, später Linien, je mit ID) und Prüfergebnisse · zum Backend: Absichten wie „Wand anlegen“. Ziel sind Binärdaten; M1 schickt die Meshes zuerst als Zahlenfolgen im JSON ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)) | Beschlossen. Der Orchestrator liefert die Anzeige-Daten schon als einfache Daten im Projektzustand: `scenes` mit einer Szene pro Storey (`SceneMesh` mit Bauteil-ID, Positionen, Normalen und Indizes in Projektkoordinaten, Meter, Z oben) und `geometryHints` mit Bauteil-ID und Meldung jeder Wand, die die Engine ablehnt ([#26](https://github.com/ghostcrawler24/Formwerk/issues/26)). |
-| ⑤ | Viewport ↔ übrige UI | `setScene(...)` und `onPick(id)` | Anzeige-Daten hinein, Bauteil-ID heraus. Der Viewport kennt `BackendClient` nicht (siehe [Viewport](#viewport-als-abgeschlossene-komponente)) | Beschlossen |
+| ⑤ | Viewport ↔ übrige UI | `setScene(...)`, `setPreview(...)`, `onPick(id)` und `onPointer(...)` | Anzeige-Daten und eine Vorschaulinie hinein; die Bauteil-ID eines Klicks und die Zeigerposition in Projektkoordinaten (Meter) heraus. Der Viewport kennt `BackendClient` nicht (siehe [Viewport](#viewport-als-abgeschlossene-komponente)) | Gebaut für den Grundriss ([#30](https://github.com/ghostcrawler24/Formwerk/issues/30)), in `app/src/viewport/` |
 
 **Welche Engine rechnet**, legt nur der Start der App fest (Desktop: `OpenCascadeEngine`). Der Orchestrator bekommt sie als `&dyn GeometryEngine` und kennt nur den Trait (siehe [Modularität](software-architektur-README.md#modularität)). Eine andere Engine, etwa für das Web, setzt denselben Trait um; Kernel, Orchestrator und UI bleiben gleich. Damit das ohne Umbau geht, liegen Trait und Umsetzung in getrennten Crates (siehe unten).
 
@@ -167,12 +167,17 @@ Der Renderer läuft technisch in der UI: three.js hängt ein `<canvas>` in den V
 
 ```
 Backend ──(Anzeige-Daten über BackendClient)──► UI ──► Viewport.setScene(...)
+Werkzeug in der UI ──► Viewport.setPreview(Linie oder nichts)
 Viewport ──(Klick auf Bauteil)──► onPick("wall-001") ──► UI ──► Absicht über BackendClient ans Backend
+Viewport ──(Zeiger bewegt / geklickt)──► onPointer(Punkt in Projektkoordinaten, Meter) ──► Werkzeug in der UI
 ```
 
-- Die übrige UI weiß nicht, welche Engine im Viewport zeichnet.
+- Die übrige UI weiß nicht, welche Engine im Viewport zeichnet. Außer dem Viewport importiert kein Modul der UI three.js; ein Test in `app/tests/three-boundary.test.ts` prüft das.
 - Die Engine kennt nur Anzeige-Daten und IDs, keine Projektlogik und keinen UI-Zustand.
 - Das Backend schickt Daten, keine three.js-Objekte.
+- Der Renderer lässt sich abschalten. Szenenaufbau (ein Objekt pro Bauteil), Klick auf Bauteil und Umrechnung in Projektkoordinaten laufen auch ohne ihn, deshalb lassen sie sich in jsdom ohne WebGL testen (Seam C in [ADR 0001](../../docs/adr/0001-teststrategie.md)).
+
+**Gebaut in M1** ([#30](https://github.com/ghostcrawler24/Formwerk/issues/30)): der Grundriss, eine orthografische Draufsicht auf die Anzeige-Meshes (Blick von oben auf Z) mit Verschieben über die mittlere Maustaste und Zoom mit dem Mausrad. Er zeichnet über WebGL2; WebGPU kommt später. Planlinien, Schnittschraffur und die 3D-View kommen mit M3. Schnittstelle und Bedienung im Einzelnen: *Viewport* in [`app/README.md`](../../app/README.md#viewport).
 
 So lässt sich die Engine austauschen, ohne die restliche UI anzufassen. Weil three.js überall im Browser läuft, funktioniert derselbe Viewport auf Desktop, Web und iPad (siehe [Plattformen](plattformen.md)).
 

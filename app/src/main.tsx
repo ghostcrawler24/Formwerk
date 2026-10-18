@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
 import type { BackendClient } from "./backend/BackendClient";
-import { MockBackendClient, mockProject } from "./backend/MockBackendClient";
+import { MockBackendClient, mockProject, mockWallMesh } from "./backend/MockBackendClient";
 import { TauriBackendClient } from "./backend/TauriBackendClient";
 import "./styles.css";
 
@@ -18,6 +18,17 @@ function backendClient(): BackendClient {
   if (isTauri()) {
     return new TauriBackendClient();
   }
+  // Musterhaus has four walls round a ground floor of 10 × 8 m.
+  const musterhaus = mockProject("C:\\Projekte\\Musterhaus", "Musterhaus");
+  const corners = [
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+    { x: 10, y: 8 },
+    { x: 0, y: 8 },
+  ];
+  musterhaus.scenes[0].meshes = corners.map((start, index) =>
+    mockWallMesh(`wall-00${index + 1}`, start, corners[(index + 1) % corners.length]),
+  );
   return new MockBackendClient({
     recentProjects: [
       { folder: "C:\\Projekte\\Musterhaus", name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" },
@@ -25,10 +36,7 @@ function backendClient(): BackendClient {
       { folder: "D:\\Archiv\\Musterhaus", name: "Musterhaus", lastOpened: "2026-10-12T08:00:00Z" },
     ],
     folders: {
-      "C:\\Projekte\\Musterhaus": {
-        project: mockProject("C:\\Projekte\\Musterhaus", "Musterhaus"),
-        workingChanges: true,
-      },
+      "C:\\Projekte\\Musterhaus": { project: musterhaus, workingChanges: true },
       "C:\\Projekte\\Garage": { project: mockProject("C:\\Projekte\\Garage", "Garage") },
       "C:\\Projekte\\Neu": { files: [] },
       "C:\\Projekte\\Notizen": { files: ["notizen.txt"] },

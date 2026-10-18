@@ -358,6 +358,26 @@ body {
   color: var(--dim);
 }
 
+/* Viewport: fills its parent, the canvas of three.js fills the viewport. It takes the
+   colours of walls (--dim, outlined in --text), of the preview (--accent) and of the
+   background (--panel) from these variables when it starts. Touch and pen do not scroll
+   the page there. */
+.viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--panel);
+  touch-action: none;
+}
+
+.viewport-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
 /* Topbar like the template's: logo, project name, the offered actions, and closing the
    project at the right end. */
 .topbar {
