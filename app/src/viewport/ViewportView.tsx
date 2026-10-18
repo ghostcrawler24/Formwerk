@@ -8,15 +8,20 @@ export interface ViewportViewProps {
   scene: ViewportScene;
   /** The preview line; without it, none. */
   preview?: PreviewLine | null;
+  /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
+  highlighted?: ReadonlySet<string>;
   /** See {@link ViewportOptions.onPick}. */
   onPick?: (entityId: string | null) => void;
   /** See {@link ViewportOptions.onPointer}. */
   onPointer?: (pointer: ViewportPointer) => void;
 }
 
+/** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
+const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
+
 /**
- * The {@link Viewport} as a React component: fills its parent, shows `scene` and
- * `preview`, and reports clicks and the pointer. When it is mounted it shows the whole
+ * The {@link Viewport} as a React component: fills its parent, shows `scene`, `preview`
+ * and the components in `highlighted` highlighted, and reports clicks and the pointer. When it is mounted it shows the whole
  * scene; a later scene keeps the view as it is, so a new wall does not move the plan. It
  * draws where the browser has WebGL 2 and otherwise only reports.
  */
@@ -24,6 +29,7 @@ export function ViewportView({
   label,
   scene,
   preview = null,
+  highlighted = NOTHING_HIGHLIGHTED,
   onPick,
   onPointer,
 }: ViewportViewProps) {
@@ -64,6 +70,10 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setPreview(preview);
   }, [preview]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setHighlighted(highlighted);
+  }, [highlighted]);
 
   return <div ref={host} className="viewport" role="img" aria-label={label} />;
 }

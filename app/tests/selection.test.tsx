@@ -1,0 +1,206 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ProjectState } from "../src/backend/BackendClient";
+import { BackendProvider } from "../src/backend/BackendContext";
+import { MockBackendClient, mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
+import { Workspace } from "../src/workspace/Workspace";
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Walls of 4 m along x, each 0.24 m thick: wall-001 on y = 0, wall-002 on y = 3. */
+const WALL_001 = mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 });
+const WALL_002 = mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 });
+
+/**
+ * The state of the project Musterhaus: an Erdgeschoss with the walls `walls`, by default
+ * wall-001 and wall-002, and an empty Obergeschoss. With both walls the plan of the
+ * Erdgeschoss, when it opens, shows them in its middle, around (2, 1.5), at about 148 px
+ * per metre (80 % of 600 px for 3.24 m): wall-001 lies at y ≈ 522 px, wall-002 at y ≈ 78 px,
+ * and between them is nothing.
+ */
+function musterhaus(walls = [WALL_001, WALL_002]): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8 });
+  project.scenes = [
+    { storeyId: "storey-ground", meshes: walls },
+    { storeyId: "storey-upper", meshes: [] },
+  ];
+  return project;
+}
+
+/** The mock with the project {@link musterhaus} on disk. */
+function musterhausBackend(): MockBackendClient {
+  const project = musterhaus();
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+/** Screen positions in the plan of {@link musterhaus} with both walls. */
+const ON_WALL_001 = { clientX: 400, clientY: 522 };
+const ON_WALL_002 = { clientX: 400, clientY: 78 };
+const BETWEEN_THE_WALLS = { clientX: 400, clientY: 300 };
+
+/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss. */
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+}
+
+test("a click on a wall selects just this wall: the plan shows it highlighted and the hint text its ID", async () => {
+  const plan = await openPlan(musterhausBackend());
+  const statusbar = screen.getByRole("contentinfo");
+
+  fireEvent.click(plan, ON_WALL_001);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  expect(statusbar).toHaveTextContent("wall-001");
+
+  fireEvent.click(plan, ON_WALL_002);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
+  expect(statusbar).toHaveTextContent("wall-002");
+  expect(statusbar).not.toHaveTextContent("wall-001");
+});
+
+test("a click beside every wall and Escape clear the selection, and selecting calls no method of the backend", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const statusbar = screen.getByRole("contentinfo");
+  const called = watchBackend(backend);
+
+  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, BETWEEN_THE_WALLS);
+  expect(viewportContent(plan)?.highlightedIds).toEqual([]);
+  expect(statusbar).toHaveTextContent("Bereit.");
+
+  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(viewportContent(plan)?.highlightedIds).toEqual([]);
+  expect(statusbar).toHaveTextContent("Bereit.");
+
+  expect(called()).toEqual([]);
+});
+
+test("Q switches to „Auswahl“ and W to „Wand“, but not in an input field, in a dialog or with Ctrl; Escape at „Wand“ without a wall begun goes back to „Auswahl“", async () => {
+  await openPlan(musterhausBackend());
+  await expectTool("Auswahl");
+
+  fireEvent.keyDown(document.body, { key: "w" });
+  await expectTool("Wand");
+  fireEvent.keyDown(document.body, { key: "q" });
+  await expectTool("Auswahl");
+  fireEvent.keyDown(document.body, { key: "w", ctrlKey: true });
+  await expectTool("Auswahl");
+
+  fireEvent.keyDown(document.body, { key: "W" });
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await expectTool("Auswahl");
+
+  // In the dialog „Model Commit“, in its message field and on its buttons, Q and W are
+  // no shortcuts.
+  const banner = screen.getByRole("banner");
+  fireEvent.click(await within(banner).findByRole("button", { name: "Model Commit" }));
+  const dialog = screen.getByRole("dialog", { name: "Model Commit" });
+  fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Nachricht" }), { key: "w" });
+  fireEvent.keyDown(within(dialog).getByRole("button", { name: "Abbrechen" }), { key: "w" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+  await expectTool("Auswahl");
+
+  fireEvent.keyDown(document.body, { key: "w" });
+  fireEvent.click(within(banner).getByRole("button", { name: "Model Commit" }));
+  const again = screen.getByRole("dialog", { name: "Model Commit" });
+  fireEvent.keyDown(within(again).getByRole("textbox", { name: "Nachricht" }), { key: "q" });
+  fireEvent.keyDown(within(again).getByRole("button", { name: "Abbrechen" }), { key: "q" });
+  await expectTool("Wand");
+});
+
+test("switching to another tab and switching on „Wand“ clear the selection", async () => {
+  const plan = await openPlan(musterhausBackend());
+  const statusbar = screen.getByRole("contentinfo");
+
+  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  const again = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
+  expect(viewportContent(again)?.highlightedIds).toEqual([]);
+  expect(statusbar).toHaveTextContent("Bereit.");
+
+  fireEvent.click(again, ON_WALL_002);
+  expect(viewportContent(again)?.highlightedIds).toEqual(["wall-002"]);
+  fireEvent.keyDown(document.body, { key: "w" });
+  expect(viewportContent(again)?.highlightedIds).toEqual([]);
+  fireEvent.keyDown(document.body, { key: "q" });
+  expect(viewportContent(again)?.highlightedIds).toEqual([]);
+  expect(statusbar).toHaveTextContent("Bereit.");
+});
+
+test("after a change of the project only the IDs still in the scene stay selected", async () => {
+  // The workspace gets the state of the project after a change from the app; selecting
+  // changes nothing, so the test hands it over itself.
+  const backend = musterhausBackend();
+  const workspace = (project: ProjectState) => (
+    <BackendProvider backend={backend}>
+      <Workspace project={project} onChanged={() => {}} onClosed={() => {}} />
+    </BackendProvider>
+  );
+  const { rerender } = render(workspace(musterhaus()));
+  const plan = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
+  const statusbar = screen.getByRole("contentinfo");
+  fireEvent.click(plan, ON_WALL_001);
+
+  // A new wall-003 leaves the selection as it is.
+  const wall003 = mockWallMesh("wall-003", { x: 0, y: 6 }, { x: 4, y: 6 });
+  rerender(workspace(musterhaus([WALL_001, WALL_002, wall003])));
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  expect(statusbar).toHaveTextContent("wall-001");
+
+  // Without wall-001 nothing is selected, also once it is back.
+  rerender(workspace(musterhaus([WALL_002, wall003])));
+  expect(statusbar).not.toHaveTextContent("wall-001");
+  expect(statusbar).toHaveTextContent("Bereit.");
+  rerender(workspace(musterhaus([WALL_001, WALL_002, wall003])));
+  expect(viewportContent(plan)?.highlightedIds).toEqual([]);
+  expect(statusbar).toHaveTextContent("Bereit.");
+});
+
+/**
+ * Expects the tool `name` on and the other one off, as the buttons of their actions in the
+ * topbar show it. The topbar shows an action only once the plan offers it, after the plan
+ * itself, so the buttons are waited for.
+ */
+async function expectTool(name: "Auswahl" | "Wand"): Promise<void> {
+  const banner = screen.getByRole("banner");
+  for (const tool of ["Auswahl", "Wand"]) {
+    expect(await within(banner).findByRole("button", { name: tool })).toHaveAttribute(
+      "aria-pressed",
+      String(tool === name),
+    );
+  }
+}
+
+/** Watches every method of `backend`; the result names those called since, in order. */
+function watchBackend(backend: MockBackendClient): () => string[] {
+  const names = Object.getOwnPropertyNames(MockBackendClient.prototype).filter(
+    (name) => name !== "constructor",
+  ) as (keyof MockBackendClient)[];
+  const spies = names.map((name) => ({ name, spy: vi.spyOn(backend, name) }));
+  return () =>
+    spies
+      .flatMap(({ name, spy }) => spy.mock.invocationCallOrder.map((order) => ({ name, order })))
+      .sort((a, b) => a.order - b.order)
+      .map(({ name }) => name);
+}

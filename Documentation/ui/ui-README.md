@@ -4,7 +4,7 @@ Grundlage ist das UI-Template [`Refernez/formwerk-ui.html`](../Refernez/formwerk
 
 In der [Zielarchitektur](../software-architektur/software-architektur-README.md) ist die Oberfläche die **UI Shell** (React + TypeScript in Tauri). Sie zeigt die CAD-Oberfläche und schickt grobe Absichten („Wand verschieben“) an den Rust-Kern. Prüfen, Speichern, Geometrie, Provenance und Git-Zustand gehören **nicht** in die UI.
 
-**Stand:** Gebaut in M1 als React-Umsetzung in der Tauri-App ([`app/`](../../app/README.md)): die [Startseite](#startseite), eine feste [Grundanordnung](#grundanordnung) über den [Layout-Vertrag](#layout-vertrag), der Grundriss mit dem Wandwerkzeug, das Panel [Prüfung](#prüfung) und der Dialog *Model Commit*. Das Template (reines HTML/CSS/JS, ohne Anbindung) bleibt die Vorlage für das Aussehen. Alles Weitere auf dieser Seite ist beschlossen, aber nicht gebaut, wo der Abschnitt nichts anderes sagt.
+**Stand:** Gebaut in M1 als React-Umsetzung in der Tauri-App ([`app/`](../../app/README.md)): die [Startseite](#startseite), eine feste [Grundanordnung](#grundanordnung) über den [Layout-Vertrag](#layout-vertrag), der Grundriss mit dem Wandwerkzeug, das Panel [Prüfung](#prüfung) und der Dialog *Model Commit*; in M2 dazu das [Auswählen](#bearbeiten-auswählen-verschieben-löschen-undoredo) per Klick. Das Template (reines HTML/CSS/JS, ohne Anbindung) bleibt die Vorlage für das Aussehen. Alles Weitere auf dieser Seite ist beschlossen, aber nicht gebaut, wo der Abschnitt nichts anderes sagt.
 
 ## Umfang im MVP
 
@@ -184,9 +184,14 @@ Storeys werden **wie in ArchiCAD** verwaltet. Ein Befehl in der **Topbar** öffn
 
 ### Bearbeiten: Auswählen, Verschieben, Löschen, Undo/Redo
 
-**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+**Stand:** Beschlossen am 16.10.2026, präzisiert in der Spec von M2 ([#36](https://github.com/ghostcrawler24/Formwerk/issues/36)). Gebaut in M2 im Grundriss: Auswählen per Klick ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)). Mehrfachauswahl (Shift+Klick, Rechteck), Verschieben, Löschen sowie Rückgängig und Wiederholen sind beschlossen, aber nicht gebaut.
 
-Auswählen, Verschieben, Löschen sowie Rückgängig und Wiederholen funktionieren mit **derselben Mechanik wie in ArchiCAD**, in jeder View. Jede dieser Aktionen geht als Änderung über den Project Kernel; Rückgängig und Wiederholen machen eine solche Änderung zurück bzw. erneut. Tastenkürzel: siehe [Tastenkürzel](#tastenkürzel).
+Auswählen, Verschieben, Löschen sowie Rückgängig und Wiederholen funktionieren mit **derselben Mechanik wie in ArchiCAD**, in jeder View. Jede dieser Aktionen außer dem Auswählen geht als Änderung über den Project Kernel; Rückgängig und Wiederholen machen eine solche Änderung zurück bzw. erneut. Tastenkürzel: siehe [Tastenkürzel](#tastenkürzel).
+
+- **Werkzeuge:** Im Grundriss ist **Auswahl** (Q) das Standardwerkzeug, daneben **Wand** (W); immer ist genau eins aktiv. Beide sind Aktionen über den [Layout-Vertrag](#layout-vertrag), in M2 Knöpfe in der Topbar; ein zweiter Klick auf *Wand* führt zurück zu *Auswahl*.
+- **Auswählen per Klick:** Ein Klick auf ein Bauteil wählt genau dieses aus, ein Klick ins Leere oder Escape hebt die Auswahl auf. Ausgewählte Bauteile sind hervorgehoben, in `--accent-dim` gefüllt und in `--accent` umrandet. Der Hinweistext der Statusleiste zeigt die ID des ausgewählten Bauteils; Hinweise eines laufenden Werkzeugs (z. B. der Wand) gehen vor.
+- **Was die Auswahl ist:** Sie gehört zum Grundriss des aktiven Tabs und ist kein Teil des Projekts. Auswählen ruft das Backend nicht auf und ist kein Undo-Schritt. Ein Tabwechsel und das Aktivieren der Wand heben sie auf; ändert sich das Projekt, bleiben nur IDs ausgewählt, die es danach noch gibt.
+- **Logik außerhalb des Viewports:** Werkzeuge und Auswahl liegen in der UI, nicht im Viewport; er zeichnet nur, welche IDs hervorgehoben sind. So kann die 3D-View aus M3 sie übernehmen.
 
 ### Einstellungen
 
@@ -262,13 +267,15 @@ Im Template liegen statt der beiden Balken Glas-Overlays: oben rechts Logo und A
 
 ## Tastenkürzel
 
-Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem Dialog liegt.
+Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem Dialog liegt. Buchstaben und Entf/Backspace gelten nur ohne Strg, Alt und Meta; Strg+Z und Strg+Shift+Z sind eigene Kürzel.
+
+**Stand:** Gebaut in M1 **W** und **Escape**, in M2 **Q** und die Reihenfolge von Escape ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)), alle über einen gemeinsamen Baustein in der UI. Die übrigen Kürzel sind beschlossen, aber nicht gebaut.
 
 | Taste | Aktion | Objekttyp |
 | --- | --- | --- |
 | **Q** | Auswahl | – |
 | **W** | [Wand](../zeichenwerkzeuge/wand.md) | `wall` |
-| **Escape** | Zeichnen abbrechen; ohne begonnenes Bauteil das Werkzeug ausschalten | – |
+| **Escape** | Einen Schritt zurück, in dieser Reihenfolge: eine begonnene Eingabe abbrechen (erster Punkt einer Wand, Bezugspunkt beim Verschieben); sonst von *Wand* zurück zu *Auswahl*; sonst die Auswahl aufheben | – |
 | **F** | [Decke](../zeichenwerkzeuge/decke.md) | `slab` |
 | **N** | [Fenster](../zeichenwerkzeuge/fenster-tuer.md) | `window` |
 | **D** | [Tür](../zeichenwerkzeuge/fenster-tuer.md) | `door` |

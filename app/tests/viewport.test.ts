@@ -46,6 +46,23 @@ test("a scene with two walls gives one object per ID, and a new scene replaces i
   expect(viewportContent(host)?.objectIds).toEqual(["wall-002"]);
 });
 
+test("the highlighted IDs are in its data, as far as it shows them, also after a new scene", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene({ meshes: [wall001, wall002] });
+  expect(viewportContent(host)?.highlightedIds).toEqual([]);
+
+  viewport.setHighlighted(new Set(["wall-002"]));
+  expect(viewportContent(host)?.highlightedIds).toEqual(["wall-002"]);
+
+  // A new scene keeps the highlight; an ID it does not show is not shown highlighted.
+  viewport.setHighlighted(new Set(["wall-001", "wall-003"]));
+  viewport.setScene({ meshes: [wall002, wall001] });
+  expect(viewportContent(host)?.highlightedIds).toEqual(["wall-001"]);
+
+  viewport.setHighlighted(new Set());
+  expect(viewportContent(host)?.highlightedIds).toEqual([]);
+});
+
 test("a click on the screen position of a wall reports its ID, a click beside reports none", () => {
   const onPick = vi.fn();
   const onPointer = vi.fn();

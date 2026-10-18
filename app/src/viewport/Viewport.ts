@@ -8,6 +8,8 @@
  *
  * In M1 it is a floor plan: an orthographic view from above onto the meshes, looking
  * down along Z. The middle mouse button moves the view, the wheel zooms about the pointer.
+ * It draws components highlighted when told their IDs, e.g. those of the selection, whose
+ * logic it does not know.
  */
 
 import {
@@ -95,6 +97,8 @@ export interface ViewportContent {
   readonly objectIds: readonly string[];
   /** The preview line as last set, `null` without one. */
   readonly preview: PreviewLine | null;
+  /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
+  readonly highlightedIds: readonly string[];
 }
 
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
@@ -146,6 +150,10 @@ export class Viewport {
   #fills: Mesh[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
+  readonly #highlightFillMaterial: MeshBasicMaterial;
+  readonly #highlightOutlineMaterial: LineBasicMaterial;
+  /** The IDs to draw highlighted, also in a later scene. */
+  #highlighted: ReadonlySet<string> = new Set();
   readonly #previewLine: Line<BufferGeometry, LineBasicMaterial>;
   #preview: PreviewLine | null = null;
 
@@ -186,6 +194,14 @@ export class Viewport {
       color: colour("--text", "#1d1d1f"),
       depthTest: false,
     });
+    this.#highlightFillMaterial = new MeshBasicMaterial({
+      color: colour("--accent-dim", "#8ab8f0"),
+      side: DoubleSide,
+    });
+    this.#highlightOutlineMaterial = new LineBasicMaterial({
+      color: colour("--accent", "#0a84ff"),
+      depthTest: false,
+    });
     const previewGeometry = new BufferGeometry();
     previewGeometry.setAttribute("position", new Float32BufferAttribute(new Array(6).fill(0), 3));
     this.#previewLine = new Line(
@@ -207,7 +223,7 @@ export class Viewport {
 
   /**
    * Shows `scene` instead of the previous one: one object per component ID. What the view
-   * shows stays as it is.
+   * shows and which IDs are highlighted stay as they are.
    */
   setScene(scene: ViewportScene): void {
     this.#clearObjects();
@@ -231,7 +247,18 @@ export class Viewport {
       object.add(fill, outline);
       this.#fills.push(fill);
     }
+    this.#applyHighlight();
     this.#scene.updateMatrixWorld();
+    this.#requestRender();
+  }
+
+  /**
+   * Draws the components with the IDs `ids` highlighted, the others as usual; it holds
+   * for later scenes too. An ID the scene does not show highlights nothing.
+   */
+  setHighlighted(ids: ReadonlySet<string>): void {
+    this.#highlighted = new Set(ids);
+    this.#applyHighlight();
     this.#requestRender();
   }
 
@@ -276,6 +303,9 @@ export class Viewport {
     return {
       objectIds: this.#objects.children.map((object) => object.name),
       preview: this.#preview,
+      highlightedIds: this.#objects.children
+        .map((object) => object.name)
+        .filter((id) => this.#highlighted.has(id)),
     };
   }
 
@@ -288,6 +318,8 @@ export class Viewport {
     this.#clearObjects();
     this.#fillMaterial.dispose();
     this.#outlineMaterial.dispose();
+    this.#highlightFillMaterial.dispose();
+    this.#highlightOutlineMaterial.dispose();
     this.#previewLine.geometry.dispose();
     this.#previewLine.material.dispose();
     this.#renderer?.dispose();
@@ -470,6 +502,20 @@ export class Viewport {
       this.#frame = 0;
       renderer.render(this.#scene, this.#camera);
     });
+  }
+
+  /** Gives every component the materials for highlighted or not. */
+  #applyHighlight(): void {
+    for (const object of this.#objects.children) {
+      const highlighted = this.#highlighted.has(object.name);
+      for (const part of object.children) {
+        if (part instanceof Mesh) {
+          part.material = highlighted ? this.#highlightFillMaterial : this.#fillMaterial;
+        } else if (part instanceof LineSegments) {
+          part.material = highlighted ? this.#highlightOutlineMaterial : this.#outlineMaterial;
+        }
+      }
+    }
   }
 
   #clearObjects(): void {
