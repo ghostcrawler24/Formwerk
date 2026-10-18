@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::deletion::delete_objects;
 use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
 use crate::moving::move_objects;
 use crate::restoration::{restore_records, undo_and_redo};
@@ -33,6 +34,9 @@ pub enum ProjectChange {
         entity_ids: Vec<String>,
         offset: [f64; 2],
     },
+    /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
+    /// in one of them through `references.hostRef`, at any depth.
+    DeleteObjects(Vec<String>),
     /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without
     /// ID is a new Storey, a Storey missing from the list is deleted; the 3D Objects on a
     /// Storey with a new elevation follow it.
@@ -113,8 +117,9 @@ impl ChangeOutcome {
     }
 
     /// Every Project Record the change created, replaced or deleted, with its text before
-    /// and after; for „Wand anlegen“ the object record, then `id-counters.json`. Empty when
-    /// blocked.
+    /// and after; for „Wand anlegen“ the object record, then `id-counters.json`; for
+    /// „Löschen“ the deleted records by path, then `id-counters.json` if a counter goes up.
+    /// Empty when blocked.
     pub fn changed_records(&self) -> &[ChangedRecord] {
         &self.changed_records
     }
@@ -152,6 +157,9 @@ pub fn apply_change(
         ProjectChange::CreateWall(wall) => Ok(create_wall(&snapshot, wall)),
         ProjectChange::MoveObjects { entity_ids, offset } => {
             move_objects(&snapshot, entity_ids, *offset).map(|texts| (Vec::new(), texts))
+        }
+        ProjectChange::DeleteObjects(ids) => {
+            delete_objects(&snapshot, ids).map(|texts| (Vec::new(), texts))
         }
         ProjectChange::ChangeStoreys(storeys) => change_storeys(&snapshot, storeys),
         ProjectChange::RestoreRecords(restorations) => {

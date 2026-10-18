@@ -5,7 +5,7 @@ type Letter =
   | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 
 /** A key that is no letter, by its name in `KeyboardEvent.key`. */
-type NamedKey = "Escape";
+type NamedKey = "Escape" | "Delete" | "Backspace";
 
 /**
  * A key, alone or with Ctrl, e.g. `"Q"`, `"Escape"`, `"Ctrl+Z"`, `"Ctrl+Shift+Z"`. Shift

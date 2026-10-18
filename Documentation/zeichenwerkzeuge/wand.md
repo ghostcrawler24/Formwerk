@@ -92,6 +92,18 @@ Im offenen Projekt verschiebt der Application Orchestrator (`move_objects`) auf 
 
 In der App wählt man die Wände aus und drückt **G** oder den Knopf „Verschieben“ in der Topbar; ohne Auswahl ist er ausgegraut, und G zeigt „Zuerst Bauteile auswählen.“. Wie *Ziehen* in ArchiCAD folgen zwei Klicks, Bezugspunkt und Zielpunkt, beide auf Millimeter gerundet; dazwischen zeigt die Vorschau eine Linie vom Bezugspunkt zum Zeiger und die Umrisse der Auswahl am Versatz. Zwei Klicks auf denselben Punkt verschieben nichts und sind kein Undo-Schritt. **Escape**, Rückgängig und ein Tabwechsel brechen ab; die Auswahl bleibt, auch nach dem Verschieben. Blockiert und Fehler erscheinen als kurze Meldung. Siehe [Bearbeiten](../ui/ui-README.md#bearbeiten-auswählen-verschieben-löschen-undoredo).
 
+## Wand löschen
+
+Seit M2 löscht der Project Kernel Bauteile mit der Änderung **„Löschen“** (`DeleteObjects`, [#41](https://github.com/ghostcrawler24/Formwerk/issues/41)). Eingabe sind die IDs von 3D Objects, mindestens eine. Der Kernel
+
+- löscht die genannten Bauteile und jedes 3D Object, dessen `references.hostRef` auf ein gelöschtes zeigt, wiederholt, bis nichts mehr dazukommt: mit der Wand also ihre Fenster und Türen, auch über mehrere Ebenen (siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung));
+- löscht ihre Project Records. Der Ordner `objects/wall-NNN/` verschwindet, wenn er danach leer ist; liegen andere Dateien darin, bleiben sie samt Ordner;
+- lässt Bemaßungen und View Overrides stehen, die sich auf eine gelöschte Wand beziehen; sie werden wie bisher als orphaned gewarnt;
+- hebt in derselben Änderung den Zähler eines Präfixes in `id-counters.json` auf die Nummer einer gelöschten ID, wenn er darunter liegt, etwa in einem Projekt aus M1 ohne die Datei; so kommt die ID nie wieder (siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden));
+- prüft vorher den Stand ohne die Bauteile im Speicher. Ergibt er einen Validation Error, ist das Löschen **blockiert**, und keine Datei ändert sich. Eine unbekannte ID, eine leere Liste oder eine ID, die kein 3D Object ist, ist eine ungültige Änderung (`InvalidChange`, der Text nennt die ID); geschrieben wird nichts.
+
+Rückgängig bringt jede gelöschte Datei byte-genau zurück, samt Ordner und mit ihrer alten ID; Wiederholen löscht sie wieder. Im offenen Projekt löscht der Application Orchestrator (`delete_objects`) auf demselben Weg wie „Wand anlegen“: Eine angenommene Löschung ist der Undo-Schritt „Löschen“, bei „blockiert“ lautet die Meldung „Die Bauteile wurden nicht gelöscht: …“. In der App löschen **Entf**, **Backspace** und die Aktion *Löschen* die Auswahl im Grundriss ohne Rückfrage (siehe [Bearbeiten](../ui/ui-README.md#bearbeiten-auswählen-verschieben-löschen-undoredo)).
+
 ## z folgt dem Storey
 
 **Stand:** Gebaut in M2 ([#44](https://github.com/ghostcrawler24/Formwerk/issues/44))

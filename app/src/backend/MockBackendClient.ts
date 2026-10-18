@@ -198,11 +198,7 @@ export class MockBackendClient implements BackendClient {
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
     this.#wallCounters.set(folder, wallNumber);
-    this.#undoSteps.push({ name: "Wand anlegen", before: project, after: changed });
-    if (this.#undoSteps.length > MAX_UNDO_STEPS) {
-      this.#undoSteps.shift();
-    }
-    this.#redoSteps = [];
+    this.#record({ name: "Wand anlegen", before: project, after: changed });
     return accepted(this.#state(changed));
   }
 
@@ -248,11 +244,7 @@ export class MockBackendClient implements BackendClient {
       })),
     };
     this.#folders.set(folder, { project: moved, workingChanges: true });
-    this.#undoSteps.push({ name: "Verschieben", before: project, after: moved });
-    if (this.#undoSteps.length > MAX_UNDO_STEPS) {
-      this.#undoSteps.shift();
-    }
-    this.#redoSteps = [];
+    this.#record({ name: "Verschieben", before: project, after: moved });
     return accepted(this.#state(moved));
   }
 
@@ -262,6 +254,43 @@ export class MockBackendClient implements BackendClient {
 
   redo(): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#step("redo");
+  }
+
+  /**
+   * Deletes the walls `entityIds`, the components the mock knows (from the scenes and the
+   * geometry hints), with the kernel's texts for no ID and an unknown one. It has no files,
+   * so nothing sits in a wall, and every deletion is accepted.
+   */
+  deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const folder = this.#openFolder;
+    const contents = folder === null ? undefined : this.#folders.get(folder);
+    if (folder === null || contents === undefined || !("project" in contents)) {
+      return error("Es ist kein Projekt geöffnet.");
+    }
+    const project = contents.project;
+    if (entityIds.length === 0) {
+      return error("invalid change: nothing to delete: no ID given");
+    }
+    const known = new Set(entityIdsOf(project));
+    const unknown = entityIds.find((id) => !known.has(id));
+    if (unknown !== undefined) {
+      return error(`invalid change: cannot delete ${unknown}: no Project Entity has this ID`);
+    }
+
+    const deleted = new Set(entityIds);
+    const changed: ProjectState = {
+      ...project,
+      geometryHints: project.geometryHints.filter((hint) => !deleted.has(hint.entityId)),
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        meshes: scene.meshes.filter((mesh) => !deleted.has(mesh.entityId)),
+      })),
+    };
+    // Like id-counters.json: the number of a deleted wall is not given out again.
+    this.#wallCounters.set(folder, nextWallNumber(project, this.#wallCounters.get(folder) ?? 0) - 1);
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({ name: "Löschen", before: project, after: changed });
+    return accepted(this.#state(changed));
   }
 
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
@@ -380,12 +409,20 @@ export class MockBackendClient implements BackendClient {
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
     this.#storeyCounters.set(folder, storeyNumber);
-    this.#undoSteps.push({ name: "Geschosse ändern", before: project, after: changed });
+    this.#record({ name: "Geschosse ändern", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
+  /**
+   * Puts the Undo Step of an accepted change on top of Rückgängig, where it lets the oldest
+   * fall out beyond {@link MAX_UNDO_STEPS}, and empties Wiederholen.
+   */
+  #record(step: MockUndoStep): void {
+    this.#undoSteps.push(step);
     if (this.#undoSteps.length > MAX_UNDO_STEPS) {
       this.#undoSteps.shift();
     }
     this.#redoSteps = [];
-    return accepted(this.#state(changed));
   }
 
   /**
@@ -540,15 +577,19 @@ function newProject(folder: string): ProjectState {
  * e.g. 1 for `wall-001`, the first.
  */
 function nextWallNumber(project: ProjectState, counter: number): number {
-  const ids = [
+  const highest = Math.max(
+    counter,
+    ...entityIdsOf(project).map((id) => Number(/^wall-(\d+)$/.exec(id)?.[1] ?? 0)),
+  );
+  return highest + 1;
+}
+
+/** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */
+function entityIdsOf(project: ProjectState): string[] {
+  return [
     ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
     ...project.geometryHints.map((hint) => hint.entityId),
   ];
-  const highest = Math.max(
-    counter,
-    ...ids.map((id) => Number(/^wall-(\d+)$/.exec(id)?.[1] ?? 0)),
-  );
-  return highest + 1;
 }
 
 /**

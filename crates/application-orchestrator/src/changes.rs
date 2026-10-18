@@ -1,7 +1,7 @@
-//! Changes to the open project: „Wand anlegen“, „Verschieben“, Rückgängig and Wiederholen.
-//! The Project Kernel applies each change („Änderung anwenden“), validates it and decides
-//! whether it is written or blocked; the orchestrator passes the input on, keeps the Undo
-//! Steps and reloads the project through the kernel afterwards.
+//! Changes to the open project: „Wand anlegen“, „Verschieben“, „Löschen“, Rückgängig and
+//! Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates it
+//! and decides whether it is written or blocked; the orchestrator passes the input on, keeps
+//! the Undo Steps and reloads the project through the kernel afterwards.
 //!
 //! Every change takes the same path, [`Orchestrator::apply`]: through the kernel; once
 //! accepted, an Undo Step with the change's name and the kernel's Rückgängig and Wiederholen
@@ -125,6 +125,19 @@ impl Orchestrator {
     /// wiederholen.“).
     pub fn redo(&mut self) -> Result<ChangeResult, OrchestratorError> {
         self.step(Direction::Redo)
+    }
+
+    /// „Löschen“: deletes the 3D Objects `entity_ids` of the open project, together with
+    /// everything that sits in them through `hostRef`, in one change through the Project
+    /// Kernel, then reloads the project. Accepted, it is the Undo Step „Löschen“; blocked,
+    /// the message is „Die Bauteile wurden nicht gelöscht: …“. No ID, an unknown one or one
+    /// that is no 3D Object is an error with the kernel's text, and nothing is written.
+    pub fn delete_objects(
+        &mut self,
+        entity_ids: &[String],
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::DeleteObjects(entity_ids.to_vec());
+        self.apply(&change, "Löschen", "Die Bauteile wurden nicht gelöscht")
     }
 
     /// The common path of every change to the open project: the kernel applies `change`;

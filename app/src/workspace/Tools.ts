@@ -4,6 +4,7 @@ import type { ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportPointer } from "../viewport";
+import { useDeleteAction } from "./Deletion";
 import { useMoveMode } from "./MoveMode";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useWallTool } from "./WallTool";
@@ -47,6 +48,9 @@ export interface Tools {
  * drops the first point of a wall, so neither goes on on another state. The hint text of
  * the status bar shows the hint of the tool or the move that is on, otherwise that of the
  * selection.
+ *
+ * The action „Löschen“, Entf and Backspace delete the selection and cancel a move (see
+ * {@link useDeleteAction}, which gets `onChanged` and `notify` as well).
  */
 export function useTools({
   storeyId,
@@ -125,6 +129,7 @@ export function useTools({
     G: move.start,
     Escape: () => escapeSteps.some((step) => step()),
   });
+  useDeleteAction({ selection, onDelete: move.cancel, onChanged, notify });
 
   // Runs on each new count, with the tools of that render.
   useEffect(() => {

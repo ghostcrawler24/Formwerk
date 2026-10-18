@@ -14,10 +14,12 @@ use crate::writing::format_project_record;
 /// Path of the record, relative to the project folder.
 pub(crate) const ID_COUNTERS_RECORD: &str = "id-counters.json";
 
-/// The IDs one change gives out, and the counters they leave in `id-counters.json`.
+/// The IDs one change gives out or deletes, and the counters they leave in
+/// `id-counters.json`.
 pub(crate) struct IdAssignment<'a> {
     snapshot: &'a ProjectSnapshot,
-    /// Highest number given out by this change, per prefix.
+    /// Highest number given out by this change, or of an ID it deleted above the counter,
+    /// per prefix: the counters it writes.
     assigned: BTreeMap<String, u64>,
 }
 
@@ -53,10 +55,27 @@ impl<'a> IdAssignment<'a> {
         format!("{prefix}-{number:03}")
     }
 
-    /// Text of `id-counters.json` with the counter of every prefix this change gave out an
-    /// ID for; `None` if it gave out none. A new record holds only these counters. An
-    /// existing one keeps its other fields and their order; a record that cannot take the
-    /// counters stays as it is, and validation blocks the change for it.
+    /// Keeps the ID `id` of a Project Entity this change deletes from being given out
+    /// again: for an ID of the form `<prefix>-<digits>` whose number is above the counter
+    /// of its prefix, the counter goes up to it. Otherwise the next ID would count from the
+    /// highest ID left, where the counter is behind: in a project from M1 without
+    /// `id-counters.json` or for a record written by hand.
+    pub(crate) fn retire(&mut self, id: &str) {
+        let Some((prefix, number)) = numbered_id(id) else {
+            return;
+        };
+        let highest = self
+            .counter(prefix)
+            .max(self.assigned.get(prefix).copied().unwrap_or(0));
+        if number > highest {
+            self.assigned.insert(prefix.to_string(), number);
+        }
+    }
+
+    /// Text of `id-counters.json` with the counter of every prefix this change gave out or
+    /// retired an ID for; `None` if there is none. A new record holds only these counters.
+    /// An existing one keeps its other fields and their order; a record that cannot take
+    /// the counters stays as it is, and validation blocks the change for it.
     pub(crate) fn record_text(&self) -> Option<String> {
         if self.assigned.is_empty() {
             return None;
@@ -111,6 +130,16 @@ impl<'a> IdAssignment<'a> {
             .and_then(Value::as_u64)
             .unwrap_or(0)
     }
+}
+
+/// Prefix and number of an ID of the form `<prefix>-<digits>`, e.g. `("wall", 7)` for
+/// `wall-007`; `None` for any other ID, such as `storey-ground`.
+fn numbered_id(id: &str) -> Option<(&str, u64)> {
+    let (prefix, digits) = id.rsplit_once('-')?;
+    if prefix.is_empty() || digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some((prefix, digits.parse().ok()?))
 }
 
 #[derive(Serialize)]

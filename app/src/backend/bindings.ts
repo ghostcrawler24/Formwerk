@@ -126,6 +126,22 @@ async redo() : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
+ * Löschen: deletes the 3D Objects with the given IDs from the open project in one change,
+ * together with everything that sits in them through `hostRef` (windows and doors in a
+ * wall). The Project Kernel validates it and writes it unless it is blocked; the result
+ * holds the state of the project afterwards, and an accepted deletion is the Undo Step
+ * „Löschen“. A blocked deletion is a result with the kernel's message; no ID, an unknown
+ * one or one that is no 3D Object is an error, and nothing is written.
+ */
+async deleteObjects(entityIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_objects", { entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Makes a Model Commit of the open project with the user's `message`: it records
  * everything in the project folder that `.gitignore` does not exclude, with the author
  * from the Git configuration. Nothing is committed if the message is empty, the project

@@ -33,7 +33,7 @@ Das ursprüngliche Speichermodell kennt **drei Formen**:
 
 ## Verschachtelung
 
-**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut
+**Stand:** Beschlossen am 12.10.2026 für das MVP. Gebaut ist seit M2 das **Löschen** über `hostRef` ([#41](https://github.com/ghostcrawler24/Formwerk/issues/41)): Der Project Kernel löscht mit einem Bauteil alles, was über `hostRef` darin sitzt, über alle Ebenen, und lässt Annotationen stehen. Gültig ist bisher nur eine Ebene, ein Subblock direkt in einem Block; tiefere Verschachtelung (M7) und Promotion sind nicht gebaut.
 
 Die Textstruktur begrenzt **nicht**, wie tief Elemente voneinander abhängen. Ein Element, das schon Teil eines anderen ist, kann selbst noch detaillierter dargestellt werden und eigene Subblöcke bekommen, die von ihm abhängen. Beispiel: Wand → Fenster → Fensterflügel → Beschlag.
 

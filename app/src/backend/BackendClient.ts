@@ -123,6 +123,17 @@ export interface BackendClient {
   redo(): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
+   * Löschen: deletes the 3D Objects `entityIds` of the open project in one change, together
+   * with everything that sits in them through `hostRef` (windows and doors in a wall), at
+   * any depth. Bemaßungen and View Overrides on a deleted component stay and are warned as
+   * orphaned. Accepted, it is the Undo Step „Löschen“; a deletion that would give the project
+   * a Validation Error is `blocked`, nothing is deleted, and `message` reads „Die Bauteile
+   * wurden nicht gelöscht: …“. No ID, an unknown one or one that is no 3D Object is an error
+   * with the kernel's text („invalid change: …“), and nothing is written.
+   */
+  deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
    * Makes a Model Commit of the open project with the user's `message`, trimmed. Nothing is
    * committed if the message is empty, the project has Validation Errors, nothing changed
    * since the last Model Commit („Keine Änderungen“) or the Git configuration names no

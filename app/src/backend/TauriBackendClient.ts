@@ -59,6 +59,10 @@ export class TauriBackendClient implements BackendClient {
     return commands.redo();
   }
 
+  deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.deleteObjects(entityIds);
+  }
+
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
     return commands.modelCommit(message);
   }
