@@ -11,7 +11,7 @@
 
 ## Zielarchitektur
 
-Beschlossen, aber bis auf den Project Kernel, den Anfang der Geometrie (gerade Wand über OpenCascade, P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates) und den Anfang von Application Orchestrator und Git Integration (Projekt anlegen und öffnen, Repository sicherstellen; seit M1) **nicht gebaut**.
+Beschlossen, aber bis auf den Project Kernel, den Anfang der Geometrie (gerade Wand über OpenCascade, P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates) und den Anfang von Application Orchestrator und Git Integration (Projekt anlegen und öffnen, Repository sicherstellen, Model Commit; seit M1) **nicht gebaut**.
 
 - **Grün:** gibt es schon (Prototyp).
 - **Blau:** im MVP (Desktop), beschlossen, nicht gebaut.

@@ -21,6 +21,18 @@ pub trait VersionControl {
         &self,
         project_folder: &Path,
     ) -> Result<RepositorySetup, VersionControlError>;
+
+    /// Whether the project folder has Working Changes: since the last commit, something that
+    /// `.gitignore` does not exclude was added, changed or deleted. Before the first commit,
+    /// every such file is a change.
+    fn has_working_changes(&self, project_folder: &Path) -> Result<bool, VersionControlError>;
+
+    /// Records everything in the project folder that `.gitignore` does not exclude, also
+    /// deleted files, as a new commit after the last one of the current branch, with
+    /// `message` word for word. The author comes from the configuration of version control
+    /// (for Git `user.name` and `user.email`); if it is missing, nothing is recorded and the
+    /// error names the missing settings. Returns the ID of the new commit.
+    fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError>;
 }
 
 /// What [`VersionControl::ensure_repository`] found or did.
@@ -43,6 +55,18 @@ pub enum VersionControlError {
         /// What went wrong, as the implementation reports it.
         message: String,
     },
+    /// The configuration of version control names no author, so nothing was committed.
+    AuthorMissing {
+        /// The missing settings, e.g. `user.name` and `user.email`.
+        missing_settings: Vec<String>,
+    },
+    /// The commit could not be made.
+    Commit {
+        /// The project folder.
+        folder: PathBuf,
+        /// What went wrong, as the implementation reports it.
+        message: String,
+    },
 }
 
 impl fmt::Display for VersionControlError {
@@ -51,6 +75,16 @@ impl fmt::Display for VersionControlError {
             Self::Repository { folder, message } => write!(
                 formatter,
                 "Das Git-Repository in „{}“ ließ sich nicht öffnen oder anlegen: {message}",
+                folder.display()
+            ),
+            Self::AuthorMissing { missing_settings } => write!(
+                formatter,
+                "Der Autor des Commits fehlt in der Git-Konfiguration: {}.",
+                missing_settings.join(", ")
+            ),
+            Self::Commit { folder, message } => write!(
+                formatter,
+                "Der Commit in „{}“ ist fehlgeschlagen: {message}",
                 folder.display()
             ),
         }

@@ -25,8 +25,23 @@ pub enum OrchestratorError {
     NoOpenProject,
     /// The Project Kernel could not read or write the project folder.
     ProjectKernel { message: String },
-    /// Version control failed. A project created before stays on disk, but is not open.
+    /// Version control failed. A project created before stays on disk, but is not open; a
+    /// Model Commit was not made.
     VersionControl { message: String },
+    /// A Model Commit needs a message; an empty one or one of only spaces was given.
+    EmptyCommitMessage,
+    /// The project has Validation Errors, so no Model Commit was made.
+    CommitBlocked {
+        /// Number of Validation Errors.
+        error_count: usize,
+    },
+    /// Nothing changed since the last Model Commit, so no empty commit was made.
+    NoChanges,
+    /// The Git configuration names no author, so no Model Commit was made.
+    CommitAuthorMissing {
+        /// The missing settings, e.g. `user.name` and `user.email`.
+        missing_settings: Vec<String>,
+    },
 }
 
 impl fmt::Display for OrchestratorError {
@@ -63,6 +78,26 @@ impl fmt::Display for OrchestratorError {
             Self::NoOpenProject => formatter.write_str("Es ist kein Projekt geöffnet."),
             Self::ProjectKernel { message } | Self::VersionControl { message } => {
                 formatter.write_str(message)
+            }
+            Self::EmptyCommitMessage => {
+                formatter.write_str("Ein Model Commit braucht eine Nachricht.")
+            }
+            Self::CommitBlocked { error_count } => write!(
+                formatter,
+                "Kein Model Commit möglich: Das Projekt hat {error_count} Fehler."
+            ),
+            Self::NoChanges => formatter.write_str("Keine Änderungen"),
+            Self::CommitAuthorMissing { missing_settings } => {
+                let verb = if missing_settings.len() == 1 {
+                    "fehlt"
+                } else {
+                    "fehlen"
+                };
+                write!(
+                    formatter,
+                    "Für den Autor des Model Commits {verb} in der Git-Konfiguration {}.",
+                    missing_settings.join(" und ")
+                )
             }
         }
     }

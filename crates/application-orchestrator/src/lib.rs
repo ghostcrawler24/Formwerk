@@ -9,8 +9,8 @@
 //! Every operation returns plain data or an [`OrchestratorError`] with a message for the
 //! UI, never a panic. Each group of operations has its own module with an `impl
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
-//! `recent_projects.rs` (the list of recently used projects) and `changes.rs` (changes to
-//! the open project, like „Wand anlegen“).
+//! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
+//! the open project, like „Wand anlegen“) and `model_commit.rs` (the Model Commit).
 
 use std::path::PathBuf;
 
@@ -20,12 +20,14 @@ use version_control::VersionControl;
 
 mod changes;
 mod error;
+mod model_commit;
 mod projects;
 mod recent_projects;
 mod state;
 
 pub use changes::{ChangeResult, ChangeStatus, NewWall};
 pub use error::OrchestratorError;
+pub use model_commit::ModelCommit;
 pub use recent_projects::RecentProject;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 
