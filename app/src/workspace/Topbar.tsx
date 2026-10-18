@@ -2,6 +2,7 @@ import type { ProjectState } from "../backend/BackendClient";
 import { useActions } from "../layout/contract";
 import { useHistoryActions } from "./History";
 import { useModelCommitAction } from "./ModelCommitDialog";
+import { useStoreysAction } from "./StoreysDialog";
 
 /**
  * The topbar of the open project: the name of the project, the actions offered through the
@@ -9,7 +10,7 @@ import { useModelCommitAction } from "./ModelCommitDialog";
  * `onCloseProject`. It offers the actions of the project itself, like the others, so a
  * later shell can show them elsewhere: „Rückgängig“ and „Wiederholen“ with the names of
  * the next Undo Steps `undo` and `redo` (see {@link useHistoryActions}, which gets
- * `onHistoryStep`, `onChanged` and `notify`), and „Model Commit“.
+ * `onHistoryStep`, `onChanged` and `notify`), „Model Commit“ and „Geschosse“.
  */
 export function Topbar({
   projectName,
@@ -30,6 +31,7 @@ export function Topbar({
 }) {
   useHistoryActions({ undo, redo, onStep: onHistoryStep, onChanged, notify });
   useModelCommitAction();
+  useStoreysAction();
   const actions = useActions();
   return (
     <div className="topbar">

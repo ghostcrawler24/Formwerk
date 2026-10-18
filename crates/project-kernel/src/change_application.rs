@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
 use crate::restoration::{restore_records, undo_and_redo};
+use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, write_changed_records};
 use crate::{
@@ -23,6 +24,10 @@ use crate::{
 pub enum ProjectChange {
     /// „Wand anlegen“: a new straight wall standing on a Storey.
     CreateWall(NewWall),
+    /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without
+    /// ID is a new Storey, a Storey missing from the list is deleted; the 3D Objects on a
+    /// Storey with a new elevation follow it.
+    ChangeStoreys(Vec<StoreyEntry>),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
     /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
@@ -136,6 +141,7 @@ pub fn apply_change(
     let snapshot = load_project(project)?;
     let (new_entity_ids, texts) = match change {
         ProjectChange::CreateWall(wall) => Ok(create_wall(&snapshot, wall)),
+        ProjectChange::ChangeStoreys(storeys) => change_storeys(&snapshot, storeys),
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|texts| (Vec::new(), texts))
         }

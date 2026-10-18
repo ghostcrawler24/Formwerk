@@ -6,8 +6,9 @@
 //! Every change takes the same path, [`Orchestrator::apply`]: through the kernel; once
 //! accepted, an Undo Step with the change's name and the kernel's Rückgängig and Wiederholen
 //! goes on top, and Wiederholen is emptied; then the reload and the [`ChangeResult`]. A new
-//! kind of change is one operation here that builds the kernel's change and names its step
-//! and the start of its message when blocked.
+//! kind of change is one operation here, or in a module of its own like `storey_change.rs`,
+//! that builds the kernel's change and names its step and the start of its message when
+//! blocked.
 
 use std::path::{Path, PathBuf};
 
@@ -103,9 +104,10 @@ impl Orchestrator {
     }
 
     /// The common path of every change to the open project: the kernel applies `change`;
-    /// once accepted, it becomes the Undo Step `step_name` and Wiederholen is emptied. Then
+    /// once accepted, it becomes the Undo Step `step_name` and Wiederholen is emptied. An
+    /// accepted change that changed no file is no Undo Step and keeps Wiederholen. Then
     /// the project is reloaded. The message of a blocked change starts with `not_done`.
-    fn apply(
+    pub(crate) fn apply(
         &mut self,
         change: &ProjectChange,
         step_name: &'static str,
@@ -114,7 +116,9 @@ impl Orchestrator {
         let folder = self.open_folder()?;
         let outcome = project_kernel::apply_change(&folder, change)
             .map_err(|error| kernel_error(&folder, error))?;
-        if let (Some(undo), Some(redo)) = (outcome.undo(), outcome.redo()) {
+        if let (Some(undo), Some(redo)) = (outcome.undo(), outcome.redo())
+            && !outcome.changed_records().is_empty()
+        {
             self.history.record(step_name, undo.clone(), redo.clone());
         }
         self.reloaded(&folder, &outcome, not_done)

@@ -128,6 +128,24 @@ pub fn model_commit(
         .map_err(ErrorMessage::from)
 }
 
+/// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new
+/// list. An entry without ID is a new Storey and gets its ID from the Project Kernel, a
+/// Storey missing from the list is deleted, and the walls of a Storey with a new elevation
+/// move with it. The kernel validates the change and writes it unless it is blocked, e.g.
+/// for a deleted Storey that a wall still stands on; the result holds the state of the
+/// project afterwards. An error means there is no open project, an ID names no Storey, or
+/// the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_storeys(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    storeys: Vec<application_orchestrator::StoreyEntry>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .change_storeys(&storeys)
+        .map_err(ErrorMessage::from)
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

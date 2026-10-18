@@ -6,9 +6,11 @@ import type {
   NewWall,
   ProjectDiagnostic,
   ProjectState,
+  ProjectStorey,
   RecentProject,
   Result,
   SceneMesh,
+  StoreyEntry,
 } from "./BackendClient";
 
 /** What the mock starts with; whatever is left out starts empty. */
@@ -74,6 +76,8 @@ export class MockBackendClient implements BackendClient {
    * new wall does not give its ID out again.
    */
   readonly #wallCounters = new Map<string, number>();
+  /** The highest Storey number given out per folder, like `id-counters.json`. */
+  readonly #storeyCounters = new Map<string, number>();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -242,6 +246,98 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve({ status: "ok", data: { commitId } });
   }
 
+  changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const folder = this.#openFolder;
+    const contents = folder === null ? undefined : this.#folders.get(folder);
+    if (folder === null || contents === undefined || !("project" in contents)) {
+      return error("Es ist kein Projekt geöffnet.");
+    }
+    const project = contents.project;
+    const unknown = storeys.find(
+      (entry) => entry.id !== null && !project.storeys.some((storey) => storey.id === entry.id),
+    );
+    if (unknown !== undefined) {
+      return error(`invalid change: there is no Storey ${unknown.id}`);
+    }
+    // New IDs in the order of the list, like the kernel never given out twice.
+    let storeyNumber = highestStoreyNumber(project, this.#storeyCounters.get(folder) ?? 0);
+    const changedStoreys = storeys
+      .map((entry): ProjectStorey => {
+        if (entry.id !== null) {
+          return { id: entry.id, name: entry.name, elevation: entry.elevation };
+        }
+        storeyNumber += 1;
+        const id = `storey-${String(storeyNumber).padStart(3, "0")}`;
+        return { id, name: entry.name, elevation: entry.elevation };
+      })
+      .sort((lower, upper) => lower.elevation - upper.elevation);
+
+    const errors = storeyErrors(project, changedStoreys);
+    if (errors.length > 0) {
+      return Promise.resolve({
+        status: "ok",
+        data: {
+          status: "blocked",
+          report: [
+            ...project.diagnostics,
+            ...errors.map(
+              (message): ProjectDiagnostic => ({
+                severity: "error",
+                entityId: null,
+                recordPath: "storeys.json",
+                message,
+              }),
+            ),
+          ],
+          message: `Die Geschosse wurden nicht geändert: ${errors.join("; ")}.`,
+          state: this.#state(project),
+        },
+      });
+    }
+    const unchanged =
+      changedStoreys.length === project.storeys.length &&
+      changedStoreys.every((storey, index) => {
+        const before = project.storeys[index];
+        return (
+          storey.id === before.id &&
+          storey.name === before.name &&
+          storey.elevation === before.elevation
+        );
+      });
+    if (unchanged) {
+      // Like the core: a change that changes no file is no Undo Step.
+      return accepted(this.#state(project));
+    }
+
+    const changed: ProjectState = {
+      ...project,
+      storeys: changedStoreys,
+      // The walls of a Storey follow its new elevation.
+      scenes: changedStoreys.map((storey) => {
+        const before = project.storeys.find((other) => other.id === storey.id);
+        const scene = project.scenes.find((other) => other.storeyId === storey.id);
+        const offset = before === undefined ? 0 : storey.elevation - before.elevation;
+        return {
+          storeyId: storey.id,
+          meshes: (scene?.meshes ?? []).map((mesh) => ({
+            ...mesh,
+            positions: mesh.positions.map((value, index) =>
+              index % 3 === 2 ? value + offset : value,
+            ),
+          })),
+        };
+      }),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#storeyCounters.set(folder, storeyNumber);
+    this.#undoSteps.push({ name: "Geschosse ändern", before: project, after: changed });
+    if (this.#undoSteps.length > MAX_UNDO_STEPS) {
+      this.#undoSteps.shift();
+    }
+    this.#redoSteps = [];
+    return accepted(this.#state(changed));
+  }
+
   /**
    * Rückgängig or Wiederholen of the open project: the state before or after the next Undo
    * Step that way. Every step is accepted; the mock has no files to change outside it.
@@ -403,6 +499,53 @@ function nextWallNumber(project: ProjectState, counter: number): number {
     ...ids.map((id) => Number(/^wall-(\d+)$/.exec(id)?.[1] ?? 0)),
   );
   return highest + 1;
+}
+
+/**
+ * The highest Storey number given out in `project` so far, whose counter is `counter`: the
+ * higher of that and of the highest number of its Storeys `storey-<digits>`;
+ * `storey-ground` does not count.
+ */
+function highestStoreyNumber(project: ProjectState, counter: number): number {
+  return Math.max(
+    counter,
+    ...project.storeys.map((storey) => Number(/^storey-(\d+)$/.exec(storey.id)?.[1] ?? 0)),
+  );
+}
+
+/**
+ * The Validation Errors the kernel gives `project` with the Storeys `storeys` (ascending),
+ * in its order and wording: the rules for Storeys, then every wall on a Storey that is gone.
+ */
+function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]): string[] {
+  const errors: string[] = [];
+  if (storeys.length === 0) {
+    errors.push("storeys.json must contain at least one Storey");
+  }
+  let preceding: ProjectStorey | undefined;
+  for (const storey of storeys) {
+    if (storey.name.trim() === "") {
+      errors.push(`Storey ${storey.id} must have a name that is not blank`);
+    }
+    if (!Number.isFinite(storey.elevation)) {
+      errors.push(`Storey ${storey.id} elevation must be a finite number`);
+      continue;
+    }
+    if (preceding !== undefined && storey.elevation <= preceding.elevation) {
+      errors.push(
+        `Storey ${storey.id} elevation ${storey.elevation} must be greater than elevation ${preceding.elevation} of the preceding Storey ${preceding.id}`,
+      );
+    }
+    preceding = storey;
+  }
+  for (const scene of project.scenes) {
+    if (!storeys.some((storey) => storey.id === scene.storeyId)) {
+      errors.push(
+        ...scene.meshes.map(() => `baseStorey references missing Storey ${scene.storeyId}`),
+      );
+    }
+  }
+  return errors;
 }
 
 /** The answer to an accepted change, after which the open project has the state `state`. */

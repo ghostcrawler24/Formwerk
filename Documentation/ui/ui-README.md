@@ -178,9 +178,16 @@ Wie in ArchiCAD eine **schmale Leiste** mit den wichtigsten Parametern des aktiv
 
 ### Storey-Verwaltung
 
-**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+**Stand:** Beschlossen am 16.10.2026, präzisiert in der Spec von M2 ([#36](https://github.com/ghostcrawler24/Formwerk/issues/36)). Gebaut in M2: das Popup mit der Liste und Storey darüber oder darunter einfügen ([#44](https://github.com/ghostcrawler24/Formwerk/issues/44)). Umbenennen, Höhenlage eingeben und Löschen im Popup sind beschlossen, aber nicht gebaut; der Project Kernel kann sie schon.
 
-Storeys werden **wie in ArchiCAD** verwaltet. Ein Befehl in der **Topbar** öffnet ein **Popup-Fenster** mit den Storey-Einstellungen: der Liste der Storeys mit Name und Höhenlage, Storey darüber oder darunter einfügen, Storey löschen. Das Fenster lässt sich wieder schließen; Änderungen gehen wie jede Änderung über den Project Kernel. Feldnamen und Felder werden beim Bauen festgelegt.
+Storeys werden **wie in ArchiCAD** verwaltet. Die Aktion **Geschosse** in der **Topbar** öffnet ein modales **Popup-Fenster** mit den Storey-Einstellungen: der Liste der Storeys mit Name und Höhenlage, Storey darüber oder darunter einfügen, Storey löschen. Das Fenster lässt sich wieder schließen; Änderungen gehen wie jede Änderung über den Project Kernel. Feldnamen und Felder werden beim Bauen festgelegt.
+
+- **Anmeldung:** als Dialog über den [Layout-Vertrag](#layout-vertrag); die Aktion *Geschosse* gehört zum Projekt, nicht zum Tab (M3 setzt sie ins Menü *Projekt*).
+- **Liste:** eine Zeile pro Storey, das höchste oben, mit Name und Höhenlage in Metern mit drei Nachkommastellen. Eine Zeile ist markiert, anfangs die oberste; ein Klick markiert eine andere.
+- **Darüber einfügen:** Eine neue Zeile „Neues Geschoss“ entsteht direkt über der markierten, auf deren Höhenlage plus h. h ist der Abstand zum Storey darüber, ohne einen 3.00 m. Alle Storeys darüber rücken um h nach oben, auf Millimeter gerundet. Beispiel: Über dem Erdgeschoss (0.00) eingefügt, während das Obergeschoss auf 3.00 liegt, kommt das neue auf 3.00 und das Obergeschoss auf 6.00.
+- **Darunter einfügen:** spiegelbildlich nach unten: auf der Höhenlage der markierten minus h, h ist der Abstand zum Storey darunter oder 3.00 m, alle Storeys darunter rücken um h nach unten. In beiden Fällen wird die neue Zeile markiert, und die verschobenen Höhenlagen sind schon vor OK zu sehen. Die Bauteile der verschobenen Storeys rücken erst mit OK mit, im Kern.
+- **OK:** Unterscheidet sich nichts vom Stand beim Öffnen, schließt das Popup nur. Sonst geht die Liste von unten nach oben als eine Änderung „Geschosse ändern“ an den Kern, ein Undo-Schritt. Angenommen, schließt das Popup, und jeder neue Storey hat sofort seinen Grundriss-Tab; blockiert oder bei einem Fehler bleibt es offen und zeigt die Meldung („Die Geschosse wurden nicht geändert: …“).
+- **Abbrechen** und Escape schließen das Popup ohne Änderung.
 
 ### Bearbeiten: Auswählen, Verschieben, Löschen, Undo/Redo
 

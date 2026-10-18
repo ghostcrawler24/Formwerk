@@ -7,6 +7,7 @@ import type {
   ProjectState,
   RecentProject,
   Result,
+  StoreyEntry,
 } from "./BackendClient";
 import { commands } from "./bindings";
 
@@ -53,5 +54,9 @@ export class TauriBackendClient implements BackendClient {
 
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
     return commands.modelCommit(message);
+  }
+
+  changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeStoreys(storeys);
   }
 }

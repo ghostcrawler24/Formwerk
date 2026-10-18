@@ -121,6 +121,23 @@ async modelCommit(message: string) : Promise<Result<ModelCommit, ErrorMessage>> 
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new
+ * list. An entry without ID is a new Storey and gets its ID from the Project Kernel, a
+ * Storey missing from the list is deleted, and the walls of a Storey with a new elevation
+ * move with it. The kernel validates the change and writes it unless it is blocked, e.g.
+ * for a deleted Storey that a wall still stands on; the result holds the state of the
+ * project afterwards. An error means there is no open project, an ID names no Storey, or
+ * the project folder could not be read or written.
+ */
+async changeStoreys(storeys: StoreyEntry[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_storeys", { storeys }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -349,6 +366,23 @@ normals: number[];
  * Every three indices into the vertices form one triangle.
  */
 indices: number[] }
+/**
+ * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
+ */
+export type StoreyEntry = { 
+/**
+ * ID of an existing Storey; `null` for a new one, which gets its ID from the kernel,
+ * e.g. `storey-001`.
+ */
+id: string | null; 
+/**
+ * Name of the Storey.
+ */
+name: string; 
+/**
+ * Elevation of the Storey (metres).
+ */
+elevation: number }
 /**
  * The display meshes of the walls whose Base Storey is one Storey.
  */

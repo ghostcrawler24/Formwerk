@@ -12,6 +12,7 @@ import type {
   RecentProject,
   Result,
   SceneMesh,
+  StoreyEntry,
   StoreyScene,
 } from "./bindings";
 
@@ -29,6 +30,7 @@ export type {
   RecentProject,
   Result,
   SceneMesh,
+  StoreyEntry,
   StoreyScene,
 };
 
@@ -112,4 +114,17 @@ export interface BackendClient {
    * author; the message says which.
    */
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>>;
+
+  /**
+   * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
+   * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
+   * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
+   * from the list is deleted; the walls of a Storey with a new elevation move with it. The
+   * kernel validates the change like every change: e.g. deleting a Storey that a wall
+   * stands on is `blocked`, with the message „Die Geschosse wurden nicht geändert: …“.
+   * Accepted, it is the Undo Step „Geschosse ändern“, unless it changed nothing. An error
+   * means there is no open project, an ID names no Storey, or the project folder could not
+   * be read or written.
+   */
+  changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>>;
 }

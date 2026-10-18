@@ -8,6 +8,7 @@ import { useToast } from "../toast/useToast";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import { Statusbar } from "./Statusbar";
+import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { Topbar } from "./Topbar";
 import { ValidationPanel } from "./ValidationPanel";
 
@@ -132,6 +133,12 @@ function workspaceRegistrations({
       title: "Model Commit",
       place: "dialog",
       component: <ModelCommitDialog notify={showToast} />,
+    },
+    {
+      id: STOREYS_DIALOG,
+      title: "Geschosse",
+      place: "dialog",
+      component: <StoreysDialog storeys={project.storeys} onChanged={onChanged} />,
     },
   ];
 }

@@ -69,7 +69,7 @@ Aus dem Ordner `Haus Müller` wird so:
 }
 ```
 
-Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. `id-counters.json` kommt erst mit der ersten vergebenen ID dazu, in M2 mit der ersten Wand (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)). Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
+Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. `id-counters.json` kommt erst mit der ersten vergebenen ID dazu, in M2 mit der ersten Wand oder dem ersten neuen Storey (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)). Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
 
 Wo die einzelnen Teile beschrieben sind:
 
@@ -97,5 +97,18 @@ Wo die einzelnen Teile beschrieben sind:
 - Die Höhenlagen **steigen in der Reihenfolge der Datei streng an**: Jeder Storey liegt höher als der vor ihm, zwei Storeys auf derselben Höhe sind also ein Fehler. Verglichen wird mit dem nächsten Storey davor, der eine gültige Höhenlage hat.
 
 Die Meldungen stehen wie alle des Kernels auf Englisch, z. B. `Storey storey-001 elevation 0 must be greater than elevation 0 of the preceding Storey storey-ground`. Ein Projekt mit einem solchen Fehler nimmt wie jedes ungültige Projekt keine Änderung an.
+
+### Geschosse ändern
+
+**Stand:** Gebaut in M2 ([#44](https://github.com/ghostcrawler24/Formwerk/issues/44)), in der UI über das Popup *Geschosse* (siehe [Storey-Verwaltung](../ui/ui-README.md#storey-verwaltung))
+
+Storeys ändern sich nur über die Änderung „Geschosse ändern“ des Project Kernels. Sie bekommt die vollständige neue Liste der Storeys, jeden mit ID (fehlt bei neuen), Name und Höhenlage:
+
+- **Neue Storeys** bekommen IDs `storey-001`, `storey-002` … in der Reihenfolge der Liste, über `id-counters.json` (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)); eine gelöschte ID kommt nie wieder, `storey-ground` zählt nicht mit. Geschrieben werden sie mit `id`, `name` und `elevation`.
+- **Vorhandene Storeys:** Es ändern sich nur `name` und `elevation`; weitere Felder eines Storeys und der Sammlung bleiben samt ihrer Reihenfolge.
+- **Gelöscht** wird jeder Storey, der in der Liste fehlt. Steht noch ein Bauteil auf ihm (Base oder Top Storey), blockiert die Prüfung die Änderung (`baseStorey references missing Storey …`); mitgelöscht wird nichts.
+- **Reihenfolge:** Der Kernel schreibt `storeys.json` aufsteigend nach Höhenlage.
+- **Bauteile folgen ihrem Storey:** Ändert sich die Höhenlage eines bleibenden Storeys um Δ, verschiebt der Kernel in derselben Änderung das z aller Achspunkte jedes Bauteils mit diesem Base Storey und einer `placement.axis` um Δ, auf 1e-9 m gerundet (siehe [Wand](../zeichenwerkzeuge/wand.md)).
+- Eine **ID, die keinen Storey nennt**, ist eine ungültige Änderung; geschrieben wird nichts. Alles andere, auch die Regeln oben, entscheidet die Prüfung. Eine Liste ohne Unterschied ändert keine Datei.
 
 Quellen: [`dokumentation/cadagent/git/ordnerstruktur.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/ordnerstruktur.md), [`verbindungen.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/verbindungen.md) · Alle Beispiele: [`fixtures/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/) · Konventionen: [`README.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/README.md)

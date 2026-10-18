@@ -78,6 +78,12 @@ Im offenen Projekt legt der Application Orchestrator die Wand an (`create_wall`,
 
 In der App zeichnet man die Wand mit dem **Wandwerkzeug** im Grundriss ([#31](https://github.com/ghostcrawler24/Formwerk/issues/31)): Knopf „Wand“ in der Topbar oder Taste **W**, dann zwei Klicks für Anfangs- und Endpunkt, auf Millimeter gerundet; dazwischen zeigt eine Vorschaulinie die Achse, **Escape** bricht ab. Dicke 0.24 m und Höhe 2.80 m sind in M1 fest; M3 nimmt sie aus den Werkzeug-Voreinstellungen. Eine blockierte Wand erscheint als kurze Meldung mit dem Text des Kernels. Im Code: *Viewport* in [`app/README.md`](../../app/README.md#viewport).
 
+## z folgt dem Storey
+
+**Stand:** Gebaut in M2 ([#44](https://github.com/ghostcrawler24/Formwerk/issues/44))
+
+Die Wand steht auf ihrem Base Storey (Storey Reference). Ändert sich dessen Höhenlage mit „Geschosse ändern“ um Δ, etwa weil darunter ein Storey eingefügt wurde, verschiebt der Project Kernel in derselben Änderung z beider Achspunkte um Δ, auf 1e-9 m gerundet; x, y und alle anderen Felder bleiben. Nur diese Wände gehen danach neu an die Geometrie-Engine. Rückgängig bringt `storeys.json` und jede verschobene Wand byte-genau zurück. Was eine Top Storey Reference und eine Höhe, die dem Storey folgt, bedeuten, legt M3 fest. Einen Storey, auf dem noch eine Wand steht, kann man nicht löschen (siehe [Geschosse ändern](../text-basiertes-speichern/ordnerstruktur.md#geschosse-ändern)).
+
 ## Offen
 
 - **Beim Bauen festzulegen:** Feldnamen für Bezugsseite (Schicht, frei), Bogen und Neigung der Achse, Versatz und die gespeicherte Verknüpfung.

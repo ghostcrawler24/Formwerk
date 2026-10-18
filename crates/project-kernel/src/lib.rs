@@ -10,6 +10,7 @@ mod id_counters;
 mod numerical_interpretation;
 mod representation;
 mod restoration;
+mod storey_change;
 mod validation;
 mod writing;
 
@@ -32,6 +33,7 @@ pub use representation::{
     View, ViewOverride, load_project,
 };
 pub use restoration::RecordRestoration;
+pub use storey_change::StoreyEntry;
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };

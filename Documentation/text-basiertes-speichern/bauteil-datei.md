@@ -35,7 +35,7 @@ Eine neue ID ist ein Präfix, ein `-` und eine mindestens dreistellige Nummer (`
 }
 ```
 
-- **Optional:** Der Kernel schreibt die Datei in derselben Änderung, in der er eine ID vergibt (in M2 „Wand anlegen“), nicht beim Anlegen eines Projekts; ein neues Projekt besteht weiter aus genau zwei Dateien. Ein Projekt ohne die Datei, etwa aus M1, zählt ab seiner höchsten vorhandenen ID.
+- **Optional:** Der Kernel schreibt die Datei in derselben Änderung, in der er eine ID vergibt (in M2 „Wand anlegen“ und „Geschosse ändern“ mit einem neuen Storey), nicht beim Anlegen eines Projekts; ein neues Projekt besteht weiter aus genau zwei Dateien. Ein Projekt ohne die Datei, etwa aus M1, zählt ab seiner höchsten vorhandenen ID.
 - **Umschreiben:** Der Kernel ändert nur die Zähler und schreibt die Datei im Format aus [Neues Projekt](ordnerstruktur.md#neues-projekt). Felder, die er nicht kennt, und ihre Reihenfolge bleiben erhalten.
 - **Prüfung:** Ist die Datei da, sind `recordSchemaVersion` 1, `type` `idCounters` und `counters` als Objekt mit ganzen Zahlen ab 0 Pflicht; jede dieser Regeln meldet einen eigenen Validation Error. Ein Zähler unter einer vorhandenen Nummer ist kein Fehler, es gilt das Maximum. Einen Zähler, den er nicht lesen kann, überschreibt der Kernel nicht; die Änderung ist dann blockiert.
 - **Merge:** Legen zwei Branches Bauteile an, ändern beide die Datei; beim Merge gilt pro Schlüssel das Maximum (siehe [Merge und Konflikte](../git-struktur/git-struktur-README.md#merge-und-konflikte)).

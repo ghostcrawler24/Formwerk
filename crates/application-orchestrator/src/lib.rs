@@ -10,7 +10,8 @@
 //! UI, never a panic. Each group of operations has its own module with an `impl
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
-//! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen) and
+//! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen),
+//! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`) and
 //! `model_commit.rs` (the Model Commit). `scene.rs` builds the scene of each Storey
 //! whenever a project is loaded, with the display meshes in memory; `history.rs` keeps the
 //! Undo Steps of the open project.
@@ -35,6 +36,7 @@ mod projects;
 mod recent_projects;
 mod scene;
 mod state;
+mod storey_change;
 
 pub use changes::{ChangeResult, ChangeStatus, NewWall};
 pub use error::{ErrorMessage, OrchestratorError};
@@ -42,6 +44,7 @@ pub use model_commit::ModelCommit;
 pub use recent_projects::RecentProject;
 pub use scene::{GeometryHint, SceneMesh, StoreyScene};
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
+pub use storey_change::StoreyEntry;
 
 /// The Application Orchestrator with at most one open project.
 ///
