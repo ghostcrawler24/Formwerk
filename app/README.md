@@ -15,10 +15,36 @@ Alle npm-Befehle laufen im Ordner `app/`.
 | `npm test` | Führt die UI-Tests einmal aus (Vitest). Im Watch-Modus: `npx vitest`. |
 | `npm run typecheck` | Prüft die Typen mit TypeScript, ohne etwas auszugeben. |
 | `npm run build` | Typecheck und Build für die Auslieferung nach `dist/`. |
-| `cargo run -p formwerk-desktop` | Startet die Desktop-App (im Wurzelordner des Repos). Vorher `npm run build`. |
+| `cargo run -p formwerk-desktop` | Startet die Desktop-App (im Wurzelordner des Repos). Vorher `npm run build`; der erste Build dauert lange (siehe [Desktop-App bauen und starten](#desktop-app-bauen-und-starten)). |
 | `npm run e2e` | Führt den End-to-End-Test in der gebauten Desktop-App aus, nur lokal unter Windows (siehe [End-to-End-Test](#end-to-end-test)). |
 
 Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus; der Job *Rust (Windows)* baut das Frontend mit `npm ci` und `npm run build`, bevor er Clippy und die Tests startet. Den End-to-End-Test führt sie nicht aus.
+
+## Desktop-App bauen und starten
+
+In **PowerShell** (im Terminal von VS Code über das Menü neben „+“ wählbar), im Ordner `app/`:
+
+```powershell
+cd C:\Users\pswaa\Programming\Formwerk\app   # Pfad des eigenen Klons
+npm ci                                       # einmal und nach jeder Änderung an package-lock.json
+npm run build                                # baut dist/, das Tauri in die App einbettet
+cargo build -p formwerk-desktop              # baut die Debug-App
+```
+
+- **Der erste Build dauert rund 50 Minuten**, weil er OpenCascade baut (siehe *Vor dem Start* in [`docs/plan.md`](../docs/plan.md)). Er landet im Target-Ordner von Cargo, ohne `CARGO_TARGET_DIR` in `target\` im Repo. Gibt es schon einen Target-Ordner mit gebautem OpenCascade (auf Pascals Rechner `C:\Users\pswaa\fwt` aus dem Bau von M1), vor dem Build `$env:CARGO_TARGET_DIR = 'C:\Users\pswaa\fwt'` setzen; dann dauert er rund eine Minute. Die Variable gilt nur im aktuellen Terminal.
+- **Starten:** `cargo run -p formwerk-desktop` baut bei Bedarf und startet. Oder die gebaute Datei direkt: `<Target-Ordner>\debug\formwerk-desktop.exe`, ohne `CARGO_TARGET_DIR` also `target\debug\formwerk-desktop.exe` im Repo.
+  - Im Explorer (Windows-Taste + E) den Ordner `debug` in die Adressleiste eingeben, dann Doppelklick auf `formwerk-desktop.exe`. Oder Windows-Taste + R und den vollen Pfad der Datei.
+  - Verknüpfung auf dem Desktop: Rechtsklick auf die Datei → *Weitere Optionen anzeigen* → *Senden an* → *Desktop (Verknüpfung erstellen)*. Jeder Build überschreibt die Datei; die Verknüpfung startet also immer den zuletzt gebauten Stand.
+- Nach einer Änderung an UI oder Rust erst `npm run build`, dann `cargo build -p formwerk-desktop`; ohne `npm run build` zeigt die App die alte Oberfläche.
+- Nur die Oberfläche, ohne Desktop-App und ohne Build von OpenCascade: `npm run dev` (Mock-Backend, nichts wird auf die Platte geschrieben).
+
+**Zum Ausprobieren, was M1 kann:**
+
+1. *Neues Projekt*, im Ordner-Dialog einen leeren Ordner anlegen und wählen. Ein nicht leerer Ordner ergibt eine Meldung, *Abbrechen* hat keine Folgen.
+2. **W** oder *Wand*, dann Anfangs- und Endpunkt klicken. Die Wand erscheint sofort, das Werkzeug bleibt aktiv; die Statusleiste zeigt die Koordinaten und Dicke und Höhe der neuen Wand. **Escape** bricht ab, ein zweites Escape schaltet das Werkzeug aus. Zweimal derselbe Punkt ergibt die Meldung des Kernels.
+3. Mausrad zoomt, gedrückte mittlere Maustaste verschiebt. Ein Klick auf eine Wand ohne Werkzeug zeigt ihre ID in der Statusleiste.
+4. *Model Commit* mit Nachricht. Ein zweiter Commit ohne Änderung meldet „Keine Änderungen“.
+5. *Projekt schließen*, dann über „Zuletzt verwendet“ wieder öffnen: Die Wand ist da. Im Projektordner zeigt `git log` den Commit.
 
 ## Desktop-App
 
@@ -121,18 +147,34 @@ Einmal einrichten:
 
 ### Aufruf
 
-Der Test startet die gebaute Debug-App. Nach jeder Änderung an UI oder Rust deshalb erst bauen (PowerShell, im Ordner `app/`):
+Am einfachsten in **PowerShell** (nicht in der Eingabeaufforderung oder Git Bash, die `$env:` nicht kennen), im Ordner `app/`, mit geschlossenem Formwerk:
 
 ```powershell
-npm run build
-cargo build -p formwerk-desktop
+cd C:\Users\pswaa\Programming\Formwerk\app   # Pfad des eigenen Klons
+$env:CARGO_TARGET_DIR = 'C:\Users\pswaa\fwt' # nur, wenn die App dort gebaut wird (siehe Desktop-App bauen und starten)
 $env:MSEDGEDRIVER = "$env:LOCALAPPDATA\msedgedriver\155.0.4283.62\msedgedriver.exe"
+npm run build                                # nur nach Änderungen an UI oder Rust
+cargo build -p formwerk-desktop              # nur nach Änderungen an UI oder Rust
 npm run e2e
 ```
+
+Der Test startet die gebaute Debug-App und baut sie nicht selbst. Ohne Änderung seit dem letzten Build reichen die beiden Variablen und `npm run e2e`. Die Variablen gelten nur im aktuellen Terminal.
 
 - Die App sucht der Test unter `target\debug\formwerk-desktop.exe` im Repo, mit `CARGO_TARGET_DIR` in dessen Ordner `debug\`; `FORMWERK_E2E_APP` nennt einen anderen Pfad.
 - tauri-driver lauscht auf Port 4444, msedgedriver auf 4445; beide müssen frei sein.
 - Während des Laufs (rund 20 s) öffnet sich das Fenster der App und wird ferngesteuert; Maus und Tastatur ruhen lassen.
+- Zeilen mit `FORMWERK_E2E_PICKED_FOLDER` und `FORMWERK_E2E_USER_DATA_FOLDER` am Anfang sind Hinweise der App, keine Fehler; PowerShell zeigt sie manchmal rot.
+- Grün endet der Lauf mit `Test Files  1 passed (1)`.
+
+### Wenn er nicht startet
+
+| Meldung | Ursache und Abhilfe |
+| --- | --- |
+| `… is not recognized …` oder `command not found` bei `$env:` | Falsches Terminal: PowerShell nehmen. |
+| `npm error Missing script: "e2e"` | Falscher Ordner: erst `cd` in `app/`. |
+| `The desktop app is missing at …` | Die App ist nicht gebaut, oder `CARGO_TARGET_DIR` zeigt auf einen anderen Ordner als beim Build: bauen oder die Variable wie beim Build setzen. |
+| `tauri-driver could not start …` | tauri-driver fehlt: `cargo install tauri-driver --locked`. |
+| `tauri-driver exited with code …` oder `tauri-driver did not listen on port 4444 …` | msedgedriver nicht gefunden (`MSEDGEDRIVER` nicht gesetzt oder falscher Pfad), passt nicht zur WebView2-Runtime (Version prüfen, siehe [Voraussetzungen](#voraussetzungen)), oder Port 4444/4445 ist belegt, weil Formwerk oder ein alter Lauf noch offen ist. |
 
 ### Was der Test ersetzt
 
