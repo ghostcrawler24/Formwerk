@@ -16,9 +16,9 @@ Alle npm-Befehle laufen im Ordner `app/`.
 | `npm run typecheck` | Prüft die Typen mit TypeScript, ohne etwas auszugeben. |
 | `npm run build` | Typecheck und Build für die Auslieferung nach `dist/`. |
 | `cargo run -p formwerk-desktop` | Startet die Desktop-App (im Wurzelordner des Repos). Vorher `npm run build`; der erste Build dauert lange (siehe [Desktop-App bauen und starten](#desktop-app-bauen-und-starten)). |
-| `npm run e2e` | Führt den End-to-End-Test in der gebauten Desktop-App aus, nur lokal unter Windows (siehe [End-to-End-Test](#end-to-end-test)). |
+| `npm run e2e` | Führt die End-to-End-Tests in der gebauten Desktop-App aus, nur lokal unter Windows (siehe [End-to-End-Test](#end-to-end-test)). |
 
-Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus; der Job *Rust (Windows)* baut das Frontend mit `npm ci` und `npm run build`, bevor er Clippy und die Tests startet. Den End-to-End-Test führt sie nicht aus.
+Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus; der Job *Rust (Windows)* baut das Frontend mit `npm ci` und `npm run build`, bevor er Clippy und die Tests startet. Die End-to-End-Tests führt sie nicht aus.
 
 ## Desktop-App bauen und starten
 
@@ -148,13 +148,18 @@ Die Zähler „n Fehler · m Warnungen“ (bei genau einer „1 Warnung“) in d
 - Den Layout-Vertrag prüfen Tests mit Testkomponenten in einer `Shell` (`tests/layout-contract.test.tsx`); was eine angemeldete Komponente zeigt, prüfen sie über `App` mit dem Mock.
 - Den Viewport prüfen Tests ohne WebGL (`tests/viewport.test.ts`): Sie geben dem Element eine Größe, weil jsdom nichts anordnet, schalten den Renderer ab und lösen Zeiger-Ereignisse aus. Was er zeigt, lesen sie und Tests über `App` mit `viewportContent`. Die Szene einer Wand für den Mock baut `mockWallMesh` (in `src/backend/MockBackendClient.ts`).
 - Funktionen von Vitest werden importiert (`import { expect, test } from "vitest"`); globale Testfunktionen gibt es nicht.
-- Der End-to-End-Test liegt nicht unter `tests/`, sondern unter `e2e/`, mit eigener Konfiguration (`vitest.e2e.config.ts`); `npm test` führt ihn nicht aus.
+- Die End-to-End-Tests liegen nicht unter `tests/`, sondern unter `e2e/`, mit eigener Konfiguration (`vitest.e2e.config.ts`); `npm test` führt sie nicht aus.
 
 ## End-to-End-Test
 
-Der End-to-End-Test (`e2e/demo.e2e.ts`, Seam D in [ADR 0001](../docs/adr/0001-teststrategie.md)) spielt die „Fertig, wenn“-Demo von M1 in der laufenden Desktop-App durch: App starten → „Neues Projekt“ → Wand mit zwei Klicks in den Grundriss zeichnen → Model Commit mit Nachricht → Projekt schließen → über „Zuletzt verwendet“ wieder öffnen → die Wand ist im Grundriss (ein Klick in seine Mitte zeigt `wall-001` im Hinweistext der Statusleiste) → `git log` im Projektordner zeigt genau diesen Commit. Klappt ein Schritt nicht, schlägt der Test fehl und nennt den Schritt, z. B. ohne Model Commit: „Step „`git log` in the project folder shows the Model Commit with the wall“ failed: … does not have any commits yet“.
+Je Meilenstein spielt ein End-to-End-Test (Seam D in [ADR 0001](../docs/adr/0001-teststrategie.md)) dessen „Fertig, wenn“-Demo in der laufenden Desktop-App durch:
 
-Er steuert die App über **tauri-driver** und **WebdriverIO**: tauri-driver ist ein WebDriver-Server, der msedgedriver startet; msedgedriver startet die App und steuert ihre WebView2. Der Test läuft mit Vitest (`remote()` von WebdriverIO, ohne dessen Testrunner), nur lokal unter Windows vor dem PR, nicht in der CI.
+- **M1** (`e2e/demo.e2e.ts`): App starten → „Neues Projekt“ → Wand mit zwei Klicks in den Grundriss zeichnen → Model Commit mit Nachricht → Projekt schließen → über „Zuletzt verwendet“ wieder öffnen → die Wand ist im Grundriss (ein Klick in seine Mitte zeigt `wall-001` im Hinweistext der Statusleiste) → `git log` im Projektordner zeigt genau diesen Commit.
+- **M2** (`e2e/demo-m2.e2e.ts`): „Neues Projekt“ → im Popup „Geschosse“ „Obergeschoss“ über und „Untergeschoss“ unter dem Erdgeschoss einfügen, OK → je eine Wand in den Grundriss des Unter- und des Obergeschosses zeichnen → die im Obergeschoss mit G und zwei Klicks 2 m verschieben, die im Untergeschoss mit Entf löschen → zweimal Strg+Z, zweimal Strg+Shift+Z (nach jedem Schritt prüft er die Titel von *Rückgängig* und *Wiederholen* und die Dateien) → die App beenden und mit denselben nutzerlokalen Daten neu starten → über „Zuletzt verwendet“ öffnen. Erwartet: drei Tabs der Storeys; die verschobene Wand an der neuen Stelle (der neu geöffnete Grundriss zeigt sie in seiner Mitte, die Statusleiste dort die Koordinaten ihrer neuen Mitte, und ein Klick dort zeigt `wall-002`); die gelöschte weg (ein Klick in die Mitte des Grundrisses zeigt nichts); *Rückgängig* ausgegraut. Außerhalb der App: `storeys.json` mit den drei Storeys aufsteigend nach Höhenlage, die Achse der verschobenen Wand, kein Ordner `objects/wall-001/` und `id-counters.json` mit `storey: 2` und `wall: 2`.
+
+Klappt ein Schritt nicht, schlägt der Test fehl und nennt den Schritt, z. B. ohne Model Commit: „Step „`git log` in the project folder shows the Model Commit with the wall“ failed: … does not have any commits yet“, oder ohne das zweite Strg+Shift+Z: „Step „Strg+Shift+Z repeats „Löschen““ failed: expected [ 'Rückgängig: Verschieben (Strg+Z)', 'Wiederholen: Löschen (Strg+Shift+Z)' ] to deeply equal [ 'Rückgängig: Löschen (Strg+Z)', 'Wiederholen (Strg+Shift+Z), greyed out' ]“.
+
+Sie steuern die App über **tauri-driver** und **WebdriverIO**: tauri-driver ist ein WebDriver-Server, der msedgedriver startet; msedgedriver startet die App und steuert ihre WebView2. Die Tests laufen mit Vitest (`remote()` von WebdriverIO, ohne dessen Testrunner) nacheinander, nur lokal unter Windows vor dem PR, nicht in der CI.
 
 ### Voraussetzungen
 
@@ -168,7 +173,7 @@ Einmal einrichten:
    ```
 
    Dazu `https://msedgedriver.microsoft.com/<Version>/edgedriver_win64.zip` laden und außerhalb des Repos entpacken, z. B. nach `%LOCALAPPDATA%\msedgedriver\<Version>\`. `MSEDGEDRIVER` nennt den Pfad zu `msedgedriver.exe`; ohne die Variable sucht tauri-driver `msedgedriver.exe` im PATH. Nach einem Update der WebView2-Runtime braucht es den passenden neuen msedgedriver; mit einem unpassenden hängt der Start oder bricht ab.
-3. **Git** im PATH: Der Test liest `git log` im Projektordner.
+3. **Git** im PATH: Der Test von M1 liest `git log` im Projektordner.
 4. `npm ci` in `app/` (bringt WebdriverIO mit).
 
 ### Aufruf
@@ -184,13 +189,13 @@ cargo build -p formwerk-desktop              # nur nach Änderungen an UI oder R
 npm run e2e
 ```
 
-Der Test startet die gebaute Debug-App und baut sie nicht selbst. Ohne Änderung seit dem letzten Build reichen die beiden Variablen und `npm run e2e`. Die Variablen gelten nur im aktuellen Terminal.
+Die Tests starten die gebaute Debug-App und bauen sie nicht selbst. Ohne Änderung seit dem letzten Build reichen die beiden Variablen und `npm run e2e`. Die Variablen gelten nur im aktuellen Terminal. Nur eine Demo: `npm run e2e -- e2e/demo-m2.e2e.ts`.
 
-- Die App sucht der Test unter `target\debug\formwerk-desktop.exe` im Repo, mit `CARGO_TARGET_DIR` in dessen Ordner `debug\`; `FORMWERK_E2E_APP` nennt einen anderen Pfad.
+- Die App suchen die Tests unter `target\debug\formwerk-desktop.exe` im Repo, mit `CARGO_TARGET_DIR` in dessen Ordner `debug\`; `FORMWERK_E2E_APP` nennt einen anderen Pfad.
 - tauri-driver lauscht auf Port 4444, msedgedriver auf 4445; beide müssen frei sein.
-- Während des Laufs (rund 20 s) öffnet sich das Fenster der App und wird ferngesteuert; Maus und Tastatur ruhen lassen.
-- Zeilen mit `FORMWERK_E2E_PICKED_FOLDER` und `FORMWERK_E2E_USER_DATA_FOLDER` am Anfang sind Hinweise der App, keine Fehler; PowerShell zeigt sie manchmal rot.
-- Grün endet der Lauf mit `Test Files  1 passed (1)`.
+- Während des Laufs (rund 15 s) öffnet sich das Fenster der App und wird ferngesteuert, für jede Demo neu und in der von M2 nach dem Neustart noch einmal; Maus und Tastatur ruhen lassen.
+- Zeilen mit `FORMWERK_E2E_PICKED_FOLDER` und `FORMWERK_E2E_USER_DATA_FOLDER` sind Hinweise der App bei jedem Start, keine Fehler; PowerShell zeigt sie manchmal rot.
+- Grün endet der Lauf mit `Test Files  2 passed (2)`.
 
 ### Wenn er nicht startet
 
@@ -205,8 +210,8 @@ Der Test startet die gebaute Debug-App und baut sie nicht selbst. Ohne Änderung
 ### Was der Test ersetzt
 
 - **Ordner-Dialog und nutzerlokaler Ordner:** Ein Debug-Build liest zwei Umgebungsvariablen (`src-tauri/src/test_overrides.rs`). `FORMWERK_E2E_PICKED_FOLDER` ist die Antwort jedes Ordner-Dialogs, ohne dass einer erscheint (ersetzt in `src-tauri/src/folder_dialog.rs`); `FORMWERK_E2E_USER_DATA_FOLDER` ist der Ordner für nutzerlokale Daten statt `%APPDATA%\de.formwerk.desktop`. Ist eine gesetzt, schreibt die App das beim Start in ihre Konsole. Ein Release-Build (`cargo build --release`, die App für Nutzer) beachtet beide nicht; das belegt `src-tauri/tests/test_overrides.rs`.
-- **Alles im temporären Ordner:** Projektordner, nutzerlokaler Ordner (die eigene Liste „Zuletzt verwendet“ bleibt unberührt) und über `WEBVIEW2_USER_DATA_FOLDER` die Daten der WebView2. Nach einem grünen Lauf löscht der Test den Ordner; nach einem roten bleibt er stehen, und der Test nennt den Pfad.
-- **Autor des Commits:** Die App nimmt Name und E-Mail aus der Git-Konfiguration, die des Repositorys vor der des Nutzers; Umgebungsvariablen wie `GIT_AUTHOR_NAME` liest libgit2 nicht. Der Test setzt deshalb nach dem Anlegen `user.name` und `user.email` in der Konfiguration des neuen Projekts (`Formwerk E2E <e2e@formwerk.invalid>`) und erwartet genau diesen Autor im `git log`. So hängt er nicht von der Git-Identität des Rechners ab. Seine eigenen Git-Aufrufe laufen ohne globale und System-Konfiguration.
+- **Alles im temporären Ordner:** Projektordner, nutzerlokaler Ordner (die eigene Liste „Zuletzt verwendet“ bleibt unberührt) und über `WEBVIEW2_USER_DATA_FOLDER` die Daten der WebView2, ein Ordner je Test. Die Demo von M2 startet die App für den Neustart mit denselben Ordnern, so dass sie das Projekt unter „Zuletzt verwendet“ zeigt. Nach einem grünen Lauf löscht der Test seinen Ordner; nach einem roten bleibt er stehen, und der Test nennt den Pfad.
+- **Autor des Commits (Demo von M1):** Die App nimmt Name und E-Mail aus der Git-Konfiguration, die des Repositorys vor der des Nutzers; Umgebungsvariablen wie `GIT_AUTHOR_NAME` liest libgit2 nicht. Der Test setzt deshalb nach dem Anlegen `user.name` und `user.email` in der Konfiguration des neuen Projekts (`Formwerk E2E <e2e@formwerk.invalid>`) und erwartet genau diesen Autor im `git log`. So hängt er nicht von der Git-Identität des Rechners ab. Seine eigenen Git-Aufrufe laufen ohne globale und System-Konfiguration.
 
 ## Abhängigkeiten
 
@@ -214,7 +219,7 @@ Alle Versionen stehen exakt in `package.json`, ohne `^`; `.npmrc` sorgt dafür a
 
 three.js steht auf `0.186.1`, die Typen `@types/three` auf `0.186.0`, den neuesten Typen für 0.186 (geprüft auf npm am 18.10.2026). three.js allein hat rund 600 kB; deshalb liegt die Warnschwelle von Vite für die Größe eines Bundles in `vite.config.ts` bei 1000 kB.
 
-WebdriverIO (`webdriverio`, nur für den End-to-End-Test) steht auf `10.0.2`, der neuesten Version (geprüft auf npm am 18.10.2026; verlangt Node.js ab 22.19). Die letzte 9er-Version 9.32.0 zieht über `@puppeteer/browsers` Pakete mit bekannten Sicherheitslücken (`basic-ftp`, `extract-zip`; `npm audit`), 10.0.2 keine. Der Test verbindet sich nur mit tauri-driver; WebdriverIO lädt dabei weder Browser noch Treiber herunter.
+WebdriverIO (`webdriverio`, nur für die End-to-End-Tests) steht auf `10.0.2`, der neuesten Version (geprüft auf npm am 18.10.2026; verlangt Node.js ab 22.19). Die letzte 9er-Version 9.32.0 zieht über `@puppeteer/browsers` Pakete mit bekannten Sicherheitslücken (`basic-ftp`, `extract-zip`; `npm audit`), 10.0.2 keine. Die Tests verbinden sich nur mit tauri-driver; WebdriverIO lädt dabei weder Browser noch Treiber herunter.
 
 Tauri und tauri-specta nur in Versionen, die zueinander passen (geprüft auf crates.io und npm am 18.10.2026):
 

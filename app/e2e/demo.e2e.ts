@@ -17,6 +17,7 @@ import path from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
+import { step } from "./step";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -146,17 +147,6 @@ async function expectWallInFloorPlan(): Promise<void> {
       timeoutMsg: `a click into the middle of the floor plan does not show ${WALL_ID} in the status bar`,
     },
   );
-}
-
-/** Runs one step of the demo; a failure names the step. */
-async function step(name: string, run: () => Promise<void>): Promise<void> {
-  try {
-    await run();
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Step „${name}“ failed: ${reason}`, { cause: error });
-  }
-  console.log(`✓ ${name}`);
 }
 
 /**
