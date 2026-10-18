@@ -2,7 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::numerical_interpretation::{number_field, point3, wall_axis_length, wall_height};
+use crate::numerical_interpretation::{
+    number_field, point3, wall_axis, wall_axis_length, wall_height,
+};
 use crate::representation::{
     EntityKind, Object3d, ProjectRecord, ProjectSnapshot, deduplicate_preserving_order,
     object_host_reference, string_field, view_object_reference_groups,
@@ -670,18 +672,6 @@ fn view_object_references(snapshot: &ProjectSnapshot, view_json: &Value) -> Vec<
     references.retain(|reference| !excluded.contains(reference));
 
     deduplicate_preserving_order(references)
-}
-
-fn wall_axis(json: &Value) -> Option<[[f64; 3]; 2]> {
-    let axis = json
-        .get("placement")
-        .and_then(|placement| placement.get("axis"))
-        .and_then(Value::as_array)?;
-    let [start, end] = axis.as_slice() else {
-        return None;
-    };
-
-    Some([point3(start)?, point3(end)?])
 }
 
 fn object_thickness(json: &Value) -> Option<f64> {

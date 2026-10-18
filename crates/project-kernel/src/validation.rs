@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::numerical_interpretation::{number_field, wall_axis_length, wall_height};
+use crate::numerical_interpretation::{number_field, wall_axis, wall_axis_length, wall_height};
 use crate::representation::{documentation_object_reference, object_host_reference, string_field};
 use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
@@ -292,6 +292,7 @@ fn validate_object_records(
         validate_hosted_opening_placement(record, json, snapshot, diagnostics);
         validate_generic_object_parameters(record, json, &asset_ids, diagnostics);
         validate_wall_slab_thickness(record, json, diagnostics);
+        validate_wall_axis_and_height(record, json, diagnostics);
     }
 }
 
@@ -703,6 +704,64 @@ fn validate_wall_slab_thickness(
             Some(record.relative_path().to_path_buf()),
             format!("{object_type} {id} parameters.assemblyRef must be a non-empty string"),
         ));
+    }
+}
+
+/// Requires the wall shape the Geometry Engine builds: a straight, horizontal axis with a
+/// length in plan and a positive height. Arcs and sloped axes stay errors until M3 defines
+/// them; minimum and maximum dimensions are checked by the engine only.
+fn validate_wall_axis_and_height(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") {
+        return;
+    }
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+
+    match wall_axis(json).filter(|axis| axis.iter().flatten().all(|value| value.is_finite())) {
+        None => diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "wall {id} placement.axis must contain exactly two points with three finite numbers each"
+            ),
+        )),
+        Some([[start_x, start_y, start_z], [end_x, end_y, end_z]]) => {
+            if (end_x - start_x).hypot(end_y - start_y) <= 0.0 {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!("wall {id} placement.axis must have a length greater than zero in plan"),
+                ));
+            }
+            if start_z != end_z {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!("wall {id} placement.axis endpoints must have the same z coordinate"),
+                ));
+            }
+        }
+    }
+
+    match json
+        .get("parameters")
+        .and_then(|parameters| parameters.get("height"))
+    {
+        None => diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("wall {id} must declare parameters.height"),
+        )),
+        Some(height)
+            if height
+                .as_f64()
+                .is_none_or(|height| !height.is_finite() || height <= 0.0) =>
+        {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("wall {id} parameters.height must be greater than zero"),
+            ));
+        }
+        Some(_) => {}
     }
 }
 
