@@ -2,11 +2,15 @@
  * End-to-end test of the „Fertig, wenn“ demo of M2 in the running desktop app (ADR 0001,
  * Seam D): new project → in the popup „Geschosse“ insert „Obergeschoss“ above and
  * „Untergeschoss“ below the Erdgeschoss → draw a wall on each → move the one in the
- * Obergeschoss, delete the one in the Untergeschoss → Strg+Z twice, Strg+Shift+Z twice →
- * quit the app and start it again → open the project through „Zuletzt verwendet“: three
- * Storeys, the moved wall at its new place, the deleted one gone, „Rückgängig“ greyed out.
- * Outside the app it reads `storeys.json`, the moved wall, the folder of the deleted one
- * and `id-counters.json`. Each step fails the test if it does not work.
+ * Obergeschoss through the Pet Palette (a click on the selected wall, „Verschieben“, the
+ * target point), then one of its corners („Ecke verschieben“ on its end point, the new end)
+ * → in the popup give the Erdgeschoss a Storey height of 3.5 m (the Obergeschoss rises
+ * with it) → delete the wall in the Untergeschoss → Strg+Z four times, Strg+Shift+Z four
+ * times → quit the app and start it again → open the project through „Zuletzt verwendet“:
+ * three Storeys with the Storey heights, the moved wall at its new place with the moved
+ * end, the deleted one gone, „Rückgängig“ greyed out. Outside the app it reads
+ * `storeys.json` with the heights, the axis of the moved wall, the folder of the deleted
+ * one and `id-counters.json`. Each step fails the test if it does not work.
  *
  * Runs locally before a PR, not in the CI: `npm run e2e`, prerequisites in app/README.md.
  * As in the demo of M1 (demo.e2e.ts), everything lives in a temporary folder; the app
@@ -40,6 +44,18 @@ const WALL_START = { x: -100, y: 0 };
 const WALL_END = { x: 100, y: 0 };
 const MOVE_TARGET = { x: 0, y: -100 };
 const MOVE_OFFSET = { x: 0, y: 2 };
+
+/**
+ * The end point of the moved wall at x = 2 m, y = 2 m, 100 px right of and up from the
+ * middle; „Ecke verschieben“ takes it 50 px further right and up, to x = 3 m, y = 3 m.
+ */
+const MOVED_END = { x: 100, y: -100 };
+const CORNER_TARGET = { x: 150, y: -150 };
+const CORNER_END: [number, number] = [3, 3];
+
+/** The Storey height of the Erdgeschoss in the popup, 0.5 m more than the 3 m it starts with. */
+const GROUND_HEIGHT = "3.500";
+const LIFT = 0.5;
 
 /** The hint text of the status bar when no tool and no selection has one. */
 const NO_HINT = "Bereit.";
@@ -76,9 +92,10 @@ afterAll(async () => {
   }
 });
 
-test("the demo of M2: two Storeys inserted, a wall moved and one deleted, both undone and redone, are the same after a restart of the app", async () => {
-  // The axis of the upper wall as drawn, read from its file.
+test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Storey height changed and a wall deleted, all undone and redone, are the same after a restart of the app", async () => {
+  // The axis of the upper wall as drawn and after „Ecke verschieben“, read from its file.
   let drawnAxis: Axis | undefined;
+  let cornerAxis: Axis | undefined;
 
   await step("the start screen shows no recently used project of the user", async () => {
     await browser().$("h2=Zuletzt verwendet").waitForDisplayed();
@@ -98,15 +115,15 @@ test("the demo of M2: two Storeys inserted, a wall moved and one deleted, both u
     await dialog.waitForDisplayed();
     // The rows from the top: the one Storey is marked at first.
     await dialog.$("button=Darüber einfügen").click();
-    await typeOver(nameField(dialog, 1), "Obergeschoss");
+    await typeOver(rowField(dialog, 1, "Name"), "Obergeschoss");
     // A click into its field marks the Erdgeschoss.
-    await nameField(dialog, 2).click();
+    await rowField(dialog, 2, "Name").click();
     await dialog.$("button=Darunter einfügen").click();
-    await typeOver(nameField(dialog, 3), "Untergeschoss");
+    await typeOver(rowField(dialog, 3, "Name"), "Untergeschoss");
     expect(await storeyRows(dialog)).toEqual([
-      ["Obergeschoss", "3.000"],
-      ["Erdgeschoss", "0.000"],
-      ["Untergeschoss", "-3.000"],
+      ["Obergeschoss", "3.000", "3.000"],
+      ["Erdgeschoss", "0.000", "3.000"],
+      ["Untergeschoss", "-3.000", "3.000"],
     ]);
     await dialog.$("button=OK").click();
     await dialog.waitForExist({ reverse: true });
@@ -133,15 +150,44 @@ test("the demo of M2: two Storeys inserted, a wall moved and one deleted, both u
     expectAxisCloseTo(drawnAxis, [[-2, 0, 3], [2, 0, 3]], 1);
   });
 
-  await step("G and two clicks move the selected wall of the Obergeschoss", async () => {
+  await step("a click on the selected wall of the Obergeschoss, „Verschieben“ in the Pet Palette and the target point move it", async () => {
     const plan = await floorPlan("Obergeschoss");
-    await browser().keys("g");
-    await expectHint("Bezugspunkt klicken.");
+    // On the body of the wall, the reference point of the move.
     await plan.click();
+    await choosePaletteEntry(["Verschieben"], "Verschieben");
     await expectHint("Zielpunkt klicken, Escape bricht ab.");
     await plan.click(MOVE_TARGET);
     await expectHistory({ undo: "Verschieben", redo: null });
     expectAxisCloseTo(wallAxis(UPPER_WALL), moved(drawnAxis!), 6);
+  });
+
+  await step("a click on the end point of the moved wall, „Ecke verschieben“ in the Pet Palette and the new end move that end alone", async () => {
+    const plan = await floorPlan("Obergeschoss");
+    // The wall stays selected after the move.
+    await plan.click(MOVED_END);
+    await choosePaletteEntry(["Ecke verschieben", "Verschieben"], "Ecke verschieben");
+    await expectHint("Neues Ende klicken, Escape bricht ab.");
+    await plan.click(CORNER_TARGET);
+    await expectHistory({ undo: "Ecke verschieben", redo: null });
+    cornerAxis = wallAxis(UPPER_WALL);
+    const [start, end] = moved(drawnAxis!);
+    // The start stays where it is, the end goes to the click, at the same height.
+    expectAxisCloseTo(cornerAxis, [start, cornerAxis[1]], 6);
+    expectAxisCloseTo(cornerAxis, [start, [...CORNER_END, end[2]]], 1);
+  });
+
+  await step("the popup „Geschosse“ gives the Erdgeschoss a Storey height of 3.5 m: the Obergeschoss and its wall rise by 0.5 m", async () => {
+    await browser().$("button=Geschosse").click();
+    const dialog = browser().$("dialog[open]");
+    await dialog.waitForDisplayed();
+    await typeOver(rowField(dialog, 2, "Geschosshöhe"), GROUND_HEIGHT);
+    // The Obergeschoss rises already in the popup, before OK.
+    expect(await storeyRows(dialog)).toEqual(LIFTED_ROWS);
+    await dialog.$("button=OK").click();
+    await dialog.waitForExist({ reverse: true });
+    await expectHistory({ undo: "Geschosse ändern", redo: null });
+    expect(storeysOnDisk()).toEqual(LIFTED_STOREYS);
+    expectAxisCloseTo(wallAxis(UPPER_WALL), lifted(cornerAxis!), 6);
   });
 
   await step("Entf deletes the selected wall of the Untergeschoss", async () => {
@@ -154,9 +200,22 @@ test("the demo of M2: two Storeys inserted, a wall moved and one deleted, both u
 
   await step("Strg+Z takes back „Löschen“: the wall of the Untergeschoss is there again", async () => {
     await browser().keys([Key.Ctrl, "z"]);
-    await expectHistory({ undo: "Verschieben", redo: "Löschen" });
+    await expectHistory({ undo: "Geschosse ändern", redo: "Löschen" });
     expect(existsSync(wallFile(LOWER_WALL))).toBe(true);
     await selectInMiddle(await floorPlan("Untergeschoss"), LOWER_WALL);
+  });
+
+  await step("Strg+Z takes back „Geschosse ändern“: the Erdgeschoss is 3 m high again, the Obergeschoss and its wall are back at 3 m", async () => {
+    await browser().keys([Key.Ctrl, "z"]);
+    await expectHistory({ undo: "Ecke verschieben", redo: "Geschosse ändern" });
+    expect(storeysOnDisk()).toEqual(INSERTED_STOREYS);
+    expectAxisCloseTo(wallAxis(UPPER_WALL), cornerAxis!, 9);
+  });
+
+  await step("Strg+Z takes back „Ecke verschieben“: the end of the wall of the Obergeschoss is at its old place", async () => {
+    await browser().keys([Key.Ctrl, "z"]);
+    await expectHistory({ undo: "Verschieben", redo: "Ecke verschieben" });
+    expectAxisCloseTo(wallAxis(UPPER_WALL), moved(drawnAxis!), 6);
   });
 
   await step("Strg+Z takes back „Verschieben“: the wall of the Obergeschoss is at its old place", async () => {
@@ -167,8 +226,21 @@ test("the demo of M2: two Storeys inserted, a wall moved and one deleted, both u
 
   await step("Strg+Shift+Z repeats „Verschieben“", async () => {
     await browser().keys([Key.Ctrl, Key.Shift, "z"]);
-    await expectHistory({ undo: "Verschieben", redo: "Löschen" });
+    await expectHistory({ undo: "Verschieben", redo: "Ecke verschieben" });
     expectAxisCloseTo(wallAxis(UPPER_WALL), moved(drawnAxis!), 6);
+  });
+
+  await step("Strg+Shift+Z repeats „Ecke verschieben“", async () => {
+    await browser().keys([Key.Ctrl, Key.Shift, "z"]);
+    await expectHistory({ undo: "Ecke verschieben", redo: "Geschosse ändern" });
+    expectAxisCloseTo(wallAxis(UPPER_WALL), cornerAxis!, 9);
+  });
+
+  await step("Strg+Shift+Z repeats „Geschosse ändern“", async () => {
+    await browser().keys([Key.Ctrl, Key.Shift, "z"]);
+    await expectHistory({ undo: "Geschosse ändern", redo: "Löschen" });
+    expect(storeysOnDisk()).toEqual(LIFTED_STOREYS);
+    expectAxisCloseTo(wallAxis(UPPER_WALL), lifted(cornerAxis!), 6);
   });
 
   await step("Strg+Shift+Z repeats „Löschen“", async () => {
@@ -199,16 +271,26 @@ test("the demo of M2: two Storeys inserted, a wall moved and one deleted, both u
     await expectHistory({ undo: null, redo: null });
   });
 
-  await step("the wall of the Obergeschoss is at its new place", async () => {
+  await step("the popup „Geschosse“ shows the Storey height of the Erdgeschoss and the risen Obergeschoss", async () => {
+    await browser().$("button=Geschosse").click();
+    const dialog = browser().$("dialog[open]");
+    await dialog.waitForDisplayed();
+    expect(await storeyRows(dialog)).toEqual(LIFTED_ROWS);
+    await dialog.$("button=Abbrechen").click();
+    await dialog.waitForExist({ reverse: true });
+    await expectHistory({ undo: null, redo: null });
+  });
+
+  await step("the wall of the Obergeschoss is at its new place, with the moved end", async () => {
     const plan = await openFloorPlan("Obergeschoss");
-    // A plan opened anew shows the whole scene in its middle: the middle of the moved wall,
-    // 2 m away from the middle of the wall as drawn.
+    // A plan opened anew shows the whole scene in its middle: the middle of the wall as it
+    // is after „Verschieben“ and „Ecke verschieben“, on its axis.
     const middle = await pointerPointInMiddle(plan);
-    const [start, end] = moved(drawnAxis!);
+    const [start, end] = cornerAxis!;
     const wallMiddle = { x: (start[0] + end[0]) / 2, y: (start[1] + end[1]) / 2 };
     expect(
       Math.hypot(middle.x - wallMiddle.x, middle.y - wallMiddle.y),
-      `the middle of the plan lies at ${JSON.stringify(middle)}, that of the moved wall at ${JSON.stringify(wallMiddle)}`,
+      `the middle of the plan lies at ${JSON.stringify(middle)}, that of the wall at ${JSON.stringify(wallMiddle)}`,
     ).toBeLessThan(0.5);
     await selectInMiddle(plan, UPPER_WALL);
   });
@@ -222,22 +304,16 @@ test("the demo of M2: two Storeys inserted, a wall moved and one deleted, both u
     expect(await browser().$(".statusbar-hint").getText()).toBe(NO_HINT);
   });
 
-  await step("the files: three Storeys by elevation, the moved axis, no folder of the deleted wall, the counters", () => {
-    const storeys = readRecord<{ storeys: { id: string; name: string; elevation: number }[] }>(
-      "storeys.json",
-    ).storeys;
-    expect(storeys.map((storey) => [storey.name, storey.elevation])).toEqual([
-      ["Untergeschoss", -3],
-      ["Erdgeschoss", 0],
-      ["Obergeschoss", 3],
-    ]);
+  await step("the files: three Storeys by elevation with their heights, the risen axis with the moved end, no folder of the deleted wall, the counters", () => {
+    expect(storeysOnDisk()).toEqual(LIFTED_STOREYS);
+    const storeys = readRecord<StoreysRecord>("storeys.json").storeys;
     expect(storeys[1]!.id).toBe("storey-ground");
     expect(storeys.map((storey) => storey.id).sort()).toEqual([
       "storey-001",
       "storey-002",
       "storey-ground",
     ]);
-    expectAxisCloseTo(wallAxis(UPPER_WALL), moved(drawnAxis!), 6);
+    expectAxisCloseTo(wallAxis(UPPER_WALL), lifted(cornerAxis!), 6);
     expect(existsSync(wallFolder(LOWER_WALL))).toBe(false);
     expect(readRecord<{ counters: unknown }>("id-counters.json").counters).toEqual({
       storey: 2,
@@ -306,6 +382,18 @@ async function selectInMiddle(plan: WebdriverIO.Element, entityId: string): Prom
   );
 }
 
+/**
+ * Waits for the Pet Palette at the pointer, expects the entries `labels` in this order and
+ * chooses the one named `label`; the palette closes.
+ */
+async function choosePaletteEntry(labels: string[], label: string): Promise<void> {
+  const palette = browser().$('[role="menu"][aria-label="Pet Palette"]');
+  await palette.waitForDisplayed({ timeoutMsg: "no Pet Palette opens at the click" });
+  expect(await palette.$$("[role=menuitem]").map((entry) => entry.getText())).toEqual(labels);
+  await palette.$(`button=${label}`).click();
+  await palette.waitForExist({ reverse: true, timeoutMsg: "the Pet Palette stays open" });
+}
+
 async function expectHint(text: string): Promise<void> {
   await expect
     .poll(() => browser().$(".statusbar-hint").getText(), { timeout: WAIT_TIMEOUT_MS })
@@ -332,9 +420,16 @@ async function expectHistory({ undo, redo }: { undo: string | null; redo: string
     .toEqual([expected("Rückgängig", undo, "Strg+Z"), expected("Wiederholen", redo, "Strg+Shift+Z")]);
 }
 
-/** The field „Name“ in the `row`-th row of the popup „Geschosse“, from the top, from 1. */
-function nameField(dialog: ChainablePromiseElement, row: number): ChainablePromiseElement {
-  return dialog.$(`tbody tr:nth-child(${row}) input[aria-label="Name"]`);
+/**
+ * The field `label` („Name“, „Höhenlage“ or „Geschosshöhe“) in the `row`-th row of the
+ * popup „Geschosse“, from the top, from 1.
+ */
+function rowField(
+  dialog: ChainablePromiseElement,
+  row: number,
+  label: string,
+): ChainablePromiseElement {
+  return dialog.$(`tbody tr:nth-child(${row}) input[aria-label="${label}"]`);
 }
 
 /**
@@ -348,15 +443,50 @@ async function typeOver(field: ChainablePromiseElement, text: string): Promise<v
   expect(await field.getValue()).toBe(text);
 }
 
-/** Name and elevation of each row of the popup „Geschosse“, from the top. */
+/** Name, elevation and Storey height of each row of the popup „Geschosse“, from the top. */
 async function storeyRows(dialog: ChainablePromiseElement): Promise<string[][]> {
   return dialog
     .$$("tbody tr")
     .map(async (row) => [
       await row.$('input[aria-label="Name"]').getValue(),
       await row.$('input[aria-label="Höhenlage"]').getValue(),
+      await row.$('input[aria-label="Geschosshöhe"]').getValue(),
     ]);
 }
+
+/** The rows of the popup „Geschosse“ with a Storey height of 3.5 m for the Erdgeschoss. */
+const LIFTED_ROWS = [
+  ["Obergeschoss", "3.500", "3.000"],
+  ["Erdgeschoss", "0.000", GROUND_HEIGHT],
+  ["Untergeschoss", "-3.000", "3.000"],
+];
+
+interface StoreysRecord {
+  storeys: { id: string; name: string; elevation: number; height: number }[];
+}
+
+/** Name, elevation and height of each Storey in `storeys.json`, in its order. */
+function storeysOnDisk(): [string, number, number][] {
+  return readRecord<StoreysRecord>("storeys.json").storeys.map((storey) => [
+    storey.name,
+    storey.elevation,
+    storey.height,
+  ]);
+}
+
+/** `storeys.json` after inserting the two Storeys: by elevation, each 3 m high. */
+const INSERTED_STOREYS = [
+  ["Untergeschoss", -3, 3],
+  ["Erdgeschoss", 0, 3],
+  ["Obergeschoss", 3, 3],
+];
+
+/** `storeys.json` with a Storey height of 3.5 m for the Erdgeschoss. */
+const LIFTED_STOREYS = [
+  ["Untergeschoss", -3, 3],
+  ["Erdgeschoss", 0, 3.5],
+  ["Obergeschoss", 3.5, 3],
+];
 
 /**
  * The project point the status bar shows with the pointer in the middle of `plan`. It
@@ -391,6 +521,15 @@ function moved(axis: Axis): Axis {
   return [
     [start[0] + MOVE_OFFSET.x, start[1] + MOVE_OFFSET.y, start[2]],
     [end[0] + MOVE_OFFSET.x, end[1] + MOVE_OFFSET.y, end[2]],
+  ];
+}
+
+/** `axis` raised by {@link LIFT}, like the walls of the Obergeschoss. */
+function lifted(axis: Axis): Axis {
+  const [start, end] = axis;
+  return [
+    [start[0], start[1], start[2] + LIFT],
+    [end[0], end[1], end[2] + LIFT],
   ];
 }
 
