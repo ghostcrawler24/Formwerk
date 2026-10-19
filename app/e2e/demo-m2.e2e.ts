@@ -1,16 +1,17 @@
 /**
  * End-to-end test of the „Fertig, wenn“ demo of M2 in the running desktop app (ADR 0001,
  * Seam D): new project → in the popup „Geschosse“ insert „Obergeschoss“ above and
- * „Untergeschoss“ below the Erdgeschoss → draw a wall on each → move the one in the
- * Obergeschoss through the Pet Palette (a click on the selected wall, „Verschieben“, the
- * target point), then one of its corners („Ecke verschieben“ on its end point, the new end)
+ * „Untergeschoss“ below the Erdgeschoss → draw a wall on each → grab the selected one in the
+ * Obergeschoss directly, without a Pet Palette: a click on its body and the target point
+ * move it, a click on its end point and the new end move that corner, a click on its
+ * reference line and the new place of the point there split it into two connected walls
  * → in the popup give the Erdgeschoss a Storey height of 3.5 m (the Obergeschoss rises
- * with it) → delete the wall in the Untergeschoss → Strg+Z four times, Strg+Shift+Z four
+ * with it) → delete the wall in the Untergeschoss → Strg+Z five times, Strg+Shift+Z five
  * times → quit the app and start it again → open the project through „Zuletzt verwendet“:
- * three Storeys with the Storey heights, the moved wall at its new place with the moved
- * end, the deleted one gone, „Rückgängig“ greyed out. Outside the app it reads
- * `storeys.json` with the heights, the axis of the moved wall, the folder of the deleted
- * one and `id-counters.json`. Each step fails the test if it does not work.
+ * three Storeys with the Storey heights, the two walls of the split at their places, the
+ * deleted one gone, „Rückgängig“ greyed out. Outside the app it reads `storeys.json` with
+ * the heights, the axes and connections of the two walls, the folder of the deleted one
+ * and `id-counters.json`. Each step fails the test if it does not work.
  *
  * Runs locally before a PR, not in the CI: `npm run e2e`, prerequisites in app/README.md.
  * As in the demo of M1 (demo.e2e.ts), everything lives in a temporary folder; the app
@@ -32,17 +33,25 @@ const PROJECT_NAME = "E2E-Projekt";
 
 /** The wall drawn first, in the Untergeschoss; it is deleted. */
 const LOWER_WALL = "wall-001";
-/** The wall drawn second, in the Obergeschoss; it is moved. */
+/** The wall drawn second, in the Obergeschoss; it is moved, and split. */
 const UPPER_WALL = "wall-002";
+/** The wall the split adds, from the new point to the old end of the upper wall. */
+const SPLIT_WALL = "wall-003";
 
 /**
  * A floor plan opened empty shows the project origin in its middle at 50 px per metre (as
  * in the demo of M1). Each wall goes from 100 px left to 100 px right of the middle, from
- * x = -2 m to x = 2 m along y = 0; the move goes 100 px up, 2 m in y.
+ * x = -2 m to x = 2 m along y = 0, 0.24 m (12 px) thick around its axis.
  */
 const WALL_START = { x: -100, y: 0 };
 const WALL_END = { x: 100, y: 0 };
-const MOVE_TARGET = { x: 0, y: -100 };
+
+/**
+ * The move grabs the body 4 px below the axis, beside the ±3 px of its reference line (a
+ * click there would split the wall), and goes 100 px up, 2 m in y.
+ */
+const BODY_POINT = { x: 0, y: 4 };
+const MOVE_TARGET = { x: 0, y: -96 };
 const MOVE_OFFSET = { x: 0, y: 2 };
 
 /**
@@ -52,6 +61,15 @@ const MOVE_OFFSET = { x: 0, y: 2 };
 const MOVED_END = { x: 100, y: -100 };
 const CORNER_TARGET = { x: 150, y: -150 };
 const CORNER_END: [number, number] = [3, 3];
+
+/**
+ * The split grabs the reference line of the wall from x = -2 m, y = 2 m to x = 3 m,
+ * y = 3 m in its middle, at x = 0.5 m, y = 2.5 m, and takes the new point 50 px down, to
+ * x = 0.5 m, y = 1.5 m: a new corner between the two old ends.
+ */
+const SPLIT_POINT = { x: 25, y: -125 };
+const SPLIT_TARGET = { x: 25, y: -75 };
+const SPLIT_CORNER: [number, number] = [0.5, 1.5];
 
 /** The Storey height of the Erdgeschoss in the popup, 0.5 m more than the 3 m it starts with. */
 const GROUND_HEIGHT = "3.500";
@@ -92,10 +110,13 @@ afterAll(async () => {
   }
 });
 
-test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Storey height changed and a wall deleted, all undone and redone, are the same after a restart of the app", async () => {
+test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and the wall split, a Storey height changed and a wall deleted, all undone and redone, are the same after a restart of the app", async () => {
   // The axis of the upper wall as drawn and after „Ecke verschieben“, read from its file.
   let drawnAxis: Axis | undefined;
   let cornerAxis: Axis | undefined;
+  // The axes of the upper wall and of the wall the split adds, after „Wand teilen“.
+  let upperAxis: Axis | undefined;
+  let splitAxis: Axis | undefined;
 
   await step("the start screen shows no recently used project of the user", async () => {
     await browser().$("h2=Zuletzt verwendet").waitForDisplayed();
@@ -150,22 +171,20 @@ test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Store
     expectAxisCloseTo(drawnAxis, [[-2, 0, 3], [2, 0, 3]], 1);
   });
 
-  await step("a click on the selected wall of the Obergeschoss, „Verschieben“ in the Pet Palette and the target point move it", async () => {
+  await step("a click on the body of the selected wall of the Obergeschoss and the target point move it, without a Pet Palette", async () => {
     const plan = await floorPlan("Obergeschoss");
-    // On the body of the wall, the reference point of the move.
-    await plan.click();
-    await choosePaletteEntry(["Verschieben"], "Verschieben");
+    // The reference point of the move.
+    await plan.click(BODY_POINT);
     await expectHint("Zielpunkt klicken, Escape bricht ab.");
     await plan.click(MOVE_TARGET);
     await expectHistory({ undo: "Verschieben", redo: null });
     expectAxisCloseTo(wallAxis(UPPER_WALL), moved(drawnAxis!), 6);
   });
 
-  await step("a click on the end point of the moved wall, „Ecke verschieben“ in the Pet Palette and the new end move that end alone", async () => {
+  await step("a click on the end point of the moved wall and the new end move that end alone", async () => {
     const plan = await floorPlan("Obergeschoss");
     // The wall stays selected after the move.
     await plan.click(MOVED_END);
-    await choosePaletteEntry(["Ecke verschieben", "Verschieben"], "Ecke verschieben");
     await expectHint("Neues Ende klicken, Escape bricht ab.");
     await plan.click(CORNER_TARGET);
     await expectHistory({ undo: "Ecke verschieben", redo: null });
@@ -176,7 +195,26 @@ test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Store
     expectAxisCloseTo(cornerAxis, [start, [...CORNER_END, end[2]]], 1);
   });
 
-  await step("the popup „Geschosse“ gives the Erdgeschoss a Storey height of 3.5 m: the Obergeschoss and its wall rise by 0.5 m", async () => {
+  await step("a click on the reference line of the wall and the new place of the point there split it into two walls connected at that point", async () => {
+    const plan = await floorPlan("Obergeschoss");
+    // The wall stays selected after „Ecke verschieben“.
+    await plan.click(SPLIT_POINT);
+    await expectHint("Neue Lage des Punkts klicken, Escape bricht ab.");
+    await plan.click(SPLIT_TARGET);
+    await expectHistory({ undo: "Wand teilen", redo: null });
+    upperAxis = wallAxis(UPPER_WALL);
+    splitAxis = wallAxis(SPLIT_WALL);
+    const [start, end] = cornerAxis!;
+    // The wall keeps its start and ends at the new point, at the click; the new wall goes
+    // from there to the old end, at the same height and with the same parameters.
+    expectAxisCloseTo(upperAxis, [start, upperAxis[1]], 6);
+    expectAxisCloseTo(upperAxis, [start, [...SPLIT_CORNER, start[2]]], 1);
+    expectAxisCloseTo(splitAxis, [upperAxis[1], end], 6);
+    expect(wallRecord(SPLIT_WALL).parameters).toEqual(wallRecord(UPPER_WALL).parameters);
+    expectSplitConnections();
+  });
+
+  await step("the popup „Geschosse“ gives the Erdgeschoss a Storey height of 3.5 m: the Obergeschoss and its walls rise by 0.5 m", async () => {
     await browser().$("button=Geschosse").click();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
@@ -187,7 +225,8 @@ test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Store
     await dialog.waitForExist({ reverse: true });
     await expectHistory({ undo: "Geschosse ändern", redo: null });
     expect(storeysOnDisk()).toEqual(LIFTED_STOREYS);
-    expectAxisCloseTo(wallAxis(UPPER_WALL), lifted(cornerAxis!), 6);
+    expectAxisCloseTo(wallAxis(UPPER_WALL), lifted(upperAxis!), 6);
+    expectAxisCloseTo(wallAxis(SPLIT_WALL), lifted(splitAxis!), 6);
   });
 
   await step("Entf deletes the selected wall of the Untergeschoss", async () => {
@@ -205,11 +244,20 @@ test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Store
     await selectInMiddle(await floorPlan("Untergeschoss"), LOWER_WALL);
   });
 
-  await step("Strg+Z takes back „Geschosse ändern“: the Erdgeschoss is 3 m high again, the Obergeschoss and its wall are back at 3 m", async () => {
+  await step("Strg+Z takes back „Geschosse ändern“: the Erdgeschoss is 3 m high again, the Obergeschoss and its walls are back at 3 m", async () => {
     await browser().keys([Key.Ctrl, "z"]);
-    await expectHistory({ undo: "Ecke verschieben", redo: "Geschosse ändern" });
+    await expectHistory({ undo: "Wand teilen", redo: "Geschosse ändern" });
     expect(storeysOnDisk()).toEqual(INSERTED_STOREYS);
+    expectAxisCloseTo(wallAxis(UPPER_WALL), upperAxis!, 9);
+    expectAxisCloseTo(wallAxis(SPLIT_WALL), splitAxis!, 9);
+  });
+
+  await step("Strg+Z takes back „Wand teilen“: one wall of the Obergeschoss again, without connections, the new one gone", async () => {
+    await browser().keys([Key.Ctrl, "z"]);
+    await expectHistory({ undo: "Ecke verschieben", redo: "Wand teilen" });
     expectAxisCloseTo(wallAxis(UPPER_WALL), cornerAxis!, 9);
+    expect(wallRecord(UPPER_WALL).references.connections).toBeUndefined();
+    expect(existsSync(wallFolder(SPLIT_WALL))).toBe(false);
   });
 
   await step("Strg+Z takes back „Ecke verschieben“: the end of the wall of the Obergeschoss is at its old place", async () => {
@@ -232,15 +280,24 @@ test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Store
 
   await step("Strg+Shift+Z repeats „Ecke verschieben“", async () => {
     await browser().keys([Key.Ctrl, Key.Shift, "z"]);
-    await expectHistory({ undo: "Ecke verschieben", redo: "Geschosse ändern" });
+    await expectHistory({ undo: "Ecke verschieben", redo: "Wand teilen" });
     expectAxisCloseTo(wallAxis(UPPER_WALL), cornerAxis!, 9);
+  });
+
+  await step("Strg+Shift+Z repeats „Wand teilen“", async () => {
+    await browser().keys([Key.Ctrl, Key.Shift, "z"]);
+    await expectHistory({ undo: "Wand teilen", redo: "Geschosse ändern" });
+    expectAxisCloseTo(wallAxis(UPPER_WALL), upperAxis!, 9);
+    expectAxisCloseTo(wallAxis(SPLIT_WALL), splitAxis!, 9);
+    expectSplitConnections();
   });
 
   await step("Strg+Shift+Z repeats „Geschosse ändern“", async () => {
     await browser().keys([Key.Ctrl, Key.Shift, "z"]);
     await expectHistory({ undo: "Geschosse ändern", redo: "Löschen" });
     expect(storeysOnDisk()).toEqual(LIFTED_STOREYS);
-    expectAxisCloseTo(wallAxis(UPPER_WALL), lifted(cornerAxis!), 6);
+    expectAxisCloseTo(wallAxis(UPPER_WALL), lifted(upperAxis!), 6);
+    expectAxisCloseTo(wallAxis(SPLIT_WALL), lifted(splitAxis!), 6);
   });
 
   await step("Strg+Shift+Z repeats „Löschen“", async () => {
@@ -281,18 +338,30 @@ test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Store
     await expectHistory({ undo: null, redo: null });
   });
 
-  await step("the wall of the Obergeschoss is at its new place, with the moved end", async () => {
+  await step("the two walls of the Obergeschoss are where „Wand teilen“ put them", async () => {
     const plan = await openFloorPlan("Obergeschoss");
-    // A plan opened anew shows the whole scene in its middle: the middle of the wall as it
-    // is after „Verschieben“ and „Ecke verschieben“, on its axis.
-    const middle = await pointerPointInMiddle(plan);
-    const [start, end] = cornerAxis!;
-    const wallMiddle = { x: (start[0] + end[0]) / 2, y: (start[1] + end[1]) / 2 };
+    // A plan opened anew shows the whole scene in its middle, at a scale of its own: the
+    // middle of the box around both axes as they are after the split.
+    const view = await planView(plan);
+    const axes = [upperAxis!, splitAxis!];
+    const xs = axes.flatMap((axis) => axis.map((point) => point[0]));
+    const ys = axes.flatMap((axis) => axis.map((point) => point[1]));
+    const boxMiddle = {
+      x: (Math.min(...xs) + Math.max(...xs)) / 2,
+      y: (Math.min(...ys) + Math.max(...ys)) / 2,
+    };
     expect(
-      Math.hypot(middle.x - wallMiddle.x, middle.y - wallMiddle.y),
-      `the middle of the plan lies at ${JSON.stringify(middle)}, that of the wall at ${JSON.stringify(wallMiddle)}`,
+      Math.hypot(view.middle.x - boxMiddle.x, view.middle.y - boxMiddle.y),
+      `the middle of the plan lies at ${JSON.stringify(view.middle)}, that of the walls at ${JSON.stringify(boxMiddle)}`,
     ).toBeLessThan(0.5);
-    await selectInMiddle(plan, UPPER_WALL);
+    // A click on the middle of each axis selects that wall.
+    for (const [entityId, axis] of [
+      [UPPER_WALL, upperAxis!],
+      [SPLIT_WALL, splitAxis!],
+    ] as const) {
+      await clickAt(plan, view, axisMiddle(axis));
+      await expectHint(entityId);
+    }
   });
 
   await step("the wall of the Untergeschoss is gone", async () => {
@@ -304,7 +373,7 @@ test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Store
     expect(await browser().$(".statusbar-hint").getText()).toBe(NO_HINT);
   });
 
-  await step("the files: three Storeys by elevation with their heights, the risen axis with the moved end, no folder of the deleted wall, the counters", () => {
+  await step("the files: three Storeys by elevation with their heights, the risen axes of the two walls connected at the new point, no folder of the deleted wall, the counters", () => {
     expect(storeysOnDisk()).toEqual(LIFTED_STOREYS);
     const storeys = readRecord<StoreysRecord>("storeys.json").storeys;
     expect(storeys[1]!.id).toBe("storey-ground");
@@ -313,11 +382,13 @@ test("the demo of M2: two Storeys inserted, a wall and its corner moved, a Store
       "storey-002",
       "storey-ground",
     ]);
-    expectAxisCloseTo(wallAxis(UPPER_WALL), lifted(cornerAxis!), 6);
+    expectAxisCloseTo(wallAxis(UPPER_WALL), lifted(upperAxis!), 6);
+    expectAxisCloseTo(wallAxis(SPLIT_WALL), lifted(splitAxis!), 6);
+    expectSplitConnections();
     expect(existsSync(wallFolder(LOWER_WALL))).toBe(false);
     expect(readRecord<{ counters: unknown }>("id-counters.json").counters).toEqual({
       storey: 2,
-      wall: 2,
+      wall: 3,
     });
     return Promise.resolve();
   });
@@ -380,18 +451,6 @@ async function selectInMiddle(plan: WebdriverIO.Element, entityId: string): Prom
     },
     { timeoutMsg: `a click into the middle of the floor plan does not show ${entityId} in the status bar` },
   );
-}
-
-/**
- * Waits for the Pet Palette at the pointer, expects the entries `labels` in this order and
- * chooses the one named `label`; the palette closes.
- */
-async function choosePaletteEntry(labels: string[], label: string): Promise<void> {
-  const palette = browser().$('[role="menu"][aria-label="Pet Palette"]');
-  await palette.waitForDisplayed({ timeoutMsg: "no Pet Palette opens at the click" });
-  expect(await palette.$$("[role=menuitem]").map((entry) => entry.getText())).toEqual(labels);
-  await palette.$(`button=${label}`).click();
-  await palette.waitForExist({ reverse: true, timeoutMsg: "the Pet Palette stays open" });
 }
 
 async function expectHint(text: string): Promise<void> {
@@ -488,16 +547,44 @@ const LIFTED_STOREYS = [
   ["Obergeschoss", 3.5, 3],
 ];
 
+interface PlanPoint {
+  x: number;
+  y: number;
+}
+
+/** Where a floor plan shows the project: the point in its middle, and its scale. */
+interface PlanView {
+  middle: PlanPoint;
+  pixelsPerMetre: number;
+}
+
+/** How far right of the middle {@link planView} puts the pointer to measure the scale. */
+const SCALE_PIXELS = 100;
+
+/** What `plan` shows now, read from the status bar with the pointer at two places. */
+async function planView(plan: WebdriverIO.Element): Promise<PlanView> {
+  const middle = await pointerPoint(plan, { x: 0, y: 0 });
+  const right = await pointerPoint(plan, { x: SCALE_PIXELS, y: 0 });
+  return { middle, pixelsPerMetre: SCALE_PIXELS / (right.x - middle.x) };
+}
+
+/** Clicks into `plan`, which shows `view`, at the project point `point`. */
+async function clickAt(plan: WebdriverIO.Element, view: PlanView, point: PlanPoint): Promise<void> {
+  await plan.click({
+    x: Math.round((point.x - view.middle.x) * view.pixelsPerMetre),
+    // Up in the plan is down on the screen.
+    y: Math.round((view.middle.y - point.y) * view.pixelsPerMetre),
+  });
+}
+
 /**
- * The project point the status bar shows with the pointer in the middle of `plan`. It
- * follows the pointer a moment later, so this waits until it shows the same twice.
+ * The project point the status bar shows with the pointer `offset` px from the middle of
+ * `plan`. It follows the pointer a moment later, so this waits until it shows the same twice.
  */
-async function pointerPointInMiddle(
-  plan: WebdriverIO.Element,
-): Promise<{ x: number; y: number }> {
+async function pointerPoint(plan: WebdriverIO.Element, offset: PlanPoint): Promise<PlanPoint> {
   const coordinates = browser().$(".statusbar-coordinates");
   const before = await coordinates.getText();
-  await plan.moveTo();
+  await plan.moveTo({ xOffset: offset.x, yOffset: offset.y });
   let last = before;
   await browser().waitUntil(
     async () => {
@@ -553,12 +640,43 @@ function wallFile(entityId: string): string {
   return path.join(wallFolder(entityId), "object.json");
 }
 
+/** The middle of `axis` in the plan. */
+function axisMiddle([start, end]: Axis): PlanPoint {
+  return { x: (start[0] + end[0]) / 2, y: (start[1] + end[1]) / 2 };
+}
+
+interface WallEndRef {
+  wallRef: string;
+  end: "start" | "end";
+}
+
+interface WallRecord {
+  references: { connections?: { start?: WallEndRef[]; end?: WallEndRef[] } };
+  placement: { axis: Axis };
+  parameters: unknown;
+}
+
+/** The file of the wall `entityId`, as JSON. */
+function wallRecord(entityId: string): WallRecord {
+  return JSON.parse(readFileSync(wallFile(entityId), "utf8")) as WallRecord;
+}
+
 /** `placement.axis` of the wall `entityId`, from its file. */
 function wallAxis(entityId: string): Axis {
-  const record = JSON.parse(readFileSync(wallFile(entityId), "utf8")) as {
-    placement: { axis: Axis };
-  };
-  return record.placement.axis;
+  return wallRecord(entityId).placement.axis;
+}
+
+/**
+ * After „Wand teilen“ the end of the upper wall and the start of the new one are connected,
+ * in both files, and neither has any other connection.
+ */
+function expectSplitConnections(): void {
+  expect(wallRecord(UPPER_WALL).references.connections).toEqual({
+    end: [{ wallRef: SPLIT_WALL, end: "start" }],
+  });
+  expect(wallRecord(SPLIT_WALL).references.connections).toEqual({
+    start: [{ wallRef: UPPER_WALL, end: "end" }],
+  });
 }
 
 /** The Project Record at `relativePath` in the project folder, as JSON. */
