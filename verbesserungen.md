@@ -1,5 +1,21 @@
 
 ## Noch Offen:
+Verbesserungen M4L:
+- cursor/Maus normele darstellung kein kreutz und gegengeetzte frabe vom hinter grund.
+
+Verbesserungen M2.1:
+- Bei verschieben, ziehen und manipulieren der ausgewählten elementen keine popup funktionen am anfang. verschiben ist volumen, und kannten und ecken ist manipulieren. später gibt es wie bei archicad ein kleine auswahl an tools die neben den der maus sind und verschiedene kleine tools direkt zur hand haben.
+    refernzlinien verhalten:
+    - Grundsätzlich wie in ArchiCAD!
+    - berürung auf der refernzline (kantte) ensteht ein neuer bewegungs punkt (bei der normalen wen entstehnen darus zwei seperate wände)
+    - grunsätzlich das anfassen einer kannte führt zum verzihen der form und dan zur entstehung eines neuen punktes.
+
+    Antworten 19.10.2026 (übernommen in Spec #36, Abschnitt „Nachtrag 2 (M2.1)“, Tickets #58–#60; M2 wird erweitert, PR #47 bleibt offen):
+    - Einordnung: M2 noch einmal erweitern
+    - Ablauf: Klick auf das ausgewählte Bauteil, dann Zielklick, ohne Palette (Körper = verschieben, Ecke/Referenzlinie = manipulieren)
+    - Referenzlinie: Die Wand teilt sich nur, wenn der Ablauf vollständig ist und eine neue Ecke zwischen den beiden alten Wandenden entsteht
+    - Andere Längskante: Die Dicke ist nur über Einstellungen/Nodes einstellbar
+    - Bezugsseite Mitte: schmaler Streifen ±3 px um die Referenzlinie setzt den neuen Punkt, daneben wird verschoben
 
 
 Verbesserungen vom M2:
