@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::connection::{RecordEdits, WallEndRef};
+use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -21,9 +21,9 @@ pub(crate) fn delete_objects(
     ids: &[String],
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     if ids.is_empty() {
-        return Err(ProjectKernelError::InvalidChange {
-            reason: "nothing to delete: no ID given".to_string(),
-        });
+        return Err(ProjectKernelError::invalid_change(
+            "nothing to delete: no ID given",
+        ));
     }
     let is_object = |id: &str| snapshot.objects().iter().any(|object| object.id() == id);
     if let Some(id) = ids.iter().find(|id| !is_object(id)) {
@@ -34,7 +34,7 @@ pub(crate) fn delete_objects(
             ),
             None => format!("cannot delete {id}: no Project Entity has this ID"),
         };
-        return Err(ProjectKernelError::InvalidChange { reason });
+        return Err(ProjectKernelError::invalid_change(reason));
     }
 
     let mut deleted = ids.iter().map(String::as_str).collect::<BTreeSet<_>>();
@@ -68,17 +68,7 @@ pub(crate) fn delete_objects(
         .collect::<Vec<_>>();
 
     let mut partners = RecordEdits::new(snapshot);
-    for &wall_id in &deleted {
-        for (end, partner) in partners.connections(wall_id).iter() {
-            if !deleted.contains(partner.wall_id.as_str()) {
-                let own = WallEndRef {
-                    wall_id: wall_id.to_string(),
-                    end,
-                };
-                partners.remove_connection(partner, &own);
-            }
-        }
-    }
+    partners.remove_connections_to(&deleted);
     records.extend(partners.into_changed_records());
     records.extend(counters.changed_record());
     Ok(records)

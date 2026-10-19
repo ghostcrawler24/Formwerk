@@ -285,3 +285,86 @@ test("a connected corner takes the connected wall along in the preview, and a ta
     },
   ]);
 });
+
+test("like the kernel, the mock blocks a corner moved beside a wall end it is to be connected to", async () => {
+  const backend = connectedCornerBackend();
+  await openPlan(backend);
+
+  // The corner of wall-001 and wall-002 goes to (2.5, 0.5); the start of wall-003 lies at (3, 1).
+  const result = await backend.moveCorner({
+    corner: { wallId: "wall-001", end: "end" },
+    target: [2.5, 0.5],
+    connections: [{ wallId: "wall-003", end: "start" }],
+  });
+
+  expect(result.status === "ok" && result.data.status).toBe("blocked");
+  expect(result.status === "ok" && result.data.message).toBe(
+    "Die Ecke wurde nicht verschoben: wall wall-001 is connected at its end to the start of wall wall-003, but they do not meet in plan; wall wall-002 is connected at its start to the start of wall wall-003, but they do not meet in plan.",
+  );
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.scenes[0].walls[0].axis).toEqual([
+    [0, 0],
+    [2, 0],
+  ]);
+  expect(state.status === "ok" && state.data.undo).toBeNull();
+});
+
+/**
+ * The mock with an L corner: on the Erdgeschoss wall-001 from (0, 0) to (4, 0), 0.24 m thick
+ * around its axis, and wall-002 from (4, 0) up to (4, 1), with the reference side `right`, so
+ * that its body lies left of its axis, from x = 3.76 to x = 4. Both bodies overlap from
+ * (3.76, 0) to (4, 0.12). The plan shows them from x = 0 to 4 and y = −0.12 to 1 at 160 px
+ * per metre: the point (x, y) lies at (400 + 160·(x − 2), 300 − 160·(y − 0.44)) px, so 6 px
+ * are 0.0375 m.
+ */
+function lCornerBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      {
+        entityId: "wall-002",
+        start: { x: 4, y: 0 },
+        end: { x: 4, y: 1 },
+        measures: { referenceSide: "right" },
+      },
+    ]),
+  ];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+test("at an L corner a click on the body of the wall not selected selects it, also within 6 px of an end point or a long edge of the selected one; where both bodies overlap the selected one opens its palette", async () => {
+  const plan = await openPlan(lCornerBackend());
+  // (1, 0) on the body of wall-001 only, (3.88, 0.6) on the body of wall-002 only.
+  const onWall001 = { clientX: 240, clientY: 370.4 };
+  const onWall002 = { clientX: 700.8, clientY: 274.4 };
+  // (3.9, 0.14): on the body of wall-002, 3.2 px beside the left long edge of wall-001.
+  const besideEdgeOfWall001 = { clientX: 704, clientY: 348 };
+  // (3.99, −0.02): on the body of wall-001, 3.6 px from the start of wall-002, beside its body.
+  const besideStartOfWall002 = { clientX: 718.4, clientY: 373.6 };
+  // (3.9, 0.05): on both bodies.
+  const onBoth = { clientX: 704, clientY: 362.4 };
+  const highlighted = () => viewportContent(plan)?.highlightedIds;
+
+  fireEvent.click(plan, onWall001);
+  fireEvent.click(plan, besideEdgeOfWall001);
+  expect(palette()).toBeNull();
+  expect(highlighted()).toEqual(["wall-002"]);
+
+  fireEvent.click(plan, besideStartOfWall002);
+  expect(palette()).toBeNull();
+  expect(highlighted()).toEqual(["wall-001"]);
+
+  fireEvent.click(plan, onBoth);
+  expect(paletteEntries()).toEqual(["Verschieben"]);
+  expect(highlighted()).toEqual(["wall-001"]);
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  fireEvent.click(plan, onWall002);
+  fireEvent.click(plan, onBoth);
+  expect(paletteEntries()).toEqual(["Verschieben"]);
+  expect(highlighted()).toEqual(["wall-002"]);
+});

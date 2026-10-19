@@ -8,8 +8,9 @@ import type {
 
 /**
  * Takes the answer of the backend to a change of the open project (`createWall`,
- * `moveObjects`, `deleteObjects`, `undo`, `redo`, `changeStoreys`) and gives the status of
- * the change, `null` for an error of the backend. See {@link changeHandler}.
+ * `moveObjects`, `moveCorner`, `changeThickness`, `deleteObjects`, `joinCorners`,
+ * `switchReferenceSides`, `undo`, `redo`, `changeStoreys`) and gives the status of the
+ * change, `null` for an error of the backend. See {@link changeHandler}.
  */
 export type ChangeHandler = (result: Result<ChangeResult, ErrorMessage>) => ChangeStatus | null;
 

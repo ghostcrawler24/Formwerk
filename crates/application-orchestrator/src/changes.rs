@@ -1,15 +1,15 @@
 //! Changes to the open project: „Wand anlegen“, „Verschieben“, „Ecke verschieben“,
-//! „Löschen“, „Dicke ändern“, „Ecken zusammenfügen“, Rückgängig and Wiederholen. The
-//! Project Kernel applies each change („Änderung anwenden“), validates it and decides
-//! whether it is written or blocked; the orchestrator passes the input on, keeps the Undo
-//! Steps and reloads the project through the kernel afterwards.
+//! „Dicke ändern“, „Löschen“, „Ecken zusammenfügen“, „Bezugsseite umschalten“, Rückgängig
+//! and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates
+//! it and decides whether it is written or blocked; the orchestrator passes the input on,
+//! keeps the Undo Steps and reloads the project through the kernel afterwards.
 //!
 //! Every change takes the same path, [`Orchestrator::apply`]: through the kernel; once
 //! accepted, an Undo Step with the change's name and the kernel's Rückgängig and Wiederholen
 //! goes on top, and Wiederholen is emptied; then the reload and the [`ChangeResult`]. A new
-//! kind of change is one operation here, or in a module of its own like `storey_change.rs`,
-//! that builds the kernel's change and names its step and the start of its message when
-//! blocked.
+//! kind of change is one operation here that builds the kernel's change and names its step
+//! and the start of its message when blocked. Only a change with input types and rules of
+//! its own gets a module of its own, like „Geschosse ändern“ in `storey_change.rs`.
 
 use std::path::{Path, PathBuf};
 
@@ -225,6 +225,28 @@ impl Orchestrator {
             &change,
             "Ecken zusammenfügen",
             "Die Ecken wurden nicht zusammengefügt",
+        )
+    }
+
+    /// „Bezugsseite umschalten“: gives each of the walls `wall_ids` of the open project the
+    /// next Reference Side (`left`, `center`, `right`, then `left` again) through „Änderung
+    /// anwenden“ of the Project Kernel, then reloads the project. The body of each wall stays
+    /// where it is; its axis jumps to the new reference line. An accepted change is one Undo
+    /// Step „Bezugsseite ändern“ for all of them.
+    ///
+    /// A change the kernel blocks is a result with [`ChangeStatus::Blocked`] and the message
+    /// „Die Bezugsseite wurde nicht geändert: …“. An error means there is no open project, no
+    /// ID, an ID that names no wall with readable parameters, or the kernel could not read or
+    /// write the project folder.
+    pub fn switch_reference_sides(
+        &mut self,
+        wall_ids: &[String],
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::SwitchReferenceSides(wall_ids.to_vec());
+        self.apply(
+            &change,
+            "Bezugsseite ändern",
+            "Die Bezugsseite wurde nicht geändert",
         )
     }
 

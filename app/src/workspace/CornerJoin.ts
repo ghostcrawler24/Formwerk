@@ -1,12 +1,14 @@
-import { useRef } from "react";
-
 import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction } from "../layout/contract";
+import { useChangeAction } from "./ChangeAction";
 import type { ChangeHandler } from "./Changes";
 import type { Selection } from "./Selection";
 
-/** Below this sine of the angle between two axes they count as parallel, as in the kernel. */
+/**
+ * Below this sine of the angle between two axes they count as parallel, as in the kernel
+ * (`PARALLEL_SINE` in `crates/project-kernel/src/corner_join.rs`), so that „Ecken
+ * zusammenfügen“ is greyed out exactly where the kernel would refuse it; change both together.
+ */
 const PARALLEL_SINE = 1e-9;
 
 /**
@@ -32,31 +34,12 @@ export function useJoinCornersAction({
   handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
-  // While the backend joins.
-  const joining = useRef(false);
-  const pair = joinableWalls(selection.ids, walls);
-
-  async function joinCorners(wallIds: string[]): Promise<void> {
-    joining.current = true;
-    try {
-      handleChange(await backend.joinCorners(wallIds));
-    } finally {
-      joining.current = false;
-    }
-  }
-
-  useAction({
-    id: "join-corners",
-    label: "Ecken zusammenfügen",
-    title: "Ecken zusammenfügen",
-    disabled: pair === null,
-    run: () => {
-      if (pair === null || joining.current) {
-        return;
-      }
-      onJoin();
-      void joinCorners(pair);
-    },
+  useChangeAction({
+    action: { id: "join-corners", label: "Ecken zusammenfügen", title: "Ecken zusammenfügen" },
+    subject: joinableWalls(selection.ids, walls),
+    before: onJoin,
+    send: (pair) => backend.joinCorners(pair),
+    handleChange,
   });
 }
 

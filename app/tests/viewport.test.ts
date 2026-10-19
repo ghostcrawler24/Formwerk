@@ -144,9 +144,12 @@ test("a click reports the hotspots under the pointer: end points of the axis and
   const body = { kind: "body", entityId: "wall-001" };
   expect(hotspotsAt(500, 300)).toEqual([body]);
   // (3.96, −0.02): 2 px from the end point, inside the body.
-  expect(hotspotsAt(598, 301)).toEqual([{ kind: "endpoint", entityId: "wall-001", end: 1 }, body]);
+  expect(hotspotsAt(598, 301)).toEqual([
+    { kind: "endpoint", entityId: "wall-001", end: "end" },
+    body,
+  ]);
   // (−0.1, 0): 5 px beside the start point, outside the body.
-  expect(hotspotsAt(395, 300)).toEqual([{ kind: "endpoint", entityId: "wall-001", end: 0 }]);
+  expect(hotspotsAt(395, 300)).toEqual([{ kind: "endpoint", entityId: "wall-001", end: "start" }]);
   expect(onPick.mock.lastCall?.[0]).toBeNull();
   // 2 px inside the left long edge (looking from start to end), and 4 px outside the right.
   expect(hotspotsAt(500, 277)).toEqual([{ kind: "edge", entityId: "wall-001", side: "left" }, body]);
@@ -219,6 +222,41 @@ test("the long edges of a wall follow its reference side", () => {
   expect(hotspotsAt(500, 348)).toEqual([
     { kind: "edge", entityId: "wall-001", side: "right" },
     body,
+  ]);
+});
+
+test("at an L corner a click beside the body of one wall reports its end point or long edge together with the body of the other", () => {
+  const onPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick });
+  // wall-001 from (0, 0) to (4, 0) around its axis, wall-002 from (4, 0) up to (4, 1) with
+  // the reference side `right`, so that its body lies left of its axis, from x = 3.76 to 4.
+  const right = { referenceSide: "right" } as const;
+  viewport.setScene({
+    meshes: [
+      mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
+      mockWallMesh("wall-002", { x: 4, y: 0 }, { x: 4, y: 1 }, right),
+    ],
+    walls: [
+      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
+      mockSceneWall("wall-002", { x: 4, y: 0 }, { x: 4, y: 1 }, right),
+    ],
+  });
+  const hotspotsAt = (clientX: number, clientY: number) => {
+    fireEvent.click(host, { clientX, clientY });
+    return onPick.mock.lastCall?.[2];
+  };
+
+  // (3.99, −0.02): on the body of wall-001 only, 1.1 px from the corner.
+  expect(hotspotsAt(599.5, 301)).toEqual([
+    { kind: "endpoint", entityId: "wall-001", end: "end" },
+    { kind: "endpoint", entityId: "wall-002", end: "start" },
+    { kind: "edge", entityId: "wall-002", side: "right" },
+    { kind: "body", entityId: "wall-001" },
+  ]);
+  // (3.9, 0.14): on the body of wall-002 only, 1 px beside the left long edge of wall-001.
+  expect(hotspotsAt(595, 293)).toEqual([
+    { kind: "edge", entityId: "wall-001", side: "left" },
+    { kind: "body", entityId: "wall-002" },
   ]);
 });
 

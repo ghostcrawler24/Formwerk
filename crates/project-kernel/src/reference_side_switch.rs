@@ -9,11 +9,11 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::{Number, Value};
+use serde_json::Value;
 
-use crate::connection::{RecordEdits, WallEndRef};
+use crate::connection::RecordEdits;
 use crate::derivation::ReferenceSide;
-use crate::numerical_interpretation::round_coordinate;
+use crate::numerical_interpretation::{json_number, round_coordinate};
 use crate::validation::CONNECTION_TOLERANCE;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot, derive_wall_parameters};
 
@@ -28,7 +28,7 @@ pub(crate) fn switch_reference_sides(
     wall_ids: &[String],
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     if wall_ids.is_empty() {
-        return Err(invalid(
+        return Err(ProjectKernelError::invalid_change(
             "switching the Reference Side needs at least one wall".to_string(),
         ));
     }
@@ -48,18 +48,20 @@ pub(crate) fn switch_reference_sides(
             continue;
         }
         let Some(wall) = walls.iter().find(|wall| wall.entity_id() == id) else {
-            return Err(invalid(match snapshot.first_object(id) {
-                Some(object) if object.object_type() == "wall" => {
-                    format!("wall {id} has no readable axis, thickness and Reference Side")
-                }
-                Some(_) => format!("{id} is no wall and has no Reference Side"),
-                None => format!("{id} is no 3D Object of the project"),
-            }));
+            return Err(ProjectKernelError::invalid_change(
+                match snapshot.first_object(id) {
+                    Some(object) if object.object_type() == "wall" => {
+                        format!("wall {id} has no readable axis, thickness and Reference Side")
+                    }
+                    Some(_) => format!("{id} is no wall and has no Reference Side"),
+                    None => format!("{id} is no 3D Object of the project"),
+                },
+            ));
         };
         let [[start_x, start_y], [end_x, end_y]] = axes[wall.entity_id()];
         let length = (end_x - start_x).hypot(end_y - start_y);
         if length == 0.0 || !length.is_finite() {
-            return Err(invalid(format!(
+            return Err(ProjectKernelError::invalid_change(format!(
                 "wall {id} has an axis of length zero in plan and so no sides"
             )));
         }
@@ -90,39 +92,30 @@ pub(crate) fn switch_reference_sides(
                 {
                     if let Some(value) = coordinate.as_f64() {
                         *new_coordinate = round_coordinate(value + across * shift);
-                        *coordinate =
-                            Number::from_f64(*new_coordinate).map_or(Value::Null, Value::Number);
+                        *coordinate = json_number(*new_coordinate);
                     }
                 }
             }
         }
         if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
             // In its place, or added at the end.
-            parameters.insert("referenceSide".into(), Value::from(side_key(next)));
+            parameters.insert("referenceSide".into(), Value::from(next.key()));
         }
         axes.insert(wall.entity_id(), new_axis);
         switched.push(wall.entity_id());
     }
 
-    for &wall_id in &switched {
-        for (end, partner) in edits.connections(wall_id).iter() {
-            let [x, y] = axes[wall_id][end.index()];
-            // A partner that is no wall keeps the connection, which validation reports.
-            let meets = axes
-                .get(partner.wall_id.as_str())
-                .is_none_or(|partner_axis| {
-                    let [partner_x, partner_y] = partner_axis[partner.end.index()];
-                    round_coordinate((partner_x - x).hypot(partner_y - y)) <= CONNECTION_TOLERANCE
-                });
-            if !meets {
-                let own = WallEndRef {
-                    wall_id: wall_id.to_string(),
-                    end,
-                };
-                edits.disconnect(&own, partner);
-            }
-        }
-    }
+    edits.dissolve_connections(switched.iter().copied(), |own, partner| {
+        let [x, y] = axes[own.wall_id.as_str()][own.end.index()];
+        // A partner that is no wall keeps the connection, which validation reports.
+        let meets = axes
+            .get(partner.wall_id.as_str())
+            .is_none_or(|partner_axis| {
+                let [partner_x, partner_y] = partner_axis[partner.end.index()];
+                round_coordinate((partner_x - x).hypot(partner_y - y)) <= CONNECTION_TOLERANCE
+            });
+        !meets
+    });
     Ok(edits.into_changed_records())
 }
 
@@ -133,17 +126,4 @@ fn next_side(side: ReferenceSide) -> ReferenceSide {
         ReferenceSide::Center => ReferenceSide::Right,
         ReferenceSide::Right => ReferenceSide::Left,
     }
-}
-
-/// The value of `side` in `parameters.referenceSide`.
-fn side_key(side: ReferenceSide) -> &'static str {
-    match side {
-        ReferenceSide::Left => "left",
-        ReferenceSide::Center => "center",
-        ReferenceSide::Right => "right",
-    }
-}
-
-fn invalid(reason: String) -> ProjectKernelError {
-    ProjectKernelError::InvalidChange { reason }
 }

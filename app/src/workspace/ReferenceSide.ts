@@ -1,8 +1,6 @@
-import { useRef } from "react";
-
 import { useBackend } from "../backend/BackendContext";
 import type { SceneWall } from "../backend/BackendClient";
-import { useAction } from "../layout/contract";
+import { useChangeAction } from "./ChangeAction";
 import type { ChangeHandler } from "./Changes";
 import type { Selection } from "./Selection";
 
@@ -30,32 +28,18 @@ export function useReferenceSideAction({
   handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
-  // While the backend switches.
-  const switching = useRef(false);
   const selectedWalls = walls
     .map((wall) => wall.entityId)
     .filter((entityId) => selection.ids.has(entityId));
-
-  async function switchReferenceSides(wallIds: string[]): Promise<void> {
-    switching.current = true;
-    try {
-      handleChange(await backend.switchReferenceSides(wallIds));
-    } finally {
-      switching.current = false;
-    }
-  }
-
-  useAction({
-    id: "reference-side",
-    label: "Bezugsseite",
-    title: "Bezugsseite: links, Mitte, rechts",
-    disabled: selectedWalls.length === 0,
-    run: () => {
-      if (selectedWalls.length === 0 || switching.current) {
-        return;
-      }
-      onSwitch();
-      void switchReferenceSides(selectedWalls);
+  useChangeAction({
+    action: {
+      id: "reference-side",
+      label: "Bezugsseite",
+      title: "Bezugsseite: links, Mitte, rechts",
     },
+    subject: selectedWalls.length === 0 ? null : selectedWalls,
+    before: onSwitch,
+    send: (wallIds) => backend.switchReferenceSides(wallIds),
+    handleChange,
   });
 }

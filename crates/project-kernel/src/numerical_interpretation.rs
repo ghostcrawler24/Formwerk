@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{Number, Value};
 
 use crate::derivation::ReferenceSide;
 
@@ -43,6 +43,12 @@ pub(super) fn round_coordinate(metres: f64) -> f64 {
     (metres * 1e9).round() / 1e9 + 0.0
 }
 
+/// `value` as a JSON number for a record; `null` if it is not finite, which validation
+/// blocks.
+pub(super) fn json_number(value: f64) -> Value {
+    Number::from_f64(value).map_or(Value::Null, Value::Number)
+}
+
 pub(super) fn wall_height(json: &Value) -> Option<f64> {
     json.get("parameters")
         .and_then(|parameters| number_field(parameters, "height"))
@@ -57,10 +63,5 @@ pub(super) fn wall_reference_side(json: &Value) -> Option<ReferenceSide> {
     else {
         return Some(ReferenceSide::Center);
     };
-    match value.as_str()? {
-        "left" => Some(ReferenceSide::Left),
-        "right" => Some(ReferenceSide::Right),
-        "center" => Some(ReferenceSide::Center),
-        _ => None,
-    }
+    ReferenceSide::parse(value.as_str()?)
 }

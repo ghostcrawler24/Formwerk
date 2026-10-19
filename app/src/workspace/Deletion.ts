@@ -1,8 +1,6 @@
-import { useRef } from "react";
-
 import { useBackend } from "../backend/BackendContext";
-import { useAction } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
+import { useChangeAction } from "./ChangeAction";
 import type { ChangeHandler } from "./Changes";
 import type { Selection } from "./Selection";
 
@@ -29,34 +27,17 @@ export function useDeleteAction({
   handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
-  // While the backend deletes.
-  const deleting = useRef(false);
-
-  async function deleteObjects(entityIds: string[]): Promise<void> {
-    deleting.current = true;
-    try {
-      if (handleChange(await backend.deleteObjects(entityIds)) === "accepted") {
+  const deleteSelection = useChangeAction({
+    action: { id: "delete", label: "Löschen", title: "Löschen (Entf)" },
+    subject: selection.ids.size === 0 ? null : [...selection.ids],
+    before: onDelete,
+    send: (entityIds) => backend.deleteObjects(entityIds),
+    handleChange,
+    after: (status) => {
+      if (status === "accepted") {
         selection.clear();
       }
-    } finally {
-      deleting.current = false;
-    }
-  }
-
-  const deleteSelection = () => {
-    if (selection.ids.size === 0 || deleting.current) {
-      return;
-    }
-    onDelete();
-    void deleteObjects([...selection.ids]);
-  };
-
-  useAction({
-    id: "delete",
-    label: "Löschen",
-    title: "Löschen (Entf)",
-    disabled: selection.ids.size === 0,
-    run: deleteSelection,
+    },
   });
   useShortcuts({ Delete: deleteSelection, Backspace: deleteSelection });
 }

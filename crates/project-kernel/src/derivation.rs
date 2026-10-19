@@ -201,10 +201,32 @@ pub enum ReferenceSide {
 }
 
 impl ReferenceSide {
+    /// The Reference Side the value `key` of `parameters.referenceSide` names: `left`,
+    /// `right` or `center`; `None` for any other value.
+    pub(crate) fn parse(key: &str) -> Option<Self> {
+        match key {
+            "left" => Some(ReferenceSide::Left),
+            "right" => Some(ReferenceSide::Right),
+            "center" => Some(ReferenceSide::Center),
+            _ => None,
+        }
+    }
+
+    /// Its value in `parameters.referenceSide`: `left`, `right` or `center`.
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            ReferenceSide::Left => "left",
+            ReferenceSide::Right => "right",
+            ReferenceSide::Center => "center",
+        }
+    }
+
     /// Distances of the wall's right and left long face from the axis for a wall of
     /// `thickness`, measured across the axis towards its left: `[-thickness, 0]` for
     /// `left`, `[0, thickness]` for `right`, `[-thickness / 2, thickness / 2]` for `center`.
-    pub(crate) fn faces_across_axis(self, thickness: f64) -> [f64; 2] {
+    /// The only place of this rule in Rust: bounding boxes, „Bezugsseite umschalten“ and the
+    /// footprint of `geometry::StraightWall` use it.
+    pub fn faces_across_axis(self, thickness: f64) -> [f64; 2] {
         match self {
             ReferenceSide::Left => [-thickness, 0.0],
             ReferenceSide::Right => [0.0, thickness],

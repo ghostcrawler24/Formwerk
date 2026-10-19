@@ -13,6 +13,7 @@ use crate::connection::{RecordEdits, WallConnections, WallEndRef};
 use crate::corner_join::join_corners;
 use crate::corner_move::{CornerMove, move_corner};
 use crate::deletion::delete_objects;
+use crate::derivation::ReferenceSide;
 use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
 use crate::reference_side_switch::switch_reference_sides;
@@ -284,7 +285,7 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
         parameters: WallParametersJson {
             height: wall.height,
             thickness: wall.thickness,
-            reference_side: "center",
+            reference_side: ReferenceSide::Center.key(),
         },
     })
     .expect("the wall record struct serializes to JSON");

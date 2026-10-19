@@ -12,7 +12,6 @@
 //! pointer snapped to; validation blocks such an end that does not lie at the target.
 
 use crate::connection::{RecordEdits, WallEndRef};
-use crate::corner_join::{plan_axis, set_plan_point};
 use crate::numerical_interpretation::round_coordinate;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -42,14 +41,14 @@ pub(crate) fn move_corner(
         target,
         connections,
     } = corner_move;
-    let axis = plan_axis(snapshot, &corner.wall_id)?;
+    let mut edits = RecordEdits::new(snapshot);
+    let axis = edits.plan_axis(&corner.wall_id)?;
     let target = target.map(round_coordinate);
 
-    let mut edits = RecordEdits::new(snapshot);
     let moved = connected_ends(&edits, corner);
     if axis[corner.end.index()] != target {
         for end in &moved {
-            set_plan_point(&mut edits, end, target);
+            edits.set_plan_point(end, target);
         }
     }
     for end in &moved {
@@ -64,7 +63,8 @@ pub(crate) fn move_corner(
 }
 
 /// `corner` and every wall end connected to it, directly or through other ends, `corner`
-/// first.
+/// first. The preview of the UI mirrors it (`connectedEnds` in
+/// `app/src/workspace/CornerMode.ts`); change both together.
 fn connected_ends(edits: &RecordEdits, corner: &WallEndRef) -> Vec<WallEndRef> {
     let mut ends = vec![corner.clone()];
     let mut next = 0;

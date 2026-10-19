@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
 
-import type { SceneWall, WallEndRef } from "../backend/BackendClient";
+import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import { pointToMillimetres } from "./Millimetres";
-import { snapToWallEnd } from "./Snapping";
+import { pointerPoint, type ConnectedPoint } from "./Snapping";
 
 /**
  * Thickness of a new wall in metres. Fixed in M1 (confirmed in #15); M3 takes it from the
@@ -34,7 +33,7 @@ export interface WallTool {
  *
  * Its states: ready → first point → (second click) „Wand anlegen“ → ready again; it stays
  * on after a wall. Both points are rounded to millimetres, unless the pointer is within the
- * snap radius of an end of one of `walls` (see {@link snapToWallEnd}): then the point is
+ * snap radius of an end of one of `walls` (see {@link pointerPoint}): then the point is
  * exactly that end, the preview shows it, and the new wall is connected there to that end
  * and the ends already connected to it (Verknüpfung). Every wall gets the Storey
  * `storeyId` and the start values {@link WALL_THICKNESS} and {@link WALL_HEIGHT}, which its
@@ -55,7 +54,7 @@ export function useWallTool({
 }): WallTool {
   const backend = useBackend();
   // The first point of the wall being drawn, and the pointer since.
-  const [first, setFirst] = useState<WallPoint | null>(null);
+  const [first, setFirst] = useState<ConnectedPoint | null>(null);
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   const drawing = first !== null;
 
@@ -72,7 +71,7 @@ export function useWallTool({
       ? `${startValues}. Endpunkt klicken, Escape bricht ab.`
       : `${startValues}. Anfangspunkt klicken.`;
 
-  async function createWall(start: WallPoint, end: WallPoint): Promise<void> {
+  async function createWall(start: ConnectedPoint, end: ConnectedPoint): Promise<void> {
     handleChange(
       await backend.createWall({
         baseStorey: storeyId,
@@ -89,11 +88,7 @@ export function useWallTool({
     if (!active) {
       return;
     }
-    const snap = snapToWallEnd(event, walls);
-    const point: WallPoint = snap ?? {
-      point: pointToMillimetres(event.point),
-      connections: [],
-    };
+    const point = pointerPoint(event, walls);
     if (event.kind === "move") {
       if (drawing) {
         setPointer(point.point);
@@ -119,10 +114,4 @@ export function useWallTool({
     [first, pointer],
   );
   return { preview, hint, onPointer, cancel };
-}
-
-/** A point of the wall being drawn, and the wall ends it is connected to there. */
-interface WallPoint {
-  readonly point: ProjectPoint;
-  readonly connections: readonly WallEndRef[];
 }

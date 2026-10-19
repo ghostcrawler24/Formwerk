@@ -18,6 +18,14 @@ import type {
   WallEnd,
   WallEndRef,
 } from "./BackendClient";
+import {
+  WALL_ENDS,
+  axisPoint,
+  endIndex,
+  facesAcrossAxis,
+  footprint,
+  leftOfAxis,
+} from "../plan/WallPlan";
 
 /** What the mock starts with; whatever is left out starts empty. */
 export interface MockBackendState {
@@ -289,8 +297,9 @@ export class MockBackendClient implements BackendClient {
    * elevation of the old one) follow. The wall ends connected to it, directly or through
    * others, go along and stay connected, and there the moved ends are connected to
    * `connections`, in both walls. An end that stays and connects to nothing new changes
-   * nothing and is no Undo Step. Length zero is blocked with the kernel's text; an ID that
-   * is no wall of the scenes is the kernel's error.
+   * nothing and is no Undo Step. Length zero and an end of `connections` that does not lie at
+   * the target are blocked with the kernel's texts; an ID that is no wall of the scenes is
+   * the kernel's error.
    */
   moveCorner({
     corner,
@@ -316,7 +325,7 @@ export class MockBackendClient implements BackendClient {
     }
     const joined = connections.filter((end) => !moving.some(sameEnd(end)));
     // An end that stays and connects to nothing new changes nothing, like in the kernel.
-    const [oldX, oldY] = wall.axis[corner.end === "start" ? 0 : 1];
+    const [oldX, oldY] = axisPoint(wall.axis, corner.end);
     const stays = oldX === target[0] && oldY === target[1];
     if (stays && joined.length === 0) {
       return accepted(this.#state(project));
@@ -336,7 +345,7 @@ export class MockBackendClient implements BackendClient {
       };
       for (const end of WALL_ENDS) {
         if (moving.some(sameEnd(at(end)))) {
-          axis[end === "start" ? 0 : 1] = target;
+          axis[endIndex(end)] = target;
         }
       }
       return {
@@ -360,6 +369,10 @@ export class MockBackendClient implements BackendClient {
           message: `wall ${zeroLength.entityId} placement.axis must have a length greater than zero in plan`,
         },
       ]);
+    }
+    const unmet = unmetConnections(walls.map(after));
+    if (unmet.length > 0) {
+      return blocked(this.#state(project), "Die Ecke wurde nicht verschoben", unmet);
     }
 
     const moved: ProjectState = {
@@ -548,7 +561,7 @@ export class MockBackendClient implements BackendClient {
 
     const joined = [first, second].map((wall) => {
       const end = nearerEnd(wall.axis, corner);
-      const index = end === "start" ? 0 : 1;
+      const index = endIndex(end);
       const axis: SceneWall["axis"] = [wall.axis[0], wall.axis[1]];
       axis[index] = corner;
       const [x, y] = wall.axis[index];
@@ -745,7 +758,7 @@ export class MockBackendClient implements BackendClient {
     // Where an end of a connection lies after the change.
     const pointOf = ({ wallId, end }: WallEndRef) => {
       const wall = walls.find((candidate) => candidate.entityId === wallId);
-      return wall === undefined ? undefined : after(wall).axis[end === "start" ? 0 : 1];
+      return wall === undefined ? undefined : axisPoint(after(wall).axis, end);
     };
     const meet = (own: WallEndRef, partner: WallEndRef) => {
       const [a, b] = [pointOf(own), pointOf(partner)];
@@ -857,17 +870,14 @@ export class MockBackendClient implements BackendClient {
  */
 function nextReferenceSide(wall: SceneWall): SceneWall {
   const next = ({ left: "center", center: "right", right: "left" } as const)[wall.referenceSide];
-  // How far the right long face lies to the left of the axis.
-  const rightFace = (side: ReferenceSide) =>
-    ({ left: -wall.thickness, center: -wall.thickness / 2, right: 0 })[side];
+  // The right long face lies where it was: as far across the new axis as the old.
+  const rightFace = (side: ReferenceSide) => facesAcrossAxis(side, wall.thickness)[0];
   const shift = rightFace(wall.referenceSide) - rightFace(next);
-  const [[startX, startY], [endX, endY]] = wall.axis;
-  const length = Math.hypot(endX - startX, endY - startY);
-  const left = [-(endY - startY) / length, (endX - startX) / length];
+  const left = leftOfAxis(wall.axis);
   const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
   const moved = ([x, y]: readonly [number, number]): [number, number] => [
-    round(x + left[0] * shift),
-    round(y + left[1] * shift),
+    round(x + left.x * shift),
+    round(y + left.y * shift),
   ];
   return { ...wall, referenceSide: next, axis: [moved(wall.axis[0]), moved(wall.axis[1])] };
 }
@@ -960,25 +970,19 @@ export function mockWallMesh(
     referenceSide = "center",
   }: MockWallMeasures = {},
 ): SceneMesh {
-  const length = Math.hypot(end.x - start.x, end.y - start.y);
-  // The unit vector to the left of the axis, and how far the long edges lie that way.
-  const unit = { x: -(end.y - start.y) / length, y: (end.x - start.x) / length };
-  const leftOffset = { left: 0, center: thickness / 2, right: thickness }[referenceSide];
-  const beside = (point: { x: number; y: number }, offset: number) => ({
-    x: point.x + unit.x * offset,
-    y: point.y + unit.y * offset,
-  });
   // The footprint, counter-clockwise seen from above.
-  const footprint = [
-    beside(start, leftOffset - thickness),
-    beside(end, leftOffset - thickness),
-    beside(end, leftOffset),
-    beside(start, leftOffset),
-  ];
+  const outline = footprint({
+    axis: [
+      [start.x, start.y],
+      [end.x, end.y],
+    ],
+    thickness,
+    referenceSide,
+  });
   const bottom = elevation;
   const top = elevation + height;
   const at = (corner: number, z: number): [number, number, number] => {
-    const point = footprint[corner % 4];
+    const point = outline[corner % 4];
     return [point.x, point.y, z];
   };
 
@@ -994,8 +998,8 @@ export function mockWallMesh(
   face([at(0, top), at(1, top), at(2, top), at(3, top)], [0, 0, 1]);
   face([at(0, bottom), at(3, bottom), at(2, bottom), at(1, bottom)], [0, 0, -1]);
   for (let corner = 0; corner < 4; corner++) {
-    const from = footprint[corner];
-    const to = footprint[(corner + 1) % 4];
+    const from = outline[corner];
+    const to = outline[(corner + 1) % 4];
     const side = Math.hypot(to.x - from.x, to.y - from.y);
     face(
       [at(corner, bottom), at(corner + 1, bottom), at(corner + 1, top), at(corner, top)],
@@ -1041,8 +1045,8 @@ function connectionErrors(
         errors.push(`wall ${entityId} is connected at its ${end} to missing wall ${partner.wallId}`);
         continue;
       }
-      const [x, y] = axis[end === "start" ? 0 : 1];
-      const [partnerX, partnerY] = other.axis[partner.end === "start" ? 0 : 1];
+      const [x, y] = axisPoint(axis, end);
+      const [partnerX, partnerY] = axisPoint(other.axis, partner.end);
       if (Math.hypot(partnerX - x, partnerY - y) > 1e-9) {
         errors.push(
           `wall ${partner.wallId} is connected at its ${partner.end} to the ${end} of wall ${entityId}, but they do not meet in plan`,
@@ -1053,7 +1057,38 @@ function connectionErrors(
   return errors;
 }
 
-const WALL_ENDS: readonly WallEnd[] = ["start", "end"];
+/**
+ * The kernel's Validation Errors for the connections of `walls` whose ends do not meet in
+ * plan (within 1e-9 m), like the kernel once per connection, named by the wall whose end
+ * comes first by ID and end, in the order of `walls`.
+ */
+function unmetConnections(walls: readonly SceneWall[]): ProjectDiagnostic[] {
+  const comesFirst = (a: WallEndRef, b: WallEndRef) =>
+    a.wallId < b.wallId || (a.wallId === b.wallId && endIndex(a.end) < endIndex(b.end));
+  const errors: ProjectDiagnostic[] = [];
+  for (const wall of walls) {
+    for (const end of WALL_ENDS) {
+      const own: WallEndRef = { wallId: wall.entityId, end };
+      for (const partner of wall.connections[end].filter((other) => comesFirst(own, other))) {
+        const other = walls.find((candidate) => candidate.entityId === partner.wallId);
+        if (other === undefined) {
+          continue;
+        }
+        const [x, y] = axisPoint(wall.axis, end);
+        const [partnerX, partnerY] = axisPoint(other.axis, partner.end);
+        if (Math.round(Math.hypot(partnerX - x, partnerY - y) * 1e9) / 1e9 > 1e-9) {
+          errors.push({
+            severity: "error",
+            entityId: wall.entityId,
+            recordPath: `objects/${wall.entityId}/object.json`,
+            message: `wall ${wall.entityId} is connected at its ${end} to the ${partner.end} of wall ${partner.wallId}, but they do not meet in plan`,
+          });
+        }
+      }
+    }
+  }
+  return errors;
+}
 
 /** `wall` with the connections back to the new wall `added`, as far as it names `wall`. */
 function connectedBack(wall: SceneWall, added: SceneWall): SceneWall {

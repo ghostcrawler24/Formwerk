@@ -35,12 +35,20 @@ export interface PaletteEntry extends PaletteAction {
  * The entries of the Pet Palette for a click on `hotspots` (as the viewport reports them,
  * the most specific first) with the selection `selection`: the actions of every hotspot of
  * a selected component, in the order of the hotspots, each action once, at its first
- * hotspot. None if the click hits no selected component or none with an action.
+ * hotspot. None if the click hits no selected component or none with an action, and none if
+ * it hits the body of a component not selected but no selected body: end points and long
+ * edges of a selected wall reach a few pixels beyond its body, but there the body of another
+ * component, e.g. at an L corner, is a click to select that one. Where the bodies of both
+ * overlap, the selected one wins.
  */
 export function paletteEntries(
   hotspots: readonly ViewportHotspot[],
   selection: ReadonlySet<string>,
 ): PaletteEntry[] {
+  const bodies = hotspots.filter((hotspot) => hotspot.kind === "body");
+  if (bodies.length > 0 && !bodies.some((body) => selection.has(body.entityId))) {
+    return [];
+  }
   const entries: PaletteEntry[] = [];
   for (const hotspot of hotspots) {
     if (!selection.has(hotspot.entityId)) {

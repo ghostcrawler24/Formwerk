@@ -790,6 +790,15 @@ pub enum ProjectKernelError {
     },
 }
 
+impl ProjectKernelError {
+    /// [`ProjectKernelError::InvalidChange`] with `reason`.
+    pub(crate) fn invalid_change(reason: impl Into<String>) -> Self {
+        ProjectKernelError::InvalidChange {
+            reason: reason.into(),
+        }
+    }
+}
+
 impl fmt::Display for ProjectKernelError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

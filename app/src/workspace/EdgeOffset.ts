@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 
 import { useBackend } from "../backend/BackendContext";
 import type { SceneWall } from "../backend/BackendClient";
+import { axisPoint, footprint, leftOfAxis } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
@@ -27,9 +28,10 @@ export type EdgeOffset =
  * millimetre; with `point` on the other side of the reference line it is zero or less.
  */
 export function offsetEdge(wall: SceneWall, side: WallSide, point: ProjectPoint): EdgeOffset {
-  const { start, left } = axisFrame(wall);
+  const [startX, startY] = axisPoint(wall.axis, "start");
+  const left = leftOfAxis(wall.axis);
   // How far `point` lies to the left of the axis.
-  const across = (point.x - start.x) * left.x + (point.y - start.y) * left.y;
+  const across = (point.x - startX) * left.x + (point.y - startY) * left.y;
   if (wall.referenceSide === side) {
     return { kind: "move", offset: pointToMillimetres({ x: left.x * across, y: left.y * across }) };
   }
@@ -43,42 +45,14 @@ export function offsetEdge(wall: SceneWall, side: WallSide, point: ProjectPoint)
  * moved, or with the thickness, around the same reference line.
  */
 export function offsetOutline(wall: SceneWall, offset: EdgeOffset): PreviewShape {
-  const { start, end, left } = axisFrame(wall);
   const thickness = offset.kind === "thickness" ? offset.thickness : wall.thickness;
   const shift = offset.kind === "move" ? offset.offset : { x: 0, y: 0 };
-  // How far the left long edge lies to the left of the axis; the right one lies `thickness`
-  // further right.
-  const leftEdge = { left: 0, center: thickness / 2, right: thickness }[wall.referenceSide];
-  const beside = (corner: ProjectPoint, distance: number): ProjectPoint => ({
-    x: corner.x + left.x * distance + shift.x,
-    y: corner.y + left.y * distance + shift.y,
-  });
   return {
     kind: "polygon",
-    points: [
-      beside(start, leftEdge - thickness),
-      beside(end, leftEdge - thickness),
-      beside(end, leftEdge),
-      beside(start, leftEdge),
-    ],
-  };
-}
-
-/** The start and end point of the axis of `wall` and the unit vector to its left. */
-function axisFrame(wall: SceneWall): {
-  start: ProjectPoint;
-  end: ProjectPoint;
-  left: ProjectPoint;
-} {
-  const [[startX, startY], [endX, endY]] = wall.axis;
-  const length = Math.hypot(endX - startX, endY - startY);
-  return {
-    start: { x: startX, y: startY },
-    end: { x: endX, y: endY },
-    left:
-      length === 0
-        ? { x: 0, y: 0 }
-        : { x: -(endY - startY) / length + 0, y: (endX - startX) / length + 0 },
+    points: footprint({ ...wall, thickness }).map((corner) => ({
+      x: corner.x + shift.x,
+      y: corner.y + shift.y,
+    })),
   };
 }
 

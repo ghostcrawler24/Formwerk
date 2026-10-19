@@ -45,18 +45,17 @@ impl StraightWall {
     /// across the axis towards its left (seen from the start to the end point):
     /// `[-thickness, 0]` for [`ReferenceSide::Left`], `[0, thickness]` for
     /// [`ReferenceSide::Right`] and `[-thickness / 2, thickness / 2]` for
-    /// [`ReferenceSide::Center`]. The footprint of every engine spans this range.
+    /// [`ReferenceSide::Center`]. The footprint of every engine spans this range. The rule
+    /// is the Project Kernel's (`project_kernel::ReferenceSide::faces_across_axis`), so that
+    /// mesh and bounding box agree.
     pub fn faces_across_axis(&self) -> [f64; 2] {
-        match self.reference_side {
-            ReferenceSide::Left => [-self.thickness, 0.0],
-            ReferenceSide::Right => [0.0, self.thickness],
-            ReferenceSide::Center => [-self.thickness / 2.0, self.thickness / 2.0],
-        }
+        project_kernel::ReferenceSide::from(self.reference_side).faces_across_axis(self.thickness)
     }
 }
 
 /// Which line of a [`StraightWall`] its axis is, seen from the axis' start to its end
-/// point; the counterpart of the Project Kernel's Reference Side without its types.
+/// point; the counterpart of the Project Kernel's Reference Side without its types, mapped
+/// to and from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReferenceSide {
     /// The axis is the left long edge; the wall lies to the right of it.
@@ -73,6 +72,16 @@ impl From<project_kernel::ReferenceSide> for ReferenceSide {
             project_kernel::ReferenceSide::Left => Self::Left,
             project_kernel::ReferenceSide::Right => Self::Right,
             project_kernel::ReferenceSide::Center => Self::Center,
+        }
+    }
+}
+
+impl From<ReferenceSide> for project_kernel::ReferenceSide {
+    fn from(reference_side: ReferenceSide) -> Self {
+        match reference_side {
+            ReferenceSide::Left => Self::Left,
+            ReferenceSide::Right => Self::Right,
+            ReferenceSide::Center => Self::Center,
         }
     }
 }

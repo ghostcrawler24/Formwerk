@@ -15,12 +15,14 @@
 //! An end without connections has no list, a wall without any has no `connections`.
 //! Changes edit connections through [`RecordEdits`], which keeps both walls in step.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
+use crate::numerical_interpretation::{json_number, wall_axis};
 use crate::writing::format_project_record;
-use crate::{ChangedRecord, ProjectSnapshot};
+use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// One end of a wall's axis: its first or its last point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -229,14 +231,69 @@ impl<'a> RecordEdits<'a> {
 
     /// Dissolves the connection of the wall ends `a` and `b`, in both walls.
     pub(crate) fn disconnect(&mut self, a: &WallEndRef, b: &WallEndRef) {
-        self.remove_connection(a, b);
-        self.remove_connection(b, a);
+        self.edit_connections(a, |partners| partners.retain(|other| other != b));
+        self.edit_connections(b, |partners| partners.retain(|other| other != a));
     }
 
-    /// Removes `partner` from the connections of `at` only, e.g. when `partner`'s wall is
-    /// deleted.
-    pub(crate) fn remove_connection(&mut self, at: &WallEndRef, partner: &WallEndRef) {
-        self.edit_connections(at, |partners| partners.retain(|other| other != partner));
+    /// Dissolves, in both walls, each connection of the walls `wall_ids` (own end, partner
+    /// end) as edited so far for which `dissolves` holds, e.g. to a partner that does not
+    /// move along.
+    pub(crate) fn dissolve_connections<'id>(
+        &mut self,
+        wall_ids: impl IntoIterator<Item = &'id str>,
+        dissolves: impl Fn(&WallEndRef, &WallEndRef) -> bool,
+    ) {
+        for (own, partner) in self.connections_of(wall_ids) {
+            if dissolves(&own, &partner) {
+                self.disconnect(&own, &partner);
+            }
+        }
+    }
+
+    /// Removes every connection to the walls `wall_ids` from their partners outside
+    /// `wall_ids`, which stay connected to nothing there; the records of `wall_ids`
+    /// themselves stay as they are, e.g. because they are deleted.
+    pub(crate) fn remove_connections_to(&mut self, wall_ids: &BTreeSet<&str>) {
+        for (own, partner) in self.connections_of(wall_ids.iter().copied()) {
+            if !wall_ids.contains(partner.wall_id.as_str()) {
+                self.edit_connections(&partner, |partners| partners.retain(|other| *other != own));
+            }
+        }
+    }
+
+    /// The axis in plan of the wall `wall_id` as edited so far, `[[x, y]; 2]`. One that is
+    /// no wall, or whose axis is unreadable or not in the project's coordinate frame, is a
+    /// [`ProjectKernelError::InvalidChange`] naming it.
+    pub(crate) fn plan_axis(&self, wall_id: &str) -> Result<[[f64; 2]; 2], ProjectKernelError> {
+        let json = self.wall_json(wall_id).ok_or_else(|| {
+            ProjectKernelError::invalid_change(format!("{wall_id} is no wall of the project"))
+        })?;
+        let frame = json
+            .pointer("/placement/coordinateFrame")
+            .and_then(Value::as_str);
+        let [[start_x, start_y, _], [end_x, end_y, _]] = wall_axis(json)
+            .filter(|_| frame == Some("project"))
+            .ok_or_else(|| {
+                ProjectKernelError::invalid_change(format!("{wall_id} has no axis in plan"))
+            })?;
+        Ok([[start_x, start_y], [end_x, end_y]])
+    }
+
+    /// Gives the axis point of the wall end `at` the plan position `point`; z stays. Nothing
+    /// if the wall has no such axis point.
+    pub(crate) fn set_plan_point(&mut self, at: &WallEndRef, point: [f64; 2]) {
+        let Some(coordinates) = self
+            .object_mut(&at.wall_id)
+            .and_then(|json| json.pointer_mut("/placement/axis"))
+            .and_then(Value::as_array_mut)
+            .and_then(|axis| axis.get_mut(at.end.index()))
+            .and_then(Value::as_array_mut)
+        else {
+            return;
+        };
+        for (coordinate, value) in coordinates.iter_mut().zip(point) {
+            *coordinate = json_number(value);
+        }
     }
 
     /// The edited records, in the order they were first edited.
@@ -250,6 +307,29 @@ impl<'a> RecordEdits<'a> {
                     record.path,
                     Some(format_project_record(&record.json)),
                 )
+            })
+            .collect()
+    }
+
+    /// Every connection of the walls `wall_ids` as edited so far, as (own end, partner end),
+    /// wall by wall, start first.
+    fn connections_of<'id>(
+        &self,
+        wall_ids: impl IntoIterator<Item = &'id str>,
+    ) -> Vec<(WallEndRef, WallEndRef)> {
+        wall_ids
+            .into_iter()
+            .flat_map(|wall_id| {
+                self.connections(wall_id)
+                    .iter()
+                    .map(|(end, partner)| {
+                        let own = WallEndRef {
+                            wall_id: wall_id.to_string(),
+                            end,
+                        };
+                        (own, partner.clone())
+                    })
+                    .collect::<Vec<_>>()
             })
             .collect()
     }

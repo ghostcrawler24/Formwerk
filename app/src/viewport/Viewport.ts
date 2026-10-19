@@ -42,6 +42,15 @@ import {
   WebGLRenderer,
 } from "three";
 
+import {
+  WALL_ENDS,
+  axisPoint,
+  facesAcrossAxis,
+  leftOfAxis,
+  type PlanWall,
+  type WallEnd,
+} from "../plan/WallPlan";
+
 /** A point in project coordinates, in metres. In the floor plan x points right, y up. */
 export interface ProjectPoint {
   readonly x: number;
@@ -66,21 +75,12 @@ export interface ViewportMesh {
 
 /**
  * A wall in plan, for its hotspots: the axis, which is its reference line, the thickness and
- * on which side of the body the axis lies, looking from its start to its end point. A
- * `SceneWall` of `BackendClient` is one.
+ * on which side of the body the axis lies, looking from its start to its end point (see
+ * `PlanWall`). A `SceneWall` of `BackendClient` is one.
  */
-export interface ViewportWall {
+export interface ViewportWall extends PlanWall {
   /** ID of the wall (a Project Entity ID). */
   readonly entityId: string;
-  /** Start and end point of the axis as [x, y], in project coordinates (metres). */
-  readonly axis: readonly [readonly [number, number], readonly [number, number]];
-  /** Total thickness across the axis, in metres. */
-  readonly thickness: number;
-  /**
-   * `"left"`: the axis is the left long edge, the body lies to its right; `"right"` the
-   * other way round; `"center"`: the axis lies in the middle of the body.
-   */
-  readonly referenceSide: "left" | "right" | "center";
 }
 
 /**
@@ -95,12 +95,12 @@ export interface ViewportScene {
 
 /**
  * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
- * mesh); an end point of the axis of a wall (`"endpoint"`, `end` 0 at the start, 1 at the
- * end); a long edge of a wall (`"edge"`, `side` looking from the start to the end point).
+ * mesh); an end point of the axis of a wall (`"endpoint"`, `end` `"start"` or `"end"`); a
+ * long edge of a wall (`"edge"`, `side` looking from the start to the end point).
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
-  | { readonly kind: "endpoint"; readonly entityId: string; readonly end: 0 | 1 }
+  | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd }
   | { readonly kind: "edge"; readonly entityId: string; readonly side: "left" | "right" };
 
 /** A line of the preview, e.g. the axis of the wall the wall tool would create. */
@@ -766,25 +766,26 @@ export class Viewport {
     // A wall without a display mesh shows nothing to hit.
     const shown = new Set(this.#objects.children.map((object) => object.name));
     for (const wall of this.#walls.filter((candidate) => shown.has(candidate.entityId))) {
-      const [start, end] = wall.axis.map(([x, y]) => ({ x, y }));
-      for (const [index, corner] of [start, end].entries()) {
-        const distance = Math.hypot(point.x - corner.x, point.y - corner.y);
+      for (const end of WALL_ENDS) {
+        const [x, y] = axisPoint(wall.axis, end);
+        const distance = Math.hypot(point.x - x, point.y - y);
         if (distance <= radius) {
-          endpoints.push([
-            distance,
-            { kind: "endpoint", entityId: wall.entityId, end: index === 0 ? 0 : 1 },
-          ]);
+          endpoints.push([distance, { kind: "endpoint", entityId: wall.entityId, end }]);
         }
       }
-      const length = Math.hypot(end.x - start.x, end.y - start.y);
-      if (length === 0) {
+      const [start, end] = wall.axis.map(([x, y]) => ({ x, y }));
+      if (start.x === end.x && start.y === end.y) {
         continue;
       }
-      // The unit vector to the left of the axis, looking from its start to its end point.
-      const left = { x: -(end.y - start.y) / length, y: (end.x - start.x) / length };
+      const left = leftOfAxis(wall.axis);
       // How far `point` lies to the left of the axis.
       const across = (point.x - start.x) * left.x + (point.y - start.y) * left.y;
-      for (const [side, offset] of longEdgeOffsets(wall)) {
+      const [rightFace, leftFace] = facesAcrossAxis(wall.referenceSide, wall.thickness);
+      const faces: ["left" | "right", number][] = [
+        ["left", leftFace],
+        ["right", rightFace],
+      ];
+      for (const [side, offset] of faces) {
         const shift = (corner: ProjectPoint) => ({
           x: corner.x + left.x * offset,
           y: corner.y + left.y * offset,
@@ -988,19 +989,6 @@ function previewPoints(shape: PreviewLine | PreviewRectangle | PreviewPolygon): 
       return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }, a];
     }
   }
-}
-
-/**
- * How far the left and the right long edge of `wall` lie to the left of its axis, in
- * metres, by its reference side.
- */
-function longEdgeOffsets(wall: ViewportWall): [["left", number], ["right", number]] {
-  const { thickness } = wall;
-  const left = { left: 0, center: thickness / 2, right: thickness }[wall.referenceSide];
-  return [
-    ["left", left],
-    ["right", left - thickness],
-  ];
 }
 
 /** The distance in the plan from `point` to the segment from `start` to `end`. */

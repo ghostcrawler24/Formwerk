@@ -76,21 +76,19 @@ export function renameRow(list: StoreyList, key: string, name: string): StoreyLi
  * move with it, keeping their heights.
  */
 export function typeElevation(list: StoreyList, key: string, text: string): StoreyList {
-  const index = list.rows.findIndex((row) => row.key === key);
-  if (index === -1) {
-    return list;
-  }
-  const rows = list.rows.map((row, at) => (at === index ? { ...row, elevationText: text } : row));
-  const elevation = elevationOf(rows[index]);
+  const typed = updateRow(list, key, (row) => ({ ...row, elevationText: text }));
+  const index = typed.rows.findIndex((row) => row.key === key);
+  const elevation = index === -1 ? null : elevationOf(typed.rows[index]);
   if (elevation === null) {
-    return { ...list, rows };
+    return typed;
   }
+  const rows = [...typed.rows];
   const below = rows[index - 1];
   const belowElevation = below === undefined ? null : elevationOf(below);
   if (belowElevation !== null) {
     rows[index - 1] = { ...below, heightText: formatMetres(elevation - belowElevation) };
   }
-  return { ...list, rows: stackAbove(rows, index) };
+  return { ...typed, rows: stackAbove(rows, index) };
 }
 
 /**
@@ -110,12 +108,12 @@ export function settleElevation(list: StoreyList, key: string): StoreyList {
  * it a height (see {@link heightOf}), every Storey above moves by the difference.
  */
 export function typeHeight(list: StoreyList, key: string, text: string): StoreyList {
-  const index = list.rows.findIndex((row) => row.key === key);
-  if (index === -1) {
-    return list;
+  const typed = updateRow(list, key, (row) => ({ ...row, heightText: text }));
+  const index = typed.rows.findIndex((row) => row.key === key);
+  if (index === -1 || heightOf(typed.rows[index]) === null) {
+    return typed;
   }
-  const rows = list.rows.map((row, at) => (at === index ? { ...row, heightText: text } : row));
-  return { ...list, rows: heightOf(rows[index]) === null ? rows : stackAbove(rows, index) };
+  return { ...typed, rows: stackAbove(typed.rows, index) };
 }
 
 /** Like {@link settleElevation}, for the field „Geschosshöhe“. */

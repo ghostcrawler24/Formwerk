@@ -7,10 +7,10 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::{Number, Value};
+use serde_json::Value;
 
-use crate::connection::{RecordEdits, WallEndRef};
-use crate::numerical_interpretation::round_coordinate;
+use crate::connection::RecordEdits;
+use crate::numerical_interpretation::{json_number, round_coordinate};
 use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// The records of the components `entity_ids` moved by `offset`, `[dx, dy]` in metres. A
@@ -26,14 +26,16 @@ pub(crate) fn move_objects(
     offset: [f64; 2],
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     if entity_ids.is_empty() {
-        return Err(invalid("moving needs at least one 3D Object".to_string()));
+        return Err(ProjectKernelError::invalid_change(
+            "moving needs at least one 3D Object".to_string(),
+        ));
     }
     let objects = entity_ids
         .iter()
         .map(|id| {
-            snapshot
-                .first_object(id)
-                .ok_or_else(|| invalid(format!("{id} is no 3D Object of the project")))
+            snapshot.first_object(id).ok_or_else(|| {
+                ProjectKernelError::invalid_change(format!("{id} is no 3D Object of the project"))
+            })
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -52,15 +54,22 @@ pub(crate) fn move_objects(
             if is_moved_host(object, entity_ids) {
                 continue;
             }
-            return Err(invalid(match object.host_reference() {
-                Some(host) => format!(
-                    "{} is a Subblock of {host} and moves only with its host",
-                    object.id()
-                ),
-                None => format!("{} is a Subblock and moves only with its host", object.id()),
-            }));
+            return Err(ProjectKernelError::invalid_change(
+                match object.host_reference() {
+                    Some(host) => format!(
+                        "{} is a Subblock of {host} and moves only with its host",
+                        object.id()
+                    ),
+                    None => format!("{} is a Subblock and moves only with its host", object.id()),
+                },
+            ));
         }
-        let no_axis = || invalid(format!("{} has no axis in plan to move", object.id()));
+        let no_axis = || {
+            ProjectKernelError::invalid_change(format!(
+                "{} has no axis in plan to move",
+                object.id()
+            ))
+        };
         if frame != Some("project") {
             return Err(no_axis());
         }
@@ -75,8 +84,7 @@ pub(crate) fn move_objects(
             // x and y; z stays.
             for (coordinate, delta) in point.iter_mut().zip(offset) {
                 if let Some(value) = coordinate.as_f64() {
-                    *coordinate = Number::from_f64(round_coordinate(value + delta))
-                        .map_or(Value::Null, Value::Number);
+                    *coordinate = json_number(round_coordinate(value + delta));
                 }
             }
         }
@@ -84,17 +92,9 @@ pub(crate) fn move_objects(
     }
 
     let moved_ids = moved_ids.into_iter().collect::<BTreeSet<_>>();
-    for &wall_id in &moved_ids {
-        for (end, partner) in edits.connections(wall_id).iter() {
-            if !moved_ids.contains(partner.wall_id.as_str()) {
-                let own = WallEndRef {
-                    wall_id: wall_id.to_string(),
-                    end,
-                };
-                edits.disconnect(&own, partner);
-            }
-        }
-    }
+    edits.dissolve_connections(moved_ids.iter().copied(), |_, partner| {
+        !moved_ids.contains(partner.wall_id.as_str())
+    });
     Ok(edits.into_changed_records())
 }
 
@@ -103,8 +103,4 @@ fn is_moved_host(object: &Object3d, entity_ids: &[String]) -> bool {
     object
         .host_reference()
         .is_some_and(|host| entity_ids.iter().any(|id| id == host))
-}
-
-fn invalid(reason: String) -> ProjectKernelError {
-    ProjectKernelError::InvalidChange { reason }
 }
