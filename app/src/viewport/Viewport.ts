@@ -60,10 +60,44 @@ export interface ViewportMesh {
   readonly indices: readonly number[];
 }
 
-/** What the viewport shows: display meshes, e.g. those of one Storey. */
+/**
+ * A wall in plan, for its hotspots: the axis, which is its reference line, the thickness and
+ * on which side of the body the axis lies, looking from its start to its end point. A
+ * `SceneWall` of `BackendClient` is one.
+ */
+export interface ViewportWall {
+  /** ID of the wall (a Project Entity ID). */
+  readonly entityId: string;
+  /** Start and end point of the axis as [x, y], in project coordinates (metres). */
+  readonly axis: readonly [readonly [number, number], readonly [number, number]];
+  /** Total thickness across the axis, in metres. */
+  readonly thickness: number;
+  /**
+   * `"left"`: the axis is the left long edge, the body lies to its right; `"right"` the
+   * other way round; `"center"`: the axis lies in the middle of the body.
+   */
+  readonly referenceSide: "left" | "right" | "center";
+}
+
+/**
+ * What the viewport shows: display meshes, e.g. those of one Storey, and the walls among
+ * them in plan, whose hotspots a click reports, as far as they have a mesh; without `walls`,
+ * a click reports bodies only.
+ */
 export interface ViewportScene {
   readonly meshes: readonly ViewportMesh[];
+  readonly walls?: readonly ViewportWall[];
 }
+
+/**
+ * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
+ * mesh); an end point of the axis of a wall (`"endpoint"`, `end` 0 at the start, 1 at the
+ * end); a long edge of a wall (`"edge"`, `side` looking from the start to the end point).
+ */
+export type ViewportHotspot =
+  | { readonly kind: "body"; readonly entityId: string }
+  | { readonly kind: "endpoint"; readonly entityId: string; readonly end: 0 | 1 }
+  | { readonly kind: "edge"; readonly entityId: string; readonly side: "left" | "right" };
 
 /** A line of the preview, e.g. the axis of the wall the wall tool would create. */
 export interface PreviewLine {
@@ -101,6 +135,11 @@ export interface ViewportPointer {
   /** `"click"`: a click with the primary button. */
   readonly kind: "move" | "click";
   readonly point: ProjectPoint;
+  /**
+   * Where the pointer is on the screen, in px from the top left corner of the viewport,
+   * e.g. for a palette at the pointer.
+   */
+  readonly offset: { readonly x: number; readonly y: number };
   /** Whether Shift was held. */
   readonly shift: boolean;
   /**
@@ -142,9 +181,16 @@ export interface ViewportOptions {
   readonly renderer?: "webgl" | "none";
   /**
    * A click with the primary button: the ID of the component under the pointer, `null`
-   * beside every component, and the click as `onPointer` got it just before.
+   * beside every component, the click as `onPointer` got it just before, and the hotspots
+   * under the pointer. These are, in this order, the end points of the axes of walls within
+   * {@link HOTSPOT_PIXELS} on the screen, their long edges as near, each kind the nearest
+   * first, and then the bodies under the pointer, the topmost first; none beside all of them.
    */
-  readonly onPick?: (entityId: string | null, pointer: ViewportPointer) => void;
+  readonly onPick?: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => void;
   /**
    * The pointer moved or clicked; not while the middle button moves the view. During a
    * drag it moves, but there is no click.
@@ -169,6 +215,11 @@ export interface ViewportContent {
 
 /** A press of the primary button that moves farther than this, in px, is a drag. */
 const DRAG_PIXELS = 4;
+/**
+ * A click as close as this to an end point of an axis or to a long edge, in px on the
+ * screen, hits it.
+ */
+export const HOTSPOT_PIXELS = 6;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
 const DEFAULT_PIXELS_PER_METRE = 50;
 /** Zoom limits: 0.5 px per metre (800 px show 1.6 km) up to 20 px per millimetre. */
@@ -216,6 +267,8 @@ export class Viewport {
   readonly #objects = new Group();
   /** The filled meshes of all components, which a click can hit. */
   #fills: Mesh[] = [];
+  /** The walls of the scene in plan, whose end points and long edges a click can hit. */
+  #walls: readonly ViewportWall[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
   readonly #highlightFillMaterial: MeshBasicMaterial;
@@ -306,6 +359,7 @@ export class Viewport {
    */
   setScene(scene: ViewportScene): void {
     this.#clearObjects();
+    this.#walls = structuredClone(scene.walls ?? []);
     const byId = new Map<string, Group>();
     for (const mesh of scene.meshes) {
       const geometry = new BufferGeometry();
@@ -468,6 +522,7 @@ export class Viewport {
           this.#options.onPointer?.({
             kind: "move",
             point,
+            offset: this.#offset(event),
             shift: event.shiftKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           });
@@ -509,11 +564,16 @@ export class Viewport {
           const pointer: ViewportPointer = {
             kind: "click",
             point,
+            offset: this.#offset(event),
             shift: event.shiftKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
-          this.#options.onPick?.(this.#pick(event), pointer);
+          const bodies = this.#pick(event);
+          this.#options.onPick?.(bodies[0] ?? null, pointer, [
+            ...this.#wallHotspots(point),
+            ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
+          ]);
         }
       },
       options,
@@ -630,15 +690,64 @@ export class Viewport {
     return { x: point.x, y: point.y };
   }
 
-  /** The ID of the component under the pointer of `event`, looking down from the camera. */
-  #pick(event: MouseEvent): string | null {
+  /**
+   * The IDs of the components under the pointer of `event`, looking down from the camera,
+   * the topmost first.
+   */
+  #pick(event: MouseEvent): string[] {
     const device = this.#deviceCoordinates(event);
     if (device === null) {
-      return null;
+      return [];
     }
     this.#raycaster.setFromCamera(device, this.#camera);
-    const [hit] = this.#raycaster.intersectObjects(this.#fills, false);
-    return hit?.object.parent?.name ?? null;
+    const ids = this.#raycaster
+      .intersectObjects(this.#fills, false)
+      .map((hit) => hit.object.parent?.name)
+      .filter((id) => id !== undefined);
+    return [...new Set(ids)];
+  }
+
+  /**
+   * The end points and long edges of the walls within {@link HOTSPOT_PIXELS} of `point` on
+   * the screen: first the end points, then the edges, each the nearest first.
+   */
+  #wallHotspots(point: ProjectPoint): ViewportHotspot[] {
+    const radius = HOTSPOT_PIXELS / this.#pixelsPerMetre;
+    const endpoints: [number, ViewportHotspot][] = [];
+    const edges: [number, ViewportHotspot][] = [];
+    // A wall without a display mesh shows nothing to hit.
+    const shown = new Set(this.#objects.children.map((object) => object.name));
+    for (const wall of this.#walls.filter((candidate) => shown.has(candidate.entityId))) {
+      const [start, end] = wall.axis.map(([x, y]) => ({ x, y }));
+      for (const [index, corner] of [start, end].entries()) {
+        const distance = Math.hypot(point.x - corner.x, point.y - corner.y);
+        if (distance <= radius) {
+          endpoints.push([
+            distance,
+            { kind: "endpoint", entityId: wall.entityId, end: index === 0 ? 0 : 1 },
+          ]);
+        }
+      }
+      const length = Math.hypot(end.x - start.x, end.y - start.y);
+      if (length === 0) {
+        continue;
+      }
+      // The unit vector to the left of the axis, looking from its start to its end point.
+      const left = { x: -(end.y - start.y) / length, y: (end.x - start.x) / length };
+      for (const [side, offset] of longEdgeOffsets(wall)) {
+        const shift = (corner: ProjectPoint) => ({
+          x: corner.x + left.x * offset,
+          y: corner.y + left.y * offset,
+        });
+        const distance = distanceToSegment(point, shift(start), shift(end));
+        if (distance <= radius) {
+          edges.push([distance, { kind: "edge", entityId: wall.entityId, side }]);
+        }
+      }
+    }
+    const nearestFirst = (hits: [number, ViewportHotspot][]) =>
+      hits.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+    return [...nearestFirst(endpoints), ...nearestFirst(edges)];
   }
 
   /**
@@ -789,6 +898,33 @@ function previewPoints(shape: PreviewLine | PreviewRectangle): ProjectPoint[] {
       return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }, a];
     }
   }
+}
+
+/**
+ * How far the left and the right long edge of `wall` lie to the left of its axis, in
+ * metres, by its reference side.
+ */
+function longEdgeOffsets(wall: ViewportWall): [["left", number], ["right", number]] {
+  const { thickness } = wall;
+  const left = { left: 0, center: thickness / 2, right: thickness }[wall.referenceSide];
+  return [
+    ["left", left],
+    ["right", left - thickness],
+  ];
+}
+
+/** The distance in the plan from `point` to the segment from `start` to `end`. */
+function distanceToSegment(point: ProjectPoint, start: ProjectPoint, end: ProjectPoint): number {
+  const along = { x: end.x - start.x, y: end.y - start.y };
+  const squared = along.x ** 2 + along.y ** 2;
+  const share =
+    squared === 0
+      ? 0
+      : Math.min(
+          1,
+          Math.max(0, ((point.x - start.x) * along.x + (point.y - start.y) * along.y) / squared),
+        );
+  return Math.hypot(point.x - (start.x + along.x * share), point.y - (start.y + along.y * share));
 }
 
 /** The renderer `choice` asks for; without a choice WebGL 2 where the browser has it. */

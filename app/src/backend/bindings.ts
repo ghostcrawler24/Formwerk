@@ -391,6 +391,23 @@ name: string;
  */
 lastOpened: string }
 /**
+ * Where the axis of a wall lies on its body, looking from the start to the end point of
+ * the axis: on its left long edge, on its right one, or in the middle between them.
+ */
+export type ReferenceSide = 
+/**
+ * The axis is the left long edge; the thickness grows to the right.
+ */
+"left" | 
+/**
+ * The axis is the right long edge; the thickness grows to the left.
+ */
+"right" | 
+/**
+ * The axis lies in the middle; half the thickness on each side.
+ */
+"center"
+/**
  * Display mesh of one 3D Object as number sequences, in project coordinates (metres) with
  * Z up. Every face has its own vertices; triangles run counter-clockwise seen from
  * outside.
@@ -421,9 +438,17 @@ export type SceneWall = {
  */
 entityId: string; 
 /**
- * Start and end point of the axis in plan, `[x, y]` in metres.
+ * Start and end point of the axis, the reference line, in plan, `[x, y]` in metres.
  */
 axis: [([number, number]), ([number, number])]; 
+/**
+ * Total thickness across the axis (metres).
+ */
+thickness: number; 
+/**
+ * On which side of the body the axis lies.
+ */
+referenceSide: ReferenceSide; 
 /**
  * The wall ends each end of the axis is connected to (Verknüpfung).
  */
@@ -465,9 +490,10 @@ storeyId: string;
  */
 meshes: SceneMesh[]; 
 /**
- * The data of each wall of the Storey with typed wall parameters that the tools work
- * with, e.g. to snap to a wall end, in the order of the project's 3D Objects; also of
- * a wall the engine rejects.
+ * The data of each wall of the Storey with typed wall parameters that the tools and
+ * the hotspots of the viewport (body, end points of the axis, long edges) work with,
+ * e.g. to snap to a wall end, in the order of the project's 3D Objects; also of a wall
+ * the engine rejects.
  */
 walls: SceneWall[] }
 /**

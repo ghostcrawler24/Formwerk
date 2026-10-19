@@ -4,6 +4,7 @@ import {
   Viewport,
   type PreviewShape,
   type ViewportDrag,
+  type ViewportHotspot,
   type ViewportPointer,
   type ViewportScene,
 } from "./Viewport";
@@ -19,7 +20,11 @@ export interface ViewportViewProps {
   /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
   highlighted?: ReadonlySet<string>;
   /** See {@link ViewportOptions.onPick}. */
-  onPick?: (entityId: string | null, pointer: ViewportPointer) => void;
+  onPick?: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => void;
   /** See {@link ViewportOptions.onPointer}. */
   onPointer?: (pointer: ViewportPointer) => void;
   /** See {@link ViewportOptions.onDrag}. */
@@ -62,7 +67,8 @@ export function ViewportView({
       return;
     }
     const created = new Viewport(element, {
-      onPick: (entityId, pointer) => handlers.current.onPick?.(entityId, pointer),
+      onPick: (entityId, pointer, hotspots) =>
+        handlers.current.onPick?.(entityId, pointer, hotspots),
       onPointer: (pointer) => handlers.current.onPointer?.(pointer),
       onDrag: (drag) => handlers.current.onDrag?.(drag),
     });

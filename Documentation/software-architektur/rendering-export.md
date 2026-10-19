@@ -169,15 +169,16 @@ Der Renderer läuft technisch in der UI: three.js hängt ein `<canvas>` in den V
 Backend ──(Anzeige-Daten über BackendClient)──► UI ──► Viewport.setScene(...)
 Werkzeug in der UI ──► Viewport.setPreview(Formen: Linie, Rechteck, verschobene Umrisse; oder keine)
 Auswahl in der UI ──► Viewport.setHighlighted(IDs, die hervorgehoben sind)
-Viewport ──(Klick auf Bauteil)──► onPick("wall-001") ──► UI ──► Absicht über BackendClient ans Backend
-Viewport ──(Zeiger bewegt / geklickt)──► onPointer(Punkt in Projektkoordinaten, Meter; Shift) ──► Werkzeug in der UI
+Viewport ──(Klick auf Bauteil)──► onPick("wall-001", Klick, Hotspots: Endpunkt, Längskante, Körper mit Wand-ID) ──► UI ──► Absicht über BackendClient ans Backend
+Viewport ──(Zeiger bewegt / geklickt)──► onPointer(Punkt in Projektkoordinaten, Meter; px im Viewport; Shift) ──► Werkzeug in der UI
 Viewport ──(Ziehen mit der linken Taste)──► onDrag(Ecken; beim Loslassen berührte IDs) ──► Werkzeug in der UI
 ```
 
 - Die übrige UI weiß nicht, welche Engine im Viewport zeichnet. Außer dem Viewport importiert kein Modul der UI three.js; ein Test in `app/tests/three-boundary.test.ts` prüft das.
 - Die Engine kennt nur Anzeige-Daten und IDs, keine Projektlogik und keinen UI-Zustand.
 - Das Backend schickt Daten, keine three.js-Objekte.
-- Der Renderer lässt sich abschalten. Szenenaufbau (ein Objekt pro Bauteil), Klick auf Bauteil und Umrechnung in Projektkoordinaten laufen auch ohne ihn, deshalb lassen sie sich in jsdom ohne WebGL testen (Seam C in [ADR 0001](../../docs/adr/0001-teststrategie.md)).
+- Der Viewport hat keine Logik der Auswahl und der Werkzeuge: Er meldet bei einem Klick, welche **Hotspots** der Zeiger trifft (Endpunkte der Achse und Längskanten einer Wand mit einem Fangradius von 6 px auf dem Bildschirm, vor dem Körper; dazu bekommt er mit der Szene je Wand Achse, Dicke und Bezugsseite). Was ein Hotspot anbietet, z. B. die Aktionen der Pet Palette, entscheidet die UI außerhalb des Viewports ([#50](https://github.com/ghostcrawler24/Formwerk/issues/50)).
+- Der Renderer lässt sich abschalten. Szenenaufbau (ein Objekt pro Bauteil), Klick auf Bauteil samt Hotspots und Umrechnung in Projektkoordinaten laufen auch ohne ihn, deshalb lassen sie sich in jsdom ohne WebGL testen (Seam C in [ADR 0001](../../docs/adr/0001-teststrategie.md)).
 
 **Gebaut in M1** ([#30](https://github.com/ghostcrawler24/Formwerk/issues/30)): der Grundriss, eine orthografische Draufsicht auf die Anzeige-Meshes (Blick von oben auf Z) mit Verschieben über die mittlere Maustaste und Zoom mit dem Mausrad. Er zeichnet über WebGL2; WebGPU kommt später. Planlinien, Schnittschraffur und die 3D-View kommen mit M3. Schnittstelle und Bedienung im Einzelnen: *Viewport* in [`app/README.md`](../../app/README.md#viewport).
 

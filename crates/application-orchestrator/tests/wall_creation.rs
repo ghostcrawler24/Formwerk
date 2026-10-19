@@ -1,8 +1,8 @@
 //! „Wand anlegen“ on the open project, at Seam B (ADR 0001).
 
 use application_orchestrator::{
-    ChangeStatus, DiagnosticSeverity, NewWall, OrchestratorError, ProjectDiagnostic, SceneWall,
-    WallConnections, WallEnd, WallEndRef,
+    ChangeStatus, DiagnosticSeverity, NewWall, OrchestratorError, ProjectDiagnostic, ReferenceSide,
+    SceneWall, WallConnections, WallEnd, WallEndRef,
 };
 
 mod support;
@@ -164,6 +164,8 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
             SceneWall {
                 entity_id: "wall-001".to_string(),
                 axis: [[0.0, 0.0], [4.0, 0.0]],
+                thickness: 0.24,
+                reference_side: ReferenceSide::Center,
                 connections: WallConnections {
                     start: Vec::new(),
                     end: vec![end_of("wall-002", WallEnd::Start)],
@@ -172,6 +174,8 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
             SceneWall {
                 entity_id: "wall-002".to_string(),
                 axis: [[4.0, 0.0], [4.0, 3.0]],
+                thickness: 0.24,
+                reference_side: ReferenceSide::Center,
                 connections: WallConnections {
                     start: vec![end_of("wall-001", WallEnd::End)],
                     end: Vec::new(),

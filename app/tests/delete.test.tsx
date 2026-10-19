@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -26,14 +26,10 @@ afterEach(() => {
 function musterhaus(): ProjectState {
   const project = mockProject(FOLDER, "Musterhaus");
   project.scenes = [
-    {
-      storeyId: "storey-ground",
-      meshes: [
-        mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
-        mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }),
-      ],
-      walls: [],
-    },
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
   ];
   return project;
 }
@@ -155,8 +151,8 @@ test("Entf during a move deletes the selection and cancels the move, so the next
   const statusbar = screen.getByRole("contentinfo");
 
   fireEvent.click(plan, ON_WALL_001);
-  fireEvent.keyDown(document.body, { key: "g" });
-  fireEvent.click(plan, { clientX: 300, clientY: 300 });
+  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Verschieben" }));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   fireEvent.keyDown(document.body, { key: "Delete" });
 

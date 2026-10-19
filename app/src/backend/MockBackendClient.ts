@@ -8,10 +8,12 @@ import type {
   ProjectState,
   ProjectStorey,
   RecentProject,
+  ReferenceSide,
   Result,
   SceneMesh,
   SceneWall,
   StoreyEntry,
+  StoreyScene,
   WallEnd,
   WallEndRef,
 } from "./BackendClient";
@@ -197,7 +199,13 @@ export class MockBackendClient implements BackendClient {
       { x: wall.end[0], y: wall.end[1] },
       { thickness: wall.thickness, height: wall.height, elevation: storey.elevation },
     );
-    const newWall: SceneWall = { entityId, axis, connections };
+    const newWall: SceneWall = {
+      entityId,
+      axis,
+      thickness: wall.thickness,
+      referenceSide: "center",
+      connections,
+    };
     const changed: ProjectState = {
       ...project,
       // Like the kernel, every connection stands in both walls.
@@ -535,7 +543,7 @@ export function mockProject(folder: string, name: string): ProjectState {
     storeys: [{ id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 }],
     diagnostics: [],
     geometryHints: [],
-    scenes: [{ storeyId: "storey-ground", meshes: [], walls: [] }],
+    scenes: [mockStoreyScene("storey-ground")],
     undo: null,
     redo: null,
   };
@@ -549,6 +557,51 @@ export interface MockWallMeasures {
   height?: number;
   /** Height of the axis, the elevation of its Storey; default 0. */
   elevation?: number;
+  /** On which side of the body the axis lies; default `center`, like the wall tool. */
+  referenceSide?: ReferenceSide;
+}
+
+/** A straight wall of a scene of the mock, from `start` to `end`, without connections. */
+export interface MockWall {
+  entityId: string;
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+  measures?: MockWallMeasures;
+}
+
+/**
+ * The scene of the Storey `storeyId` with `walls`, as the core sends it: the display mesh
+ * (see {@link mockWallMesh}) and the wall data (see {@link mockSceneWall}) of each.
+ */
+export function mockStoreyScene(storeyId: string, walls: readonly MockWall[] = []): StoreyScene {
+  return {
+    storeyId,
+    meshes: walls.map(({ entityId, start, end, measures }) =>
+      mockWallMesh(entityId, start, end, measures),
+    ),
+    walls: walls.map(({ entityId, start, end, measures }) =>
+      mockSceneWall(entityId, start, end, measures),
+    ),
+  };
+}
+
+/** The data of a straight wall from `start` to `end` without connections, as the core sends it. */
+export function mockSceneWall(
+  entityId: string,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  { thickness = 0.24, referenceSide = "center" }: MockWallMeasures = {},
+): SceneWall {
+  return {
+    entityId,
+    axis: [
+      [start.x, start.y],
+      [end.x, end.y],
+    ],
+    thickness,
+    referenceSide,
+    connections: { start: [], end: [] },
+  };
 }
 
 /**
@@ -560,20 +613,27 @@ export function mockWallMesh(
   entityId: string,
   start: { x: number; y: number },
   end: { x: number; y: number },
-  { thickness = 0.24, height = 2.8, elevation = 0 }: MockWallMeasures = {},
+  {
+    thickness = 0.24,
+    height = 2.8,
+    elevation = 0,
+    referenceSide = "center",
+  }: MockWallMeasures = {},
 ): SceneMesh {
   const length = Math.hypot(end.x - start.x, end.y - start.y);
-  // Half the thickness to the left of the axis.
-  const left = {
-    x: (-(end.y - start.y) / length) * (thickness / 2),
-    y: ((end.x - start.x) / length) * (thickness / 2),
-  };
+  // The unit vector to the left of the axis, and how far the long edges lie that way.
+  const unit = { x: -(end.y - start.y) / length, y: (end.x - start.x) / length };
+  const leftOffset = { left: 0, center: thickness / 2, right: thickness }[referenceSide];
+  const beside = (point: { x: number; y: number }, offset: number) => ({
+    x: point.x + unit.x * offset,
+    y: point.y + unit.y * offset,
+  });
   // The footprint, counter-clockwise seen from above.
   const footprint = [
-    { x: start.x - left.x, y: start.y - left.y },
-    { x: end.x - left.x, y: end.y - left.y },
-    { x: end.x + left.x, y: end.y + left.y },
-    { x: start.x + left.x, y: start.y + left.y },
+    beside(start, leftOffset - thickness),
+    beside(end, leftOffset - thickness),
+    beside(end, leftOffset),
+    beside(start, leftOffset),
   ];
   const bottom = elevation;
   const top = elevation + height;

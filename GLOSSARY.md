@@ -139,6 +139,14 @@ _Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry,
 Abmachung, über die sich jede Komponente der Oberfläche (Panel, Tab, Dialog, Topbar, Statusleiste) mit id, Titel und bevorzugtem Platz bei der UI Shell anmeldet, ohne ihren Platz je zu erfahren; die Anordnung bestimmt allein die Shell. Hat mit dem Layout (Plan) nichts zu tun.
 _Avoid_: Layout (für die Anordnung der Oberfläche), Panel-Layout
 
+**Hotspot**:
+Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der Körper, ein Endpunkt der Achse (eine Ecke) oder eine Längskante. Der Viewport meldet sie, was sie anbietet, entscheidet die UI.
+_Avoid_: Griff, Handle
+
+**Pet Palette**:
+Kleine Palette am Zeiger wie in ArchiCAD, die ein Klick auf ein ausgewähltes Bauteil öffnet; sie bietet die Aktionen an, die am getroffenen Hotspot möglich sind, die erste vorgewählt.
+_Avoid_: Kontextmenü
+
 ## Git und Änderungen
 
 **Save**:

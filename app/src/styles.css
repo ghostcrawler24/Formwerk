@@ -126,6 +126,26 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Pet Palette: a small row of actions at the pointer over the plan, like ArchiCAD's, with
+   the corner radius of menus (m). It lies over the plan, so it has a shadow. The first
+   entry has the focus: preselected, it is outlined in --accent. */
+.pet-palette {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+
+.pet-palette .btn:focus {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* Start screen: one column in the middle of the window. */
 .start-screen {
   display: flex;

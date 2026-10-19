@@ -1,6 +1,7 @@
 //! Scene of each Storey: the display meshes of its walls, built by the [`GeometryEngine`]
 //! from the Project Kernel's typed wall parameters, a geometry hint for every wall the
-//! engine rejects, and the data of each wall the tools work with (axis, connections).
+//! engine rejects, and the data of each wall the tools and the hotspots of the viewport
+//! work with (axis, thickness, reference side, connections).
 //!
 //! Only changed walls are built again (ADR 0004): the meshes stay in memory under the
 //! kernel's cache key of the wall, and only a wall with a key the orchestrator does not
@@ -22,9 +23,10 @@ pub struct StoreyScene {
     /// of the project's 3D Objects. A wall the engine rejects is missing here and stands
     /// in the geometry hints instead.
     pub meshes: Vec<SceneMesh>,
-    /// The data of each wall of the Storey with typed wall parameters that the tools work
-    /// with, e.g. to snap to a wall end, in the order of the project's 3D Objects; also of
-    /// a wall the engine rejects.
+    /// The data of each wall of the Storey with typed wall parameters that the tools and
+    /// the hotspots of the viewport (body, end points of the axis, long edges) work with,
+    /// e.g. to snap to a wall end, in the order of the project's 3D Objects; also of a wall
+    /// the engine rejects.
     pub walls: Vec<SceneWall>,
 }
 
@@ -34,10 +36,27 @@ pub struct StoreyScene {
 pub struct SceneWall {
     /// ID of the wall's 3D Object.
     pub entity_id: String,
-    /// Start and end point of the axis in plan, `[x, y]` in metres.
+    /// Start and end point of the axis, the reference line, in plan, `[x, y]` in metres.
     pub axis: [[f64; 2]; 2],
+    /// Total thickness across the axis (metres).
+    pub thickness: f64,
+    /// On which side of the body the axis lies.
+    pub reference_side: ReferenceSide,
     /// The wall ends each end of the axis is connected to (Verknüpfung).
     pub connections: WallConnections,
+}
+
+/// Where the axis of a wall lies on its body, looking from the start to the end point of
+/// the axis: on its left long edge, on its right one, or in the middle between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ReferenceSide {
+    /// The axis is the left long edge; the thickness grows to the right.
+    Left,
+    /// The axis is the right long edge; the thickness grows to the left.
+    Right,
+    /// The axis lies in the middle; half the thickness on each side.
+    Center,
 }
 
 /// One end of a wall's axis.
@@ -111,12 +130,24 @@ impl From<&WallConnections> for project_kernel::WallConnections {
     }
 }
 
+impl From<project_kernel::ReferenceSide> for ReferenceSide {
+    fn from(reference_side: project_kernel::ReferenceSide) -> Self {
+        match reference_side {
+            project_kernel::ReferenceSide::Left => Self::Left,
+            project_kernel::ReferenceSide::Right => Self::Right,
+            project_kernel::ReferenceSide::Center => Self::Center,
+        }
+    }
+}
+
 impl From<&WallParameters> for SceneWall {
     fn from(wall: &WallParameters) -> Self {
         let [[start_x, start_y, _], [end_x, end_y, _]] = wall.axis();
         Self {
             entity_id: wall.entity_id().to_string(),
             axis: [[start_x, start_y], [end_x, end_y]],
+            thickness: wall.thickness(),
+            reference_side: wall.reference_side().into(),
             connections: wall.connections().into(),
         }
     }

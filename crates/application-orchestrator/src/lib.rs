@@ -43,7 +43,8 @@ pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use recent_projects::RecentProject;
 pub use scene::{
-    GeometryHint, SceneMesh, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
+    GeometryHint, ReferenceSide, SceneMesh, SceneWall, StoreyScene, WallConnections, WallEnd,
+    WallEndRef,
 };
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;

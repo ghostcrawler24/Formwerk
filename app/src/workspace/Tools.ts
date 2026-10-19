@@ -3,10 +3,22 @@ import { useEffect, useState } from "react";
 import type { SceneWall } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
-import type { PreviewShape, ViewportDrag, ViewportPointer } from "../viewport";
+import type {
+  PreviewShape,
+  ProjectPoint,
+  ViewportDrag,
+  ViewportHotspot,
+  ViewportPointer,
+} from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { useDeleteAction } from "./Deletion";
 import { useMoveMode } from "./MoveMode";
+import {
+  usePetPalette,
+  type OpenPalette,
+  type PaletteActionId,
+  type PaletteEntry,
+} from "./PetPalette";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useWallTool } from "./WallTool";
 
@@ -22,37 +34,52 @@ export interface Tools {
    * the rectangle being dragged or the line and outlines of a move.
    */
   readonly preview: readonly PreviewShape[];
+  /** The open Pet Palette, which the view shows at the pointer; `null` while it is closed. */
+  readonly palette: OpenPalette | null;
+  /** Chooses the entry `entry` of the open Pet Palette: closes it and starts its action. */
+  readonly choose: (entry: PaletteEntry) => void;
   /** Hands the tools the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
-  /** Hands the tools the ID of a clicked component, `null` beside every one, and the click. */
-  readonly onPick: (entityId: string | null, pointer: ViewportPointer) => void;
+  /**
+   * Hands the tools the ID of a clicked component, `null` beside every one, the click and
+   * the hotspots under the pointer.
+   */
+  readonly onPick: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => void;
   /** Hands the tools a drag of the viewport. */
   readonly onDrag: (drag: ViewportDrag) => void;
 }
 
 /**
  * The tools of the floor plan of the Storey `storeyId`, which shows `scene`: the tool
- * model and the selection, outside the viewport, so that another view (the 3D view of M3)
- * can take them over. „Auswahl“ is on until another tool is chosen; with it a click or a
- * rectangle selects (see {@link useSelection}), and the mode „Verschieben“ moves the
- * selection with two clicks instead (see {@link useMoveMode}). With „Wand“ two clicks make
- * a wall (see {@link useWallTool}); switching it on clears the selection. The answers of
- * the backend to their changes go to `handleChange`.
+ * model, the selection and the Pet Palette, outside the viewport, so that another view (the
+ * 3D view of M3) can take them over. „Auswahl“ is on until another tool is chosen; with it a
+ * click or a rectangle selects (see {@link useSelection}). A click without Shift on a
+ * selected component opens the Pet Palette at the pointer instead (see
+ * {@link usePetPalette}) with the actions possible at the hotspot it hits; its entry
+ * „Verschieben“ starts the mode „Verschieben“ from that click, whose next click is the
+ * target point (see {@link useMoveMode}). With „Wand“ two clicks make a wall (see
+ * {@link useWallTool}); switching it on clears the selection. The answers of the backend to
+ * their changes go to `handleChange`.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
- * „Auswahl“, „Wand“ (once more goes back to „Auswahl“) and „Verschieben“ (greyed out
- * without a selection, once more cancels the move) and listen to the keys (see
- * {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, G starts a move. Choosing a
- * tool, „Auswahl“ included, cancels a move, which is a mode of „Auswahl“. Escape takes
- * back one step, the first in its order that does something: a move with its reference
- * point or the first point of a wall, then „Wand“ back to „Auswahl“, then the selection.
- * Each new value of `cancelInputSignal` (with each Rückgängig and Wiederholen) cancels a
- * move and drops the first point of a wall, so neither goes on on another state. The hint
- * text of the status bar shows the hint of the tool or the move that is on, otherwise that
- * of the selection.
+ * „Auswahl“ and „Wand“ (once more goes back to „Auswahl“) and listen to the keys (see
+ * {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“. Choosing a tool, „Auswahl“
+ * included, closes the palette and cancels a move, which is a mode of „Auswahl“. Escape
+ * takes back one step, the first in its order that does something: the open palette or a
+ * move with its reference point, then the first point of a wall, then „Wand“ back to
+ * „Auswahl“, then the selection. A click in the plan while the palette is open only closes
+ * it; the selection stays. Each new value of `cancelInputSignal` (with each Rückgängig and
+ * Wiederholen) closes the palette, cancels a move and drops the first point of a wall, so
+ * none goes on on another state. The hint text of the status bar shows the hint of the tool
+ * or the move that is on, otherwise that of the selection.
  *
- * The action „Löschen“, Entf and Backspace delete the selection and cancel a move (see
- * {@link useDeleteAction}, which hands its answer to `handleChange` as well).
+ * The action „Löschen“, Entf and Backspace delete the selection, close the palette and
+ * cancel a move (see {@link useDeleteAction}, which hands its answer to `handleChange` as
+ * well).
  */
 export function useTools({
   storeyId,
@@ -75,13 +102,31 @@ export function useTools({
     handleChange,
   });
   const move = useMoveMode({ selection: selection.ids, handleChange });
+  const palette = usePetPalette();
 
   /**
-   * Switches `next` on; what the tool switched off had begun is dropped. A move ends with
-   * any choice, also of „Auswahl“ while it is on.
+   * How each action of the Pet Palette starts, from the click `point` that opened the
+   * palette on the hotspot of its entry.
+   */
+  const startAction: Record<
+    PaletteActionId,
+    (point: ProjectPoint, hotspot: ViewportHotspot) => void
+  > = {
+    move: (point) => move.start(point),
+  };
+
+  /** Closes the palette and cancels a move begun from it. Whether either was on. */
+  const cancelEdit = () => {
+    const closed = palette.close();
+    return move.cancel() || closed;
+  };
+
+  /**
+   * Switches `next` on; what the tool switched off had begun is dropped. The palette and a
+   * move end with any choice, also of „Auswahl“ while it is on.
    */
   const switchTo = (next: Tool) => {
-    move.cancel();
+    cancelEdit();
     if (next === tool) {
       return;
     }
@@ -106,21 +151,14 @@ export function useTools({
     pressed: tool === "wall",
     run: () => switchTo(tool === "wall" ? "selection" : "wall"),
   });
-  useAction({
-    id: "move",
-    label: "Verschieben",
-    title: "Verschieben (G)",
-    pressed: move.active,
-    disabled: selection.ids.size === 0,
-    run: () => (move.active ? move.cancel() : move.start()),
-  });
 
   /**
-   * What Escape takes back, in this order: a move with its reference point; the first point
-   * of a wall; „Wand“, back to „Auswahl“; the selection. Each says whether it did something.
+   * What Escape takes back, in this order: the open palette or a move with its reference
+   * point; the first point of a wall; „Wand“, back to „Auswahl“; the selection. Each says
+   * whether it did something.
    */
   const escapeSteps: (() => boolean)[] = [
-    move.cancel,
+    cancelEdit,
     wallTool.cancel,
     () => {
       if (tool !== "wall") {
@@ -134,18 +172,17 @@ export function useTools({
   useShortcuts({
     Q: () => switchTo("selection"),
     W: () => switchTo("wall"),
-    G: move.start,
     Escape: () => escapeSteps.some((step) => step()),
   });
-  useDeleteAction({ selection, onDelete: move.cancel, handleChange });
+  useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
 
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {
     wallTool.cancel();
-    move.cancel();
+    cancelEdit();
   }, [cancelInputSignal]);
 
-  // A move and the wall tool are never on together; G without a selection says so in both.
+  // A move and the wall tool are never on together.
   const hint = move.hint ?? wallTool.hint ?? selection.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
@@ -155,17 +192,31 @@ export function useTools({
   return {
     highlighted: selection.ids,
     preview: tool === "wall" ? wallTool.preview : move.active ? move.preview : selection.preview,
+    palette: palette.open,
+    choose: (entry) => {
+      const open = palette.open;
+      palette.close();
+      if (open !== null) {
+        startAction[entry.id](open.point, entry.hotspot);
+      }
+    },
     onPointer: (pointer) => {
       wallTool.onPointer(pointer);
       move.onPointer(pointer);
     },
-    // While a move is on, its clicks are its points, and a drag selects nothing.
-    onPick: (entityId, pointer) => {
-      if (tool === "selection" && !move.active) {
+    // While a move is on, its clicks are its points; while the palette is open, a click
+    // only closes it; a click on the selection opens it.
+    onPick: (entityId, pointer, hotspots) => {
+      if (tool !== "selection" || move.active || palette.close()) {
+        return;
+      }
+      if (pointer.shift || !palette.openAt(pointer, hotspots, selection.ids)) {
         selection.click(entityId, pointer.shift);
       }
     },
+    // A drag closes the palette; while a move is on, it selects nothing.
     onDrag: (drag) => {
+      palette.close();
       if (tool === "selection" && !move.active) {
         selection.drag(drag);
       }

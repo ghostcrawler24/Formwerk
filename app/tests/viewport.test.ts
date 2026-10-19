@@ -1,7 +1,7 @@
 import { fireEvent } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { mockWallMesh } from "../src/backend/MockBackendClient";
+import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
 
 // Two walls of 4 m along x, 3 m apart: wall-001 on y = 0, wall-002 on y = 3.
@@ -105,6 +105,74 @@ test("a click on the screen position of a wall reports its ID, a click beside re
   expectPointer(onPointer.mock.calls[2][0], "click", { x: 2, y: 1.5 });
 });
 
+test("a click reports the hotspots under the pointer: end points of the axis and long edges within 6 px before the body", () => {
+  const onPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick });
+  // 1 m thick, so that the body is 50 px wide: its long edges lie on y = ±0.5, at 275 and
+  // 325 px, the end points of the axis at (400, 300) and (600, 300).
+  const measures = { thickness: 1 } as const;
+  viewport.setScene({
+    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, measures)],
+    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, measures)],
+  });
+  const hotspotsAt = (clientX: number, clientY: number) => {
+    fireEvent.click(host, { clientX, clientY });
+    return onPick.mock.lastCall?.[2];
+  };
+
+  const body = { kind: "body", entityId: "wall-001" };
+  expect(hotspotsAt(500, 300)).toEqual([body]);
+  // (3.96, −0.02): 2 px from the end point, inside the body.
+  expect(hotspotsAt(598, 301)).toEqual([{ kind: "endpoint", entityId: "wall-001", end: 1 }, body]);
+  // (−0.1, 0): 5 px beside the start point, outside the body.
+  expect(hotspotsAt(395, 300)).toEqual([{ kind: "endpoint", entityId: "wall-001", end: 0 }]);
+  expect(onPick.mock.lastCall?.[0]).toBeNull();
+  // 2 px inside the left long edge (looking from start to end), and 4 px outside the right.
+  expect(hotspotsAt(500, 277)).toEqual([{ kind: "edge", entityId: "wall-001", side: "left" }, body]);
+  expect(hotspotsAt(500, 329)).toEqual([{ kind: "edge", entityId: "wall-001", side: "right" }]);
+  // 8 px outside: nothing.
+  expect(hotspotsAt(500, 333)).toEqual([]);
+});
+
+test("a wall without a display mesh, e.g. one the engine rejects, has no hotspots", () => {
+  const onPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick });
+  viewport.setScene({
+    meshes: [],
+    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
+  });
+
+  // On its start point and on its axis.
+  fireEvent.click(host, { clientX: 400, clientY: 300 });
+  fireEvent.click(host, { clientX: 500, clientY: 300 });
+
+  expect(onPick.mock.calls.map(([, , hotspots]) => hotspots)).toEqual([[], []]);
+});
+
+test("the long edges of a wall follow its reference side", () => {
+  const onPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick });
+  // With the reference side `left` the axis is the left long edge; the body lies to its
+  // right, from y = 0 to y = −1 (300 to 350 px).
+  const measures = { thickness: 1, referenceSide: "left" } as const;
+  viewport.setScene({
+    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, measures)],
+    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, measures)],
+  });
+  const hotspotsAt = (clientX: number, clientY: number) => {
+    fireEvent.click(host, { clientX, clientY });
+    return onPick.mock.lastCall?.[2];
+  };
+
+  const body = { kind: "body", entityId: "wall-001" };
+  expect(hotspotsAt(500, 302)).toEqual([{ kind: "edge", entityId: "wall-001", side: "left" }, body]);
+  expect(hotspotsAt(500, 325)).toEqual([body]);
+  expect(hotspotsAt(500, 348)).toEqual([
+    { kind: "edge", entityId: "wall-001", side: "right" },
+    body,
+  ]);
+});
+
 test("a drag over two of three walls reports its corners and, when released, exactly these two IDs, and no click; a move under 4 px is a click", () => {
   const onPick = vi.fn();
   const onPointer = vi.fn();
@@ -152,9 +220,10 @@ test("pointer events say whether Shift was held", () => {
   expect(onPointer).toHaveBeenLastCalledWith(pointerOf("move", true));
   fireEvent.click(host, { clientX: 500, clientY: 150, shiftKey: true });
   expect(onPointer).toHaveBeenLastCalledWith(pointerOf("click", true));
-  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", true));
+  const hotspots = [{ kind: "body", entityId: "wall-002" }];
+  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", true), hotspots);
   fireEvent.click(host, { clientX: 500, clientY: 150 });
-  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", false));
+  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", false), hotspots);
 });
 
 test("the pointer arrives in project coordinates with the scale of the view, also after moving the view with the middle button and zooming", () => {

@@ -3,8 +3,10 @@
 
 use std::fs;
 
-use application_orchestrator::{ChangeStatus, GeometryHint, NewWall, ProjectState, SceneMesh};
-use geometry::ReferenceSide;
+use application_orchestrator::{
+    ChangeStatus, GeometryHint, NewWall, ProjectState, ReferenceSide, SceneMesh, SceneWall,
+    WallConnections,
+};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with};
@@ -34,6 +36,44 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             indices: vec![0, 1, 2],
         },
         "the scene holds the engine's mesh as number sequences in project coordinates"
+    );
+}
+
+#[test]
+fn the_scene_of_a_storey_holds_axis_thickness_and_reference_side_of_each_of_its_walls() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(
+        state.scenes[0].walls,
+        [
+            SceneWall {
+                entity_id: "wall-001".to_string(),
+                axis: [[0.0, 0.0], [4.0, 0.0]],
+                thickness: 0.24,
+                reference_side: ReferenceSide::Center,
+                connections: WallConnections::default(),
+            },
+            SceneWall {
+                entity_id: "wall-003".to_string(),
+                axis: [[4.0, 0.0], [4.0, 3.0]],
+                thickness: 0.24,
+                reference_side: ReferenceSide::Center,
+                connections: WallConnections::default(),
+            },
+        ],
+        "the walls of the ground Storey in plan, without a reference side `center`"
+    );
+    assert_eq!(
+        state.scenes[1]
+            .walls
+            .iter()
+            .map(|wall| wall.entity_id.as_str())
+            .collect::<Vec<_>>(),
+        ["wall-002"]
     );
 }
 
@@ -117,7 +157,7 @@ fn a_changed_wall_is_built_again_and_a_deleted_wall_is_forgotten() {
 }
 
 #[test]
-fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it() {
+fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it_and_the_scene_carries_it() {
     let user_data = UserDataFolder::new();
     let project = ProjectFixture::new();
     let engine = FakeEngine::new();
@@ -135,13 +175,14 @@ fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it() {
             r#""thickness": 0.24, "referenceSide": "left""#,
         ),
     );
-    orchestrator.open_project(project.path()).unwrap();
+    let state = orchestrator.open_project(project.path()).unwrap();
 
     assert_eq!(engine.built_walls(), ["wall-001", "wall-001"]);
     assert_eq!(
         engine.last_built_wall().map(|wall| wall.reference_side),
-        Some(ReferenceSide::Left)
+        Some(geometry::ReferenceSide::Left)
     );
+    assert_eq!(scene_reference_sides(&state), [ReferenceSide::Left]);
 
     // And to right.
     project.write(
@@ -151,13 +192,14 @@ fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it() {
             r#""thickness": 0.24, "referenceSide": "right""#,
         ),
     );
-    orchestrator.open_project(project.path()).unwrap();
+    let state = orchestrator.open_project(project.path()).unwrap();
 
     assert_eq!(engine.built_walls(), ["wall-001", "wall-001", "wall-001"]);
     assert_eq!(
         engine.last_built_wall().map(|wall| wall.reference_side),
-        Some(ReferenceSide::Right)
+        Some(geometry::ReferenceSide::Right)
     );
+    assert_eq!(scene_reference_sides(&state), [ReferenceSide::Right]);
 }
 
 #[test]
@@ -212,6 +254,15 @@ fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
         height: 2.8,
         connections: Default::default(),
     }
+}
+
+/// The Reference Side of each wall in the scene of the first Storey, in order.
+fn scene_reference_sides(state: &ProjectState) -> Vec<ReferenceSide> {
+    state.scenes[0]
+        .walls
+        .iter()
+        .map(|wall| wall.reference_side)
+        .collect()
 }
 
 /// Every Storey's scene as the Storey's ID and the IDs of its meshes, in order.

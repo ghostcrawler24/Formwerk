@@ -10,35 +10,33 @@ export interface MoveMode {
   /** Whether a move is on: from its start until the target point or until it is cancelled. */
   readonly active: boolean;
   /**
-   * The preview once the reference point is set: the line from it to the pointer and the
-   * outlines of the selection, moved by as much.
+   * The preview while a move is on: the line from the reference point to the pointer and
+   * the outlines of the selection, moved by as much.
    */
   readonly preview: readonly PreviewShape[];
-  /**
-   * What the hint text says: the next step of a move, or „Zuerst Bauteile auswählen.“ after a
-   * start without a selection, until the selection changes or the next click.
-   */
+  /** What the hint text says: the next step of a move; `null` without one. */
   readonly hint: string | null;
-  /** G or the action „Verschieben“: starts a move of the selection; without one, the hint. */
-  readonly start: () => void;
+  /**
+   * „Verschieben“ in the Pet Palette: starts a move of the selection from the reference
+   * point `reference`, the click that opened the palette.
+   */
+  readonly start: (reference: ProjectPoint) => void;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a move, with its reference point; the selection stays. Whether one was on. */
   readonly cancel: () => boolean;
 }
 
-/** The hint text after G without a selection. */
-const NOTHING_SELECTED = "Zuerst Bauteile auswählen.";
-
 /**
  * The mode „Verschieben“ on the selection `selection` of a view, outside the viewport: like
- * *Ziehen* in ArchiCAD, two clicks, the reference point and the target point, move the
- * selected components through `BackendClient` by the difference of the two points, each
- * rounded to millimetres („Bezugspunkt klicken.“ → click → preview → „Zielpunkt klicken,
- * Escape bricht ab.“ → click). Afterwards the mode is off and the selection stays. Two clicks
- * on the same point move nothing. The answer of the backend goes to `handleChange`, which
- * shows the message of a move the kernel blocks or of an error. When the mode is started
- * and the keys are up to the tools of the floor plan (see `useTools`).
+ * *Ziehen* in ArchiCAD, the reference point (the click on the selection that opened the Pet
+ * Palette) and the target point (the next click) move the selected components through
+ * `BackendClient` by the difference of the two points, each rounded to millimetres
+ * („Zielpunkt klicken, Escape bricht ab.“, with the preview, → click). Afterwards the mode
+ * is off and the selection stays. A target on the reference point moves nothing. The
+ * answer of the backend goes to `handleChange`, which shows the message of a move the kernel
+ * blocks or of an error. When the mode is started and the keys are up to the tools of the
+ * floor plan (see `useTools`).
  */
 export function useMoveMode({
   selection,
@@ -48,33 +46,20 @@ export function useMoveMode({
   handleChange: ChangeHandler;
 }): MoveMode {
   const backend = useBackend();
-  const [active, setActive] = useState(false);
-  // The reference point of the move, and the pointer since.
+  // The reference point of the move, and the pointer since; `null` without a move.
   const [reference, setReference] = useState<ProjectPoint | null>(null);
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
-  // The selection G found empty, while the hint says so.
-  const [refused, setRefused] = useState<ReadonlySet<string> | null>(null);
-  if (refused !== null && refused !== selection) {
-    setRefused(null);
-  }
+  const active = reference !== null;
 
-  const stop = () => {
-    setActive(false);
+  const cancel = () => {
     setReference(null);
     setPointer(null);
-  };
-  const cancel = () => {
-    setRefused(null);
-    stop();
     return active;
   };
-  const start = () => {
-    if (selection.size === 0) {
-      setRefused(selection);
-      return;
-    }
-    setRefused(null);
-    setActive(true);
+  const start = (point: ProjectPoint) => {
+    const rounded = pointToMillimetres(point);
+    setReference(rounded);
+    setPointer(rounded);
   };
 
   async function move(entityIds: string[], offset: ProjectPoint): Promise<void> {
@@ -82,25 +67,15 @@ export function useMoveMode({
   }
 
   const onPointer = (event: ViewportPointer) => {
-    if (event.kind === "click") {
-      setRefused(null);
-    }
-    if (!active) {
+    if (reference === null) {
       return;
     }
     const point = pointToMillimetres(event.point);
     if (event.kind === "move") {
-      if (reference !== null) {
-        setPointer(point);
-      }
-      return;
-    }
-    if (reference === null) {
-      setReference(point);
       setPointer(point);
       return;
     }
-    stop();
+    cancel();
     const offset = difference(reference, point);
     if (offset.x !== 0 || offset.y !== 0) {
       void move([...selection], offset);
@@ -117,13 +92,7 @@ export function useMoveMode({
     ];
   }, [reference, pointer, selection]);
 
-  const hint = active
-    ? reference === null
-      ? "Bezugspunkt klicken."
-      : "Zielpunkt klicken, Escape bricht ab."
-    : refused !== null
-      ? NOTHING_SELECTED
-      : null;
+  const hint = active ? "Zielpunkt klicken, Escape bricht ab." : null;
   return { active, preview, hint, start, onPointer, cancel };
 }
 

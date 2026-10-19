@@ -201,6 +201,8 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
         [0, 0],
         [4, 0],
       ],
+      thickness: 0.24,
+      referenceSide: "center",
       connections: { start: [], end: [{ wallId: "wall-002", end: "start" }] },
     },
     {
@@ -209,6 +211,8 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
         [4, 0],
         [4, 3],
       ],
+      thickness: 0.24,
+      referenceSide: "center",
       connections: { start: [{ wallId: "wall-001", end: "end" }], end: [] },
     },
   ]);
