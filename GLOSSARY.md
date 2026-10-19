@@ -140,7 +140,7 @@ Abmachung, über die sich jede Komponente der Oberfläche (Panel, Tab, Dialog, T
 _Avoid_: Layout (für die Anordnung der Oberfläche), Panel-Layout
 
 **Hotspot**:
-Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der Körper (die Längskanten gehören dazu), ein Endpunkt der Achse (eine Ecke) oder die Bezugslinie zwischen den Enden (ein schmaler Streifen um die angezeigte Linie). Der Viewport meldet sie, was ein Klick dort startet, entscheidet die UI.
+Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der Körper (die Längskanten gehören dazu, eine, die nicht die Bezugslinie ist, bis 3 px außerhalb), ein Endpunkt der Achse (eine Ecke) oder die Bezugslinie zwischen den Enden (ein schmaler Streifen um die angezeigte Linie). Der Viewport meldet sie, was ein Klick dort startet, entscheidet die UI.
 _Avoid_: Griff, Handle
 
 **Pet Palette**:

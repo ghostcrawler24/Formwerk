@@ -8,6 +8,7 @@
  */
 
 export {
+  EDGE_PIXELS,
   HOTSPOT_PIXELS,
   REFERENCE_LINE_PIXELS,
   Viewport,

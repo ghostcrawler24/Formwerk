@@ -858,6 +858,19 @@ pub(crate) fn require_directory(path: &Path) -> Result<(), ProjectKernelError> {
 /// Path of the Storey collection, relative to the project folder.
 pub(crate) const STOREYS_RECORD: &str = "storeys.json";
 
+/// Path of the record of the Block `block_id`, relative to the project folder:
+/// `objects/<block_id>/object.json`.
+pub(crate) fn block_record_path(block_id: &str) -> PathBuf {
+    block_folder_path(block_id, "object.json")
+}
+
+/// Path of the file `file_name` in the folder of the Block `block_id`, relative to the
+/// project folder: `objects/<block_id>/<file_name>`, e.g. a Subblock of it at any depth,
+/// which lie flat beside the record of the Block.
+pub(crate) fn block_folder_path(block_id: &str, file_name: &str) -> PathBuf {
+    PathBuf::from(format!("objects/{block_id}/{file_name}"))
+}
+
 /// Storey height of the top Storey without a `height`, and of the ground Storey of a new
 /// project, in metres.
 pub(crate) const DEFAULT_STOREY_HEIGHT: f64 = 3.0;

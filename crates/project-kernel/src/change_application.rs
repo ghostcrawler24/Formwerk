@@ -17,6 +17,7 @@ use crate::derivation::ReferenceSide;
 use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
 use crate::reference_side_switch::switch_reference_sides;
+use crate::representation::block_record_path;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::thickness_change::change_thickness;
@@ -306,7 +307,7 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
     })
     .expect("the wall record struct serializes to JSON");
     let mut edits = RecordEdits::new(snapshot);
-    edits.add(&id, format!("objects/{id}/object.json"), json);
+    edits.add(&id, block_record_path(&id), json);
     for (end, partner) in wall.connections.iter() {
         let own = WallEndRef {
             wall_id: id.clone(),

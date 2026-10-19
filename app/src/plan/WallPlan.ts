@@ -71,16 +71,27 @@ export function axisLength(axis: PlanAxis): number {
 }
 
 /**
- * Whether `point` lies on the line through `axis`, beyond its ends as well, within 1e-9 m
- * like the Project Kernel: a new point of the wall there makes no new corner, so „Wand
- * teilen“ is no change (`split_wall` in `crates/project-kernel/src/wall_split.rs`).
+ * A point closer than this to the line through an axis, in metres, lies on it, as in the
+ * Project Kernel (`COLLINEAR_TOLERANCE` in `crates/project-kernel/src/wall_split.rs`): a new
+ * point of the wall there makes no new corner, so „Wand teilen“ is no change; change both
+ * together.
  */
-export function onLineOfAxis(axis: PlanAxis, point: readonly [number, number]): boolean {
+export const COLLINEAR_TOLERANCE = 1e-9;
+
+/**
+ * Whether `point` lies on the line through `axis`, beyond its ends as well, within
+ * `tolerance` metres; by default {@link COLLINEAR_TOLERANCE}, the rule of the Project Kernel.
+ */
+export function onLineOfAxis(
+  axis: PlanAxis,
+  point: readonly [number, number],
+  tolerance = COLLINEAR_TOLERANCE,
+): boolean {
   const [[startX, startY], [endX, endY]] = axis;
   const across =
     ((endX - startX) * (point[1] - startY) - (endY - startY) * (point[0] - startX)) /
     axisLength(axis);
-  return Math.abs(across) <= 1e-9;
+  return Math.abs(across) <= tolerance;
 }
 
 /**

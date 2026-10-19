@@ -248,6 +248,59 @@ fn a_window_beyond_the_new_point_goes_into_the_new_wall_with_its_distance_from_t
     assert!(validate_project_path(fixture.path()).unwrap().is_success());
 }
 
+#[test]
+fn what_sits_in_a_window_that_goes_into_the_new_wall_goes_into_its_folder_as_well_over_two_levels()
+{
+    let fixture = project_with_hosted_openings();
+    // A sash in the window and a handle in the sash, flat in the folder of the wall:
+    // subblocks whose host is a subblock, which validation does not allow yet (M7).
+    let subblock = |id: &str, host: &str| {
+        format!(
+            r#"{{
+  "id": "{id}",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Part Of The Window",
+  "references": {{
+    "hostRef": "{host}"
+  }},
+  "placement": {{
+    "coordinateFrame": "host"
+  }}
+}}
+"#
+        )
+    };
+    fixture.write(
+        "objects/wall-001/sash-001.json",
+        subblock("sash-001", "window-001"),
+    );
+    fixture.write(
+        "objects/wall-001/handle-001.json",
+        subblock("handle-001", "sash-001"),
+    );
+
+    let outcome = apply_change(fixture.path(), &split_wall("wall-001", 1.2, [1.2, 1.0])).unwrap();
+
+    // Blocked for the sash and the handle, as before the split; the report describes the
+    // project with the split, where both lie flat in the folder of the new wall with the
+    // window, unchanged, and none is left in that of the old one.
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    let paths_of = |id: &str| {
+        outcome
+            .report()
+            .diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.project_entity_id() == Some(id))
+            .filter_map(|diagnostic| diagnostic.path())
+            .map(|path| path.to_string_lossy().replace('\\', "/"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(paths_of("sash-001"), ["objects/wall-002/sash-001.json"]);
+    assert_eq!(paths_of("handle-001"), ["objects/wall-002/handle-001.json"]);
+}
+
 /// Error messages of the report of `outcome`.
 fn error_messages(outcome: &ChangeOutcome) -> Vec<String> {
     outcome

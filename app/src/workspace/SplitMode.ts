@@ -2,9 +2,10 @@ import { useMemo, useState } from "react";
 
 import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { axisLength, footprint, onLineOfAxis } from "../plan/WallPlan";
-import type { PreviewShape, ViewportHotspot, ViewportPointer } from "../viewport";
+import { COLLINEAR_TOLERANCE, axisLength, footprint, onLineOfAxis } from "../plan/WallPlan";
+import { REFERENCE_LINE_PIXELS, type PreviewShape, type ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import type { HotspotOf } from "./HotspotActions";
 import { roundToMillimetres } from "./Millimetres";
 import { pointerPoint, type ConnectedPoint } from "./Snapping";
 
@@ -20,10 +21,10 @@ export interface SplitMode {
   /** What the hint text says: the next step of a split; `null` without one. */
   readonly hint: string | null;
   /**
-   * A click on the reference line of a selected wall: sets a new point there. Anything but
-   * the reference line of a wall of the scene starts nothing.
+   * A click on the reference line of a selected wall: sets a new point there. The reference
+   * line of a wall not in the scene starts nothing.
    */
-  readonly start: (hotspot: ViewportHotspot) => void;
+  readonly start: (hotspot: HotspotOf<"referenceLine">) => void;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a split; the selection stays. Whether one was on. */
@@ -44,8 +45,9 @@ interface NewPoint {
  * → click). Like the wall tool, the pointer snaps onto a wall end within the snap radius (see
  * {@link pointerPoint}), and both halves are connected to that end and the ends connected to
  * it. Only a target beside the line of the axis makes a new corner and splits the wall
- * through `BackendClient` into two walls; a target on the line, Escape and any other cancel
- * change nothing. Afterwards the mode is off and the selection stays. The answer of the
+ * through `BackendClient` into two walls; a target on the line, which is within the strip of
+ * the reference line on the screen ({@link REFERENCE_LINE_PIXELS}, also beyond its ends),
+ * Escape and any other cancel change nothing. Afterwards the mode is off and the selection stays. The answer of the
  * backend goes to `handleChange`, which shows the message of a split the kernel blocks or of
  * an error. When the mode is started and the keys are up to the tools of the floor plan (see
  * `useTools`).
@@ -69,10 +71,7 @@ export function useSplitMode({
     setTarget(null);
     return active;
   };
-  const start = (hotspot: ViewportHotspot) => {
-    if (hotspot.kind !== "referenceLine") {
-      return;
-    }
+  const start = (hotspot: HotspotOf<"referenceLine">) => {
     const wall = walls.find((candidate) => candidate.entityId === hotspot.entityId);
     if (wall === undefined) {
       return;
@@ -106,8 +105,11 @@ export function useSplitMode({
       return;
     }
     cancel();
-    // On the line of the axis there is no new corner, so nothing to split.
-    if (!onLineOfAxis(point.wall.axis, [to.point.x, to.point.y])) {
+    // On the line of the axis there is no new corner, so nothing to split: within the strip
+    // in which a click hits the reference line, e.g. a click back on the new point, whose
+    // millimetres lie beside the line of a sloped wall.
+    const strip = Math.max(REFERENCE_LINE_PIXELS / event.pixelsPerMetre, COLLINEAR_TOLERANCE);
+    if (!onLineOfAxis(point.wall.axis, [to.point.x, to.point.y], strip)) {
       void splitWall(point, to);
     }
   };

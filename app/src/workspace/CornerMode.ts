@@ -3,8 +3,9 @@ import { useMemo, useState } from "react";
 import type { SceneWall, WallEnd, WallEndRef } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { axisPoint, endIndex, footprint } from "../plan/WallPlan";
-import type { PreviewShape, ProjectPoint, ViewportHotspot, ViewportPointer } from "../viewport";
+import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import type { HotspotOf } from "./HotspotActions";
 import { pointerPoint, type ConnectedPoint } from "./Snapping";
 
 /** What the mode „Ecke verschieben“ gives the tools of the floor plan. */
@@ -20,9 +21,9 @@ export interface CornerMode {
   readonly hint: string | null;
   /**
    * A click on an end point of a selected wall's axis: starts moving the end point `hotspot`.
-   * Anything but an end point of a wall of the scene starts nothing.
+   * An end point of a wall not in the scene starts nothing.
    */
-  readonly start: (hotspot: ViewportHotspot) => void;
+  readonly start: (hotspot: HotspotOf<"endpoint">) => void;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a corner move; the selection stays. Whether one was on. */
@@ -68,10 +69,7 @@ export function useCornerMode({
     setTarget(null);
     return active;
   };
-  const start = (hotspot: ViewportHotspot) => {
-    if (hotspot.kind !== "endpoint") {
-      return;
-    }
+  const start = (hotspot: HotspotOf<"endpoint">) => {
     const wall = walls.find((candidate) => candidate.entityId === hotspot.entityId);
     if (wall === undefined) {
       return;

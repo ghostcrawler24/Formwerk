@@ -2,7 +2,12 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import {
+  MockBackendClient,
+  mockProject,
+  mockStoreyScene,
+  type MockWall,
+} from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -24,9 +29,9 @@ afterEach(() => {
  * connected to wall-001 at (4, 0). When the plan opens, it shows them from x = 0 to 4 and
  * y = −0.12 to 0.62 at 160 px per metre: the point (x, y) lies at
  * (400 + 160·(x − 2), 300 − 160·(y − 0.25)) px, so the axis of wall-001 lies at 340 px and
- * one pixel is 6.25 mm.
+ * one pixel is 6.25 mm. Walls `more` follow on the Erdgeschoss.
  */
-function musterhausBackend(): MockBackendClient {
+function musterhausBackend(...more: MockWall[]): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   const scene = mockStoreyScene("storey-ground", [
     { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
@@ -36,6 +41,7 @@ function musterhausBackend(): MockBackendClient {
       end: { x: 4, y: 0.62 },
       measures: { referenceSide: "right" },
     },
+    ...more,
   ]);
   scene.walls[0].connections.end.push({ wallId: "wall-002", end: "start" });
   scene.walls[1].connections.start.push({ wallId: "wall-001", end: "end" });
@@ -188,4 +194,34 @@ test("Escape and a target on the line of the wall split nothing and keep the sel
   fireEvent.click(plan, ON_LINE);
   expect(splitWall).not.toHaveBeenCalled();
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+});
+
+test("a target within 3 px of the line of the wall, e.g. a click back on the new point of a sloped wall, splits nothing", async () => {
+  // wall-003 from (1, 0.1) to (3, 0.4), sloped, 0.24 m thick, inside the plan of wall-001
+  // and wall-002, so that the plan shows it at the same scale.
+  const backend = musterhausBackend({
+    entityId: "wall-003",
+    start: { x: 1, y: 0.1 },
+    end: { x: 3, y: 0.4 },
+  });
+  const splitWall = vi.spyOn(backend, "splitWall");
+  const plan = await openPlan(backend);
+  // (1 + 2/3, 0.2) on its reference line, a third of the way; to the millimetre (1.667, 0.2),
+  // which lies 0.05 mm beside the line.
+  const onSlopedLine = { clientX: 400 - 160 / 3, clientY: 308 };
+  // (1 + 2/3, 0.15) on its body, 8 px beside its reference line: selects it.
+  fireEvent.click(plan, { clientX: 400 - 160 / 3, clientY: 316 });
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]);
+
+  fireEvent.click(plan, onSlopedLine);
+  expect(screen.getByRole("contentinfo")).toHaveTextContent("Neue Lage des Punkts klicken");
+  fireEvent.click(plan, onSlopedLine);
+  // 2 px beside the line of wall-001, beyond the new point.
+  fireEvent.click(plan, ON_BODY);
+  fireEvent.click(plan, ON_LINE);
+  fireEvent.click(plan, { clientX: 560, clientY: 342 });
+
+  expect(splitWall).not.toHaveBeenCalled();
+  expect(viewportContent(plan)?.preview).toEqual([]);
+  expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Neue Lage des Punkts klicken");
 });

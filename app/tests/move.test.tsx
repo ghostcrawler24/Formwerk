@@ -148,10 +148,13 @@ test("a click on the selection and one more click move the selection by the offs
   ]);
 });
 
-test("a click on the long edge opposite the reference line moves the wall like its body and changes no thickness", async () => {
-  // wall-001 along x with the reference side `left`: its axis, the reference line, is the
-  // left long edge on y = 0.12, its body lies below down to the right long edge on
-  // y = −0.12. The plan shows it like Musterhaus, at 160 px per metre around (2, 0).
+/**
+ * The mock with wall-001 along x with the reference side `left`: its axis, the reference
+ * line, is the left long edge on y = 0.12, its body lies below down to the right long edge on
+ * y = −0.12 (at 319.2 px). The plan shows it like Musterhaus, at 160 px per metre around
+ * (2, 0).
+ */
+function leftReferenceSideBackend(): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   project.scenes = [
     mockStoreyScene("storey-ground", [
@@ -163,10 +166,14 @@ test("a click on the long edge opposite the reference line moves the wall like i
       },
     ]),
   ];
-  const backend = new MockBackendClient({
+  return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: { [FOLDER]: { project } },
   });
+}
+
+test("a click on the long edge opposite the reference line moves the wall like its body and changes no thickness", async () => {
+  const backend = leftReferenceSideBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const changeThickness = vi.spyOn(backend, "changeThickness");
   const plan = await openPlan(backend);
@@ -181,6 +188,23 @@ test("a click on the long edge opposite the reference line moves the wall like i
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-001"], [0.525, -0.413]);
   expect(changeThickness).not.toHaveBeenCalled();
   expect(palette()).toBeNull();
+});
+
+test("a click just outside the long edge opposite the reference line, on the edge drawn, moves the wall like its body", async () => {
+  const backend = leftReferenceSideBackend();
+  const moveObjects = vi.spyOn(backend, "moveObjects");
+  const plan = await openPlan(backend);
+  const statusbar = screen.getByRole("contentinfo");
+  fireEvent.click(plan, ON_WALL_002);
+
+  // (2.50625, −0.13125), 1.8 px outside the right long edge; to the millimetre
+  // (2.506, −0.131).
+  fireEvent.click(plan, { clientX: 481, clientY: 321 });
+  expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  fireEvent.click(plan, TARGET);
+
+  expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-001"], [0.525, -0.388]);
 });
 
 test("there is neither G nor an action „Verschieben“ any more", async () => {

@@ -174,9 +174,7 @@ export class MockBackendClient implements BackendClient {
       return error(NO_OPEN_PROJECT);
     }
     const { folder, project } = open;
-    const wallNumber =
-      highestNumber(entityIdsOf(project), "wall", this.#wallCounters.get(folder) ?? 0) + 1;
-    const entityId = `wall-${String(wallNumber).padStart(3, "0")}`;
+    const { wallNumber, wallId: entityId } = this.#nextWall(folder, project);
     // The kernel's rules a wall from the wall tool can break, in its order and wording.
     const storey = project.storeys.find((candidate) => candidate.id === wall.baseStorey);
     const errors: string[] = [];
@@ -319,7 +317,6 @@ export class MockBackendClient implements BackendClient {
     if (wall === undefined) {
       return error(`invalid change: ${corner.wallId} is no wall of the project`);
     }
-    const sameEnd = (a: WallEndRef) => (b: WallEndRef) => a.wallId === b.wallId && a.end === b.end;
     const moving: WallEndRef[] = [corner];
     for (let next = 0; next < moving.length; next++) {
       const { wallId, end } = moving[next];
@@ -436,10 +433,7 @@ export class MockBackendClient implements BackendClient {
       );
     }
 
-    const wallNumber =
-      highestNumber(entityIdsOf(project), "wall", this.#wallCounters.get(folder) ?? 0) + 1;
-    const newId = `wall-${String(wallNumber).padStart(3, "0")}`;
-    const sameEnd = (a: WallEndRef) => (b: WallEndRef) => a.wallId === b.wallId && a.end === b.end;
+    const { wallNumber, wallId: newId } = this.#nextWall(folder, project);
     const oldEnd: WallEndRef = { wallId, end: "end" };
     const newStart: WallEndRef = { wallId: newId, end: "start" };
     const newEnd: WallEndRef = { wallId: newId, end: "end" };
@@ -892,6 +886,17 @@ export class MockBackendClient implements BackendClient {
     return accepted(this.#state(project));
   }
 
+  /**
+   * The next wall ID in `folder` with `project` and its number, like `IdAssignment` in the
+   * kernel: one more than the highest given out there or shown; the caller notes the number
+   * in {@link #wallCounters} once the wall is there.
+   */
+  #nextWall(folder: string, project: ProjectState): { wallNumber: number; wallId: string } {
+    const wallNumber =
+      highestNumber(entityIdsOf(project), "wall", this.#wallCounters.get(folder) ?? 0) + 1;
+    return { wallNumber, wallId: `wall-${String(wallNumber).padStart(3, "0")}` };
+  }
+
   /** The open project; `null` without one. */
   #openProject(): OpenProject | null {
     const folder = this.#openFolder;
@@ -1087,6 +1092,11 @@ function newProject(folder: string): ProjectState {
   return mockProject(folder, name);
 }
 
+/** Whether the wall end `b` is `a`: of the same wall, the same end. For `some` and `filter`. */
+function sameEnd(a: WallEndRef): (b: WallEndRef) => boolean {
+  return (b) => a.wallId === b.wallId && a.end === b.end;
+}
+
 /**
  * The highest number of `prefix` given out so far, like the kernel counts it: the higher of
  * the counter `counter` and of the highest number among the IDs `ids` of the form
@@ -1236,7 +1246,6 @@ function withoutConnections(
   };
 }
 
-/** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */
 /**
  * The display mesh of `wall` (see {@link mockWallMesh}), with the height and elevation of
  * `mesh`, e.g. the mesh of the wall before a change.
@@ -1258,6 +1267,7 @@ function rebuiltMesh(mesh: SceneMesh, wall: SceneWall): SceneMesh {
   );
 }
 
+/** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */
 function entityIdsOf(project: ProjectState): string[] {
   return [
     ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),

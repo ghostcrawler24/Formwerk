@@ -42,7 +42,15 @@ import {
   WebGLRenderer,
 } from "three";
 
-import { WALL_ENDS, axisPoint, type PlanWall, type WallEnd } from "../plan/WallPlan";
+import {
+  WALL_ENDS,
+  axisLength,
+  axisPoint,
+  facesAcrossAxis,
+  leftOfAxis,
+  type PlanWall,
+  type WallEnd,
+} from "../plan/WallPlan";
 
 /** A point in project coordinates, in metres. In the floor plan x points right, y up. */
 export interface ProjectPoint {
@@ -88,7 +96,8 @@ export interface ViewportScene {
 
 /**
  * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
- * mesh, its long edges included); an end point of the axis of a wall (`"endpoint"`, `end`
+ * mesh, its long edges included, beside every mesh also within {@link EDGE_PIXELS} outside
+ * a long edge of a wall that is not its reference line); an end point of the axis of a wall (`"endpoint"`, `end`
  * `"start"` or `"end"`); the reference line of a wall between its ends (`"referenceLine"`,
  * with `point`, the click projected onto the line).
  */
@@ -182,12 +191,14 @@ export interface ViewportOptions {
    */
   readonly renderer?: "webgl" | "none";
   /**
-   * A click with the primary button: the ID of the component under the pointer, `null`
-   * beside every component, the click as `onPointer` got it just before, and the hotspots
-   * under the pointer. These are, in this order, the end points of the axes of walls within
-   * {@link HOTSPOT_PIXELS} on the screen, the nearest first, the reference lines between their
-   * ends within {@link REFERENCE_LINE_PIXELS}, the nearest first, and then the bodies under the
-   * pointer, the topmost first; none beside all of them.
+   * A click with the primary button: the ID of the component whose body it hits (the first
+   * body among the hotspots), `null` beside every component, the click as `onPointer` got it
+   * just before, and the hotspots under the pointer. These are, in this order, the end points
+   * of the axes of walls within {@link HOTSPOT_PIXELS} on the screen, the nearest first, the
+   * reference lines between their ends within {@link REFERENCE_LINE_PIXELS}, the nearest
+   * first, and then the bodies under the pointer, the topmost first, or, beside every display
+   * mesh, those of the walls with a long edge within {@link EDGE_PIXELS}, the nearest first;
+   * none beside all of them.
    */
   readonly onPick?: (
     entityId: string | null,
@@ -243,6 +254,12 @@ export const HOTSPOT_PIXELS = 6;
  * ends, hits the line: a narrow strip around the line shown, so that beside it is the body.
  */
 export const REFERENCE_LINE_PIXELS = 3;
+/**
+ * A click beside every display mesh as close as this to a long edge of a wall, in px on the
+ * screen, hits its body: the edge drawn belongs to it. The long edge that is the reference
+ * line has the strip of {@link REFERENCE_LINE_PIXELS} instead.
+ */
+export const EDGE_PIXELS = 3;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
 const DEFAULT_PIXELS_PER_METRE = 50;
 /** Zoom limits: 0.5 px per metre (800 px show 1.6 km) up to 20 px per millimetre. */
@@ -605,7 +622,8 @@ export class Viewport {
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
-          const bodies = this.#pick(event);
+          const meshes = this.#pick(event);
+          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
           this.#options.onPick?.(bodies[0] ?? null, pointer, [
             ...this.#endpoints(point),
             ...this.#referenceLinesAt(point),
@@ -751,9 +769,7 @@ export class Viewport {
   #endpoints(point: ProjectPoint): ViewportHotspot[] {
     const radius = HOTSPOT_PIXELS / this.#pixelsPerMetre;
     const endpoints: [number, ViewportHotspot][] = [];
-    // A wall without a display mesh shows nothing to hit.
-    const shown = new Set(this.#objects.children.map((object) => object.name));
-    for (const wall of this.#walls.filter((candidate) => shown.has(candidate.entityId))) {
+    for (const wall of this.#shownWalls()) {
       for (const end of WALL_ENDS) {
         const [x, y] = axisPoint(wall.axis, end);
         const distance = Math.hypot(point.x - x, point.y - y);
@@ -773,29 +789,52 @@ export class Viewport {
   #referenceLinesAt(point: ProjectPoint): ViewportHotspot[] {
     const strip = REFERENCE_LINE_PIXELS / this.#pixelsPerMetre;
     const lines: [number, ViewportHotspot][] = [];
-    // A wall without a display mesh shows nothing to hit.
-    const shown = new Set(this.#objects.children.map((object) => object.name));
-    for (const wall of this.#walls.filter((candidate) => shown.has(candidate.entityId))) {
-      const [[startX, startY], [endX, endY]] = wall.axis;
-      const length = Math.hypot(endX - startX, endY - startY);
-      if (length === 0) {
-        continue;
-      }
-      const [alongX, alongY] = [(endX - startX) / length, (endY - startY) / length];
-      const along = (point.x - startX) * alongX + (point.y - startY) * alongY;
-      const across = Math.abs((point.y - startY) * alongX - (point.x - startX) * alongY);
-      if (along > 0 && along < length && across <= strip) {
+    for (const wall of this.#shownWalls()) {
+      const { along, across, length } = alongAndAcross(wall, point);
+      if (along > 0 && along < length && Math.abs(across) <= strip) {
+        const [[startX, startY], [endX, endY]] = wall.axis;
+        const share = along / length;
         lines.push([
-          across,
+          Math.abs(across),
           {
             kind: "referenceLine",
             entityId: wall.entityId,
-            point: { x: startX + along * alongX, y: startY + along * alongY },
+            point: { x: startX + share * (endX - startX), y: startY + share * (endY - startY) },
           },
         ]);
       }
     }
     return lines.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+  }
+
+  /**
+   * The IDs of the walls with a long edge within {@link EDGE_PIXELS} of `point` on the
+   * screen, outside their body and between the ends of their axis, the nearest first; the
+   * side of a long edge that is the reference line is left out. For a click beside every
+   * display mesh: the edge drawn belongs to the body.
+   */
+  #besideEdges(point: ProjectPoint): string[] {
+    const strip = EDGE_PIXELS / this.#pixelsPerMetre;
+    const walls: [number, string][] = [];
+    for (const wall of this.#shownWalls()) {
+      const { along, across, length } = alongAndAcross(wall, point);
+      const [right, left] = facesAcrossAxis(wall.referenceSide, wall.thickness);
+      // How far outside the right and the left long face; the face it lies outside of.
+      const [outsideRight, outsideLeft] = [right - across, across - left];
+      const outside = Math.max(outsideRight, outsideLeft);
+      const face = outsideRight > outsideLeft ? right : left;
+      // A face at 0 is the reference line, which has its own strip.
+      if (along >= 0 && along <= length && outside <= strip && face !== 0) {
+        walls.push([outside, wall.entityId]);
+      }
+    }
+    return walls.sort(([a], [b]) => a - b).map(([, entityId]) => entityId);
+  }
+
+  /** The walls of the scene that have a display mesh; one without shows nothing to hit. */
+  #shownWalls(): ViewportWall[] {
+    const shown = new Set(this.#objects.children.map((object) => object.name));
+    return this.#walls.filter((wall) => shown.has(wall.entityId));
   }
 
   /**
@@ -915,9 +954,8 @@ export class Viewport {
 
   /** The reference lines of the highlighted walls that have a display mesh. */
   #referenceLines(): ViewportReferenceLine[] {
-    const shown = new Set(this.#objects.children.map((object) => object.name));
-    return this.#walls
-      .filter((wall) => this.#highlighted.has(wall.entityId) && shown.has(wall.entityId))
+    return this.#shownWalls()
+      .filter((wall) => this.#highlighted.has(wall.entityId))
       .map((wall) => {
         const [start, end] = wall.axis.map(([x, y]) => ({ x, y }));
         return { entityId: wall.entityId, ends: [start, end] };
@@ -962,6 +1000,23 @@ export class Viewport {
     }
     this.#previewShapes.clear();
   }
+}
+
+/**
+ * Where `point` lies from `wall` in plan: how far along its axis from its start (`along`),
+ * how far across it towards its left (`across`, as `facesAcrossAxis` measures), and the
+ * length of the axis. For an axis of length zero, `along` is 0.
+ */
+function alongAndAcross(
+  wall: PlanWall,
+  point: ProjectPoint,
+): { along: number; across: number; length: number } {
+  const [[startX, startY], [endX, endY]] = wall.axis;
+  const length = axisLength(wall.axis);
+  const left = leftOfAxis(wall.axis);
+  const [dx, dy] = [point.x - startX, point.y - startY];
+  const along = length === 0 ? 0 : (dx * (endX - startX) + dy * (endY - startY)) / length;
+  return { along, across: dx * left.x + dy * left.y, length };
 }
 
 /** `shape` drawn over the scene, wherever it lies, like the preview. */

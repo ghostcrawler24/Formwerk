@@ -3,18 +3,12 @@ import { useEffect, useState } from "react";
 import type { SceneWall } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
-import type {
-  PreviewShape,
-  ProjectPoint,
-  ViewportDrag,
-  ViewportHotspot,
-  ViewportPointer,
-} from "../viewport";
+import type { PreviewShape, ViewportDrag, ViewportHotspot, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { useCornerMode } from "./CornerMode";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
-import { hotspotAction, type HotspotActionId } from "./HotspotActions";
+import { actedHotspot, startHotspotAction, type HotspotActions } from "./HotspotActions";
 import { useMoveMode } from "./MoveMode";
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
@@ -55,7 +49,7 @@ export interface Tools {
  * can take them over. „Auswahl“ is on until another tool is chosen; with it a click or a
  * rectangle selects (see {@link useSelection}). Like in ArchiCAD, a click without Shift on a
  * selected component starts the action of the hotspot it hits directly, without a Pet
- * Palette (see {@link hotspotAction}): on the body, any long edge included, the mode
+ * Palette (see {@link actedHotspot}): on the body, any long edge included, the mode
  * „Verschieben“ from that click, whose next click is the target point (see
  * {@link useMoveMode}); on an end point of a wall's axis the mode „Ecke verschieben“, whose
  * next click is the new end (see {@link useCornerMode}); on the reference line of a wall
@@ -111,17 +105,11 @@ export function useTools({
   const modes = [move, corner, split];
   const editing = modes.find((mode) => mode.active);
 
-  /**
-   * How each action on a hotspot (see `HOTSPOT_ACTIONS`) starts, from the click `point` on
-   * the hotspot `hotspot`.
-   */
-  const startAction: Record<
-    HotspotActionId,
-    (point: ProjectPoint, hotspot: ViewportHotspot) => void
-  > = {
-    move: (point) => move.start(point),
-    corner: (_point, hotspot) => corner.start(hotspot),
-    split: (_point, hotspot) => split.start(hotspot),
+  /** How the action on each kind of hotspot starts, from the click on it. */
+  const hotspotActions: HotspotActions = {
+    endpoint: (_point, hotspot) => corner.start(hotspot),
+    referenceLine: (_point, hotspot) => split.start(hotspot),
+    body: (point) => move.start(point),
   };
 
   /** Cancels a begun mode. Whether one was on. */
@@ -210,11 +198,11 @@ export function useTools({
       if (tool !== "selection" || editing !== undefined) {
         return;
       }
-      const action = pointer.shift ? null : hotspotAction(hotspots, selection.ids);
-      if (action === null) {
+      const hotspot = pointer.shift ? null : actedHotspot(hotspots, selection.ids);
+      if (hotspot === null) {
         selection.click(entityId, pointer.shift);
       } else {
-        startAction[action.id](pointer.point, action.hotspot);
+        startHotspotAction(hotspotActions, pointer.point, hotspot);
       }
     },
     // While a mode is on, a drag selects nothing.

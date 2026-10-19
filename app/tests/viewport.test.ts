@@ -135,7 +135,7 @@ function referenceLineAt(entityId: string, x: number, y: number) {
   };
 }
 
-test("a click reports the hotspots under the pointer: end points of the axis within 6 px before the body; a long edge is the body", () => {
+test("a click reports the hotspots under the pointer: end points of the axis within 6 px before the body; a long edge, up to 3 px outside, is the body", () => {
   const onPick = vi.fn();
   const { viewport, host } = openViewport({ onPick });
   // 1 m thick, so that the body is 50 px wide: its long edges lie on y = ±0.5, at 275 and
@@ -162,10 +162,16 @@ test("a click reports the hotspots under the pointer: end points of the axis wit
   // (−0.1, 0): 5 px beside the start point, outside the body.
   expect(hotspotsAt(395, 300)).toEqual([{ kind: "endpoint", entityId: "wall-001", end: "start" }]);
   expect(onPick.mock.lastCall?.[0]).toBeNull();
-  // 2 px inside the left long edge (looking from start to end): the body; 4 px outside the
-  // right one: nothing.
+  // 2 px inside the left long edge (looking from start to end): the body; 2 px outside it and
+  // 3 px outside the right one, on the edges drawn: the body as well, also the ID of the click;
+  // 4 px outside the right one: nothing.
   expect(hotspotsAt(500, 277)).toEqual([body]);
+  expect(hotspotsAt(500, 273)).toEqual([body]);
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-001");
+  expect(hotspotsAt(500, 328)).toEqual([body]);
   expect(hotspotsAt(500, 329)).toEqual([]);
+  // Beyond the end of the axis, 2 px outside the long edge: nothing.
+  expect(hotspotsAt(608, 273)).toEqual([]);
 });
 
 test("the reference line between the ends is a hotspot in a strip of ±3 px around the line shown, with the point on it; beside it is the body", () => {
@@ -196,11 +202,13 @@ test("the reference line between the ends is a hotspot in a strip of ±3 px arou
   // Beyond the end on the line of the axis: neither the end point (7 px) nor the line.
   expect(hotspotsAt(607, 300)).toEqual([]);
 
-  // On the left long edge of wall-002, 2 px outside its body: the line alone.
+  // On the left long edge of wall-002, its reference line, 2 px outside its body: the line
+  // alone, no body.
   expect(hotspotsAt(450, 148)).toEqual([referenceLineAt("wall-002", 1, 3)]);
   expect(onPick.mock.lastCall?.[0]).toBeNull();
-  // 5 px inside its body: the body.
+  // 5 px inside its body: the body; 2 px outside its right long edge (at 162 px) as well.
   expect(hotspotsAt(450, 155)).toEqual([{ kind: "body", entityId: "wall-002" }]);
+  expect(hotspotsAt(450, 164)).toEqual([{ kind: "body", entityId: "wall-002" }]);
 });
 
 test("a wall without a display mesh, e.g. one the engine rejects, has no hotspots", () => {
