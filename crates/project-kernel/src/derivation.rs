@@ -204,7 +204,7 @@ impl ReferenceSide {
     /// Distances of the wall's right and left long face from the axis for a wall of
     /// `thickness`, measured across the axis towards its left: `[-thickness, 0]` for
     /// `left`, `[0, thickness]` for `right`, `[-thickness / 2, thickness / 2]` for `center`.
-    fn faces_across_axis(self, thickness: f64) -> [f64; 2] {
+    pub(crate) fn faces_across_axis(self, thickness: f64) -> [f64; 2] {
         match self {
             ReferenceSide::Left => [-thickness, 0.0],
             ReferenceSide::Right => [0.0, thickness],

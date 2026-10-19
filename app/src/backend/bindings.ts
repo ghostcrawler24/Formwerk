@@ -204,6 +204,23 @@ async changeStoreys(storeys: StoreyEntry[]) : Promise<Result<ChangeResult, Error
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Bezugsseite umschalten“: gives each of the walls `wall_ids` the next Reference Side
+ * (`left`, `center`, `right`, then `left` again) in one change; the body of each wall stays
+ * where it is, its axis jumps to the new reference line. The Project Kernel validates the
+ * change and writes it unless it is blocked; the result holds the state of the project
+ * afterwards, and an accepted change is the Undo Step „Bezugsseite ändern“. An error means
+ * there is no open project, no ID or one that names no wall, or the project folder could
+ * not be read or written.
+ */
+async switchReferenceSides(wallIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("switch_reference_sides", { wallIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

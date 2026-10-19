@@ -186,4 +186,16 @@ export interface BackendClient {
    * be read or written.
    */
   changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Bezugsseite umschalten“: gives each of the walls `wallIds` the next Reference Side,
+   * `left` → `center` → `right` → `left`, in one change. The body of each wall stays where
+   * it is; its axis jumps to the new reference line, across by half the thickness or the
+   * whole of it. A connection of a switched wall stays only where the connected ends still
+   * meet, otherwise it dissolves. Accepted, it is the Undo Step „Bezugsseite ändern“;
+   * blocked, `message` reads „Die Bezugsseite wurde nicht geändert: …“. No ID, an unknown
+   * one or one that is no wall is an error with the kernel's text („invalid change: …“),
+   * and nothing is written.
+   */
+  switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
 }

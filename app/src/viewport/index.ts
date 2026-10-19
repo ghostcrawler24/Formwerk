@@ -23,6 +23,7 @@ export {
   type ViewportMesh,
   type ViewportOptions,
   type ViewportPointer,
+  type ViewportReferenceLine,
   type ViewportScene,
   type ViewportWall,
 } from "./Viewport";

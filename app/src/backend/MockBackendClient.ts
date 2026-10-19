@@ -604,6 +604,60 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
+   * Switches the walls `wallIds` to their next Reference Side, with the kernel's texts for
+   * no ID and an unknown one. The axis jumps across to the new reference line, rounded like
+   * the kernel; the display mesh, the body, stays as it is. A connection whose ends no
+   * longer meet dissolves, in both walls.
+   */
+  switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    if (wallIds.length === 0) {
+      return error("invalid change: switching the Reference Side needs at least one wall");
+    }
+    const walls = project.scenes.flatMap((scene) => scene.walls);
+    const unknown = wallIds.find((id) => !walls.some((wall) => wall.entityId === id));
+    if (unknown !== undefined) {
+      return error(`invalid change: ${unknown} is no 3D Object of the project`);
+    }
+
+    const switched = new Map(
+      walls
+        .filter((wall) => wallIds.includes(wall.entityId))
+        .map((wall) => [wall.entityId, nextReferenceSide(wall)]),
+    );
+    const after = (wall: SceneWall) => switched.get(wall.entityId) ?? wall;
+    // Where an end of a connection lies after the change.
+    const pointOf = ({ wallId, end }: WallEndRef) => {
+      const wall = walls.find((candidate) => candidate.entityId === wallId);
+      return wall === undefined ? undefined : after(wall).axis[end === "start" ? 0 : 1];
+    };
+    const meet = (own: WallEndRef, partner: WallEndRef) => {
+      const [a, b] = [pointOf(own), pointOf(partner)];
+      return a === undefined || b === undefined || Math.hypot(a[0] - b[0], a[1] - b[1]) <= 1e-9;
+    };
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map((wall) => {
+          const ends = (end: WallEnd) =>
+            wall.connections[end].filter((partner) =>
+              meet({ wallId: wall.entityId, end }, partner),
+            );
+          return { ...after(wall), connections: { start: ends("start"), end: ends("end") } };
+        }),
+      })),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({ name: "Bezugsseite ändern", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
+  /**
    * Puts the Undo Step of an accepted change on top of Rückgängig, where it lets the oldest
    * fall out beyond {@link MAX_UNDO_STEPS}, and empties Wiederholen.
    */
@@ -682,6 +736,28 @@ export class MockBackendClient implements BackendClient {
     ].slice(0, MAX_RECENT_PROJECTS);
     return Promise.resolve({ status: "ok", data: this.#state(project) });
   }
+}
+
+/**
+ * `wall` with the next Reference Side, `left` → `center` → `right` → `left`, and its axis on
+ * the new reference line, so that its body stays where it is; coordinates rounded to 1e-9 m
+ * like the kernel's.
+ */
+function nextReferenceSide(wall: SceneWall): SceneWall {
+  const next = ({ left: "center", center: "right", right: "left" } as const)[wall.referenceSide];
+  // How far the right long face lies to the left of the axis.
+  const rightFace = (side: ReferenceSide) =>
+    ({ left: -wall.thickness, center: -wall.thickness / 2, right: 0 })[side];
+  const shift = rightFace(wall.referenceSide) - rightFace(next);
+  const [[startX, startY], [endX, endY]] = wall.axis;
+  const length = Math.hypot(endX - startX, endY - startY);
+  const left = [-(endY - startY) / length, (endX - startX) / length];
+  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
+  const moved = ([x, y]: readonly [number, number]): [number, number] => [
+    round(x + left[0] * shift),
+    round(y + left[1] * shift),
+  ];
+  return { ...wall, referenceSide: next, axis: [moved(wall.axis[0]), moved(wall.axis[1])] };
 }
 
 /**

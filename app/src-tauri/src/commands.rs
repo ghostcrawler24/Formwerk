@@ -218,6 +218,24 @@ pub fn change_storeys(
         .map_err(ErrorMessage::from)
 }
 
+/// „Bezugsseite umschalten“: gives each of the walls `wall_ids` the next Reference Side
+/// (`left`, `center`, `right`, then `left` again) in one change; the body of each wall stays
+/// where it is, its axis jumps to the new reference line. The Project Kernel validates the
+/// change and writes it unless it is blocked; the result holds the state of the project
+/// afterwards, and an accepted change is the Undo Step „Bezugsseite ändern“. An error means
+/// there is no open project, no ID or one that names no wall, or the project folder could
+/// not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn switch_reference_sides(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_ids: Vec<String>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .switch_reference_sides(&wall_ids)
+        .map_err(ErrorMessage::from)
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

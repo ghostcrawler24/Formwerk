@@ -21,6 +21,7 @@ import {
   type PaletteActionId,
   type PaletteEntry,
 } from "./PetPalette";
+import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useWallTool } from "./WallTool";
 
@@ -86,7 +87,8 @@ export interface Tools {
  * cancel such an action (see {@link useDeleteAction}, which hands its answer to
  * `handleChange` as well). The action „Ecken zusammenfügen“ joins two selected walls in
  * their corner and closes the palette and cancels such an action as well (see
- * {@link useJoinCornersAction}).
+ * {@link useJoinCornersAction}); the action „Bezugsseite“ switches the Reference Side of
+ * the selected walls, after the same (see {@link useReferenceSideAction}).
  */
 export function useTools({
   storeyId,
@@ -193,6 +195,7 @@ export function useTools({
   });
   useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
   useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
+  useReferenceSideAction({ selection, walls: scene.walls, onSwitch: cancelEdit, handleChange });
 
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {

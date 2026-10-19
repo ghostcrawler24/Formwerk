@@ -222,6 +222,39 @@ test("the long edges of a wall follow its reference side", () => {
   ]);
 });
 
+test("the reference line and its end points of the highlighted walls are in its data, those of the others not", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene({
+    meshes: [wall001, wall002],
+    walls: [
+      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
+      mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }, { referenceSide: "left" }),
+    ],
+  });
+  expect(viewportContent(host)?.referenceLines).toEqual([]);
+
+  viewport.setHighlighted(new Set(["wall-002"]));
+  expect(viewportContent(host)?.referenceLines).toEqual([
+    { entityId: "wall-002", ends: [{ x: 0, y: 3 }, { x: 4, y: 3 }] },
+  ]);
+
+  // A new scene shows the axis it brings; a wall without a display mesh shows none.
+  viewport.setHighlighted(new Set(["wall-001", "wall-002"]));
+  viewport.setScene({
+    meshes: [wall001],
+    walls: [
+      mockSceneWall("wall-001", { x: 0, y: -0.12 }, { x: 4, y: -0.12 }, { referenceSide: "right" }),
+      mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }),
+    ],
+  });
+  expect(viewportContent(host)?.referenceLines).toEqual([
+    { entityId: "wall-001", ends: [{ x: 0, y: -0.12 }, { x: 4, y: -0.12 }] },
+  ]);
+
+  viewport.setHighlighted(new Set());
+  expect(viewportContent(host)?.referenceLines).toEqual([]);
+});
+
 test("a drag over two of three walls reports its corners and, when released, exactly these two IDs, and no click; a move under 4 px is a click", () => {
   const onPick = vi.fn();
   const onPointer = vi.fn();

@@ -35,7 +35,7 @@ const MVP_OBJECT_TYPES: &[&str] = &[
 ];
 const OBJECT_ROLES: &[&str] = &["block", "subblock"];
 /// How far apart in plan two connected wall ends may lie (metres).
-const CONNECTION_TOLERANCE: f64 = 1e-9;
+pub(crate) const CONNECTION_TOLERANCE: f64 = 1e-9;
 
 pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     let mut diagnostics = Vec::new();

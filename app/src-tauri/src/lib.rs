@@ -86,5 +86,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::join_corners,
         commands::model_commit,
         commands::change_storeys,
+        commands::switch_reference_sides,
     ])
 }

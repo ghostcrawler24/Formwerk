@@ -34,6 +34,7 @@ mod history;
 mod model_commit;
 mod projects;
 mod recent_projects;
+mod reference_side_switch;
 mod scene;
 mod state;
 mod storey_change;

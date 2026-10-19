@@ -9,7 +9,8 @@
  * In M1 it is a floor plan: an orthographic view from above onto the meshes, looking
  * down along Z. The middle mouse button moves the view, the wheel zooms about the pointer.
  * It draws components highlighted when told their IDs, e.g. those of the selection, whose
- * logic it does not know. A drag with the primary button it reports as a rectangle and,
+ * logic it does not know; of a highlighted wall it also shows the reference line (the axis)
+ * with its end points as handles. A drag with the primary button it reports as a rectangle and,
  * once released, with the components the rectangle touches. Over the scene it shows the
  * preview of a tool: lines, rectangles, closed outlines and the outlines of components at an
  * offset.
@@ -30,6 +31,8 @@ import {
   MeshBasicMaterial,
   Object3D,
   OrthographicCamera,
+  Points,
+  PointsMaterial,
   Raycaster,
   Scene,
   Triangle,
@@ -210,6 +213,17 @@ export interface ViewportOptions {
   readonly onDrag?: (drag: ViewportDrag) => void;
 }
 
+/**
+ * The reference line of a highlighted wall, which the viewport shows over it: its axis, the
+ * two end points drawn as handles that a click can grab.
+ */
+export interface ViewportReferenceLine {
+  /** ID of the wall. */
+  readonly entityId: string;
+  /** Start and end point of the axis, in project coordinates (metres). */
+  readonly ends: readonly [ProjectPoint, ProjectPoint];
+}
+
 /** What a viewport shows, as plain data, e.g. for tests, which run without WebGL. */
 export interface ViewportContent {
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
@@ -221,8 +235,15 @@ export interface ViewportContent {
   readonly preview: readonly PreviewShape[];
   /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
   readonly highlightedIds: readonly string[];
+  /**
+   * The reference lines with their handles, one per highlighted wall of the scene that has
+   * a display mesh, in the order of its walls.
+   */
+  readonly referenceLines: readonly ViewportReferenceLine[];
 }
 
+/** Size of the handles at the end points of a reference line, in px on the screen. */
+const HANDLE_PIXELS = 7;
 /** A press of the primary button that moves farther than this, in px, is a drag. */
 const DRAG_PIXELS = 4;
 /**
@@ -290,6 +311,9 @@ export class Viewport {
   readonly #previewShapes = new Group();
   readonly #previewMaterial: LineBasicMaterial;
   #preview: readonly PreviewShape[] = [];
+  /** The reference lines of the highlighted walls and their handles. */
+  readonly #referenceShapes = new Group();
+  readonly #handleMaterial: PointsMaterial;
 
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
@@ -354,7 +378,14 @@ export class Viewport {
       color: colour("--accent", "#0a84ff"),
       depthTest: false,
     });
-    this.#scene.add(this.#objects, this.#previewShapes);
+    // Squares of the same size at every zoom.
+    this.#handleMaterial = new PointsMaterial({
+      color: colour("--accent", "#0a84ff"),
+      size: HANDLE_PIXELS,
+      sizeAttenuation: false,
+      depthTest: false,
+    });
+    this.#scene.add(this.#objects, this.#referenceShapes, this.#previewShapes);
 
     this.#listen();
     this.#resizeObserver =
@@ -392,6 +423,7 @@ export class Viewport {
       this.#fills.push(fill);
     }
     this.#applyHighlight();
+    this.#drawReferenceLines();
     // Outlines in the preview follow the new scene.
     this.#drawPreview();
     this.#scene.updateMatrixWorld();
@@ -405,6 +437,7 @@ export class Viewport {
   setHighlighted(ids: ReadonlySet<string>): void {
     this.#highlighted = new Set(ids);
     this.#applyHighlight();
+    this.#drawReferenceLines();
     this.#requestRender();
   }
 
@@ -453,6 +486,7 @@ export class Viewport {
       highlightedIds: this.#objects.children
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
+      referenceLines: this.#referenceLines(),
     };
   }
 
@@ -469,6 +503,8 @@ export class Viewport {
     this.#highlightOutlineMaterial.dispose();
     this.#clearPreview();
     this.#previewMaterial.dispose();
+    this.#clearReferenceLines();
+    this.#handleMaterial.dispose();
     this.#renderer?.dispose();
     this.#canvas.remove();
   }
@@ -868,7 +904,7 @@ export class Viewport {
         for (const object of this.#shownOf(shape.entityIds)) {
           for (const part of object.children) {
             if (part instanceof LineSegments) {
-              outlines.add(previewLine(new LineSegments(part.geometry, this.#previewMaterial)));
+              outlines.add(overScene(new LineSegments(part.geometry, this.#previewMaterial)));
             }
           }
         }
@@ -878,8 +914,43 @@ export class Viewport {
       const geometry = new BufferGeometry().setFromPoints(
         previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
       );
-      this.#previewShapes.add(previewLine(new Line(geometry, this.#previewMaterial)));
+      this.#previewShapes.add(overScene(new Line(geometry, this.#previewMaterial)));
     }
+  }
+
+  /** The reference lines of the highlighted walls that have a display mesh. */
+  #referenceLines(): ViewportReferenceLine[] {
+    const shown = new Set(this.#objects.children.map((object) => object.name));
+    return this.#walls
+      .filter((wall) => this.#highlighted.has(wall.entityId) && shown.has(wall.entityId))
+      .map((wall) => {
+        const [start, end] = wall.axis.map(([x, y]) => ({ x, y }));
+        return { entityId: wall.entityId, ends: [start, end] };
+      });
+  }
+
+  /** Draws the reference lines of the highlighted walls, with their handles, over the scene. */
+  #drawReferenceLines(): void {
+    this.#clearReferenceLines();
+    for (const { ends } of this.#referenceLines()) {
+      const geometry = new BufferGeometry().setFromPoints(
+        ends.map((point) => new Vector3(point.x, point.y, 0)),
+      );
+      this.#referenceShapes.add(
+        overScene(new Line(geometry, this.#previewMaterial)),
+        overScene(new Points(geometry, this.#handleMaterial)),
+      );
+    }
+  }
+
+  #clearReferenceLines(): void {
+    // Line and handles share their geometry.
+    for (const shape of this.#referenceShapes.children) {
+      if (shape instanceof Line) {
+        shape.geometry.dispose();
+      }
+    }
+    this.#referenceShapes.clear();
   }
 
   /** The objects of the shown components among `ids`, in the order of the scene. */
@@ -898,11 +969,11 @@ export class Viewport {
   }
 }
 
-/** `line` drawn as part of the preview: over the scene, wherever it lies. */
-function previewLine<T extends Line>(line: T): T {
-  line.frustumCulled = false;
-  line.renderOrder = 2;
-  return line;
+/** `shape` drawn over the scene, wherever it lies, like the preview. */
+function overScene<T extends Line | Points>(shape: T): T {
+  shape.frustumCulled = false;
+  shape.renderOrder = 2;
+  return shape;
 }
 
 /** The points of `shape` in the plan, in the order a line through them draws it. */

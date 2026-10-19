@@ -14,6 +14,7 @@ use crate::corner_join::join_corners;
 use crate::deletion::delete_objects;
 use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
+use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::thickness_change::change_thickness;
@@ -54,6 +55,12 @@ pub enum ProjectChange {
     /// ID is a new Storey, a Storey missing from the list is deleted; the 3D Objects on a
     /// Storey with a new elevation follow it.
     ChangeStoreys(Vec<StoreyEntry>),
+    /// „Bezugsseite umschalten“: each of these walls (at least one) goes to the next
+    /// Reference Side, `left`, `center`, `right`, then `left` again, and its axis to the new
+    /// reference line, so that its body stays where it is. A connection of a switched wall
+    /// stays only where the connected ends still meet. An ID that is no wall, or a wall
+    /// without readable parameters or with an axis of length zero, is an invalid change.
+    SwitchReferenceSides(Vec<String>),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
     /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
@@ -204,6 +211,9 @@ pub fn apply_change(
             join_corners(&snapshot, wall_ids).map(|records| (Vec::new(), records))
         }
         ProjectChange::ChangeStoreys(storeys) => change_storeys(&snapshot, storeys),
+        ProjectChange::SwitchReferenceSides(wall_ids) => {
+            switch_reference_sides(&snapshot, wall_ids).map(|records| (Vec::new(), records))
+        }
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
         }

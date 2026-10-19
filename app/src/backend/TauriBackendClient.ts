@@ -67,6 +67,10 @@ export class TauriBackendClient implements BackendClient {
     return commands.deleteObjects(entityIds);
   }
 
+  switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.switchReferenceSides(wallIds);
+  }
+
   joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.joinCorners(wallIds);
   }

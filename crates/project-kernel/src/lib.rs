@@ -12,6 +12,7 @@ mod derivation;
 mod id_counters;
 mod moving;
 mod numerical_interpretation;
+mod reference_side_switch;
 mod representation;
 mod restoration;
 mod storey_change;
