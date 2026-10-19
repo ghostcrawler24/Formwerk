@@ -16,6 +16,7 @@ use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
+use crate::thickness_change::change_thickness;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::write_changed_records;
 use crate::{
@@ -39,6 +40,11 @@ pub enum ProjectChange {
     /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
     /// in one of them through `references.hostRef`, at any depth.
     DeleteObjects(Vec<String>),
+    /// „Dicke ändern“: the wall `wall_id` gets the total thickness `thickness`, in metres;
+    /// its axis, the reference line, stays, and so do the Subblocks it hosts. A thickness of
+    /// zero or less is a Validation Error; an unknown ID or a component that is no wall is an
+    /// invalid change.
+    ChangeThickness { wall_id: String, thickness: f64 },
     /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
     /// plan, are lengthened or shortened up to the intersection of their axes, each at its
     /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall
@@ -190,6 +196,9 @@ pub fn apply_change(
         }
         ProjectChange::DeleteObjects(ids) => {
             delete_objects(&snapshot, ids).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::ChangeThickness { wall_id, thickness } => {
+            change_thickness(&snapshot, wall_id, *thickness).map(|records| (Vec::new(), records))
         }
         ProjectChange::JoinCorners(wall_ids) => {
             join_corners(&snapshot, wall_ids).map(|records| (Vec::new(), records))

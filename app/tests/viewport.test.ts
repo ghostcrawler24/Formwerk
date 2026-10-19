@@ -88,6 +88,27 @@ test("the preview of a move shows the line and the outlines of components at the
   expect(viewportContent(host)?.preview).toEqual([]);
 });
 
+test("the preview of an offset edge shows the outline of the wall with the edge moved", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene({ meshes: [wall001] });
+  // wall-001 with its left long edge moved from y = 0.12 to y = 0.5.
+  const outline = {
+    kind: "polygon",
+    points: [
+      { x: 0, y: -0.12 },
+      { x: 4, y: -0.12 },
+      { x: 4, y: 0.5 },
+      { x: 0, y: 0.5 },
+    ],
+  } as const;
+
+  viewport.setPreview([outline]);
+  expect(viewportContent(host)?.preview).toEqual([outline]);
+
+  viewport.setScene({ meshes: [wall002] });
+  expect(viewportContent(host)?.preview).toEqual([outline]);
+});
+
 test("a click on the screen position of a wall reports its ID, a click beside reports none", () => {
   const onPick = vi.fn();
   const onPointer = vi.fn();
@@ -132,6 +153,34 @@ test("a click reports the hotspots under the pointer: end points of the axis and
   expect(hotspotsAt(500, 329)).toEqual([{ kind: "edge", entityId: "wall-001", side: "right" }]);
   // 8 px outside: nothing.
   expect(hotspotsAt(500, 333)).toEqual([]);
+});
+
+test("inside a thin wall a long edge reaches at most a quarter of the thickness, so a click in the middle hits only the body", () => {
+  const onPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick });
+  // 0.24 m thick, as the wall tool draws it: at 50 px per metre the body is 12 px wide, from
+  // y = 0.12 to y = −0.12 (294 to 306 px); a quarter of it is 3 px.
+  viewport.setScene({
+    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
+    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
+  });
+  const hotspotsAt = (clientX: number, clientY: number) => {
+    fireEvent.click(host, { clientX, clientY });
+    return onPick.mock.lastCall?.[2];
+  };
+
+  const body = { kind: "body", entityId: "wall-001" };
+  const left = { kind: "edge", entityId: "wall-001", side: "left" };
+  const right = { kind: "edge", entityId: "wall-001", side: "right" };
+  // On the axis, 6 px from both long edges, and 4 px inside each: the body only.
+  expect(hotspotsAt(500, 300)).toEqual([body]);
+  expect(hotspotsAt(500, 298)).toEqual([body]);
+  expect(hotspotsAt(500, 302)).toEqual([body]);
+  // 1 px inside either long edge: the edge first.
+  expect(hotspotsAt(500, 295)).toEqual([left, body]);
+  expect(hotspotsAt(500, 305)).toEqual([right, body]);
+  // Outside the body the full 6 px still count: 5 px beside the left long edge.
+  expect(hotspotsAt(500, 289)).toEqual([left]);
 });
 
 test("a wall without a display mesh, e.g. one the engine rejects, has no hotspots", () => {

@@ -111,6 +111,25 @@ pub fn move_objects(
         .map_err(ErrorMessage::from)
 }
 
+/// Gives the wall `wall_id` of the open project the total thickness `thickness`, in metres
+/// („Dicke ändern“, the Undo Step of that name): the Project Kernel writes it, its axis, the
+/// reference line, stays, and only that wall goes to the Geometry Engine again; the result
+/// holds the state of the project afterwards. A thickness of zero or less is blocked, a
+/// result with the kernel's message („Die Dicke wurde nicht geändert: …“), not an error; an
+/// error means there is no open project, `wall_id` names no wall, or the project folder could
+/// not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_thickness(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_id: String,
+    thickness: f64,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .change_thickness(&wall_id, thickness)
+        .map_err(ErrorMessage::from)
+}
+
 /// Rückgängig: takes back the latest change of the open project, its Undo Step (named in
 /// `ProjectState.undo`), through the Project Kernel, which restores the files the change
 /// changed and validates the result like every change. A blocked Rückgängig keeps its step

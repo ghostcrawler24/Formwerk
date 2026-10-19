@@ -282,6 +282,69 @@ export class MockBackendClient implements BackendClient {
     return accepted(this.#state(moved));
   }
 
+  /**
+   * Gives the wall `wallId` of the scenes the thickness `thickness`: its scene data and its
+   * mesh, built again around the same axis with the height and elevation of the old one.
+   * Like the kernel, a thickness of zero or less (or not finite) is blocked.
+   */
+  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const wall = project.scenes.flatMap((scene) => scene.walls).find((w) => w.entityId === wallId);
+    if (wall === undefined) {
+      return error(
+        entityIdsOf(project).includes(wallId)
+          ? `invalid change: ${wallId} is no wall`
+          : `invalid change: ${wallId} is no 3D Object of the project`,
+      );
+    }
+    if (!(thickness > 0)) {
+      return blocked(this.#state(project), "Die Dicke wurde nicht geändert", [
+        {
+          severity: "error",
+          entityId: wallId,
+          recordPath: `objects/${wallId}/object.json`,
+          message: `wall ${wallId} parameters.thickness must be greater than zero`,
+        },
+      ]);
+    }
+
+    const [[startX, startY], [endX, endY]] = wall.axis;
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map((other) =>
+          other.entityId === wallId ? { ...other, thickness } : other,
+        ),
+        meshes: scene.meshes.map((mesh) => {
+          if (mesh.entityId !== wallId) {
+            return mesh;
+          }
+          const heights = mesh.positions.filter((_, index) => index % 3 === 2);
+          const elevation = Math.min(...heights);
+          return mockWallMesh(
+            wallId,
+            { x: startX, y: startY },
+            { x: endX, y: endY },
+            {
+              thickness,
+              height: Math.max(...heights) - elevation,
+              elevation,
+              referenceSide: wall.referenceSide,
+            },
+          );
+        }),
+      })),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({ name: "Dicke ändern", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#step("undo");
   }

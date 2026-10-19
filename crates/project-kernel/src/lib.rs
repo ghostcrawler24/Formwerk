@@ -15,6 +15,7 @@ mod numerical_interpretation;
 mod representation;
 mod restoration;
 mod storey_change;
+mod thickness_change;
 mod validation;
 mod writing;
 

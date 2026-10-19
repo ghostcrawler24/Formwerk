@@ -115,6 +115,17 @@ export interface BackendClient {
   ): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
+   * Gives the wall `wallId` of the open project the total thickness `thickness`, in metres
+   * („Dicke ändern“, the Undo Step of that name). Its axis, the reference line, stays where it
+   * is, and so do its windows and doors; only that wall goes to the Geometry Engine again. A
+   * thickness of zero or less is `blocked`, nothing is written, and `message` says „Die
+   * Dicke wurde nicht geändert: …“. Either way `state` is the state of the project
+   * afterwards. An error means there is no open project, `wallId` names no wall, or the
+   * project folder could not be read or written.
+   */
+  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
    * Rückgängig: takes back the latest change of the open project, its Undo Step, which
    * `ProjectState.undo` names (e.g. „Wand anlegen“). The Project Kernel restores the files
    * the change changed and validates the result like every change: `blocked` keeps the

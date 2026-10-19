@@ -51,6 +51,10 @@ export class TauriBackendClient implements BackendClient {
     return commands.moveObjects(entityIds, offset);
   }
 
+  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeThickness(wallId, thickness);
+  }
+
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.undo();
   }

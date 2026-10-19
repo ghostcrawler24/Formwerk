@@ -11,7 +11,8 @@
  * It draws components highlighted when told their IDs, e.g. those of the selection, whose
  * logic it does not know. A drag with the primary button it reports as a rectangle and,
  * once released, with the components the rectangle touches. Over the scene it shows the
- * preview of a tool: lines, rectangles and the outlines of components at an offset.
+ * preview of a tool: lines, rectangles, closed outlines and the outlines of components at an
+ * offset.
  */
 
 import {
@@ -113,6 +114,15 @@ export interface PreviewRectangle {
 }
 
 /**
+ * A closed outline of the preview through `points`, back to the first, e.g. the plan of a
+ * wall with one long edge moved („Kante versetzen“).
+ */
+export interface PreviewPolygon {
+  readonly kind: "polygon";
+  readonly points: readonly ProjectPoint[];
+}
+
+/**
  * The outlines of shown components, moved by `offset` in the plan, e.g. where the
  * components being moved would go. An ID the scene does not show has no outline.
  */
@@ -128,7 +138,7 @@ export interface PreviewOutlines {
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
-export type PreviewShape = PreviewLine | PreviewRectangle | PreviewOutlines;
+export type PreviewShape = PreviewLine | PreviewRectangle | PreviewPolygon | PreviewOutlines;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -217,7 +227,8 @@ export interface ViewportContent {
 const DRAG_PIXELS = 4;
 /**
  * A click as close as this to an end point of an axis or to a long edge, in px on the
- * screen, hits it.
+ * screen, hits it; inside the body of a wall a long edge reaches at most a quarter of its
+ * thickness, so that the middle half of a wall thin on the screen stays its body.
  */
 export const HOTSPOT_PIXELS = 6;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
@@ -709,7 +720,8 @@ export class Viewport {
 
   /**
    * The end points and long edges of the walls within {@link HOTSPOT_PIXELS} of `point` on
-   * the screen: first the end points, then the edges, each the nearest first.
+   * the screen, a long edge towards the body within a quarter of the thickness at most:
+   * first the end points, then the edges, each the nearest first.
    */
   #wallHotspots(point: ProjectPoint): ViewportHotspot[] {
     const radius = HOTSPOT_PIXELS / this.#pixelsPerMetre;
@@ -734,13 +746,18 @@ export class Viewport {
       }
       // The unit vector to the left of the axis, looking from its start to its end point.
       const left = { x: -(end.y - start.y) / length, y: (end.x - start.x) / length };
+      // How far `point` lies to the left of the axis.
+      const across = (point.x - start.x) * left.x + (point.y - start.y) * left.y;
       for (const [side, offset] of longEdgeOffsets(wall)) {
         const shift = (corner: ProjectPoint) => ({
           x: corner.x + left.x * offset,
           y: corner.y + left.y * offset,
         });
         const distance = distanceToSegment(point, shift(start), shift(end));
-        if (distance <= radius) {
+        // Towards the body, an edge reaches at most a quarter of the thickness, so the
+        // middle of a wall thin on the screen stays its body.
+        const inside = side === "left" ? across < offset : across > offset;
+        if (distance <= (inside ? Math.min(radius, wall.thickness / 4) : radius)) {
           edges.push([distance, { kind: "edge", entityId: wall.entityId, side }]);
         }
       }
@@ -889,10 +906,12 @@ function previewLine<T extends Line>(line: T): T {
 }
 
 /** The points of `shape` in the plan, in the order a line through them draws it. */
-function previewPoints(shape: PreviewLine | PreviewRectangle): ProjectPoint[] {
+function previewPoints(shape: PreviewLine | PreviewRectangle | PreviewPolygon): ProjectPoint[] {
   switch (shape.kind) {
     case "line":
       return [shape.start, shape.end];
+    case "polygon":
+      return shape.points.length === 0 ? [] : [...shape.points, shape.points[0]];
     case "rectangle": {
       const [a, b] = shape.corners;
       return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }, a];

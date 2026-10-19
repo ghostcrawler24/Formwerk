@@ -13,6 +13,7 @@ import type {
 import type { ChangeHandler } from "./Changes";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
+import { useEdgeOffset } from "./EdgeOffset";
 import { useMoveMode } from "./MoveMode";
 import {
   usePetPalette,
@@ -32,7 +33,8 @@ export interface Tools {
   readonly highlighted: ReadonlySet<string>;
   /**
    * The preview of the tool that is on: the axis of the wall being drawn, or with „Auswahl“
-   * the rectangle being dragged or the line and outlines of a move.
+   * the rectangle being dragged, the line and outlines of a move or the wall with an offset
+   * edge.
    */
   readonly preview: readonly PreviewShape[];
   /** The open Pet Palette, which the view shows at the pointer; `null` while it is closed. */
@@ -62,26 +64,29 @@ export interface Tools {
  * selected component opens the Pet Palette at the pointer instead (see
  * {@link usePetPalette}) with the actions possible at the hotspot it hits; its entry
  * „Verschieben“ starts the mode „Verschieben“ from that click, whose next click is the
- * target point (see {@link useMoveMode}). With „Wand“ two clicks make a wall (see
+ * target point (see {@link useMoveMode}); „Kante versetzen“ on a long edge of a wall starts
+ * the mode of that name, whose next click is the new position of the edge (see
+ * {@link useEdgeOffset}). With „Wand“ two clicks make a wall (see
  * {@link useWallTool}); switching it on clears the selection. The answers of the backend to
  * their changes go to `handleChange`.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
  * „Auswahl“ and „Wand“ (once more goes back to „Auswahl“) and listen to the keys (see
  * {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“. Choosing a tool, „Auswahl“
- * included, closes the palette and cancels a move, which is a mode of „Auswahl“. Escape
- * takes back one step, the first in its order that does something: the open palette or a
- * move with its reference point, then the first point of a wall, then „Wand“ back to
- * „Auswahl“, then the selection. A click in the plan while the palette is open only closes
+ * included, closes the palette and cancels an action begun from it (a move or „Kante
+ * versetzen“), which is a mode of „Auswahl“. Escape takes back one step, the first in its
+ * order that does something: the open palette or such an action, then the first point of a
+ * wall, then „Wand“ back to „Auswahl“, then the selection. A click in the plan while the palette is open only closes
  * it; the selection stays. Each new value of `cancelInputSignal` (with each Rückgängig and
- * Wiederholen) closes the palette, cancels a move and drops the first point of a wall, so
- * none goes on on another state. The hint text of the status bar shows the hint of the tool
- * or the move that is on, otherwise that of the selection.
+ * Wiederholen) closes the palette, cancels such an action and drops the first point of a
+ * wall, so none goes on on another state. The hint text of the status bar shows the hint of
+ * the tool or the action that is on, otherwise that of the selection.
  *
  * The action „Löschen“, Entf and Backspace delete the selection, close the palette and
- * cancel a move (see {@link useDeleteAction}, which hands its answer to `handleChange` as
- * well). The action „Ecken zusammenfügen“ joins two selected walls in their corner and
- * closes the palette and cancels a move as well (see {@link useJoinCornersAction}).
+ * cancel such an action (see {@link useDeleteAction}, which hands its answer to
+ * `handleChange` as well). The action „Ecken zusammenfügen“ joins two selected walls in
+ * their corner and closes the palette and cancels such an action as well (see
+ * {@link useJoinCornersAction}).
  */
 export function useTools({
   storeyId,
@@ -104,6 +109,7 @@ export function useTools({
     handleChange,
   });
   const move = useMoveMode({ selection: selection.ids, handleChange });
+  const edgeOffset = useEdgeOffset({ handleChange });
   const palette = usePetPalette();
 
   /**
@@ -115,12 +121,21 @@ export function useTools({
     (point: ProjectPoint, hotspot: ViewportHotspot) => void
   > = {
     move: (point) => move.start(point),
+    "offset-edge": (point, hotspot) => {
+      const wall = scene.walls.find((candidate) => candidate.entityId === hotspot.entityId);
+      if (hotspot.kind === "edge" && wall !== undefined) {
+        edgeOffset.start(wall, hotspot.side, point);
+      }
+    },
   };
+  /** Whether an action of the palette is on; its clicks are its points. */
+  const editing = move.active || edgeOffset.active;
 
-  /** Closes the palette and cancels a move begun from it. Whether either was on. */
+  /** Closes the palette and cancels an action begun from it. Whether one was on. */
   const cancelEdit = () => {
     const closed = palette.close();
-    return move.cancel() || closed;
+    const cancelled = [move.cancel(), edgeOffset.cancel()].some(Boolean);
+    return cancelled || closed;
   };
 
   /**
@@ -185,8 +200,8 @@ export function useTools({
     cancelEdit();
   }, [cancelInputSignal]);
 
-  // A move and the wall tool are never on together.
-  const hint = move.hint ?? wallTool.hint ?? selection.hint;
+  // An action of the palette and the wall tool are never on together.
+  const hint = move.hint ?? edgeOffset.hint ?? wallTool.hint ?? selection.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -194,7 +209,14 @@ export function useTools({
 
   return {
     highlighted: selection.ids,
-    preview: tool === "wall" ? wallTool.preview : move.active ? move.preview : selection.preview,
+    preview:
+      tool === "wall"
+        ? wallTool.preview
+        : move.active
+          ? move.preview
+          : edgeOffset.active
+            ? edgeOffset.preview
+            : selection.preview,
     palette: palette.open,
     choose: (entry) => {
       const open = palette.open;
@@ -206,21 +228,22 @@ export function useTools({
     onPointer: (pointer) => {
       wallTool.onPointer(pointer);
       move.onPointer(pointer);
+      edgeOffset.onPointer(pointer);
     },
-    // While a move is on, its clicks are its points; while the palette is open, a click
-    // only closes it; a click on the selection opens it.
+    // While an action of the palette is on, its clicks are its points; while the palette is
+    // open, a click only closes it; a click on the selection opens it.
     onPick: (entityId, pointer, hotspots) => {
-      if (tool !== "selection" || move.active || palette.close()) {
+      if (tool !== "selection" || editing || palette.close()) {
         return;
       }
       if (pointer.shift || !palette.openAt(pointer, hotspots, selection.ids)) {
         selection.click(entityId, pointer.shift);
       }
     },
-    // A drag closes the palette; while a move is on, it selects nothing.
+    // A drag closes the palette; while an action of the palette is on, it selects nothing.
     onDrag: (drag) => {
       palette.close();
-      if (tool === "selection" && !move.active) {
+      if (tool === "selection" && !editing) {
         selection.drag(drag);
       }
     },

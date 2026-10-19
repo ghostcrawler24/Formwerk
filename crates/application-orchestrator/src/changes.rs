@@ -1,7 +1,8 @@
-//! Changes to the open project: „Wand anlegen“, „Verschieben“, „Löschen“, „Ecken
-//! zusammenfügen“, Rückgängig and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates it
-//! and decides whether it is written or blocked; the orchestrator passes the input on, keeps
-//! the Undo Steps and reloads the project through the kernel afterwards.
+//! Changes to the open project: „Wand anlegen“, „Verschieben“, „Löschen“, „Dicke ändern“,
+//! „Ecken zusammenfügen“, Rückgängig and Wiederholen. The Project Kernel applies each change
+//! („Änderung anwenden“), validates it and decides whether it is written or blocked; the
+//! orchestrator passes the input on, keeps the Undo Steps and reloads the project through
+//! the kernel afterwards.
 //!
 //! Every change takes the same path, [`Orchestrator::apply`]: through the kernel; once
 //! accepted, an Undo Step with the change's name and the kernel's Rückgängig and Wiederholen
@@ -114,6 +115,27 @@ impl Orchestrator {
             "Verschieben",
             "Die Bauteile wurden nicht verschoben",
         )
+    }
+
+    /// „Dicke ändern“: gives the wall `wall_id` of the open project the total thickness
+    /// `thickness`, in metres, through „Änderung anwenden“ of the Project Kernel; its axis,
+    /// the reference line, stays. An accepted change is the Undo Step „Dicke ändern“, and
+    /// only that wall goes to the engine again.
+    ///
+    /// A thickness the kernel blocks (zero or less) is a result with
+    /// [`ChangeStatus::Blocked`] („Die Dicke wurde nicht geändert: …“). An error means there
+    /// is no open project, `wall_id` names no wall, or the kernel could not read or write
+    /// the project folder.
+    pub fn change_thickness(
+        &mut self,
+        wall_id: &str,
+        thickness: f64,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::ChangeThickness {
+            wall_id: wall_id.to_string(),
+            thickness,
+        };
+        self.apply(&change, "Dicke ändern", "Die Dicke wurde nicht geändert")
     }
 
     /// Rückgängig: takes back the latest Undo Step through the kernel, which restores the
