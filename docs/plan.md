@@ -72,7 +72,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M0 | Übernahme und Tooling | – | Basis | Pascal | fertig | [#1](https://github.com/ghostcrawler24/Formwerk/issues/1) |
 | P1 | Prototyp: OpenCascade aus Rust | M0 | Basis | Pascal | fertig | [#8](https://github.com/ghostcrawler24/Formwerk/issues/8) |
 | M1 | Walking Skeleton | P1 | Basis | Pascal | fertig | [#15](https://github.com/ghostcrawler24/Formwerk/issues/15) |
-| M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | in Arbeit | [#36](https://github.com/ghostcrawler24/Formwerk/issues/36) |
+| M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | fertig | [#36](https://github.com/ghostcrawler24/Formwerk/issues/36) |
 | M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | offen | |
 | M4L | Minimal-Shell | M1 | UI | Pascal | offen | |
 | M4 | UI-Grundanordnung | M4L | UI | Partner | offen | |
