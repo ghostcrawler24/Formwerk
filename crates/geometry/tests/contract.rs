@@ -3,7 +3,7 @@
 //! `OpenCascadeEngine`. Engines that break one property each show that the contract
 //! notices it.
 
-use geometry::{DisplayMesh, GeometryEngine, GeometryError, StraightWall, contract};
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, ReferenceSide, StraightWall, contract};
 
 #[test]
 fn box_engine_fulfils_the_contract() {
@@ -54,6 +54,12 @@ fn mesh_beside_the_wall_breaks_the_contract() {
 }
 
 #[test]
+#[should_panic(expected = "across its axis")]
+fn engine_that_centres_every_wall_on_its_axis_breaks_the_contract() {
+    contract::assert_fulfilled_by(&CentringEngine);
+}
+
+#[test]
 #[should_panic(expected = "volume")]
 fn mesh_without_its_top_face_breaks_the_contract() {
     // Same vertices, so the same bounding box, but the top face is missing.
@@ -62,8 +68,8 @@ fn mesh_without_its_top_face_breaks_the_contract() {
     }));
 }
 
-/// Engine without OpenCascade: builds each wall as a box from its axis, thickness and
-/// height. Every face has four vertices of its own; the top face comes first, then the
+/// Engine without OpenCascade: builds each wall as a box from its axis, thickness, height
+/// and Reference Side. Every face has four vertices of its own; the top face comes first, then the
 /// bottom, then the sides. Corners run counter-clockwise seen from outside, normals point
 /// outwards.
 struct BoxEngine;
@@ -73,17 +79,17 @@ impl GeometryEngine for BoxEngine {
         let [start_x, start_y, z] = wall.axis_start;
         let [end_x, end_y, _] = wall.axis_end;
         let length = (end_x - start_x).hypot(end_y - start_y);
-        // Half the thickness to the left of the axis, seen from above.
-        let half = wall.thickness / 2.0;
-        let left_x = -(end_y - start_y) / length * half;
-        let left_y = (end_x - start_x) / length * half;
+        // Unit vector to the left of the axis, seen from above.
+        let left = [-(end_y - start_y) / length, (end_x - start_x) / length];
+        let [right_face, left_face] = wall.faces_across_axis();
+        let beside = |[x, y]: [f64; 2], across: f64| [x + left[0] * across, y + left[1] * across];
         // Counter-clockwise seen from above: right of the start, right of the end, left of
         // the end, left of the start.
         let footprint = [
-            [start_x - left_x, start_y - left_y],
-            [end_x - left_x, end_y - left_y],
-            [end_x + left_x, end_y + left_y],
-            [start_x + left_x, start_y + left_y],
+            beside([start_x, start_y], right_face),
+            beside([end_x, end_y], right_face),
+            beside([end_x, end_y], left_face),
+            beside([start_x, start_y], left_face),
         ];
         let bottom = footprint.map(|[x, y]| [x, y, z]);
         let top = footprint.map(|[x, y]| [x, y, z + wall.height]);
@@ -125,6 +131,18 @@ impl GeometryEngine for BrokenEngine {
         let mut mesh = BoxEngine.wall_mesh(wall)?;
         (self.0)(&mut mesh);
         Ok(mesh)
+    }
+}
+
+/// [`BoxEngine`] that ignores the Reference Side and centres every wall on its axis.
+struct CentringEngine;
+
+impl GeometryEngine for CentringEngine {
+    fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
+        BoxEngine.wall_mesh(&StraightWall {
+            reference_side: ReferenceSide::Center,
+            ..wall.clone()
+        })
     }
 }
 

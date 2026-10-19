@@ -50,7 +50,8 @@ const NEW_WALL_RECORD: &str = r#"{
   },
   "parameters": {
     "height": 2.8,
-    "thickness": 0.24
+    "thickness": 0.24,
+    "referenceSide": "center"
   }
 }
 "#;

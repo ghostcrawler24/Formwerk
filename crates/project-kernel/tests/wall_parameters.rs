@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use project_kernel::{
-    DerivedOutputKind, ProjectSnapshot, ValidationSeverity, WallParameters, derive_project_outputs,
-    derive_wall_parameters, load_project, validate_project,
+    DerivedOutputKind, ProjectSnapshot, ReferenceSide, ValidationSeverity, WallParameters,
+    derive_project_outputs, derive_wall_parameters, load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -216,6 +216,50 @@ fn only_walls_with_readable_values_have_typed_parameters_even_when_they_are_inva
             "{entity_id} should have a Validation Error"
         );
     }
+}
+
+#[test]
+fn typed_parameters_carry_the_reference_side_and_an_unknown_one_is_not_readable() {
+    let fixture = ProjectFixture::empty_project();
+    let storey = r#"{"baseStorey":"storey-ground"}"#;
+    for (id, reference_side) in [
+        ("wall-left", r#","referenceSide":"left""#),
+        ("wall-right", r#","referenceSide":"right""#),
+        ("wall-center", r#","referenceSide":"center""#),
+        ("wall-without-reference-side", ""),
+        ("wall-centered", r#","referenceSide":"centered""#),
+    ] {
+        write_wall(
+            &fixture,
+            id,
+            storey,
+            "[[0,0,0],[4,0,0]]",
+            &format!(r#"{{"height":2.8,"thickness":0.24{reference_side}}}"#),
+        );
+    }
+    let snapshot = load_project(fixture.path()).expect("test project should load");
+
+    let walls = derive_wall_parameters(&snapshot);
+
+    assert_eq!(
+        walls
+            .iter()
+            .map(|wall| (wall.entity_id(), wall.reference_side()))
+            .collect::<Vec<_>>(),
+        [
+            ("wall-center", ReferenceSide::Center),
+            ("wall-left", ReferenceSide::Left),
+            ("wall-right", ReferenceSide::Right),
+            ("wall-without-reference-side", ReferenceSide::Center),
+        ]
+    );
+    assert!(
+        validate_project(&snapshot)
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.project_entity_id() == Some("wall-centered")),
+        "the wall without typed parameters should have a Validation Error"
+    );
 }
 
 fn wall_values(wall: &WallParameters) -> WallValues<'_> {

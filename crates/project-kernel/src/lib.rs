@@ -28,7 +28,7 @@ pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use creation::create_project;
 pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
-    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, WallParameters,
+    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, WallParameters,
     derive_project_outputs, derive_wall_parameters,
 };
 pub use representation::{

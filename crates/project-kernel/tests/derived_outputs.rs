@@ -191,13 +191,13 @@ fn formatting_only_object_changes_preserve_values_but_change_dependent_metadata(
   "parameters": {
     "height": 2.8,
     "thickness": 0.24,
-    "referenceSide": "centered"
+    "referenceSide": "center"
   }
 }"#,
     );
     after_fixture.write(
         "objects/wall-001/object.json",
-        r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Reference Wall","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0.0,0.0,0.0],[4.0,0.0,0.0]]},"parameters":{"height":2.8,"thickness":0.24,"referenceSide":"centered"}}"#,
+        r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Reference Wall","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0.0,0.0,0.0],[4.0,0.0,0.0]]},"parameters":{"height":2.8,"thickness":0.24,"referenceSide":"center"}}"#,
     );
 
     let before_snapshot = load_project(before_fixture.path()).unwrap();
@@ -288,6 +288,43 @@ fn hosted_opening_host_changes_update_bounds_and_metadata_but_not_quantities() {
         after_quantities.quantities()
     );
     assert_ne!(before_quantities.metadata(), after_quantities.metadata());
+}
+
+#[test]
+fn bounds_of_a_wall_and_its_openings_lie_on_the_side_of_the_axis_its_reference_side_gives() {
+    // The axis runs along x, so left of it is +y.
+    for (reference_side, min_y, max_y) in [
+        ("left", -0.24, 0.0),
+        ("right", 0.0, 0.24),
+        ("center", -0.12, 0.12),
+    ] {
+        let fixture = ProjectFixture::new();
+        fixture.write(
+            "objects/wall-001/object.json",
+            format!(
+                r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]}},"parameters":{{"height":2.8,"thickness":0.24,"referenceSide":"{reference_side}"}}}}"#
+            ),
+        );
+        fixture.write(
+            "objects/wall-001/window-001.json",
+            r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1.2},"sillHeight":0.9}}"#,
+        );
+
+        let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
+
+        assert_eq!(
+            [
+                find_bounds(&outputs, "wall-001").unwrap(),
+                find_bounds(&outputs, "window-001").unwrap(),
+            ]
+            .map(|bounds| (*bounds.bounding_box().min(), *bounds.bounding_box().max())),
+            [
+                ([0.0, min_y, 0.0], [4.0, max_y, 2.8]),
+                ([1.5, min_y, 0.9], [2.5, max_y, 2.1]),
+            ],
+            "{reference_side}"
+        );
+    }
 }
 
 #[test]
@@ -968,13 +1005,13 @@ fn assert_metadata(
     assert_eq!(metadata.output_kind(), output_kind);
     assert_eq!(
         metadata.generator_version(),
-        "project-kernel-derived-outputs-v1"
+        "project-kernel-derived-outputs-v2"
     );
     assert_eq!(metadata.input_hash(), input_hash);
     assert_eq!(
         metadata.cache_key(),
         format!(
-            "{entity_id}:{}:project-kernel-derived-outputs-v1:{}",
+            "{entity_id}:{}:project-kernel-derived-outputs-v2:{}",
             cache_label, input_hash
         )
     );
@@ -1031,7 +1068,7 @@ fn hosted_opening_fixture(host_axis_end: [u8; 3]) -> ProjectFixture {
     fixture.write(
         "objects/wall-001/object.json",
         format!(
-            r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":[[0,0,0],[{x},{y},{z}]]}},"parameters":{{"height":2.8,"thickness":0.24,"referenceSide":"centered"}}}}"#
+            r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":[[0,0,0],[{x},{y},{z}]]}},"parameters":{{"height":2.8,"thickness":0.24,"referenceSide":"center"}}}}"#
         ),
     );
     fixture.write(

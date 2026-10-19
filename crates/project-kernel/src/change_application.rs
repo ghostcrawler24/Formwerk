@@ -245,6 +245,7 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
         parameters: WallParametersJson {
             height: wall.height,
             thickness: wall.thickness,
+            reference_side: "center",
         },
     })
     .expect("the wall record struct serializes to JSON");
@@ -290,7 +291,10 @@ struct WallPlacementJson {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct WallParametersJson {
     height: f64,
     thickness: f64,
+    /// Always `center` until the wall tool offers the other Reference Sides.
+    reference_side: &'static str,
 }

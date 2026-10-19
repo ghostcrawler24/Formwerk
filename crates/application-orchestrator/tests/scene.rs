@@ -4,6 +4,7 @@
 use std::fs;
 
 use application_orchestrator::{ChangeStatus, GeometryHint, NewWall, ProjectState, SceneMesh};
+use geometry::ReferenceSide;
 
 mod support;
 use support::{FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with};
@@ -112,6 +113,50 @@ fn a_changed_wall_is_built_again_and_a_deleted_wall_is_forgotten() {
     assert_eq!(
         scene_walls(&state),
         [("storey-ground", vec!["wall-001", "wall-002"])]
+    );
+}
+
+#[test]
+fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it() {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::new();
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    assert_eq!(engine.built_walls(), ["wall-001"]);
+    let wall_001 =
+        include_str!("../../../fixtures/minimal-valid-project/objects/wall-001/object.json");
+
+    // By hand: only the Reference Side of wall-001 changes, from none (center) to left.
+    project.write(
+        "objects/wall-001/object.json",
+        wall_001.replace(
+            r#""thickness": 0.24"#,
+            r#""thickness": 0.24, "referenceSide": "left""#,
+        ),
+    );
+    orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(engine.built_walls(), ["wall-001", "wall-001"]);
+    assert_eq!(
+        engine.last_built_wall().map(|wall| wall.reference_side),
+        Some(ReferenceSide::Left)
+    );
+
+    // And to right.
+    project.write(
+        "objects/wall-001/object.json",
+        wall_001.replace(
+            r#""thickness": 0.24"#,
+            r#""thickness": 0.24, "referenceSide": "right""#,
+        ),
+    );
+    orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(engine.built_walls(), ["wall-001", "wall-001", "wall-001"]);
+    assert_eq!(
+        engine.last_built_wall().map(|wall| wall.reference_side),
+        Some(ReferenceSide::Right)
     );
 }
 

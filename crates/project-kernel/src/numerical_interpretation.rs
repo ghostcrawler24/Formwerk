@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+use crate::derivation::ReferenceSide;
+
 pub(super) fn number_field(json: &Value, field_name: &str) -> Option<f64> {
     json.get(field_name).and_then(Value::as_f64)
 }
@@ -44,4 +46,21 @@ pub(super) fn round_coordinate(metres: f64) -> f64 {
 pub(super) fn wall_height(json: &Value) -> Option<f64> {
     json.get("parameters")
         .and_then(|parameters| number_field(parameters, "height"))
+}
+
+/// `parameters.referenceSide` of a wall: [`ReferenceSide::Center`] when it is missing,
+/// `None` for every value other than `left`, `right` and `center`.
+pub(super) fn wall_reference_side(json: &Value) -> Option<ReferenceSide> {
+    let Some(value) = json
+        .get("parameters")
+        .and_then(|parameters| parameters.get("referenceSide"))
+    else {
+        return Some(ReferenceSide::Center);
+    };
+    match value.as_str()? {
+        "left" => Some(ReferenceSide::Left),
+        "right" => Some(ReferenceSide::Right),
+        "center" => Some(ReferenceSide::Center),
+        _ => None,
+    }
 }

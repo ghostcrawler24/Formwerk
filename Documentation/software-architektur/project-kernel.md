@@ -84,7 +84,7 @@ flowchart LR
         v1["Pflichtdateien da?<br/>project.json, storeys.json"] --> v2["JSON lesbar?<br/>Schema-Version gültig?"]
         v2 --> v3["Projekt (Typ formwerkProject);<br/>Geschosse: mindestens eins, mit Name<br/>und Höhenlage, streng steigend;<br/>Geschosshöhe = Abstand zum nächsten;<br/>Assets"]
         v3 --> v4["Bauteile: Typ, Rolle, Geschossbezug,<br/>Host, Öffnung passt in Wand,<br/>Dicke ODER Aufbau"]
-        v4 --> vw["Wände: Achse aus zwei Punkten,<br/>mit Länge im Grundriss, waagerecht;<br/>Höhe größer null"]
+        v4 --> vw["Wände: Achse aus zwei Punkten,<br/>mit Länge im Grundriss, waagerecht;<br/>Höhe größer null; Bezugsseite<br/>left, right, center oder keine"]
         vw --> v5["Views, Annotationen, Overrides"]
         v5 --> v6["Warnungen: veraltete<br/>oder verwaiste Doku"]
         v6 --> v7["doppelte IDs?"]
@@ -92,7 +92,7 @@ flowchart LR
 
     subgraph W["derive_wall_parameters – typisierte Wandparameter"]
         direction TB
-        w1["jede Wand mit lesbaren Werten,<br/>auch mit Validation Error"] --> w2["ID, Base Storey, Achse, Höhe,<br/>Dicke (bei Aufbau 0,25 m)"]
+        w1["jede Wand mit lesbaren Werten,<br/>auch mit Validation Error"] --> w2["ID, Base Storey, Achse, Höhe,<br/>Dicke (bei Aufbau 0,25 m),<br/>Bezugsseite (ohne: center)"]
         w2 --> w3["Cache-Key: ID +<br/>Hash des Project Record"]
     end
 

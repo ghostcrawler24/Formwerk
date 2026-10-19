@@ -1,14 +1,15 @@
 # Wand (`wall`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Gerade Wand gebaut in M1 (Wandwerkzeug im Grundriss, siehe [Neue Wand](#neue-wand)); Bezugsseite, Aufbau, gebogene und schräge Wände beschlossen, nicht gebaut
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Gerade Wand gebaut in M1 (Wandwerkzeug im Grundriss, siehe [Neue Wand](#neue-wand)); Bezugsseite links, rechts, Mitte gebaut in M2 ([#49](https://github.com/ghostcrawler24/Formwerk/issues/49)); Bezugsseite Schicht und frei, Aufbau, gebogene und schräge Wände beschlossen, nicht gebaut
 
 - **Achse:** gerade Strecke aus zwei Punkten. Eine Polylinien-Wand (Polywand) besteht aus mehreren Wänden, die direkt miteinander verknüpft sind.
   - **Gebogene Wände** sind im MVP (beschlossen am 13.10.2026, bisher „später“). ADR [0064](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0064-mvp-walls-use-straight-segment-axes.md) (nur gerade Achsen) wird angepasst.
   - **Schräge Wände** sind im MVP (beschlossen am 13.10.2026), wie in ArchiCAD.
 - **Höhe** und **Dicke**. Die Dicke kommt entweder direkt aus `thickness` (einfache Wand, optional mit einem [Baustoff](cad-attribute.md#baustoff) über `materialRef`) oder aus `assemblyRef` (mehrschichtiger Aufbau) – genau eins von beiden, das prüft der Kernel.
 - **Prüfung im Kernel** (seit M1, damit Kernel und Geometry Engine dieselben Wände annehmen): `placement.axis` besteht aus genau zwei Punkten mit je drei endlichen Zahlen, hat im Grundriss eine Länge größer null, und beide Endpunkte liegen exakt gleich hoch; `parameters.height` ist vorhanden und größer null. Sonst ist die Wand ein Validation Error. Die Einschränkung auf zwei Punkte gilt, bis M3 den Bogen einführt, die auf gleich hohe Endpunkte, bis M3 die Neigung festlegt. Mindest- und Höchstmaße prüft nur die Engine.
-- **Bezugsseite** `referenceSide`: Sie legt fest, wohin die Dicke von der Achse aus wächst. Beschlossen, vom Kernel aber noch nicht geprüft.
-  - `left` / `right` / `center`: Achse an der linken Kante, rechten Kante oder in der Mitte. Die Mitte heißt bei Wand und Decke einheitlich `center` (beschlossen am 12.10.2026); ADR 0068 schreibt noch `centered`.
+- **Bezugsseite** `parameters.referenceSide`: Sie legt fest, wohin die Dicke von der Achse aus wächst, gesehen vom Anfangs- zum Endpunkt der Achse. Die Achse ist die Bezugslinie.
+  - `left` / `right` / `center`: Achse an der linken Kante (die Wand liegt rechts der Achse), an der rechten Kante (die Wand liegt links) oder in der Mitte (je die halbe Dicke zu beiden Seiten). Fehlt `referenceSide`, gilt `center`. Die Mitte heißt bei Wand und Decke einheitlich `center` (beschlossen am 12.10.2026); ADR 0068 schreibt noch `centered`.
+  - **Stand (seit M2, [#49](https://github.com/ghostcrawler24/Formwerk/issues/49)):** Der Kernel prüft den Wert: Jeder andere, auch das alte `centered`, ist ein Validation Error („wall wall-001 parameters.referenceSide must be left, right or center“). Eine Wand mit einem solchen Wert bekommt keine typisierten Wandparameter und erscheint nicht in der Szene. Die typisierten Wandparameter tragen die Bezugsseite ([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)), die Geometry Engine zeichnet den Körper auf die richtige Seite, Hüllquader von Wand, Fenster und Tür folgen ihr. Ändert sich nur die Bezugsseite, ändert sich der Cache-Key, und die Wand geht neu an die Engine. Anzeigen und Umschalten im Grundriss: [#56](https://github.com/ghostcrawler24/Formwerk/issues/56).
   - **Schicht** (neu, 12.10.2026): Die Achse liegt am **Übergang zwischen zwei Schichten** des Aufbaus, z. B. zwischen Tragwerk und Dämmung.
   - **Frei** (neu, 12.10.2026): Die Achse liegt an einer **frei eingegebenen Stelle innerhalb der Gesamtdicke** der Wand, als Zahlenwert, z. B. 0.10 m von der linken Kante.
   - ADR [0068](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0068-mvp-walls-require-reference-side.md) und der Prototyp kennen nur die drei Werte oben; der ADR wird angepasst.
@@ -49,7 +50,7 @@ Seit M1 legt der Project Kernel eine Wand mit der Änderung **„Wand anlegen“
 
 - vergibt die ID `wall-NNN` (mindestens dreistellig): eins mehr als das Maximum aus dem Zähler `wall` in `id-counters.json` und der höchsten vorhandenen Nummer. Lücken füllt er nicht, und die ID einer gelöschten Wand kommt nie wieder: Gibt es `wall-007`, kommt `wall-008`, auch wenn `wall-002` fehlt; steht der Zähler auf 9, kommt `wall-010` (siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden));
 - setzt z beider Achspunkte auf die Höhenlage (`elevation`) des Base Storey; was ein Versatz bedeutet, legt M3 fest;
-- schreibt `objects/wall-NNN/object.json` mit `id`, `recordSchemaVersion` 1, `type` `wall`, `role` `block`, `name` „Wand“, `references.baseStorey`, `placement` (`coordinateFrame` `project`, `axis`) und `parameters` (`height`, `thickness`), ohne `referenceSide` und `layerRef` (beides M3). Das Format ist dasselbe wie bei einem [neuen Projekt](../text-basiertes-speichern/ordnerstruktur.md#neues-projekt);
+- schreibt `objects/wall-NNN/object.json` mit `id`, `recordSchemaVersion` 1, `type` `wall`, `role` `block`, `name` „Wand“, `references.baseStorey`, `placement` (`coordinateFrame` `project`, `axis`) und `parameters` (`height`, `thickness`, seit M2 `referenceSide` `center`), ohne `layerRef` (M3). Das Format ist dasselbe wie bei einem [neuen Projekt](../text-basiertes-speichern/ordnerstruktur.md#neues-projekt);
 - schreibt jede Verknüpfung in `references.connections` der neuen Wand und in derselben Änderung in die Partnerwand (Format wie beim Verschieben: Felder und ihre Reihenfolge bleiben). Fällt ein Ende der neuen Wand nicht mit seinem Partner zusammen oder ist der Partner keine Wand, ist die Wand blockiert (Validation Error, siehe Prüfung oben), und keine Datei ändert sich;
 - schreibt seit M2 in derselben Änderung `id-counters.json` mit dem Zähler `wall` auf NNN; fehlt die Datei, legt er sie an. Alle Dateien kommen ganz oder gar nicht an: Lässt sich eine nicht schreiben, fehlen danach auch die anderen, und der Fehler nennt den Pfad. Das Ergebnis der Änderung nennt die Dateien mit ihrem Inhalt vorher (bei einer neuen Datei keiner) und nachher: die neue Wand, die Partnerwände, `id-counters.json`;
 - prüft vorher das Projekt mit der neuen Wand im Speicher. Ergibt das einen Validation Error, etwa bei einer Wand ohne Länge oder auf einem unbekannten Storey, ist die Änderung **blockiert**, und keine Datei ändert sich. Ein Projekt, das schon einen Fehler hat, nimmt deshalb erst eine Wand an, wenn der Fehler behoben ist. Warnungen blockieren nicht.
@@ -83,7 +84,8 @@ Eine 4 m lange Wand auf dem Erdgeschoss eines neuen Projekts, Dicke 0.24 m, Höh
   },
   "parameters": {
     "height": 2.8,
-    "thickness": 0.24
+    "thickness": 0.24,
+    "referenceSide": "center"
   }
 }
 ```
@@ -128,6 +130,6 @@ Die Wand steht auf ihrem Base Storey (Storey Reference). Ändert sich dessen Hö
 
 ## Offen
 
-- **Beim Bauen festzulegen:** Feldnamen für Bezugsseite (Schicht, frei), Bogen und Neigung der Achse und Versatz. Die gespeicherte Verknüpfung heißt seit #51 `references.connections` (siehe *Ecken und Anschlüsse* oben); ob sie sich, wie beschlossen, als Option abschalten lässt und was pro Verknüpfung fest bleibt, ist noch offen.
+- **Beim Bauen festzulegen:** Werte für Bezugsseite Schicht und frei (M3), Bogen und Neigung der Achse und Versatz. Die gespeicherte Verknüpfung heißt seit #51 `references.connections` (siehe *Ecken und Anschlüsse* oben); ob sie sich, wie beschlossen, als Option abschalten lässt und was pro Verknüpfung fest bleibt, ist noch offen.
 
 Quellen: ADR [0062](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0062-mvp-walls-store-authoring-parameters-not-explicit-solids.md), [0064](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0064-mvp-walls-use-straight-segment-axes.md), [0065](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0065-mvp-wall-joins-are-derived-from-geometry.md), [0066](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0066-mvp-walls-support-direct-thickness-and-assembly-reference.md), [0067](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0067-direct-thickness-walls-can-reference-a-material.md), [0068](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0068-mvp-walls-require-reference-side.md), [0072](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0072-wall-opening-voids-are-derived-from-hosted-subblocks.md) · Beispiel: [`fixtures/minimal-valid-project`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/fixtures/minimal-valid-project/objects/wall-001/object.json)

@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::connection::{WallEndRef, wall_connections};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
-    number_field, round_coordinate, wall_axis, wall_axis_length, wall_height,
+    number_field, round_coordinate, wall_axis, wall_axis_length, wall_height, wall_reference_side,
 };
 use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
@@ -443,6 +443,7 @@ fn validate_object_records(
         validate_generic_object_parameters(record, json, &asset_ids, diagnostics);
         validate_wall_slab_thickness(record, json, diagnostics);
         validate_wall_axis_and_height(record, json, diagnostics);
+        validate_wall_reference_side(record, json, diagnostics);
         validate_wall_connections(record, json, snapshot, diagnostics);
     }
 }
@@ -914,6 +915,24 @@ fn validate_wall_axis_and_height(
         }
         Some(_) => {}
     }
+}
+
+/// Requires a Reference Side the Geometry Engine knows: `left`, `right` or `center`, or
+/// none, which means `center`. The old name `centered` is an error like every other value;
+/// layer and free Reference Sides come with the assemblies in M3.
+fn validate_wall_reference_side(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") || wall_reference_side(json).is_some() {
+        return;
+    }
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    diagnostics.push(ValidationDiagnostic::error(
+        Some(record.relative_path().to_path_buf()),
+        format!("wall {id} parameters.referenceSide must be left, right or center"),
+    ));
 }
 
 /// Requires every connection of a wall (Verknüpfung) to stand in both walls and the
