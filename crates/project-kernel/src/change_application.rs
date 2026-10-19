@@ -1,19 +1,32 @@
 //! Applying a change: the one writing operation on an existing project.
 //!
 //! A change becomes a new project state in memory, built like a loaded project, and is
-//! validated there. Only a state without Validation Error is written; a blocked change
-//! leaves every file unchanged. An already invalid project therefore accepts no change until
-//! its errors are fixed. Validation Warnings never block.
+//! validated there. Only a state without Validation Error is written, all of its records or
+//! none; a blocked change leaves every file unchanged. An already invalid project therefore
+//! accepts no change until its errors are fixed. Validation Warnings never block.
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::representation::ProjectRecord;
+use crate::connection::{RecordEdits, WallConnections, WallEndRef};
+use crate::corner_join::join_corners;
+use crate::corner_move::{CornerMove, move_corner};
+use crate::deletion::delete_objects;
+use crate::derivation::ReferenceSide;
+use crate::id_counters::IdAssignment;
+use crate::moving::move_objects;
+use crate::reference_side_switch::switch_reference_sides;
+use crate::representation::block_record_path;
+use crate::restoration::{restore_records, undo_and_redo};
+use crate::storey_change::{StoreyEntry, change_storeys};
+use crate::thickness_change::change_thickness;
 use crate::validation::RECORD_SCHEMA_VERSION;
-use crate::writing::{format_project_record, write_new_project_record};
+use crate::wall_split::{WallSplit, split_wall};
+use crate::writing::write_changed_records;
 use crate::{
-    ProjectKernelError, ProjectSnapshot, Storey, ValidationReport, load_project, validate_project,
+    ProjectKernelError, ProjectSnapshot, RecordRestoration, Storey, ValidationReport, load_project,
+    validate_project,
 };
 
 /// A change to a project, one variant per kind of change.
@@ -21,6 +34,60 @@ use crate::{
 pub enum ProjectChange {
     /// „Wand anlegen“: a new straight wall standing on a Storey.
     CreateWall(NewWall),
+    /// „Verschieben“: the 3D Objects `entity_ids` (at least one) move by `offset`, `[dx, dy]`
+    /// in metres in plan. Movable are components with an axis in the project's coordinate
+    /// frame, i.e. walls; their Subblocks move with them, unchanged. A Subblock alone, a
+    /// component without an axis or an unknown ID is an invalid change.
+    MoveObjects {
+        entity_ids: Vec<String>,
+        offset: [f64; 2],
+    },
+    /// „Ecke verschieben“ (Strecken): one end of a wall's axis goes to a target point in
+    /// plan, the other end and z stay; windows and doors keep their distance from the start
+    /// of the axis. The wall ends connected to the moved end go along and stay connected; at
+    /// the target the moved ends are connected to the wall ends the change names. An ID that
+    /// is no wall is an invalid change; a wall of length zero, an opening that no longer fits
+    /// or a wall end to connect to that does not lie at the target is blocked.
+    MoveCorner(CornerMove),
+    /// „Wand teilen“: a new point on the axis of a wall, at a distance from its start between
+    /// its ends, goes to a target point beside the line of the axis. The wall keeps its ID
+    /// and runs from its start to the target; a new wall with the same record runs from the
+    /// target to the old end. Both are connected at the target, the connections of the old
+    /// end go over to the new wall, and at the target both are connected to the wall ends
+    /// the change names. Windows and doors whose centre lies beyond the new point go into
+    /// the new wall. An ID that is no wall, a distance not between the ends and a target on
+    /// the line of the axis (no new corner) are an invalid change; an opening that no
+    /// longer fits into its half or a wall end to connect to that does not lie at the
+    /// target is blocked.
+    SplitWall(WallSplit),
+    /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
+    /// in one of them through `references.hostRef`, at any depth.
+    DeleteObjects(Vec<String>),
+    /// „Dicke ändern“: the wall `wall_id` gets the total thickness `thickness`, in metres;
+    /// its axis, the reference line, stays, and so do the Subblocks it hosts. A thickness of
+    /// zero or less is a Validation Error; an unknown ID or a component that is no wall is an
+    /// invalid change. The UI changes the thickness only through the settings dialog of M3
+    /// (or Nodes), not in the floor plan.
+    ChangeThickness { wall_id: String, thickness: f64 },
+    /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
+    /// plan, are lengthened or shortened up to the intersection of their axes, each at its
+    /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall
+    /// and parallel axes are an invalid change.
+    JoinCorners(Vec<String>),
+    /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without
+    /// ID is a new Storey, a Storey missing from the list is deleted; the 3D Objects on a
+    /// Storey with a new elevation follow it.
+    ChangeStoreys(Vec<StoreyEntry>),
+    /// „Bezugsseite umschalten“: each of these walls (at least one) goes to the next
+    /// Reference Side, `left`, `center`, `right`, then `left` again, and its axis to the new
+    /// reference line, so that its body stays where it is. A connection of a switched wall
+    /// stays only where the connected ends still meet. An ID that is no wall, or a wall
+    /// without readable parameters or with an axis of length zero, is an invalid change.
+    SwitchReferenceSides(Vec<String>),
+    /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
+    /// back, once every file on disk has the expected text. Every accepted change comes with
+    /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
+    RestoreRecords(Vec<RecordRestoration>),
 }
 
 /// Input of „Wand anlegen“, in metres.
@@ -34,6 +101,10 @@ pub struct NewWall {
     pub end: [f64; 2],
     pub thickness: f64,
     pub height: f64,
+    /// The wall ends the new wall is connected to at its start and at its end. The kernel
+    /// writes each connection into both walls; an end that does not meet its partner in plan,
+    /// or a partner that is no wall, is a Validation Error.
+    pub connections: WallConnections,
 }
 
 /// Whether a change reached the project folder.
@@ -45,13 +116,59 @@ pub enum ChangeStatus {
     Blocked,
 }
 
+/// A Project Record that a change creates, replaces or deletes, with its text before and
+/// after the change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedRecord {
+    path: PathBuf,
+    before: Option<String>,
+    after: Option<String>,
+}
+
+impl ChangedRecord {
+    /// The record at `path` (relative to the project folder, joined with `/`) that a change
+    /// gives the text `after`, `None` to delete it; its text before is the one on
+    /// `snapshot`, `None` if it has no such record.
+    pub(crate) fn new(
+        snapshot: &ProjectSnapshot,
+        path: impl Into<PathBuf>,
+        after: Option<String>,
+    ) -> Self {
+        let path = path.into();
+        Self {
+            before: snapshot
+                .record(&path)
+                .map(|record| record.text().to_string()),
+            path,
+            after,
+        }
+    }
+
+    /// Path relative to the project folder, joined with `/`.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Text before the change; `None` for a new record.
+    pub fn before(&self) -> Option<&str> {
+        self.before.as_deref()
+    }
+
+    /// Text after the change; `None` for a deleted record.
+    pub fn after(&self) -> Option<&str> {
+        self.after.as_deref()
+    }
+}
+
 /// Result of [`apply_change`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChangeOutcome {
     status: ChangeStatus,
     report: ValidationReport,
-    written_paths: Vec<PathBuf>,
+    changed_records: Vec<ChangedRecord>,
     new_entity_ids: Vec<String>,
+    undo: Option<ProjectChange>,
+    redo: Option<ProjectChange>,
 }
 
 impl ChangeOutcome {
@@ -64,63 +181,112 @@ impl ChangeOutcome {
         &self.report
     }
 
-    /// Project Records written, relative to the project folder and joined with `/`. Empty
-    /// when blocked.
-    pub fn written_paths(&self) -> &[PathBuf] {
-        &self.written_paths
+    /// Every Project Record the change created, replaced or deleted, with its text before
+    /// and after; for „Wand anlegen“ the object record, then the records of the walls it is
+    /// connected to, then `id-counters.json`; for „Wand teilen“ the wall, the new wall, the
+    /// walls connected to them anew, the openings at their new place, their old records,
+    /// then `id-counters.json`; for
+    /// „Löschen“ the deleted records by path, then `id-counters.json` if a counter goes up.
+    /// Empty when blocked.
+    pub fn changed_records(&self) -> &[ChangedRecord] {
+        &self.changed_records
     }
 
     /// IDs assigned to new Project Entities. Empty when blocked, because nothing was created.
     pub fn new_entity_ids(&self) -> &[String] {
         &self.new_entity_ids
     }
+
+    /// Rückgängig of an accepted change: [`ProjectChange::RestoreRecords`], which expects
+    /// every changed record with its text after the change and gives it its text from
+    /// before, except `id-counters.json`, so no ID counter goes back. `None` when blocked.
+    pub fn undo(&self) -> Option<&ProjectChange> {
+        self.undo.as_ref()
+    }
+
+    /// Wiederholen of an accepted change after [`Self::undo`]: [`ProjectChange::RestoreRecords`]
+    /// the other way round. `None` when blocked.
+    pub fn redo(&self) -> Option<&ProjectChange> {
+        self.redo.as_ref()
+    }
 }
 
 /// Applies `change` to the project in the folder `project`, as it is on disk now.
 ///
 /// The returned report always describes the project state with the change. An `Err` means the
-/// project could not be read or the change could not be written, not that it was blocked.
+/// project could not be read, the change is invalid (and was not validated) or could not be
+/// written, not that it was blocked.
 pub fn apply_change(
     project: impl AsRef<Path>,
     change: &ProjectChange,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
     let snapshot = load_project(project)?;
-    let (entity_id, relative_path, text) = match change {
-        ProjectChange::CreateWall(wall) => new_wall_record(&snapshot, wall),
-    };
+    let (new_entity_ids, changed_records) = match change {
+        ProjectChange::CreateWall(wall) => Ok(create_wall(&snapshot, wall)),
+        ProjectChange::MoveObjects { entity_ids, offset } => {
+            move_objects(&snapshot, entity_ids, *offset).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::MoveCorner(corner_move) => {
+            move_corner(&snapshot, corner_move).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::SplitWall(split) => split_wall(&snapshot, split),
+        ProjectChange::DeleteObjects(ids) => {
+            delete_objects(&snapshot, ids).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::ChangeThickness { wall_id, thickness } => {
+            change_thickness(&snapshot, wall_id, *thickness).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::JoinCorners(wall_ids) => {
+            join_corners(&snapshot, wall_ids).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::ChangeStoreys(storeys) => change_storeys(&snapshot, storeys),
+        ProjectChange::SwitchReferenceSides(wall_ids) => {
+            switch_reference_sides(&snapshot, wall_ids).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::RestoreRecords(restorations) => {
+            restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
+        }
+    }?;
 
-    let record = ProjectRecord::new(PathBuf::from(&relative_path), text);
-    let report = validate_project(&snapshot.with_record(record.clone()));
+    let report = validate_project(&snapshot.with_changes(&changed_records));
     if !report.is_success() {
         return Ok(ChangeOutcome {
             status: ChangeStatus::Blocked,
             report,
-            written_paths: Vec::new(),
+            changed_records: Vec::new(),
             new_entity_ids: Vec::new(),
+            undo: None,
+            redo: None,
         });
     }
 
-    write_new_project_record(snapshot.root(), &relative_path, record.text())?;
+    write_changed_records(snapshot.root(), &changed_records)?;
+    let (undo, redo) = undo_and_redo(&changed_records);
     Ok(ChangeOutcome {
         status: ChangeStatus::Accepted,
         report,
-        written_paths: vec![PathBuf::from(relative_path)],
-        new_entity_ids: vec![entity_id],
+        changed_records,
+        new_entity_ids,
+        undo: Some(undo),
+        redo: Some(redo),
     })
 }
 
-/// ID, path and text of the object record for `wall`. An unknown Base Storey gives z = 0.0;
-/// validation then blocks the wall for its missing Storey. Numbers that are not finite are
-/// written as `null`, which validation blocks as well.
-fn new_wall_record(snapshot: &ProjectSnapshot, wall: &NewWall) -> (String, String, String) {
-    let id = next_wall_id(snapshot);
+/// „Wand anlegen“: the ID of the new wall, its object record, the records of the walls it
+/// is connected to, each with the connection back, and `id-counters.json` with the counter
+/// of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the wall for its
+/// missing Storey. Numbers that are not finite are written as `null`, which validation
+/// blocks as well.
+fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<ChangedRecord>) {
+    let mut ids = IdAssignment::new(snapshot);
+    let id = ids.next_id("wall");
     let z = snapshot
         .first_storey(&wall.base_storey)
         .map_or(0.0, Storey::elevation);
     let [start_x, start_y] = wall.start;
     let [end_x, end_y] = wall.end;
 
-    let text = format_project_record(&WallRecordJson {
+    let json = serde_json::to_value(WallRecordJson {
         id: &id,
         record_schema_version: RECORD_SCHEMA_VERSION,
         record_type: "wall",
@@ -136,25 +302,22 @@ fn new_wall_record(snapshot: &ProjectSnapshot, wall: &NewWall) -> (String, Strin
         parameters: WallParametersJson {
             height: wall.height,
             thickness: wall.thickness,
+            reference_side: ReferenceSide::Center.key(),
         },
-    });
-    let relative_path = format!("objects/{id}/object.json");
-    (id, relative_path, text)
-}
-
-/// `wall-NNN` with at least three digits: one more than the highest number of any Project
-/// Entity ID of the form `wall-<digits>`. Gaps are never filled, so the ID of a wall that
-/// still exists is never given out again.
-fn next_wall_id(snapshot: &ProjectSnapshot) -> String {
-    let highest = snapshot
-        .index()
-        .entities()
-        .filter_map(|entry| entry.id().strip_prefix("wall-"))
-        .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
-        .filter_map(|digits| digits.parse::<u64>().ok())
-        .max()
-        .unwrap_or(0);
-    format!("wall-{:03}", highest.saturating_add(1))
+    })
+    .expect("the wall record struct serializes to JSON");
+    let mut edits = RecordEdits::new(snapshot);
+    edits.add(&id, block_record_path(&id), json);
+    for (end, partner) in wall.connections.iter() {
+        let own = WallEndRef {
+            wall_id: id.clone(),
+            end,
+        };
+        edits.connect(&own, partner);
+    }
+    let mut records = edits.into_changed_records();
+    records.extend(ids.changed_record());
+    (vec![id], records)
 }
 
 #[derive(Serialize)]
@@ -185,7 +348,10 @@ struct WallPlacementJson {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct WallParametersJson {
     height: f64,
     thickness: f64,
+    /// Always `center` until the wall tool offers the other Reference Sides.
+    reference_side: &'static str,
 }

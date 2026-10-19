@@ -1,11 +1,9 @@
 import { useActions } from "../layout/contract";
-import { useModelCommitAction } from "./ModelCommitDialog";
 
 /**
  * The topbar of the open project: the name of the project, the actions offered through the
- * layout contract (e.g. the wall tool), and „Projekt schließen“, which hands on to
- * `onCloseProject`. It offers „Model Commit“ itself, as an action like the others, so a
- * later shell can show it elsewhere.
+ * layout contract (e.g. the wall tool, or those of the project itself, see
+ * `ProjectActions`), and „Projekt schließen“, which hands on to `onCloseProject`.
  */
 export function Topbar({
   projectName,
@@ -14,7 +12,6 @@ export function Topbar({
   projectName: string;
   onCloseProject: () => void;
 }) {
-  useModelCommitAction();
   const actions = useActions();
   return (
     <div className="topbar">

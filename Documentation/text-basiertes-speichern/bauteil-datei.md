@@ -4,7 +4,7 @@ Jede Bauteil-Datei unter `objects/` hat denselben äußeren Rahmen. Nur der Inha
 
 | Feld | Bedeutung |
 | --- | --- |
-| `id` | Stabile, typ-präfixierte ID (`wall-001`). Ändert sich nie, auch nicht beim Umbenennen. Einzige Ausnahme: Legen zwei Branches dieselbe ID an, wird beim Merge umnummeriert (siehe [Merge und Konflikte](../git-struktur/git-struktur-README.md#merge-und-konflikte)). |
+| `id` | Stabile, typ-präfixierte ID (`wall-001`). Wird nie neu vergeben (siehe [Wie IDs vergeben werden](#wie-ids-vergeben-werden)) und ändert sich nie, auch nicht beim Umbenennen. Einzige Ausnahme: Legen zwei Branches dieselbe ID an, wird beim Merge umnummeriert (siehe [Merge und Konflikte](../git-struktur/git-struktur-README.md#merge-und-konflikte)). |
 | `recordSchemaVersion` | Formatversion, damit spätere Formatänderungen migriert werden können |
 | `type` | Werkzeug/Objekttyp (`wall`, `window` …) |
 | `role` | `block` oder `subblock` – getrennt vom Typ, wird geprüft |
@@ -13,8 +13,31 @@ Jede Bauteil-Datei unter `objects/` hat denselben äußeren Rahmen. Nur der Inha
 | `layerRef` | Layer des Bauteils, **Pflicht** für jedes Element (beschlossen am 08.10.2026, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Im Prototyp noch nicht vorhanden. |
 | AI Access | `free` (Standard) oder `locked`: ob die KI das Element ändern darf, in der Node-Ansicht auch für einzelne Nodes und Parameter (beschlossen am 12. und 13.10.2026, siehe [Sperre für die KI](../software-architektur/ki-aenderungsablauf.md#sperre-für-die-ki)). Feldname wird beim Bauen festgelegt; im Prototyp noch nicht vorhanden. |
 | `placement` | Lage mit Angabe des Koordinatensystems (`project` oder `host`) |
-| `parameters` | Typ-spezifische Parameter (Höhe, Dicke, Öffnung …) |
+| `parameters` | Typ-spezifische Parameter (Höhe, Dicke, Bezugsseite, Öffnung …) |
 
 Beispiele: [Wand](../zeichenwerkzeuge/wand.md) (Block, `coordinateFrame: project`) und [Fenster](../zeichenwerkzeuge/fenster-tuer.md) (Subblock, `coordinateFrame: host`).
+
+## Wie IDs vergeben werden
+
+**Stand:** Gebaut seit M2 ([#37](https://github.com/ghostcrawler24/Formwerk/issues/37))
+
+Eine neue ID ist ein Präfix, ein `-` und eine mindestens dreistellige Nummer (`wall-001`). Die Nummer ist eins mehr als das Maximum aus dem Zähler des Präfixes in `id-counters.json` und der höchsten Nummer einer vorhandenen ID der Form `<präfix>-<ziffern>`. Lücken füllt der Kernel nicht, und eine ID kommt nie wieder, auch nicht, wenn das Bauteil mit der höchsten Nummer gelöscht wurde; alte Commits und Issues zeigen so nie auf ein anderes Bauteil.
+
+`id-counters.json` liegt im Projektordner und hält pro ID-Präfix die höchste Nummer, die je vergeben wurde; die Schlüssel stehen alphabetisch:
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "wall": 4
+  }
+}
+```
+
+- **Optional:** Der Kernel schreibt die Datei in derselben Änderung, in der er eine ID vergibt (in M2 „Wand anlegen“ und „Geschosse ändern“ mit einem neuen Storey), nicht beim Anlegen eines Projekts; ein neues Projekt besteht weiter aus genau zwei Dateien. Ein Projekt ohne die Datei, etwa aus M1, zählt ab seiner höchsten vorhandenen ID. Beim Löschen eines Bauteils ([#41](https://github.com/ghostcrawler24/Formwerk/issues/41)) oder eines Storeys über „Geschosse ändern“ schreibt er sie in derselben Änderung nur, wenn der Zähler eines Präfixes unter der Nummer einer gelöschten ID liegt (etwa ohne die Datei oder bei einem von Hand angelegten Bauteil oder Storey), und hebt ihn auf diese Nummer; sonst käme die ID wieder, sobald es keine höhere mehr gibt. Das geht über den Wortlaut der Spec von M2 hinaus ([#36](https://github.com/ghostcrawler24/Formwerk/issues/36): „Wann geschrieben: in derselben Änderung, in der der Kernel eine ID vergibt“) und hält deren Story 66 („eine ID nie wieder vergeben …, auch nicht nach Löschen“).
+- **Umschreiben:** Der Kernel ändert nur die Zähler und schreibt die Datei im Format aus [Neues Projekt](ordnerstruktur.md#neues-projekt). Felder, die er nicht kennt, und ihre Reihenfolge bleiben erhalten.
+- **Prüfung:** Ist die Datei da, sind `recordSchemaVersion` 1, `type` `idCounters` und `counters` als Objekt mit ganzen Zahlen ab 0 Pflicht; jede dieser Regeln meldet einen eigenen Validation Error. Ein Zähler unter einer vorhandenen Nummer ist kein Fehler, es gilt das Maximum. Einen Zähler, den er nicht lesen kann, überschreibt der Kernel nicht; die Änderung ist dann blockiert.
+- **Merge:** Legen zwei Branches Bauteile an, ändern beide die Datei; beim Merge gilt pro Schlüssel das Maximum (siehe [Merge und Konflikte](../git-struktur/git-struktur-README.md#merge-und-konflikte)).
 
 Quellen: ADR [0043](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0043-3d-object-records-use-a-common-envelope.md)–[0059](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0059-object-type-schemas-live-in-application-code-for-mvp.md)

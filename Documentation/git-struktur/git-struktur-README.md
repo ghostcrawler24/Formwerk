@@ -70,6 +70,7 @@ Formwerk mergt **nach Bedeutung, nicht nach Textzeilen** wie Git. Der Project Ke
 | **Einzeln passend, zusammen nicht** | A schiebt das Fenster ans Wandende, B kürzt die Wand | Nach dem Merge prüft der Kernel alles neu. Passt das Fenster nicht mehr, gibt es eine **Warnung**, wie bei [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md). Ein **Fehler** muss gelöst sein, bevor der Merge abgeschlossen werden kann (siehe [Fehler und Warnungen](../software-architektur/software-architektur-README.md#fehler-und-warnungen)) |
 
 - **Umnummerieren** ist die einzige Ausnahme von der Regel „eine ID ändert sich nie“ (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)). Die Umbenennung wird im Provenance Log festgehalten, damit die Historie des Bauteils nachvollziehbar bleibt.
+- **`id-counters.json`** (gebaut seit M2, siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden)): Legen zwei Branches Bauteile an, ändern beide die Datei. Beim Merge gilt **pro Schlüssel das Maximum**, damit keine ID wiederkommt; umgesetzt wird das mit P2 und M8.
 - **Konflikte** werden wie ein AI Change Set angezeigt: als Liste von Bauteilen, die man einzeln entscheidet. Ein Fenster kommt erst an die Reihe, wenn über seine Wand entschieden ist (Abhängigkeitsreihenfolge).
 
 ## Web und iPad

@@ -8,6 +8,12 @@
  *
  * In M1 it is a floor plan: an orthographic view from above onto the meshes, looking
  * down along Z. The middle mouse button moves the view, the wheel zooms about the pointer.
+ * It draws components highlighted when told their IDs, e.g. those of the selection, whose
+ * logic it does not know; of a highlighted wall it also shows the reference line (the axis)
+ * with its end points as handles. A drag with the primary button it reports as a rectangle and,
+ * once released, with the components the rectangle touches. Over the scene it shows the
+ * preview of a tool: lines, rectangles, closed outlines and the outlines of components at an
+ * offset.
  */
 
 import {
@@ -23,14 +29,28 @@ import {
   LineSegments,
   Mesh,
   MeshBasicMaterial,
+  Object3D,
   OrthographicCamera,
+  Points,
+  PointsMaterial,
   Raycaster,
   Scene,
+  Triangle,
   Uint32BufferAttribute,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
+
+import {
+  WALL_ENDS,
+  axisLength,
+  axisPoint,
+  facesAcrossAxis,
+  leftOfAxis,
+  type PlanWall,
+  type WallEnd,
+} from "../plan/WallPlan";
 
 /** A point in project coordinates, in metres. In the floor plan x points right, y up. */
 export interface ProjectPoint {
@@ -54,22 +74,112 @@ export interface ViewportMesh {
   readonly indices: readonly number[];
 }
 
-/** What the viewport shows: display meshes, e.g. those of one Storey. */
-export interface ViewportScene {
-  readonly meshes: readonly ViewportMesh[];
+/**
+ * A wall in plan, for its hotspots: the axis, which is its reference line, the thickness and
+ * on which side of the body the axis lies, looking from its start to its end point (see
+ * `PlanWall`). A `SceneWall` of `BackendClient` is one.
+ */
+export interface ViewportWall extends PlanWall {
+  /** ID of the wall (a Project Entity ID). */
+  readonly entityId: string;
 }
 
-/** The preview: one line, e.g. the axis of the wall the wall tool would create. */
+/**
+ * What the viewport shows: display meshes, e.g. those of one Storey, and the walls among
+ * them in plan, whose hotspots a click reports, as far as they have a mesh; without `walls`,
+ * a click reports bodies only.
+ */
+export interface ViewportScene {
+  readonly meshes: readonly ViewportMesh[];
+  readonly walls?: readonly ViewportWall[];
+}
+
+/**
+ * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
+ * mesh, its long edges included, beside every mesh also within {@link EDGE_PIXELS} outside
+ * a long edge of a wall that is not its reference line); an end point of the axis of a wall (`"endpoint"`, `end`
+ * `"start"` or `"end"`); the reference line of a wall between its ends (`"referenceLine"`,
+ * with `point`, the click projected onto the line).
+ */
+export type ViewportHotspot =
+  | { readonly kind: "body"; readonly entityId: string }
+  | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd }
+  | { readonly kind: "referenceLine"; readonly entityId: string; readonly point: ProjectPoint };
+
+/** A line of the preview, e.g. the axis of the wall the wall tool would create. */
 export interface PreviewLine {
+  readonly kind: "line";
   readonly start: ProjectPoint;
   readonly end: ProjectPoint;
 }
+
+/** A rectangle of the preview from two opposite corners, e.g. the one a drag spans. */
+export interface PreviewRectangle {
+  readonly kind: "rectangle";
+  readonly corners: readonly [ProjectPoint, ProjectPoint];
+}
+
+/**
+ * A closed outline of the preview through `points`, back to the first, e.g. the plan of a
+ * wall with a new end („Ecke verschieben“).
+ */
+export interface PreviewPolygon {
+  readonly kind: "polygon";
+  readonly points: readonly ProjectPoint[];
+}
+
+/**
+ * The outlines of shown components, moved by `offset` in the plan, e.g. where the
+ * components being moved would go. An ID the scene does not show has no outline.
+ */
+export interface PreviewOutlines {
+  readonly kind: "outlines";
+  /** The IDs of the components whose outlines it shows. */
+  readonly entityIds: readonly string[];
+  /** How far the outlines lie from their components, in metres along x and y. */
+  readonly offset: ProjectPoint;
+}
+
+/**
+ * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
+ * which shape it is.
+ */
+export type PreviewShape = PreviewLine | PreviewRectangle | PreviewPolygon | PreviewOutlines;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
   /** `"click"`: a click with the primary button. */
   readonly kind: "move" | "click";
   readonly point: ProjectPoint;
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /**
+   * The scale of the view at that moment, in px per metre, e.g. for a tool that snaps to
+   * points within a radius on the screen.
+   */
+  readonly pixelsPerMetre: number;
+}
+
+/**
+ * A drag with the primary button: the pointer moved more than 4 px while the button was
+ * down, which is no click. Its rectangle in the plan spans from where the button went down
+ * to the pointer.
+ */
+export interface ViewportDrag {
+  /**
+   * `"move"` while the button is down; `"end"` once it is released; `"cancel"` when the
+   * browser takes the pointer away before.
+   */
+  readonly kind: "move" | "end" | "cancel";
+  /** The two corners in project coordinates: where the button went down, and the pointer. */
+  readonly corners: readonly [ProjectPoint, ProjectPoint];
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /**
+   * With `"end"`, the IDs of the components whose display mesh the rectangle touches in the
+   * plan, in the order of the scene; otherwise none.
+   */
+  readonly entityIds: readonly string[];
 }
 
 export interface ViewportOptions {
@@ -81,22 +191,75 @@ export interface ViewportOptions {
    */
   readonly renderer?: "webgl" | "none";
   /**
-   * A click with the primary button: the ID of the component under the pointer, `null`
-   * beside every component. Comes after `onPointer` with `"click"`.
+   * A click with the primary button: the ID of the component whose body it hits (the first
+   * body among the hotspots), `null` beside every component, the click as `onPointer` got it
+   * just before, and the hotspots under the pointer. These are, in this order, the end points
+   * of the axes of walls within {@link HOTSPOT_PIXELS} on the screen, the nearest first, the
+   * reference lines between their ends within {@link REFERENCE_LINE_PIXELS}, the nearest
+   * first, and then the bodies under the pointer, the topmost first, or, beside every display
+   * mesh, those of the walls with a long edge within {@link EDGE_PIXELS}, the nearest first;
+   * none beside all of them.
    */
-  readonly onPick?: (entityId: string | null) => void;
-  /** The pointer moved or clicked; not while the middle button moves the view. */
+  readonly onPick?: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => void;
+  /**
+   * The pointer moved or clicked; not while the middle button moves the view. During a
+   * drag it moves, but there is no click.
+   */
   readonly onPointer?: (pointer: ViewportPointer) => void;
+  /** A drag with the primary button, each move after `onPointer`. */
+  readonly onDrag?: (drag: ViewportDrag) => void;
+}
+
+/**
+ * The reference line of a highlighted wall, which the viewport shows over it: its axis, the
+ * two end points drawn as handles that a click can grab.
+ */
+export interface ViewportReferenceLine {
+  /** ID of the wall. */
+  readonly entityId: string;
+  /** Start and end point of the axis, in project coordinates (metres). */
+  readonly ends: readonly [ProjectPoint, ProjectPoint];
 }
 
 /** What a viewport shows, as plain data, e.g. for tests, which run without WebGL. */
 export interface ViewportContent {
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
-  /** The preview line as last set, `null` without one. */
-  readonly preview: PreviewLine | null;
+  /**
+   * The shapes of the preview as last set, in their order; none without a preview. Outlines
+   * name only the IDs of shown components, in the order of the scene.
+   */
+  readonly preview: readonly PreviewShape[];
+  /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
+  readonly highlightedIds: readonly string[];
+  /**
+   * The reference lines with their handles, one per highlighted wall of the scene that has
+   * a display mesh, in the order of its walls.
+   */
+  readonly referenceLines: readonly ViewportReferenceLine[];
 }
 
+/** Size of the handles at the end points of a reference line, in px on the screen. */
+const HANDLE_PIXELS = 7;
+/** A press of the primary button that moves farther than this, in px, is a drag. */
+const DRAG_PIXELS = 4;
+/** A click as close as this to an end point of an axis, in px on the screen, hits it. */
+export const HOTSPOT_PIXELS = 6;
+/**
+ * A click as close as this to the reference line of a wall, in px on the screen, between its
+ * ends, hits the line: a narrow strip around the line shown, so that beside it is the body.
+ */
+export const REFERENCE_LINE_PIXELS = 3;
+/**
+ * A click beside every display mesh as close as this to a long edge of a wall, in px on the
+ * screen, hits its body: the edge drawn belongs to it. The long edge that is the reference
+ * line has the strip of {@link REFERENCE_LINE_PIXELS} instead.
+ */
+export const EDGE_PIXELS = 3;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
 const DEFAULT_PIXELS_PER_METRE = 50;
 /** Zoom limits: 0.5 px per metre (800 px show 1.6 km) up to 20 px per millimetre. */
@@ -144,10 +307,21 @@ export class Viewport {
   readonly #objects = new Group();
   /** The filled meshes of all components, which a click can hit. */
   #fills: Mesh[] = [];
+  /** The walls of the scene in plan, whose end points a click can hit. */
+  #walls: readonly ViewportWall[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
-  readonly #previewLine: Line<BufferGeometry, LineBasicMaterial>;
-  #preview: PreviewLine | null = null;
+  readonly #highlightFillMaterial: MeshBasicMaterial;
+  readonly #highlightOutlineMaterial: LineBasicMaterial;
+  /** The IDs to draw highlighted, also in a later scene. */
+  #highlighted: ReadonlySet<string> = new Set();
+  /** One line per shape of the preview, for outlines a group of them. */
+  readonly #previewShapes = new Group();
+  readonly #previewMaterial: LineBasicMaterial;
+  #preview: readonly PreviewShape[] = [];
+  /** The reference lines of the highlighted walls and their handles. */
+  readonly #referenceShapes = new Group();
+  readonly #handleMaterial: PointsMaterial;
 
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
@@ -158,6 +332,20 @@ export class Viewport {
   #showAllPending = false;
   /** While the middle button moves the view: its pointer and where it was last. */
   #pan: { pointerId: number; x: number; y: number } | null = null;
+  /**
+   * While the primary button is down: its pointer, where it went down (in px and in project
+   * coordinates), where the pointer was last, and whether it has become a drag.
+   */
+  #press: {
+    pointerId: number;
+    x: number;
+    y: number;
+    start: ProjectPoint;
+    end: ProjectPoint;
+    dragging: boolean;
+  } | null = null;
+  /** After a drag, the click the browser sends on release is none. */
+  #swallowClick = false;
 
   readonly #listening = new AbortController();
   readonly #resizeObserver: ResizeObserver | null;
@@ -186,16 +374,26 @@ export class Viewport {
       color: colour("--text", "#1d1d1f"),
       depthTest: false,
     });
-    const previewGeometry = new BufferGeometry();
-    previewGeometry.setAttribute("position", new Float32BufferAttribute(new Array(6).fill(0), 3));
-    this.#previewLine = new Line(
-      previewGeometry,
-      new LineBasicMaterial({ color: colour("--accent", "#0a84ff"), depthTest: false }),
-    );
-    this.#previewLine.visible = false;
-    this.#previewLine.frustumCulled = false;
-    this.#previewLine.renderOrder = 2;
-    this.#scene.add(this.#objects, this.#previewLine);
+    this.#highlightFillMaterial = new MeshBasicMaterial({
+      color: colour("--accent-dim", "#8ab8f0"),
+      side: DoubleSide,
+    });
+    this.#highlightOutlineMaterial = new LineBasicMaterial({
+      color: colour("--accent", "#0a84ff"),
+      depthTest: false,
+    });
+    this.#previewMaterial = new LineBasicMaterial({
+      color: colour("--accent", "#0a84ff"),
+      depthTest: false,
+    });
+    // Squares of the same size at every zoom.
+    this.#handleMaterial = new PointsMaterial({
+      color: colour("--accent", "#0a84ff"),
+      size: HANDLE_PIXELS,
+      sizeAttenuation: false,
+      depthTest: false,
+    });
+    this.#scene.add(this.#objects, this.#referenceShapes, this.#previewShapes);
 
     this.#listen();
     this.#resizeObserver =
@@ -207,10 +405,11 @@ export class Viewport {
 
   /**
    * Shows `scene` instead of the previous one: one object per component ID. What the view
-   * shows stays as it is.
+   * shows and which IDs are highlighted stay as they are.
    */
   setScene(scene: ViewportScene): void {
     this.#clearObjects();
+    this.#walls = structuredClone(scene.walls ?? []);
     const byId = new Map<string, Group>();
     for (const mesh of scene.meshes) {
       const geometry = new BufferGeometry();
@@ -231,20 +430,32 @@ export class Viewport {
       object.add(fill, outline);
       this.#fills.push(fill);
     }
+    this.#applyHighlight();
+    this.#drawReferenceLines();
+    // Outlines in the preview follow the new scene.
+    this.#drawPreview();
     this.#scene.updateMatrixWorld();
     this.#requestRender();
   }
 
-  /** Shows `line` as the preview, or with `null` no preview. */
-  setPreview(line: PreviewLine | null): void {
-    this.#preview = line === null ? null : { start: { ...line.start }, end: { ...line.end } };
-    if (line !== null) {
-      const position = this.#previewLine.geometry.getAttribute("position");
-      position.setXYZ(0, line.start.x, line.start.y, 0);
-      position.setXYZ(1, line.end.x, line.end.y, 0);
-      position.needsUpdate = true;
-    }
-    this.#previewLine.visible = line !== null;
+  /**
+   * Draws the components with the IDs `ids` highlighted, the others as usual; it holds
+   * for later scenes too. An ID the scene does not show highlights nothing.
+   */
+  setHighlighted(ids: ReadonlySet<string>): void {
+    this.#highlighted = new Set(ids);
+    this.#applyHighlight();
+    this.#drawReferenceLines();
+    this.#requestRender();
+  }
+
+  /**
+   * Shows `shapes` as the preview, over the scene, instead of the previous one; `[]`: none.
+   * Outlines follow later scenes.
+   */
+  setPreview(shapes: readonly PreviewShape[]): void {
+    this.#preview = structuredClone(shapes);
+    this.#drawPreview();
     this.#requestRender();
   }
 
@@ -275,7 +486,15 @@ export class Viewport {
   content(): ViewportContent {
     return {
       objectIds: this.#objects.children.map((object) => object.name),
-      preview: this.#preview,
+      preview: this.#preview.map((shape) =>
+        shape.kind === "outlines"
+          ? { ...shape, entityIds: this.#shownOf(shape.entityIds).map((object) => object.name) }
+          : shape,
+      ),
+      highlightedIds: this.#objects.children
+        .map((object) => object.name)
+        .filter((id) => this.#highlighted.has(id)),
+      referenceLines: this.#referenceLines(),
     };
   }
 
@@ -288,8 +507,12 @@ export class Viewport {
     this.#clearObjects();
     this.#fillMaterial.dispose();
     this.#outlineMaterial.dispose();
-    this.#previewLine.geometry.dispose();
-    this.#previewLine.material.dispose();
+    this.#highlightFillMaterial.dispose();
+    this.#highlightOutlineMaterial.dispose();
+    this.#clearPreview();
+    this.#previewMaterial.dispose();
+    this.#clearReferenceLines();
+    this.#handleMaterial.dispose();
     this.#renderer?.dispose();
     this.#canvas.remove();
   }
@@ -300,6 +523,21 @@ export class Viewport {
     host.addEventListener(
       "pointerdown",
       (event) => {
+        if (event.button === 0) {
+          this.#swallowClick = false;
+          const start = this.#toProject(event);
+          this.#press =
+            start === null
+              ? null
+              : {
+                  pointerId: event.pointerId,
+                  x: event.clientX,
+                  y: event.clientY,
+                  start,
+                  end: start,
+                  dragging: false,
+                };
+        }
         if (event.button === 1) {
           event.preventDefault();
           this.#showAllPending = false;
@@ -336,7 +574,13 @@ export class Viewport {
         }
         const point = this.#toProject(event);
         if (point !== null) {
-          this.#options.onPointer?.({ kind: "move", point });
+          this.#options.onPointer?.({
+            kind: "move",
+            point,
+            shift: event.shiftKey,
+            pixelsPerMetre: this.#pixelsPerMetre,
+          });
+          this.#followPress(event, point);
         }
       },
       options,
@@ -346,15 +590,45 @@ export class Viewport {
         this.#pan = null;
       }
     };
-    host.addEventListener("pointerup", endPan, options);
-    host.addEventListener("pointercancel", endPan, options);
+    host.addEventListener(
+      "pointerup",
+      (event) => {
+        endPan(event);
+        this.#endPress(event, "end");
+      },
+      options,
+    );
+    host.addEventListener(
+      "pointercancel",
+      (event) => {
+        endPan(event);
+        this.#endPress(event, "cancel");
+      },
+      options,
+    );
     host.addEventListener(
       "click",
       (event) => {
+        if (this.#swallowClick) {
+          this.#swallowClick = false;
+          return;
+        }
         const point = event.button === 0 ? this.#toProject(event) : null;
         if (point !== null) {
-          this.#options.onPointer?.({ kind: "click", point });
-          this.#options.onPick?.(this.#pick(event));
+          const pointer: ViewportPointer = {
+            kind: "click",
+            point,
+            shift: event.shiftKey,
+            pixelsPerMetre: this.#pixelsPerMetre,
+          };
+          this.#options.onPointer?.(pointer);
+          const meshes = this.#pick(event);
+          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
+          this.#options.onPick?.(bodies[0] ?? null, pointer, [
+            ...this.#endpoints(point),
+            ...this.#referenceLinesAt(point),
+            ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
+          ]);
         }
       },
       options,
@@ -373,6 +647,61 @@ export class Viewport {
       },
       { ...options, passive: false },
     );
+  }
+
+  /**
+   * Follows the press of the primary button to the pointer of `event` at `point`: once it
+   * has moved more than {@link DRAG_PIXELS}, it is a drag, reported with every move.
+   */
+  #followPress(event: PointerEvent, point: ProjectPoint): void {
+    const press = this.#press;
+    if (press === null || press.pointerId !== event.pointerId) {
+      return;
+    }
+    if ((event.buttons & 1) === 0) {
+      // Released where the viewport did not see it.
+      this.#endPress(event, "end");
+      return;
+    }
+    press.end = point;
+    if (!press.dragging) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= DRAG_PIXELS) {
+        return;
+      }
+      press.dragging = true;
+      // Keeps the pointer while the rectangle grows, also beyond the element.
+      this.#host.setPointerCapture?.(event.pointerId);
+    }
+    this.#options.onDrag?.({
+      kind: "move",
+      corners: [press.start, point],
+      shift: event.shiftKey,
+      entityIds: [],
+    });
+  }
+
+  /**
+   * Ends the press of the primary button by the pointer of `event`. A drag reports how it
+   * ended, once released with the components its rectangle touches; the click the browser
+   * sends after the release is none.
+   */
+  #endPress(event: PointerEvent, kind: "end" | "cancel"): void {
+    const press = this.#press;
+    if (press === null || press.pointerId !== event.pointerId) {
+      return;
+    }
+    this.#press = null;
+    if (!press.dragging) {
+      return;
+    }
+    this.#swallowClick = kind === "end";
+    const corners = [press.start, this.#toProject(event) ?? press.end] as const;
+    this.#options.onDrag?.({
+      kind,
+      corners,
+      shift: event.shiftKey,
+      entityIds: kind === "end" ? this.#touched(corners) : [],
+    });
   }
 
   /** Zooms by `factor` (above 1: closer) so that the point under the pointer stays. */
@@ -416,15 +745,115 @@ export class Viewport {
     return { x: point.x, y: point.y };
   }
 
-  /** The ID of the component under the pointer of `event`, looking down from the camera. */
-  #pick(event: MouseEvent): string | null {
+  /**
+   * The IDs of the components under the pointer of `event`, looking down from the camera,
+   * the topmost first.
+   */
+  #pick(event: MouseEvent): string[] {
     const device = this.#deviceCoordinates(event);
     if (device === null) {
-      return null;
+      return [];
     }
     this.#raycaster.setFromCamera(device, this.#camera);
-    const [hit] = this.#raycaster.intersectObjects(this.#fills, false);
-    return hit?.object.parent?.name ?? null;
+    const ids = this.#raycaster
+      .intersectObjects(this.#fills, false)
+      .map((hit) => hit.object.parent?.name)
+      .filter((id) => id !== undefined);
+    return [...new Set(ids)];
+  }
+
+  /**
+   * The end points of the axes of the walls within {@link HOTSPOT_PIXELS} of `point` on the
+   * screen, the nearest first.
+   */
+  #endpoints(point: ProjectPoint): ViewportHotspot[] {
+    const radius = HOTSPOT_PIXELS / this.#pixelsPerMetre;
+    const endpoints: [number, ViewportHotspot][] = [];
+    for (const wall of this.#shownWalls()) {
+      for (const end of WALL_ENDS) {
+        const [x, y] = axisPoint(wall.axis, end);
+        const distance = Math.hypot(point.x - x, point.y - y);
+        if (distance <= radius) {
+          endpoints.push([distance, { kind: "endpoint", entityId: wall.entityId, end }]);
+        }
+      }
+    }
+    return endpoints.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+  }
+
+  /**
+   * The reference lines of the walls within {@link REFERENCE_LINE_PIXELS} of `point` on the
+   * screen, strictly between the ends of their axes, the nearest first, each with `point`
+   * projected onto it.
+   */
+  #referenceLinesAt(point: ProjectPoint): ViewportHotspot[] {
+    const strip = REFERENCE_LINE_PIXELS / this.#pixelsPerMetre;
+    const lines: [number, ViewportHotspot][] = [];
+    for (const wall of this.#shownWalls()) {
+      const { along, across, length } = alongAndAcross(wall, point);
+      if (along > 0 && along < length && Math.abs(across) <= strip) {
+        const [[startX, startY], [endX, endY]] = wall.axis;
+        const share = along / length;
+        lines.push([
+          Math.abs(across),
+          {
+            kind: "referenceLine",
+            entityId: wall.entityId,
+            point: { x: startX + share * (endX - startX), y: startY + share * (endY - startY) },
+          },
+        ]);
+      }
+    }
+    return lines.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+  }
+
+  /**
+   * The IDs of the walls with a long edge within {@link EDGE_PIXELS} of `point` on the
+   * screen, outside their body and between the ends of their axis, the nearest first; the
+   * side of a long edge that is the reference line is left out. For a click beside every
+   * display mesh: the edge drawn belongs to the body.
+   */
+  #besideEdges(point: ProjectPoint): string[] {
+    const strip = EDGE_PIXELS / this.#pixelsPerMetre;
+    const walls: [number, string][] = [];
+    for (const wall of this.#shownWalls()) {
+      const { along, across, length } = alongAndAcross(wall, point);
+      const [right, left] = facesAcrossAxis(wall.referenceSide, wall.thickness);
+      // How far outside the right and the left long face; the face it lies outside of.
+      const [outsideRight, outsideLeft] = [right - across, across - left];
+      const outside = Math.max(outsideRight, outsideLeft);
+      const face = outsideRight > outsideLeft ? right : left;
+      // A face at 0 is the reference line, which has its own strip.
+      if (along >= 0 && along <= length && outside <= strip && face !== 0) {
+        walls.push([outside, wall.entityId]);
+      }
+    }
+    return walls.sort(([a], [b]) => a - b).map(([, entityId]) => entityId);
+  }
+
+  /** The walls of the scene that have a display mesh; one without shows nothing to hit. */
+  #shownWalls(): ViewportWall[] {
+    const shown = new Set(this.#objects.children.map((object) => object.name));
+    return this.#walls.filter((wall) => shown.has(wall.entityId));
+  }
+
+  /**
+   * The IDs of the components whose display mesh the rectangle `corners` touches in the
+   * plan, in the order of the scene: a triangle of the mesh, seen from above, overlaps it
+   * or meets its edge.
+   */
+  #touched(corners: readonly [ProjectPoint, ProjectPoint]): string[] {
+    const [a, b] = corners;
+    // Seen from above, the rectangle is a column through everything the camera sees.
+    const column = new Box3(
+      new Vector3(Math.min(a.x, b.x), Math.min(a.y, b.y), -CAMERA_HEIGHT),
+      new Vector3(Math.max(a.x, b.x), Math.max(a.y, b.y), CAMERA_HEIGHT),
+    );
+    return this.#objects.children
+      .filter((object) =>
+        object.children.some((part) => part instanceof Mesh && meets(part.geometry, column)),
+      )
+      .map((object) => object.name);
   }
 
   #resize(): void {
@@ -472,6 +901,20 @@ export class Viewport {
     });
   }
 
+  /** Gives every component the materials for highlighted or not. */
+  #applyHighlight(): void {
+    for (const object of this.#objects.children) {
+      const highlighted = this.#highlighted.has(object.name);
+      for (const part of object.children) {
+        if (part instanceof Mesh) {
+          part.material = highlighted ? this.#highlightFillMaterial : this.#fillMaterial;
+        } else if (part instanceof LineSegments) {
+          part.material = highlighted ? this.#highlightOutlineMaterial : this.#outlineMaterial;
+        }
+      }
+    }
+  }
+
   #clearObjects(): void {
     for (const object of this.#objects.children) {
       for (const part of object.children) {
@@ -482,6 +925,118 @@ export class Viewport {
     }
     this.#objects.clear();
     this.#fills = [];
+  }
+
+  /** Draws the shapes of {@link setPreview} with the components of the scene. */
+  #drawPreview(): void {
+    this.#clearPreview();
+    for (const shape of this.#preview) {
+      if (shape.kind === "outlines") {
+        // The outlines of the components themselves, moved; they keep their geometry.
+        const outlines = new Group();
+        outlines.position.set(shape.offset.x, shape.offset.y, 0);
+        for (const object of this.#shownOf(shape.entityIds)) {
+          for (const part of object.children) {
+            if (part instanceof LineSegments) {
+              outlines.add(overScene(new LineSegments(part.geometry, this.#previewMaterial)));
+            }
+          }
+        }
+        this.#previewShapes.add(outlines);
+        continue;
+      }
+      const geometry = new BufferGeometry().setFromPoints(
+        previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
+      );
+      this.#previewShapes.add(overScene(new Line(geometry, this.#previewMaterial)));
+    }
+  }
+
+  /** The reference lines of the highlighted walls that have a display mesh. */
+  #referenceLines(): ViewportReferenceLine[] {
+    return this.#shownWalls()
+      .filter((wall) => this.#highlighted.has(wall.entityId))
+      .map((wall) => {
+        const [start, end] = wall.axis.map(([x, y]) => ({ x, y }));
+        return { entityId: wall.entityId, ends: [start, end] };
+      });
+  }
+
+  /** Draws the reference lines of the highlighted walls, with their handles, over the scene. */
+  #drawReferenceLines(): void {
+    this.#clearReferenceLines();
+    for (const { ends } of this.#referenceLines()) {
+      const geometry = new BufferGeometry().setFromPoints(
+        ends.map((point) => new Vector3(point.x, point.y, 0)),
+      );
+      this.#referenceShapes.add(
+        overScene(new Line(geometry, this.#previewMaterial)),
+        overScene(new Points(geometry, this.#handleMaterial)),
+      );
+    }
+  }
+
+  #clearReferenceLines(): void {
+    // Line and handles share their geometry.
+    for (const shape of this.#referenceShapes.children) {
+      if (shape instanceof Line) {
+        shape.geometry.dispose();
+      }
+    }
+    this.#referenceShapes.clear();
+  }
+
+  /** The objects of the shown components among `ids`, in the order of the scene. */
+  #shownOf(ids: readonly string[]): Object3D[] {
+    return this.#objects.children.filter((object) => ids.includes(object.name));
+  }
+
+  /** Removes the preview; the geometry of moved outlines belongs to the scene. */
+  #clearPreview(): void {
+    for (const shape of this.#previewShapes.children) {
+      if (shape instanceof Line) {
+        shape.geometry.dispose();
+      }
+    }
+    this.#previewShapes.clear();
+  }
+}
+
+/**
+ * Where `point` lies from `wall` in plan: how far along its axis from its start (`along`),
+ * how far across it towards its left (`across`, as `facesAcrossAxis` measures), and the
+ * length of the axis. For an axis of length zero, `along` is 0.
+ */
+function alongAndAcross(
+  wall: PlanWall,
+  point: ProjectPoint,
+): { along: number; across: number; length: number } {
+  const [[startX, startY], [endX, endY]] = wall.axis;
+  const length = axisLength(wall.axis);
+  const left = leftOfAxis(wall.axis);
+  const [dx, dy] = [point.x - startX, point.y - startY];
+  const along = length === 0 ? 0 : (dx * (endX - startX) + dy * (endY - startY)) / length;
+  return { along, across: dx * left.x + dy * left.y, length };
+}
+
+/** `shape` drawn over the scene, wherever it lies, like the preview. */
+function overScene<T extends Line | Points>(shape: T): T {
+  shape.frustumCulled = false;
+  shape.renderOrder = 2;
+  return shape;
+}
+
+/** The points of `shape` in the plan, in the order a line through them draws it. */
+function previewPoints(shape: PreviewLine | PreviewRectangle | PreviewPolygon): ProjectPoint[] {
+  switch (shape.kind) {
+    case "line":
+      return [shape.start, shape.end];
+    case "polygon":
+      return shape.points.length === 0 ? [] : [...shape.points, shape.points[0]];
+    case "rectangle": {
+      const [a, b] = shape.corners;
+      return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }, a];
+    }
   }
 }
 
@@ -503,6 +1058,23 @@ function createRenderer(
     console.error("The viewport cannot draw: WebGL 2 is not available.", error);
     return null;
   }
+}
+
+/** Whether a triangle of `geometry`, whose triangles its index lists, meets `box`. */
+function meets(geometry: BufferGeometry, box: Box3): boolean {
+  const position = geometry.getAttribute("position");
+  const index = geometry.getIndex();
+  if (index === null) {
+    return false;
+  }
+  const triangle = new Triangle();
+  for (let i = 0; i + 2 < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (box.intersectsTriangle(triangle.setFromAttributeAndIndices(position, a, b, c))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function clampScale(pixelsPerMetre: number): number {

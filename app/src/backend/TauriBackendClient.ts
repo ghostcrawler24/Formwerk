@@ -1,12 +1,15 @@
 import type {
   BackendClient,
   ChangeResult,
+  CornerMove,
   ErrorMessage,
   ModelCommit,
   NewWall,
   ProjectState,
   RecentProject,
   Result,
+  StoreyEntry,
+  WallSplit,
 } from "./BackendClient";
 import { commands } from "./bindings";
 
@@ -43,7 +46,50 @@ export class TauriBackendClient implements BackendClient {
     return commands.createWall(wall);
   }
 
+  moveObjects(
+    entityIds: string[],
+    offset: [number, number],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.moveObjects(entityIds, offset);
+  }
+
+  moveCorner(cornerMove: CornerMove): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.moveCorner(cornerMove);
+  }
+
+  splitWall(wallSplit: WallSplit): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.splitWall(wallSplit);
+  }
+
+  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeThickness(wallId, thickness);
+  }
+
+  undo(): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.undo();
+  }
+
+  redo(): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.redo();
+  }
+
+  deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.deleteObjects(entityIds);
+  }
+
+  switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.switchReferenceSides(wallIds);
+  }
+
+  joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.joinCorners(wallIds);
+  }
+
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
     return commands.modelCommit(message);
+  }
+
+  changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeStoreys(storeys);
   }
 }

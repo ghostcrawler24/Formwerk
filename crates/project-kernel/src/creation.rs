@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::representation::require_directory;
+use crate::representation::{DEFAULT_STOREY_HEIGHT, require_directory};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, write_new_project_record};
 use crate::{ProjectKernelError, ProjectSnapshot, load_project};
@@ -16,8 +16,9 @@ use crate::{ProjectKernelError, ProjectSnapshot, load_project};
 ///
 /// `project.json` takes the folder name as project name and derives the project
 /// ID from it; `storeys.json` holds the one Storey `storey-ground` „Erdgeschoss“
-/// at elevation 0.0. A folder with any entry is rejected before anything is
-/// written, so a project never mixes with foreign files.
+/// at elevation 0.0 with the Storey height 3.0. A folder with any entry is
+/// rejected before anything is written, so a project never mixes with foreign
+/// files.
 pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
     let folder = folder.as_ref();
     let read_error = |source| ProjectKernelError::ReadPath {
@@ -53,6 +54,7 @@ pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, Proje
                     id: "storey-ground",
                     name: "Erdgeschoss",
                     elevation: 0.0,
+                    height: DEFAULT_STOREY_HEIGHT,
                 }],
             }),
         ),
@@ -88,6 +90,7 @@ struct StoreyJson {
     id: &'static str,
     name: &'static str,
     elevation: f64,
+    height: f64,
 }
 
 /// Name of the folder as its last path component; `.` and `..` resolve to the

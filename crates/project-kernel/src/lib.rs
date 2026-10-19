@@ -4,22 +4,37 @@ use std::path::Path;
 
 mod change_application;
 mod change_summary;
+mod connection;
+mod corner_join;
+mod corner_move;
 mod creation;
+mod deletion;
 mod derivation;
+mod id_counters;
+mod moving;
 mod numerical_interpretation;
+mod reference_side_switch;
 mod representation;
+mod restoration;
+mod storey_change;
+mod thickness_change;
 mod validation;
+mod wall_split;
 mod writing;
 
-pub use change_application::{ChangeOutcome, ChangeStatus, NewWall, ProjectChange, apply_change};
+pub use change_application::{
+    ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
+};
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,
 };
+pub use connection::{WallConnections, WallEnd, WallEndRef};
+pub use corner_move::CornerMove;
 pub use creation::create_project;
 pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
-    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, WallParameters,
+    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, WallParameters,
     derive_project_outputs, derive_wall_parameters,
 };
 pub use representation::{
@@ -27,9 +42,12 @@ pub use representation::{
     ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot, ProvenanceLog, Storey,
     View, ViewOverride, load_project,
 };
+pub use restoration::RecordRestoration;
+pub use storey_change::StoreyEntry;
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };
+pub use wall_split::WallSplit;
 
 pub fn validate_project_path(
     source: impl AsRef<Path>,

@@ -44,6 +44,10 @@ pub enum OrchestratorError {
         /// The missing settings, e.g. `user.name` and `user.email`.
         missing_settings: Vec<String>,
     },
+    /// Rückgängig without an Undo Step to take back.
+    NothingToUndo,
+    /// Wiederholen without an Undo Step to apply again.
+    NothingToRedo,
 }
 
 impl fmt::Display for OrchestratorError {
@@ -89,6 +93,8 @@ impl fmt::Display for OrchestratorError {
                 missing_verb(missing_settings),
                 missing_settings.join(" und ")
             ),
+            Self::NothingToUndo => formatter.write_str("Es gibt nichts rückgängig zu machen."),
+            Self::NothingToRedo => formatter.write_str("Es gibt nichts zu wiederholen."),
         }
     }
 }

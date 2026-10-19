@@ -78,6 +78,16 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::close_project,
         commands::project_state,
         commands::create_wall,
+        commands::move_objects,
+        commands::move_corner,
+        commands::split_wall,
+        commands::change_thickness,
+        commands::undo,
+        commands::redo,
+        commands::delete_objects,
+        commands::join_corners,
         commands::model_commit,
+        commands::change_storeys,
+        commands::switch_reference_sides,
     ])
 }

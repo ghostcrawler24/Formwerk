@@ -27,7 +27,7 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 
 ## Verknüpfung
 
-**Stand:** Beschlossen am 14.10.2026, nicht gebaut
+**Stand:** Beschlossen am 14.10.2026. Für die Wand gebaut in M2 ([#51](https://github.com/ghostcrawler24/Formwerk/issues/51)): gespeichert in `references.connections` beider Wände, geprüft vom Kernel, Fangen beim Zeichnen mit 10 px Fangradius, Lösen beim Verschieben ohne den Partner, Entfernen beim Partner beim Löschen (siehe [Wand](wand.md), *Ecken und Anschlüsse*); „Ecken zusammenfügen“ ([#55](https://github.com/ghostcrawler24/Formwerk/issues/55)); bei *Ecke verschieben* wandern die verknüpften Enden mit, die Verknüpfung bleibt, und das Ziel rastet mit demselben Fangradius ein und verknüpft sich dort ([#54](https://github.com/ghostcrawler24/Formwerk/issues/54), siehe [Wand](wand.md#ecke-verschieben)); bei *Wand teilen* sind die beiden Hälften am neuen Punkt verknüpft, die Verknüpfungen des alten Endes gehen auf die neue Wand über, und das Ziel rastet ebenso ein ([#59](https://github.com/ghostcrawler24/Formwerk/issues/59), siehe [Wand](wand.md#wand-teilen)). Noch nicht gebaut: Verkürzen löst, die Option zum Abschalten, was pro Verknüpfung fest bleibt, Polywand und die übrigen Werkzeuge.
 
 Elemente werden bei **allen Werkzeugen gleich** verknüpft, wie in ArchiCAD:
 

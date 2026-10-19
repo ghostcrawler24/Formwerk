@@ -1,0 +1,37 @@
+import type {
+  ChangeResult,
+  ChangeStatus,
+  ErrorMessage,
+  ProjectState,
+  Result,
+} from "../backend/BackendClient";
+
+/**
+ * Takes the answer of the backend to a change of the open project (`createWall`,
+ * `moveObjects`, `moveCorner`, `changeThickness`, `deleteObjects`, `joinCorners`,
+ * `switchReferenceSides`, `undo`, `redo`, `changeStoreys`) and gives the status of the
+ * change, `null` for an error of the backend. See {@link changeHandler}.
+ */
+export type ChangeHandler = (result: Result<ChangeResult, ErrorMessage>) => ChangeStatus | null;
+
+/**
+ * The common end of every change to the open project: the project state afterwards goes to
+ * `onChanged`, also when the core blocked the change; the core's message of a blocked
+ * change and the message of an error of the backend go to `notify`.
+ */
+export function changeHandler(
+  onChanged: (state: ProjectState) => void,
+  notify: (message: string) => void,
+): ChangeHandler {
+  return (result) => {
+    if (result.status === "error") {
+      notify(result.error.message);
+      return null;
+    }
+    onChanged(result.data.state);
+    if (result.data.status === "blocked" && result.data.message !== null) {
+      notify(result.data.message);
+    }
+    return result.data.status;
+  };
+}

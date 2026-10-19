@@ -1,6 +1,7 @@
 //! Scene of each Storey: the display meshes of its walls, built by the [`GeometryEngine`]
-//! from the Project Kernel's typed wall parameters, and a geometry hint for every wall the
-//! engine rejects.
+//! from the Project Kernel's typed wall parameters, a geometry hint for every wall the
+//! engine rejects, and the data of each wall the tools and the hotspots of the viewport
+//! work with (axis, thickness, reference side, connections).
 //!
 //! Only changed walls are built again (ADR 0004): the meshes stay in memory under the
 //! kernel's cache key of the wall, and only a wall with a key the orchestrator does not
@@ -10,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use geometry::{DisplayMesh, GeometryEngine, StraightWall};
 use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The display meshes of the walls whose Base Storey is one Storey.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -22,6 +23,136 @@ pub struct StoreyScene {
     /// of the project's 3D Objects. A wall the engine rejects is missing here and stands
     /// in the geometry hints instead.
     pub meshes: Vec<SceneMesh>,
+    /// The data of each wall of the Storey with typed wall parameters that the tools and
+    /// the hotspots of the viewport (body, end points of the axis, long edges) work with,
+    /// e.g. to snap to a wall end, in the order of the project's 3D Objects; also of a wall
+    /// the engine rejects.
+    pub walls: Vec<SceneWall>,
+}
+
+/// A wall of a Storey's scene, from the Project Kernel's typed wall parameters (ADR 0004).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneWall {
+    /// ID of the wall's 3D Object.
+    pub entity_id: String,
+    /// Start and end point of the axis, the reference line, in plan, `[x, y]` in metres.
+    pub axis: [[f64; 2]; 2],
+    /// Total thickness across the axis (metres).
+    pub thickness: f64,
+    /// On which side of the body the axis lies.
+    pub reference_side: ReferenceSide,
+    /// The wall ends each end of the axis is connected to (Verknüpfung).
+    pub connections: WallConnections,
+}
+
+/// Where the axis of a wall lies on its body, looking from the start to the end point of
+/// the axis: on its left long edge, on its right one, or in the middle between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ReferenceSide {
+    /// The axis is the left long edge; the thickness grows to the right.
+    Left,
+    /// The axis is the right long edge; the thickness grows to the left.
+    Right,
+    /// The axis lies in the middle; half the thickness on each side.
+    Center,
+}
+
+/// One end of a wall's axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum WallEnd {
+    /// The first point of the axis.
+    Start,
+    /// The last point of the axis.
+    End,
+}
+
+/// An end of a wall, as a connection names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WallEndRef {
+    /// ID of the wall.
+    pub wall_id: String,
+    /// Which end of its axis.
+    pub end: WallEnd,
+}
+
+/// Per end of a wall's axis, the wall ends it is connected to; an end without connection
+/// has an empty list.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WallConnections {
+    /// The wall ends the start of the axis is connected to.
+    pub start: Vec<WallEndRef>,
+    /// The wall ends the end of the axis is connected to.
+    pub end: Vec<WallEndRef>,
+}
+
+impl From<&project_kernel::WallConnections> for WallConnections {
+    fn from(connections: &project_kernel::WallConnections) -> Self {
+        let ends = |ends: &[project_kernel::WallEndRef]| {
+            ends.iter()
+                .map(|end| WallEndRef {
+                    wall_id: end.wall_id.clone(),
+                    end: match end.end {
+                        project_kernel::WallEnd::Start => WallEnd::Start,
+                        project_kernel::WallEnd::End => WallEnd::End,
+                    },
+                })
+                .collect()
+        };
+        Self {
+            start: ends(&connections.start),
+            end: ends(&connections.end),
+        }
+    }
+}
+
+impl From<&WallEndRef> for project_kernel::WallEndRef {
+    fn from(end: &WallEndRef) -> Self {
+        Self {
+            wall_id: end.wall_id.clone(),
+            end: match end.end {
+                WallEnd::Start => project_kernel::WallEnd::Start,
+                WallEnd::End => project_kernel::WallEnd::End,
+            },
+        }
+    }
+}
+
+impl From<&WallConnections> for project_kernel::WallConnections {
+    fn from(connections: &WallConnections) -> Self {
+        let ends = |ends: &[WallEndRef]| ends.iter().map(Into::into).collect();
+        Self {
+            start: ends(&connections.start),
+            end: ends(&connections.end),
+        }
+    }
+}
+
+impl From<project_kernel::ReferenceSide> for ReferenceSide {
+    fn from(reference_side: project_kernel::ReferenceSide) -> Self {
+        match reference_side {
+            project_kernel::ReferenceSide::Left => Self::Left,
+            project_kernel::ReferenceSide::Right => Self::Right,
+            project_kernel::ReferenceSide::Center => Self::Center,
+        }
+    }
+}
+
+impl From<&WallParameters> for SceneWall {
+    fn from(wall: &WallParameters) -> Self {
+        let [[start_x, start_y, _], [end_x, end_y, _]] = wall.axis();
+        Self {
+            entity_id: wall.entity_id().to_string(),
+            axis: [[start_x, start_y], [end_x, end_y]],
+            thickness: wall.thickness(),
+            reference_side: wall.reference_side().into(),
+            connections: wall.connections().into(),
+        }
+    }
 }
 
 /// Display mesh of one 3D Object as number sequences, in project coordinates (metres) with
@@ -123,6 +254,11 @@ impl WallMeshes {
                         .iter()
                         .filter(|wall| wall.base_storey() == storey.id())
                         .filter_map(|wall| built(wall).as_ref().ok().cloned())
+                        .collect(),
+                    walls: walls
+                        .iter()
+                        .filter(|wall| wall.base_storey() == storey.id())
+                        .map(SceneWall::from)
                         .collect(),
                 })
                 .collect(),

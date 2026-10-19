@@ -1,22 +1,28 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { ProjectDiagnostic, ProjectState, StoreyScene } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
+import { changeHandler, type ChangeHandler } from "./Changes";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
+import { ProjectActions } from "./ProjectActions";
 import { Statusbar } from "./Statusbar";
+import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { Topbar } from "./Topbar";
 import { ValidationPanel } from "./ValidationPanel";
 
 /**
  * The open project: registers its components with the layout contract and leaves their
  * arrangement to the shell. A component that changes the project, like the wall tool,
- * hands the new state from the backend to `onChanged`. „Projekt schließen“ closes the
- * project in the backend and then hands on to `onClosed`. Short messages of the
- * components, like the confirmation of a Model Commit, appear as a toast.
+ * hands the answer of the backend to one {@link ChangeHandler}: the new state goes to
+ * `onChanged`, the message of a blocked change or an error appears as a toast, like other
+ * short messages of the components (the confirmation of a Model Commit). „Projekt
+ * schließen“ closes the project in the backend and then hands on to `onClosed`. Each
+ * Rückgängig and Wiederholen gives a new `cancelInputSignal`, so that the floor plan drops
+ * an input it has begun.
  */
 export function Workspace({
   project,
@@ -29,13 +35,25 @@ export function Workspace({
 }) {
   const backend = useBackend();
   const { toast, showToast } = useToast();
+  const [cancelInputSignal, setCancelInputSignal] = useState(0);
+  const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
+  const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
   const closeProject = useCallback(async () => {
     await backend.closeProject();
     onClosed();
   }, [backend, onClosed]);
   const registrations = useMemo(
-    () => workspaceRegistrations(project, onChanged, () => void closeProject(), showToast),
-    [project, onChanged, closeProject, showToast],
+    () =>
+      workspaceRegistrations({
+        project,
+        onChanged,
+        handleChange,
+        closeProject: () => void closeProject(),
+        showToast,
+        cancelInputSignal,
+        cancelInput,
+      }),
+    [project, onChanged, handleChange, closeProject, showToast, cancelInputSignal, cancelInput],
   );
   return (
     <>
@@ -47,21 +65,44 @@ export function Workspace({
 
 /**
  * Every component of the open project, with its preferred place. A new panel, tab or
- * dialog gets its entry here; it gets what it needs of the project as props, `onChanged`
- * if it changes the project, and `showToast` for a short message.
+ * dialog gets its entry here; it gets what it needs of the project as props,
+ * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
+ * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
+ * floor plans to drop a begun input; `cancelInput` gives the next one.
  */
-function workspaceRegistrations(
-  project: ProjectState,
-  onChanged: (state: ProjectState) => void,
-  closeProject: () => void,
-  showToast: (message: string) => void,
-): Registration[] {
+function workspaceRegistrations({
+  project,
+  onChanged,
+  handleChange,
+  closeProject,
+  showToast,
+  cancelInputSignal,
+  cancelInput,
+}: {
+  project: ProjectState;
+  onChanged: (state: ProjectState) => void;
+  handleChange: ChangeHandler;
+  closeProject: () => void;
+  showToast: (message: string) => void;
+  cancelInputSignal: number;
+  cancelInput: () => void;
+}): Registration[] {
   return [
     {
       id: "topbar",
       title: "Topbar",
       place: "topbar",
-      component: <Topbar projectName={project.name} onCloseProject={closeProject} />,
+      component: (
+        <>
+          <ProjectActions
+            undo={project.undo}
+            redo={project.redo}
+            onHistoryStep={cancelInput}
+            handleChange={handleChange}
+          />
+          <Topbar projectName={project.name} onCloseProject={closeProject} />
+        </>
+      ),
     },
     ...project.storeys.map(
       (storey): Registration => ({
@@ -72,8 +113,8 @@ function workspaceRegistrations(
           <FloorPlan
             storey={storey}
             scene={sceneOf(project, storey.id)}
-            onChanged={onChanged}
-            notify={showToast}
+            cancelInputSignal={cancelInputSignal}
+            handleChange={handleChange}
           />
         ),
       }),
@@ -100,6 +141,12 @@ function workspaceRegistrations(
       place: "dialog",
       component: <ModelCommitDialog notify={showToast} />,
     },
+    {
+      id: STOREYS_DIALOG,
+      title: "Geschosse",
+      place: "dialog",
+      component: <StoreysDialog storeys={project.storeys} onChanged={onChanged} />,
+    },
   ];
 }
 
@@ -117,6 +164,10 @@ function countersText(diagnostics: readonly ProjectDiagnostic[]): string {
 /** The scene of the Storey `storeyId`; empty if the project state has none for it. */
 function sceneOf(project: ProjectState, storeyId: string): StoreyScene {
   return (
-    project.scenes.find((scene) => scene.storeyId === storeyId) ?? { storeyId, meshes: [] }
+    project.scenes.find((scene) => scene.storeyId === storeyId) ?? {
+      storeyId,
+      meshes: [],
+      walls: [],
+    }
   );
 }

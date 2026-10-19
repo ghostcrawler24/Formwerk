@@ -22,20 +22,26 @@ afterEach(() => {
 /** The mock with the empty project Musterhaus: an Erdgeschoss and an Obergeschoss. */
 function musterhausBackend(): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
-  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8 });
-  project.scenes.push({ storeyId: "storey-upper", meshes: [] });
+  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8, height: 3 });
+  project.scenes.push({ storeyId: "storey-upper", meshes: [], walls: [] });
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: { [FOLDER]: { project } },
   });
 }
 
-/** Opens Musterhaus from the start screen and then the tab `tab`; returns its plan. */
+/**
+ * Opens Musterhaus from the start screen and then the tab `tab`; returns its plan once its
+ * tools listen to the keys and the status bar to them. That is a moment after the plan
+ * shows, in the same step in which the tools offer the action „Wand“.
+ */
 async function openPlan(backend: MockBackendClient, tab = "Grundriss Erdgeschoss") {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   fireEvent.click(await screen.findByRole("tab", { name: tab }));
-  return screen.getByRole("img", { name: tab });
+  const plan = screen.getByRole("img", { name: tab });
+  await wallTool();
+  return plan;
 }
 
 /**
@@ -62,6 +68,7 @@ test("two clicks create a wall through the backend with the points rounded to mi
     end: [4.001, 2],
     thickness: 0.24,
     height: 2.8,
+    connections: { start: [], end: [] },
   });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 });
@@ -75,16 +82,20 @@ test("after the first click the plan previews the wall up to the pointer; Escape
   // At (1, 0), then the pointer to (3, 1).
   fireEvent.click(plan, { clientX: 450, clientY: 300 });
   fireEvent.pointerMove(plan, { clientX: 550, clientY: 250, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual({ start: { x: 1, y: 0 }, end: { x: 3, y: 1 } });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "line", start: { x: 1, y: 0 }, end: { x: 3, y: 1 } },
+  ]);
 
   fireEvent.keyDown(document.body, { key: "Escape" });
-  expect(viewportContent(plan)?.preview).toBeNull();
+  expect(viewportContent(plan)?.preview).toEqual([]);
 
   // The tool stays on, and the next click is the first point of a new wall.
   fireEvent.click(plan, { clientX: 550, clientY: 250 });
   expect(createWall).not.toHaveBeenCalled();
   expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
-  expect(viewportContent(plan)?.preview).toEqual({ start: { x: 3, y: 1 }, end: { x: 3, y: 1 } });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "line", start: { x: 3, y: 1 }, end: { x: 3, y: 1 } },
+  ]);
 });
 
 test("W switches the wall tool on, but not in an input field; after a wall it stays on", async () => {
@@ -150,4 +161,88 @@ test("the status bar shows the coordinates of the pointer in metres and, while t
 
   fireEvent.click(await wallTool());
   expect(statusbar).not.toHaveTextContent("0.24 m");
+});
+
+test("a click within 10 px of a wall end snaps exactly onto it, the preview shows it, and „Wand anlegen“ connects the new wall there", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  fireEvent.click(await wallTool());
+  // wall-001 from (0, 0) to (4, 0).
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+
+  // 6 px right of and 5 px above the end (4, 0) of wall-001, then on to (4, 3).
+  fireEvent.click(plan, { clientX: 606, clientY: 295 });
+  fireEvent.pointerMove(plan, { clientX: 600, clientY: 150, pointerId: 1 });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "line", start: { x: 4, y: 0 }, end: { x: 4, y: 3 } },
+  ]);
+  fireEvent.click(plan, { clientX: 600, clientY: 150 });
+
+  expect(createWall).toHaveBeenLastCalledWith({
+    baseStorey: "storey-ground",
+    start: [4, 0],
+    end: [4, 3],
+    thickness: 0.24,
+    height: 2.8,
+    connections: { start: [{ wallId: "wall-001", end: "end" }], end: [] },
+  });
+  // The scene of the backend has the connection in both walls.
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.scenes[0].walls).toEqual([
+    {
+      entityId: "wall-001",
+      axis: [
+        [0, 0],
+        [4, 0],
+      ],
+      thickness: 0.24,
+      referenceSide: "center",
+      connections: { start: [], end: [{ wallId: "wall-002", end: "start" }] },
+    },
+    {
+      entityId: "wall-002",
+      axis: [
+        [4, 0],
+        [4, 3],
+      ],
+      thickness: 0.24,
+      referenceSide: "center",
+      connections: { start: [{ wallId: "wall-001", end: "end" }], end: [] },
+    },
+  ]);
+});
+
+test("a click farther than 10 px from every wall end does not snap and connects nothing; the preview line snaps while the pointer is near an end", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  fireEvent.click(await wallTool());
+  // wall-001 from (0, 0) to (4, 0).
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+
+  // 12 px right of the end (4, 0): at (4.24, 0).
+  fireEvent.click(plan, { clientX: 612, clientY: 300 });
+  // The pointer 8 px below the start (0, 0) of wall-001: the line ends exactly there.
+  fireEvent.pointerMove(plan, { clientX: 400, clientY: 308, pointerId: 1 });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "line", start: { x: 4.24, y: 0 }, end: { x: 0, y: 0 } },
+  ]);
+  // To (4.24, 3).
+  fireEvent.click(plan, { clientX: 612, clientY: 150 });
+
+  expect(createWall).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      start: [4.24, 0],
+      end: [4.24, 3],
+      connections: { start: [], end: [] },
+    }),
+  );
 });

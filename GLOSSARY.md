@@ -139,6 +139,14 @@ _Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry,
 Abmachung, über die sich jede Komponente der Oberfläche (Panel, Tab, Dialog, Topbar, Statusleiste) mit id, Titel und bevorzugtem Platz bei der UI Shell anmeldet, ohne ihren Platz je zu erfahren; die Anordnung bestimmt allein die Shell. Hat mit dem Layout (Plan) nichts zu tun.
 _Avoid_: Layout (für die Anordnung der Oberfläche), Panel-Layout
 
+**Hotspot**:
+Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der Körper (die Längskanten gehören dazu, eine, die nicht die Bezugslinie ist, bis 3 px außerhalb), ein Endpunkt der Achse (eine Ecke) oder die Bezugslinie zwischen den Enden (ein schmaler Streifen um die angezeigte Linie). Der Viewport meldet sie, was ein Klick dort startet, entscheidet die UI.
+_Avoid_: Griff, Handle
+
+**Pet Palette**:
+Kleine Werkzeugauswahl am Zeiger wie in ArchiCAD, die die Aktionen anbietet, die am getroffenen Hotspot eines ausgewählten Bauteils möglich sind. **Später**, nicht in M2: Seit Nachtrag 2 (M2.1) startet ein Klick auf ein ausgewähltes Bauteil die Aktion seines Hotspots direkt (Körper: Verschieben, Endpunkt: Ecke verschieben, Bezugslinie: neuer Punkt, Wand teilen).
+_Avoid_: Kontextmenü
+
 ## Git und Änderungen
 
 **Save**:
@@ -152,6 +160,10 @@ _Avoid_: Current Version
 **Change Entry**:
 Eine Änderung, benannt nach dem Bauteil, nicht nach der Datei.
 _Avoid_: Changed File, Diff Item
+
+**Undo Step (Undo-Schritt)**:
+Eine angenommene Änderung über den Project Kernel, die Rückgängig als Ganzes zurücknimmt und Wiederholen erneut anwendet; lebt nur im Speicher, solange das Projekt offen ist.
+_Avoid_: Checkpoint, Version
 
 **Change Summary**:
 Vom Project Kernel berechneter Vergleich zweier Projektstände: die Liste der Change Entries (erstellt, geändert, gelöscht), jeweils mit Prüfergebnis und den Pfaden der Project Records vorher und nachher. Baustein der Working-Changes-Ansicht.

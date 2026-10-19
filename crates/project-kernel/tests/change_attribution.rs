@@ -143,7 +143,11 @@ fn storey_formatting_and_unprojected_fields_do_not_produce_change_entries() {
 fn editing_one_storey_in_a_shared_record_updates_only_that_project_entity() {
     let fixture = shared_storey_fixture();
     let before = load_project(fixture.path()).unwrap();
-    fixture.write("storeys.json", STOREYS.replace("3.0", "3.5"));
+    // A new elevation would also change the derived Storey height of the one below.
+    fixture.write(
+        "storeys.json",
+        STOREYS.replace("Upper Storey", "Upper Storey Revised"),
+    );
     let after = load_project(fixture.path()).unwrap();
 
     let summary = summarize_project_change(&before, &after);
@@ -542,16 +546,17 @@ fn mixed_changes_order_by_operation_then_record_path_then_entity_id() {
         "objects/a-deleted/object.json",
         WALL.replace("wall-001", "a-deleted"),
     );
-    // Reverse input order deliberately: ties are ordered by identity, not by
-    // position within the shared Project Record.
+    // Reverse input order of the deleted and created Storeys deliberately: ties are
+    // ordered by identity, not by position within the shared Project Record.
     fixture.write(
         "storeys.json",
         json!({
             "recordSchemaVersion": 1, "type": "storeyCollection",
             "storeys": [
-                {"id": "storey-upper", "name": "Upper", "elevation": 3.0},
                 {"id": "storey-ground", "name": "Ground", "elevation": 0.0},
-                {"id": "storey-z-deleted"}, {"id": "storey-a-deleted"}
+                {"id": "storey-upper", "name": "Upper", "elevation": 3.0},
+                {"id": "storey-z-deleted", "name": "Z", "elevation": 6.0},
+                {"id": "storey-a-deleted", "name": "A", "elevation": 9.0}
             ]
         })
         .to_string(),
@@ -573,9 +578,10 @@ fn mixed_changes_order_by_operation_then_record_path_then_entity_id() {
         json!({
             "recordSchemaVersion": 1, "type": "storeyCollection",
             "storeys": [
-                {"id": "storey-upper", "name": "Upper Revised", "elevation": 3.0},
                 {"id": "storey-ground", "name": "Ground Revised", "elevation": 0.0},
-                {"id": "storey-z-created"}, {"id": "storey-a-created"}
+                {"id": "storey-upper", "name": "Upper Revised", "elevation": 3.0},
+                {"id": "storey-z-created", "name": "Z", "elevation": 6.0},
+                {"id": "storey-a-created", "name": "A", "elevation": 9.0}
             ]
         })
         .to_string(),

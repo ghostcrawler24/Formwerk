@@ -9,11 +9,19 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::numerical_interpretation::{number_field, wall_axis, wall_axis_length, wall_height};
-use crate::representation::{documentation_object_reference, object_host_reference, string_field};
+use crate::connection::{WallEndRef, wall_connections};
+use crate::id_counters::ID_COUNTERS_RECORD;
+use crate::numerical_interpretation::{
+    number_field, round_coordinate, wall_axis, wall_axis_length, wall_height, wall_reference_side,
+};
+use crate::representation::{
+    STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
+};
 use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
+/// How far a Storey height may be from the distance to the next Storey, in metres.
+const STOREY_HEIGHT_TOLERANCE: f64 = 1e-9;
 /// Project Records every Formwerk project has, in the order their absence is reported.
 pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
 const MVP_OBJECT_TYPES: &[&str] = &[
@@ -26,6 +34,8 @@ const MVP_OBJECT_TYPES: &[&str] = &[
     "genericObject",
 ];
 const OBJECT_ROLES: &[&str] = &["block", "subblock"];
+/// How far apart in plan two connected wall ends may lie (metres).
+pub(crate) const CONNECTION_TOLERANCE: f64 = 1e-9;
 
 pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     let mut diagnostics = Vec::new();
@@ -36,6 +46,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_json_records(snapshot, &mut diagnostics);
     validate_project_record(snapshot, &mut diagnostics);
     validate_storey_record(snapshot, &mut diagnostics);
+    validate_id_counters_record(snapshot, &mut diagnostics);
     validate_asset_records(snapshot, &mut diagnostics);
     validate_object_records(snapshot, &mut diagnostics);
     validate_view_records(snapshot, &mut diagnostics);
@@ -100,6 +111,8 @@ pub struct ValidationDiagnostic {
     severity: ValidationSeverity,
     path: Option<PathBuf>,
     project_entity_id: Option<String>,
+    /// Whether the Project Entity is looked up from `path` once all rules have run.
+    entity_from_path: bool,
     message: String,
 }
 
@@ -109,6 +122,7 @@ impl ValidationDiagnostic {
             severity: ValidationSeverity::Error,
             path,
             project_entity_id: None,
+            entity_from_path: true,
             message: message.into(),
         }
     }
@@ -118,15 +132,34 @@ impl ValidationDiagnostic {
             severity: ValidationSeverity::Warning,
             path,
             project_entity_id: None,
+            entity_from_path: true,
+            message: message.into(),
+        }
+    }
+
+    /// An error about one Storey in `record`. The record holds every Storey, so its path
+    /// does not name the Storey; the error names `storey_id`, or none if it is unknown.
+    fn storey_error(
+        record: &ProjectRecord,
+        storey_id: Option<&str>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            severity: ValidationSeverity::Error,
+            path: Some(record.relative_path().to_path_buf()),
+            project_entity_id: storey_id.map(str::to_string),
+            entity_from_path: false,
             message: message.into(),
         }
     }
 
     fn with_project_context(mut self, snapshot: &ProjectSnapshot) -> Self {
-        self.project_entity_id = self
-            .path
-            .as_deref()
-            .and_then(|path| snapshot.project_entity_id_for_record_path(path));
+        if self.entity_from_path {
+            self.project_entity_id = self
+                .path
+                .as_deref()
+                .and_then(|path| snapshot.project_entity_id_for_record_path(path));
+        }
         self
     }
 
@@ -201,7 +234,7 @@ fn validate_project_record(
 }
 
 fn validate_storey_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
-    let Some(record) = snapshot.record("storeys.json") else {
+    let Some(record) = snapshot.record(STOREYS_RECORD) else {
         return;
     };
     let Some(json) = record.json() else {
@@ -225,13 +258,117 @@ fn validate_storey_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<Vali
         ));
         return;
     };
+    if storeys.is_empty() {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "storeys.json must contain at least one Storey",
+        ));
+    }
 
+    // Elevations rise strictly in file order: each Storey is compared with the nearest
+    // Storey before it that has a valid elevation.
+    let mut preceding: Option<(&str, f64)> = None;
     for storey in storeys {
-        if string_field(storey, "id").is_none() {
+        let id = string_field(storey, "id");
+        if id.is_none() {
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
                 "Storey records must contain stable id fields",
             ));
+        }
+        let label = id.unwrap_or("<unknown>");
+
+        if string_field(storey, "name").is_none_or(|name| name.trim().is_empty()) {
+            diagnostics.push(ValidationDiagnostic::storey_error(
+                record,
+                id,
+                format!("Storey {label} must have a name that is not blank"),
+            ));
+        }
+
+        let Some(elevation) = storey
+            .get("elevation")
+            .and_then(Value::as_f64)
+            .filter(|elevation| elevation.is_finite())
+        else {
+            diagnostics.push(ValidationDiagnostic::storey_error(
+                record,
+                id,
+                format!("Storey {label} elevation must be a finite number"),
+            ));
+            continue;
+        };
+        if let Some((preceding_label, preceding_elevation)) = preceding {
+            if elevation <= preceding_elevation {
+                diagnostics.push(ValidationDiagnostic::storey_error(
+                    record,
+                    id,
+                    format!(
+                        "Storey {label} elevation {elevation} must be greater than elevation {preceding_elevation} of the preceding Storey {preceding_label}"
+                    ),
+                ));
+            }
+        }
+        preceding = Some((label, elevation));
+    }
+
+    validate_storey_heights(record, storeys, diagnostics);
+}
+
+/// The Storey height `height` of each Storey in `storeys`, where it has one: a finite number
+/// greater than 0 and, but for the top Storey, the distance to the next Storey in the file
+/// with a valid elevation above it, within 1e-9 m. Without `height` the kernel derives it,
+/// so that is no error.
+fn validate_storey_heights(
+    record: &ProjectRecord,
+    storeys: &[Value],
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let elevations = storeys
+        .iter()
+        .map(|storey| {
+            storey
+                .get("elevation")
+                .and_then(Value::as_f64)
+                .filter(|elevation| elevation.is_finite())
+        })
+        .collect::<Vec<_>>();
+    for (index, storey) in storeys.iter().enumerate() {
+        let Some(height) = storey.get("height") else {
+            continue;
+        };
+        let id = string_field(storey, "id");
+        let label = id.unwrap_or("<unknown>");
+        let Some(height) = height
+            .as_f64()
+            .filter(|height| height.is_finite() && *height > 0.0)
+        else {
+            diagnostics.push(ValidationDiagnostic::storey_error(
+                record,
+                id,
+                format!("Storey {label} height must be a finite number greater than 0"),
+            ));
+            continue;
+        };
+        let Some(elevation) = elevations[index] else {
+            continue;
+        };
+        let next = (index + 1..storeys.len())
+            .find_map(|next| Some((next, elevations[next]?)))
+            .filter(|(_, next_elevation)| *next_elevation > elevation);
+        if let Some((next, next_elevation)) = next {
+            let distance = next_elevation - elevation;
+            if (height - distance).abs() > STOREY_HEIGHT_TOLERANCE {
+                let next_label = string_field(&storeys[next], "id").unwrap_or("<unknown>");
+                diagnostics.push(ValidationDiagnostic::storey_error(
+                    record,
+                    id,
+                    format!(
+                        "Storey {label} height {height} must equal the distance {} to the next Storey {next_label}",
+                        round_coordinate(distance)
+                    ),
+                ));
+            }
         }
     }
 }
@@ -306,6 +443,8 @@ fn validate_object_records(
         validate_generic_object_parameters(record, json, &asset_ids, diagnostics);
         validate_wall_slab_thickness(record, json, diagnostics);
         validate_wall_axis_and_height(record, json, diagnostics);
+        validate_wall_reference_side(record, json, diagnostics);
+        validate_wall_connections(record, json, snapshot, diagnostics);
     }
 }
 
@@ -778,6 +917,95 @@ fn validate_wall_axis_and_height(
     }
 }
 
+/// Requires a Reference Side the Geometry Engine knows: `left`, `right` or `center`, or
+/// none, which means `center`. The old name `centered` is an error like every other value;
+/// layer and free Reference Sides come with the assemblies in M3.
+fn validate_wall_reference_side(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") || wall_reference_side(json).is_some() {
+        return;
+    }
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    diagnostics.push(ValidationDiagnostic::error(
+        Some(record.relative_path().to_path_buf()),
+        format!("wall {id} parameters.referenceSide must be left, right or center"),
+    ));
+}
+
+/// Requires every connection of a wall (Verknüpfung) to stand in both walls and the
+/// connected ends to meet in plan, within 1e-9 m. A connection whose ends do not meet is
+/// reported once, by the wall whose end comes first by ID and end; a partner without a
+/// readable axis has its own Validation Error.
+fn validate_wall_connections(
+    record: &ProjectRecord,
+    json: &Value,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") {
+        return;
+    }
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let error = |message: String| {
+        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+    };
+    let Ok(connections) = wall_connections(json) else {
+        diagnostics.push(error(format!(
+            "wall {id} references.connections must list, under start and end, wall ends with a wallRef and an end of start or end"
+        )));
+        return;
+    };
+
+    for (end, partner) in connections.iter() {
+        let own = WallEndRef {
+            wall_id: id.to_string(),
+            end,
+        };
+        let (end, partner_end, partner_id) = (end.key(), partner.end.key(), &partner.wall_id);
+        if *partner == own {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to itself"
+            )));
+            continue;
+        }
+        let partner_json = snapshot
+            .last_object(partner_id)
+            .filter(|object| object.object_type() == "wall")
+            .and_then(|object| snapshot.record(object.record_path()))
+            .and_then(ProjectRecord::json);
+        let Some(partner_json) = partner_json else {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to missing wall {partner_id}"
+            )));
+            continue;
+        };
+        let connected_back =
+            wall_connections(partner_json).is_ok_and(|back| back.at(partner.end).contains(&own));
+        if !connected_back {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to the {partner_end} of wall {partner_id}, which is not connected back"
+            )));
+            continue;
+        }
+        if own > *partner {
+            continue;
+        }
+        if let (Some(axis), Some(partner_axis)) = (wall_axis(json), wall_axis(partner_json)) {
+            let [x, y, _] = axis[own.end.index()];
+            let [partner_x, partner_y, _] = partner_axis[partner.end.index()];
+            // Rounded like the coordinates themselves, so that 1e-9 m apart counts as meeting.
+            if round_coordinate((partner_x - x).hypot(partner_y - y)) > CONNECTION_TOLERANCE {
+                diagnostics.push(error(format!(
+                    "wall {id} is connected at its {end} to the {partner_end} of wall {partner_id}, but they do not meet in plan"
+                )));
+            }
+        }
+    }
+}
+
 fn validate_view_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
     for record in snapshot.view_records() {
         let Some(json) = record.json() else {
@@ -1049,6 +1277,47 @@ fn validate_duplicate_entity_ids(
                     view_override.id(),
                     first_path.display()
                 ),
+            ));
+        }
+    }
+}
+
+/// `id-counters.json` is optional. If it is there, it has `recordSchemaVersion` 1, `type`
+/// `idCounters` and a `counters` object whose counters are integers of at least 0. A counter
+/// below an existing number is no error; the next ID follows the higher one.
+fn validate_id_counters_record(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(record) = snapshot.record(ID_COUNTERS_RECORD) else {
+        return;
+    };
+    let Some(json) = record.json() else {
+        return;
+    };
+
+    require_schema_version(record, json, diagnostics);
+    require_string_value(
+        record,
+        json,
+        "type",
+        "idCounters",
+        "id-counters.json must identify the record as idCounters",
+        diagnostics,
+    );
+
+    let Some(counters) = json.get("counters").and_then(Value::as_object) else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "id-counters.json must contain a counters object",
+        ));
+        return;
+    };
+    for (prefix, counter) in counters {
+        if !counter.is_u64() {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("id-counters.json counter {prefix} must be an integer of at least 0"),
             ));
         }
     }

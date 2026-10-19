@@ -2,15 +2,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::connection::{WallConnections, wall_connections};
 use crate::numerical_interpretation::{
-    number_field, point3, wall_axis, wall_axis_length, wall_height,
+    number_field, point3, wall_axis, wall_axis_length, wall_height, wall_reference_side,
 };
 use crate::representation::{
     EntityKind, Object3d, ProjectRecord, ProjectSnapshot, deduplicate_preserving_order,
     object_host_reference, string_field, view_object_reference_groups,
 };
 
-const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v1";
+const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v2";
 const DEFAULT_ASSEMBLY_THICKNESS: f64 = 0.25;
 
 pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutputs {
@@ -91,8 +92,9 @@ pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutpu
 
 /// Typed wall parameters of every wall whose values are readable, in the order of the
 /// snapshot's 3D Objects (ADR 0004). Readable means: a `references.baseStorey`, an axis of
-/// exactly two points with three numbers each, a numeric `parameters.height` and a numeric
-/// `parameters.thickness` or a `parameters.assemblyRef`. Validity is not required; a wall
+/// exactly two points with three numbers each, a numeric `parameters.height`, a numeric
+/// `parameters.thickness` or a `parameters.assemblyRef`, and a `parameters.referenceSide`
+/// that is missing or `left`, `right` or `center`. Validity is not required; a wall
 /// with Validation Errors keeps its parameters as long as they are readable, and every wall
 /// without them has a Validation Error.
 pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
@@ -113,6 +115,8 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 axis: wall_axis(json)?,
                 thickness: object_thickness(json)?,
                 height: wall_height(json)?,
+                reference_side: wall_reference_side(json)?,
+                connections: wall_connections(json).unwrap_or_default(),
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::WallParameters,
@@ -134,6 +138,8 @@ pub struct WallParameters {
     axis: [[f64; 3]; 2],
     thickness: f64,
     height: f64,
+    reference_side: ReferenceSide,
+    connections: WallConnections,
     metadata: DerivedOutputMetadata,
 }
 
@@ -163,8 +169,69 @@ impl WallParameters {
         self.height
     }
 
+    /// To which side of the axis the thickness grows; `center` for a wall without
+    /// `parameters.referenceSide`.
+    pub fn reference_side(&self) -> ReferenceSide {
+        self.reference_side
+    }
+
+    /// The wall ends each end of the axis is connected to (Verknüpfung); none if
+    /// `references.connections` is unreadable, which is a Validation Error.
+    pub fn connections(&self) -> &WallConnections {
+        &self.connections
+    }
+
     pub fn metadata(&self) -> &DerivedOutputMetadata {
         &self.metadata
+    }
+}
+
+/// Reference Side of a wall (`parameters.referenceSide`): which line of the wall its axis
+/// is, and so to which side of the axis the thickness grows, seen from the axis' start to
+/// its end point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReferenceSide {
+    /// `left`: the axis is the left long edge; the wall lies to the right of it.
+    Left,
+    /// `right`: the axis is the right long edge; the wall lies to the left of it.
+    Right,
+    /// `center`, also when the wall has no `referenceSide`: the axis runs through the
+    /// middle, half the thickness to either side.
+    Center,
+}
+
+impl ReferenceSide {
+    /// The Reference Side the value `key` of `parameters.referenceSide` names: `left`,
+    /// `right` or `center`; `None` for any other value.
+    pub(crate) fn parse(key: &str) -> Option<Self> {
+        match key {
+            "left" => Some(ReferenceSide::Left),
+            "right" => Some(ReferenceSide::Right),
+            "center" => Some(ReferenceSide::Center),
+            _ => None,
+        }
+    }
+
+    /// Its value in `parameters.referenceSide`: `left`, `right` or `center`.
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            ReferenceSide::Left => "left",
+            ReferenceSide::Right => "right",
+            ReferenceSide::Center => "center",
+        }
+    }
+
+    /// Distances of the wall's right and left long face from the axis for a wall of
+    /// `thickness`, measured across the axis towards its left: `[-thickness, 0]` for
+    /// `left`, `[0, thickness]` for `right`, `[-thickness / 2, thickness / 2]` for `center`.
+    /// The only place of this rule in Rust: bounding boxes, „Bezugsseite umschalten“ and the
+    /// footprint of `geometry::StraightWall` use it.
+    pub fn faces_across_axis(self, thickness: f64) -> [f64; 2] {
+        match self {
+            ReferenceSide::Left => [-thickness, 0.0],
+            ReferenceSide::Right => [0.0, thickness],
+            ReferenceSide::Center => [-thickness / 2.0, thickness / 2.0],
+        }
     }
 }
 
@@ -423,18 +490,18 @@ fn wall_bounding_box(json: &Value) -> Option<BoundingBox> {
     let [start, end] = wall_axis(json)?;
     let height = wall_height(json)?;
     let thickness = object_thickness(json)?;
-    let half_thickness = thickness / 2.0;
+    let [right_face, left_face] = wall_reference_side(json)?.faces_across_axis(thickness);
     let direction = normalized_vector(start, end)?;
     let normal = [-direction[1], direction[0], 0.0];
     let points = [
-        offset_point(start, direction, normal, 0.0, -half_thickness, 0.0),
-        offset_point(start, direction, normal, 0.0, half_thickness, 0.0),
-        offset_point(end, direction, normal, 0.0, -half_thickness, 0.0),
-        offset_point(end, direction, normal, 0.0, half_thickness, 0.0),
-        offset_point(start, direction, normal, 0.0, -half_thickness, height),
-        offset_point(start, direction, normal, 0.0, half_thickness, height),
-        offset_point(end, direction, normal, 0.0, -half_thickness, height),
-        offset_point(end, direction, normal, 0.0, half_thickness, height),
+        offset_point(start, direction, normal, 0.0, right_face, 0.0),
+        offset_point(start, direction, normal, 0.0, left_face, 0.0),
+        offset_point(end, direction, normal, 0.0, right_face, 0.0),
+        offset_point(end, direction, normal, 0.0, left_face, 0.0),
+        offset_point(start, direction, normal, 0.0, right_face, height),
+        offset_point(start, direction, normal, 0.0, left_face, height),
+        offset_point(end, direction, normal, 0.0, right_face, height),
+        offset_point(end, direction, normal, 0.0, left_face, height),
     ];
 
     Some(aabb_from_points(&points))
@@ -479,6 +546,7 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
     let host_json = snapshot.record(host.record_path())?.json()?;
     let [start, end] = wall_axis(host_json)?;
     let host_thickness = object_thickness(host_json)?;
+    let [right_face, left_face] = wall_reference_side(host_json)?.faces_across_axis(host_thickness);
     let opening = json.get("parameters")?.get("opening")?;
     let center_distance = number_field(opening, "centerDistanceAlongHost")?;
     let width = number_field(opening, "width")?;
@@ -493,14 +561,13 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
         start[2] + direction[2] * center_distance,
     ];
     let half_width = width / 2.0;
-    let half_thickness = host_thickness / 2.0;
     let points = [
         offset_point(
             center,
             direction,
             normal,
             -half_width,
-            -half_thickness,
+            right_face,
             vertical_offset,
         ),
         offset_point(
@@ -508,7 +575,7 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
             direction,
             normal,
             -half_width,
-            half_thickness,
+            left_face,
             vertical_offset,
         ),
         offset_point(
@@ -516,7 +583,7 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
             direction,
             normal,
             half_width,
-            -half_thickness,
+            right_face,
             vertical_offset,
         ),
         offset_point(
@@ -524,7 +591,7 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
             direction,
             normal,
             half_width,
-            half_thickness,
+            left_face,
             vertical_offset,
         ),
         offset_point(
@@ -532,7 +599,7 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
             direction,
             normal,
             -half_width,
-            -half_thickness,
+            right_face,
             vertical_offset + height,
         ),
         offset_point(
@@ -540,7 +607,7 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
             direction,
             normal,
             -half_width,
-            half_thickness,
+            left_face,
             vertical_offset + height,
         ),
         offset_point(
@@ -548,7 +615,7 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
             direction,
             normal,
             half_width,
-            -half_thickness,
+            right_face,
             vertical_offset + height,
         ),
         offset_point(
@@ -556,7 +623,7 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
             direction,
             normal,
             half_width,
-            half_thickness,
+            left_face,
             vertical_offset + height,
         ),
     ];

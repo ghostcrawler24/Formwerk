@@ -180,3 +180,64 @@ fn every_axis_that_is_not_two_points_of_three_numbers_is_malformed() {
         );
     }
 }
+
+#[test]
+fn reference_side_is_left_right_or_center_and_may_be_missing() {
+    for (case, parameters) in [
+        (
+            "left",
+            r#"{"height":2.8,"thickness":0.24,"referenceSide":"left"}"#,
+        ),
+        (
+            "right",
+            r#"{"height":2.8,"thickness":0.24,"referenceSide":"right"}"#,
+        ),
+        (
+            "center",
+            r#"{"height":2.8,"thickness":0.24,"referenceSide":"center"}"#,
+        ),
+        ("missing", r#"{"height":2.8,"thickness":0.24}"#),
+    ] {
+        let fixture = ProjectFixture::new();
+        write_wall(&fixture, "wall-001", "[[0,0,0],[4,0,0]]", parameters);
+
+        let report = validate(&fixture);
+
+        assert_eq!(report.status(), ValidationStatus::Valid, "{case}");
+        assert_eq!(diagnostic_tuples(&report), [], "{case}");
+    }
+}
+
+#[test]
+fn every_other_reference_side_is_a_validation_error_also_the_old_centered() {
+    for (case, reference_side) in [
+        ("old name of the middle", r#""centered""#),
+        ("upper case", r#""Left""#),
+        ("value of a slab", r#""top""#),
+        ("empty text", r#""""#),
+        ("not a text", "0"),
+        ("null", "null"),
+    ] {
+        let fixture = ProjectFixture::new();
+        write_wall(
+            &fixture,
+            "wall-001",
+            "[[0,0,0],[4,0,0]]",
+            &format!(r#"{{"height":2.8,"thickness":0.24,"referenceSide":{reference_side}}}"#),
+        );
+
+        let report = validate(&fixture);
+
+        assert_eq!(report.status(), ValidationStatus::Invalid, "{case}");
+        assert_eq!(
+            diagnostic_tuples(&report),
+            [(
+                ValidationSeverity::Error,
+                Some(Path::new("objects/wall-001/object.json")),
+                Some("wall-001"),
+                "wall wall-001 parameters.referenceSide must be left, right or center",
+            )],
+            "{case}"
+        );
+    }
+}

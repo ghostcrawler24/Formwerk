@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
 import type { BackendClient } from "./backend/BackendClient";
-import { MockBackendClient, mockProject, mockWallMesh } from "./backend/MockBackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "./backend/MockBackendClient";
 import { TauriBackendClient } from "./backend/TauriBackendClient";
 import "./styles.css";
 
@@ -27,8 +27,13 @@ function backendClient(): BackendClient {
     { x: 10, y: 8 },
     { x: 0, y: 8 },
   ];
-  musterhaus.scenes[0].meshes = corners.map((start, index) =>
-    mockWallMesh(`wall-00${index + 1}`, start, corners[(index + 1) % corners.length]),
+  musterhaus.scenes[0] = mockStoreyScene(
+    "storey-ground",
+    corners.map((start, index) => ({
+      entityId: `wall-00${index + 1}`,
+      start,
+      end: corners[(index + 1) % corners.length],
+    })),
   );
   const garage = mockProject("C:\\Projekte\\Garage", "Garage");
   garage.diagnostics = [

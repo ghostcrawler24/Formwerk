@@ -7,8 +7,10 @@ import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractPr
  * The shell of M1: fulfils the layout contract with a fixed arrangement. Topbar at the
  * top, the left and the right panel beside the middle, the status bar at the bottom.
  * Several components at the same side place stand one below the other, each under its
- * title; every registration in `center` is a tab, and only the active tab is mounted. At
- * most one dialog is open, modally over everything.
+ * title; every registration in `center` is a tab, and only the active tab is mounted. The
+ * active tab is the first until another is chosen, and it stays active when tabs come or
+ * go beside it; only when it goes itself, the first one is active. At most one dialog is
+ * open, modally over everything.
  *
  * Every registration is placed at its preferred place. Showing and hiding panels, closing
  * tabs, the tool bar and the info box come with M4L, which replaces this shell. Throws if
@@ -53,6 +55,10 @@ export function Shell({ registrations }: { registrations: readonly Registration[
   const at = (place: Place) => registrations.filter((registration) => registration.place === place);
   const tabs = at("center");
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
+  // Remembers the tab shown, so that a new first tab does not take its place.
+  if (activeTab !== undefined && activeTab.id !== activeTabId) {
+    setActiveTabId(activeTab.id);
+  }
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
 
   return (

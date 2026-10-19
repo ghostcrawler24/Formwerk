@@ -13,5 +13,9 @@ export default defineConfig({
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],
     setupFiles: ["tests/setup.ts"],
+    // Großzügig, damit ein ausgelasteter Rechner (z. B. ein cargo-Build daneben) keinen
+    // Test rot macht; ein Warten in einem Test gibt nach 10 s auf (tests/setup.ts).
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });

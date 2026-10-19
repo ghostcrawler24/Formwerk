@@ -11,7 +11,9 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use geometry::{DisplayMesh, GeometryError, StraightWall, WallDimension, contract, wall_meshes};
+use geometry::{
+    DisplayMesh, GeometryError, ReferenceSide, StraightWall, WallDimension, contract, wall_meshes,
+};
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
@@ -108,6 +110,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         axis_end: [4.0, 5.0, 0.5],
         thickness: 0.2,
         height: 3.0,
+        reference_side: ReferenceSide::Center,
     };
     let snapshot = snapshot_with_wall(&wall);
     let outputs = derive_project_outputs(&snapshot);
@@ -123,6 +126,29 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
     assert_valid_buffers(mesh);
     assert_matches_kernel(mesh, &outputs);
     assert_closed_and_outward(mesh);
+}
+
+#[test]
+fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
+    for reference_side in [ReferenceSide::Left, ReferenceSide::Right] {
+        let wall = StraightWall {
+            entity_id: "wall-beside-axis".to_string(),
+            axis_start: [1.0, 1.0, 0.5],
+            axis_end: [4.0, 5.0, 0.5],
+            thickness: 0.2,
+            height: 3.0,
+            reference_side,
+        };
+        let snapshot = snapshot_with_wall(&wall);
+        let outputs = derive_project_outputs(&snapshot);
+
+        let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+
+        let mesh = mesh_for(&meshes, "wall-beside-axis");
+        assert_valid_buffers(mesh);
+        assert_matches_kernel(mesh, &outputs);
+        assert_closed_and_outward(mesh);
+    }
 }
 
 #[test]
@@ -224,6 +250,7 @@ fn second_wall(entity_id: &str) -> StraightWall {
         axis_end: [4.0, 3.0, 0.0],
         thickness: 0.24,
         height: 2.8,
+        reference_side: ReferenceSide::Center,
     }
 }
 
@@ -239,7 +266,15 @@ fn wall_record(wall: &StraightWall) -> Value {
             "coordinateFrame": "project",
             "axis": [wall.axis_start, wall.axis_end],
         },
-        "parameters": { "height": wall.height, "thickness": wall.thickness },
+        "parameters": {
+            "height": wall.height,
+            "thickness": wall.thickness,
+            "referenceSide": match wall.reference_side {
+                ReferenceSide::Left => "left",
+                ReferenceSide::Right => "right",
+                ReferenceSide::Center => "center",
+            },
+        },
     })
 }
 

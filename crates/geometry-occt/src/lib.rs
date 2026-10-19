@@ -167,19 +167,20 @@ fn check_wall(wall: &StraightWall) -> Result<(), WallDimension> {
     Ok(())
 }
 
-/// Corners of the footprint at axis height, centred on the axis and counter-clockwise
-/// seen from above, for a wall that passed [`check_wall`]. Its width across the axis is
-/// the wall's thickness.
+/// Corners of the footprint at axis height, counter-clockwise seen from above, for a wall
+/// that passed [`check_wall`]: right of the start, right of the end, left of the end, left
+/// of the start. Its width across the axis is the wall's thickness, on the side of the axis
+/// its Reference Side gives ([`StraightWall::faces_across_axis`]).
 fn footprint(wall: &StraightWall) -> [DVec3; 4] {
     let start = DVec3::from(wall.axis_start);
     let end = DVec3::from(wall.axis_end);
-    let across = (end - start).truncate().normalize().perp().extend(0.0);
-    let half_thickness = across * (wall.thickness / 2.0);
+    let left = (end - start).truncate().normalize().perp().extend(0.0);
+    let [right_face, left_face] = wall.faces_across_axis().map(|across| left * across);
     [
-        start - half_thickness,
-        end - half_thickness,
-        end + half_thickness,
-        start + half_thickness,
+        start + right_face,
+        end + right_face,
+        end + left_face,
+        start + left_face,
     ]
 }
 

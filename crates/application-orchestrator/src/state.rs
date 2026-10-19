@@ -1,12 +1,14 @@
 //! Project state: what the UI shows of the open project, as plain data. Everything in it
-//! comes from the Project Kernel, and the scenes from the geometry engine; this module only
-//! copies it into types without kernel types, so it can cross to the UI.
+//! comes from the Project Kernel, the scenes from the geometry engine and the names of the
+//! next Undo Steps from the orchestrator's history; this module only copies it into types
+//! without kernel types, so it can cross to the UI.
 
 use std::path::PathBuf;
 
 use project_kernel::{ValidationDiagnostic, ValidationSeverity, format_project_record_path};
 use serde::Serialize;
 
+use crate::history::{Direction, History};
 use crate::{GeometryHint, OpenProject, StoreyScene};
 
 /// State of the open project after every operation.
@@ -25,6 +27,11 @@ pub struct ProjectState {
     pub geometry_hints: Vec<GeometryHint>,
     /// The scene of each Storey, in the order of `storeys`.
     pub scenes: Vec<StoreyScene>,
+    /// Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
+    /// if there is none.
+    pub undo: Option<String>,
+    /// Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
+    pub redo: Option<String>,
 }
 
 /// A Storey of the open project.
@@ -37,6 +44,10 @@ pub struct ProjectStorey {
     pub name: String,
     /// Elevation of the Storey (metres).
     pub elevation: f64,
+    /// Storey height (metres): the distance to the next Storey above, free for the top one.
+    /// Derived by the kernel where `storeys.json` has none: the distance to the next
+    /// Storey, 3.0 for the top one.
+    pub height: f64,
 }
 
 /// A Validation Error or Warning of the Project Kernel.
@@ -64,7 +75,8 @@ pub enum DiagnosticSeverity {
 }
 
 impl ProjectState {
-    pub(crate) fn of(project: &OpenProject) -> Self {
+    /// The state of the open `project` with its `history`.
+    pub(crate) fn of(project: &OpenProject, history: &History) -> Self {
         Self {
             folder: project.snapshot.root().to_path_buf(),
             name: project
@@ -80,6 +92,7 @@ impl ProjectState {
                     id: storey.id().to_string(),
                     name: storey.name().to_string(),
                     elevation: storey.elevation(),
+                    height: storey.height(),
                 })
                 .collect(),
             diagnostics: project
@@ -90,6 +103,8 @@ impl ProjectState {
                 .collect(),
             geometry_hints: project.scenes.geometry_hints.clone(),
             scenes: project.scenes.per_storey.clone(),
+            undo: history.next_name(Direction::Undo).map(String::from),
+            redo: history.next_name(Direction::Redo).map(String::from),
         }
     }
 }

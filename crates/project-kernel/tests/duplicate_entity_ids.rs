@@ -385,7 +385,11 @@ fn duplicate_storey_diagnostics_use_unique_index_attribution_then_raw_id_fallbac
             storeys["storeys"]
                 .as_array_mut()
                 .unwrap()
-                .push(serde_json::json!({"id":format!("survivor-{number}")}));
+                .push(serde_json::json!({
+                    "id": format!("survivor-{number}"),
+                    "name": format!("Survivor {number}"),
+                    "elevation": 12 + 3 * number
+                }));
         }
         fixture.write("storeys.json", storeys.to_string());
         if add_asset {
@@ -566,22 +570,22 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
                 "wall-001",
                 ObjectBoundingGeometry,
                 "4f7a10af8230c606",
-                "project-kernel-derived-outputs-v1",
-                "wall-001:object-bounds:project-kernel-derived-outputs-v1:4f7a10af8230c606"
+                "project-kernel-derived-outputs-v2",
+                "wall-001:object-bounds:project-kernel-derived-outputs-v2:4f7a10af8230c606"
             ),
             (
                 "wall-001",
                 ObjectBoundingGeometry,
                 "96a5669ed7e0aa53",
-                "project-kernel-derived-outputs-v1",
-                "wall-001:object-bounds:project-kernel-derived-outputs-v1:96a5669ed7e0aa53"
+                "project-kernel-derived-outputs-v2",
+                "wall-001:object-bounds:project-kernel-derived-outputs-v2:96a5669ed7e0aa53"
             ),
             (
                 "window-001",
                 ObjectBoundingGeometry,
                 "ec83c72cb4f3d4a0",
-                "project-kernel-derived-outputs-v1",
-                "window-001:object-bounds:project-kernel-derived-outputs-v1:ec83c72cb4f3d4a0"
+                "project-kernel-derived-outputs-v2",
+                "window-001:object-bounds:project-kernel-derived-outputs-v2:ec83c72cb4f3d4a0"
             ),
         ]
     );
@@ -596,22 +600,22 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
                 "wall-001",
                 QuantitySummary,
                 "4f7a10af8230c606",
-                "project-kernel-derived-outputs-v1",
-                "wall-001:quantity-summary:project-kernel-derived-outputs-v1:4f7a10af8230c606"
+                "project-kernel-derived-outputs-v2",
+                "wall-001:quantity-summary:project-kernel-derived-outputs-v2:4f7a10af8230c606"
             ),
             (
                 "wall-001",
                 QuantitySummary,
                 "96a5669ed7e0aa53",
-                "project-kernel-derived-outputs-v1",
-                "wall-001:quantity-summary:project-kernel-derived-outputs-v1:96a5669ed7e0aa53"
+                "project-kernel-derived-outputs-v2",
+                "wall-001:quantity-summary:project-kernel-derived-outputs-v2:96a5669ed7e0aa53"
             ),
             (
                 "window-001",
                 QuantitySummary,
                 "ec83c72cb4f3d4a0",
-                "project-kernel-derived-outputs-v1",
-                "window-001:quantity-summary:project-kernel-derived-outputs-v1:ec83c72cb4f3d4a0"
+                "project-kernel-derived-outputs-v2",
+                "window-001:quantity-summary:project-kernel-derived-outputs-v2:ec83c72cb4f3d4a0"
             ),
         ]
     );
@@ -621,8 +625,8 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
             "view-duplicate-host",
             GeneratedViewGeometry,
             "1549ab6c9adbdfff",
-            "project-kernel-derived-outputs-v1",
-            "view-duplicate-host:generated-view-geometry:project-kernel-derived-outputs-v1:1549ab6c9adbdfff"
+            "project-kernel-derived-outputs-v2",
+            "view-duplicate-host:generated-view-geometry:project-kernel-derived-outputs-v2:1549ab6c9adbdfff"
         )
     );
 }
@@ -820,8 +824,8 @@ fn cross_kind_host_collision_changes_index_based_quantity_but_preserves_object_b
             "wall-001",
             DerivedOutputKind::GeneratedViewGeometry,
             "f6ad7aaed67d9295",
-            "project-kernel-derived-outputs-v1",
-            "wall-001:generated-view-geometry:project-kernel-derived-outputs-v1:f6ad7aaed67d9295"
+            "project-kernel-derived-outputs-v2",
+            "wall-001:generated-view-geometry:project-kernel-derived-outputs-v2:f6ad7aaed67d9295"
         )
     );
 }

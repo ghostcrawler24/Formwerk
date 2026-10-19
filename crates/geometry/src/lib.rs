@@ -18,9 +18,9 @@ use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
 mod buffer_geometry;
 pub mod contract;
 
-/// A straight wall, centred on its axis (Reference Side *center*) and reaching `height`
-/// upwards from the axis, like the Project Kernel's bounding box. Only a horizontal axis
-/// (both end points at the same height) becomes a display mesh.
+/// A straight wall beside or around its axis, as its [`ReferenceSide`] gives, reaching
+/// `height` upwards from the axis, like the Project Kernel's bounding box. Only a
+/// horizontal axis (both end points at the same height) becomes a display mesh.
 ///
 /// A wall of a project comes from the kernel's typed wall parameters:
 /// `StraightWall::from(&wall_parameters)`.
@@ -36,10 +36,58 @@ pub struct StraightWall {
     pub thickness: f64,
     /// Height above the axis (metres).
     pub height: f64,
+    /// To which side of the axis the thickness grows.
+    pub reference_side: ReferenceSide,
+}
+
+impl StraightWall {
+    /// Distances of the wall's right and left long face from the axis in plan, measured
+    /// across the axis towards its left (seen from the start to the end point):
+    /// `[-thickness, 0]` for [`ReferenceSide::Left`], `[0, thickness]` for
+    /// [`ReferenceSide::Right`] and `[-thickness / 2, thickness / 2]` for
+    /// [`ReferenceSide::Center`]. The footprint of every engine spans this range. The rule
+    /// is the Project Kernel's (`project_kernel::ReferenceSide::faces_across_axis`), so that
+    /// mesh and bounding box agree.
+    pub fn faces_across_axis(&self) -> [f64; 2] {
+        project_kernel::ReferenceSide::from(self.reference_side).faces_across_axis(self.thickness)
+    }
+}
+
+/// Which line of a [`StraightWall`] its axis is, seen from the axis' start to its end
+/// point; the counterpart of the Project Kernel's Reference Side without its types, mapped
+/// to and from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReferenceSide {
+    /// The axis is the left long edge; the wall lies to the right of it.
+    Left,
+    /// The axis is the right long edge; the wall lies to the left of it.
+    Right,
+    /// The axis runs through the middle, half the thickness to either side.
+    Center,
+}
+
+impl From<project_kernel::ReferenceSide> for ReferenceSide {
+    fn from(reference_side: project_kernel::ReferenceSide) -> Self {
+        match reference_side {
+            project_kernel::ReferenceSide::Left => Self::Left,
+            project_kernel::ReferenceSide::Right => Self::Right,
+            project_kernel::ReferenceSide::Center => Self::Center,
+        }
+    }
+}
+
+impl From<ReferenceSide> for project_kernel::ReferenceSide {
+    fn from(reference_side: ReferenceSide) -> Self {
+        match reference_side {
+            ReferenceSide::Left => Self::Left,
+            ReferenceSide::Right => Self::Right,
+            ReferenceSide::Center => Self::Center,
+        }
+    }
 }
 
 /// The wall of the Project Kernel's typed wall parameters, with the same ID, axis,
-/// thickness and height.
+/// thickness, height and Reference Side.
 impl From<&WallParameters> for StraightWall {
     fn from(wall: &WallParameters) -> Self {
         let [axis_start, axis_end] = wall.axis();
@@ -49,6 +97,7 @@ impl From<&WallParameters> for StraightWall {
             axis_end,
             thickness: wall.thickness(),
             height: wall.height(),
+            reference_side: wall.reference_side().into(),
         }
     }
 }

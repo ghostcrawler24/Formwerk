@@ -46,7 +46,7 @@ pub fn orchestrator_with(
 /// keeps a clone of the engine it gives to the orchestrator.
 #[derive(Clone, Default)]
 pub struct FakeEngine {
-    built_walls: Arc<Mutex<Vec<String>>>,
+    built_walls: Arc<Mutex<Vec<StraightWall>>>,
     rejected_walls: Vec<String>,
 }
 
@@ -66,7 +66,17 @@ impl FakeEngine {
 
     /// The IDs of the walls the engine was asked for, in order, rejected ones included.
     pub fn built_walls(&self) -> Vec<String> {
-        self.built_walls.lock().unwrap().clone()
+        self.built_walls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|wall| wall.entity_id.clone())
+            .collect()
+    }
+
+    /// The wall the engine was asked for last, with all its values.
+    pub fn last_built_wall(&self) -> Option<StraightWall> {
+        self.built_walls.lock().unwrap().last().cloned()
     }
 }
 
@@ -75,10 +85,7 @@ pub const REJECTION: &str = "the fake engine rejects this wall";
 
 impl GeometryEngine for FakeEngine {
     fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
-        self.built_walls
-            .lock()
-            .unwrap()
-            .push(wall.entity_id.clone());
+        self.built_walls.lock().unwrap().push(wall.clone());
         if self.rejected_walls.contains(&wall.entity_id) {
             return Err(GeometryError::Engine {
                 entity_id: wall.entity_id.clone(),

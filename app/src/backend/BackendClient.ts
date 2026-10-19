@@ -1,6 +1,7 @@
 import type {
   ChangeResult,
   ChangeStatus,
+  CornerMove,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
@@ -10,14 +11,22 @@ import type {
   ProjectState,
   ProjectStorey,
   RecentProject,
+  ReferenceSide,
   Result,
   SceneMesh,
+  SceneWall,
+  StoreyEntry,
   StoreyScene,
+  WallConnections,
+  WallEnd,
+  WallEndRef,
+  WallSplit,
 } from "./bindings";
 
 export type {
   ChangeResult,
   ChangeStatus,
+  CornerMove,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
@@ -27,9 +36,16 @@ export type {
   ProjectState,
   ProjectStorey,
   RecentProject,
+  ReferenceSide,
   Result,
   SceneMesh,
+  SceneWall,
+  StoreyEntry,
   StoreyScene,
+  WallConnections,
+  WallEnd,
+  WallEndRef,
+  WallSplit,
 };
 
 /**
@@ -88,10 +104,136 @@ export interface BackendClient {
   createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
+   * Moves the components `entityIds` of the open project by `offset`, `[dx, dy]` in metres
+   * in plan („Verschieben“, the Undo Step of that name). The Project Kernel adds it to the
+   * axis of each wall, whose windows and doors move with it, and validates the result: a
+   * move that would give the project a Validation Error is `blocked`, nothing is written,
+   * and `message` says „Die Bauteile wurden nicht verschoben: …“. Either way `state` is the
+   * state of the project afterwards. An error means there is no open project, the kernel
+   * cannot move what `entityIds` names (none, an unknown ID, a window or door without its
+   * wall, a component without an axis), or the project folder could not be read or written.
+   */
+  moveObjects(
+    entityIds: string[],
+    offset: [number, number],
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Ecke verschieben“ (Strecken): moves the end `cornerMove.corner` of a wall's axis to
+   * `cornerMove.target`, `[x, y]` in metres in plan (the Undo Step „Ecke verschieben“). The
+   * other end and the height stay, windows and doors keep their distance from the start of
+   * the axis. The wall ends connected to the corner go along and stay connected; at the
+   * target it is connected to the wall ends `cornerMove.connections` (e.g. the end snapped
+   * to and the ends connected to it). A move that would give the project a Validation Error
+   * (e.g. a wall of length zero, an opening that no longer fits, a wall end to connect to
+   * that does not lie at the target) is `blocked`, nothing is written, and `message` says
+   * „Die Ecke wurde nicht verschoben: …“. Either way `state` is the state of the project afterwards. An error
+   * means there is no open project, the ID names no wall, or the project folder could not
+   * be read or written.
+   */
+  moveCorner(cornerMove: CornerMove): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Wand teilen“: splits the wall `wallSplit.wallId` at the new point `wallSplit.distance`
+   * (metres from the start of its axis), which goes to `wallSplit.target`, `[x, y]` in metres
+   * in plan (the Undo Step „Wand teilen“). The wall keeps its ID up to the target, a new wall
+   * with its parameters runs from there to the old end; both are connected there and to the
+   * wall ends `wallSplit.connections` (e.g. the end snapped to and the ends connected to it),
+   * the connections of the old end go over to the new wall, and windows and doors go into the
+   * half in which their centre lies. A split that would give the project a Validation Error
+   * (e.g. an opening that no longer fits into its half, a wall end to connect to that does not
+   * lie at the target) is `blocked`, nothing is written, and `message` says „Die Wand wurde
+   * nicht geteilt: …“. Either way `state` is the state of the project afterwards. An error
+   * means there is no open project, the ID names no wall, the split point does not lie
+   * between the ends, the target lies on the line of the axis (no new corner), or the project
+   * folder could not be read or written.
+   */
+  splitWall(wallSplit: WallSplit): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * Gives the wall `wallId` of the open project the total thickness `thickness`, in metres
+   * („Dicke ändern“, the Undo Step of that name). Its axis, the reference line, stays where it
+   * is, and so do its windows and doors; only that wall goes to the Geometry Engine again. A
+   * thickness of zero or less is `blocked`, nothing is written, and `message` says „Die
+   * Dicke wurde nicht geändert: …“. Either way `state` is the state of the project
+   * afterwards. An error means there is no open project, `wallId` names no wall, or the
+   * project folder could not be read or written. The floor plan no longer offers it (*Kante
+   * versetzen* is gone, see `Documentation/zeichenwerkzeuge/wand.md`); it stays for the
+   * settings dialog of M3, where the thickness is changed.
+   */
+  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * Rückgängig: takes back the latest change of the open project, its Undo Step, which
+   * `ProjectState.undo` names (e.g. „Wand anlegen“). The Project Kernel restores the files
+   * the change changed and validates the result like every change: `blocked` keeps the
+   * step, with the message „Rückgängig ist nicht möglich: …“. A file changed outside
+   * Formwerk is `blocked` as well, its message names the file, and Rückgängig and
+   * Wiederholen are empty afterwards. Accepted, the step is next for {@link redo}. Without a
+   * step an error, „Es gibt nichts rückgängig zu machen.“
+   */
+  undo(): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * Wiederholen: applies the latest Undo Step taken back again, which `ProjectState.redo`
+   * names; like {@link undo} the other way round („Wiederholen ist nicht möglich: …“, „Es
+   * gibt nichts zu wiederholen.“). Every new change empties Wiederholen.
+   */
+  redo(): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * Löschen: deletes the 3D Objects `entityIds` of the open project in one change, together
+   * with everything that sits in them through `hostRef` (windows and doors in a wall), at
+   * any depth. Bemaßungen and View Overrides on a deleted component stay and are warned as
+   * orphaned. Accepted, it is the Undo Step „Löschen“; a deletion that would give the project
+   * a Validation Error is `blocked`, nothing is deleted, and `message` reads „Die Bauteile
+   * wurden nicht gelöscht: …“. No ID, an unknown one or one that is no 3D Object is an error
+   * with the kernel's text („invalid change: …“), and nothing is written.
+   */
+  deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Ecken zusammenfügen“: lengthens or shortens the two walls `wallIds` of the open project
+   * up to the intersection of their axes, each at the end nearer to it, and connects them
+   * there (Verknüpfung) in one change, the Undo Step „Ecken zusammenfügen“. A connection of
+   * a moved end to another wall dissolves. The Project Kernel validates the change: a wall
+   * without length or an opening that no longer fits is `blocked`, nothing is written, and
+   * `message` reads „Die Ecken wurden nicht zusammengefügt: …“. Not exactly two walls, an ID
+   * that is no wall and parallel axes are an error with the kernel's text („invalid change:
+   * …“), and nothing is written.
+   */
+  joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
    * Makes a Model Commit of the open project with the user's `message`, trimmed. Nothing is
    * committed if the message is empty, the project has Validation Errors, nothing changed
    * since the last Model Commit („Keine Änderungen“) or the Git configuration names no
    * author; the message says which.
    */
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>>;
+
+  /**
+   * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
+   * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
+   * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
+   * from the list is deleted; the walls of a Storey with a new elevation move with it. The
+   * kernel validates the change like every change: e.g. deleting a Storey that a wall
+   * stands on is `blocked`, with the message „Die Geschosse wurden nicht geändert: …“.
+   * Accepted, it is the Undo Step „Geschosse ändern“, unless it changed nothing. An error
+   * means there is no open project, an ID names no Storey, or the project folder could not
+   * be read or written.
+   */
+  changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Bezugsseite umschalten“: gives each of the walls `wallIds` the next Reference Side,
+   * `left` → `center` → `right` → `left`, in one change. The body of each wall stays where
+   * it is; its axis jumps to the new reference line, across by half the thickness or the
+   * whole of it. A connection of a switched wall stays only where the connected ends still
+   * meet, otherwise it dissolves. Accepted, it is the Undo Step „Bezugsseite ändern“;
+   * blocked, `message` reads „Die Bezugsseite wurde nicht geändert: …“. No ID, an unknown
+   * one or one that is no wall is an error with the kernel's text („invalid change: …“),
+   * and nothing is written.
+   */
+  switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
 }

@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, ModelCommit, NewWall, Orchestrator, ProjectState, RecentProject,
+    ChangeResult, CornerMove, ErrorMessage, ModelCommit, NewWall, Orchestrator, ProjectState,
+    RecentProject, WallSplit,
 };
 use tauri::{State, Window};
 
@@ -91,6 +92,142 @@ pub fn create_wall(
         .map_err(ErrorMessage::from)
 }
 
+/// Moves the components `entity_ids` of the open project by `offset`, `[dx, dy]` in metres
+/// in plan („Verschieben“, the Undo Step of that name): the Project Kernel adds it to the
+/// axis of each wall, whose windows and doors move with it, validates the result and
+/// writes it unless it is blocked; the result holds the state of the project afterwards.
+/// A blocked move is a result with the kernel's message, not an error; an error means
+/// there is no open project, the kernel cannot move what `entity_ids` names (none, an
+/// unknown ID, a window or door without its wall, a component without an axis), or the
+/// project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn move_objects(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+    offset: [f64; 2],
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .move_objects(&entity_ids, offset)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Ecke verschieben“ (Strecken): moves the end `cornerMove.corner` of a wall's axis to
+/// `cornerMove.target`, `[x, y]` in metres in plan (the Undo Step „Ecke verschieben“). The
+/// other end and the height stay, windows and doors keep their distance from the start of
+/// the axis. The wall ends connected to the corner go along and stay connected, and at the
+/// target it is connected to the wall ends `cornerMove.connections`. The Project Kernel
+/// validates the result and writes it unless it is blocked (e.g. a wall of length zero, an
+/// opening that no longer fits or a wall end to connect to that does not lie at the
+/// target: „Die Ecke wurde nicht verschoben: …“); the result holds the state of the
+/// project afterwards. An error means there is no open project, the ID names no wall, or
+/// the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn move_corner(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    corner_move: CornerMove,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .move_corner(&corner_move)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Wand teilen“: splits the wall `wallSplit.wallId` at the new point `wallSplit.distance`
+/// (metres from the start of its axis), which goes to `wallSplit.target`, `[x, y]` in metres
+/// in plan (the Undo Step „Wand teilen“). The wall keeps its ID up to the target, a new wall
+/// with its parameters runs from there to the old end; both are connected there and to the
+/// wall ends `wallSplit.connections`, the connections of the old end go over to the new wall,
+/// and windows and doors go into the half in which their centre lies. The Project Kernel
+/// validates the result and writes it unless it is blocked (e.g. an opening that no longer
+/// fits into its half: „Die Wand wurde nicht geteilt: …“); the result holds the state of the
+/// project afterwards. An error means there is no open project, the ID names no wall, the
+/// split point does not lie between the ends, the target lies on the line of the axis (no new
+/// corner), or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn split_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_split: WallSplit,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .split_wall(&wall_split)
+        .map_err(ErrorMessage::from)
+}
+
+/// Gives the wall `wall_id` of the open project the total thickness `thickness`, in metres
+/// („Dicke ändern“, the Undo Step of that name): the Project Kernel writes it, its axis, the
+/// reference line, stays, and only that wall goes to the Geometry Engine again; the result
+/// holds the state of the project afterwards. A thickness of zero or less is blocked, a
+/// result with the kernel's message („Die Dicke wurde nicht geändert: …“), not an error; an
+/// error means there is no open project, `wall_id` names no wall, or the project folder could
+/// not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_thickness(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_id: String,
+    thickness: f64,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .change_thickness(&wall_id, thickness)
+        .map_err(ErrorMessage::from)
+}
+
+/// Rückgängig: takes back the latest change of the open project, its Undo Step (named in
+/// `ProjectState.undo`), through the Project Kernel, which restores the files the change
+/// changed and validates the result like every change. A blocked Rückgängig keeps its step
+/// and is a result with the kernel's message; a file changed outside Formwerk blocks it as
+/// well, the message names the file, and Rückgängig and Wiederholen are empty afterwards.
+/// Without a step, an error.
+#[tauri::command]
+#[specta::specta]
+pub fn undo(orchestrator: State<'_, Mutex<Orchestrator>>) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator).undo().map_err(ErrorMessage::from)
+}
+
+/// Wiederholen: applies the latest Undo Step taken back again (named in
+/// `ProjectState.redo`), like `undo` the other way round. Every new change empties
+/// Wiederholen. Without a step, an error.
+#[tauri::command]
+#[specta::specta]
+pub fn redo(orchestrator: State<'_, Mutex<Orchestrator>>) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator).redo().map_err(ErrorMessage::from)
+}
+
+/// Löschen: deletes the 3D Objects with the given IDs from the open project in one change,
+/// together with everything that sits in them through `hostRef` (windows and doors in a
+/// wall). The Project Kernel validates it and writes it unless it is blocked; the result
+/// holds the state of the project afterwards, and an accepted deletion is the Undo Step
+/// „Löschen“. A blocked deletion is a result with the kernel's message; no ID, an unknown
+/// one or one that is no 3D Object is an error, and nothing is written.
+#[tauri::command]
+#[specta::specta]
+pub fn delete_objects(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .delete_objects(&entity_ids)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Ecken zusammenfügen“: lengthens or shortens the two walls `wall_ids` of the open
+/// project up to the intersection of their axes, each at its nearer end, and connects them
+/// there, in one change, the Undo Step „Ecken zusammenfügen“. The Project Kernel validates
+/// it: a wall without length or an opening that no longer fits is `blocked`. Not exactly
+/// two walls, an ID that is no wall and parallel axes are an error, and nothing is written.
+#[tauri::command]
+#[specta::specta]
+pub fn join_corners(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_ids: Vec<String>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .join_corners(&wall_ids)
+        .map_err(ErrorMessage::from)
+}
+
 /// Makes a Model Commit of the open project with the user's `message`: it records
 /// everything in the project folder that `.gitignore` does not exclude, with the author
 /// from the Git configuration. Nothing is committed if the message is empty, the project
@@ -104,6 +241,42 @@ pub fn model_commit(
 ) -> Result<ModelCommit, ErrorMessage> {
     lock(&orchestrator)
         .model_commit(&message)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new
+/// list. An entry without ID is a new Storey and gets its ID from the Project Kernel, a
+/// Storey missing from the list is deleted, and the walls of a Storey with a new elevation
+/// move with it. The kernel validates the change and writes it unless it is blocked, e.g.
+/// for a deleted Storey that a wall still stands on; the result holds the state of the
+/// project afterwards. An error means there is no open project, an ID names no Storey, or
+/// the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_storeys(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    storeys: Vec<application_orchestrator::StoreyEntry>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .change_storeys(&storeys)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Bezugsseite umschalten“: gives each of the walls `wall_ids` the next Reference Side
+/// (`left`, `center`, `right`, then `left` again) in one change; the body of each wall stays
+/// where it is, its axis jumps to the new reference line. The Project Kernel validates the
+/// change and writes it unless it is blocked; the result holds the state of the project
+/// afterwards, and an accepted change is the Undo Step „Bezugsseite ändern“. An error means
+/// there is no open project, no ID or one that names no wall, or the project folder could
+/// not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn switch_reference_sides(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_ids: Vec<String>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .switch_reference_sides(&wall_ids)
         .map_err(ErrorMessage::from)
 }
 

@@ -21,7 +21,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::format_project_record_path;
+use crate::numerical_interpretation::round_coordinate;
+use crate::{ChangedRecord, format_project_record_path};
 
 pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
     let root = source.as_ref().to_path_buf();
@@ -86,16 +87,20 @@ impl ProjectSnapshot {
         }
     }
 
-    /// The project state with `record` added, or replacing the record at its path, built in
-    /// memory exactly as if it had been loaded from the project folder.
-    pub(crate) fn with_record(&self, record: ProjectRecord) -> Self {
-        let mut records = self
-            .records
-            .iter()
-            .filter(|existing| existing.relative_path != record.relative_path)
-            .cloned()
-            .collect::<Vec<_>>();
-        records.push(record);
+    /// The project state after `changes`, built in memory exactly as if it had been loaded
+    /// from the project folder: each changed record gets its text after the change, or is
+    /// gone if the change deletes it.
+    pub(crate) fn with_changes(&self, changes: &[ChangedRecord]) -> Self {
+        let mut records = self.records.clone();
+        for change in changes {
+            records.retain(|record| record.relative_path != change.path());
+            if let Some(text) = change.after() {
+                records.push(ProjectRecord::new(
+                    change.path().to_path_buf(),
+                    text.to_string(),
+                ));
+            }
+        }
         Self::from_records(self.root.clone(), records)
     }
 
@@ -329,6 +334,7 @@ pub struct Storey {
     id: String,
     name: String,
     elevation: f64,
+    height: f64,
     record_path: PathBuf,
 }
 
@@ -343,6 +349,14 @@ impl Storey {
 
     pub fn elevation(&self) -> f64 {
         self.elevation
+    }
+
+    /// Storey height in metres: the distance to the next Storey above, free for the top
+    /// one. Without a numeric `height` in `storeys.json`, as in projects from before it, it
+    /// is derived: the distance to the next Storey in the file, rounded to 1e-9 m, or
+    /// [`DEFAULT_STOREY_HEIGHT`] for the top one.
+    pub fn height(&self) -> f64 {
+        self.height
     }
 
     pub fn record_path(&self) -> &Path {
@@ -748,10 +762,41 @@ impl EntityKind {
 
 #[derive(Debug)]
 pub enum ProjectKernelError {
-    NotDirectory { path: PathBuf },
-    ReadPath { path: PathBuf, source: io::Error },
-    DirectoryNotEmpty { path: PathBuf },
-    WritePath { path: PathBuf, source: io::Error },
+    NotDirectory {
+        path: PathBuf,
+    },
+    ReadPath {
+        path: PathBuf,
+        source: io::Error,
+    },
+    DirectoryNotEmpty {
+        path: PathBuf,
+    },
+    WritePath {
+        path: PathBuf,
+        source: io::Error,
+    },
+    /// A record to restore does not have the expected text on disk, so it was changed
+    /// outside the kernel; nothing was written. `path` is relative to the project folder,
+    /// joined with `/`.
+    RestoreConflict {
+        path: PathBuf,
+    },
+    /// The change cannot be applied as given, e.g. it names an unknown ID or a record it may
+    /// not touch; it was not validated and nothing was written. `reason` says why, naming
+    /// the ID or path.
+    InvalidChange {
+        reason: String,
+    },
+}
+
+impl ProjectKernelError {
+    /// [`ProjectKernelError::InvalidChange`] with `reason`.
+    pub(crate) fn invalid_change(reason: impl Into<String>) -> Self {
+        ProjectKernelError::InvalidChange {
+            reason: reason.into(),
+        }
+    }
 }
 
 impl fmt::Display for ProjectKernelError {
@@ -769,6 +814,14 @@ impl fmt::Display for ProjectKernelError {
             ProjectKernelError::WritePath { path, source } => {
                 write!(formatter, "could not write {}: {source}", path.display())
             }
+            ProjectKernelError::RestoreConflict { path } => write!(
+                formatter,
+                "could not restore {}: it was changed since",
+                format_project_record_path(path)
+            ),
+            ProjectKernelError::InvalidChange { reason } => {
+                write!(formatter, "invalid change: {reason}")
+            }
         }
     }
 }
@@ -777,7 +830,9 @@ impl Error for ProjectKernelError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             ProjectKernelError::NotDirectory { .. }
-            | ProjectKernelError::DirectoryNotEmpty { .. } => None,
+            | ProjectKernelError::DirectoryNotEmpty { .. }
+            | ProjectKernelError::RestoreConflict { .. }
+            | ProjectKernelError::InvalidChange { .. } => None,
             ProjectKernelError::ReadPath { source, .. }
             | ProjectKernelError::WritePath { source, .. } => Some(source),
         }
@@ -799,6 +854,26 @@ pub(crate) fn require_directory(path: &Path) -> Result<(), ProjectKernelError> {
         })
     }
 }
+
+/// Path of the Storey collection, relative to the project folder.
+pub(crate) const STOREYS_RECORD: &str = "storeys.json";
+
+/// Path of the record of the Block `block_id`, relative to the project folder:
+/// `objects/<block_id>/object.json`.
+pub(crate) fn block_record_path(block_id: &str) -> PathBuf {
+    block_folder_path(block_id, "object.json")
+}
+
+/// Path of the file `file_name` in the folder of the Block `block_id`, relative to the
+/// project folder: `objects/<block_id>/<file_name>`, e.g. a Subblock of it at any depth,
+/// which lie flat beside the record of the Block.
+pub(crate) fn block_folder_path(block_id: &str, file_name: &str) -> PathBuf {
+    PathBuf::from(format!("objects/{block_id}/{file_name}"))
+}
+
+/// Storey height of the top Storey without a `height`, and of the ground Storey of a new
+/// project, in metres.
+pub(crate) const DEFAULT_STOREY_HEIGHT: f64 = 3.0;
 
 /// Folders without Project Records, skipped at any depth while loading: `.cache/`
 /// holds derived outputs, `.git/` the Git repository that every project is.
@@ -878,7 +953,7 @@ fn parse_project_metadata(records: &[ProjectRecord]) -> Option<ProjectMetadata> 
 }
 
 fn parse_storeys(records: &[ProjectRecord]) -> Vec<Storey> {
-    let Some(record) = record_by_path(records, "storeys.json") else {
+    let Some(record) = record_by_path(records, STOREYS_RECORD) else {
         return Vec::new();
     };
     let Some(storeys) = record
@@ -890,16 +965,32 @@ fn parse_storeys(records: &[ProjectRecord]) -> Vec<Storey> {
         return Vec::new();
     };
 
+    let elevations = storeys
+        .iter()
+        .map(|storey| storey.get("elevation").and_then(Value::as_f64))
+        .collect::<Vec<_>>();
     storeys
         .iter()
-        .filter_map(|storey| {
+        .enumerate()
+        .filter_map(|(index, storey)| {
+            let elevation = elevations[index].unwrap_or_default();
+            let height = storey
+                .get("height")
+                .and_then(Value::as_f64)
+                .unwrap_or_else(|| {
+                    elevations[index + 1..]
+                        .iter()
+                        .flatten()
+                        .next()
+                        .map_or(DEFAULT_STOREY_HEIGHT, |next| {
+                            round_coordinate(next - elevation)
+                        })
+                });
             Some(Storey {
                 id: string_field(storey, "id")?.to_string(),
                 name: string_field(storey, "name").unwrap_or("").to_string(),
-                elevation: storey
-                    .get("elevation")
-                    .and_then(Value::as_f64)
-                    .unwrap_or_default(),
+                elevation,
+                height,
                 record_path: record.relative_path.clone(),
             })
         })

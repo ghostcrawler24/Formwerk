@@ -1,0 +1,159 @@
+import { useMemo, useState } from "react";
+
+import type { SceneWall, WallEnd, WallEndRef } from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { axisPoint, endIndex, footprint } from "../plan/WallPlan";
+import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
+import type { ChangeHandler } from "./Changes";
+import type { HotspotOf } from "./HotspotActions";
+import { pointerPoint, type ConnectedPoint } from "./Snapping";
+
+/** What the mode „Ecke verschieben“ gives the tools of the floor plan. */
+export interface CornerMode {
+  /** Whether a corner move is on: from its start until the new end or until it is cancelled. */
+  readonly active: boolean;
+  /**
+   * The preview while a corner move is on: the plan of each wall of the corner with its end
+   * at the pointer, a closed outline with its thickness and reference side.
+   */
+  readonly preview: readonly PreviewShape[];
+  /** What the hint text says: the next step of a corner move; `null` without one. */
+  readonly hint: string | null;
+  /**
+   * A click on an end point of a selected wall's axis: starts moving the end point `hotspot`.
+   * An end point of a wall not in the scene starts nothing.
+   */
+  readonly start: (hotspot: HotspotOf<"endpoint">) => void;
+  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  readonly onPointer: (pointer: ViewportPointer) => void;
+  /** Cancels a corner move; the selection stays. Whether one was on. */
+  readonly cancel: () => boolean;
+}
+
+/** One end of the corner being moved, with its wall as it is. */
+interface MovingEnd {
+  readonly wall: SceneWall;
+  readonly end: WallEnd;
+}
+
+/**
+ * The mode „Ecke verschieben“ (Strecken) on the walls `walls` of a view, outside the
+ * viewport: like in ArchiCAD, the end point of the axis of a selected wall that a click hit
+ * goes to the next click, rounded to millimetres, through `BackendClient` („Neues Ende klicken,
+ * Escape bricht ab.“, with the walls with their new ends as preview, → click); the other
+ * end stays. The wall ends connected to it (Verknüpfung) go along. Like the wall tool, the
+ * pointer snaps onto a wall end within the snap radius (see {@link pointerPoint}), and the
+ * corner is connected to that end and the ends connected to it. Afterwards the mode is off
+ * and the selection stays. A click on the end itself moves nothing. The answer of the
+ * backend goes to `handleChange`, which shows the message of a move the kernel blocks or of
+ * an error. When the mode is started and the keys are up to the tools of the floor plan
+ * (see `useTools`).
+ */
+export function useCornerMode({
+  walls,
+  handleChange,
+}: {
+  walls: readonly SceneWall[];
+  handleChange: ChangeHandler;
+}): CornerMode {
+  const backend = useBackend();
+  // The ends of the corner being moved, the one clicked first, and the target
+  // since; `null` without a corner move.
+  const [corner, setCorner] = useState<readonly MovingEnd[] | null>(null);
+  // Where the corner would go, and the wall ends it would be connected to there.
+  const [target, setTarget] = useState<ConnectedPoint | null>(null);
+  const active = corner !== null;
+
+  const cancel = () => {
+    setCorner(null);
+    setTarget(null);
+    return active;
+  };
+  const start = (hotspot: HotspotOf<"endpoint">) => {
+    const wall = walls.find((candidate) => candidate.entityId === hotspot.entityId);
+    if (wall === undefined) {
+      return;
+    }
+    const { end } = hotspot;
+    setCorner(connectedEnds({ wall, end }, walls));
+    setTarget({ point: pointOf(wall, end), connections: [] });
+  };
+
+  async function moveCorner(moving: MovingEnd, to: ConnectedPoint): Promise<void> {
+    handleChange(
+      await backend.moveCorner({
+        corner: { wallId: moving.wall.entityId, end: moving.end },
+        target: [to.point.x, to.point.y],
+        connections: [...to.connections],
+      }),
+    );
+  }
+
+  const onPointer = (event: ViewportPointer) => {
+    if (corner === null) {
+      return;
+    }
+    const snapped = pointerPoint(event, walls);
+    // The ends of the corner itself go along; it is not connected to them anew.
+    const isMoving = (end: WallEndRef) =>
+      corner.some((moving) => moving.wall.entityId === end.wallId && moving.end === end.end);
+    const to: ConnectedPoint = {
+      point: snapped.point,
+      connections: snapped.connections.filter((end) => !isMoving(end)),
+    };
+    if (event.kind === "move") {
+      setTarget(to);
+      return;
+    }
+    cancel();
+    const [first] = corner;
+    const current = pointOf(first.wall, first.end);
+    if (to.point.x !== current.x || to.point.y !== current.y || to.connections.length > 0) {
+      void moveCorner(first, to);
+    }
+  };
+
+  const preview = useMemo((): readonly PreviewShape[] => {
+    if (corner === null || target === null) {
+      return [];
+    }
+    return corner.map(({ wall, end }) => {
+      const moved: SceneWall["axis"] = [...wall.axis];
+      moved[endIndex(end)] = [target.point.x, target.point.y];
+      // The plan of the wall with the new axis, as a closed outline.
+      return { kind: "polygon", points: footprint({ ...wall, axis: moved }) };
+    });
+  }, [corner, target]);
+
+  const hint = active ? "Neues Ende klicken, Escape bricht ab." : null;
+  return { active, preview, hint, start, onPointer, cancel };
+}
+
+/**
+ * `corner` and the ends of `walls` connected to it, directly or through other ends, like
+ * the kernel moves them; `corner` first. It mirrors `connected_ends` in
+ * `crates/project-kernel/src/corner_move.rs`, so that the preview shows what the kernel does;
+ * change both together.
+ */
+function connectedEnds(corner: MovingEnd, walls: readonly SceneWall[]): readonly MovingEnd[] {
+  const ends = [corner];
+  for (let next = 0; next < ends.length; next++) {
+    const { wall, end } = ends[next];
+    for (const partner of wall.connections[end]) {
+      const partnerWall = walls.find((candidate) => candidate.entityId === partner.wallId);
+      const known = ends.some(
+        (other) => other.wall.entityId === partner.wallId && other.end === partner.end,
+      );
+      if (partnerWall !== undefined && !known) {
+        ends.push({ wall: partnerWall, end: partner.end });
+      }
+    }
+  }
+  return ends;
+}
+
+/** The end point `end` of the axis of `wall`. */
+function pointOf(wall: SceneWall, end: WallEnd): ProjectPoint {
+  const [x, y] = axisPoint(wall.axis, end);
+  return { x, y };
+}

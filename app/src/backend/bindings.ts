@@ -79,6 +79,142 @@ async createWall(wall: NewWall) : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
+ * Moves the components `entity_ids` of the open project by `offset`, `[dx, dy]` in metres
+ * in plan („Verschieben“, the Undo Step of that name): the Project Kernel adds it to the
+ * axis of each wall, whose windows and doors move with it, validates the result and
+ * writes it unless it is blocked; the result holds the state of the project afterwards.
+ * A blocked move is a result with the kernel's message, not an error; an error means
+ * there is no open project, the kernel cannot move what `entity_ids` names (none, an
+ * unknown ID, a window or door without its wall, a component without an axis), or the
+ * project folder could not be read or written.
+ */
+async moveObjects(entityIds: string[], offset: [number, number]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_objects", { entityIds, offset }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Ecke verschieben“ (Strecken): moves the end `cornerMove.corner` of a wall's axis to
+ * `cornerMove.target`, `[x, y]` in metres in plan (the Undo Step „Ecke verschieben“). The
+ * other end and the height stay, windows and doors keep their distance from the start of
+ * the axis. The wall ends connected to the corner go along and stay connected, and at the
+ * target it is connected to the wall ends `cornerMove.connections`. The Project Kernel
+ * validates the result and writes it unless it is blocked (e.g. a wall of length zero, an
+ * opening that no longer fits or a wall end to connect to that does not lie at the
+ * target: „Die Ecke wurde nicht verschoben: …“); the result holds the state of the
+ * project afterwards. An error means there is no open project, the ID names no wall, or
+ * the project folder could not be read or written.
+ */
+async moveCorner(cornerMove: CornerMove) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_corner", { cornerMove }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Wand teilen“: splits the wall `wallSplit.wallId` at the new point `wallSplit.distance`
+ * (metres from the start of its axis), which goes to `wallSplit.target`, `[x, y]` in metres
+ * in plan (the Undo Step „Wand teilen“). The wall keeps its ID up to the target, a new wall
+ * with its parameters runs from there to the old end; both are connected there and to the
+ * wall ends `wallSplit.connections`, the connections of the old end go over to the new wall,
+ * and windows and doors go into the half in which their centre lies. The Project Kernel
+ * validates the result and writes it unless it is blocked (e.g. an opening that no longer
+ * fits into its half: „Die Wand wurde nicht geteilt: …“); the result holds the state of the
+ * project afterwards. An error means there is no open project, the ID names no wall, the
+ * split point does not lie between the ends, the target lies on the line of the axis (no new
+ * corner), or the project folder could not be read or written.
+ */
+async splitWall(wallSplit: WallSplit) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("split_wall", { wallSplit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Gives the wall `wall_id` of the open project the total thickness `thickness`, in metres
+ * („Dicke ändern“, the Undo Step of that name): the Project Kernel writes it, its axis, the
+ * reference line, stays, and only that wall goes to the Geometry Engine again; the result
+ * holds the state of the project afterwards. A thickness of zero or less is blocked, a
+ * result with the kernel's message („Die Dicke wurde nicht geändert: …“), not an error; an
+ * error means there is no open project, `wall_id` names no wall, or the project folder could
+ * not be read or written.
+ */
+async changeThickness(wallId: string, thickness: number) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_thickness", { wallId, thickness }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Rückgängig: takes back the latest change of the open project, its Undo Step (named in
+ * `ProjectState.undo`), through the Project Kernel, which restores the files the change
+ * changed and validates the result like every change. A blocked Rückgängig keeps its step
+ * and is a result with the kernel's message; a file changed outside Formwerk blocks it as
+ * well, the message names the file, and Rückgängig and Wiederholen are empty afterwards.
+ * Without a step, an error.
+ */
+async undo() : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("undo") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Wiederholen: applies the latest Undo Step taken back again (named in
+ * `ProjectState.redo`), like `undo` the other way round. Every new change empties
+ * Wiederholen. Without a step, an error.
+ */
+async redo() : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("redo") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Löschen: deletes the 3D Objects with the given IDs from the open project in one change,
+ * together with everything that sits in them through `hostRef` (windows and doors in a
+ * wall). The Project Kernel validates it and writes it unless it is blocked; the result
+ * holds the state of the project afterwards, and an accepted deletion is the Undo Step
+ * „Löschen“. A blocked deletion is a result with the kernel's message; no ID, an unknown
+ * one or one that is no 3D Object is an error, and nothing is written.
+ */
+async deleteObjects(entityIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_objects", { entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Ecken zusammenfügen“: lengthens or shortens the two walls `wall_ids` of the open
+ * project up to the intersection of their axes, each at its nearer end, and connects them
+ * there, in one change, the Undo Step „Ecken zusammenfügen“. The Project Kernel validates
+ * it: a wall without length or an opening that no longer fits is `blocked`. Not exactly
+ * two walls, an ID that is no wall and parallel axes are an error, and nothing is written.
+ */
+async joinCorners(wallIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("join_corners", { wallIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Makes a Model Commit of the open project with the user's `message`: it records
  * everything in the project folder that `.gitignore` does not exclude, with the author
  * from the Git configuration. Nothing is committed if the message is empty, the project
@@ -88,6 +224,40 @@ async createWall(wall: NewWall) : Promise<Result<ChangeResult, ErrorMessage>> {
 async modelCommit(message: string) : Promise<Result<ModelCommit, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("model_commit", { message }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new
+ * list. An entry without ID is a new Storey and gets its ID from the Project Kernel, a
+ * Storey missing from the list is deleted, and the walls of a Storey with a new elevation
+ * move with it. The kernel validates the change and writes it unless it is blocked, e.g.
+ * for a deleted Storey that a wall still stands on; the result holds the state of the
+ * project afterwards. An error means there is no open project, an ID names no Storey, or
+ * the project folder could not be read or written.
+ */
+async changeStoreys(storeys: StoreyEntry[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_storeys", { storeys }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Bezugsseite umschalten“: gives each of the walls `wall_ids` the next Reference Side
+ * (`left`, `center`, `right`, then `left` again) in one change; the body of each wall stays
+ * where it is, its axis jumps to the new reference line. The Project Kernel validates the
+ * change and writes it unless it is blocked; the result holds the state of the project
+ * afterwards, and an accepted change is the Undo Step „Bezugsseite ändern“. An error means
+ * there is no open project, no ID or one that names no wall, or the project folder could
+ * not be read or written.
+ */
+async switchReferenceSides(wallIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("switch_reference_sides", { wallIds }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -115,11 +285,13 @@ export type ChangeResult = {
 status: ChangeStatus; 
 /**
  * Validation Errors and Warnings of the project with the change, in the kernel's
- * order, whether it was written or blocked.
+ * order, whether it was written or blocked; empty if a file to restore was changed
+ * outside Formwerk, because then nothing was validated.
  */
 report: ProjectDiagnostic[]; 
 /**
- * Text for the UI when the change is blocked: the kernel's Validation Errors.
+ * Text for the UI when the change is blocked: the kernel's Validation Errors, or the
+ * file changed outside Formwerk.
  */
 message: string | null; 
 /**
@@ -136,9 +308,27 @@ export type ChangeStatus =
  */
 "accepted" | 
 /**
- * The project with the change would have a Validation Error; no file was changed.
+ * The project with the change would have a Validation Error, or a file that Rückgängig
+ * or Wiederholen would restore was changed outside Formwerk; no file was changed.
  */
 "blocked"
+/**
+ * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
+ */
+export type CornerMove = { 
+/**
+ * The wall end that moves: a wall and the end of its axis.
+ */
+corner: WallEndRef; 
+/**
+ * Where it goes in plan, `[x, y]`.
+ */
+target: [number, number]; 
+/**
+ * The wall ends at the target the corner is connected to (Verknüpfung), e.g. the end
+ * the pointer snapped to and the ends connected to it; none if left out.
+ */
+connections?: WallEndRef[] }
 /**
  * Level of a [`ProjectDiagnostic`].
  */
@@ -204,7 +394,13 @@ thickness: number;
 /**
  * Height of the wall above its Base Storey.
  */
-height: number }
+height: number; 
+/**
+ * The wall ends the new wall is connected to at its start and its end (Verknüpfung),
+ * e.g. the end the wall tool snapped to; none if left out. The kernel writes each
+ * connection into both walls.
+ */
+connections?: WallConnections }
 /**
  * A Validation Error or Warning of the Project Kernel.
  */
@@ -252,7 +448,16 @@ geometryHints: GeometryHint[];
 /**
  * The scene of each Storey, in the order of `storeys`.
  */
-scenes: StoreyScene[] }
+scenes: StoreyScene[]; 
+/**
+ * Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
+ * if there is none.
+ */
+undo: string | null; 
+/**
+ * Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
+ */
+redo: string | null }
 /**
  * A Storey of the open project.
  */
@@ -268,7 +473,13 @@ name: string;
 /**
  * Elevation of the Storey (metres).
  */
-elevation: number }
+elevation: number; 
+/**
+ * Storey height (metres): the distance to the next Storey above, free for the top one.
+ * Derived by the kernel where `storeys.json` has none: the distance to the next
+ * Storey, 3.0 for the top one.
+ */
+height: number }
 /**
  * A recently used project.
  */
@@ -286,6 +497,23 @@ name: string;
  * `2026-10-18T09:30:00Z`.
  */
 lastOpened: string }
+/**
+ * Where the axis of a wall lies on its body, looking from the start to the end point of
+ * the axis: on its left long edge, on its right one, or in the middle between them.
+ */
+export type ReferenceSide = 
+/**
+ * The axis is the left long edge; the thickness grows to the right.
+ */
+"left" | 
+/**
+ * The axis is the right long edge; the thickness grows to the left.
+ */
+"right" | 
+/**
+ * The axis lies in the middle; half the thickness on each side.
+ */
+"center"
 /**
  * Display mesh of one 3D Object as number sequences, in project coordinates (metres) with
  * Z up. Every face has its own vertices; triangles run counter-clockwise seen from
@@ -309,6 +537,52 @@ normals: number[];
  */
 indices: number[] }
 /**
+ * A wall of a Storey's scene, from the Project Kernel's typed wall parameters (ADR 0004).
+ */
+export type SceneWall = { 
+/**
+ * ID of the wall's 3D Object.
+ */
+entityId: string; 
+/**
+ * Start and end point of the axis, the reference line, in plan, `[x, y]` in metres.
+ */
+axis: [([number, number]), ([number, number])]; 
+/**
+ * Total thickness across the axis (metres).
+ */
+thickness: number; 
+/**
+ * On which side of the body the axis lies.
+ */
+referenceSide: ReferenceSide; 
+/**
+ * The wall ends each end of the axis is connected to (Verknüpfung).
+ */
+connections: WallConnections }
+/**
+ * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
+ */
+export type StoreyEntry = { 
+/**
+ * ID of an existing Storey; `null` for a new one, which gets its ID from the kernel,
+ * e.g. `storey-001`.
+ */
+id: string | null; 
+/**
+ * Name of the Storey.
+ */
+name: string; 
+/**
+ * Elevation of the Storey (metres).
+ */
+elevation: number; 
+/**
+ * Storey height (metres): the distance to the next Storey above, free for the top one.
+ * The kernel writes it for every Storey, also one that had none.
+ */
+height: number }
+/**
  * The display meshes of the walls whose Base Storey is one Storey.
  */
 export type StoreyScene = { 
@@ -321,7 +595,73 @@ storeyId: string;
  * of the project's 3D Objects. A wall the engine rejects is missing here and stands
  * in the geometry hints instead.
  */
-meshes: SceneMesh[] }
+meshes: SceneMesh[]; 
+/**
+ * The data of each wall of the Storey with typed wall parameters that the tools and
+ * the hotspots of the viewport (body, end points of the axis, long edges) work with,
+ * e.g. to snap to a wall end, in the order of the project's 3D Objects; also of a wall
+ * the engine rejects.
+ */
+walls: SceneWall[] }
+/**
+ * Per end of a wall's axis, the wall ends it is connected to; an end without connection
+ * has an empty list.
+ */
+export type WallConnections = { 
+/**
+ * The wall ends the start of the axis is connected to.
+ */
+start: WallEndRef[]; 
+/**
+ * The wall ends the end of the axis is connected to.
+ */
+end: WallEndRef[] }
+/**
+ * One end of a wall's axis.
+ */
+export type WallEnd = 
+/**
+ * The first point of the axis.
+ */
+"start" | 
+/**
+ * The last point of the axis.
+ */
+"end"
+/**
+ * An end of a wall, as a connection names it.
+ */
+export type WallEndRef = { 
+/**
+ * ID of the wall.
+ */
+wallId: string; 
+/**
+ * Which end of its axis.
+ */
+end: WallEnd }
+/**
+ * Input of „Wand teilen“, as the UI sends it; in metres.
+ */
+export type WallSplit = { 
+/**
+ * ID of the wall that is split.
+ */
+wallId: string; 
+/**
+ * Where the new point lies on the axis: its distance from the start of the axis in
+ * plan, between the two ends.
+ */
+distance: number; 
+/**
+ * Where the new point goes in plan, `[x, y]`, beside the line of the axis.
+ */
+target: [number, number]; 
+/**
+ * The wall ends at the target both walls are connected to (Verknüpfung), e.g. the end
+ * the pointer snapped to and the ends connected to it; none if left out.
+ */
+connections?: WallEndRef[] }
 
 /** tauri-specta globals **/
 

@@ -49,7 +49,7 @@ Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen
 
 ## Noch offen
 
-- **Beim Bauen festzulegen:** `type` und Feldnamen von Treppe und Dach; Feldnamen der übrigen Werkzeuge (Bezugsseite, Bogen und Neigung der Wand, Verknüpfung, Fenster- und Türteile, Gefälle, Freiform, AI Access, Saved View, Layout, Planset); Dateinamen in `cad/`; Felder des Plankopfs; Tastenkürzel für Einstellungsdialog und neue Werkzeuge
+- **Beim Bauen festzulegen:** `type` und Feldnamen von Treppe und Dach; Feldnamen der übrigen Werkzeuge (Werte der Bezugsseite für Schicht und frei, Bogen und Neigung der Wand, Fenster- und Türteile, Gefälle, Freiform, AI Access, Saved View, Layout, Planset; fest sind seit M2 die Bezugsseite `parameters.referenceSide` und die Verknüpfung `references.connections`, siehe [Wand](zeichenwerkzeuge/wand.md)); Dateinamen in `cad/`; Felder des Plankopfs; Tastenkürzel für Einstellungsdialog und neue Werkzeuge
 - **Design:** Flow Mode und Topbar werden noch überarbeitet (siehe [UI](ui/ui-README.md#flow-mode)); Node-Kataloge für Linie, Polylinie, Kreis, Bemaßung und Text
 - **Nach dem MVP:** Normprüfer, der nicht normgerechte Elemente rot und grenzwertige gelb markiert (siehe [Treppe](zeichenwerkzeuge/treppe.md#normprüfung))
 - **DWG:** Sauber lesen und schreiben lässt es sich nur mit der kostenpflichtigen Bibliothek der Open Design Alliance. Offen ist, ob sie für das MVP angeschafft wird (siehe [Rendering und Export](software-architektur/rendering-export.md#drei-ebenen-für-den-export)).

@@ -1,15 +1,34 @@
 import type {
   BackendClient,
   ChangeResult,
+  CornerMove,
   ErrorMessage,
   ModelCommit,
   NewWall,
   ProjectDiagnostic,
   ProjectState,
+  ProjectStorey,
   RecentProject,
+  ReferenceSide,
   Result,
   SceneMesh,
+  SceneWall,
+  StoreyEntry,
+  StoreyScene,
+  WallEnd,
+  WallEndRef,
+  WallSplit,
 } from "./BackendClient";
+import {
+  WALL_ENDS,
+  axisLength,
+  axisPoint,
+  endIndex,
+  facesAcrossAxis,
+  footprint,
+  leftOfAxis,
+  onLineOfAxis,
+} from "../plan/WallPlan";
 
 /** What the mock starts with; whatever is left out starts empty. */
 export interface MockBackendState {
@@ -39,6 +58,26 @@ export type MockFolder = { project: ProjectState; workingChanges?: boolean } | {
 /** Longest list of recently used projects, as in the core. */
 const MAX_RECENT_PROJECTS = 10;
 
+/** Most Undo Steps kept, as in the core; with one more, the oldest falls out. */
+const MAX_UNDO_STEPS = 100;
+
+/** The core's error for a call that needs an open project, without one. */
+const NO_OPEN_PROJECT = "Es ist kein Projekt geöffnet.";
+
+/** The open project of the mock: its folder and the state in it. */
+interface OpenProject {
+  folder: string;
+  project: ProjectState;
+  workingChanges?: boolean;
+}
+
+/** An Undo Step of the mock: the name of the change and the project state around it. */
+interface MockUndoStep {
+  name: string;
+  before: ProjectState;
+  after: ProjectState;
+}
+
 /**
  * {@link BackendClient} without Rust, for UI tests and for the UI in the browser
  * (`npm run dev`). It keeps its data in memory and answers like the core would, with the
@@ -53,6 +92,19 @@ export class MockBackendClient implements BackendClient {
   #openFolder: string | null = null;
   /** How many Model Commits the mock made, for their IDs. */
   #commitCount = 0;
+  /**
+   * The Undo Steps of the open project, the latest last; like the core, they last as long
+   * as the project is open.
+   */
+  #undoSteps: MockUndoStep[] = [];
+  #redoSteps: MockUndoStep[] = [];
+  /**
+   * The highest wall number given out per folder, like `id-counters.json`: Rückgängig of a
+   * new wall does not give its ID out again.
+   */
+  readonly #wallCounters = new Map<string, number>();
+  /** The highest Storey number given out per folder, like `id-counters.json`. */
+  readonly #storeyCounters = new Map<string, number>();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -103,26 +155,26 @@ export class MockBackendClient implements BackendClient {
 
   closeProject(): Promise<void> {
     this.#openFolder = null;
+    this.#undoSteps = [];
+    this.#redoSteps = [];
     return Promise.resolve();
   }
 
   projectState(): Promise<Result<ProjectState, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
-    return Promise.resolve({ status: "ok", data: structuredClone(contents.project) });
+    return Promise.resolve({ status: "ok", data: this.#state(open.project) });
   }
 
   createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (folder === null || contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
-    const project = contents.project;
-    const entityId = nextWallId(project);
+    const { folder, project } = open;
+    const { wallNumber, wallId: entityId } = this.#nextWall(folder, project);
     // The kernel's rules a wall from the wall tool can break, in its order and wording.
     const storey = project.storeys.find((candidate) => candidate.id === wall.baseStorey);
     const errors: string[] = [];
@@ -132,11 +184,15 @@ export class MockBackendClient implements BackendClient {
     if (wall.start[0] === wall.end[0] && wall.start[1] === wall.end[1]) {
       errors.push(`wall ${entityId} placement.axis must have a length greater than zero in plan`);
     }
+    const axis: SceneWall["axis"] = [wall.start, wall.end];
+    const connections = { start: wall.connections?.start ?? [], end: wall.connections?.end ?? [] };
+    errors.push(...connectionErrors(project, entityId, axis, connections));
     // A missing Storey is among the errors; checked again so that it is known below.
     if (errors.length > 0 || storey === undefined) {
-      const report = [
-        ...project.diagnostics,
-        ...errors.map(
+      return blocked(
+        this.#state(project),
+        "Die Wand wurde nicht angelegt",
+        errors.map(
           (message): ProjectDiagnostic => ({
             severity: "error",
             entityId,
@@ -144,16 +200,7 @@ export class MockBackendClient implements BackendClient {
             message,
           }),
         ),
-      ];
-      return Promise.resolve({
-        status: "ok",
-        data: {
-          status: "blocked",
-          report,
-          message: `Die Wand wurde nicht angelegt: ${errors.join("; ")}.`,
-          state: structuredClone(project),
-        },
-      });
+      );
     }
 
     const mesh = mockWallMesh(
@@ -162,41 +209,490 @@ export class MockBackendClient implements BackendClient {
       { x: wall.end[0], y: wall.end[1] },
       { thickness: wall.thickness, height: wall.height, elevation: storey.elevation },
     );
+    const newWall: SceneWall = {
+      entityId,
+      axis,
+      thickness: wall.thickness,
+      referenceSide: "center",
+      connections,
+    };
     const changed: ProjectState = {
       ...project,
-      scenes: project.scenes.map((scene) =>
-        scene.storeyId === storey.id ? { ...scene, meshes: [...scene.meshes, mesh] } : scene,
-      ),
+      // Like the kernel, every connection stands in both walls.
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        meshes: scene.storeyId === storey.id ? [...scene.meshes, mesh] : scene.meshes,
+        walls: [
+          ...scene.walls.map((other) => connectedBack(other, newWall)),
+          ...(scene.storeyId === storey.id ? [newWall] : []),
+        ],
+      })),
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    return Promise.resolve({
-      status: "ok",
-      data: {
-        status: "accepted",
-        report: structuredClone(changed.diagnostics),
-        message: null,
-        state: structuredClone(changed),
-      },
+    this.#wallCounters.set(folder, wallNumber);
+    this.#record({ name: "Wand anlegen", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
+  moveObjects(
+    entityIds: string[],
+    offset: [number, number],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    // The kernel's invalid changes the UI can send, in its wording. The mock knows walls only
+    // by their meshes, so it has neither Subblocks nor components without an axis.
+    const shown = new Set(
+      project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
+    );
+    const unknown = entityIds.find((id) => !shown.has(id));
+    if (entityIds.length === 0) {
+      return error("invalid change: moving needs at least one 3D Object");
+    }
+    if (unknown !== undefined) {
+      return error(`invalid change: ${unknown} is no 3D Object of the project`);
+    }
+
+    // The meshes and axes of the walls move along x and y; z stays. A connection to a wall
+    // that stays where it is dissolves, in both walls.
+    const [dx, dy] = offset;
+    const isMoved = (wallId: string) => entityIds.includes(wallId);
+    const moved: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map((wall) =>
+          isMoved(wall.entityId)
+            ? {
+                ...withoutConnections(wall, (partner) => !isMoved(partner.wallId)),
+                axis: [
+                  [wall.axis[0][0] + dx, wall.axis[0][1] + dy],
+                  [wall.axis[1][0] + dx, wall.axis[1][1] + dy],
+                ],
+              }
+            : withoutConnections(wall, (partner) => isMoved(partner.wallId)),
+        ),
+        meshes: scene.meshes.map((mesh) =>
+          entityIds.includes(mesh.entityId)
+            ? {
+                ...mesh,
+                positions: mesh.positions.map((value, index) =>
+                  index % 3 === 0 ? value + dx : index % 3 === 1 ? value + dy : value,
+                ),
+              }
+            : mesh,
+        ),
+      })),
+    };
+    this.#folders.set(folder, { project: moved, workingChanges: true });
+    this.#record({ name: "Verschieben", before: project, after: moved });
+    return accepted(this.#state(moved));
+  }
+
+  /**
+   * Moves the end of a wall of the scenes to the target, like the kernel without rounding:
+   * the axis and the mesh (built anew, see {@link mockWallMesh}, with the height and
+   * elevation of the old one) follow. The wall ends connected to it, directly or through
+   * others, go along and stay connected, and there the moved ends are connected to
+   * `connections`, in both walls. An end that stays and connects to nothing new changes
+   * nothing and is no Undo Step. Length zero and an end of `connections` that does not lie at
+   * the target are blocked with the kernel's texts; an ID that is no wall of the scenes is
+   * the kernel's error.
+   */
+  moveCorner({
+    corner,
+    target,
+    connections = [],
+  }: CornerMove): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const walls = project.scenes.flatMap((scene) => scene.walls);
+    const wall = walls.find((candidate) => candidate.entityId === corner.wallId);
+    if (wall === undefined) {
+      return error(`invalid change: ${corner.wallId} is no wall of the project`);
+    }
+    const moving: WallEndRef[] = [corner];
+    for (let next = 0; next < moving.length; next++) {
+      const { wallId, end } = moving[next];
+      const partners = walls.find((other) => other.entityId === wallId)?.connections[end] ?? [];
+      moving.push(...partners.filter((partner) => !moving.some(sameEnd(partner))));
+    }
+    const joined = connections.filter((end) => !moving.some(sameEnd(end)));
+    // An end that stays and connects to nothing new changes nothing, like in the kernel.
+    const [oldX, oldY] = axisPoint(wall.axis, corner.end);
+    const stays = oldX === target[0] && oldY === target[1];
+    if (stays && joined.length === 0) {
+      return accepted(this.#state(project));
+    }
+
+    const after = (other: SceneWall): SceneWall => {
+      const at = (end: WallEnd): WallEndRef => ({ wallId: other.entityId, end });
+      const axis: SceneWall["axis"] = [...other.axis];
+      const added = (end: WallEnd): WallEndRef[] => {
+        const own = other.connections[end];
+        const partners = moving.some(sameEnd(at(end)))
+          ? joined
+          : joined.some(sameEnd(at(end)))
+            ? moving
+            : [];
+        return partners.filter((partner) => !own.some(sameEnd(partner)));
+      };
+      for (const end of WALL_ENDS) {
+        if (moving.some(sameEnd(at(end)))) {
+          axis[endIndex(end)] = target;
+        }
+      }
+      return {
+        ...other,
+        axis,
+        connections: {
+          start: [...other.connections.start, ...added("start")],
+          end: [...other.connections.end, ...added("end")],
+        },
+      };
+    };
+    const zeroLength = walls
+      .map(after)
+      .find(({ axis }) => axis[0][0] === axis[1][0] && axis[0][1] === axis[1][1]);
+    if (zeroLength !== undefined) {
+      return blocked(this.#state(project), "Die Ecke wurde nicht verschoben", [
+        {
+          severity: "error",
+          entityId: zeroLength.entityId,
+          recordPath: `objects/${zeroLength.entityId}/object.json`,
+          message: `wall ${zeroLength.entityId} placement.axis must have a length greater than zero in plan`,
+        },
+      ]);
+    }
+    const unmet = unmetConnections(walls.map(after));
+    if (unmet.length > 0) {
+      return blocked(this.#state(project), "Die Ecke wurde nicht verschoben", unmet);
+    }
+
+    const moved: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map(after),
+        meshes: scene.meshes.map((mesh) => {
+          const other = scene.walls.find((candidate) => candidate.entityId === mesh.entityId);
+          if (other === undefined || !moving.some((end) => end.wallId === other.entityId)) {
+            return mesh;
+          }
+          return rebuiltMesh(mesh, after(other));
+        }),
+      })),
+    };
+    this.#folders.set(folder, { project: moved, workingChanges: true });
+    this.#record({ name: "Ecke verschieben", before: project, after: moved });
+    return accepted(this.#state(moved));
+  }
+
+  /**
+   * Splits a wall of the scenes like the kernel, without rounding and without windows and
+   * doors, which the mock does not know: the wall keeps its ID up to the target, the new wall
+   * (the next wall ID, never given out again) runs from there to the old end with its
+   * thickness and reference side, after the walls of its scene, with a mesh of the height and
+   * elevation of the old one (see {@link mockWallMesh}). Both are connected at the target and
+   * to `connections`; the connections of the old end go over to the new wall, in the partners
+   * as well. An ID that is no wall of the scenes, a distance not between the ends and a
+   * target on the line of the axis are the kernel's errors; an end of `connections` that does
+   * not lie at the target is blocked with its text.
+   */
+  splitWall({
+    wallId,
+    distance,
+    target,
+    connections = [],
+  }: WallSplit): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const walls = project.scenes.flatMap((scene) => scene.walls);
+    const wall = walls.find((candidate) => candidate.entityId === wallId);
+    if (wall === undefined) {
+      return error(`invalid change: ${wallId} is no wall of the project`);
+    }
+    const length = axisLength(wall.axis);
+    if (!(distance > 0 && distance < length)) {
+      return error(
+        `invalid change: the split point of ${wallId} must lie between the ends of its axis, more than 0 and less than ${length} from its start, not ${distance}`,
+      );
+    }
+    if (onLineOfAxis(wall.axis, target)) {
+      return error(
+        `invalid change: the target (${target[0]}, ${target[1]}) lies on the line of the axis of ${wallId}, so splitting it makes no new corner`,
+      );
+    }
+
+    const { wallNumber, wallId: newId } = this.#nextWall(folder, project);
+    const oldEnd: WallEndRef = { wallId, end: "end" };
+    const newStart: WallEndRef = { wallId: newId, end: "start" };
+    const newEnd: WallEndRef = { wallId: newId, end: "end" };
+    const first: SceneWall = {
+      ...wall,
+      axis: [wall.axis[0], target],
+      connections: { start: wall.connections.start, end: [newStart, ...connections] },
+    };
+    const second: SceneWall = {
+      ...wall,
+      entityId: newId,
+      axis: [target, wall.axis[1]],
+      connections: { start: [oldEnd, ...connections], end: wall.connections.end },
+    };
+    const after = (other: SceneWall): SceneWall => {
+      if (other.entityId === wallId) {
+        return first;
+      }
+      const at = (end: WallEnd): WallEndRef[] => [
+        ...other.connections[end].map((partner) => (sameEnd(oldEnd)(partner) ? newEnd : partner)),
+        ...(connections.some(sameEnd({ wallId: other.entityId, end })) ? [oldEnd, newStart] : []),
+      ];
+      return { ...other, connections: { start: at("start"), end: at("end") } };
+    };
+    const unmet = unmetConnections([...walls.map(after), second]);
+    if (unmet.length > 0) {
+      return blocked(this.#state(project), "Die Wand wurde nicht geteilt", unmet);
+    }
+
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => {
+        const mesh = scene.meshes.find((candidate) => candidate.entityId === wallId);
+        const here = scene.walls.some((candidate) => candidate.entityId === wallId);
+        return {
+          ...scene,
+          walls: [...scene.walls.map(after), ...(here ? [second] : [])],
+          meshes: [
+            ...scene.meshes.map((other) =>
+              other.entityId === wallId ? rebuiltMesh(other, first) : other,
+            ),
+            ...(mesh === undefined ? [] : [rebuiltMesh(mesh, second)]),
+          ],
+        };
+      }),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#wallCounters.set(folder, wallNumber);
+    this.#record({ name: "Wand teilen", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
+  /**
+   * Gives the wall `wallId` of the scenes the thickness `thickness`: its scene data and its
+   * mesh, built again around the same axis with the height and elevation of the old one.
+   * Like the kernel, a thickness of zero or less (or not finite) is blocked.
+   */
+  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const wall = project.scenes.flatMap((scene) => scene.walls).find((w) => w.entityId === wallId);
+    if (wall === undefined) {
+      return error(
+        entityIdsOf(project).includes(wallId)
+          ? `invalid change: ${wallId} is no wall`
+          : `invalid change: ${wallId} is no 3D Object of the project`,
+      );
+    }
+    if (!(thickness > 0)) {
+      return blocked(this.#state(project), "Die Dicke wurde nicht geändert", [
+        {
+          severity: "error",
+          entityId: wallId,
+          recordPath: `objects/${wallId}/object.json`,
+          message: `wall ${wallId} parameters.thickness must be greater than zero`,
+        },
+      ]);
+    }
+
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map((other) =>
+          other.entityId === wallId ? { ...other, thickness } : other,
+        ),
+        meshes: scene.meshes.map((mesh) => {
+          if (mesh.entityId !== wallId) {
+            return mesh;
+          }
+          return rebuiltMesh(mesh, { ...wall, thickness });
+        }),
+      })),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({ name: "Dicke ändern", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
+  undo(): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#step("undo");
+  }
+
+  redo(): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#step("redo");
+  }
+
+  /**
+   * Deletes the walls `entityIds`, the components the mock knows (from the scenes and the
+   * geometry hints), with the kernel's texts for no ID and an unknown one. It has no files,
+   * so nothing sits in a wall, and every deletion is accepted.
+   */
+  deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    if (entityIds.length === 0) {
+      return error("invalid change: nothing to delete: no ID given");
+    }
+    const known = new Set(entityIdsOf(project));
+    const unknown = entityIds.find((id) => !known.has(id));
+    if (unknown !== undefined) {
+      return error(`invalid change: cannot delete ${unknown}: no Project Entity has this ID`);
+    }
+
+    const deleted = new Set(entityIds);
+    const changed: ProjectState = {
+      ...project,
+      geometryHints: project.geometryHints.filter((hint) => !deleted.has(hint.entityId)),
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        meshes: scene.meshes.filter((mesh) => !deleted.has(mesh.entityId)),
+        // A wall connected to a deleted one loses that connection.
+        walls: scene.walls
+          .filter((wall) => !deleted.has(wall.entityId))
+          .map((wall) => withoutConnections(wall, (partner) => deleted.has(partner.wallId))),
+      })),
+    };
+    // Like id-counters.json: the number of a deleted wall is not given out again.
+    this.#wallCounters.set(
+      folder,
+      highestNumber(entityIdsOf(project), "wall", this.#wallCounters.get(folder) ?? 0),
+    );
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({ name: "Löschen", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
+  /**
+   * Joins the walls `wallIds` of the scenes like the kernel: each moves the end of its axis
+   * nearer to the intersection of both axes there (rounded to 1e-9 m), its mesh stretches
+   * along, a moved end leaves the walls it was connected to, and both are connected there.
+   * With the kernel's texts for the invalid changes; the mock has no openings, so every
+   * join is accepted. One that changes nothing is no Undo Step.
+   */
+  joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    if (wallIds.length !== 2) {
+      return error(
+        `invalid change: joining corners needs exactly two walls, not ${wallIds.length}`,
+      );
+    }
+    const [firstId, secondId] = wallIds;
+    if (firstId === secondId) {
+      return error(
+        `invalid change: joining corners needs two different walls, not ${firstId} twice`,
+      );
+    }
+    const walls = project.scenes.flatMap((scene) => scene.walls);
+    const pair = wallIds.map((id) => walls.find((wall) => wall.entityId === id));
+    const unknown = wallIds.find((_, index) => pair[index] === undefined);
+    if (unknown !== undefined) {
+      return error(`invalid change: ${unknown} is no wall of the project`);
+    }
+    const [first, second] = pair as [SceneWall, SceneWall];
+    const corner = intersection(first.axis, second.axis);
+    if (corner === null) {
+      return error(
+        `invalid change: the axes of ${firstId} and ${secondId} are parallel and have no corner`,
+      );
+    }
+
+    const joined = [first, second].map((wall) => {
+      const end = nearerEnd(wall.axis, corner);
+      const index = endIndex(end);
+      const axis: SceneWall["axis"] = [wall.axis[0], wall.axis[1]];
+      axis[index] = corner;
+      const [x, y] = wall.axis[index];
+      const moved = corner[0] !== x || corner[1] !== y;
+      return { wall, own: { wallId: wall.entityId, end }, axis, moved };
     });
+    const isMovedEnd = (ref: WallEndRef) =>
+      joined.some(({ own, moved }) => moved && own.wallId === ref.wallId && own.end === ref.end);
+    const changedWall = (wall: SceneWall): SceneWall => {
+      const connections = { start: [...wall.connections.start], end: [...wall.connections.end] };
+      // A moved end leaves the wall ends it was connected to, in both walls.
+      for (const end of WALL_ENDS) {
+        const own = { wallId: wall.entityId, end };
+        connections[end] = connections[end].filter(
+          (partner) => !isMovedEnd(own) && !isMovedEnd(partner),
+        );
+      }
+      const join = joined.find(({ own }) => own.wallId === wall.entityId);
+      if (join === undefined) {
+        return { ...wall, connections };
+      }
+      const partner = (join === joined[0] ? joined[1] : joined[0]).own;
+      const at = connections[join.own.end];
+      if (!at.some((other) => other.wallId === partner.wallId && other.end === partner.end)) {
+        at.push(partner);
+      }
+      return { ...wall, axis: join.axis, connections };
+    };
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map(changedWall),
+        meshes: scene.meshes.map((mesh) => {
+          const join = joined.find((other) => other.wall.entityId === mesh.entityId);
+          return join === undefined ? mesh : stretched(mesh, join.wall.axis, join.axis);
+        }),
+      })),
+    };
+    if (JSON.stringify(changed) === JSON.stringify(project)) {
+      // Like the core: a change that changes no file is no Undo Step.
+      return accepted(this.#state(project));
+    }
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({ name: "Ecken zusammenfügen", before: project, after: changed });
+    return accepted(this.#state(changed));
   }
 
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
-    const folder = this.#openFolder;
-    const contents = folder === null ? undefined : this.#folders.get(folder);
-    if (folder === null || contents === undefined || !("project" in contents)) {
-      return error("Es ist kein Projekt geöffnet.");
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
     }
+    const { folder, project, workingChanges } = open;
     if (message.trim() === "") {
       return error("Ein Model Commit braucht eine Nachricht.");
     }
     // Like the core, which checks the folder again: the diagnostics of the folder count.
-    const errorCount = contents.project.diagnostics.filter(
+    const errorCount = project.diagnostics.filter(
       (diagnostic) => diagnostic.severity === "error",
     ).length;
     if (errorCount > 0) {
       return error(`Kein Model Commit möglich: Das Projekt hat ${errorCount} Fehler.`);
     }
-    if (contents.workingChanges !== true) {
+    if (workingChanges !== true) {
       return error("Keine Änderungen");
     }
     const missing = this.#missingAuthorSettings;
@@ -206,15 +702,231 @@ export class MockBackendClient implements BackendClient {
         `Für den Autor des Model Commits ${verb} in der Git-Konfiguration ${missing.join(" und ")}.`,
       );
     }
-    this.#folders.set(folder, { ...contents, workingChanges: false });
+    this.#folders.set(folder, { project, workingChanges: false });
     this.#commitCount += 1;
     const commitId = this.#commitCount.toString(16).padStart(40, "0");
     return Promise.resolve({ status: "ok", data: { commitId } });
   }
 
-  /** Opens `project`: it becomes the open project and the first recently used one. */
+  changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const unknown = storeys.find(
+      (entry) => entry.id !== null && !project.storeys.some((storey) => storey.id === entry.id),
+    );
+    if (unknown !== undefined) {
+      return error(`invalid change: there is no Storey ${unknown.id}`);
+    }
+    // New IDs in the order of the list, like the kernel never given out twice.
+    let storeyNumber = highestNumber(
+      project.storeys.map((storey) => storey.id),
+      "storey",
+      this.#storeyCounters.get(folder) ?? 0,
+    );
+    const changedStoreys = storeys
+      .map((entry): ProjectStorey => {
+        if (entry.id !== null) {
+          return { id: entry.id, name: entry.name, elevation: entry.elevation, height: entry.height };
+        }
+        storeyNumber += 1;
+        const id = `storey-${String(storeyNumber).padStart(3, "0")}`;
+        return { id, name: entry.name, elevation: entry.elevation, height: entry.height };
+      })
+      .sort((lower, upper) => lower.elevation - upper.elevation);
+
+    const errors = storeyErrors(project, changedStoreys);
+    if (errors.length > 0) {
+      return blocked(
+        this.#state(project),
+        "Die Geschosse wurden nicht geändert",
+        errors.map(
+          (message): ProjectDiagnostic => ({
+            severity: "error",
+            entityId: null,
+            recordPath: "storeys.json",
+            message,
+          }),
+        ),
+      );
+    }
+    const unchanged =
+      changedStoreys.length === project.storeys.length &&
+      changedStoreys.every((storey, index) => {
+        const before = project.storeys[index];
+        return (
+          storey.id === before.id &&
+          storey.name === before.name &&
+          storey.elevation === before.elevation &&
+          storey.height === before.height
+        );
+      });
+    if (unchanged) {
+      // Like the core: a change that changes no file is no Undo Step.
+      return accepted(this.#state(project));
+    }
+
+    const changed: ProjectState = {
+      ...project,
+      storeys: changedStoreys,
+      // The walls of a Storey follow its new elevation.
+      scenes: changedStoreys.map((storey) => {
+        const before = project.storeys.find((other) => other.id === storey.id);
+        const scene = project.scenes.find((other) => other.storeyId === storey.id);
+        const offset = before === undefined ? 0 : storey.elevation - before.elevation;
+        return {
+          storeyId: storey.id,
+          walls: scene?.walls ?? [],
+          meshes: (scene?.meshes ?? []).map((mesh) => ({
+            ...mesh,
+            positions: mesh.positions.map((value, index) =>
+              index % 3 === 2 ? value + offset : value,
+            ),
+          })),
+        };
+      }),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#storeyCounters.set(folder, storeyNumber);
+    this.#record({ name: "Geschosse ändern", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
+  /**
+   * Switches the walls `wallIds` to their next Reference Side, with the kernel's texts for
+   * no ID and an unknown one. The axis jumps across to the new reference line, rounded like
+   * the kernel; the display mesh, the body, stays as it is. A connection whose ends no
+   * longer meet dissolves, in both walls.
+   */
+  switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    if (wallIds.length === 0) {
+      return error("invalid change: switching the Reference Side needs at least one wall");
+    }
+    const walls = project.scenes.flatMap((scene) => scene.walls);
+    const unknown = wallIds.find((id) => !walls.some((wall) => wall.entityId === id));
+    if (unknown !== undefined) {
+      return error(`invalid change: ${unknown} is no 3D Object of the project`);
+    }
+
+    const switched = new Map(
+      walls
+        .filter((wall) => wallIds.includes(wall.entityId))
+        .map((wall) => [wall.entityId, nextReferenceSide(wall)]),
+    );
+    const after = (wall: SceneWall) => switched.get(wall.entityId) ?? wall;
+    // Where an end of a connection lies after the change.
+    const pointOf = ({ wallId, end }: WallEndRef) => {
+      const wall = walls.find((candidate) => candidate.entityId === wallId);
+      return wall === undefined ? undefined : axisPoint(after(wall).axis, end);
+    };
+    const meet = (own: WallEndRef, partner: WallEndRef) => {
+      const [a, b] = [pointOf(own), pointOf(partner)];
+      return a === undefined || b === undefined || Math.hypot(a[0] - b[0], a[1] - b[1]) <= 1e-9;
+    };
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map((wall) => {
+          const ends = (end: WallEnd) =>
+            wall.connections[end].filter((partner) =>
+              meet({ wallId: wall.entityId, end }, partner),
+            );
+          return { ...after(wall), connections: { start: ends("start"), end: ends("end") } };
+        }),
+      })),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({ name: "Bezugsseite ändern", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
+  /**
+   * Puts the Undo Step of an accepted change on top of Rückgängig, where it lets the oldest
+   * fall out beyond {@link MAX_UNDO_STEPS}, and empties Wiederholen.
+   */
+  #record(step: MockUndoStep): void {
+    this.#undoSteps.push(step);
+    if (this.#undoSteps.length > MAX_UNDO_STEPS) {
+      this.#undoSteps.shift();
+    }
+    this.#redoSteps = [];
+  }
+
+  /**
+   * Rückgängig or Wiederholen of the open project: the state before or after the next Undo
+   * Step that way. Every step is accepted; the mock has no files to change outside it.
+   */
+  #step(direction: "undo" | "redo"): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder } = open;
+    const [from, to] =
+      direction === "undo" ? [this.#undoSteps, this.#redoSteps] : [this.#redoSteps, this.#undoSteps];
+    const step = from.pop();
+    if (step === undefined) {
+      return error(
+        direction === "undo"
+          ? "Es gibt nichts rückgängig zu machen."
+          : "Es gibt nichts zu wiederholen.",
+      );
+    }
+    to.push(step);
+    const project = direction === "undo" ? step.before : step.after;
+    this.#folders.set(folder, { project, workingChanges: true });
+    return accepted(this.#state(project));
+  }
+
+  /**
+   * The next wall ID in `folder` with `project` and its number, like `IdAssignment` in the
+   * kernel: one more than the highest given out there or shown; the caller notes the number
+   * in {@link #wallCounters} once the wall is there.
+   */
+  #nextWall(folder: string, project: ProjectState): { wallNumber: number; wallId: string } {
+    const wallNumber =
+      highestNumber(entityIdsOf(project), "wall", this.#wallCounters.get(folder) ?? 0) + 1;
+    return { wallNumber, wallId: `wall-${String(wallNumber).padStart(3, "0")}` };
+  }
+
+  /** The open project; `null` without one. */
+  #openProject(): OpenProject | null {
+    const folder = this.#openFolder;
+    const contents = folder === null ? undefined : this.#folders.get(folder);
+    if (folder === null || contents === undefined || !("project" in contents)) {
+      return null;
+    }
+    return { folder, ...contents };
+  }
+
+  /**
+   * A copy of `project`, the state of the open project, with the names of its next Undo
+   * Steps, for an answer.
+   */
+  #state(project: ProjectState): ProjectState {
+    return {
+      ...structuredClone(project),
+      undo: this.#undoSteps.at(-1)?.name ?? null,
+      redo: this.#redoSteps.at(-1)?.name ?? null,
+    };
+  }
+
+  /**
+   * Opens `project`: it becomes the open project, without Undo Steps, and the first
+   * recently used one.
+   */
   #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
     this.#openFolder = project.folder;
+    this.#undoSteps = [];
+    this.#redoSteps = [];
     const entry: RecentProject = {
       folder: project.folder,
       name: project.name,
@@ -224,8 +936,27 @@ export class MockBackendClient implements BackendClient {
       entry,
       ...this.#recentProjects.filter((other) => other.folder !== project.folder),
     ].slice(0, MAX_RECENT_PROJECTS);
-    return Promise.resolve({ status: "ok", data: structuredClone(project) });
+    return Promise.resolve({ status: "ok", data: this.#state(project) });
   }
+}
+
+/**
+ * `wall` with the next Reference Side, `left` → `center` → `right` → `left`, and its axis on
+ * the new reference line, so that its body stays where it is; coordinates rounded to 1e-9 m
+ * like the kernel's.
+ */
+function nextReferenceSide(wall: SceneWall): SceneWall {
+  const next = ({ left: "center", center: "right", right: "left" } as const)[wall.referenceSide];
+  // The right long face lies where it was: as far across the new axis as the old.
+  const rightFace = (side: ReferenceSide) => facesAcrossAxis(side, wall.thickness)[0];
+  const shift = rightFace(wall.referenceSide) - rightFace(next);
+  const left = leftOfAxis(wall.axis);
+  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
+  const moved = ([x, y]: readonly [number, number]): [number, number] => [
+    round(x + left.x * shift),
+    round(y + left.y * shift),
+  ];
+  return { ...wall, referenceSide: next, axis: [moved(wall.axis[0]), moved(wall.axis[1])] };
 }
 
 /**
@@ -236,10 +967,12 @@ export function mockProject(folder: string, name: string): ProjectState {
   return {
     folder,
     name,
-    storeys: [{ id: "storey-ground", name: "Erdgeschoss", elevation: 0 }],
+    storeys: [{ id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 }],
     diagnostics: [],
     geometryHints: [],
-    scenes: [{ storeyId: "storey-ground", meshes: [] }],
+    scenes: [mockStoreyScene("storey-ground")],
+    undo: null,
+    redo: null,
   };
 }
 
@@ -251,6 +984,51 @@ export interface MockWallMeasures {
   height?: number;
   /** Height of the axis, the elevation of its Storey; default 0. */
   elevation?: number;
+  /** On which side of the body the axis lies; default `center`, like the wall tool. */
+  referenceSide?: ReferenceSide;
+}
+
+/** A straight wall of a scene of the mock, from `start` to `end`, without connections. */
+export interface MockWall {
+  entityId: string;
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+  measures?: MockWallMeasures;
+}
+
+/**
+ * The scene of the Storey `storeyId` with `walls`, as the core sends it: the display mesh
+ * (see {@link mockWallMesh}) and the wall data (see {@link mockSceneWall}) of each.
+ */
+export function mockStoreyScene(storeyId: string, walls: readonly MockWall[] = []): StoreyScene {
+  return {
+    storeyId,
+    meshes: walls.map(({ entityId, start, end, measures }) =>
+      mockWallMesh(entityId, start, end, measures),
+    ),
+    walls: walls.map(({ entityId, start, end, measures }) =>
+      mockSceneWall(entityId, start, end, measures),
+    ),
+  };
+}
+
+/** The data of a straight wall from `start` to `end` without connections, as the core sends it. */
+export function mockSceneWall(
+  entityId: string,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  { thickness = 0.24, referenceSide = "center" }: MockWallMeasures = {},
+): SceneWall {
+  return {
+    entityId,
+    axis: [
+      [start.x, start.y],
+      [end.x, end.y],
+    ],
+    thickness,
+    referenceSide,
+    connections: { start: [], end: [] },
+  };
 }
 
 /**
@@ -262,25 +1040,26 @@ export function mockWallMesh(
   entityId: string,
   start: { x: number; y: number },
   end: { x: number; y: number },
-  { thickness = 0.24, height = 2.8, elevation = 0 }: MockWallMeasures = {},
+  {
+    thickness = 0.24,
+    height = 2.8,
+    elevation = 0,
+    referenceSide = "center",
+  }: MockWallMeasures = {},
 ): SceneMesh {
-  const length = Math.hypot(end.x - start.x, end.y - start.y);
-  // Half the thickness to the left of the axis.
-  const left = {
-    x: (-(end.y - start.y) / length) * (thickness / 2),
-    y: ((end.x - start.x) / length) * (thickness / 2),
-  };
   // The footprint, counter-clockwise seen from above.
-  const footprint = [
-    { x: start.x - left.x, y: start.y - left.y },
-    { x: end.x - left.x, y: end.y - left.y },
-    { x: end.x + left.x, y: end.y + left.y },
-    { x: start.x + left.x, y: start.y + left.y },
-  ];
+  const outline = footprint({
+    axis: [
+      [start.x, start.y],
+      [end.x, end.y],
+    ],
+    thickness,
+    referenceSide,
+  });
   const bottom = elevation;
   const top = elevation + height;
   const at = (corner: number, z: number): [number, number, number] => {
-    const point = footprint[corner % 4];
+    const point = outline[corner % 4];
     return [point.x, point.y, z];
   };
 
@@ -296,8 +1075,8 @@ export function mockWallMesh(
   face([at(0, top), at(1, top), at(2, top), at(3, top)], [0, 0, 1]);
   face([at(0, bottom), at(3, bottom), at(2, bottom), at(1, bottom)], [0, 0, -1]);
   for (let corner = 0; corner < 4; corner++) {
-    const from = footprint[corner];
-    const to = footprint[(corner + 1) % 4];
+    const from = outline[corner];
+    const to = outline[(corner + 1) % 4];
     const side = Math.hypot(to.x - from.x, to.y - from.y);
     face(
       [at(corner, bottom), at(corner + 1, bottom), at(corner + 1, top), at(corner, top)],
@@ -313,20 +1092,269 @@ function newProject(folder: string): ProjectState {
   return mockProject(folder, name);
 }
 
+/** Whether the wall end `b` is `a`: of the same wall, the same end. For `some` and `filter`. */
+function sameEnd(a: WallEndRef): (b: WallEndRef) => boolean {
+  return (b) => a.wallId === b.wallId && a.end === b.end;
+}
+
 /**
- * The ID the kernel gives the next wall of `project`: `wall-` and the number after the
- * highest one of its walls so far, with three digits, e.g. `wall-001` for the first.
+ * The highest number of `prefix` given out so far, like the kernel counts it: the higher of
+ * the counter `counter` and of the highest number among the IDs `ids` of the form
+ * `<prefix>-<digits>`; `storey-ground` does not count. The next ID gets one more.
  */
-function nextWallId(project: ProjectState): string {
-  const ids = [
+function highestNumber(ids: readonly string[], prefix: string, counter: number): number {
+  const numbered = new RegExp(`^${prefix}-(\\d+)$`);
+  return Math.max(counter, ...ids.map((id) => Number(numbered.exec(id)?.[1] ?? 0)));
+}
+
+/**
+ * The kernel's Validation Errors of the connections of the new wall `entityId` with `axis`,
+ * in its wording: a partner that is no wall of the scenes, and a partner end that does not
+ * meet its end in plan (reported by the partner, whose ID comes first).
+ */
+function connectionErrors(
+  project: ProjectState,
+  entityId: string,
+  axis: SceneWall["axis"],
+  connections: SceneWall["connections"],
+): string[] {
+  const walls = project.scenes.flatMap((scene) => scene.walls);
+  const errors: string[] = [];
+  for (const end of WALL_ENDS) {
+    for (const partner of connections[end]) {
+      const other = walls.find((wall) => wall.entityId === partner.wallId);
+      if (other === undefined) {
+        errors.push(`wall ${entityId} is connected at its ${end} to missing wall ${partner.wallId}`);
+        continue;
+      }
+      const [x, y] = axisPoint(axis, end);
+      const [partnerX, partnerY] = axisPoint(other.axis, partner.end);
+      if (Math.hypot(partnerX - x, partnerY - y) > 1e-9) {
+        errors.push(
+          `wall ${partner.wallId} is connected at its ${partner.end} to the ${end} of wall ${entityId}, but they do not meet in plan`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+/**
+ * The kernel's Validation Errors for the connections of `walls` whose ends do not meet in
+ * plan (within 1e-9 m), like the kernel once per connection, named by the wall whose end
+ * comes first by ID and end, in the order of `walls`.
+ */
+function unmetConnections(walls: readonly SceneWall[]): ProjectDiagnostic[] {
+  const comesFirst = (a: WallEndRef, b: WallEndRef) =>
+    a.wallId < b.wallId || (a.wallId === b.wallId && endIndex(a.end) < endIndex(b.end));
+  const errors: ProjectDiagnostic[] = [];
+  for (const wall of walls) {
+    for (const end of WALL_ENDS) {
+      const own: WallEndRef = { wallId: wall.entityId, end };
+      for (const partner of wall.connections[end].filter((other) => comesFirst(own, other))) {
+        const other = walls.find((candidate) => candidate.entityId === partner.wallId);
+        if (other === undefined) {
+          continue;
+        }
+        const [x, y] = axisPoint(wall.axis, end);
+        const [partnerX, partnerY] = axisPoint(other.axis, partner.end);
+        if (Math.round(Math.hypot(partnerX - x, partnerY - y) * 1e9) / 1e9 > 1e-9) {
+          errors.push({
+            severity: "error",
+            entityId: wall.entityId,
+            recordPath: `objects/${wall.entityId}/object.json`,
+            message: `wall ${wall.entityId} is connected at its ${end} to the ${partner.end} of wall ${partner.wallId}, but they do not meet in plan`,
+          });
+        }
+      }
+    }
+  }
+  return errors;
+}
+
+/** `wall` with the connections back to the new wall `added`, as far as it names `wall`. */
+function connectedBack(wall: SceneWall, added: SceneWall): SceneWall {
+  const back = (end: WallEnd): WallEndRef[] =>
+    WALL_ENDS.filter((addedEnd) =>
+      added.connections[addedEnd].some(
+        (partner) => partner.wallId === wall.entityId && partner.end === end,
+      ),
+    ).map((addedEnd) => ({ wallId: added.entityId, end: addedEnd }));
+  return {
+    ...wall,
+    connections: {
+      start: [...wall.connections.start, ...back("start")],
+      end: [...wall.connections.end, ...back("end")],
+    },
+  };
+}
+
+/**
+ * Where the lines through the axes `a` and `b` cross, rounded to 1e-9 m like the kernel;
+ * `null` if they are parallel by its tolerance.
+ */
+function intersection(a: SceneWall["axis"], b: SceneWall["axis"]): [number, number] | null {
+  const [ax, ay] = [a[1][0] - a[0][0], a[1][1] - a[0][1]];
+  const [bx, by] = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
+  const denominator = ax * by - ay * bx;
+  if (Math.abs(denominator) <= 1e-9 * Math.hypot(ax, ay) * Math.hypot(bx, by)) {
+    return null;
+  }
+  const along = ((b[0][0] - a[0][0]) * by - (b[0][1] - a[0][1]) * bx) / denominator;
+  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
+  return [round(a[0][0] + along * ax), round(a[0][1] + along * ay)];
+}
+
+/** The end of `axis` nearer to `point`; at the same distance the end, like the kernel. */
+function nearerEnd(axis: SceneWall["axis"], point: [number, number]): WallEnd {
+  const distance = ([x, y]: readonly number[]) => Math.hypot(x - point[0], y - point[1]);
+  return distance(axis[0]) < distance(axis[1]) ? "start" : "end";
+}
+
+/**
+ * `mesh`, the mesh of a wall with the axis `from`, stretched along it to the axis `to`,
+ * which lies on the same line: each vertex keeps its distance beside the axis and its z,
+ * and its share of the length.
+ */
+function stretched(mesh: SceneMesh, from: SceneWall["axis"], to: SceneWall["axis"]): SceneMesh {
+  const [[startX, startY], [endX, endY]] = from;
+  const length = Math.hypot(endX - startX, endY - startY);
+  const [ux, uy] = [(endX - startX) / length, (endY - startY) / length];
+  const [[newStartX, newStartY], [newEndX, newEndY]] = to;
+  const positions = [...mesh.positions];
+  for (let index = 0; index < positions.length; index += 3) {
+    const [dx, dy] = [positions[index] - startX, positions[index + 1] - startY];
+    const along = dx * ux + dy * uy;
+    const share = along / length;
+    positions[index] = newStartX + share * (newEndX - newStartX) + dx - along * ux;
+    positions[index + 1] = newStartY + share * (newEndY - newStartY) + dy - along * uy;
+  }
+  return { ...mesh, positions };
+}
+
+/** `wall` without its connections to the wall ends `dissolved` picks. */
+function withoutConnections(
+  wall: SceneWall,
+  dissolved: (partner: WallEndRef) => boolean,
+): SceneWall {
+  return {
+    ...wall,
+    connections: {
+      start: wall.connections.start.filter((partner) => !dissolved(partner)),
+      end: wall.connections.end.filter((partner) => !dissolved(partner)),
+    },
+  };
+}
+
+/**
+ * The display mesh of `wall` (see {@link mockWallMesh}), with the height and elevation of
+ * `mesh`, e.g. the mesh of the wall before a change.
+ */
+function rebuiltMesh(mesh: SceneMesh, wall: SceneWall): SceneMesh {
+  const heights = mesh.positions.filter((_, index) => index % 3 === 2);
+  const elevation = Math.min(...heights);
+  const [[startX, startY], [endX, endY]] = wall.axis;
+  return mockWallMesh(
+    wall.entityId,
+    { x: startX, y: startY },
+    { x: endX, y: endY },
+    {
+      thickness: wall.thickness,
+      referenceSide: wall.referenceSide,
+      elevation,
+      height: Math.max(...heights) - elevation,
+    },
+  );
+}
+
+/** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */
+function entityIdsOf(project: ProjectState): string[] {
+  return [
     ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
     ...project.geometryHints.map((hint) => hint.entityId),
   ];
-  const highest = Math.max(
-    0,
-    ...ids.map((id) => Number(/^wall-(\d+)$/.exec(id)?.[1] ?? 0)),
-  );
-  return `wall-${String(highest + 1).padStart(3, "0")}`;
+}
+
+/**
+ * The Validation Errors the kernel gives `project` with the Storeys `storeys` (ascending),
+ * in its order and wording: the rules for Storeys, then every wall on a Storey that is gone.
+ */
+function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]): string[] {
+  const errors: string[] = [];
+  if (storeys.length === 0) {
+    errors.push("storeys.json must contain at least one Storey");
+  }
+  let preceding: ProjectStorey | undefined;
+  for (const storey of storeys) {
+    if (storey.name.trim() === "") {
+      errors.push(`Storey ${storey.id} must have a name that is not blank`);
+    }
+    if (!Number.isFinite(storey.elevation)) {
+      errors.push(`Storey ${storey.id} elevation must be a finite number`);
+      continue;
+    }
+    if (preceding !== undefined && storey.elevation <= preceding.elevation) {
+      errors.push(
+        `Storey ${storey.id} elevation ${storey.elevation} must be greater than elevation ${preceding.elevation} of the preceding Storey ${preceding.id}`,
+      );
+    }
+    preceding = storey;
+  }
+  storeys.forEach((storey, index) => {
+    if (!Number.isFinite(storey.height) || storey.height <= 0) {
+      errors.push(`Storey ${storey.id} height must be a finite number greater than 0`);
+      return;
+    }
+    const next = storeys[index + 1];
+    const distance = next === undefined ? null : next.elevation - storey.elevation;
+    if (distance !== null && distance > 0 && Math.abs(storey.height - distance) > 1e-9) {
+      errors.push(
+        `Storey ${storey.id} height ${storey.height} must equal the distance ${Math.round(distance * 1e9) / 1e9} to the next Storey ${next.id}`,
+      );
+    }
+  });
+  for (const scene of project.scenes) {
+    if (!storeys.some((storey) => storey.id === scene.storeyId)) {
+      errors.push(
+        ...scene.meshes.map(() => `baseStorey references missing Storey ${scene.storeyId}`),
+      );
+    }
+  }
+  return errors;
+}
+
+/**
+ * The answer to a change the kernel blocks with the Validation Errors `errors`: the report
+ * of the open project in the state `state` with them, and the message starting with
+ * `notDone`, e.g. „Die Wand wurde nicht angelegt: …“.
+ */
+function blocked(
+  state: ProjectState,
+  notDone: string,
+  errors: readonly ProjectDiagnostic[],
+): Promise<Result<ChangeResult, ErrorMessage>> {
+  return Promise.resolve({
+    status: "ok",
+    data: {
+      status: "blocked",
+      report: [...structuredClone(state.diagnostics), ...errors],
+      message: `${notDone}: ${errors.map((diagnostic) => diagnostic.message).join("; ")}.`,
+      state,
+    },
+  });
+}
+
+/** The answer to an accepted change, after which the open project has the state `state`. */
+function accepted(state: ProjectState): Promise<Result<ChangeResult, ErrorMessage>> {
+  return Promise.resolve({
+    status: "ok",
+    data: {
+      status: "accepted",
+      report: structuredClone(state.diagnostics),
+      message: null,
+      state,
+    },
+  });
 }
 
 function error<T>(message: string): Promise<Result<T, ErrorMessage>> {

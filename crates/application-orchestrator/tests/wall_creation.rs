@@ -1,7 +1,8 @@
 //! „Wand anlegen“ on the open project, at Seam B (ADR 0001).
 
 use application_orchestrator::{
-    ChangeStatus, DiagnosticSeverity, NewWall, OrchestratorError, ProjectDiagnostic,
+    ChangeStatus, DiagnosticSeverity, NewWall, OrchestratorError, ProjectDiagnostic, ReferenceSide,
+    SceneWall, WallConnections, WallEnd, WallEndRef,
 };
 
 mod support;
@@ -131,6 +132,59 @@ fn creating_a_wall_without_an_open_project_is_an_error_and_writes_nothing() {
     assert_eq!(support::folder_contents(folder.path()), contents_before);
 }
 
+#[test]
+fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_connection_in_both_walls()
+ {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap();
+
+    let end_of = |wall_id: &str, end| WallEndRef {
+        wall_id: wall_id.to_string(),
+        end,
+    };
+    let result = orchestrator
+        .create_wall(&NewWall {
+            connections: WallConnections {
+                start: vec![end_of("wall-001", WallEnd::End)],
+                end: Vec::new(),
+            },
+            ..wall_from([4.0, 0.0], [4.0, 3.0])
+        })
+        .unwrap();
+
+    assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.report);
+    assert_eq!(
+        result.state.scenes[0].walls,
+        [
+            SceneWall {
+                entity_id: "wall-001".to_string(),
+                axis: [[0.0, 0.0], [4.0, 0.0]],
+                thickness: 0.24,
+                reference_side: ReferenceSide::Center,
+                connections: WallConnections {
+                    start: Vec::new(),
+                    end: vec![end_of("wall-002", WallEnd::Start)],
+                },
+            },
+            SceneWall {
+                entity_id: "wall-002".to_string(),
+                axis: [[4.0, 0.0], [4.0, 3.0]],
+                thickness: 0.24,
+                reference_side: ReferenceSide::Center,
+                connections: WallConnections {
+                    start: vec![end_of("wall-001", WallEnd::End)],
+                    end: Vec::new(),
+                },
+            },
+        ]
+    );
+}
+
 /// A wall on the ground Storey of a new project with the wall tool's start values.
 fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
     NewWall {
@@ -139,5 +193,6 @@ fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
         end,
         thickness: 0.24,
         height: 2.8,
+        connections: Default::default(),
     }
 }

@@ -250,6 +250,7 @@ fn the_project_state_names_the_project_and_its_storeys_until_the_project_is_clos
             id: "storey-ground".to_string(),
             name: "Ground Storey".to_string(),
             elevation: 0.0,
+            height: 3.0,
         }]
     );
 
@@ -339,6 +340,7 @@ fn ground_storey() -> ProjectStorey {
         id: "storey-ground".to_string(),
         name: "Erdgeschoss".to_string(),
         elevation: 0.0,
+        height: 3.0,
     }
 }
 
