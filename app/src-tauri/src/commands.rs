@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, ModelCommit, NewWall, Orchestrator, ProjectState, RecentProject,
+    ChangeResult, CornerMove, ErrorMessage, ModelCommit, NewWall, Orchestrator, ProjectState,
+    RecentProject,
 };
 use tauri::{State, Window};
 
@@ -108,6 +109,25 @@ pub fn move_objects(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .move_objects(&entity_ids, offset)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Ecke verschieben“ (Strecken): moves the end `cornerMove.corner` of a wall's axis to
+/// `cornerMove.target`, `[x, y]` in metres in plan (the Undo Step „Ecke verschieben“). The
+/// other end and the height stay, windows and doors keep their distance from the start of
+/// the axis, and the moved end loses its connections to other walls. The Project Kernel
+/// validates the result and writes it unless it is blocked (e.g. a wall of length zero or
+/// an opening that no longer fits: „Die Ecke wurde nicht verschoben: …“); the result holds
+/// the state of the project afterwards. An error means there is no open project, the ID
+/// names no wall, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn move_corner(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    corner_move: CornerMove,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .move_corner(&corner_move)
         .map_err(ErrorMessage::from)
 }
 

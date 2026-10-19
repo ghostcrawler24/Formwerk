@@ -6,6 +6,7 @@ mod change_application;
 mod change_summary;
 mod connection;
 mod corner_join;
+mod corner_move;
 mod creation;
 mod deletion;
 mod derivation;
@@ -28,6 +29,7 @@ pub use change_summary::{
     summarize_project_change,
 };
 pub use connection::{WallConnections, WallEnd, WallEndRef};
+pub use corner_move::CornerMove;
 pub use creation::create_project;
 pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,

@@ -97,6 +97,24 @@ async moveObjects(entityIds: string[], offset: [number, number]) : Promise<Resul
 }
 },
 /**
+ * „Ecke verschieben“ (Strecken): moves the end `cornerMove.corner` of a wall's axis to
+ * `cornerMove.target`, `[x, y]` in metres in plan (the Undo Step „Ecke verschieben“). The
+ * other end and the height stay, windows and doors keep their distance from the start of
+ * the axis, and the moved end loses its connections to other walls. The Project Kernel
+ * validates the result and writes it unless it is blocked (e.g. a wall of length zero or
+ * an opening that no longer fits: „Die Ecke wurde nicht verschoben: …“); the result holds
+ * the state of the project afterwards. An error means there is no open project, the ID
+ * names no wall, or the project folder could not be read or written.
+ */
+async moveCorner(cornerMove: CornerMove) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_corner", { cornerMove }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Gives the wall `wall_id` of the open project the total thickness `thickness`, in metres
  * („Dicke ändern“, the Undo Step of that name): the Project Kernel writes it, its axis, the
  * reference line, stays, and only that wall goes to the Geometry Engine again; the result
@@ -271,6 +289,18 @@ export type ChangeStatus =
  * or Wiederholen would restore was changed outside Formwerk; no file was changed.
  */
 "blocked"
+/**
+ * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
+ */
+export type CornerMove = { 
+/**
+ * The wall end that moves: a wall and the end of its axis.
+ */
+corner: WallEndRef; 
+/**
+ * Where it goes in plan, `[x, y]`.
+ */
+target: [number, number] }
 /**
  * Level of a [`ProjectDiagnostic`].
  */

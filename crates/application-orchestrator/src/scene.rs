@@ -110,19 +110,21 @@ impl From<&project_kernel::WallConnections> for WallConnections {
     }
 }
 
+impl From<&WallEndRef> for project_kernel::WallEndRef {
+    fn from(end: &WallEndRef) -> Self {
+        Self {
+            wall_id: end.wall_id.clone(),
+            end: match end.end {
+                WallEnd::Start => project_kernel::WallEnd::Start,
+                WallEnd::End => project_kernel::WallEnd::End,
+            },
+        }
+    }
+}
+
 impl From<&WallConnections> for project_kernel::WallConnections {
     fn from(connections: &WallConnections) -> Self {
-        let ends = |ends: &[WallEndRef]| {
-            ends.iter()
-                .map(|end| project_kernel::WallEndRef {
-                    wall_id: end.wall_id.clone(),
-                    end: match end.end {
-                        WallEnd::Start => project_kernel::WallEnd::Start,
-                        WallEnd::End => project_kernel::WallEnd::End,
-                    },
-                })
-                .collect()
-        };
+        let ends = |ends: &[WallEndRef]| ends.iter().map(Into::into).collect();
         Self {
             start: ends(&connections.start),
             end: ends(&connections.end),

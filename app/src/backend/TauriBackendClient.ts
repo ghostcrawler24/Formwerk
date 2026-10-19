@@ -1,6 +1,7 @@
 import type {
   BackendClient,
   ChangeResult,
+  CornerMove,
   ErrorMessage,
   ModelCommit,
   NewWall,
@@ -49,6 +50,10 @@ export class TauriBackendClient implements BackendClient {
     offset: [number, number],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.moveObjects(entityIds, offset);
+  }
+
+  moveCorner(cornerMove: CornerMove): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.moveCorner(cornerMove);
   }
 
   changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>> {

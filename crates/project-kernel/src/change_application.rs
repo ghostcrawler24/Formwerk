@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::connection::{RecordEdits, WallConnections, WallEndRef};
 use crate::corner_join::join_corners;
+use crate::corner_move::{CornerMove, move_corner};
 use crate::deletion::delete_objects;
 use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
@@ -38,6 +39,11 @@ pub enum ProjectChange {
         entity_ids: Vec<String>,
         offset: [f64; 2],
     },
+    /// „Ecke verschieben“ (Strecken): one end of a wall's axis goes to a target point in
+    /// plan, the other end and z stay; windows and doors keep their distance from the start
+    /// of the axis. The moved end loses its connections. An ID that is no wall is an invalid
+    /// change; a wall of length zero or an opening that no longer fits is blocked.
+    MoveCorner(CornerMove),
     /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
     /// in one of them through `references.hostRef`, at any depth.
     DeleteObjects(Vec<String>),
@@ -200,6 +206,9 @@ pub fn apply_change(
         ProjectChange::CreateWall(wall) => Ok(create_wall(&snapshot, wall)),
         ProjectChange::MoveObjects { entity_ids, offset } => {
             move_objects(&snapshot, entity_ids, *offset).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::MoveCorner(corner_move) => {
+            move_corner(&snapshot, corner_move).map(|records| (Vec::new(), records))
         }
         ProjectChange::DeleteObjects(ids) => {
             delete_objects(&snapshot, ids).map(|records| (Vec::new(), records))

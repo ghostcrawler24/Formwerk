@@ -1,6 +1,7 @@
 import type {
   ChangeResult,
   ChangeStatus,
+  CornerMove,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
@@ -24,6 +25,7 @@ import type {
 export type {
   ChangeResult,
   ChangeStatus,
+  CornerMove,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
@@ -113,6 +115,19 @@ export interface BackendClient {
     entityIds: string[],
     offset: [number, number],
   ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Ecke verschieben“ (Strecken): moves the end `cornerMove.corner` of a wall's axis to
+   * `cornerMove.target`, `[x, y]` in metres in plan (the Undo Step „Ecke verschieben“). The
+   * other end and the height stay, windows and doors keep their distance from the start of
+   * the axis, and the moved end loses its connections to other walls. A move that would
+   * give the project a Validation Error (e.g. a wall of length zero, an opening that no
+   * longer fits) is `blocked`, nothing is written, and `message` says „Die Ecke wurde nicht
+   * verschoben: …“. Either way `state` is the state of the project afterwards. An error
+   * means there is no open project, the ID names no wall, or the project folder could not
+   * be read or written.
+   */
+  moveCorner(cornerMove: CornerMove): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
    * Gives the wall `wallId` of the open project the total thickness `thickness`, in metres

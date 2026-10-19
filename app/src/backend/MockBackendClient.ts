@@ -1,6 +1,7 @@
 import type {
   BackendClient,
   ChangeResult,
+  CornerMove,
   ErrorMessage,
   ModelCommit,
   NewWall,
@@ -279,6 +280,88 @@ export class MockBackendClient implements BackendClient {
     };
     this.#folders.set(folder, { project: moved, workingChanges: true });
     this.#record({ name: "Verschieben", before: project, after: moved });
+    return accepted(this.#state(moved));
+  }
+
+  /**
+   * Moves the end of a wall of the scenes to the target, like the kernel without rounding:
+   * the axis and the mesh (built anew, see {@link mockWallMesh}, with the height and
+   * elevation of the old one) follow, and the moved end loses its connections, in both
+   * walls. An end that stays changes nothing and is no Undo Step. Length zero is blocked
+   * with the kernel's text; an ID that is no wall of the scenes is the kernel's error.
+   */
+  moveCorner({ corner, target }: CornerMove): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const wall = project.scenes
+      .flatMap((scene) => scene.walls)
+      .find((candidate) => candidate.entityId === corner.wallId);
+    if (wall === undefined) {
+      return error(`invalid change: ${corner.wallId} is no wall of the project`);
+    }
+    const index = corner.end === "start" ? 0 : 1;
+    const axis: SceneWall["axis"] = index === 0 ? [target, wall.axis[1]] : [wall.axis[0], target];
+    if (axis[0][0] === axis[1][0] && axis[0][1] === axis[1][1]) {
+      return blocked(this.#state(project), "Die Ecke wurde nicht verschoben", [
+        {
+          severity: "error",
+          entityId: wall.entityId,
+          recordPath: `objects/${wall.entityId}/object.json`,
+          message: `wall ${wall.entityId} placement.axis must have a length greater than zero in plan`,
+        },
+      ]);
+    }
+
+    // An end that stays changes nothing, like in the kernel.
+    const [oldX, oldY] = wall.axis[index];
+    if (oldX === target[0] && oldY === target[1]) {
+      return accepted(this.#state(project));
+    }
+    // The connections of the moved end dissolve, in both walls.
+    const isMovedEnd = (end: WallEndRef) => end.wallId === corner.wallId && end.end === corner.end;
+    const withoutDissolved = (other: SceneWall): SceneWall => ({
+      ...other,
+      connections: {
+        start: other.connections.start.filter(
+          (partner) => !isMovedEnd({ wallId: other.entityId, end: "start" }) && !isMovedEnd(partner),
+        ),
+        end: other.connections.end.filter(
+          (partner) => !isMovedEnd({ wallId: other.entityId, end: "end" }) && !isMovedEnd(partner),
+        ),
+      },
+    });
+    const moved: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map((other) =>
+          withoutDissolved(other.entityId === wall.entityId ? { ...other, axis } : other),
+        ),
+        meshes: scene.meshes.map((mesh) => {
+          if (mesh.entityId !== wall.entityId) {
+            return mesh;
+          }
+          const heights = mesh.positions.filter((_, position) => position % 3 === 2);
+          const elevation = Math.min(...heights);
+          return mockWallMesh(
+            wall.entityId,
+            { x: axis[0][0], y: axis[0][1] },
+            { x: axis[1][0], y: axis[1][1] },
+            {
+              thickness: wall.thickness,
+              referenceSide: wall.referenceSide,
+              elevation,
+              height: Math.max(...heights) - elevation,
+            },
+          );
+        }),
+      })),
+    };
+    this.#folders.set(folder, { project: moved, workingChanges: true });
+    this.#record({ name: "Ecke verschieben", before: project, after: moved });
     return accepted(this.#state(moved));
   }
 

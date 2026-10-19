@@ -67,7 +67,7 @@ pub(crate) fn join_corners(
 }
 
 /// The axis in plan of the wall `wall_id`, `[[x, y]; 2]`.
-fn plan_axis(
+pub(crate) fn plan_axis(
     snapshot: &ProjectSnapshot,
     wall_id: &str,
 ) -> Result<[[f64; 2]; 2], ProjectKernelError> {
@@ -114,7 +114,7 @@ fn nearer_end(axis: [[f64; 2]; 2], point: [f64; 2]) -> WallEnd {
 }
 
 /// Gives the axis point of `at` the plan position `point`; z stays.
-fn set_plan_point(edits: &mut RecordEdits, at: &WallEndRef, point: [f64; 2]) {
+pub(crate) fn set_plan_point(edits: &mut RecordEdits, at: &WallEndRef, point: [f64; 2]) {
     let Some(coordinates) = edits
         .object_mut(&at.wall_id)
         .and_then(|json| json.pointer_mut("/placement/axis"))

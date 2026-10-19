@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ProjectPoint, ViewportHotspot, ViewportPointer } from "../viewport";
 
 /** An action of the Pet Palette; each kind of change on a selected component has one. */
-export type PaletteActionId = "move" | "offset-edge";
+export type PaletteActionId = "move" | "offset-edge" | "corner";
 
 /** An action of the Pet Palette as it shows it. */
 export interface PaletteAction {
@@ -14,14 +14,14 @@ export interface PaletteAction {
 
 /**
  * The actions the Pet Palette offers on each kind of hotspot of a selected component, in
- * the order it shows them: on a long edge of a wall „Kante versetzen“, on its body
- * „Verschieben“. A new action of the palette gets its entry here and its start in the tools
- * (see `useTools`).
+ * the order it shows them: on an end point of a wall's axis „Ecke verschieben“, on a long
+ * edge „Kante versetzen“, on its body „Verschieben“. A new action of the palette gets its
+ * entry here and its start in the tools (see `useTools`).
  */
 export const PALETTE_ACTIONS: {
   readonly [Kind in ViewportHotspot["kind"]]: readonly PaletteAction[];
 } = {
-  endpoint: [],
+  endpoint: [{ id: "corner", label: "Ecke verschieben" }],
   edge: [{ id: "offset-edge", label: "Kante versetzen" }],
   body: [{ id: "move", label: "Verschieben" }],
 };

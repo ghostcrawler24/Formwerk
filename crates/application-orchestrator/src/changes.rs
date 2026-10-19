@@ -1,8 +1,8 @@
-//! Changes to the open project: „Wand anlegen“, „Verschieben“, „Löschen“, „Dicke ändern“,
-//! „Ecken zusammenfügen“, Rückgängig and Wiederholen. The Project Kernel applies each change
-//! („Änderung anwenden“), validates it and decides whether it is written or blocked; the
-//! orchestrator passes the input on, keeps the Undo Steps and reloads the project through
-//! the kernel afterwards.
+//! Changes to the open project: „Wand anlegen“, „Verschieben“, „Ecke verschieben“,
+//! „Löschen“, „Dicke ändern“, „Ecken zusammenfügen“, Rückgängig and Wiederholen. The
+//! Project Kernel applies each change („Änderung anwenden“), validates it and decides
+//! whether it is written or blocked; the orchestrator passes the input on, keeps the Undo
+//! Steps and reloads the project through the kernel afterwards.
 //!
 //! Every change takes the same path, [`Orchestrator::apply`]: through the kernel; once
 //! accepted, an Undo Step with the change's name and the kernel's Rückgängig and Wiederholen
@@ -21,7 +21,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::history::Direction;
 use crate::projects::kernel_error;
-use crate::{Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState, WallConnections};
+use crate::{
+    Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState, WallConnections, WallEndRef,
+};
 
 /// Input of „Wand anlegen“, as the UI sends it; lengths in metres.
 #[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
@@ -42,6 +44,16 @@ pub struct NewWall {
     /// connection into both walls.
     #[serde(default)]
     pub connections: WallConnections,
+}
+
+/// Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
+#[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CornerMove {
+    /// The wall end that moves: a wall and the end of its axis.
+    pub corner: WallEndRef,
+    /// Where it goes in plan, `[x, y]`.
+    pub target: [f64; 2],
 }
 
 /// Whether a change reached the project folder.
@@ -114,6 +126,31 @@ impl Orchestrator {
             &change,
             "Verschieben",
             "Die Bauteile wurden nicht verschoben",
+        )
+    }
+
+    /// „Ecke verschieben“ (Strecken): moves the end `corner_move.corner` of a wall's axis to
+    /// `corner_move.target` in plan through „Änderung anwenden“ of the Project Kernel; the
+    /// other end and z stay, windows and doors keep their distance from the start of the
+    /// axis, and the moved end loses its connections. An accepted move is the Undo Step
+    /// „Ecke verschieben“; only the changed walls go to the engine again.
+    ///
+    /// A move the kernel blocks (e.g. length zero, an opening that no longer fits) is a
+    /// result with [`ChangeStatus::Blocked`] („Die Ecke wurde nicht verschoben: …“). An
+    /// error means there is no open project, the ID names no wall, or the kernel could not
+    /// read or write the project folder.
+    pub fn move_corner(
+        &mut self,
+        corner_move: &CornerMove,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::MoveCorner(project_kernel::CornerMove {
+            corner: (&corner_move.corner).into(),
+            target: corner_move.target,
+        });
+        self.apply(
+            &change,
+            "Ecke verschieben",
+            "Die Ecke wurde nicht verschoben",
         )
     }
 
