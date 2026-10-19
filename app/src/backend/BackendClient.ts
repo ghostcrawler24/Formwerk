@@ -138,7 +138,9 @@ export interface BackendClient {
    * thickness of zero or less is `blocked`, nothing is written, and `message` says „Die
    * Dicke wurde nicht geändert: …“. Either way `state` is the state of the project
    * afterwards. An error means there is no open project, `wallId` names no wall, or the
-   * project folder could not be read or written.
+   * project folder could not be read or written. The floor plan no longer offers it (*Kante
+   * versetzen* is gone, see `Documentation/zeichenwerkzeuge/wand.md`); it stays for the
+   * settings dialog of M3, where the thickness is changed.
    */
   changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>>;
 

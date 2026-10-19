@@ -42,14 +42,7 @@ import {
   WebGLRenderer,
 } from "three";
 
-import {
-  WALL_ENDS,
-  axisPoint,
-  facesAcrossAxis,
-  leftOfAxis,
-  type PlanWall,
-  type WallEnd,
-} from "../plan/WallPlan";
+import { WALL_ENDS, axisPoint, type PlanWall, type WallEnd } from "../plan/WallPlan";
 
 /** A point in project coordinates, in metres. In the floor plan x points right, y up. */
 export interface ProjectPoint {
@@ -95,13 +88,12 @@ export interface ViewportScene {
 
 /**
  * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
- * mesh); an end point of the axis of a wall (`"endpoint"`, `end` `"start"` or `"end"`); a
- * long edge of a wall (`"edge"`, `side` looking from the start to the end point).
+ * mesh, its long edges included); an end point of the axis of a wall (`"endpoint"`, `end`
+ * `"start"` or `"end"`).
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
-  | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd }
-  | { readonly kind: "edge"; readonly entityId: string; readonly side: "left" | "right" };
+  | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd };
 
 /** A line of the preview, e.g. the axis of the wall the wall tool would create. */
 export interface PreviewLine {
@@ -118,7 +110,7 @@ export interface PreviewRectangle {
 
 /**
  * A closed outline of the preview through `points`, back to the first, e.g. the plan of a
- * wall with one long edge moved („Kante versetzen“).
+ * wall with a new end („Ecke verschieben“).
  */
 export interface PreviewPolygon {
   readonly kind: "polygon";
@@ -148,11 +140,6 @@ export interface ViewportPointer {
   /** `"click"`: a click with the primary button. */
   readonly kind: "move" | "click";
   readonly point: ProjectPoint;
-  /**
-   * Where the pointer is on the screen, in px from the top left corner of the viewport,
-   * e.g. for a palette at the pointer.
-   */
-  readonly offset: { readonly x: number; readonly y: number };
   /** Whether Shift was held. */
   readonly shift: boolean;
   /**
@@ -196,8 +183,8 @@ export interface ViewportOptions {
    * A click with the primary button: the ID of the component under the pointer, `null`
    * beside every component, the click as `onPointer` got it just before, and the hotspots
    * under the pointer. These are, in this order, the end points of the axes of walls within
-   * {@link HOTSPOT_PIXELS} on the screen, their long edges as near, each kind the nearest
-   * first, and then the bodies under the pointer, the topmost first; none beside all of them.
+   * {@link HOTSPOT_PIXELS} on the screen, the nearest first, and then the bodies under the
+   * pointer, the topmost first; none beside all of them.
    */
   readonly onPick?: (
     entityId: string | null,
@@ -246,11 +233,7 @@ export interface ViewportContent {
 const HANDLE_PIXELS = 7;
 /** A press of the primary button that moves farther than this, in px, is a drag. */
 const DRAG_PIXELS = 4;
-/**
- * A click as close as this to an end point of an axis or to a long edge, in px on the
- * screen, hits it; inside the body of a wall a long edge reaches at most a quarter of its
- * thickness, so that the middle half of a wall thin on the screen stays its body.
- */
+/** A click as close as this to an end point of an axis, in px on the screen, hits it. */
 export const HOTSPOT_PIXELS = 6;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
 const DEFAULT_PIXELS_PER_METRE = 50;
@@ -299,7 +282,7 @@ export class Viewport {
   readonly #objects = new Group();
   /** The filled meshes of all components, which a click can hit. */
   #fills: Mesh[] = [];
-  /** The walls of the scene in plan, whose end points and long edges a click can hit. */
+  /** The walls of the scene in plan, whose end points a click can hit. */
   #walls: readonly ViewportWall[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
@@ -569,7 +552,6 @@ export class Viewport {
           this.#options.onPointer?.({
             kind: "move",
             point,
-            offset: this.#offset(event),
             shift: event.shiftKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           });
@@ -611,14 +593,13 @@ export class Viewport {
           const pointer: ViewportPointer = {
             kind: "click",
             point,
-            offset: this.#offset(event),
             shift: event.shiftKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
           const bodies = this.#pick(event);
           this.#options.onPick?.(bodies[0] ?? null, pointer, [
-            ...this.#wallHotspots(point),
+            ...this.#endpoints(point),
             ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
           ]);
         }
@@ -755,14 +736,12 @@ export class Viewport {
   }
 
   /**
-   * The end points and long edges of the walls within {@link HOTSPOT_PIXELS} of `point` on
-   * the screen, a long edge towards the body within a quarter of the thickness at most:
-   * first the end points, then the edges, each the nearest first.
+   * The end points of the axes of the walls within {@link HOTSPOT_PIXELS} of `point` on the
+   * screen, the nearest first.
    */
-  #wallHotspots(point: ProjectPoint): ViewportHotspot[] {
+  #endpoints(point: ProjectPoint): ViewportHotspot[] {
     const radius = HOTSPOT_PIXELS / this.#pixelsPerMetre;
     const endpoints: [number, ViewportHotspot][] = [];
-    const edges: [number, ViewportHotspot][] = [];
     // A wall without a display mesh shows nothing to hit.
     const shown = new Set(this.#objects.children.map((object) => object.name));
     for (const wall of this.#walls.filter((candidate) => shown.has(candidate.entityId))) {
@@ -773,35 +752,8 @@ export class Viewport {
           endpoints.push([distance, { kind: "endpoint", entityId: wall.entityId, end }]);
         }
       }
-      const [start, end] = wall.axis.map(([x, y]) => ({ x, y }));
-      if (start.x === end.x && start.y === end.y) {
-        continue;
-      }
-      const left = leftOfAxis(wall.axis);
-      // How far `point` lies to the left of the axis.
-      const across = (point.x - start.x) * left.x + (point.y - start.y) * left.y;
-      const [rightFace, leftFace] = facesAcrossAxis(wall.referenceSide, wall.thickness);
-      const faces: ["left" | "right", number][] = [
-        ["left", leftFace],
-        ["right", rightFace],
-      ];
-      for (const [side, offset] of faces) {
-        const shift = (corner: ProjectPoint) => ({
-          x: corner.x + left.x * offset,
-          y: corner.y + left.y * offset,
-        });
-        const distance = distanceToSegment(point, shift(start), shift(end));
-        // Towards the body, an edge reaches at most a quarter of the thickness, so the
-        // middle of a wall thin on the screen stays its body.
-        const inside = side === "left" ? across < offset : across > offset;
-        if (distance <= (inside ? Math.min(radius, wall.thickness / 4) : radius)) {
-          edges.push([distance, { kind: "edge", entityId: wall.entityId, side }]);
-        }
-      }
     }
-    const nearestFirst = (hits: [number, ViewportHotspot][]) =>
-      hits.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
-    return [...nearestFirst(endpoints), ...nearestFirst(edges)];
+    return endpoints.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
   }
 
   /**
@@ -989,20 +941,6 @@ function previewPoints(shape: PreviewLine | PreviewRectangle | PreviewPolygon): 
       return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }, a];
     }
   }
-}
-
-/** The distance in the plan from `point` to the segment from `start` to `end`. */
-function distanceToSegment(point: ProjectPoint, start: ProjectPoint, end: ProjectPoint): number {
-  const along = { x: end.x - start.x, y: end.y - start.y };
-  const squared = along.x ** 2 + along.y ** 2;
-  const share =
-    squared === 0
-      ? 0
-      : Math.min(
-          1,
-          Math.max(0, ((point.x - start.x) * along.x + (point.y - start.y) * along.y) / squared),
-        );
-  return Math.hypot(point.x - (start.x + along.x * share), point.y - (start.y + along.y * share));
 }
 
 /** The renderer `choice` asks for; without a choice WebGL 2 where the browser has it. */

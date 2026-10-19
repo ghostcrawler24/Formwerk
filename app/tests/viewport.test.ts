@@ -88,10 +88,10 @@ test("the preview of a move shows the line and the outlines of components at the
   expect(viewportContent(host)?.preview).toEqual([]);
 });
 
-test("the preview of an offset edge shows the outline of the wall with the edge moved", () => {
+test("a closed outline in the preview, e.g. the plan of a wall with a new end, stays across a new scene", () => {
   const { viewport, host } = openViewport();
   viewport.setScene({ meshes: [wall001] });
-  // wall-001 with its left long edge moved from y = 0.12 to y = 0.5.
+  // An outline from y = −0.12 to y = 0.5 along wall-001.
   const outline = {
     kind: "polygon",
     points: [
@@ -126,7 +126,7 @@ test("a click on the screen position of a wall reports its ID, a click beside re
   expectPointer(onPointer.mock.calls[2][0], "click", { x: 2, y: 1.5 });
 });
 
-test("a click reports the hotspots under the pointer: end points of the axis and long edges within 6 px before the body", () => {
+test("a click reports the hotspots under the pointer: end points of the axis within 6 px before the body; a long edge is the body", () => {
   const onPick = vi.fn();
   const { viewport, host } = openViewport({ onPick });
   // 1 m thick, so that the body is 50 px wide: its long edges lie on y = ±0.5, at 275 and
@@ -151,39 +151,10 @@ test("a click reports the hotspots under the pointer: end points of the axis and
   // (−0.1, 0): 5 px beside the start point, outside the body.
   expect(hotspotsAt(395, 300)).toEqual([{ kind: "endpoint", entityId: "wall-001", end: "start" }]);
   expect(onPick.mock.lastCall?.[0]).toBeNull();
-  // 2 px inside the left long edge (looking from start to end), and 4 px outside the right.
-  expect(hotspotsAt(500, 277)).toEqual([{ kind: "edge", entityId: "wall-001", side: "left" }, body]);
-  expect(hotspotsAt(500, 329)).toEqual([{ kind: "edge", entityId: "wall-001", side: "right" }]);
-  // 8 px outside: nothing.
-  expect(hotspotsAt(500, 333)).toEqual([]);
-});
-
-test("inside a thin wall a long edge reaches at most a quarter of the thickness, so a click in the middle hits only the body", () => {
-  const onPick = vi.fn();
-  const { viewport, host } = openViewport({ onPick });
-  // 0.24 m thick, as the wall tool draws it: at 50 px per metre the body is 12 px wide, from
-  // y = 0.12 to y = −0.12 (294 to 306 px); a quarter of it is 3 px.
-  viewport.setScene({
-    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
-    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
-  });
-  const hotspotsAt = (clientX: number, clientY: number) => {
-    fireEvent.click(host, { clientX, clientY });
-    return onPick.mock.lastCall?.[2];
-  };
-
-  const body = { kind: "body", entityId: "wall-001" };
-  const left = { kind: "edge", entityId: "wall-001", side: "left" };
-  const right = { kind: "edge", entityId: "wall-001", side: "right" };
-  // On the axis, 6 px from both long edges, and 4 px inside each: the body only.
-  expect(hotspotsAt(500, 300)).toEqual([body]);
-  expect(hotspotsAt(500, 298)).toEqual([body]);
-  expect(hotspotsAt(500, 302)).toEqual([body]);
-  // 1 px inside either long edge: the edge first.
-  expect(hotspotsAt(500, 295)).toEqual([left, body]);
-  expect(hotspotsAt(500, 305)).toEqual([right, body]);
-  // Outside the body the full 6 px still count: 5 px beside the left long edge.
-  expect(hotspotsAt(500, 289)).toEqual([left]);
+  // 2 px inside the left long edge (looking from start to end): the body; 4 px outside the
+  // right one: nothing.
+  expect(hotspotsAt(500, 277)).toEqual([body]);
+  expect(hotspotsAt(500, 329)).toEqual([]);
 });
 
 test("a wall without a display mesh, e.g. one the engine rejects, has no hotspots", () => {
@@ -201,31 +172,7 @@ test("a wall without a display mesh, e.g. one the engine rejects, has no hotspot
   expect(onPick.mock.calls.map(([, , hotspots]) => hotspots)).toEqual([[], []]);
 });
 
-test("the long edges of a wall follow its reference side", () => {
-  const onPick = vi.fn();
-  const { viewport, host } = openViewport({ onPick });
-  // With the reference side `left` the axis is the left long edge; the body lies to its
-  // right, from y = 0 to y = −1 (300 to 350 px).
-  const measures = { thickness: 1, referenceSide: "left" } as const;
-  viewport.setScene({
-    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, measures)],
-    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, measures)],
-  });
-  const hotspotsAt = (clientX: number, clientY: number) => {
-    fireEvent.click(host, { clientX, clientY });
-    return onPick.mock.lastCall?.[2];
-  };
-
-  const body = { kind: "body", entityId: "wall-001" };
-  expect(hotspotsAt(500, 302)).toEqual([{ kind: "edge", entityId: "wall-001", side: "left" }, body]);
-  expect(hotspotsAt(500, 325)).toEqual([body]);
-  expect(hotspotsAt(500, 348)).toEqual([
-    { kind: "edge", entityId: "wall-001", side: "right" },
-    body,
-  ]);
-});
-
-test("at an L corner a click beside the body of one wall reports its end point or long edge together with the body of the other", () => {
+test("at an L corner a click beside the body of one wall reports its end point together with the body of the other", () => {
   const onPick = vi.fn();
   const { viewport, host } = openViewport({ onPick });
   // wall-001 from (0, 0) to (4, 0) around its axis, wall-002 from (4, 0) up to (4, 1) with
@@ -250,14 +197,10 @@ test("at an L corner a click beside the body of one wall reports its end point o
   expect(hotspotsAt(599.5, 301)).toEqual([
     { kind: "endpoint", entityId: "wall-001", end: "end" },
     { kind: "endpoint", entityId: "wall-002", end: "start" },
-    { kind: "edge", entityId: "wall-002", side: "right" },
     { kind: "body", entityId: "wall-001" },
   ]);
   // (3.9, 0.14): on the body of wall-002 only, 1 px beside the left long edge of wall-001.
-  expect(hotspotsAt(595, 293)).toEqual([
-    { kind: "edge", entityId: "wall-001", side: "left" },
-    { kind: "body", entityId: "wall-002" },
-  ]);
+  expect(hotspotsAt(595, 293)).toEqual([{ kind: "body", entityId: "wall-002" }]);
 });
 
 test("the reference line and its end points of the highlighted walls are in its data, those of the others not", () => {

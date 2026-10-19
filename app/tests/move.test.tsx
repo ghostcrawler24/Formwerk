@@ -40,12 +40,12 @@ function musterhausBackend(): MockBackendClient {
 /** Screen positions in the plan of {@link musterhausBackend}. */
 const ON_WALL_001 = { clientX: 240, clientY: 300 };
 const ON_WALL_002 = { clientX: 560, clientY: 300 };
-/** (2.00625, 0.01875), to the millimetre (2.006, 0.019). */
-const REFERENCE = { clientX: 401, clientY: 297 };
+/** (2.50625, 0.01875) on the body of wall-002, away from its ends; to the millimetre (2.506, 0.019). */
+const REFERENCE = { clientX: 481, clientY: 297 };
 /** (3.03125, −0.51875), to the millimetre (3.031, −0.519). */
 const TARGET = { clientX: 565, clientY: 383 };
 /** From {@link REFERENCE} to {@link TARGET}, both to the millimetre. */
-const OFFSET = { x: 1.025, y: -0.538 };
+const OFFSET = { x: 0.525, y: -0.538 };
 
 /**
  * Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools
@@ -71,47 +71,41 @@ function selectBoth(plan: HTMLElement): void {
   fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
 }
 
-/** The open Pet Palette; `null` without one. */
+/** The Pet Palette, were one open; there is none any more. */
 function palette(): HTMLElement | null {
   return screen.queryByRole("menu", { name: "Pet Palette" });
 }
 
-/** Opens the Pet Palette with a click at `at` on the selection and chooses „Verschieben“. */
+/** Starts a move with a click at `at` on the selection: there is no Pet Palette any more. */
 function startMove(plan: HTMLElement, at = REFERENCE): void {
   fireEvent.click(plan, at);
-  const opened = palette();
-  if (opened === null) {
-    throw new Error("the click opened no Pet Palette");
-  }
-  fireEvent.click(within(opened).getByRole("menuitem", { name: "Verschieben" }));
 }
 
-test("a click on a selected wall opens the Pet Palette at the pointer with „Verschieben“ preselected; a click on one that is not selected selects it without a palette", async () => {
+test("a click on the body of a selected wall starts the move directly, without a palette, and the target click moves the selection by the rounded offset; a click on a wall not selected selects it", async () => {
   const backend = musterhausBackend();
+  const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
 
   fireEvent.click(plan, ON_WALL_001);
-  expect(palette()).toBeNull();
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
   fireEvent.click(plan, ON_WALL_002);
-  expect(palette()).toBeNull();
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
+  expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
 
-  fireEvent.click(plan, ON_WALL_002);
-  const opened = palette();
-  expect(opened).not.toBeNull();
-  const entries = within(opened!).getAllByRole("menuitem");
-  expect(entries.map((entry) => entry.textContent)).toEqual(["Verschieben"]);
-  expect(entries[0]).toHaveFocus();
-  expect(opened).toHaveStyle({ left: `${ON_WALL_002.clientX}px`, top: `${ON_WALL_002.clientY}px` });
-  // The palette is no part of the plan, and opening it keeps the selection.
-  expect(plan).not.toContainElement(opened);
+  fireEvent.click(plan, REFERENCE);
+  expect(palette()).toBeNull();
+  expect(screen.queryByRole("menuitem")).toBeNull();
+  expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
-  expect(statusbar).toHaveTextContent("wall-002");
+  fireEvent.click(plan, TARGET);
+
+  expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], [OFFSET.x, OFFSET.y]);
+  expect(palette()).toBeNull();
 });
 
-test("„Verschieben“ from the palette and one more click move the selection by the offset from the click on it to the millimetre, with a preview between them, and the selection stays", async () => {
+test("a click on the selection and one more click move the selection by the offset from the click on it to the millimetre, with a preview between them, and the selection stays", async () => {
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
@@ -119,11 +113,10 @@ test("„Verschieben“ from the palette and one more click move the selection b
   selectBoth(plan);
 
   startMove(plan);
-  expect(palette()).toBeNull();
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
   expect(viewportContent(plan)?.preview).toEqual([
-    { kind: "line", start: { x: 2.006, y: 0.019 }, end: { x: 3.031, y: -0.519 } },
+    { kind: "line", start: { x: 2.506, y: 0.019 }, end: { x: 3.031, y: -0.519 } },
     { kind: "outlines", entityIds: ["wall-001", "wall-002"], offset: OFFSET },
   ]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
@@ -134,7 +127,6 @@ test("„Verschieben“ from the palette and one more click move the selection b
     [OFFSET.x, OFFSET.y],
   );
   expect(viewportContent(plan)?.preview).toEqual([]);
-  expect(palette()).toBeNull();
   await waitFor(async () =>
     expect(await action("Rückgängig")).toHaveAttribute(
       "title",
@@ -143,14 +135,49 @@ test("„Verschieben“ from the palette and one more click move the selection b
   );
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
   expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
-  // The mock moved the walls: the first corner of wall-001, (0, −0.12), is at (1.025, −0.658).
+  // The mock moved the walls: the first corner of wall-001, (0, −0.12), is at (0.525, −0.658).
   const state = await backend.projectState();
   const moved = state.status === "ok" ? state.data.scenes[0].meshes[0] : undefined;
   expect(moved?.entityId).toBe("wall-001");
   expect(moved?.positions.slice(0, 2)).toEqual([
-    expect.closeTo(1.025, 9),
+    expect.closeTo(0.525, 9),
     expect.closeTo(-0.658, 9),
   ]);
+});
+
+test("a click on the long edge opposite the reference line moves the wall like its body and changes no thickness", async () => {
+  // wall-001 along x with the reference side `left`: its axis, the reference line, is the
+  // left long edge on y = 0.12, its body lies below down to the right long edge on
+  // y = −0.12. The plan shows it like Musterhaus, at 160 px per metre around (2, 0).
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      {
+        entityId: "wall-001",
+        start: { x: 0, y: 0.12 },
+        end: { x: 4, y: 0.12 },
+        measures: { referenceSide: "left" },
+      },
+    ]),
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const moveObjects = vi.spyOn(backend, "moveObjects");
+  const changeThickness = vi.spyOn(backend, "changeThickness");
+  const plan = await openPlan(backend);
+  const statusbar = screen.getByRole("contentinfo");
+  fireEvent.click(plan, ON_WALL_002);
+
+  // (2.50625, −0.10625), 2 px inside the right long edge; to the millimetre (2.506, −0.106).
+  fireEvent.click(plan, { clientX: 481, clientY: 317 });
+  expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
+  fireEvent.click(plan, TARGET);
+
+  expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-001"], [0.525, -0.413]);
+  expect(changeThickness).not.toHaveBeenCalled();
+  expect(palette()).toBeNull();
 });
 
 test("there is neither G nor an action „Verschieben“ any more", async () => {
@@ -171,23 +198,12 @@ test("there is neither G nor an action „Verschieben“ any more", async () => 
   expect(moveObjects).not.toHaveBeenCalled();
 });
 
-test("Escape and a click beside the walls close the palette and keep the selection; Escape cancels a move begun from it; the next Escape clears the selection", async () => {
+test("Escape cancels a begun move and keeps the selection; the next Escape clears the selection", async () => {
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
   selectBoth(plan);
-
-  fireEvent.click(plan, REFERENCE);
-  fireEvent.keyDown(document.body, { key: "Escape" });
-  expect(palette()).toBeNull();
-  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
-
-  // (3.031, −0.519) lies beside both walls.
-  fireEvent.click(plan, REFERENCE);
-  fireEvent.click(plan, TARGET);
-  expect(palette()).toBeNull();
-  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
 
   startMove(plan);
   fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
@@ -195,6 +211,7 @@ test("Escape and a click beside the walls close the palette and keep the selecti
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
   expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
+  expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
 
   // Without a move, a click selects again.
   fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
@@ -204,17 +221,12 @@ test("Escape and a click beside the walls close the palette and keep the selecti
   expect(moveObjects).not.toHaveBeenCalled();
 });
 
-test("Q, the action „Auswahl“ and W close the palette and cancel a move, and keep the selection", async () => {
+test("Q, the action „Auswahl“ and W cancel a begun move; Q and „Auswahl“ keep the selection", async () => {
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
   selectBoth(plan);
-
-  fireEvent.click(plan, REFERENCE);
-  fireEvent.keyDown(document.body, { key: "q" });
-  expect(palette()).toBeNull();
-  expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
 
   startMove(plan);
   fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
@@ -227,30 +239,27 @@ test("Q, the action „Auswahl“ and W close the palette and cancel a move, and
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
 
-  // The next click opens the palette again instead of being a target point; W closes it.
-  fireEvent.click(plan, ON_WALL_002);
-  expect(palette()).not.toBeNull();
+  // The next click starts a move again instead of being a target point; W cancels it.
+  startMove(plan);
+  expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   fireEvent.keyDown(document.body, { key: "w" });
-  expect(palette()).toBeNull();
+  expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
+  expect(viewportContent(plan)?.preview).toEqual([]);
   expect(moveObjects).not.toHaveBeenCalled();
 });
 
-test("Strg+Z closes the palette and cancels a begun move", async () => {
+test("Strg+Z cancels a begun move", async () => {
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
   selectBoth(plan);
-  fireEvent.click(plan, REFERENCE);
-
-  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-  await waitFor(() => expect(palette()).toBeNull());
-  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
 
   startMove(plan);
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
   await waitFor(() => expect(viewportContent(plan)?.preview).toEqual([]));
   expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
   fireEvent.click(plan, TARGET);
   expect(moveObjects).not.toHaveBeenCalled();
 });

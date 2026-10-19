@@ -2,10 +2,9 @@ import { useMemo, useState } from "react";
 
 import type { SceneWall, WallEnd, WallEndRef } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { axisPoint, endIndex } from "../plan/WallPlan";
+import { axisPoint, endIndex, footprint } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, ViewportHotspot, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import { offsetOutline } from "./EdgeOffset";
 import { pointerPoint, type ConnectedPoint } from "./Snapping";
 
 /** What the mode „Ecke verschieben“ gives the tools of the floor plan. */
@@ -20,8 +19,8 @@ export interface CornerMode {
   /** What the hint text says: the next step of a corner move; `null` without one. */
   readonly hint: string | null;
   /**
-   * „Ecke verschieben“ in the Pet Palette: starts moving the end point `hotspot` of a wall's
-   * axis. Anything but an end point of a wall of the scene starts nothing.
+   * A click on an end point of a selected wall's axis: starts moving the end point `hotspot`.
+   * Anything but an end point of a wall of the scene starts nothing.
    */
   readonly start: (hotspot: ViewportHotspot) => void;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
@@ -38,8 +37,8 @@ interface MovingEnd {
 
 /**
  * The mode „Ecke verschieben“ (Strecken) on the walls `walls` of a view, outside the
- * viewport: like in ArchiCAD, the end point of the axis that opened the Pet Palette goes to
- * the next click, rounded to millimetres, through `BackendClient` („Neues Ende klicken,
+ * viewport: like in ArchiCAD, the end point of the axis of a selected wall that a click hit
+ * goes to the next click, rounded to millimetres, through `BackendClient` („Neues Ende klicken,
  * Escape bricht ab.“, with the walls with their new ends as preview, → click); the other
  * end stays. The wall ends connected to it (Verknüpfung) go along. Like the wall tool, the
  * pointer snaps onto a wall end within the snap radius (see {@link pointerPoint}), and the
@@ -57,7 +56,7 @@ export function useCornerMode({
   handleChange: ChangeHandler;
 }): CornerMode {
   const backend = useBackend();
-  // The ends of the corner being moved, the one from the palette first, and the target
+  // The ends of the corner being moved, the one clicked first, and the target
   // since; `null` without a corner move.
   const [corner, setCorner] = useState<readonly MovingEnd[] | null>(null);
   // Where the corner would go, and the wall ends it would be connected to there.
@@ -123,8 +122,8 @@ export function useCornerMode({
     return corner.map(({ wall, end }) => {
       const moved: SceneWall["axis"] = [...wall.axis];
       moved[endIndex(end)] = [target.point.x, target.point.y];
-      // The plan of the wall with the new axis, not moved across it.
-      return offsetOutline({ ...wall, axis: moved }, { kind: "move", offset: { x: 0, y: 0 } });
+      // The plan of the wall with the new axis, as a closed outline.
+      return { kind: "polygon", points: footprint({ ...wall, axis: moved }) };
     });
   }, [corner, target]);
 

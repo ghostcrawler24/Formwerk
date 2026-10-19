@@ -8,7 +8,7 @@ import type { ChangeHandler } from "./Changes";
  * An action of a view that sends one change of the open project, while the calling component
  * is mounted: offered as `action` (see {@link useAction}), greyed out while `subject`, what
  * the change is about (e.g. the selected IDs), is `null`. Running it first calls `before`, so
- * an input begun on the selection (the Pet Palette, a mode begun from it) stops, then sends
+ * an input begun on the selection (a move or a corner move) stops, then sends
  * `send(subject)`; the answer of the backend goes to `handleChange`, and its status (`null`
  * for an error of the backend) to `after`. While the backend works on it, running it again
  * sends nothing. Returns the run, e.g. for a key.

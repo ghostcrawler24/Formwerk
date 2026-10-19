@@ -53,56 +53,38 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   return plan;
 }
 
-/** The open Pet Palette; `null` without one. */
+/** The Pet Palette, were one open; there is none any more. */
 function palette(): HTMLElement | null {
   return screen.queryByRole("menu", { name: "Pet Palette" });
 }
 
-/** The names of the entries of the open Pet Palette, in its order. */
-function paletteEntries(): (string | null)[] {
-  const opened = palette();
-  return opened === null
-    ? []
-    : within(opened)
-        .getAllByRole("menuitem")
-        .map((entry) => entry.textContent);
-}
-
-/** Chooses „Ecke verschieben“ in the open Pet Palette. */
-function chooseCornerMove(): void {
-  const opened = palette();
-  if (opened === null) {
-    throw new Error("no Pet Palette is open");
-  }
-  fireEvent.click(within(opened).getByRole("menuitem", { name: "Ecke verschieben" }));
-}
-
-/** Selects wall-002 and opens the Pet Palette at its end. */
-function openPaletteAtEnd(plan: HTMLElement): void {
+/** Selects wall-002 and clicks at its end, which starts „Ecke verschieben“ directly. */
+function startAtEnd(plan: HTMLElement): void {
   fireEvent.click(plan, ON_WALL_002);
   fireEvent.click(plan, AT_END_OF_WALL_002);
 }
 
-test("on an end point of a selected wall the palette offers „Ecke verschieben“ first and preselected; on its body „Verschieben“ stays first", async () => {
+test("a click on an end point of a selected wall starts „Ecke verschieben“ directly, without a palette; a click on its body starts a move", async () => {
   const plan = await openPlan(musterhausBackend());
+  const statusbar = screen.getByRole("contentinfo");
 
-  openPaletteAtEnd(plan);
-  expect(paletteEntries()).toEqual(["Ecke verschieben", "Verschieben"]);
-  expect(within(palette()!).getAllByRole("menuitem")[0]).toHaveFocus();
+  startAtEnd(plan);
+  expect(palette()).toBeNull();
+  expect(statusbar).toHaveTextContent("Neues Ende klicken, Escape bricht ab.");
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   fireEvent.click(plan, ON_WALL_002);
-  expect(paletteEntries()).toEqual(["Verschieben"]);
+  expect(palette()).toBeNull();
+  expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
 });
 
-test("„Ecke verschieben“ and one more click move the end to the click to the millimetre, with the wall with its new end as preview between them; Rückgängig names the step", async () => {
+test("a click on the end and one more click move the end to the click to the millimetre, with the wall with its new end as preview between them; Rückgängig names the step", async () => {
   const backend = musterhausBackend();
   const moveCorner = vi.spyOn(backend, "moveCorner");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  openPaletteAtEnd(plan);
+  startAtEnd(plan);
 
-  chooseCornerMove();
   expect(palette()).toBeNull();
   expect(statusbar).toHaveTextContent("Neues Ende klicken, Escape bricht ab.");
   fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
@@ -150,8 +132,7 @@ test("Escape cancels „Ecke verschieben“ and keeps the selection; a click on 
   const moveCorner = vi.spyOn(backend, "moveCorner");
   const plan = await openPlan(backend);
 
-  openPaletteAtEnd(plan);
-  chooseCornerMove();
+  startAtEnd(plan);
   fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(viewportContent(plan)?.preview).toEqual([]);
@@ -159,7 +140,6 @@ test("Escape cancels „Ecke verschieben“ and keeps the selection; a click on 
   expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Neues Ende klicken");
 
   fireEvent.click(plan, AT_END_OF_WALL_002);
-  chooseCornerMove();
   // (4, 0), the end itself.
   fireEvent.click(plan, { clientX: 720, clientY: 300 });
   expect(moveCorner).not.toHaveBeenCalled();
@@ -192,10 +172,9 @@ test("a connected corner takes the connected wall along in the preview, and a ta
   const backend = connectedCornerBackend();
   const moveCorner = vi.spyOn(backend, "moveCorner");
   const plan = await openPlan(backend);
-  // Selects wall-001 on its body, then opens the palette 1 px before its end (2, 0).
+  // Selects wall-001 on its body, then starts at 1 px before its end (2, 0).
   fireEvent.click(plan, { clientX: 240, clientY: 300 });
   fireEvent.click(plan, { clientX: 399, clientY: 300 });
-  chooseCornerMove();
 
   // 3 px right of and above the start (3, 1) of wall-003, within the snap radius of 10 px.
   const nearWall003 = { clientX: 563, clientY: 137 };
@@ -336,7 +315,7 @@ function lCornerBackend(): MockBackendClient {
   });
 }
 
-test("at an L corner a click on the body of the wall not selected selects it, also within 6 px of an end point or a long edge of the selected one; where both bodies overlap the selected one opens its palette", async () => {
+test("at an L corner a click on the body of the wall not selected selects it, also within 6 px of an end point of the selected one or beside its long edge; where both bodies overlap the selected one starts a move", async () => {
   const plan = await openPlan(lCornerBackend());
   // (1, 0) on the body of wall-001 only, (3.88, 0.6) on the body of wall-002 only.
   const onWall001 = { clientX: 240, clientY: 370.4 };
@@ -348,6 +327,7 @@ test("at an L corner a click on the body of the wall not selected selects it, al
   // (3.9, 0.05): on both bodies.
   const onBoth = { clientX: 704, clientY: 362.4 };
   const highlighted = () => viewportContent(plan)?.highlightedIds;
+  const statusbar = screen.getByRole("contentinfo");
 
   fireEvent.click(plan, onWall001);
   fireEvent.click(plan, besideEdgeOfWall001);
@@ -359,12 +339,13 @@ test("at an L corner a click on the body of the wall not selected selects it, al
   expect(highlighted()).toEqual(["wall-001"]);
 
   fireEvent.click(plan, onBoth);
-  expect(paletteEntries()).toEqual(["Verschieben"]);
+  expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   expect(highlighted()).toEqual(["wall-001"]);
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   fireEvent.click(plan, onWall002);
+  expect(highlighted()).toEqual(["wall-002"]);
   fireEvent.click(plan, onBoth);
-  expect(paletteEntries()).toEqual(["Verschieben"]);
+  expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   expect(highlighted()).toEqual(["wall-002"]);
 });

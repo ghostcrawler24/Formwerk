@@ -140,11 +140,11 @@ Abmachung, über die sich jede Komponente der Oberfläche (Panel, Tab, Dialog, T
 _Avoid_: Layout (für die Anordnung der Oberfläche), Panel-Layout
 
 **Hotspot**:
-Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der Körper, ein Endpunkt der Achse (eine Ecke) oder eine Längskante. Der Viewport meldet sie, was sie anbietet, entscheidet die UI.
+Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der Körper (die Längskanten gehören dazu) oder ein Endpunkt der Achse (eine Ecke). Der Viewport meldet sie, was ein Klick dort startet, entscheidet die UI.
 _Avoid_: Griff, Handle
 
 **Pet Palette**:
-Kleine Palette am Zeiger wie in ArchiCAD, die ein Klick auf ein ausgewähltes Bauteil öffnet; sie bietet die Aktionen an, die am getroffenen Hotspot möglich sind, die erste vorgewählt.
+Kleine Werkzeugauswahl am Zeiger wie in ArchiCAD, die die Aktionen anbietet, die am getroffenen Hotspot eines ausgewählten Bauteils möglich sind. **Später**, nicht in M2: Seit Nachtrag 2 (M2.1) startet ein Klick auf ein ausgewähltes Bauteil die Aktion seines Hotspots direkt (Körper: Verschieben, Endpunkt: Ecke verschieben).
 _Avoid_: Kontextmenü
 
 ## Git und Änderungen

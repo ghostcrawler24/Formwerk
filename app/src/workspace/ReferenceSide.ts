@@ -11,7 +11,7 @@ import type { Selection } from "./Selection";
  * `center` to `right` and back to `left`, their bodies staying where they are; it is one
  * Undo Step. Selected components that are no walls stay out of it.
  *
- * It first calls `onSwitch`, so an input begun on the selection (the palette, a move)
+ * It first calls `onSwitch`, so an input begun on the selection (a move, a corner move)
  * stops. The answer of the backend goes to `handleChange`; the selection stays, as the walls
  * stay where they are. While the backend switches, a second click does not send the same
  * walls again.

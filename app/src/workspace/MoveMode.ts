@@ -17,8 +17,8 @@ export interface MoveMode {
   /** What the hint text says: the next step of a move; `null` without one. */
   readonly hint: string | null;
   /**
-   * „Verschieben“ in the Pet Palette: starts a move of the selection from the reference
-   * point `reference`, the click that opened the palette.
+   * A click on the body of a selected component: starts a move of the selection from the
+   * reference point `reference`, that click.
    */
   readonly start: (reference: ProjectPoint) => void;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
@@ -29,8 +29,8 @@ export interface MoveMode {
 
 /**
  * The mode „Verschieben“ on the selection `selection` of a view, outside the viewport: like
- * *Ziehen* in ArchiCAD, the reference point (the click on the selection that opened the Pet
- * Palette) and the target point (the next click) move the selected components through
+ * *Ziehen* in ArchiCAD, the reference point (the click on the body of the selection that
+ * started it) and the target point (the next click) move the selected components through
  * `BackendClient` by the difference of the two points, each rounded to millimetres
  * („Zielpunkt klicken, Escape bricht ab.“, with the preview, → click). Afterwards the mode
  * is off and the selection stays. A target on the reference point moves nothing. The

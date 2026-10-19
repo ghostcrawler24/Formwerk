@@ -169,15 +169,15 @@ Der Renderer läuft technisch in der UI: three.js hängt ein `<canvas>` in den V
 Backend ──(Anzeige-Daten über BackendClient)──► UI ──► Viewport.setScene(...)
 Werkzeug in der UI ──► Viewport.setPreview(Formen: Linie, Rechteck, verschobene Umrisse; oder keine)
 Auswahl in der UI ──► Viewport.setHighlighted(IDs, die hervorgehoben sind; bei Wänden mit Bezugslinie und Endpunkten)
-Viewport ──(Klick auf Bauteil)──► onPick("wall-001", Klick, Hotspots: Endpunkt, Längskante, Körper mit Wand-ID) ──► UI ──► Absicht über BackendClient ans Backend
-Viewport ──(Zeiger bewegt / geklickt)──► onPointer(Punkt in Projektkoordinaten, Meter; px im Viewport; Shift) ──► Werkzeug in der UI
+Viewport ──(Klick auf Bauteil)──► onPick("wall-001", Klick, Hotspots: Endpunkt, Körper mit Wand-ID) ──► UI ──► Absicht über BackendClient ans Backend
+Viewport ──(Zeiger bewegt / geklickt)──► onPointer(Punkt in Projektkoordinaten, Meter; Shift; Maßstab) ──► Werkzeug in der UI
 Viewport ──(Ziehen mit der linken Taste)──► onDrag(Ecken; beim Loslassen berührte IDs) ──► Werkzeug in der UI
 ```
 
 - Die übrige UI weiß nicht, welche Engine im Viewport zeichnet. Außer dem Viewport importiert kein Modul der UI three.js; ein Test in `app/tests/three-boundary.test.ts` prüft das.
 - Die Engine kennt nur Anzeige-Daten und IDs, keine Projektlogik und keinen UI-Zustand.
 - Das Backend schickt Daten, keine three.js-Objekte.
-- Der Viewport hat keine Logik der Auswahl und der Werkzeuge: Er meldet bei einem Klick, welche **Hotspots** der Zeiger trifft (Endpunkte der Achse und Längskanten einer Wand mit einem Fangradius von 6 px auf dem Bildschirm, eine Längskante nach innen höchstens ein Viertel der Dicke weit, vor dem Körper; dazu bekommt er mit der Szene je Wand Achse, Dicke und Bezugsseite). Was ein Hotspot anbietet, z. B. die Aktionen der Pet Palette, entscheidet die UI außerhalb des Viewports ([#50](https://github.com/ghostcrawler24/Formwerk/issues/50)).
+- Der Viewport hat keine Logik der Auswahl und der Werkzeuge: Er meldet bei einem Klick, welche **Hotspots** der Zeiger trifft (Endpunkte der Achse einer Wand mit einem Fangradius von 6 px auf dem Bildschirm, vor dem Körper; dazu bekommt er mit der Szene je Wand Achse, Dicke und Bezugsseite). Was ein Hotspot startet, entscheidet die UI außerhalb des Viewports ([#50](https://github.com/ghostcrawler24/Formwerk/issues/50); seit [#58](https://github.com/ghostcrawler24/Formwerk/issues/58) direkt, ohne Pet Palette, und ohne Längskanten als eigene Hotspots, eine Längskante ist Körper). Eine neue Stelle, etwa die Bezugslinie, ist eine neue Art von Hotspot.
 - Bei hervorgehobenen Wänden zeigt der Viewport die **Bezugslinie** (die Achse aus der Szene) und ihre beiden Endpunkte als anfassbare Punkte, Quadrate von 7 px bei jedem Zoom, in `--accent` über der Szene ([#56](https://github.com/ghostcrawler24/Formwerk/issues/56)). Welche Wände das sind, folgt allein aus `setHighlighted` und der Szene; eine Wand ohne Anzeige-Mesh zeigt keine.
 - Der Renderer lässt sich abschalten. Szenenaufbau (ein Objekt pro Bauteil), Bezugslinien, Klick auf Bauteil samt Hotspots und Umrechnung in Projektkoordinaten laufen auch ohne ihn, deshalb lassen sie sich in jsdom ohne WebGL testen (Seam C in [ADR 0001](../../docs/adr/0001-teststrategie.md)).
 

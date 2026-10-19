@@ -53,7 +53,8 @@ pub enum ProjectChange {
     /// „Dicke ändern“: the wall `wall_id` gets the total thickness `thickness`, in metres;
     /// its axis, the reference line, stays, and so do the Subblocks it hosts. A thickness of
     /// zero or less is a Validation Error; an unknown ID or a component that is no wall is an
-    /// invalid change.
+    /// invalid change. The UI changes the thickness only through the settings dialog of M3
+    /// (or Nodes), not in the floor plan.
     ChangeThickness { wall_id: String, thickness: f64 },
     /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
     /// plan, are lengthened or shortened up to the intersection of their axes, each at its

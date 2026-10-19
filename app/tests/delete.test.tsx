@@ -151,8 +151,8 @@ test("Entf during a move deletes the selection and cancels the move, so the next
   const statusbar = screen.getByRole("contentinfo");
 
   fireEvent.click(plan, ON_WALL_001);
+  // The second click on the selected wall starts the move.
   fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(screen.getByRole("menuitem", { name: "Verschieben" }));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   fireEvent.keyDown(document.body, { key: "Delete" });
 

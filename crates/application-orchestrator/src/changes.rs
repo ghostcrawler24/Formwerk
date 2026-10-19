@@ -170,6 +170,9 @@ impl Orchestrator {
     /// [`ChangeStatus::Blocked`] („Die Dicke wurde nicht geändert: …“). An error means there
     /// is no open project, `wall_id` names no wall, or the kernel could not read or write
     /// the project folder.
+    ///
+    /// The floor plan no longer offers it (*Kante versetzen* is gone in the UI); it stays for
+    /// the settings dialog of M3, where the thickness is changed.
     pub fn change_thickness(
         &mut self,
         wall_id: &str,
