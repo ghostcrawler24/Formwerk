@@ -4,6 +4,7 @@ use std::path::Path;
 
 mod change_application;
 mod change_summary;
+mod connection;
 mod creation;
 mod deletion;
 mod derivation;
@@ -23,6 +24,7 @@ pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,
 };
+pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use creation::create_project;
 pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,

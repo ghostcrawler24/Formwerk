@@ -32,6 +32,7 @@ function musterhausBackend(): MockBackendClient {
         mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 2, y: 0 }),
         mockWallMesh("wall-002", { x: 2, y: 0 }, { x: 4, y: 0 }),
       ],
+      walls: [],
     },
   ];
   return new MockBackendClient({

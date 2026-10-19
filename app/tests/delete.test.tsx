@@ -32,6 +32,7 @@ function musterhaus(): ProjectState {
         mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
         mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }),
       ],
+      walls: [],
     },
   ];
   return project;

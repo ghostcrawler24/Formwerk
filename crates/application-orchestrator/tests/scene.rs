@@ -165,6 +165,7 @@ fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
         end,
         thickness: 0.24,
         height: 2.8,
+        connections: Default::default(),
     }
 }
 

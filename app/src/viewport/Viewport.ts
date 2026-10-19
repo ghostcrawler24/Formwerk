@@ -103,6 +103,11 @@ export interface ViewportPointer {
   readonly point: ProjectPoint;
   /** Whether Shift was held. */
   readonly shift: boolean;
+  /**
+   * The scale of the view at that moment, in px per metre, e.g. for a tool that snaps to
+   * points within a radius on the screen.
+   */
+  readonly pixelsPerMetre: number;
 }
 
 /**
@@ -460,7 +465,12 @@ export class Viewport {
         }
         const point = this.#toProject(event);
         if (point !== null) {
-          this.#options.onPointer?.({ kind: "move", point, shift: event.shiftKey });
+          this.#options.onPointer?.({
+            kind: "move",
+            point,
+            shift: event.shiftKey,
+            pixelsPerMetre: this.#pixelsPerMetre,
+          });
           this.#followPress(event, point);
         }
       },
@@ -496,7 +506,12 @@ export class Viewport {
         }
         const point = event.button === 0 ? this.#toProject(event) : null;
         if (point !== null) {
-          const pointer: ViewportPointer = { kind: "click", point, shift: event.shiftKey };
+          const pointer: ViewportPointer = {
+            kind: "click",
+            point,
+            shift: event.shiftKey,
+            pixelsPerMetre: this.#pixelsPerMetre,
+          };
           this.#options.onPointer?.(pointer);
           this.#options.onPick?.(this.#pick(event), pointer);
         }

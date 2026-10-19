@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import type { SceneWall } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportPointer } from "../viewport";
@@ -60,14 +61,19 @@ export function useTools({
   handleChange,
 }: {
   storeyId: string;
-  scene: SelectableScene;
+  scene: SelectableScene & { readonly walls: readonly SceneWall[] };
   cancelInputSignal: number;
   handleChange: ChangeHandler;
 }): Tools {
   const contract = useLayoutContract();
   const [tool, setTool] = useState<Tool>("selection");
   const selection = useSelection(scene);
-  const wallTool = useWallTool({ active: tool === "wall", storeyId, handleChange });
+  const wallTool = useWallTool({
+    active: tool === "wall",
+    storeyId,
+    walls: scene.walls,
+    handleChange,
+  });
   const move = useMoveMode({ selection: selection.ids, handleChange });
 
   /**

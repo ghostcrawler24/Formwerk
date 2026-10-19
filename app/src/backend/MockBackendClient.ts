@@ -10,7 +10,10 @@ import type {
   RecentProject,
   Result,
   SceneMesh,
+  SceneWall,
   StoreyEntry,
+  WallEnd,
+  WallEndRef,
 } from "./BackendClient";
 
 /** What the mock starts with; whatever is left out starts empty. */
@@ -169,6 +172,9 @@ export class MockBackendClient implements BackendClient {
     if (wall.start[0] === wall.end[0] && wall.start[1] === wall.end[1]) {
       errors.push(`wall ${entityId} placement.axis must have a length greater than zero in plan`);
     }
+    const axis: SceneWall["axis"] = [wall.start, wall.end];
+    const connections = { start: wall.connections?.start ?? [], end: wall.connections?.end ?? [] };
+    errors.push(...connectionErrors(project, entityId, axis, connections));
     // A missing Storey is among the errors; checked again so that it is known below.
     if (errors.length > 0 || storey === undefined) {
       return blocked(
@@ -191,11 +197,18 @@ export class MockBackendClient implements BackendClient {
       { x: wall.end[0], y: wall.end[1] },
       { thickness: wall.thickness, height: wall.height, elevation: storey.elevation },
     );
+    const newWall: SceneWall = { entityId, axis, connections };
     const changed: ProjectState = {
       ...project,
-      scenes: project.scenes.map((scene) =>
-        scene.storeyId === storey.id ? { ...scene, meshes: [...scene.meshes, mesh] } : scene,
-      ),
+      // Like the kernel, every connection stands in both walls.
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        meshes: scene.storeyId === storey.id ? [...scene.meshes, mesh] : scene.meshes,
+        walls: [
+          ...scene.walls.map((other) => connectedBack(other, newWall)),
+          ...(scene.storeyId === storey.id ? [newWall] : []),
+        ],
+      })),
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
     this.#wallCounters.set(folder, wallNumber);
@@ -225,12 +238,25 @@ export class MockBackendClient implements BackendClient {
       return error(`invalid change: ${unknown} is no 3D Object of the project`);
     }
 
-    // The meshes of the walls move along x and y; z stays.
+    // The meshes and axes of the walls move along x and y; z stays. A connection to a wall
+    // that stays where it is dissolves, in both walls.
     const [dx, dy] = offset;
+    const isMoved = (wallId: string) => entityIds.includes(wallId);
     const moved: ProjectState = {
       ...project,
       scenes: project.scenes.map((scene) => ({
         ...scene,
+        walls: scene.walls.map((wall) =>
+          isMoved(wall.entityId)
+            ? {
+                ...withoutConnections(wall, (partner) => !isMoved(partner.wallId)),
+                axis: [
+                  [wall.axis[0][0] + dx, wall.axis[0][1] + dy],
+                  [wall.axis[1][0] + dx, wall.axis[1][1] + dy],
+                ],
+              }
+            : withoutConnections(wall, (partner) => isMoved(partner.wallId)),
+        ),
         meshes: scene.meshes.map((mesh) =>
           entityIds.includes(mesh.entityId)
             ? {
@@ -283,6 +309,10 @@ export class MockBackendClient implements BackendClient {
       scenes: project.scenes.map((scene) => ({
         ...scene,
         meshes: scene.meshes.filter((mesh) => !deleted.has(mesh.entityId)),
+        // A wall connected to a deleted one loses that connection.
+        walls: scene.walls
+          .filter((wall) => !deleted.has(wall.entityId))
+          .map((wall) => withoutConnections(wall, (partner) => deleted.has(partner.wallId))),
       })),
     };
     // Like id-counters.json: the number of a deleted wall is not given out again.
@@ -397,6 +427,7 @@ export class MockBackendClient implements BackendClient {
         const offset = before === undefined ? 0 : storey.elevation - before.elevation;
         return {
           storeyId: storey.id,
+          walls: scene?.walls ?? [],
           meshes: (scene?.meshes ?? []).map((mesh) => ({
             ...mesh,
             positions: mesh.positions.map((value, index) =>
@@ -504,7 +535,7 @@ export function mockProject(folder: string, name: string): ProjectState {
     storeys: [{ id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 }],
     diagnostics: [],
     geometryHints: [],
-    scenes: [{ storeyId: "storey-ground", meshes: [] }],
+    scenes: [{ storeyId: "storey-ground", meshes: [], walls: [] }],
     undo: null,
     redo: null,
   };
@@ -588,6 +619,71 @@ function newProject(folder: string): ProjectState {
 function highestNumber(ids: readonly string[], prefix: string, counter: number): number {
   const numbered = new RegExp(`^${prefix}-(\\d+)$`);
   return Math.max(counter, ...ids.map((id) => Number(numbered.exec(id)?.[1] ?? 0)));
+}
+
+/**
+ * The kernel's Validation Errors of the connections of the new wall `entityId` with `axis`,
+ * in its wording: a partner that is no wall of the scenes, and a partner end that does not
+ * meet its end in plan (reported by the partner, whose ID comes first).
+ */
+function connectionErrors(
+  project: ProjectState,
+  entityId: string,
+  axis: SceneWall["axis"],
+  connections: SceneWall["connections"],
+): string[] {
+  const walls = project.scenes.flatMap((scene) => scene.walls);
+  const errors: string[] = [];
+  for (const end of WALL_ENDS) {
+    for (const partner of connections[end]) {
+      const other = walls.find((wall) => wall.entityId === partner.wallId);
+      if (other === undefined) {
+        errors.push(`wall ${entityId} is connected at its ${end} to missing wall ${partner.wallId}`);
+        continue;
+      }
+      const [x, y] = axis[end === "start" ? 0 : 1];
+      const [partnerX, partnerY] = other.axis[partner.end === "start" ? 0 : 1];
+      if (Math.hypot(partnerX - x, partnerY - y) > 1e-9) {
+        errors.push(
+          `wall ${partner.wallId} is connected at its ${partner.end} to the ${end} of wall ${entityId}, but they do not meet in plan`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+const WALL_ENDS: readonly WallEnd[] = ["start", "end"];
+
+/** `wall` with the connections back to the new wall `added`, as far as it names `wall`. */
+function connectedBack(wall: SceneWall, added: SceneWall): SceneWall {
+  const back = (end: WallEnd): WallEndRef[] =>
+    WALL_ENDS.filter((addedEnd) =>
+      added.connections[addedEnd].some(
+        (partner) => partner.wallId === wall.entityId && partner.end === end,
+      ),
+    ).map((addedEnd) => ({ wallId: added.entityId, end: addedEnd }));
+  return {
+    ...wall,
+    connections: {
+      start: [...wall.connections.start, ...back("start")],
+      end: [...wall.connections.end, ...back("end")],
+    },
+  };
+}
+
+/** `wall` without its connections to the wall ends `dissolved` picks. */
+function withoutConnections(
+  wall: SceneWall,
+  dissolved: (partner: WallEndRef) => boolean,
+): SceneWall {
+  return {
+    ...wall,
+    connections: {
+      start: wall.connections.start.filter((partner) => !dissolved(partner)),
+      end: wall.connections.end.filter((partner) => !dissolved(partner)),
+    },
+  };
 }
 
 /** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */

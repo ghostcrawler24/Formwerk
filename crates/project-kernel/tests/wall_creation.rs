@@ -19,6 +19,7 @@ fn create_wall(base_storey: &str, start: [f64; 2], end: [f64; 2]) -> ProjectChan
         end,
         thickness: 0.24,
         height: 2.8,
+        connections: Default::default(),
     })
 }
 

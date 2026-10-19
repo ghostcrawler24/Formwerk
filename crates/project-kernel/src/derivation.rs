@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::connection::{WallConnections, wall_connections};
 use crate::numerical_interpretation::{
     number_field, point3, wall_axis, wall_axis_length, wall_height,
 };
@@ -113,6 +114,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 axis: wall_axis(json)?,
                 thickness: object_thickness(json)?,
                 height: wall_height(json)?,
+                connections: wall_connections(json).unwrap_or_default(),
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::WallParameters,
@@ -134,6 +136,7 @@ pub struct WallParameters {
     axis: [[f64; 3]; 2],
     thickness: f64,
     height: f64,
+    connections: WallConnections,
     metadata: DerivedOutputMetadata,
 }
 
@@ -161,6 +164,12 @@ impl WallParameters {
     /// Height above the axis (metres).
     pub fn height(&self) -> f64 {
         self.height
+    }
+
+    /// The wall ends each end of the axis is connected to (Verknüpfung); none if
+    /// `references.connections` is unreadable, which is a Validation Error.
+    pub fn connections(&self) -> &WallConnections {
+        &self.connections
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {

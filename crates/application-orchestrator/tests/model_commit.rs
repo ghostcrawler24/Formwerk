@@ -291,6 +291,7 @@ fn a_model_commit_keeps_rueckgaengig_and_wiederholen() {
         end: [4.0, y],
         thickness: 0.24,
         height: 2.8,
+        connections: Default::default(),
     };
     orchestrator.create_wall(&wall(0.0)).unwrap();
     orchestrator.create_wall(&wall(3.0)).unwrap();

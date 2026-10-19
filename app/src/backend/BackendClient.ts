@@ -12,8 +12,12 @@ import type {
   RecentProject,
   Result,
   SceneMesh,
+  SceneWall,
   StoreyEntry,
   StoreyScene,
+  WallConnections,
+  WallEnd,
+  WallEndRef,
 } from "./bindings";
 
 export type {
@@ -30,8 +34,12 @@ export type {
   RecentProject,
   Result,
   SceneMesh,
+  SceneWall,
   StoreyEntry,
   StoreyScene,
+  WallConnections,
+  WallEnd,
+  WallEndRef,
 };
 
 /**

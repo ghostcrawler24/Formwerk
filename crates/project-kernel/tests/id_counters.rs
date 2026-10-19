@@ -25,6 +25,7 @@ fn create_wall() -> ProjectChange {
         end: [4.0, 3.0],
         thickness: 0.24,
         height: 2.8,
+        connections: Default::default(),
     })
 }
 

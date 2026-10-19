@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::history::Direction;
 use crate::projects::kernel_error;
-use crate::{Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState};
+use crate::{Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState, WallConnections};
 
 /// Input of „Wand anlegen“, as the UI sends it; lengths in metres.
 #[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
@@ -36,6 +36,11 @@ pub struct NewWall {
     pub thickness: f64,
     /// Height of the wall above its Base Storey.
     pub height: f64,
+    /// The wall ends the new wall is connected to at its start and its end (Verknüpfung),
+    /// e.g. the end the wall tool snapped to; none if left out. The kernel writes each
+    /// connection into both walls.
+    #[serde(default)]
+    pub connections: WallConnections,
 }
 
 /// Whether a change reached the project folder.
@@ -82,6 +87,7 @@ impl Orchestrator {
             end: wall.end,
             thickness: wall.thickness,
             height: wall.height,
+            connections: (&wall.connections).into(),
         });
         self.apply(&change, "Wand anlegen", "Die Wand wurde nicht angelegt")
     }

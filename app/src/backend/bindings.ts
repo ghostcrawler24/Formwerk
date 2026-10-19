@@ -287,7 +287,13 @@ thickness: number;
 /**
  * Height of the wall above its Base Storey.
  */
-height: number }
+height: number; 
+/**
+ * The wall ends the new wall is connected to at its start and its end (Verknüpfung),
+ * e.g. the end the wall tool snapped to; none if left out. The kernel writes each
+ * connection into both walls.
+ */
+connections?: WallConnections }
 /**
  * A Validation Error or Warning of the Project Kernel.
  */
@@ -407,6 +413,22 @@ normals: number[];
  */
 indices: number[] }
 /**
+ * A wall of a Storey's scene, from the Project Kernel's typed wall parameters (ADR 0004).
+ */
+export type SceneWall = { 
+/**
+ * ID of the wall's 3D Object.
+ */
+entityId: string; 
+/**
+ * Start and end point of the axis in plan, `[x, y]` in metres.
+ */
+axis: [([number, number]), ([number, number])]; 
+/**
+ * The wall ends each end of the axis is connected to (Verknüpfung).
+ */
+connections: WallConnections }
+/**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */
 export type StoreyEntry = { 
@@ -441,7 +463,50 @@ storeyId: string;
  * of the project's 3D Objects. A wall the engine rejects is missing here and stands
  * in the geometry hints instead.
  */
-meshes: SceneMesh[] }
+meshes: SceneMesh[]; 
+/**
+ * The data of each wall of the Storey with typed wall parameters that the tools work
+ * with, e.g. to snap to a wall end, in the order of the project's 3D Objects; also of
+ * a wall the engine rejects.
+ */
+walls: SceneWall[] }
+/**
+ * Per end of a wall's axis, the wall ends it is connected to; an end without connection
+ * has an empty list.
+ */
+export type WallConnections = { 
+/**
+ * The wall ends the start of the axis is connected to.
+ */
+start: WallEndRef[]; 
+/**
+ * The wall ends the end of the axis is connected to.
+ */
+end: WallEndRef[] }
+/**
+ * One end of a wall's axis.
+ */
+export type WallEnd = 
+/**
+ * The first point of the axis.
+ */
+"start" | 
+/**
+ * The last point of the axis.
+ */
+"end"
+/**
+ * An end of a wall, as a connection names it.
+ */
+export type WallEndRef = { 
+/**
+ * ID of the wall.
+ */
+wallId: string; 
+/**
+ * Which end of its axis.
+ */
+end: WallEnd }
 
 /** tauri-specta globals **/
 

@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 
+import type { SceneWall, WallEndRef } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { pointToMillimetres } from "./Millimetres";
+import { snapToWallEnd } from "./Snapping";
 
 /**
  * Thickness of a new wall in metres. Fixed in M1 (confirmed in #15); M3 takes it from the
@@ -31,7 +33,10 @@ export interface WallTool {
  * on, and the keys, are up to the tools of the floor plan (see `useTools`).
  *
  * Its states: ready → first point → (second click) „Wand anlegen“ → ready again; it stays
- * on after a wall. Both points are rounded to millimetres. Every wall gets the Storey
+ * on after a wall. Both points are rounded to millimetres, unless the pointer is within the
+ * snap radius of an end of one of `walls` (see {@link snapToWallEnd}): then the point is
+ * exactly that end, the preview shows it, and the new wall is connected there to that end
+ * and the ends already connected to it (Verknüpfung). Every wall gets the Storey
  * `storeyId` and the start values {@link WALL_THICKNESS} and {@link WALL_HEIGHT}, which its
  * hint names. The answer of the backend goes to `handleChange`, so the new wall appears at
  * once, and a wall the kernel blocks, or an error of the backend, shows its message.
@@ -39,15 +44,18 @@ export interface WallTool {
 export function useWallTool({
   active,
   storeyId,
+  walls,
   handleChange,
 }: {
   active: boolean;
   storeyId: string;
+  /** The walls of the Storey, whose ends the points snap to. */
+  walls: readonly SceneWall[];
   handleChange: ChangeHandler;
 }): WallTool {
   const backend = useBackend();
   // The first point of the wall being drawn, and the pointer since.
-  const [first, setFirst] = useState<ProjectPoint | null>(null);
+  const [first, setFirst] = useState<WallPoint | null>(null);
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   const drawing = first !== null;
 
@@ -64,14 +72,15 @@ export function useWallTool({
       ? `${startValues}. Endpunkt klicken, Escape bricht ab.`
       : `${startValues}. Anfangspunkt klicken.`;
 
-  async function createWall(start: ProjectPoint, end: ProjectPoint): Promise<void> {
+  async function createWall(start: WallPoint, end: WallPoint): Promise<void> {
     handleChange(
       await backend.createWall({
         baseStorey: storeyId,
-        start: [start.x, start.y],
-        end: [end.x, end.y],
+        start: [start.point.x, start.point.y],
+        end: [end.point.x, end.point.y],
         thickness: WALL_THICKNESS,
         height: WALL_HEIGHT,
+        connections: { start: [...start.connections], end: [...end.connections] },
       }),
     );
   }
@@ -80,16 +89,20 @@ export function useWallTool({
     if (!active) {
       return;
     }
-    const point = pointToMillimetres(event.point);
+    const snap = snapToWallEnd(event, walls);
+    const point: WallPoint = snap ?? {
+      point: pointToMillimetres(event.point),
+      connections: [],
+    };
     if (event.kind === "move") {
       if (drawing) {
-        setPointer(point);
+        setPointer(point.point);
       }
       return;
     }
     if (first === null) {
       setFirst(point);
-      setPointer(point);
+      setPointer(point.point);
       return;
     }
     // Ready for the next wall at once, while the backend creates this one.
@@ -100,8 +113,16 @@ export function useWallTool({
 
   const preview = useMemo(
     (): readonly PreviewShape[] =>
-      first === null || pointer === null ? [] : [{ kind: "line", start: first, end: pointer }],
+      first === null || pointer === null
+        ? []
+        : [{ kind: "line", start: first.point, end: pointer }],
     [first, pointer],
   );
   return { preview, hint, onPointer, cancel };
+}
+
+/** A point of the wall being drawn, and the wall ends it is connected to there. */
+interface WallPoint {
+  readonly point: ProjectPoint;
+  readonly connections: readonly WallEndRef[];
 }

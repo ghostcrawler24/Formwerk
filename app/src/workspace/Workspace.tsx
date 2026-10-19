@@ -164,6 +164,6 @@ function countersText(diagnostics: readonly ProjectDiagnostic[]): string {
 /** The scene of the Storey `storeyId`; empty if the project state has none for it. */
 function sceneOf(project: ProjectState, storeyId: string): StoreyScene {
   return (
-    project.scenes.find((scene) => scene.storeyId === storeyId) ?? { storeyId, meshes: [] }
+    project.scenes.find((scene) => scene.storeyId === storeyId) ?? { storeyId, meshes: [], walls: [] }
   );
 }

@@ -27,7 +27,7 @@ function musterhaus({ upper = false } = {}): ProjectState {
       ...project.storeys,
       { id: "storey-001", name: "Obergeschoss", elevation: 3, height: 3 },
     ],
-    scenes: [...project.scenes, { storeyId: "storey-001", meshes: [] }],
+    scenes: [...project.scenes, { storeyId: "storey-001", meshes: [], walls: [] }],
   };
 }
 
@@ -47,6 +47,7 @@ function threeStoreys(): ProjectState {
     scenes: ["storey-ground", "storey-001", "storey-002"].map((storeyId) => ({
       storeyId,
       meshes: [],
+      walls: [],
     })),
   };
 }
@@ -375,7 +376,11 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
   const backend = backendWith({
     ...project,
     scenes: [
-      { storeyId: "storey-ground", meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })] },
+      {
+        storeyId: "storey-ground",
+        meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
+        walls: [],
+      },
       project.scenes[1],
     ],
   });
@@ -497,6 +502,7 @@ test("deleting a Storey with a wall on it is blocked: the popup stays open with 
       {
         storeyId: "storey-001",
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3 })],
+        walls: [],
       },
     ],
   });
@@ -661,6 +667,7 @@ test("OK with a new height moves the walls of the Storeys above in the mock, as 
       {
         storeyId: "storey-001",
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3.2 })],
+        walls: [],
       },
       project.scenes[2],
     ],

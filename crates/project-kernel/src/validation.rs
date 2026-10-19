@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::connection::{WallEndRef, wall_connections};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
     number_field, round_coordinate, wall_axis, wall_axis_length, wall_height,
@@ -33,6 +34,8 @@ const MVP_OBJECT_TYPES: &[&str] = &[
     "genericObject",
 ];
 const OBJECT_ROLES: &[&str] = &["block", "subblock"];
+/// How far apart in plan two connected wall ends may lie (metres).
+const CONNECTION_TOLERANCE: f64 = 1e-9;
 
 pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     let mut diagnostics = Vec::new();
@@ -440,6 +443,7 @@ fn validate_object_records(
         validate_generic_object_parameters(record, json, &asset_ids, diagnostics);
         validate_wall_slab_thickness(record, json, diagnostics);
         validate_wall_axis_and_height(record, json, diagnostics);
+        validate_wall_connections(record, json, snapshot, diagnostics);
     }
 }
 
@@ -909,6 +913,77 @@ fn validate_wall_axis_and_height(
             ));
         }
         Some(_) => {}
+    }
+}
+
+/// Requires every connection of a wall (Verknüpfung) to stand in both walls and the
+/// connected ends to meet in plan, within 1e-9 m. A connection whose ends do not meet is
+/// reported once, by the wall whose end comes first by ID and end; a partner without a
+/// readable axis has its own Validation Error.
+fn validate_wall_connections(
+    record: &ProjectRecord,
+    json: &Value,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") {
+        return;
+    }
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let error = |message: String| {
+        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+    };
+    let Ok(connections) = wall_connections(json) else {
+        diagnostics.push(error(format!(
+            "wall {id} references.connections must list, under start and end, wall ends with a wallRef and an end of start or end"
+        )));
+        return;
+    };
+
+    for (end, partner) in connections.iter() {
+        let own = WallEndRef {
+            wall_id: id.to_string(),
+            end,
+        };
+        let (end, partner_end, partner_id) = (end.key(), partner.end.key(), &partner.wall_id);
+        if *partner == own {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to itself"
+            )));
+            continue;
+        }
+        let partner_json = snapshot
+            .last_object(partner_id)
+            .filter(|object| object.object_type() == "wall")
+            .and_then(|object| snapshot.record(object.record_path()))
+            .and_then(ProjectRecord::json);
+        let Some(partner_json) = partner_json else {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to missing wall {partner_id}"
+            )));
+            continue;
+        };
+        let connected_back =
+            wall_connections(partner_json).is_ok_and(|back| back.at(partner.end).contains(&own));
+        if !connected_back {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to the {partner_end} of wall {partner_id}, which is not connected back"
+            )));
+            continue;
+        }
+        if own > *partner {
+            continue;
+        }
+        if let (Some(axis), Some(partner_axis)) = (wall_axis(json), wall_axis(partner_json)) {
+            let [x, y, _] = axis[own.end.index()];
+            let [partner_x, partner_y, _] = partner_axis[partner.end.index()];
+            // Rounded like the coordinates themselves, so that 1e-9 m apart counts as meeting.
+            if round_coordinate((partner_x - x).hypot(partner_y - y)) > CONNECTION_TOLERANCE {
+                diagnostics.push(error(format!(
+                    "wall {id} is connected at its {end} to the {partner_end} of wall {partner_id}, but they do not meet in plan"
+                )));
+            }
+        }
     }
 }
 

@@ -157,7 +157,7 @@ test("pointer events say whether Shift was held", () => {
   expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", false));
 });
 
-test("the pointer arrives in project coordinates, also after moving the view with the middle button and zooming", () => {
+test("the pointer arrives in project coordinates with the scale of the view, also after moving the view with the middle button and zooming", () => {
   const onPick = vi.fn();
   const onPointer = vi.fn();
   const { viewport, host } = openViewport({ onPick, onPointer });
@@ -171,6 +171,7 @@ test("the pointer arrives in project coordinates, also after moving the view wit
 
   expectPointer(pointerAt(500, 150), "move", { x: 2, y: 3 });
   expectPointer(pointerAt(0, 600), "move", { x: -8, y: -6 });
+  expect(pointerAt(0, 600).pixelsPerMetre).toBe(50);
 
   // The middle button drags the plan 100 px to the left and 50 px down; meanwhile the
   // pointer is not reported.
@@ -188,9 +189,12 @@ test("the pointer arrives in project coordinates, also after moving the view wit
   // The wheel zooms about the pointer: the point under it stays, others come closer.
   fireEvent.wheel(host, { deltaY: -100, clientX: 400, clientY: 200 });
   expectPointer(pointerAt(400, 200), "move", { x: 2, y: 3 });
-  const zoomedIn = pointerAt(500, 200).point;
-  expect(zoomedIn.x).toBeGreaterThan(2);
-  expect(zoomedIn.x).toBeLessThan(4);
+  const zoomedIn = pointerAt(500, 200);
+  expect(zoomedIn.point.x).toBeGreaterThan(2);
+  expect(zoomedIn.point.x).toBeLessThan(4);
+  // 100 px further right lie 100 px / scale further along x.
+  expect(zoomedIn.pixelsPerMetre).toBeGreaterThan(50);
+  expect(zoomedIn.point.x).toBeCloseTo(2 + 100 / zoomedIn.pixelsPerMetre, 9);
   // Turned back as far, the scale is 50 px per metre again.
   fireEvent.wheel(host, { deltaY: 100, clientX: 400, clientY: 200 });
   expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });

@@ -9,13 +9,14 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::connection::{RecordEdits, WallConnections, WallEndRef};
 use crate::deletion::delete_objects;
 use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::validation::RECORD_SCHEMA_VERSION;
-use crate::writing::{format_project_record, write_changed_records};
+use crate::writing::write_changed_records;
 use crate::{
     ProjectKernelError, ProjectSnapshot, RecordRestoration, Storey, ValidationReport, load_project,
     validate_project,
@@ -58,6 +59,10 @@ pub struct NewWall {
     pub end: [f64; 2],
     pub thickness: f64,
     pub height: f64,
+    /// The wall ends the new wall is connected to at its start and at its end. The kernel
+    /// writes each connection into both walls; an end that does not meet its partner in plan,
+    /// or a partner that is no wall, is a Validation Error.
+    pub connections: WallConnections,
 }
 
 /// Whether a change reached the project folder.
@@ -135,7 +140,8 @@ impl ChangeOutcome {
     }
 
     /// Every Project Record the change created, replaced or deleted, with its text before
-    /// and after; for „Wand anlegen“ the object record, then `id-counters.json`; for
+    /// and after; for „Wand anlegen“ the object record, then the records of the walls it is
+    /// connected to, then `id-counters.json`; for
     /// „Löschen“ the deleted records by path, then `id-counters.json` if a counter goes up.
     /// Empty when blocked.
     pub fn changed_records(&self) -> &[ChangedRecord] {
@@ -209,10 +215,11 @@ pub fn apply_change(
     })
 }
 
-/// „Wand anlegen“: the ID of the new wall, its object record and `id-counters.json` with
-/// the counter of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the
-/// wall for its missing Storey. Numbers that are not finite are written as `null`, which
-/// validation blocks as well.
+/// „Wand anlegen“: the ID of the new wall, its object record, the records of the walls it
+/// is connected to, each with the connection back, and `id-counters.json` with the counter
+/// of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the wall for its
+/// missing Storey. Numbers that are not finite are written as `null`, which validation
+/// blocks as well.
 fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<ChangedRecord>) {
     let mut ids = IdAssignment::new(snapshot);
     let id = ids.next_id("wall");
@@ -222,7 +229,7 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
     let [start_x, start_y] = wall.start;
     let [end_x, end_y] = wall.end;
 
-    let text = format_project_record(&WallRecordJson {
+    let json = serde_json::to_value(WallRecordJson {
         id: &id,
         record_schema_version: RECORD_SCHEMA_VERSION,
         record_type: "wall",
@@ -239,12 +246,18 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
             height: wall.height,
             thickness: wall.thickness,
         },
-    });
-    let mut records = vec![ChangedRecord::new(
-        snapshot,
-        format!("objects/{id}/object.json"),
-        Some(text),
-    )];
+    })
+    .expect("the wall record struct serializes to JSON");
+    let mut edits = RecordEdits::new(snapshot);
+    edits.add(&id, format!("objects/{id}/object.json"), json);
+    for (end, partner) in wall.connections.iter() {
+        let own = WallEndRef {
+            wall_id: id.clone(),
+            end,
+        };
+        edits.connect(&own, partner);
+    }
+    let mut records = edits.into_changed_records();
     records.extend(ids.changed_record());
     (vec![id], records)
 }
