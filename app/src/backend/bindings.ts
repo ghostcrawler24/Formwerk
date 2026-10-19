@@ -100,11 +100,13 @@ async moveObjects(entityIds: string[], offset: [number, number]) : Promise<Resul
  * „Ecke verschieben“ (Strecken): moves the end `cornerMove.corner` of a wall's axis to
  * `cornerMove.target`, `[x, y]` in metres in plan (the Undo Step „Ecke verschieben“). The
  * other end and the height stay, windows and doors keep their distance from the start of
- * the axis, and the moved end loses its connections to other walls. The Project Kernel
- * validates the result and writes it unless it is blocked (e.g. a wall of length zero or
- * an opening that no longer fits: „Die Ecke wurde nicht verschoben: …“); the result holds
- * the state of the project afterwards. An error means there is no open project, the ID
- * names no wall, or the project folder could not be read or written.
+ * the axis. The wall ends connected to the corner go along and stay connected, and at the
+ * target it is connected to the wall ends `cornerMove.connections`. The Project Kernel
+ * validates the result and writes it unless it is blocked (e.g. a wall of length zero, an
+ * opening that no longer fits or a wall end to connect to that does not lie at the
+ * target: „Die Ecke wurde nicht verschoben: …“); the result holds the state of the
+ * project afterwards. An error means there is no open project, the ID names no wall, or
+ * the project folder could not be read or written.
  */
 async moveCorner(cornerMove: CornerMove) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
@@ -300,7 +302,12 @@ corner: WallEndRef;
 /**
  * Where it goes in plan, `[x, y]`.
  */
-target: [number, number] }
+target: [number, number]; 
+/**
+ * The wall ends at the target the corner is connected to (Verknüpfung), e.g. the end
+ * the pointer snapped to and the ends connected to it; none if left out.
+ */
+connections?: WallEndRef[] }
 /**
  * Level of a [`ProjectDiagnostic`].
  */

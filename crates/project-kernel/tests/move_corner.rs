@@ -11,15 +11,28 @@ mod project_fixture;
 use project_fixture::ProjectFixture;
 
 const WALL_001: &str = "objects/wall-001/object.json";
+const WALL_002: &str = "objects/wall-002/object.json";
 
 /// „Ecke verschieben“ of the end `end` of `wall_id` to `target` in plan.
 fn move_corner(wall_id: &str, end: WallEnd, target: [f64; 2]) -> ProjectChange {
+    move_corner_onto(wall_id, end, target, Vec::new())
+}
+
+/// „Ecke verschieben“ of the end `end` of `wall_id` to `target`, connected there to the wall
+/// ends `connections`.
+fn move_corner_onto(
+    wall_id: &str,
+    end: WallEnd,
+    target: [f64; 2],
+    connections: Vec<WallEndRef>,
+) -> ProjectChange {
     ProjectChange::MoveCorner(CornerMove {
         corner: WallEndRef {
             wall_id: wall_id.to_string(),
             end,
         },
         target,
+        connections,
     })
 }
 
@@ -284,32 +297,58 @@ fn undo_of_a_corner_move_restores_the_folder_byte_for_byte_and_redo_repeats_it()
 /// corner (4, 0) by „Wand anlegen“.
 fn project_with_corner() -> ProjectFixture {
     let fixture = ProjectFixture::empty_project();
-    for (start, end, connections) in [
-        ([0.0, 0.0], [4.0, 0.0], Vec::new()),
-        (
-            [4.0, 0.0],
-            [4.0, 3.0],
-            vec![WallEndRef {
-                wall_id: "wall-001".to_string(),
-                end: WallEnd::End,
-            }],
-        ),
-    ] {
-        let wall = NewWall {
-            base_storey: "storey-ground".to_string(),
-            start,
-            end,
-            thickness: 0.24,
-            height: 2.8,
-            connections: WallConnections {
-                start: connections,
-                end: Vec::new(),
-            },
-        };
-        let outcome = apply_change(fixture.path(), &ProjectChange::CreateWall(wall)).unwrap();
-        assert_eq!(outcome.status(), ChangeStatus::Accepted);
-    }
+    create_wall(&fixture, [0.0, 0.0], [4.0, 0.0], Vec::new());
+    create_wall(
+        &fixture,
+        [4.0, 0.0],
+        [4.0, 3.0],
+        vec![wall_end("wall-001", WallEnd::End)],
+    );
     fixture
+}
+
+/// „Wand anlegen“ of a wall from `start` to `end` on the ground Storey, connected at its
+/// start to `connections`.
+fn create_wall(
+    fixture: &ProjectFixture,
+    start: [f64; 2],
+    end: [f64; 2],
+    connections: Vec<WallEndRef>,
+) {
+    let wall = NewWall {
+        base_storey: "storey-ground".to_string(),
+        start,
+        end,
+        thickness: 0.24,
+        height: 2.8,
+        connections: WallConnections {
+            start: connections,
+            end: Vec::new(),
+        },
+    };
+    let outcome = apply_change(fixture.path(), &ProjectChange::CreateWall(wall)).unwrap();
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+}
+
+fn wall_end(wall_id: &str, end: WallEnd) -> WallEndRef {
+    WallEndRef {
+        wall_id: wall_id.to_string(),
+        end,
+    }
+}
+
+/// The paths of the records `outcome` changed, with `/`.
+fn changed_paths(outcome: &ChangeOutcome) -> Vec<String> {
+    outcome
+        .changed_records()
+        .iter()
+        .map(|record| record.path().to_string_lossy().replace('\\', "/"))
+        .collect()
+}
+
+/// The record at `path`, parsed.
+fn json(fixture: &ProjectFixture, path: &str) -> serde_json::Value {
+    serde_json::from_str(&read(fixture, path)).unwrap()
 }
 
 fn read(fixture: &ProjectFixture, path: &str) -> String {
@@ -317,13 +356,14 @@ fn read(fixture: &ProjectFixture, path: &str) -> String {
 }
 
 #[test]
-fn a_connected_corner_moved_away_dissolves_its_connection_in_both_walls() {
-    // The connected ends do not move along yet (#54): the partner stays, the connection goes.
+fn a_connected_corner_moves_the_connected_end_along_keeps_the_connection_and_undo_restores_both_files()
+ {
     let fixture = project_with_corner();
+    let files_before = fixture.files();
 
     let outcome = apply_change(
         fixture.path(),
-        &move_corner("wall-001", WallEnd::End, [5.0, 0.0]),
+        &move_corner("wall-001", WallEnd::End, [5.0, 1.0]),
     )
     .unwrap();
 
@@ -333,15 +373,30 @@ fn a_connected_corner_moved_away_dissolves_its_connection_in_both_walls() {
         "{:?}",
         outcome.report()
     );
-    let changed = outcome
-        .changed_records()
-        .iter()
-        .map(|record| record.path().to_string_lossy().replace('\\', "/"))
-        .collect::<Vec<_>>();
-    assert_eq!(changed, [WALL_001, "objects/wall-002/object.json"]);
-    assert!(!read(&fixture, WALL_001).contains("connections"));
-    assert!(!read(&fixture, "objects/wall-002/object.json").contains("connections"));
+    assert_eq!(changed_paths(&outcome), [WALL_001, WALL_002]);
+    assert_eq!(
+        json(&fixture, WALL_001)["placement"]["axis"],
+        serde_json::json!([[0.0, 0.0, 0.0], [5.0, 1.0, 0.0]])
+    );
+    // The start of wall-002 follows, its end stays.
+    assert_eq!(
+        json(&fixture, WALL_002)["placement"]["axis"],
+        serde_json::json!([[5.0, 1.0, 0.0], [4.0, 3.0, 0.0]])
+    );
+    assert_eq!(
+        json(&fixture, WALL_001)["references"]["connections"],
+        serde_json::json!({ "end": [{ "wallRef": "wall-002", "end": "start" }] })
+    );
+    assert_eq!(
+        json(&fixture, WALL_002)["references"]["connections"],
+        serde_json::json!({ "start": [{ "wallRef": "wall-001", "end": "end" }] })
+    );
     assert!(validate_project_path(fixture.path()).unwrap().is_success());
+
+    let undone = apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+
+    assert_eq!(undone.status(), ChangeStatus::Accepted);
+    assert_eq!(fixture.files(), files_before);
 }
 
 #[test]
@@ -359,4 +414,121 @@ fn a_connected_corner_moved_onto_its_own_place_changes_no_file_and_keeps_its_con
     assert!(outcome.changed_records().is_empty());
     assert_eq!(fixture.files(), files_before);
     assert!(read(&fixture, WALL_001).contains(r#""wallRef": "wall-002""#));
+}
+
+#[test]
+fn a_corner_moved_onto_a_free_wall_end_connects_both_walls() {
+    let fixture = ProjectFixture::empty_project();
+    create_wall(&fixture, [0.0, 0.0], [4.0, 0.0], Vec::new());
+    create_wall(&fixture, [6.0, 0.0], [6.0, 3.0], Vec::new());
+
+    let outcome = apply_change(
+        fixture.path(),
+        &move_corner_onto(
+            "wall-001",
+            WallEnd::End,
+            [6.0, 0.0],
+            vec![wall_end("wall-002", WallEnd::Start)],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(changed_paths(&outcome), [WALL_001, WALL_002]);
+    assert_eq!(
+        json(&fixture, WALL_001)["placement"]["axis"],
+        serde_json::json!([[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]])
+    );
+    assert_eq!(
+        json(&fixture, WALL_001)["references"]["connections"],
+        serde_json::json!({ "end": [{ "wallRef": "wall-002", "end": "start" }] })
+    );
+    assert_eq!(
+        json(&fixture, WALL_002)["references"]["connections"],
+        serde_json::json!({ "start": [{ "wallRef": "wall-001", "end": "end" }] })
+    );
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+}
+
+#[test]
+fn a_connected_corner_moved_onto_a_wall_end_takes_its_partner_along_and_connects_all_three() {
+    let fixture = project_with_corner();
+    create_wall(&fixture, [6.0, 0.0], [8.0, 2.0], Vec::new());
+
+    let outcome = apply_change(
+        fixture.path(),
+        &move_corner_onto(
+            "wall-001",
+            WallEnd::End,
+            [6.0, 0.0],
+            vec![wall_end("wall-003", WallEnd::Start)],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(
+        json(&fixture, WALL_002)["placement"]["axis"],
+        serde_json::json!([[6.0, 0.0, 0.0], [4.0, 3.0, 0.0]])
+    );
+    assert_eq!(
+        json(&fixture, WALL_001)["references"]["connections"],
+        serde_json::json!({ "end": [
+            { "wallRef": "wall-002", "end": "start" },
+            { "wallRef": "wall-003", "end": "start" }
+        ] })
+    );
+    assert_eq!(
+        json(&fixture, WALL_002)["references"]["connections"],
+        serde_json::json!({ "start": [
+            { "wallRef": "wall-001", "end": "end" },
+            { "wallRef": "wall-003", "end": "start" }
+        ] })
+    );
+    assert_eq!(
+        json(&fixture, "objects/wall-003/object.json")["references"]["connections"],
+        serde_json::json!({ "start": [
+            { "wallRef": "wall-001", "end": "end" },
+            { "wallRef": "wall-002", "end": "start" }
+        ] })
+    );
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+}
+
+#[test]
+fn a_corner_moved_beside_the_wall_end_it_is_to_be_connected_to_is_blocked_and_writes_nothing() {
+    let fixture = ProjectFixture::empty_project();
+    create_wall(&fixture, [0.0, 0.0], [4.0, 0.0], Vec::new());
+    create_wall(&fixture, [6.0, 0.0], [6.0, 3.0], Vec::new());
+    let files_before = fixture.files();
+
+    let outcome = apply_change(
+        fixture.path(),
+        &move_corner_onto(
+            "wall-001",
+            WallEnd::End,
+            [5.9, 0.0],
+            vec![wall_end("wall-002", WallEnd::Start)],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert_eq!(
+        error_messages(&outcome),
+        [
+            "wall wall-001 is connected at its end to the start of wall wall-002, but they do not meet in plan"
+        ]
+    );
+    assert_eq!(fixture.files(), files_before);
 }

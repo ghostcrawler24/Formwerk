@@ -120,10 +120,12 @@ export interface BackendClient {
    * „Ecke verschieben“ (Strecken): moves the end `cornerMove.corner` of a wall's axis to
    * `cornerMove.target`, `[x, y]` in metres in plan (the Undo Step „Ecke verschieben“). The
    * other end and the height stay, windows and doors keep their distance from the start of
-   * the axis, and the moved end loses its connections to other walls. A move that would
-   * give the project a Validation Error (e.g. a wall of length zero, an opening that no
-   * longer fits) is `blocked`, nothing is written, and `message` says „Die Ecke wurde nicht
-   * verschoben: …“. Either way `state` is the state of the project afterwards. An error
+   * the axis. The wall ends connected to the corner go along and stay connected; at the
+   * target it is connected to the wall ends `cornerMove.connections` (e.g. the end snapped
+   * to and the ends connected to it). A move that would give the project a Validation Error
+   * (e.g. a wall of length zero, an opening that no longer fits, a wall end to connect to
+   * that does not lie at the target) is `blocked`, nothing is written, and `message` says
+   * „Die Ecke wurde nicht verschoben: …“. Either way `state` is the state of the project afterwards. An error
    * means there is no open project, the ID names no wall, or the project folder could not
    * be read or written.
    */

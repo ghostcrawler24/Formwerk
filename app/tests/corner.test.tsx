@@ -127,6 +127,7 @@ test("„Ecke verschieben“ and one more click move the end to the click to the
   expect(moveCorner).toHaveBeenCalledExactlyOnceWith({
     corner: { wallId: "wall-002", end: "end" },
     target: [4.406, 0.506],
+    connections: [],
   });
   expect(viewportContent(plan)?.preview).toEqual([]);
   await waitFor(() =>
@@ -163,4 +164,124 @@ test("Escape cancels „Ecke verschieben“ and keeps the selection; a click on 
   fireEvent.click(plan, { clientX: 720, clientY: 300 });
   expect(moveCorner).not.toHaveBeenCalled();
   expect(viewportContent(plan)?.preview).toEqual([]);
+});
+
+/**
+ * The mock with Musterhaus as a corner: on the Erdgeschoss wall-001 from (0, 0) to (2, 0)
+ * and wall-002 from (2, 0) to (4, 0), connected at (2, 0), and wall-003 from (3, 1) to
+ * (3, −1), free. The plan shows them at the same scale and place as in
+ * {@link musterhausBackend}.
+ */
+function connectedCornerBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 2, y: 0 } },
+    { entityId: "wall-002", start: { x: 2, y: 0 }, end: { x: 4, y: 0 } },
+    { entityId: "wall-003", start: { x: 3, y: 1 }, end: { x: 3, y: -1 } },
+  ]);
+  scene.walls[0].connections.end.push({ wallId: "wall-002", end: "start" });
+  scene.walls[1].connections.start.push({ wallId: "wall-001", end: "end" });
+  project.scenes = [scene];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+test("a connected corner takes the connected wall along in the preview, and a target near a wall end snaps onto it and connects the corner there", async () => {
+  const backend = connectedCornerBackend();
+  const moveCorner = vi.spyOn(backend, "moveCorner");
+  const plan = await openPlan(backend);
+  // Selects wall-001 on its body, then opens the palette 1 px before its end (2, 0).
+  fireEvent.click(plan, { clientX: 240, clientY: 300 });
+  fireEvent.click(plan, { clientX: 399, clientY: 300 });
+  chooseCornerMove();
+
+  // 3 px right of and above the start (3, 1) of wall-003, within the snap radius of 10 px.
+  const nearWall003 = { clientX: 563, clientY: 137 };
+  fireEvent.pointerMove(plan, { ...nearWall003, pointerId: 1 });
+  // Both walls of the corner end exactly at the start of wall-003: wall-001 from (0, 0),
+  // wall-002 up to (4, 0).
+  const axes = (viewportContent(plan)?.preview ?? []).map((shape) => {
+    if (shape.kind !== "polygon") {
+      throw new Error(`the preview is no outline: ${JSON.stringify(shape)}`);
+    }
+    const [startRight, endRight, endLeft, startLeft] = shape.points;
+    const middle = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+      x: expect.closeTo((a.x + b.x) / 2, 9),
+      y: expect.closeTo((a.y + b.y) / 2, 9),
+    });
+    return [middle(startRight, startLeft), middle(endRight, endLeft)];
+  });
+  expect(axes).toEqual([
+    [
+      { x: 0, y: 0 },
+      { x: 3, y: 1 },
+    ],
+    [
+      { x: 3, y: 1 },
+      { x: 4, y: 0 },
+    ],
+  ]);
+  fireEvent.click(plan, nearWall003);
+
+  expect(moveCorner).toHaveBeenCalledExactlyOnceWith({
+    corner: { wallId: "wall-001", end: "end" },
+    target: [3, 1],
+    connections: [{ wallId: "wall-003", end: "start" }],
+  });
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+    ).toHaveAttribute("title", "Rückgängig: Ecke verschieben (Strg+Z)"),
+  );
+  // The mock moved both ends and connected all three walls there.
+  const state = await backend.projectState();
+  const walls = (state.status === "ok" ? state.data.scenes[0].walls : []).map(
+    ({ entityId, axis, connections }) => ({ entityId, axis, connections }),
+  );
+  expect(walls).toEqual([
+    {
+      entityId: "wall-001",
+      axis: [
+        [0, 0],
+        [3, 1],
+      ],
+      connections: {
+        start: [],
+        end: [
+          { wallId: "wall-002", end: "start" },
+          { wallId: "wall-003", end: "start" },
+        ],
+      },
+    },
+    {
+      entityId: "wall-002",
+      axis: [
+        [3, 1],
+        [4, 0],
+      ],
+      connections: {
+        start: [
+          { wallId: "wall-001", end: "end" },
+          { wallId: "wall-003", end: "start" },
+        ],
+        end: [],
+      },
+    },
+    {
+      entityId: "wall-003",
+      axis: [
+        [3, 1],
+        [3, -1],
+      ],
+      connections: {
+        start: [
+          { wallId: "wall-001", end: "end" },
+          { wallId: "wall-002", end: "start" },
+        ],
+        end: [],
+      },
+    },
+  ]);
 });

@@ -17,6 +17,7 @@ fn corner_move(wall_id: &str, end: WallEnd, target: [f64; 2]) -> CornerMove {
             end,
         },
         target,
+        connections: Vec::new(),
     }
 }
 
@@ -61,6 +62,56 @@ fn a_moved_corner_moves_the_end_of_the_wall_in_its_scene_and_rueckgaengig_brings
     assert_eq!(
         undone.state.scenes, opened.scenes,
         "wall-003 is back as it was"
+    );
+}
+
+#[test]
+fn a_connected_corner_takes_the_connected_wall_along_and_only_both_walls_go_to_the_engine_again() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    // The end of wall-001 and the start of wall-003 meet at (4, 0); joined, they are
+    // connected there without moving. wall-002 stands on the upper Storey.
+    let joined = orchestrator
+        .join_corners(&["wall-001".to_string(), "wall-003".to_string()])
+        .unwrap();
+    assert_eq!(
+        joined.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        joined.message
+    );
+    let built_before = engine.built_walls().len();
+
+    let moved = orchestrator
+        .move_corner(&corner_move("wall-003", WallEnd::Start, [5.0, -1.0]))
+        .unwrap();
+
+    assert_eq!(moved.status, ChangeStatus::Accepted, "{:?}", moved.message);
+    assert_eq!(moved.state.undo.as_deref(), Some("Ecke verschieben"));
+    assert_eq!(
+        wall_of(&moved.state, "wall-001").axis,
+        [[0.0, 0.0], [5.0, -1.0]]
+    );
+    assert_eq!(
+        wall_of(&moved.state, "wall-003").axis,
+        [[5.0, -1.0], [4.0, 3.0]]
+    );
+    assert_eq!(
+        wall_of(&moved.state, "wall-003").connections.start,
+        [WallEndRef {
+            wall_id: "wall-001".to_string(),
+            end: WallEnd::End,
+        }]
+    );
+    let mut rebuilt = engine.built_walls()[built_before..].to_vec();
+    rebuilt.sort();
+    assert_eq!(
+        rebuilt,
+        ["wall-001", "wall-003"],
+        "wall-002 is not built again"
     );
 }
 

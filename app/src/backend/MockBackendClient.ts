@@ -286,73 +286,102 @@ export class MockBackendClient implements BackendClient {
   /**
    * Moves the end of a wall of the scenes to the target, like the kernel without rounding:
    * the axis and the mesh (built anew, see {@link mockWallMesh}, with the height and
-   * elevation of the old one) follow, and the moved end loses its connections, in both
-   * walls. An end that stays changes nothing and is no Undo Step. Length zero is blocked
-   * with the kernel's text; an ID that is no wall of the scenes is the kernel's error.
+   * elevation of the old one) follow. The wall ends connected to it, directly or through
+   * others, go along and stay connected, and there the moved ends are connected to
+   * `connections`, in both walls. An end that stays and connects to nothing new changes
+   * nothing and is no Undo Step. Length zero is blocked with the kernel's text; an ID that
+   * is no wall of the scenes is the kernel's error.
    */
-  moveCorner({ corner, target }: CornerMove): Promise<Result<ChangeResult, ErrorMessage>> {
+  moveCorner({
+    corner,
+    target,
+    connections = [],
+  }: CornerMove): Promise<Result<ChangeResult, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
       return error(NO_OPEN_PROJECT);
     }
     const { folder, project } = open;
-    const wall = project.scenes
-      .flatMap((scene) => scene.walls)
-      .find((candidate) => candidate.entityId === corner.wallId);
+    const walls = project.scenes.flatMap((scene) => scene.walls);
+    const wall = walls.find((candidate) => candidate.entityId === corner.wallId);
     if (wall === undefined) {
       return error(`invalid change: ${corner.wallId} is no wall of the project`);
     }
-    const index = corner.end === "start" ? 0 : 1;
-    const axis: SceneWall["axis"] = index === 0 ? [target, wall.axis[1]] : [wall.axis[0], target];
-    if (axis[0][0] === axis[1][0] && axis[0][1] === axis[1][1]) {
+    const sameEnd = (a: WallEndRef) => (b: WallEndRef) => a.wallId === b.wallId && a.end === b.end;
+    const moving: WallEndRef[] = [corner];
+    for (let next = 0; next < moving.length; next++) {
+      const { wallId, end } = moving[next];
+      const partners = walls.find((other) => other.entityId === wallId)?.connections[end] ?? [];
+      moving.push(...partners.filter((partner) => !moving.some(sameEnd(partner))));
+    }
+    const joined = connections.filter((end) => !moving.some(sameEnd(end)));
+    // An end that stays and connects to nothing new changes nothing, like in the kernel.
+    const [oldX, oldY] = wall.axis[corner.end === "start" ? 0 : 1];
+    const stays = oldX === target[0] && oldY === target[1];
+    if (stays && joined.length === 0) {
+      return accepted(this.#state(project));
+    }
+
+    const after = (other: SceneWall): SceneWall => {
+      const at = (end: WallEnd): WallEndRef => ({ wallId: other.entityId, end });
+      const axis: SceneWall["axis"] = [...other.axis];
+      const added = (end: WallEnd): WallEndRef[] => {
+        const own = other.connections[end];
+        const partners = moving.some(sameEnd(at(end)))
+          ? joined
+          : joined.some(sameEnd(at(end)))
+            ? moving
+            : [];
+        return partners.filter((partner) => !own.some(sameEnd(partner)));
+      };
+      for (const end of WALL_ENDS) {
+        if (moving.some(sameEnd(at(end)))) {
+          axis[end === "start" ? 0 : 1] = target;
+        }
+      }
+      return {
+        ...other,
+        axis,
+        connections: {
+          start: [...other.connections.start, ...added("start")],
+          end: [...other.connections.end, ...added("end")],
+        },
+      };
+    };
+    const zeroLength = walls
+      .map(after)
+      .find(({ axis }) => axis[0][0] === axis[1][0] && axis[0][1] === axis[1][1]);
+    if (zeroLength !== undefined) {
       return blocked(this.#state(project), "Die Ecke wurde nicht verschoben", [
         {
           severity: "error",
-          entityId: wall.entityId,
-          recordPath: `objects/${wall.entityId}/object.json`,
-          message: `wall ${wall.entityId} placement.axis must have a length greater than zero in plan`,
+          entityId: zeroLength.entityId,
+          recordPath: `objects/${zeroLength.entityId}/object.json`,
+          message: `wall ${zeroLength.entityId} placement.axis must have a length greater than zero in plan`,
         },
       ]);
     }
 
-    // An end that stays changes nothing, like in the kernel.
-    const [oldX, oldY] = wall.axis[index];
-    if (oldX === target[0] && oldY === target[1]) {
-      return accepted(this.#state(project));
-    }
-    // The connections of the moved end dissolve, in both walls.
-    const isMovedEnd = (end: WallEndRef) => end.wallId === corner.wallId && end.end === corner.end;
-    const withoutDissolved = (other: SceneWall): SceneWall => ({
-      ...other,
-      connections: {
-        start: other.connections.start.filter(
-          (partner) => !isMovedEnd({ wallId: other.entityId, end: "start" }) && !isMovedEnd(partner),
-        ),
-        end: other.connections.end.filter(
-          (partner) => !isMovedEnd({ wallId: other.entityId, end: "end" }) && !isMovedEnd(partner),
-        ),
-      },
-    });
     const moved: ProjectState = {
       ...project,
       scenes: project.scenes.map((scene) => ({
         ...scene,
-        walls: scene.walls.map((other) =>
-          withoutDissolved(other.entityId === wall.entityId ? { ...other, axis } : other),
-        ),
+        walls: scene.walls.map(after),
         meshes: scene.meshes.map((mesh) => {
-          if (mesh.entityId !== wall.entityId) {
+          const other = scene.walls.find((candidate) => candidate.entityId === mesh.entityId);
+          if (other === undefined || !moving.some((end) => end.wallId === other.entityId)) {
             return mesh;
           }
+          const { axis } = after(other);
           const heights = mesh.positions.filter((_, position) => position % 3 === 2);
           const elevation = Math.min(...heights);
           return mockWallMesh(
-            wall.entityId,
+            other.entityId,
             { x: axis[0][0], y: axis[0][1] },
             { x: axis[1][0], y: axis[1][1] },
             {
-              thickness: wall.thickness,
-              referenceSide: wall.referenceSide,
+              thickness: other.thickness,
+              referenceSide: other.referenceSide,
               elevation,
               height: Math.max(...heights) - elevation,
             },

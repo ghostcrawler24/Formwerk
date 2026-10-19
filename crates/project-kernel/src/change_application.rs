@@ -41,8 +41,10 @@ pub enum ProjectChange {
     },
     /// „Ecke verschieben“ (Strecken): one end of a wall's axis goes to a target point in
     /// plan, the other end and z stay; windows and doors keep their distance from the start
-    /// of the axis. The moved end loses its connections. An ID that is no wall is an invalid
-    /// change; a wall of length zero or an opening that no longer fits is blocked.
+    /// of the axis. The wall ends connected to the moved end go along and stay connected; at
+    /// the target the moved ends are connected to the wall ends the change names. An ID that
+    /// is no wall is an invalid change; a wall of length zero, an opening that no longer fits
+    /// or a wall end to connect to that does not lie at the target is blocked.
     MoveCorner(CornerMove),
     /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
     /// in one of them through `references.hostRef`, at any depth.
