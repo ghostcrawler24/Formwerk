@@ -1,6 +1,30 @@
 
 ## Noch Offen:
 
+
+Verbesserungen vom M2:
+    auswählen:
+    - kann so bleiben
+
+    Verschieben:
+    - verschieben ist kein knopf
+    - es ist wie in archiCAD wenn man etwas auswählt, dan kann man auf das volumen des ausgewählten elementes drücken und kann es verschieben. wenn am auf einer der ecken drückt kann man die form manipuleren. die verschiebe und manipulations funktion sollen wie in archiCAD sein. inklusive Ecken, Refernz seite etc.
+
+    Geschosse:
+    - geschosse sollen eine referenz höhe (Höhenlage) und eine geschoss höhe wie in ArchiCad haben.
+
+    Antworten 19.10.2026 (übernommen in Spec #36, Abschnitt „Nachtrag 19.10.2026“, Tickets #48–#57; M2 wird erweitert, PR #47 bleibt offen):
+    - Einordnung: M2 erweitern
+    - Verschieben: Klick auf das ausgewählte Bauteil, dann Zielklick, über eine kleine Pet Palette; Knopf und G entfallen
+    - Ecken und Bezugsseite: alles wie in ArchiCAD, Kante versetzen ändert die Dicke (Kante auf der Bezugslinie verschiebt parallel)
+    - Verknüpfung: speichern, beim Zeichnen einrasten, verknüpfte Ecke wandert mit, „Ecken zusammenfügen“; saubere Verschneidung erst in M3
+    - Bezugsseite: links/rechts/Mitte, Bezugslinie anzeigen, Bezugsseite umschalten
+    - Geschosse: wie in ArchiCAD, Höhe = Abstand zum nächsten, nur beim obersten frei
+
+
+
+
+
 Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 - https://www.youtube.com/watch?v=tTK2OScezLI
 
