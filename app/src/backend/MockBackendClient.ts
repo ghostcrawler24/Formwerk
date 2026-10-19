@@ -333,6 +333,95 @@ export class MockBackendClient implements BackendClient {
     return accepted(this.#state(changed));
   }
 
+  /**
+   * Joins the walls `wallIds` of the scenes like the kernel: each moves the end of its axis
+   * nearer to the intersection of both axes there (rounded to 1e-9 m), its mesh stretches
+   * along, a moved end leaves the walls it was connected to, and both are connected there.
+   * With the kernel's texts for the invalid changes; the mock has no openings, so every
+   * join is accepted. One that changes nothing is no Undo Step.
+   */
+  joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    if (wallIds.length !== 2) {
+      return error(
+        `invalid change: joining corners needs exactly two walls, not ${wallIds.length}`,
+      );
+    }
+    const [firstId, secondId] = wallIds;
+    if (firstId === secondId) {
+      return error(
+        `invalid change: joining corners needs two different walls, not ${firstId} twice`,
+      );
+    }
+    const walls = project.scenes.flatMap((scene) => scene.walls);
+    const pair = wallIds.map((id) => walls.find((wall) => wall.entityId === id));
+    const unknown = wallIds.find((_, index) => pair[index] === undefined);
+    if (unknown !== undefined) {
+      return error(`invalid change: ${unknown} is no wall of the project`);
+    }
+    const [first, second] = pair as [SceneWall, SceneWall];
+    const corner = intersection(first.axis, second.axis);
+    if (corner === null) {
+      return error(
+        `invalid change: the axes of ${firstId} and ${secondId} are parallel and have no corner`,
+      );
+    }
+
+    const joined = [first, second].map((wall) => {
+      const end = nearerEnd(wall.axis, corner);
+      const index = end === "start" ? 0 : 1;
+      const axis: SceneWall["axis"] = [wall.axis[0], wall.axis[1]];
+      axis[index] = corner;
+      const [x, y] = wall.axis[index];
+      const moved = corner[0] !== x || corner[1] !== y;
+      return { wall, own: { wallId: wall.entityId, end }, axis, moved };
+    });
+    const isMovedEnd = (ref: WallEndRef) =>
+      joined.some(({ own, moved }) => moved && own.wallId === ref.wallId && own.end === ref.end);
+    const changedWall = (wall: SceneWall): SceneWall => {
+      const connections = { start: [...wall.connections.start], end: [...wall.connections.end] };
+      // A moved end leaves the wall ends it was connected to, in both walls.
+      for (const end of WALL_ENDS) {
+        const own = { wallId: wall.entityId, end };
+        connections[end] = connections[end].filter(
+          (partner) => !isMovedEnd(own) && !isMovedEnd(partner),
+        );
+      }
+      const join = joined.find(({ own }) => own.wallId === wall.entityId);
+      if (join === undefined) {
+        return { ...wall, connections };
+      }
+      const partner = (join === joined[0] ? joined[1] : joined[0]).own;
+      const at = connections[join.own.end];
+      if (!at.some((other) => other.wallId === partner.wallId && other.end === partner.end)) {
+        at.push(partner);
+      }
+      return { ...wall, axis: join.axis, connections };
+    };
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map(changedWall),
+        meshes: scene.meshes.map((mesh) => {
+          const join = joined.find((other) => other.wall.entityId === mesh.entityId);
+          return join === undefined ? mesh : stretched(mesh, join.wall.axis, join.axis);
+        }),
+      })),
+    };
+    if (JSON.stringify(changed) === JSON.stringify(project)) {
+      // Like the core: a change that changes no file is no Undo Step.
+      return accepted(this.#state(project));
+    }
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({ name: "Ecken zusammenfügen", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
@@ -730,6 +819,49 @@ function connectedBack(wall: SceneWall, added: SceneWall): SceneWall {
       end: [...wall.connections.end, ...back("end")],
     },
   };
+}
+
+/**
+ * Where the lines through the axes `a` and `b` cross, rounded to 1e-9 m like the kernel;
+ * `null` if they are parallel by its tolerance.
+ */
+function intersection(a: SceneWall["axis"], b: SceneWall["axis"]): [number, number] | null {
+  const [ax, ay] = [a[1][0] - a[0][0], a[1][1] - a[0][1]];
+  const [bx, by] = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
+  const denominator = ax * by - ay * bx;
+  if (Math.abs(denominator) <= 1e-9 * Math.hypot(ax, ay) * Math.hypot(bx, by)) {
+    return null;
+  }
+  const along = ((b[0][0] - a[0][0]) * by - (b[0][1] - a[0][1]) * bx) / denominator;
+  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
+  return [round(a[0][0] + along * ax), round(a[0][1] + along * ay)];
+}
+
+/** The end of `axis` nearer to `point`; at the same distance the end, like the kernel. */
+function nearerEnd(axis: SceneWall["axis"], point: [number, number]): WallEnd {
+  const distance = ([x, y]: readonly number[]) => Math.hypot(x - point[0], y - point[1]);
+  return distance(axis[0]) < distance(axis[1]) ? "start" : "end";
+}
+
+/**
+ * `mesh`, the mesh of a wall with the axis `from`, stretched along it to the axis `to`,
+ * which lies on the same line: each vertex keeps its distance beside the axis and its z,
+ * and its share of the length.
+ */
+function stretched(mesh: SceneMesh, from: SceneWall["axis"], to: SceneWall["axis"]): SceneMesh {
+  const [[startX, startY], [endX, endY]] = from;
+  const length = Math.hypot(endX - startX, endY - startY);
+  const [ux, uy] = [(endX - startX) / length, (endY - startY) / length];
+  const [[newStartX, newStartY], [newEndX, newEndY]] = to;
+  const positions = [...mesh.positions];
+  for (let index = 0; index < positions.length; index += 3) {
+    const [dx, dy] = [positions[index] - startX, positions[index + 1] - startY];
+    const along = dx * ux + dy * uy;
+    const share = along / length;
+    positions[index] = newStartX + share * (newEndX - newStartX) + dx - along * ux;
+    positions[index + 1] = newStartY + share * (newEndY - newStartY) + dy - along * uy;
+  }
+  return { ...mesh, positions };
 }
 
 /** `wall` without its connections to the wall ends `dissolved` picks. */

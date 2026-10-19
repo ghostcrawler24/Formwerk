@@ -63,6 +63,10 @@ export class TauriBackendClient implements BackendClient {
     return commands.deleteObjects(entityIds);
   }
 
+  joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.joinCorners(wallIds);
+  }
+
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
     return commands.modelCommit(message);
   }

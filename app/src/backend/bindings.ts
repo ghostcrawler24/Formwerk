@@ -142,6 +142,21 @@ async deleteObjects(entityIds: string[]) : Promise<Result<ChangeResult, ErrorMes
 }
 },
 /**
+ * „Ecken zusammenfügen“: lengthens or shortens the two walls `wall_ids` of the open
+ * project up to the intersection of their axes, each at its nearer end, and connects them
+ * there, in one change, the Undo Step „Ecken zusammenfügen“. The Project Kernel validates
+ * it: a wall without length or an opening that no longer fits is `blocked`. Not exactly
+ * two walls, an ID that is no wall and parallel axes are an error, and nothing is written.
+ */
+async joinCorners(wallIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("join_corners", { wallIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Makes a Model Commit of the open project with the user's `message`: it records
  * everything in the project folder that `.gitignore` does not exclude, with the author
  * from the Git configuration. Nothing is committed if the message is empty, the project

@@ -82,6 +82,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::undo,
         commands::redo,
         commands::delete_objects,
+        commands::join_corners,
         commands::model_commit,
         commands::change_storeys,
     ])

@@ -5,6 +5,7 @@ use std::path::Path;
 mod change_application;
 mod change_summary;
 mod connection;
+mod corner_join;
 mod creation;
 mod deletion;
 mod derivation;

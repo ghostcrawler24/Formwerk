@@ -149,6 +149,22 @@ pub fn delete_objects(
         .map_err(ErrorMessage::from)
 }
 
+/// „Ecken zusammenfügen“: lengthens or shortens the two walls `wall_ids` of the open
+/// project up to the intersection of their axes, each at its nearer end, and connects them
+/// there, in one change, the Undo Step „Ecken zusammenfügen“. The Project Kernel validates
+/// it: a wall without length or an opening that no longer fits is `blocked`. Not exactly
+/// two walls, an ID that is no wall and parallel axes are an error, and nothing is written.
+#[tauri::command]
+#[specta::specta]
+pub fn join_corners(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_ids: Vec<String>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .join_corners(&wall_ids)
+        .map_err(ErrorMessage::from)
+}
+
 /// Makes a Model Commit of the open project with the user's `message`: it records
 /// everything in the project folder that `.gitignore` does not exclude, with the author
 /// from the Git configuration. Nothing is committed if the message is empty, the project

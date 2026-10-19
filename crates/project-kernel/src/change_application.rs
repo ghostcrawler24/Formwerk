@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::connection::{RecordEdits, WallConnections, WallEndRef};
+use crate::corner_join::join_corners;
 use crate::deletion::delete_objects;
 use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
@@ -38,6 +39,11 @@ pub enum ProjectChange {
     /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
     /// in one of them through `references.hostRef`, at any depth.
     DeleteObjects(Vec<String>),
+    /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
+    /// plan, are lengthened or shortened up to the intersection of their axes, each at its
+    /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall
+    /// and parallel axes are an invalid change.
+    JoinCorners(Vec<String>),
     /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without
     /// ID is a new Storey, a Storey missing from the list is deleted; the 3D Objects on a
     /// Storey with a new elevation follow it.
@@ -184,6 +190,9 @@ pub fn apply_change(
         }
         ProjectChange::DeleteObjects(ids) => {
             delete_objects(&snapshot, ids).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::JoinCorners(wall_ids) => {
+            join_corners(&snapshot, wall_ids).map(|records| (Vec::new(), records))
         }
         ProjectChange::ChangeStoreys(storeys) => change_storeys(&snapshot, storeys),
         ProjectChange::RestoreRecords(restorations) => {

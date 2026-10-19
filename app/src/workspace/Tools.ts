@@ -11,6 +11,7 @@ import type {
   ViewportPointer,
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { useMoveMode } from "./MoveMode";
 import {
@@ -79,7 +80,8 @@ export interface Tools {
  *
  * The action „Löschen“, Entf and Backspace delete the selection, close the palette and
  * cancel a move (see {@link useDeleteAction}, which hands its answer to `handleChange` as
- * well).
+ * well). The action „Ecken zusammenfügen“ joins two selected walls in their corner and
+ * closes the palette and cancels a move as well (see {@link useJoinCornersAction}).
  */
 export function useTools({
   storeyId,
@@ -175,6 +177,7 @@ export function useTools({
     Escape: () => escapeSteps.some((step) => step()),
   });
   useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
+  useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
 
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {

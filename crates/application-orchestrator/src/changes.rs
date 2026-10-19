@@ -1,5 +1,5 @@
-//! Changes to the open project: „Wand anlegen“, „Verschieben“, „Löschen“, Rückgängig and
-//! Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates it
+//! Changes to the open project: „Wand anlegen“, „Verschieben“, „Löschen“, „Ecken
+//! zusammenfügen“, Rückgängig and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates it
 //! and decides whether it is written or blocked; the orchestrator passes the input on, keeps
 //! the Undo Steps and reloads the project through the kernel afterwards.
 //!
@@ -144,6 +144,22 @@ impl Orchestrator {
     ) -> Result<ChangeResult, OrchestratorError> {
         let change = ProjectChange::DeleteObjects(entity_ids.to_vec());
         self.apply(&change, "Löschen", "Die Bauteile wurden nicht gelöscht")
+    }
+
+    /// „Ecken zusammenfügen“: lengthens or shortens the two walls `wall_ids` of the open
+    /// project up to the intersection of their axes, each at its nearer end, and connects
+    /// them there, in one change through the Project Kernel, then reloads the project.
+    /// Accepted, it is the Undo Step „Ecken zusammenfügen“; blocked (a wall without length,
+    /// an opening that no longer fits), the message is „Die Ecken wurden nicht
+    /// zusammengefügt: …“. Not exactly two walls, an ID that is no wall and parallel axes are
+    /// an error with the kernel's text, and nothing is written.
+    pub fn join_corners(&mut self, wall_ids: &[String]) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::JoinCorners(wall_ids.to_vec());
+        self.apply(
+            &change,
+            "Ecken zusammenfügen",
+            "Die Ecken wurden nicht zusammengefügt",
+        )
     }
 
     /// The common path of every change to the open project: the kernel applies `change`;
