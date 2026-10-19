@@ -37,8 +37,8 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-/** On the body of wall-002, far from its ends. */
-const ON_WALL_002 = { clientX: 560, clientY: 300 };
+/** On the body of wall-002, far from its ends and 5 px beside its reference line. */
+const ON_WALL_002 = { clientX: 560, clientY: 305 };
 /** (3.99375, 0), 1 px from the end (4, 0) of wall-002 and on its body. */
 const AT_END_OF_WALL_002 = { clientX: 719, clientY: 300 };
 /** (4.40625, 0.50625), to the millimetre (4.406, 0.506). */

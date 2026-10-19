@@ -34,9 +34,12 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-/** Screen positions in the plan of {@link musterhaus}. */
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
-const ON_WALL_002 = { clientX: 400, clientY: 78 };
+/**
+ * Screen positions in the plan of {@link musterhaus}: on the bodies, about 6 px beside the
+ * axes, so off the reference lines, where a click would set a new point.
+ */
+const ON_WALL_001 = { clientX: 400, clientY: 528 };
+const ON_WALL_002 = { clientX: 400, clientY: 84 };
 
 /** The mock with the project {@link musterhaus} on disk. */
 function musterhausBackend(): MockBackendClient {

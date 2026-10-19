@@ -64,6 +64,25 @@ export function facesAcrossAxis(referenceSide: ReferenceSide, thickness: number)
   }
 }
 
+/** The length of `axis` in plan, in metres. */
+export function axisLength(axis: PlanAxis): number {
+  const [[startX, startY], [endX, endY]] = axis;
+  return Math.hypot(endX - startX, endY - startY);
+}
+
+/**
+ * Whether `point` lies on the line through `axis`, beyond its ends as well, within 1e-9 m
+ * like the Project Kernel: a new point of the wall there makes no new corner, so „Wand
+ * teilen“ is no change (`split_wall` in `crates/project-kernel/src/wall_split.rs`).
+ */
+export function onLineOfAxis(axis: PlanAxis, point: readonly [number, number]): boolean {
+  const [[startX, startY], [endX, endY]] = axis;
+  const across =
+    ((endX - startX) * (point[1] - startY) - (endY - startY) * (point[0] - startX)) /
+    axisLength(axis);
+  return Math.abs(across) <= 1e-9;
+}
+
 /**
  * The unit vector to the left of `axis`, looking from its start to its end point; (0, 0) for
  * an axis of length zero.

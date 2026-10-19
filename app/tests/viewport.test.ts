@@ -126,6 +126,15 @@ test("a click on the screen position of a wall reports its ID, a click beside re
   expectPointer(onPointer.mock.calls[2][0], "click", { x: 2, y: 1.5 });
 });
 
+/** The hotspot of the reference line of `entityId` at the point (x, y) of its axis. */
+function referenceLineAt(entityId: string, x: number, y: number) {
+  return {
+    kind: "referenceLine",
+    entityId,
+    point: { x: expect.closeTo(x, 9), y: expect.closeTo(y, 9) },
+  };
+}
+
 test("a click reports the hotspots under the pointer: end points of the axis within 6 px before the body; a long edge is the body", () => {
   const onPick = vi.fn();
   const { viewport, host } = openViewport({ onPick });
@@ -142,10 +151,12 @@ test("a click reports the hotspots under the pointer: end points of the axis wit
   };
 
   const body = { kind: "body", entityId: "wall-001" };
-  expect(hotspotsAt(500, 300)).toEqual([body]);
-  // (3.96, −0.02): 2 px from the end point, inside the body.
+  // (2, 0.4): on the body, 20 px beside the axis.
+  expect(hotspotsAt(500, 280)).toEqual([body]);
+  // (3.96, −0.02): 2 px from the end point, inside the body, 1 px beside the axis.
   expect(hotspotsAt(598, 301)).toEqual([
     { kind: "endpoint", entityId: "wall-001", end: "end" },
+    referenceLineAt("wall-001", 3.96, 0),
     body,
   ]);
   // (−0.1, 0): 5 px beside the start point, outside the body.
@@ -155,6 +166,41 @@ test("a click reports the hotspots under the pointer: end points of the axis wit
   // right one: nothing.
   expect(hotspotsAt(500, 277)).toEqual([body]);
   expect(hotspotsAt(500, 329)).toEqual([]);
+});
+
+test("the reference line between the ends is a hotspot in a strip of ±3 px around the line shown, with the point on it; beside it is the body", () => {
+  const onPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick });
+  // wall-001 around its axis on y = 0, 0.24 m (12 px) thick; wall-002 with the reference side
+  // `left`, so that its axis on y = 3 (at 150 px) is the left long edge and its body lies
+  // below it, from 150 to 162 px.
+  const left = { referenceSide: "left" } as const;
+  viewport.setScene({
+    meshes: [wall001, mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }, left)],
+    walls: [
+      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
+      mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }, left),
+    ],
+  });
+  const hotspotsAt = (clientX: number, clientY: number) => {
+    fireEvent.click(host, { clientX, clientY });
+    return onPick.mock.lastCall?.[2];
+  };
+  const body001 = { kind: "body", entityId: "wall-001" };
+
+  // On the line, and 2.5 px beside it: the point on the line, then the body.
+  expect(hotspotsAt(500, 300)).toEqual([referenceLineAt("wall-001", 2, 0), body001]);
+  expect(hotspotsAt(530, 302.5)).toEqual([referenceLineAt("wall-001", 2.6, 0), body001]);
+  // 5 px beside it, still on the body: the body only.
+  expect(hotspotsAt(500, 305)).toEqual([body001]);
+  // Beyond the end on the line of the axis: neither the end point (7 px) nor the line.
+  expect(hotspotsAt(607, 300)).toEqual([]);
+
+  // On the left long edge of wall-002, 2 px outside its body: the line alone.
+  expect(hotspotsAt(450, 148)).toEqual([referenceLineAt("wall-002", 1, 3)]);
+  expect(onPick.mock.lastCall?.[0]).toBeNull();
+  // 5 px inside its body: the body.
+  expect(hotspotsAt(450, 155)).toEqual([{ kind: "body", entityId: "wall-002" }]);
 });
 
 test("a wall without a display mesh, e.g. one the engine rejects, has no hotspots", () => {
@@ -193,10 +239,12 @@ test("at an L corner a click beside the body of one wall reports its end point t
     return onPick.mock.lastCall?.[2];
   };
 
-  // (3.99, −0.02): on the body of wall-001 only, 1.1 px from the corner.
+  // (3.99, −0.02): on the body of wall-001 only, 1.1 px from the corner and 1 px beside its
+  // axis.
   expect(hotspotsAt(599.5, 301)).toEqual([
     { kind: "endpoint", entityId: "wall-001", end: "end" },
     { kind: "endpoint", entityId: "wall-002", end: "start" },
+    referenceLineAt("wall-001", 3.99, 0),
     { kind: "body", entityId: "wall-001" },
   ]);
   // (3.9, 0.14): on the body of wall-002 only, 1 px beside the left long edge of wall-001.

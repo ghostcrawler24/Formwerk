@@ -235,6 +235,28 @@ impl<'a> RecordEdits<'a> {
         self.edit_connections(b, |partners| partners.retain(|other| other != a));
     }
 
+    /// Hands every connection of the wall end `from` over to the wall end `to`, in both
+    /// walls: each partner names `to` in the place where it named `from`, and `to` gets the
+    /// partners of `from` after its own, which keeps none.
+    pub(crate) fn transfer_connections(&mut self, from: &WallEndRef, to: &WallEndRef) {
+        let partners = self.connections(&from.wall_id).at(from.end).to_vec();
+        for partner in &partners {
+            self.edit_connections(partner, |ends| {
+                for end in ends.iter_mut().filter(|end| *end == from) {
+                    *end = to.clone();
+                }
+            });
+        }
+        self.edit_connections(from, Vec::clear);
+        self.edit_connections(to, |ends| {
+            for partner in partners {
+                if !ends.contains(&partner) {
+                    ends.push(partner);
+                }
+            }
+        });
+    }
+
     /// Dissolves, in both walls, each connection of the walls `wall_ids` (own end, partner
     /// end) as edited so far for which `dissolves` holds, e.g. to a partner that does not
     /// move along.

@@ -38,7 +38,7 @@ mod scene;
 mod state;
 mod storey_change;
 
-pub use changes::{ChangeResult, ChangeStatus, CornerMove, NewWall};
+pub use changes::{ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit};
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use recent_projects::RecentProject;

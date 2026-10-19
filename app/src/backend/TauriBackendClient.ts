@@ -9,6 +9,7 @@ import type {
   RecentProject,
   Result,
   StoreyEntry,
+  WallSplit,
 } from "./BackendClient";
 import { commands } from "./bindings";
 
@@ -54,6 +55,10 @@ export class TauriBackendClient implements BackendClient {
 
   moveCorner(cornerMove: CornerMove): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.moveCorner(cornerMove);
+  }
+
+  splitWall(wallSplit: WallSplit): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.splitWall(wallSplit);
   }
 
   changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>> {

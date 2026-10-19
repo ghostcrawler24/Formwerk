@@ -18,6 +18,7 @@ import { hotspotAction, type HotspotActionId } from "./HotspotActions";
 import { useMoveMode } from "./MoveMode";
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
+import { useSplitMode } from "./SplitMode";
 import { useWallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
@@ -29,8 +30,8 @@ export interface Tools {
   readonly highlighted: ReadonlySet<string>;
   /**
    * The preview of the tool that is on: the axis of the wall being drawn, or with „Auswahl“
-   * the rectangle being dragged, the line and outlines of a move or the walls with the new
-   * end of a corner move.
+   * the rectangle being dragged, the line and outlines of a move, the walls with the new
+   * end of a corner move or the two halves of a wall being split.
    */
   readonly preview: readonly PreviewShape[];
   /** Hands the tools the pointer of the viewport, in project coordinates. */
@@ -57,15 +58,17 @@ export interface Tools {
  * Palette (see {@link hotspotAction}): on the body, any long edge included, the mode
  * „Verschieben“ from that click, whose next click is the target point (see
  * {@link useMoveMode}); on an end point of a wall's axis the mode „Ecke verschieben“, whose
- * next click is the new end (see {@link useCornerMode}). With „Wand“ two clicks make a wall
+ * next click is the new end (see {@link useCornerMode}); on the reference line of a wall
+ * between its ends a new point there, whose next click is its new place, which splits the
+ * wall (see {@link useSplitMode}). With „Wand“ two clicks make a wall
  * (see {@link useWallTool}); switching it on clears the selection. The answers of the backend
  * to their changes go to `handleChange`.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
  * „Auswahl“ and „Wand“ (once more goes back to „Auswahl“) and listen to the keys (see
  * {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“. Choosing a tool, „Auswahl“
- * included, cancels a begun action (a move or „Ecke verschieben“), which is a mode of
- * „Auswahl“; the selection stays. Escape takes back one step, the first in its order that
+ * included, cancels a begun action (a move, „Ecke verschieben“ or „Wand teilen“), which is
+ * a mode of „Auswahl“; the selection stays. Escape takes back one step, the first in its order that
  * does something: such an action, then the first point of a wall, then „Wand“ back to
  * „Auswahl“, then the selection. Each new value of `cancelInputSignal` (with each Rückgängig
  * and Wiederholen) cancels such an action and drops the first point of a wall, so none goes
@@ -100,11 +103,12 @@ export function useTools({
   });
   const move = useMoveMode({ selection: selection.ids, handleChange });
   const corner = useCornerMode({ walls: scene.walls, handleChange });
+  const split = useSplitMode({ walls: scene.walls, handleChange });
   /**
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
    */
-  const modes = [move, corner];
+  const modes = [move, corner, split];
   const editing = modes.find((mode) => mode.active);
 
   /**
@@ -117,6 +121,7 @@ export function useTools({
   > = {
     move: (point) => move.start(point),
     corner: (_point, hotspot) => corner.start(hotspot),
+    split: (_point, hotspot) => split.start(hotspot),
   };
 
   /** Cancels a begun mode. Whether one was on. */

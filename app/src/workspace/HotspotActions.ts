@@ -1,7 +1,7 @@
 import type { ViewportHotspot } from "../viewport";
 
 /** An action on a selected component that a click on one of its hotspots starts. */
-export type HotspotActionId = "move" | "corner";
+export type HotspotActionId = "move" | "corner" | "split";
 
 /** An action on a hotspot, with its name, e.g. „Verschieben“. */
 export interface HotspotAction {
@@ -11,8 +11,9 @@ export interface HotspotAction {
 
 /**
  * The actions on each kind of hotspot of a selected component, the one a click starts first:
- * on an end point of a wall's axis „Ecke verschieben“, on its body „Verschieben“. Like in
- * ArchiCAD, the body moves and the end points manipulate; there is no Pet Palette, a click
+ * on an end point of a wall's axis „Ecke verschieben“, on its reference line between the ends
+ * a new point there („Wand teilen“), on its body „Verschieben“. Like in ArchiCAD, the body
+ * moves and the end points and the reference line manipulate; there is no Pet Palette, a click
  * starts the first action directly. The list stays in this one place, so that a small choice
  * of tools at the pointer (later, not in M2) can offer the others. A new action gets its
  * entry here and its start in the tools (see `useTools`).
@@ -21,6 +22,7 @@ export const HOTSPOT_ACTIONS: {
   readonly [Kind in ViewportHotspot["kind"]]: readonly HotspotAction[];
 } = {
   endpoint: [{ id: "corner", label: "Ecke verschieben" }],
+  referenceLine: [{ id: "split", label: "Neuer Punkt" }],
   body: [{ id: "move", label: "Verschieben" }],
 };
 

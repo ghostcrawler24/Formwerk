@@ -19,6 +19,7 @@ mod restoration;
 mod storey_change;
 mod thickness_change;
 mod validation;
+mod wall_split;
 mod writing;
 
 pub use change_application::{
@@ -46,6 +47,7 @@ pub use storey_change::StoreyEntry;
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };
+pub use wall_split::WallSplit;
 
 pub fn validate_project_path(
     source: impl AsRef<Path>,

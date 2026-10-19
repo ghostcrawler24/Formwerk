@@ -20,6 +20,7 @@ import type {
   WallConnections,
   WallEnd,
   WallEndRef,
+  WallSplit,
 } from "./bindings";
 
 export type {
@@ -44,6 +45,7 @@ export type {
   WallConnections,
   WallEnd,
   WallEndRef,
+  WallSplit,
 };
 
 /**
@@ -130,6 +132,23 @@ export interface BackendClient {
    * be read or written.
    */
   moveCorner(cornerMove: CornerMove): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Wand teilen“: splits the wall `wallSplit.wallId` at the new point `wallSplit.distance`
+   * (metres from the start of its axis), which goes to `wallSplit.target`, `[x, y]` in metres
+   * in plan (the Undo Step „Wand teilen“). The wall keeps its ID up to the target, a new wall
+   * with its parameters runs from there to the old end; both are connected there and to the
+   * wall ends `wallSplit.connections` (e.g. the end snapped to and the ends connected to it),
+   * the connections of the old end go over to the new wall, and windows and doors go into the
+   * half in which their centre lies. A split that would give the project a Validation Error
+   * (e.g. an opening that no longer fits into its half, a wall end to connect to that does not
+   * lie at the target) is `blocked`, nothing is written, and `message` says „Die Wand wurde
+   * nicht geteilt: …“. Either way `state` is the state of the project afterwards. An error
+   * means there is no open project, the ID names no wall, the split point does not lie
+   * between the ends, the target lies on the line of the axis (no new corner), or the project
+   * folder could not be read or written.
+   */
+  splitWall(wallSplit: WallSplit): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
    * Gives the wall `wallId` of the open project the total thickness `thickness`, in metres

@@ -2,13 +2,14 @@
  * The viewport: the only module of the UI that uses three.js. Everything else imports it
  * from here and talks to it in plain data: a scene of display meshes, the shapes of a
  * preview, the IDs to highlight, and back the ID of a clicked component with the hotspots
- * under the pointer (end points of walls, bodies), the pointer in
+ * under the pointer (end points and reference lines of walls, bodies), the pointer in
  * project coordinates and drags with the components they touch. See "Viewport" in
  * app/README.md.
  */
 
 export {
   HOTSPOT_PIXELS,
+  REFERENCE_LINE_PIXELS,
   Viewport,
   viewportContent,
   type PreviewLine,

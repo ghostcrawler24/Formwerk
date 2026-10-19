@@ -89,11 +89,13 @@ export interface ViewportScene {
 /**
  * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
  * mesh, its long edges included); an end point of the axis of a wall (`"endpoint"`, `end`
- * `"start"` or `"end"`).
+ * `"start"` or `"end"`); the reference line of a wall between its ends (`"referenceLine"`,
+ * with `point`, the click projected onto the line).
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
-  | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd };
+  | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd }
+  | { readonly kind: "referenceLine"; readonly entityId: string; readonly point: ProjectPoint };
 
 /** A line of the preview, e.g. the axis of the wall the wall tool would create. */
 export interface PreviewLine {
@@ -183,7 +185,8 @@ export interface ViewportOptions {
    * A click with the primary button: the ID of the component under the pointer, `null`
    * beside every component, the click as `onPointer` got it just before, and the hotspots
    * under the pointer. These are, in this order, the end points of the axes of walls within
-   * {@link HOTSPOT_PIXELS} on the screen, the nearest first, and then the bodies under the
+   * {@link HOTSPOT_PIXELS} on the screen, the nearest first, the reference lines between their
+   * ends within {@link REFERENCE_LINE_PIXELS}, the nearest first, and then the bodies under the
    * pointer, the topmost first; none beside all of them.
    */
   readonly onPick?: (
@@ -235,6 +238,11 @@ const HANDLE_PIXELS = 7;
 const DRAG_PIXELS = 4;
 /** A click as close as this to an end point of an axis, in px on the screen, hits it. */
 export const HOTSPOT_PIXELS = 6;
+/**
+ * A click as close as this to the reference line of a wall, in px on the screen, between its
+ * ends, hits the line: a narrow strip around the line shown, so that beside it is the body.
+ */
+export const REFERENCE_LINE_PIXELS = 3;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
 const DEFAULT_PIXELS_PER_METRE = 50;
 /** Zoom limits: 0.5 px per metre (800 px show 1.6 km) up to 20 px per millimetre. */
@@ -600,6 +608,7 @@ export class Viewport {
           const bodies = this.#pick(event);
           this.#options.onPick?.(bodies[0] ?? null, pointer, [
             ...this.#endpoints(point),
+            ...this.#referenceLinesAt(point),
             ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
           ]);
         }
@@ -754,6 +763,39 @@ export class Viewport {
       }
     }
     return endpoints.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+  }
+
+  /**
+   * The reference lines of the walls within {@link REFERENCE_LINE_PIXELS} of `point` on the
+   * screen, strictly between the ends of their axes, the nearest first, each with `point`
+   * projected onto it.
+   */
+  #referenceLinesAt(point: ProjectPoint): ViewportHotspot[] {
+    const strip = REFERENCE_LINE_PIXELS / this.#pixelsPerMetre;
+    const lines: [number, ViewportHotspot][] = [];
+    // A wall without a display mesh shows nothing to hit.
+    const shown = new Set(this.#objects.children.map((object) => object.name));
+    for (const wall of this.#walls.filter((candidate) => shown.has(candidate.entityId))) {
+      const [[startX, startY], [endX, endY]] = wall.axis;
+      const length = Math.hypot(endX - startX, endY - startY);
+      if (length === 0) {
+        continue;
+      }
+      const [alongX, alongY] = [(endX - startX) / length, (endY - startY) / length];
+      const along = (point.x - startX) * alongX + (point.y - startY) * alongY;
+      const across = Math.abs((point.y - startY) * alongX - (point.x - startX) * alongY);
+      if (along > 0 && along < length && across <= strip) {
+        lines.push([
+          across,
+          {
+            kind: "referenceLine",
+            entityId: wall.entityId,
+            point: { x: startX + along * alongX, y: startY + along * alongY },
+          },
+        ]);
+      }
+    }
+    return lines.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
   }
 
   /**

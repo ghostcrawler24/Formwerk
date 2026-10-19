@@ -21,6 +21,7 @@ use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::thickness_change::change_thickness;
 use crate::validation::RECORD_SCHEMA_VERSION;
+use crate::wall_split::{WallSplit, split_wall};
 use crate::writing::write_changed_records;
 use crate::{
     ProjectKernelError, ProjectSnapshot, RecordRestoration, Storey, ValidationReport, load_project,
@@ -47,6 +48,17 @@ pub enum ProjectChange {
     /// is no wall is an invalid change; a wall of length zero, an opening that no longer fits
     /// or a wall end to connect to that does not lie at the target is blocked.
     MoveCorner(CornerMove),
+    /// „Wand teilen“: a new point on the axis of a wall, at a distance from its start between
+    /// its ends, goes to a target point beside the line of the axis. The wall keeps its ID
+    /// and runs from its start to the target; a new wall with the same record runs from the
+    /// target to the old end. Both are connected at the target, the connections of the old
+    /// end go over to the new wall, and at the target both are connected to the wall ends
+    /// the change names. Windows and doors whose centre lies beyond the new point go into
+    /// the new wall. An ID that is no wall, a distance not between the ends and a target on
+    /// the line of the axis (no new corner) are an invalid change; an opening that no
+    /// longer fits into its half or a wall end to connect to that does not lie at the
+    /// target is blocked.
+    SplitWall(WallSplit),
     /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
     /// in one of them through `references.hostRef`, at any depth.
     DeleteObjects(Vec<String>),
@@ -170,7 +182,9 @@ impl ChangeOutcome {
 
     /// Every Project Record the change created, replaced or deleted, with its text before
     /// and after; for „Wand anlegen“ the object record, then the records of the walls it is
-    /// connected to, then `id-counters.json`; for
+    /// connected to, then `id-counters.json`; for „Wand teilen“ the wall, the new wall, the
+    /// walls connected to them anew, the openings at their new place, their old records,
+    /// then `id-counters.json`; for
     /// „Löschen“ the deleted records by path, then `id-counters.json` if a counter goes up.
     /// Empty when blocked.
     pub fn changed_records(&self) -> &[ChangedRecord] {
@@ -214,6 +228,7 @@ pub fn apply_change(
         ProjectChange::MoveCorner(corner_move) => {
             move_corner(&snapshot, corner_move).map(|records| (Vec::new(), records))
         }
+        ProjectChange::SplitWall(split) => split_wall(&snapshot, split),
         ProjectChange::DeleteObjects(ids) => {
             delete_objects(&snapshot, ids).map(|records| (Vec::new(), records))
         }

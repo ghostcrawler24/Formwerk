@@ -1,4 +1,4 @@
-//! Changes to the open project: „Wand anlegen“, „Verschieben“, „Ecke verschieben“,
+//! Changes to the open project: „Wand anlegen“, „Verschieben“, „Ecke verschieben“, „Wand teilen“,
 //! „Dicke ändern“, „Löschen“, „Ecken zusammenfügen“, „Bezugsseite umschalten“, Rückgängig
 //! and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates
 //! it and decides whether it is written or blocked; the orchestrator passes the input on,
@@ -55,6 +55,23 @@ pub struct CornerMove {
     /// Where it goes in plan, `[x, y]`.
     pub target: [f64; 2],
     /// The wall ends at the target the corner is connected to (Verknüpfung), e.g. the end
+    /// the pointer snapped to and the ends connected to it; none if left out.
+    #[serde(default)]
+    pub connections: Vec<WallEndRef>,
+}
+
+/// Input of „Wand teilen“, as the UI sends it; in metres.
+#[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WallSplit {
+    /// ID of the wall that is split.
+    pub wall_id: String,
+    /// Where the new point lies on the axis: its distance from the start of the axis in
+    /// plan, between the two ends.
+    pub distance: f64,
+    /// Where the new point goes in plan, `[x, y]`, beside the line of the axis.
+    pub target: [f64; 2],
+    /// The wall ends at the target both walls are connected to (Verknüpfung), e.g. the end
     /// the pointer snapped to and the ends connected to it; none if left out.
     #[serde(default)]
     pub connections: Vec<WallEndRef>,
@@ -159,6 +176,34 @@ impl Orchestrator {
             "Ecke verschieben",
             "Die Ecke wurde nicht verschoben",
         )
+    }
+
+    /// „Wand teilen“: splits the wall `wall_split.wall_id` of the open project at the new
+    /// point `wall_split.distance` from the start of its axis, which goes to
+    /// `wall_split.target`, through „Änderung anwenden“ of the Project Kernel. The wall keeps
+    /// its ID up to the target, a new wall with its parameters runs from there to the old
+    /// end; both are connected there and to `wall_split.connections`, the connections of the
+    /// old end go over to the new wall, and windows and doors go into the half in which their
+    /// centre lies. An accepted split is the Undo Step „Wand teilen“; only the changed walls
+    /// go to the engine again.
+    ///
+    /// A split the kernel blocks (e.g. an opening that no longer fits into its half, a wall
+    /// end to connect to that does not lie at the target) is a result with
+    /// [`ChangeStatus::Blocked`] („Die Wand wurde nicht geteilt: …“). An error means there is
+    /// no open project, the ID names no wall, the split point does not lie between the ends,
+    /// the target lies on the line of the axis (no new corner), or the kernel could not read
+    /// or write the project folder.
+    pub fn split_wall(
+        &mut self,
+        wall_split: &WallSplit,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::SplitWall(project_kernel::WallSplit {
+            wall_id: wall_split.wall_id.clone(),
+            distance: wall_split.distance,
+            target: wall_split.target,
+            connections: wall_split.connections.iter().map(Into::into).collect(),
+        });
+        self.apply(&change, "Wand teilen", "Die Wand wurde nicht geteilt")
     }
 
     /// „Dicke ändern“: gives the wall `wall_id` of the open project the total thickness

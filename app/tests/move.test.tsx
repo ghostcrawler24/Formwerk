@@ -37,9 +37,12 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-/** Screen positions in the plan of {@link musterhausBackend}. */
-const ON_WALL_001 = { clientX: 240, clientY: 300 };
-const ON_WALL_002 = { clientX: 560, clientY: 300 };
+/**
+ * Screen positions in the plan of {@link musterhausBackend}: on the bodies, 5 px beside the
+ * axes, so off the reference lines, where a click would set a new point.
+ */
+const ON_WALL_001 = { clientX: 240, clientY: 305 };
+const ON_WALL_002 = { clientX: 560, clientY: 305 };
 /** (2.50625, 0.01875) on the body of wall-002, away from its ends; to the millimetre (2.506, 0.019). */
 const REFERENCE = { clientX: 481, clientY: 297 };
 /** (3.03125, −0.51875), to the millimetre (3.031, −0.519). */

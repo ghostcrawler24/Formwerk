@@ -17,14 +17,17 @@ import type {
   StoreyScene,
   WallEnd,
   WallEndRef,
+  WallSplit,
 } from "./BackendClient";
 import {
   WALL_ENDS,
+  axisLength,
   axisPoint,
   endIndex,
   facesAcrossAxis,
   footprint,
   leftOfAxis,
+  onLineOfAxis,
 } from "../plan/WallPlan";
 
 /** What the mock starts with; whatever is left out starts empty. */
@@ -385,26 +388,108 @@ export class MockBackendClient implements BackendClient {
           if (other === undefined || !moving.some((end) => end.wallId === other.entityId)) {
             return mesh;
           }
-          const { axis } = after(other);
-          const heights = mesh.positions.filter((_, position) => position % 3 === 2);
-          const elevation = Math.min(...heights);
-          return mockWallMesh(
-            other.entityId,
-            { x: axis[0][0], y: axis[0][1] },
-            { x: axis[1][0], y: axis[1][1] },
-            {
-              thickness: other.thickness,
-              referenceSide: other.referenceSide,
-              elevation,
-              height: Math.max(...heights) - elevation,
-            },
-          );
+          return rebuiltMesh(mesh, after(other));
         }),
       })),
     };
     this.#folders.set(folder, { project: moved, workingChanges: true });
     this.#record({ name: "Ecke verschieben", before: project, after: moved });
     return accepted(this.#state(moved));
+  }
+
+  /**
+   * Splits a wall of the scenes like the kernel, without rounding and without windows and
+   * doors, which the mock does not know: the wall keeps its ID up to the target, the new wall
+   * (the next wall ID, never given out again) runs from there to the old end with its
+   * thickness and reference side, after the walls of its scene, with a mesh of the height and
+   * elevation of the old one (see {@link mockWallMesh}). Both are connected at the target and
+   * to `connections`; the connections of the old end go over to the new wall, in the partners
+   * as well. An ID that is no wall of the scenes, a distance not between the ends and a
+   * target on the line of the axis are the kernel's errors; an end of `connections` that does
+   * not lie at the target is blocked with its text.
+   */
+  splitWall({
+    wallId,
+    distance,
+    target,
+    connections = [],
+  }: WallSplit): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const walls = project.scenes.flatMap((scene) => scene.walls);
+    const wall = walls.find((candidate) => candidate.entityId === wallId);
+    if (wall === undefined) {
+      return error(`invalid change: ${wallId} is no wall of the project`);
+    }
+    const length = axisLength(wall.axis);
+    if (!(distance > 0 && distance < length)) {
+      return error(
+        `invalid change: the split point of ${wallId} must lie between the ends of its axis, more than 0 and less than ${length} from its start, not ${distance}`,
+      );
+    }
+    if (onLineOfAxis(wall.axis, target)) {
+      return error(
+        `invalid change: the target (${target[0]}, ${target[1]}) lies on the line of the axis of ${wallId}, so splitting it makes no new corner`,
+      );
+    }
+
+    const wallNumber =
+      highestNumber(entityIdsOf(project), "wall", this.#wallCounters.get(folder) ?? 0) + 1;
+    const newId = `wall-${String(wallNumber).padStart(3, "0")}`;
+    const sameEnd = (a: WallEndRef) => (b: WallEndRef) => a.wallId === b.wallId && a.end === b.end;
+    const oldEnd: WallEndRef = { wallId, end: "end" };
+    const newStart: WallEndRef = { wallId: newId, end: "start" };
+    const newEnd: WallEndRef = { wallId: newId, end: "end" };
+    const first: SceneWall = {
+      ...wall,
+      axis: [wall.axis[0], target],
+      connections: { start: wall.connections.start, end: [newStart, ...connections] },
+    };
+    const second: SceneWall = {
+      ...wall,
+      entityId: newId,
+      axis: [target, wall.axis[1]],
+      connections: { start: [oldEnd, ...connections], end: wall.connections.end },
+    };
+    const after = (other: SceneWall): SceneWall => {
+      if (other.entityId === wallId) {
+        return first;
+      }
+      const at = (end: WallEnd): WallEndRef[] => [
+        ...other.connections[end].map((partner) => (sameEnd(oldEnd)(partner) ? newEnd : partner)),
+        ...(connections.some(sameEnd({ wallId: other.entityId, end })) ? [oldEnd, newStart] : []),
+      ];
+      return { ...other, connections: { start: at("start"), end: at("end") } };
+    };
+    const unmet = unmetConnections([...walls.map(after), second]);
+    if (unmet.length > 0) {
+      return blocked(this.#state(project), "Die Wand wurde nicht geteilt", unmet);
+    }
+
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => {
+        const mesh = scene.meshes.find((candidate) => candidate.entityId === wallId);
+        const here = scene.walls.some((candidate) => candidate.entityId === wallId);
+        return {
+          ...scene,
+          walls: [...scene.walls.map(after), ...(here ? [second] : [])],
+          meshes: [
+            ...scene.meshes.map((other) =>
+              other.entityId === wallId ? rebuiltMesh(other, first) : other,
+            ),
+            ...(mesh === undefined ? [] : [rebuiltMesh(mesh, second)]),
+          ],
+        };
+      }),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#wallCounters.set(folder, wallNumber);
+    this.#record({ name: "Wand teilen", before: project, after: changed });
+    return accepted(this.#state(changed));
   }
 
   /**
@@ -437,7 +522,6 @@ export class MockBackendClient implements BackendClient {
       ]);
     }
 
-    const [[startX, startY], [endX, endY]] = wall.axis;
     const changed: ProjectState = {
       ...project,
       scenes: project.scenes.map((scene) => ({
@@ -449,19 +533,7 @@ export class MockBackendClient implements BackendClient {
           if (mesh.entityId !== wallId) {
             return mesh;
           }
-          const heights = mesh.positions.filter((_, index) => index % 3 === 2);
-          const elevation = Math.min(...heights);
-          return mockWallMesh(
-            wallId,
-            { x: startX, y: startY },
-            { x: endX, y: endY },
-            {
-              thickness,
-              height: Math.max(...heights) - elevation,
-              elevation,
-              referenceSide: wall.referenceSide,
-            },
-          );
+          return rebuiltMesh(mesh, { ...wall, thickness });
         }),
       })),
     };
@@ -1165,6 +1237,27 @@ function withoutConnections(
 }
 
 /** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */
+/**
+ * The display mesh of `wall` (see {@link mockWallMesh}), with the height and elevation of
+ * `mesh`, e.g. the mesh of the wall before a change.
+ */
+function rebuiltMesh(mesh: SceneMesh, wall: SceneWall): SceneMesh {
+  const heights = mesh.positions.filter((_, index) => index % 3 === 2);
+  const elevation = Math.min(...heights);
+  const [[startX, startY], [endX, endY]] = wall.axis;
+  return mockWallMesh(
+    wall.entityId,
+    { x: startX, y: startY },
+    { x: endX, y: endY },
+    {
+      thickness: wall.thickness,
+      referenceSide: wall.referenceSide,
+      elevation,
+      height: Math.max(...heights) - elevation,
+    },
+  );
+}
+
 function entityIdsOf(project: ProjectState): string[] {
   return [
     ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),

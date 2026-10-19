@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
     ChangeResult, CornerMove, ErrorMessage, ModelCommit, NewWall, Orchestrator, ProjectState,
-    RecentProject,
+    RecentProject, WallSplit,
 };
 use tauri::{State, Window};
 
@@ -130,6 +130,28 @@ pub fn move_corner(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .move_corner(&corner_move)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Wand teilen“: splits the wall `wallSplit.wallId` at the new point `wallSplit.distance`
+/// (metres from the start of its axis), which goes to `wallSplit.target`, `[x, y]` in metres
+/// in plan (the Undo Step „Wand teilen“). The wall keeps its ID up to the target, a new wall
+/// with its parameters runs from there to the old end; both are connected there and to the
+/// wall ends `wallSplit.connections`, the connections of the old end go over to the new wall,
+/// and windows and doors go into the half in which their centre lies. The Project Kernel
+/// validates the result and writes it unless it is blocked (e.g. an opening that no longer
+/// fits into its half: „Die Wand wurde nicht geteilt: …“); the result holds the state of the
+/// project afterwards. An error means there is no open project, the ID names no wall, the
+/// split point does not lie between the ends, the target lies on the line of the axis (no new
+/// corner), or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn split_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_split: WallSplit,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .split_wall(&wall_split)
         .map_err(ErrorMessage::from)
 }
 
