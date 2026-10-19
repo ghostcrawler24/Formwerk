@@ -23,7 +23,8 @@ const NEW_STOREYS_RECORD: &str = r#"{
     {
       "id": "storey-ground",
       "name": "Erdgeschoss",
-      "elevation": 0.0
+      "elevation": 0.0,
+      "height": 3.0
     }
   ]
 }

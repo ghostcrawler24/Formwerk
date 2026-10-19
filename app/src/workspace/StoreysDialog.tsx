@@ -9,14 +9,17 @@ import {
   changesStoreys,
   deleteRow,
   elevationOf,
+  heightOf,
   insertAbove,
   insertBelow,
   markRow,
   renameRow,
   settleElevation,
+  settleHeight,
   storeyEntries,
   storeyList,
   typeElevation,
+  typeHeight,
   type StoreyRow,
 } from "./StoreyList";
 
@@ -40,14 +43,16 @@ export function useStoreysAction(): void {
 /**
  * The popup „Geschosse“, registered as {@link STOREYS_DIALOG}, like the storey settings in
  * ArchiCAD: a row per Storey of `storeys` (the project's, in ascending order), the highest
- * on top, with fields for name and elevation; one row is marked, at first the top one, and
- * a click marks another. „Darüber einfügen“ and „Darunter einfügen“ insert a new Storey
- * next to the marked one and move the Storeys on that side (see {@link insertAbove}); the
- * new row is marked with its name ready to be typed over. „Löschen“ removes the marked row,
- * not the last one. Everything stays in the popup until OK. While an elevation is no
- * number, its field is marked and OK and inserting are greyed out; the core checks the
- * rest, e.g. a blank name or two Storeys at the same elevation. Keys typed into a field
- * stay there: no shortcut of the floor plan acts in the popup, Strg+Z included.
+ * on top, with fields for name, elevation and Storey height; one row is marked, at first the
+ * top one, and a click marks another. A new height moves the Storeys above, a new elevation
+ * changes the height of the Storey below (see {@link typeHeight}, {@link typeElevation}).
+ * „Darüber einfügen“ and „Darunter einfügen“ insert a new Storey next to the marked one and
+ * move the Storeys on that side (see {@link insertAbove}); the new row is marked with its
+ * name ready to be typed over. „Löschen“ removes the marked row, not the last one.
+ * Everything stays in the popup until OK. While an elevation is no number, or a height no
+ * number greater than 0, its field is marked and OK and inserting are greyed out; the core
+ * checks the rest, e.g. a blank name or two Storeys at the same elevation. Keys typed into
+ * a field stay there: no shortcut of the floor plan acts in the popup, Strg+Z included.
  *
  * OK without a difference to the Storeys at opening only closes the popup. Otherwise it
  * hands the list from the bottom to the top to `changeStoreys`: accepted, the popup closes
@@ -131,6 +136,7 @@ export function StoreysDialog({
           <tr>
             <th scope="col">Name</th>
             <th scope="col">Höhenlage (m)</th>
+            <th scope="col">Geschosshöhe (m)</th>
           </tr>
         </thead>
         <tbody>
@@ -143,6 +149,8 @@ export function StoreysDialog({
               onName={(name) => setList((current) => renameRow(current, row.key, name))}
               onElevation={(text) => setList((current) => typeElevation(current, row.key, text))}
               onElevationLeft={() => setList((current) => settleElevation(current, row.key))}
+              onHeight={(text) => setList((current) => typeHeight(current, row.key, text))}
+              onHeightLeft={() => setList((current) => settleHeight(current, row.key))}
             />
           ))}
         </tbody>
@@ -165,9 +173,10 @@ export function StoreysDialog({
 }
 
 /**
- * A row of the popup: fields for name and elevation (in m with three decimals). The
- * elevation field is marked while it holds no number. A click or the focus inside the row
- * marks it. A new row comes with its name focused and selected, ready to be typed over.
+ * A row of the popup: fields for name, elevation and Storey height (both in m with three
+ * decimals). A field in metres is marked while it holds no valid value. A click or the
+ * focus inside the row marks it. A new row comes with its name focused and selected, ready
+ * to be typed over.
  */
 function StoreyRowView({
   row,
@@ -176,6 +185,8 @@ function StoreyRowView({
   onName,
   onElevation,
   onElevationLeft,
+  onHeight,
+  onHeightLeft,
 }: {
   row: StoreyRow;
   marked: boolean;
@@ -183,6 +194,8 @@ function StoreyRowView({
   onName: (name: string) => void;
   onElevation: (text: string) => void;
   onElevationLeft: () => void;
+  onHeight: (text: string) => void;
+  onHeightLeft: () => void;
 }) {
   const nameField = useRef<HTMLInputElement>(null);
   // A row without ID is mounted only when it is inserted.
@@ -213,7 +226,7 @@ function StoreyRowView({
       </td>
       <td>
         <input
-          className="field-input storeys-elevation"
+          className="field-input storeys-metres"
           type="text"
           inputMode="decimal"
           aria-label="Höhenlage"
@@ -221,6 +234,18 @@ function StoreyRowView({
           value={row.elevationText}
           onChange={(event) => onElevation(event.target.value)}
           onBlur={onElevationLeft}
+        />
+      </td>
+      <td>
+        <input
+          className="field-input storeys-metres"
+          type="text"
+          inputMode="decimal"
+          aria-label="Geschosshöhe"
+          aria-invalid={heightOf(row) === null}
+          value={row.heightText}
+          onChange={(event) => onHeight(event.target.value)}
+          onBlur={onHeightLeft}
         />
       </td>
     </tr>

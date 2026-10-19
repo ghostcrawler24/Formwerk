@@ -17,6 +17,9 @@ pub struct StoreyEntry {
     pub name: String,
     /// Elevation of the Storey (metres).
     pub elevation: f64,
+    /// Storey height (metres): the distance to the next Storey above, free for the top one.
+    /// The kernel writes it for every Storey, also one that had none.
+    pub height: f64,
 }
 
 impl Orchestrator {
@@ -41,6 +44,7 @@ impl Orchestrator {
                     id: storey.id.clone(),
                     name: storey.name.clone(),
                     elevation: storey.elevation,
+                    height: storey.height,
                 })
                 .collect(),
         );

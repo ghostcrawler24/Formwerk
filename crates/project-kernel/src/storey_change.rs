@@ -1,5 +1,6 @@
 //! „Geschosse ändern“: the complete new list of Storeys. A Storey with an ID keeps every
-//! field but its name and elevation, one without gets a new ID, and one that is missing
+//! field but its name, elevation and height (written also where it had none, as in
+//! projects from before Storey heights), one without gets a new ID, and one that is missing
 //! from the list is deleted. `storeys.json` is written by ascending elevation. The 3D
 //! Objects on a Storey follow its new elevation (Storey Reference). Everything else, such
 //! as a deleted Storey that a 3D Object still references, is up to validation.
@@ -20,6 +21,9 @@ pub struct StoreyEntry {
     pub name: String,
     /// Elevation in metres.
     pub elevation: f64,
+    /// Storey height in metres: the distance to the next Storey above, free for the top one
+    /// (validation checks it).
+    pub height: f64,
 }
 
 /// „Geschosse ändern“ to the list `entries`: the IDs of the new Storeys, in the order of
@@ -71,6 +75,7 @@ pub(crate) fn change_storeys(
                 if let Some(fields) = storey.as_object_mut() {
                     fields.insert("name".to_string(), Value::from(entry.name.as_str()));
                     fields.insert("elevation".to_string(), Value::from(entry.elevation));
+                    fields.insert("height".to_string(), Value::from(entry.height));
                 }
                 storey
             }
@@ -80,6 +85,7 @@ pub(crate) fn change_storeys(
                 storey.insert("id".to_string(), Value::from(id.as_str()));
                 storey.insert("name".to_string(), Value::from(entry.name.as_str()));
                 storey.insert("elevation".to_string(), Value::from(entry.elevation));
+                storey.insert("height".to_string(), Value::from(entry.height));
                 new_entity_ids.push(id);
                 Value::Object(storey)
             }

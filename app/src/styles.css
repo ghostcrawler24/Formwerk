@@ -572,12 +572,12 @@ body {
   padding-left: 8px;
 }
 
-.storeys-table th:last-child,
-.storeys-table .storeys-elevation {
+.storeys-table th:not(:first-child),
+.storeys-table .storeys-metres {
   text-align: right;
 }
 
-.storeys-elevation {
+.storeys-metres {
   font-family: var(--mono);
 }
 

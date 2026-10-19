@@ -1,7 +1,7 @@
 import type { ProjectStorey, StoreyEntry } from "../backend/BackendClient";
 import { roundToMillimetres } from "./Millimetres";
 
-/** Storey height of a new Storey without a neighbour on the side it is inserted at, in m. */
+/** Storey height of a new Storey below the lowest one, which has no Storey below, in m. */
 const STOREY_HEIGHT = 3;
 
 /** Name of a new Storey. */
@@ -9,7 +9,7 @@ export const NEW_STOREY_NAME = "Neues Geschoss";
 
 /**
  * A row of the popup „Geschosse“: a Storey of the project, with its ID, or a new one
- * (`id: null`), with the name and elevation it gets with OK.
+ * (`id: null`), with the name, elevation and Storey height it gets with OK.
  */
 export interface StoreyRow {
   /** Identifies the row while the popup is open, also a new one without ID. */
@@ -22,12 +22,20 @@ export interface StoreyRow {
    * may be no number. See {@link elevationOf}.
    */
   readonly elevationText: string;
+  /**
+   * The Storey height in metres as its field shows it, e.g. `"3.000"`; while it is typed it
+   * may be no number. See {@link heightOf}.
+   */
+  readonly heightText: string;
 }
 
 /**
  * The list of the popup „Geschosse“: what OK hands to the backend, from the bottom to the
  * top, and which row is marked. Every change gives a new list; the Storeys of the project
  * change only with OK.
+ *
+ * As in ArchiCAD, the height of a Storey is the distance to the next one above, free only
+ * for the top one; every change below keeps it so.
  */
 export interface StoreyList {
   /** From the lowest Storey to the highest, as in `ProjectState.storeys`. */
@@ -45,7 +53,8 @@ export function storeyList(storeys: readonly ProjectStorey[]): StoreyList {
       key: `storey:${storey.id}`,
       id: storey.id,
       name: storey.name,
-      elevationText: formatElevation(storey.elevation),
+      elevationText: formatMetres(storey.elevation),
+      heightText: formatMetres(storey.height),
     }),
   );
   return { rows, marked: rows.at(-1)?.key ?? "", inserted: 0 };
@@ -61,9 +70,27 @@ export function renameRow(list: StoreyList, key: string, name: string): StoreyLi
   return updateRow(list, key, (row) => ({ ...row, name }));
 }
 
-/** `list` with `text` typed into the field „Höhenlage“ of the row `key`, number or not. */
+/**
+ * `list` with `text` typed into the field „Höhenlage“ of the row `key`, number or not. Is it
+ * a number, the Storey below gets the distance to it as its height, and the Storeys above
+ * move with it, keeping their heights.
+ */
 export function typeElevation(list: StoreyList, key: string, text: string): StoreyList {
-  return updateRow(list, key, (row) => ({ ...row, elevationText: text }));
+  const index = list.rows.findIndex((row) => row.key === key);
+  if (index === -1) {
+    return list;
+  }
+  const rows = list.rows.map((row, at) => (at === index ? { ...row, elevationText: text } : row));
+  const elevation = elevationOf(rows[index]);
+  if (elevation === null) {
+    return { ...list, rows };
+  }
+  const below = rows[index - 1];
+  const belowElevation = below === undefined ? null : elevationOf(below);
+  if (belowElevation !== null) {
+    rows[index - 1] = { ...below, heightText: formatMetres(elevation - belowElevation) };
+  }
+  return { ...list, rows: stackAbove(rows, index) };
 }
 
 /**
@@ -74,7 +101,28 @@ export function typeElevation(list: StoreyList, key: string, text: string): Stor
 export function settleElevation(list: StoreyList, key: string): StoreyList {
   return updateRow(list, key, (row) => {
     const elevation = elevationOf(row);
-    return elevation === null ? row : { ...row, elevationText: formatElevation(elevation) };
+    return elevation === null ? row : { ...row, elevationText: formatMetres(elevation) };
+  });
+}
+
+/**
+ * `list` with `text` typed into the field „Geschosshöhe“ of the row `key`, number or not. Is
+ * it a height (see {@link heightOf}), every Storey above moves by the difference.
+ */
+export function typeHeight(list: StoreyList, key: string, text: string): StoreyList {
+  const index = list.rows.findIndex((row) => row.key === key);
+  if (index === -1) {
+    return list;
+  }
+  const rows = list.rows.map((row, at) => (at === index ? { ...row, heightText: text } : row));
+  return { ...list, rows: heightOf(rows[index]) === null ? rows : stackAbove(rows, index) };
+}
+
+/** Like {@link settleElevation}, for the field „Geschosshöhe“. */
+export function settleHeight(list: StoreyList, key: string): StoreyList {
+  return updateRow(list, key, (row) => {
+    const height = heightOf(row);
+    return height === null ? row : { ...row, heightText: formatMetres(height) };
   });
 }
 
@@ -84,61 +132,63 @@ export function settleElevation(list: StoreyList, key: string): StoreyList {
  * `-3.5`, `3,25` or `.25`.
  */
 export function elevationOf(row: StoreyRow): number | null {
-  const text = row.elevationText.trim();
-  return /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(text)
-    ? roundToMillimetres(Number(text.replace(",", ".")))
-    : null;
+  return metresOf(row.elevationText);
+}
+
+/**
+ * The Storey height of `row` in metres, rounded to millimetres; `null` if its field holds
+ * no number (written like an elevation) or one that is not greater than 0.
+ */
+export function heightOf(row: StoreyRow): number | null {
+  const height = metresOf(row.heightText);
+  return height !== null && height > 0 ? height : null;
 }
 
 /**
  * „Darüber einfügen“, as in ArchiCAD: a new row „Neues Geschoss“ directly above the marked
- * one, at its elevation plus h. h is the distance to the Storey above, or 3.00 m without
- * one; every Storey above moves up by h. The new row is marked. While an elevation is no
- * number, the list stays as it is.
+ * one, at its elevation plus its height h, and with the height h; every Storey above moves
+ * up by h. The new row is marked. While an elevation or a height is no number, the list
+ * stays as it is.
  */
 export function insertAbove(list: StoreyList): StoreyList {
-  return insert(list, "above");
-}
-
-/** „Darunter einfügen“: like {@link insertAbove}, downwards. */
-export function insertBelow(list: StoreyList): StoreyList {
-  return insert(list, "below");
-}
-
-function insert(list: StoreyList, side: "above" | "below"): StoreyList {
   const index = list.rows.findIndex((row) => row.key === list.marked);
-  // It computes with the elevations, so it waits until each one is a number.
-  const elevations = storeyEntries(list)?.map((entry) => entry.elevation);
-  if (index === -1 || elevations === undefined) {
+  const entries = storeyEntries(list);
+  if (index === -1 || entries === null) {
     return list;
   }
-  const neighbour = elevations[side === "above" ? index + 1 : index - 1];
-  const height =
-    neighbour === undefined ? STOREY_HEIGHT : Math.abs(neighbour - elevations[index]);
-  const offset = side === "above" ? height : -height;
-  const inserted = list.inserted + 1;
-  const row: StoreyRow = {
-    key: `new:${inserted}`,
-    id: null,
-    name: NEW_STOREY_NAME,
-    elevationText: formatElevation(elevations[index] + offset),
-  };
-  const moved = list.rows.map(
+  const { elevation, height } = entries[index];
+  const row = newRow(list, elevation + height, height);
+  const rows = [...list.rows.slice(0, index + 1), row, ...list.rows.slice(index + 1)];
+  return { rows: stackAbove(rows, index + 1), marked: row.key, inserted: list.inserted + 1 };
+}
+
+/**
+ * „Darunter einfügen“, the other way round: a new row directly below the marked one with the
+ * height h of the Storey below, or 3.00 m without one, at the marked one's elevation minus
+ * h; every Storey below moves down by h.
+ */
+export function insertBelow(list: StoreyList): StoreyList {
+  const index = list.rows.findIndex((row) => row.key === list.marked);
+  const entries = storeyEntries(list);
+  if (index === -1 || entries === null) {
+    return list;
+  }
+  const height = entries[index - 1]?.height ?? STOREY_HEIGHT;
+  const row = newRow(list, entries[index].elevation - height, height);
+  const moved = list.rows.slice(0, index).map(
     (other, at): StoreyRow => ({
       ...other,
-      elevationText: formatElevation(elevations[at] + offset),
+      elevationText: formatMetres(entries[at].elevation - height),
     }),
   );
-  const rows =
-    side === "above"
-      ? [...list.rows.slice(0, index + 1), row, ...moved.slice(index + 1)]
-      : [...moved.slice(0, index), row, ...list.rows.slice(index)];
-  return { rows, marked: row.key, inserted };
+  const rows = [...moved, row, ...list.rows.slice(index)];
+  return { rows, marked: row.key, inserted: list.inserted + 1 };
 }
 
 /**
  * „Löschen“: `list` without the marked row; the row below it is marked, or the one above if
- * it was the lowest. The last row stays (see {@link canDelete}).
+ * it was the lowest. The Storeys stay where they are, the one below gets the distance to the
+ * one above as its height. The last row stays (see {@link canDelete}).
  */
 export function deleteRow(list: StoreyList): StoreyList {
   const index = list.rows.findIndex((row) => row.key === list.marked);
@@ -146,6 +196,15 @@ export function deleteRow(list: StoreyList): StoreyList {
     return list;
   }
   const rows = list.rows.filter((_, at) => at !== index);
+  const below = rows[index - 1];
+  const above = rows[index];
+  if (below !== undefined && above !== undefined) {
+    const belowElevation = elevationOf(below);
+    const aboveElevation = elevationOf(above);
+    if (belowElevation !== null && aboveElevation !== null) {
+      rows[index - 1] = { ...below, heightText: formatMetres(aboveElevation - belowElevation) };
+    }
+  }
   return { ...list, rows, marked: rows[Math.max(index - 1, 0)].key };
 }
 
@@ -155,17 +214,18 @@ export function canDelete(list: StoreyList): boolean {
 }
 
 /**
- * The entries of `list` for `changeStoreys`, from the bottom to the top, with the
- * elevations rounded to millimetres; `null` while an elevation is no number.
+ * The entries of `list` for `changeStoreys`, from the bottom to the top, with elevations and
+ * heights rounded to millimetres; `null` while an elevation or a height is no number.
  */
 export function storeyEntries(list: StoreyList): StoreyEntry[] | null {
   const entries: StoreyEntry[] = [];
   for (const row of list.rows) {
     const elevation = elevationOf(row);
-    if (elevation === null) {
+    const height = heightOf(row);
+    if (elevation === null || height === null) {
       return null;
     }
-    entries.push({ id: row.id, name: row.name, elevation });
+    entries.push({ id: row.id, name: row.name, elevation, height });
   }
   return entries;
 }
@@ -182,10 +242,41 @@ export function changesStoreys(
       return (
         entry.id !== storey.id ||
         entry.name !== storey.name ||
-        entry.elevation !== storey.elevation
+        entry.elevation !== storey.elevation ||
+        entry.height !== storey.height
       );
     })
   );
+}
+
+/** A new row „Neues Geschoss“ of `list` at `elevation` with the height `height`. */
+function newRow(list: StoreyList, elevation: number, height: number): StoreyRow {
+  return {
+    key: `new:${list.inserted + 1}`,
+    id: null,
+    name: NEW_STOREY_NAME,
+    elevationText: formatMetres(elevation),
+    heightText: formatMetres(height),
+  };
+}
+
+/**
+ * `rows` with each row above the one at `index` on top of the row below it: at its
+ * elevation plus its height, rounded to millimetres. Left as they are while one of these
+ * is no number.
+ */
+function stackAbove(rows: readonly StoreyRow[], index: number): StoreyRow[] {
+  let elevation = elevationOf(rows[index]);
+  const stacked = [...rows];
+  for (let at = index + 1; at < rows.length; at += 1) {
+    const height = heightOf(rows[at - 1]);
+    if (elevation === null || height === null) {
+      return [...rows];
+    }
+    elevation = roundToMillimetres(elevation + height);
+    stacked[at] = { ...rows[at], elevationText: formatMetres(elevation) };
+  }
+  return stacked;
 }
 
 /** `list` with `update` applied to the row `key`. */
@@ -197,7 +288,15 @@ function updateRow(
   return { ...list, rows: list.rows.map((row) => (row.key === key ? update(row) : row)) };
 }
 
-/** `metres` as the field „Höhenlage“ shows it, rounded to millimetres with three decimals. */
-function formatElevation(metres: number): string {
+/** The metres in `text`, rounded to millimetres; `null` if it is no number. */
+function metresOf(text: string): number | null {
+  const trimmed = text.trim();
+  return /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)
+    ? roundToMillimetres(Number(trimmed.replace(",", ".")))
+    : null;
+}
+
+/** `metres` as a field of the popup shows it, rounded to millimetres with three decimals. */
+function formatMetres(metres: number): string {
   return roundToMillimetres(metres).toFixed(3);
 }

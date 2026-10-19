@@ -33,7 +33,7 @@ const WALL_002 = mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 });
  */
 function musterhaus(walls = [WALL_001, WALL_002]): ProjectState {
   const project = mockProject(FOLDER, "Musterhaus");
-  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8 });
+  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8, height: 3 });
   project.scenes = [
     { storeyId: "storey-ground", meshes: walls },
     { storeyId: "storey-upper", meshes: [] },

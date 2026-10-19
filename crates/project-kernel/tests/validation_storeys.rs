@@ -179,6 +179,109 @@ fn the_two_storey_fixture_and_a_new_project_stay_valid() {
 }
 
 #[test]
+fn without_a_height_the_kernel_derives_the_distance_to_the_next_storey_and_3_m_for_the_top_one() {
+    // As in a project from before Storey heights; 6.2 - 2.8 rounds to 3.4.
+    let fixture = project_with_storeys(
+        r#"[
+            {"id":"storey-001","name":"Untergeschoss","elevation":-2.5},
+            {"id":"storey-ground","name":"Erdgeschoss","elevation":0.0},
+            {"id":"storey-002","name":"Obergeschoss","elevation":2.8},
+            {"id":"storey-003","name":"Dachgeschoss","elevation":6.2}
+        ]"#,
+    );
+    let without_top_height = project_with_storeys(
+        r#"[
+            {"id":"storey-ground","name":"Erdgeschoss","elevation":0.0},
+            {"id":"storey-001","name":"Obergeschoss","elevation":3.0,"height":4.5}
+        ]"#,
+    );
+
+    for (fixture, heights) in [
+        (
+            &fixture,
+            &[
+                ("storey-001", 2.5),
+                ("storey-ground", 2.8),
+                ("storey-002", 3.4),
+                ("storey-003", 3.0),
+            ][..],
+        ),
+        (
+            &without_top_height,
+            &[("storey-ground", 3.0), ("storey-001", 4.5)][..],
+        ),
+    ] {
+        let snapshot = load_project(fixture.path()).unwrap();
+        let derived = snapshot
+            .storeys()
+            .iter()
+            .map(|storey| (storey.id(), storey.height()))
+            .collect::<Vec<_>>();
+        assert_eq!(derived, heights);
+        assert_eq!(
+            validate_project(&snapshot).status(),
+            ValidationStatus::Valid
+        );
+    }
+}
+
+#[test]
+fn a_storey_height_that_is_no_number_greater_than_0_is_a_validation_error() {
+    // The top Storey's height is free, but it must be a number greater than 0 as well.
+    let fixture = project_with_storeys(
+        r#"[
+            {"id":"storey-ground","name":"Erdgeschoss","elevation":0.0,"height":0.0},
+            {"id":"storey-001","name":"Obergeschoss","elevation":3.0,"height":"3.0"},
+            {"id":"storey-002","name":"Dachgeschoss","elevation":6.0,"height":null},
+            {"id":"storey-003","name":"Dach","elevation":9.0,"height":-1.0}
+        ]"#,
+    );
+
+    let report = validate(&fixture);
+
+    let messages = ["storey-ground", "storey-001", "storey-002", "storey-003"]
+        .map(|id| format!("Storey {id} height must be a finite number greater than 0"));
+    assert_eq!(
+        diagnostic_tuples(&report),
+        ["storey-ground", "storey-001", "storey-002", "storey-003"]
+            .iter()
+            .zip(&messages)
+            .map(|(id, message)| (
+                ValidationSeverity::Error,
+                Some(Path::new("storeys.json")),
+                Some(*id),
+                message.as_str(),
+            ))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn a_storey_height_other_than_the_distance_to_the_next_storey_is_a_validation_error() {
+    // Off by more than 1e-9 m below storey-001; within it below storey-002, where
+    // 6.2 - 3.2 is 3.0000000000000004; the top Storey's height is free.
+    let fixture = project_with_storeys(
+        r#"[
+            {"id":"storey-ground","name":"Erdgeschoss","elevation":0.0,"height":3.0},
+            {"id":"storey-001","name":"Obergeschoss","elevation":3.2,"height":3.0},
+            {"id":"storey-002","name":"Dachgeschoss","elevation":6.2,"height":4.5}
+        ]"#,
+    );
+
+    let report = validate(&fixture);
+
+    assert_eq!(
+        diagnostic_tuples(&report),
+        [(
+            ValidationSeverity::Error,
+            Some(Path::new("storeys.json")),
+            Some("storey-ground"),
+            "Storey storey-ground height 3 must equal the distance 3.2 to the next Storey storey-001",
+        )]
+    );
+}
+
+#[test]
 fn a_storey_without_a_name_that_is_more_than_whitespace_is_a_validation_error() {
     let fixture = project_with_storeys(
         r#"[

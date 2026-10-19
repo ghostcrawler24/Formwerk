@@ -10,13 +10,17 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::id_counters::ID_COUNTERS_RECORD;
-use crate::numerical_interpretation::{number_field, wall_axis, wall_axis_length, wall_height};
+use crate::numerical_interpretation::{
+    number_field, round_coordinate, wall_axis, wall_axis_length, wall_height,
+};
 use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
 };
 use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
+/// How far a Storey height may be from the distance to the next Storey, in metres.
+const STOREY_HEIGHT_TOLERANCE: f64 = 1e-9;
 /// Project Records every Formwerk project has, in the order their absence is reported.
 pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
 const MVP_OBJECT_TYPES: &[&str] = &[
@@ -303,6 +307,66 @@ fn validate_storey_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<Vali
             }
         }
         preceding = Some((label, elevation));
+    }
+
+    validate_storey_heights(record, storeys, diagnostics);
+}
+
+/// The Storey height `height` of each Storey in `storeys`, where it has one: a finite number
+/// greater than 0 and, but for the top Storey, the distance to the next Storey in the file
+/// with a valid elevation above it, within 1e-9 m. Without `height` the kernel derives it,
+/// so that is no error.
+fn validate_storey_heights(
+    record: &ProjectRecord,
+    storeys: &[Value],
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let elevations = storeys
+        .iter()
+        .map(|storey| {
+            storey
+                .get("elevation")
+                .and_then(Value::as_f64)
+                .filter(|elevation| elevation.is_finite())
+        })
+        .collect::<Vec<_>>();
+    for (index, storey) in storeys.iter().enumerate() {
+        let Some(height) = storey.get("height") else {
+            continue;
+        };
+        let id = string_field(storey, "id");
+        let label = id.unwrap_or("<unknown>");
+        let Some(height) = height
+            .as_f64()
+            .filter(|height| height.is_finite() && *height > 0.0)
+        else {
+            diagnostics.push(ValidationDiagnostic::storey_error(
+                record,
+                id,
+                format!("Storey {label} height must be a finite number greater than 0"),
+            ));
+            continue;
+        };
+        let Some(elevation) = elevations[index] else {
+            continue;
+        };
+        let next = (index + 1..storeys.len())
+            .find_map(|next| Some((next, elevations[next]?)))
+            .filter(|(_, next_elevation)| *next_elevation > elevation);
+        if let Some((next, next_elevation)) = next {
+            let distance = next_elevation - elevation;
+            if (height - distance).abs() > STOREY_HEIGHT_TOLERANCE {
+                let next_label = string_field(&storeys[next], "id").unwrap_or("<unknown>");
+                diagnostics.push(ValidationDiagnostic::storey_error(
+                    record,
+                    id,
+                    format!(
+                        "Storey {label} height {height} must equal the distance {} to the next Storey {next_label}",
+                        round_coordinate(distance)
+                    ),
+                ));
+            }
+        }
     }
 }
 

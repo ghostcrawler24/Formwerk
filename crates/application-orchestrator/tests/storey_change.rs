@@ -9,22 +9,57 @@ mod support;
 use support::{FakeEngine, UserDataFolder, orchestrator_with};
 
 /// An entry of the new list: an existing Storey with its ID, a new one with `None`.
-fn storey(id: Option<&str>, name: &str, elevation: f64) -> StoreyEntry {
+fn storey(id: Option<&str>, name: &str, elevation: f64, height: f64) -> StoreyEntry {
     StoreyEntry {
         id: id.map(str::to_string),
         name: name.to_string(),
         elevation,
+        height,
     }
 }
 
 /// The list of the fixture `valid-two-storeys` with „Neues Geschoss“ inserted above the
-/// ground storey: the upper storey moves up by its storey height of 3 m.
+/// ground storey: the upper storey moves up by its storey height of 3 m and gets the free
+/// height of the top Storey, 2.5 m.
 fn inserted_above_ground() -> Vec<StoreyEntry> {
     vec![
-        storey(Some("storey-ground"), "Ground Storey", 0.0),
-        storey(None, "Neues Geschoss", 3.0),
-        storey(Some("storey-upper"), "Upper Storey", 6.0),
+        storey(Some("storey-ground"), "Ground Storey", 0.0, 3.0),
+        storey(None, "Neues Geschoss", 3.0, 3.0),
+        storey(Some("storey-upper"), "Upper Storey", 6.0, 2.5),
     ]
+}
+
+#[test]
+fn the_state_holds_the_height_of_each_storey_derived_where_storeys_json_has_none() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("minimal-valid-project");
+    // As in a project from before Storey heights, but for the top Storey.
+    project.write(
+        "storeys.json",
+        r#"{
+  "recordSchemaVersion": 1,
+  "type": "storeyCollection",
+  "storeys": [
+    {"id": "storey-001", "name": "Untergeschoss", "elevation": -2.5},
+    {"id": "storey-ground", "name": "Ground Storey", "elevation": 0.0},
+    {"id": "storey-002", "name": "Obergeschoss", "elevation": 2.8, "height": 4.5}
+  ]
+}
+"#,
+    );
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.diagnostics, []);
+    assert_eq!(
+        state.storeys,
+        [
+            project_storey("storey-001", "Untergeschoss", -2.5, 2.5),
+            project_storey("storey-ground", "Ground Storey", 0.0, 2.8),
+            project_storey("storey-002", "Obergeschoss", 2.8, 4.5),
+        ]
+    );
 }
 
 #[test]
@@ -45,9 +80,9 @@ fn after_a_storey_change_the_state_holds_the_new_storeys_with_scenes_and_only_mo
     assert_eq!(
         result.state.storeys,
         [
-            project_storey("storey-ground", "Ground Storey", 0.0),
-            project_storey("storey-001", "Neues Geschoss", 3.0),
-            project_storey("storey-upper", "Upper Storey", 6.0),
+            project_storey("storey-ground", "Ground Storey", 0.0, 3.0),
+            project_storey("storey-001", "Neues Geschoss", 3.0, 3.0),
+            project_storey("storey-upper", "Upper Storey", 6.0, 2.5),
         ]
     );
     assert_eq!(
@@ -76,7 +111,7 @@ fn a_storey_change_the_kernel_blocks_names_its_errors_and_is_no_undo_step() {
 
     // storey-upper still holds wall-002.
     let result = orchestrator
-        .change_storeys(&[storey(Some("storey-ground"), "Ground Storey", 0.0)])
+        .change_storeys(&[storey(Some("storey-ground"), "Ground Storey", 0.0, 3.0)])
         .unwrap();
 
     assert_eq!(result.status, ChangeStatus::Blocked);
@@ -93,6 +128,19 @@ fn a_storey_change_the_kernel_blocks_names_its_errors_and_is_no_undo_step() {
 fn a_storey_change_without_a_difference_is_no_undo_step_and_keeps_wiederholen() {
     let user_data = UserDataFolder::new();
     let project = support::fixture_project("valid-two-storeys");
+    // With the heights, which the kernel would otherwise write with the first change.
+    project.write(
+        "storeys.json",
+        r#"{
+  "recordSchemaVersion": 1,
+  "type": "storeyCollection",
+  "storeys": [
+    {"id": "storey-ground", "name": "Ground Storey", "elevation": 0.0, "height": 3.0},
+    {"id": "storey-upper", "name": "Upper Storey", "elevation": 3.0, "height": 3.0}
+  ]
+}
+"#,
+    );
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
     orchestrator
@@ -104,8 +152,8 @@ fn a_storey_change_without_a_difference_is_no_undo_step_and_keeps_wiederholen() 
 
     let result = orchestrator
         .change_storeys(&[
-            storey(Some("storey-ground"), "Ground Storey", 0.0),
-            storey(Some("storey-upper"), "Upper Storey", 3.0),
+            storey(Some("storey-ground"), "Ground Storey", 0.0, 3.0),
+            storey(Some("storey-upper"), "Upper Storey", 3.0, 3.0),
         ])
         .unwrap();
 
@@ -123,11 +171,12 @@ fn assert_accepted(result: &ChangeResult) {
     );
 }
 
-fn project_storey(id: &str, name: &str, elevation: f64) -> ProjectStorey {
+fn project_storey(id: &str, name: &str, elevation: f64, height: f64) -> ProjectStorey {
     ProjectStorey {
         id: id.to_string(),
         name: name.to_string(),
         elevation,
+        height,
     }
 }
 

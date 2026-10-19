@@ -44,6 +44,10 @@ pub struct ProjectStorey {
     pub name: String,
     /// Elevation of the Storey (metres).
     pub elevation: f64,
+    /// Storey height (metres): the distance to the next Storey above, free for the top one.
+    /// Derived by the kernel where `storeys.json` has none: the distance to the next
+    /// Storey, 3.0 for the top one.
+    pub height: f64,
 }
 
 /// A Validation Error or Warning of the Project Kernel.
@@ -88,6 +92,7 @@ impl ProjectState {
                     id: storey.id().to_string(),
                     name: storey.name().to_string(),
                     elevation: storey.elevation(),
+                    height: storey.height(),
                 })
                 .collect(),
             diagnostics: project

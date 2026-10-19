@@ -12,7 +12,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Musterhaus with its Erdgeschoss at 0.00 m and, with `upper`, an Obergeschoss at 3.00 m. */
+/**
+ * Musterhaus with its Erdgeschoss at 0.00 m and, with `upper`, an Obergeschoss at 3.00 m;
+ * every Storey 3.00 m high.
+ */
 function musterhaus({ upper = false } = {}): ProjectState {
   const project = mockProject(FOLDER, "Musterhaus");
   if (!upper) {
@@ -20,8 +23,31 @@ function musterhaus({ upper = false } = {}): ProjectState {
   }
   return {
     ...project,
-    storeys: [...project.storeys, { id: "storey-001", name: "Obergeschoss", elevation: 3 }],
+    storeys: [
+      ...project.storeys,
+      { id: "storey-001", name: "Obergeschoss", elevation: 3, height: 3 },
+    ],
     scenes: [...project.scenes, { storeyId: "storey-001", meshes: [] }],
+  };
+}
+
+/**
+ * Musterhaus with three Storeys of different heights: Erdgeschoss at 0.00 m, 3.20 m high,
+ * Obergeschoss at 3.20 m, 2.80 m high, and Dachgeschoss at 6.00 m, 2.50 m high.
+ */
+function threeStoreys(): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  return {
+    ...project,
+    storeys: [
+      { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3.2 },
+      { id: "storey-001", name: "Obergeschoss", elevation: 3.2, height: 2.8 },
+      { id: "storey-002", name: "Dachgeschoss", elevation: 6, height: 2.5 },
+    ],
+    scenes: ["storey-ground", "storey-001", "storey-002"].map((storeyId) => ({
+      storeyId,
+      meshes: [],
+    })),
   };
 }
 
@@ -85,9 +111,21 @@ function elevationField(row: HTMLElement): HTMLInputElement {
   return within(row).getByRole("textbox", { name: "Höhenlage" });
 }
 
-/** Name and elevation of each row of the popup, from top to bottom, as the fields show them. */
+/** The field „Geschosshöhe“ of `row`. */
+function heightField(row: HTMLElement): HTMLInputElement {
+  return within(row).getByRole("textbox", { name: "Geschosshöhe" });
+}
+
+/**
+ * Name, elevation and Storey height of each row of the popup, from top to bottom, as the
+ * fields show them.
+ */
 function rows(dialog: HTMLElement): string[][] {
-  return storeyRows(dialog).map((row) => [nameField(row).value, elevationField(row).value]);
+  return storeyRows(dialog).map((row) => [
+    nameField(row).value,
+    elevationField(row).value,
+    heightField(row).value,
+  ]);
 }
 
 /** The name of the marked row. */
@@ -133,8 +171,8 @@ test("the popup lists the Storeys with the highest on top and elevations in metr
   const dialog = await openStoreys(backendWith(musterhaus({ upper: true })));
 
   expect(rows(dialog)).toEqual([
-    ["Obergeschoss", "3.000"],
-    ["Erdgeschoss", "0.000"],
+    ["Obergeschoss", "3.000", "3.000"],
+    ["Erdgeschoss", "0.000", "3.000"],
   ]);
   expect(marked(dialog)).toBe("Obergeschoss");
 
@@ -149,8 +187,8 @@ test("„Darüber einfügen“ over the top Storey puts „Neues Geschoss“ 3.0
   click(dialog, "Darüber einfügen");
 
   expect(rows(dialog)).toEqual([
-    ["Neues Geschoss", "3.000"],
-    ["Erdgeschoss", "0.000"],
+    ["Neues Geschoss", "3.000", "3.000"],
+    ["Erdgeschoss", "0.000", "3.000"],
   ]);
   expect(marked(dialog)).toBe("Neues Geschoss");
 });
@@ -164,9 +202,9 @@ test("„Darüber einfügen“ over the Erdgeschoss with a Storey at 3.00 m puts
   click(dialog, "Darüber einfügen");
 
   expect(rows(dialog)).toEqual([
-    ["Obergeschoss", "6.000"],
-    ["Neues Geschoss", "3.000"],
-    ["Erdgeschoss", "0.000"],
+    ["Obergeschoss", "6.000", "3.000"],
+    ["Neues Geschoss", "3.000", "3.000"],
+    ["Erdgeschoss", "0.000", "3.000"],
   ]);
   expect(marked(dialog)).toBe("Neues Geschoss");
   expect(changeStoreys).not.toHaveBeenCalled();
@@ -176,8 +214,8 @@ test("„Darunter einfügen“ works the other way round: under the lowest Store
   const single = await openStoreys(backendWith(musterhaus()));
   click(single, "Darunter einfügen");
   expect(rows(single)).toEqual([
-    ["Erdgeschoss", "0.000"],
-    ["Neues Geschoss", "-3.000"],
+    ["Erdgeschoss", "0.000", "3.000"],
+    ["Neues Geschoss", "-3.000", "3.000"],
   ]);
   expect(marked(single)).toBe("Neues Geschoss");
   // A new start of the app for the second project.
@@ -188,9 +226,9 @@ test("„Darunter einfügen“ works the other way round: under the lowest Store
   click(dialog, "Darunter einfügen");
 
   expect(rows(dialog)).toEqual([
-    ["Obergeschoss", "3.000"],
-    ["Neues Geschoss", "0.000"],
-    ["Erdgeschoss", "-3.000"],
+    ["Obergeschoss", "3.000", "3.000"],
+    ["Neues Geschoss", "0.000", "3.000"],
+    ["Erdgeschoss", "-3.000", "3.000"],
   ]);
   expect(marked(dialog)).toBe("Neues Geschoss");
 });
@@ -218,9 +256,9 @@ test("OK hands the list from bottom to top to changeStoreys; accepted, the popup
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
-    { id: "storey-ground", name: "Erdgeschoss", elevation: 0 },
-    { id: null, name: "Neues Geschoss", elevation: 3 },
-    { id: "storey-001", name: "Obergeschoss", elevation: 6 },
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
+    { id: null, name: "Neues Geschoss", elevation: 3, height: 3 },
+    { id: "storey-001", name: "Obergeschoss", elevation: 6, height: 3 },
   ]);
   expect(tabs()).toEqual([
     "Grundriss Erdgeschoss",
@@ -260,8 +298,8 @@ test("a blocked result keeps the popup open with the message and its list", asyn
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
   expect(screen.getByRole("dialog", { name: "Geschosse" })).toBe(dialog);
   expect(rows(dialog)).toEqual([
-    ["Neues Geschoss", "3.000"],
-    ["Erdgeschoss", "0.000"],
+    ["Neues Geschoss", "3.000", "3.000"],
+    ["Erdgeschoss", "0.000", "3.000"],
   ]);
   expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
 });
@@ -276,7 +314,7 @@ test("„Abbrechen“ and Escape close the popup without a change", async () => 
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   const again = openStoreysAgain();
-  expect(rows(again)).toEqual([["Erdgeschoss", "0.000"]]);
+  expect(rows(again)).toEqual([["Erdgeschoss", "0.000", "3.000"]]);
   click(again, "Darunter einfügen");
   // jsdom does not close a dialog on Escape; the browser closes it like this.
   act(() => (again as HTMLDialogElement).close());
@@ -294,17 +332,17 @@ test("renaming a Storey and typing a new elevation send them with changeStoreys,
   type(nameField(row(dialog, "Obergeschoss")), "Dachgeschoss");
   type(elevationField(row(dialog, "Dachgeschoss")), "3.2456");
 
-  // Shown with three decimals, as it goes to the core.
+  // Shown with three decimals, as it goes to the core; the Erdgeschoss grows with it.
   expect(rows(dialog)).toEqual([
-    ["Dachgeschoss", "3.246"],
-    ["Erdgeschoss", "0.000"],
+    ["Dachgeschoss", "3.246", "3.000"],
+    ["Erdgeschoss", "0.000", "3.246"],
   ]);
   click(dialog, "OK");
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
-    { id: "storey-ground", name: "Erdgeschoss", elevation: 0 },
-    { id: "storey-001", name: "Dachgeschoss", elevation: 3.246 },
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3.246 },
+    { id: "storey-001", name: "Dachgeschoss", elevation: 3.246, height: 3 },
   ]);
   expect(tabs()).toEqual(["Grundriss Erdgeschoss", "Grundriss Dachgeschoss"]);
 });
@@ -323,8 +361,8 @@ test("the name of a new row has the focus and is selected, so typing renames it 
   click(dialog, "OK");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
-    { id: "storey-ground", name: "Erdgeschoss", elevation: 0 },
-    { id: null, name: "Obergeschoss", elevation: 3 },
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
+    { id: null, name: "Obergeschoss", elevation: 3, height: 3 },
   ]);
 });
 
@@ -352,6 +390,7 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
   for (const field of [
     nameField(row(dialog, "Erdgeschoss")),
     elevationField(row(dialog, "Erdgeschoss")),
+    heightField(row(dialog, "Erdgeschoss")),
   ]) {
     fireEvent.focus(field);
     fireEvent.keyDown(field, { key: "z", ctrlKey: true });
@@ -406,8 +445,8 @@ test("an elevation typed with a comma, as in German, counts like one with a poin
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
-    { id: "storey-ground", name: "Erdgeschoss", elevation: 0 },
-    { id: "storey-001", name: "Obergeschoss", elevation: 3.25 },
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3.25 },
+    { id: "storey-001", name: "Obergeschoss", elevation: 3.25, height: 3 },
   ]);
 });
 
@@ -422,12 +461,12 @@ test("„Löschen“ removes the marked row and marks the one below; with the la
   click(dialog, "Löschen");
 
   expect(rows(dialog)).toEqual([
-    ["Erdgeschoss", "0.000"],
-    ["Neues Geschoss", "-3.000"],
+    ["Erdgeschoss", "0.000", "3.000"],
+    ["Neues Geschoss", "-3.000", "3.000"],
   ]);
   expect(marked(dialog)).toBe("Erdgeschoss");
   click(dialog, "Löschen");
-  expect(rows(dialog)).toEqual([["Neues Geschoss", "-3.000"]]);
+  expect(rows(dialog)).toEqual([["Neues Geschoss", "-3.000", "3.000"]]);
   expect(marked(dialog)).toBe("Neues Geschoss");
   expect(button(dialog, "Löschen")).toBeDisabled();
   expect(changeStoreys).not.toHaveBeenCalled();
@@ -444,7 +483,7 @@ test("OK after „Löschen“ sends the list without the row; accepted, the Stor
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
-    { id: "storey-ground", name: "Erdgeschoss", elevation: 0 },
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
   ]);
   expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
 });
@@ -470,11 +509,178 @@ test("deleting a Storey with a wall on it is blocked: the popup stays open with 
     "Die Geschosse wurden nicht geändert: baseStorey references missing Storey storey-001.",
   );
   expect(screen.getByRole("dialog", { name: "Geschosse" })).toBe(dialog);
-  expect(rows(dialog)).toEqual([["Erdgeschoss", "0.000"]]);
+  expect(rows(dialog)).toEqual([["Erdgeschoss", "0.000", "3.000"]]);
   expect(tabs()).toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss"]);
   const state = await backend.projectState();
   expect(state.status === "ok" && state.data.storeys.map((storey) => storey.id)).toEqual([
     "storey-ground",
     "storey-001",
   ]);
+});
+
+test("the column „Geschosshöhe“ shows the height of each Storey in metres with three decimals", async () => {
+  const dialog = await openStoreys(backendWith(threeStoreys()));
+
+  expect(within(dialog).getByRole("columnheader", { name: "Geschosshöhe (m)" })).toBeInTheDocument();
+  expect(rows(dialog)).toEqual([
+    ["Dachgeschoss", "6.000", "2.500"],
+    ["Obergeschoss", "3.200", "2.800"],
+    ["Erdgeschoss", "0.000", "3.200"],
+  ]);
+});
+
+test("a new height of a Storey moves every Storey above by the difference while it is typed, before OK; OK sends the heights", async () => {
+  const backend = backendWith(threeStoreys());
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+  const field = heightField(row(dialog, "Erdgeschoss"));
+
+  // Typed with a comma, the field not yet left.
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: "3,0" } });
+
+  expect(rows(dialog)).toEqual([
+    ["Dachgeschoss", "5.800", "2.500"],
+    ["Obergeschoss", "3.000", "2.800"],
+    ["Erdgeschoss", "0.000", "3,0"],
+  ]);
+  expect(changeStoreys).not.toHaveBeenCalled();
+  fireEvent.blur(field);
+  expect(field).toHaveValue("3.000");
+  // The height of the top Storey is free: nothing moves.
+  type(heightField(row(dialog, "Dachgeschoss")), "4.1234");
+  expect(rows(dialog)).toEqual([
+    ["Dachgeschoss", "5.800", "4.123"],
+    ["Obergeschoss", "3.000", "2.800"],
+    ["Erdgeschoss", "0.000", "3.000"],
+  ]);
+
+  click(dialog, "OK");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
+    { id: "storey-001", name: "Obergeschoss", elevation: 3, height: 2.8 },
+    { id: "storey-002", name: "Dachgeschoss", elevation: 5.8, height: 4.123 },
+  ]);
+});
+
+test("a height that is no number greater than 0 marks its field, moves nothing and greys out OK", async () => {
+  const backend = backendWith(threeStoreys());
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+
+  for (const text of ["0", "-1", "drei"]) {
+    const field = heightField(row(dialog, "Obergeschoss"));
+    type(field, text);
+
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(rows(dialog)[0]).toEqual(["Dachgeschoss", "6.000", "2.500"]);
+    expect(button(dialog, "OK")).toBeDisabled();
+    expect(button(dialog, "Darüber einfügen")).toBeDisabled();
+    fireEvent.submit(field);
+  }
+  expect(changeStoreys).not.toHaveBeenCalled();
+});
+
+test("a new elevation of a Storey changes the height of the one below, and the Storeys above keep their heights", async () => {
+  const dialog = await openStoreys(backendWith(threeStoreys()));
+
+  type(elevationField(row(dialog, "Obergeschoss")), "3.5");
+
+  expect(rows(dialog)).toEqual([
+    ["Dachgeschoss", "6.300", "2.500"],
+    ["Obergeschoss", "3.500", "2.800"],
+    ["Erdgeschoss", "0.000", "3.500"],
+  ]);
+});
+
+test("„Darüber einfügen“ puts the new Storey at the marked one's elevation plus its height, with that height, and moves the Storeys above by it", async () => {
+  const dialog = await openStoreys(backendWith(threeStoreys()));
+  fireEvent.click(row(dialog, "Obergeschoss"));
+
+  click(dialog, "Darüber einfügen");
+
+  expect(rows(dialog)).toEqual([
+    ["Dachgeschoss", "8.800", "2.500"],
+    ["Neues Geschoss", "6.000", "2.800"],
+    ["Obergeschoss", "3.200", "2.800"],
+    ["Erdgeschoss", "0.000", "3.200"],
+  ]);
+  // Over the top Storey, with the top Storey's height.
+  fireEvent.click(row(dialog, "Dachgeschoss"));
+  click(dialog, "Darüber einfügen");
+  expect(rows(dialog).slice(0, 2)).toEqual([
+    ["Neues Geschoss", "11.300", "2.500"],
+    ["Dachgeschoss", "8.800", "2.500"],
+  ]);
+});
+
+test("„Darunter einfügen“ gives the new Storey the height of the one below and moves the Storeys below down by it", async () => {
+  const backend = backendWith(threeStoreys());
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+  fireEvent.click(row(dialog, "Obergeschoss"));
+
+  click(dialog, "Darunter einfügen");
+
+  expect(rows(dialog)).toEqual([
+    ["Dachgeschoss", "6.000", "2.500"],
+    ["Obergeschoss", "3.200", "2.800"],
+    ["Neues Geschoss", "0.000", "3.200"],
+    ["Erdgeschoss", "-3.200", "3.200"],
+  ]);
+  click(dialog, "OK");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
+    { id: "storey-ground", name: "Erdgeschoss", elevation: -3.2, height: 3.2 },
+    { id: null, name: "Neues Geschoss", elevation: 0, height: 3.2 },
+    { id: "storey-001", name: "Obergeschoss", elevation: 3.2, height: 2.8 },
+    { id: "storey-002", name: "Dachgeschoss", elevation: 6, height: 2.5 },
+  ]);
+});
+
+test("„Löschen“ between two Storeys gives the one below the distance to the one above as its height", async () => {
+  const dialog = await openStoreys(backendWith(threeStoreys()));
+  fireEvent.click(row(dialog, "Obergeschoss"));
+
+  click(dialog, "Löschen");
+
+  expect(rows(dialog)).toEqual([
+    ["Dachgeschoss", "6.000", "2.500"],
+    ["Erdgeschoss", "0.000", "6.000"],
+  ]);
+});
+
+test("OK with a new height moves the walls of the Storeys above in the mock, as the core does", async () => {
+  const project = threeStoreys();
+  const backend = backendWith({
+    ...project,
+    scenes: [
+      project.scenes[0],
+      {
+        storeyId: "storey-001",
+        meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3.2 })],
+      },
+      project.scenes[2],
+    ],
+  });
+  const dialog = await openStoreys(backend);
+
+  type(heightField(row(dialog, "Erdgeschoss")), "3.4");
+  click(dialog, "OK");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const state = await backend.projectState();
+  if (state.status === "error") {
+    throw new Error(state.error.message);
+  }
+  expect(state.data.storeys.map((storey) => [storey.elevation, storey.height])).toEqual([
+    [0, 3.4],
+    [3.4, 2.8],
+    [6.2, 2.5],
+  ]);
+  const wall = state.data.scenes[1].meshes[0];
+  expect(Math.min(...wall.positions.filter((_, index) => index % 3 === 2))).toBeCloseTo(3.4, 9);
+  expect(state.data.undo).toBe("Geschosse ändern");
 });

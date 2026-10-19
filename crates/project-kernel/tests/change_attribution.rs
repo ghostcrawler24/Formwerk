@@ -143,7 +143,11 @@ fn storey_formatting_and_unprojected_fields_do_not_produce_change_entries() {
 fn editing_one_storey_in_a_shared_record_updates_only_that_project_entity() {
     let fixture = shared_storey_fixture();
     let before = load_project(fixture.path()).unwrap();
-    fixture.write("storeys.json", STOREYS.replace("3.0", "3.5"));
+    // A new elevation would also change the derived Storey height of the one below.
+    fixture.write(
+        "storeys.json",
+        STOREYS.replace("Upper Storey", "Upper Storey Revised"),
+    );
     let after = load_project(fixture.path()).unwrap();
 
     let summary = summarize_project_change(&before, &after);

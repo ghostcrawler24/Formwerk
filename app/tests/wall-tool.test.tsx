@@ -22,7 +22,7 @@ afterEach(() => {
 /** The mock with the empty project Musterhaus: an Erdgeschoss and an Obergeschoss. */
 function musterhausBackend(): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
-  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8 });
+  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8, height: 3 });
   project.scenes.push({ storeyId: "storey-upper", meshes: [] });
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],

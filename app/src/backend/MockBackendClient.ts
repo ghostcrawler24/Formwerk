@@ -348,11 +348,11 @@ export class MockBackendClient implements BackendClient {
     const changedStoreys = storeys
       .map((entry): ProjectStorey => {
         if (entry.id !== null) {
-          return { id: entry.id, name: entry.name, elevation: entry.elevation };
+          return { id: entry.id, name: entry.name, elevation: entry.elevation, height: entry.height };
         }
         storeyNumber += 1;
         const id = `storey-${String(storeyNumber).padStart(3, "0")}`;
-        return { id, name: entry.name, elevation: entry.elevation };
+        return { id, name: entry.name, elevation: entry.elevation, height: entry.height };
       })
       .sort((lower, upper) => lower.elevation - upper.elevation);
 
@@ -378,7 +378,8 @@ export class MockBackendClient implements BackendClient {
         return (
           storey.id === before.id &&
           storey.name === before.name &&
-          storey.elevation === before.elevation
+          storey.elevation === before.elevation &&
+          storey.height === before.height
         );
       });
     if (unchanged) {
@@ -500,7 +501,7 @@ export function mockProject(folder: string, name: string): ProjectState {
   return {
     folder,
     name,
-    storeys: [{ id: "storey-ground", name: "Erdgeschoss", elevation: 0 }],
+    storeys: [{ id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 }],
     diagnostics: [],
     geometryHints: [],
     scenes: [{ storeyId: "storey-ground", meshes: [] }],
@@ -622,6 +623,19 @@ function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]):
     }
     preceding = storey;
   }
+  storeys.forEach((storey, index) => {
+    if (!Number.isFinite(storey.height) || storey.height <= 0) {
+      errors.push(`Storey ${storey.id} height must be a finite number greater than 0`);
+      return;
+    }
+    const next = storeys[index + 1];
+    const distance = next === undefined ? null : next.elevation - storey.elevation;
+    if (distance !== null && distance > 0 && Math.abs(storey.height - distance) > 1e-9) {
+      errors.push(
+        `Storey ${storey.id} height ${storey.height} must equal the distance ${Math.round(distance * 1e9) / 1e9} to the next Storey ${next.id}`,
+      );
+    }
+  });
   for (const scene of project.scenes) {
     if (!storeys.some((storey) => storey.id === scene.storeyId)) {
       errors.push(

@@ -360,7 +360,13 @@ name: string;
 /**
  * Elevation of the Storey (metres).
  */
-elevation: number }
+elevation: number; 
+/**
+ * Storey height (metres): the distance to the next Storey above, free for the top one.
+ * Derived by the kernel where `storeys.json` has none: the distance to the next
+ * Storey, 3.0 for the top one.
+ */
+height: number }
 /**
  * A recently used project.
  */
@@ -416,7 +422,12 @@ name: string;
 /**
  * Elevation of the Storey (metres).
  */
-elevation: number }
+elevation: number; 
+/**
+ * Storey height (metres): the distance to the next Storey above, free for the top one.
+ * The kernel writes it for every Storey, also one that had none.
+ */
+height: number }
 /**
  * The display meshes of the walls whose Base Storey is one Storey.
  */

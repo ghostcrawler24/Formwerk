@@ -82,7 +82,7 @@ flowchart LR
     subgraph V["validate_project – Prüfen"]
         direction TB
         v1["Pflichtdateien da?<br/>project.json, storeys.json"] --> v2["JSON lesbar?<br/>Schema-Version gültig?"]
-        v2 --> v3["Projekt (Typ formwerkProject);<br/>Geschosse: mindestens eins, mit Name<br/>und Höhenlage, streng steigend;<br/>Assets"]
+        v2 --> v3["Projekt (Typ formwerkProject);<br/>Geschosse: mindestens eins, mit Name<br/>und Höhenlage, streng steigend;<br/>Geschosshöhe = Abstand zum nächsten;<br/>Assets"]
         v3 --> v4["Bauteile: Typ, Rolle, Geschossbezug,<br/>Host, Öffnung passt in Wand,<br/>Dicke ODER Aufbau"]
         v4 --> vw["Wände: Achse aus zwei Punkten,<br/>mit Länge im Grundriss, waagerecht;<br/>Höhe größer null"]
         vw --> v5["Views, Annotationen, Overrides"]
@@ -113,14 +113,14 @@ flowchart LR
 | [`derivation.rs`](../../crates/project-kernel/src/derivation.rs) | 846 | Hüllquader, Mengen, View-Infos, typisierte Wandparameter, Cache-Schlüssel |
 | [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) | 331 | Zwei Stände vergleichen → Change Entries |
 | [`numerical_interpretation.rs`](../../crates/project-kernel/src/numerical_interpretation.rs) | 47 | Gemeinsame Zahlenauswertung; Koordinaten, die der Kernel selbst ausrechnet, auf 1e-9 m runden |
-| [`creation.rs`](../../crates/project-kernel/src/creation.rs) | 130 | Neues Projekt in einem leeren Ordner anlegen |
+| [`creation.rs`](../../crates/project-kernel/src/creation.rs) | 133 | Neues Projekt in einem leeren Ordner anlegen |
 | [`writing.rs`](../../crates/project-kernel/src/writing.rs) | 177 | Format geschriebener Project Records, neue Datei schreiben, Dateien einer Änderung ganz oder gar nicht schreiben |
 | [`change_application.rs`](../../crates/project-kernel/src/change_application.rs) | 283 | Änderung anwenden: neuen Stand im Speicher prüfen, nur ohne Fehler schreiben, geänderte Dateien mit Inhalt vorher und nachher melden, Rückgängig und Wiederholen mitliefern |
 | [`restoration.rs`](../../crates/project-kernel/src/restoration.rs) | 95 | Wiederherstellen: Einträge prüfen, mit der Platte vergleichen, Rückgängig und Wiederholen aus den geänderten Dateien bilden |
 | [`id_counters.rs`](../../crates/project-kernel/src/id_counters.rs) | 164 | IDs ohne Wiederverwendung vergeben, Zähler gelöschter IDs nachziehen, `id-counters.json` anlegen oder umschreiben |
 | [`moving.rs`](../../crates/project-kernel/src/moving.rs) | 94 | Verschieben: Eingabe prüfen, die Achse der Wände um den Versatz verschieben, Subblocks mitwandern lassen |
 | [`deletion.rs`](../../crates/project-kernel/src/deletion.rs) | 68 | Löschen: Eingabe prüfen, alles mitlöschen, was über `hostRef` darin sitzt |
-| [`storey_change.rs`](../../crates/project-kernel/src/storey_change.rs) | 153 | Geschosse ändern: neue Liste der Storeys, neue IDs, `storeys.json` nach Höhenlage sortiert, z der Bauteile folgt dem Storey |
+| [`storey_change.rs`](../../crates/project-kernel/src/storey_change.rs) | 159 | Geschosse ändern: neue Liste der Storeys mit Geschosshöhen, neue IDs, `storeys.json` nach Höhenlage sortiert, z der Bauteile folgt dem Storey |
 | [`main.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs) | 183 | CLI: Argumente lesen, Kernel aufrufen, Ergebnis ausgeben |
 | [`tests/support/project_fixture.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/tests/support/project_fixture.rs) | 66 | Test-Hilfe: baut temporäre Projektordner |
 

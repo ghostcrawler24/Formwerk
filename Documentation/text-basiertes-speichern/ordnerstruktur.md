@@ -3,7 +3,7 @@
 ```text
 projekt/                                = Git-Repository
 ├── project.json                        Manifest: ID, Schema-Version, Typ, Name      Gebaut
-├── storeys.json                        Geschosse mit Höhenlage                      Gebaut
+├── storeys.json                        Geschosse mit Höhenlage und Geschosshöhe     Gebaut
 ├── id-counters.json                    höchste je vergebene Nummer pro ID-Präfix    Gebaut
 ├── objects/
 │   ├── wall-001/                       Ordnername = stabile ID
@@ -42,7 +42,7 @@ projekt/                                = Git-Repository
 Ein neues Projekt entsteht in einem **leeren Ordner**. Liegt darin schon irgendetwas, auch nur ein versteckter Ordner wie `.git/`, legt der Project Kernel nichts an und meldet einen Fehler, damit sich ein Projekt nie mit fremden Dateien vermischt. Sonst schreibt er genau zwei Project Records:
 
 - **`project.json`:** `id` = `project-` + Ordnername in Kleinbuchstaben, Umlaute vorher umschrieben (ä → ae, ö → oe, ü → ue, ß → ss), alles außer a–z und 0–9 zu einem `-` zusammengefasst, ohne `-` am Anfang und Ende; `recordSchemaVersion` 1; `type` `formwerkProject`; `name` = Ordnername.
-- **`storeys.json`:** `recordSchemaVersion` 1, `type` `storeyCollection` und ein Storey `storey-ground` „Erdgeschoss“ auf Höhenlage 0.0.
+- **`storeys.json`:** `recordSchemaVersion` 1, `type` `storeyCollection` und ein Storey `storey-ground` „Erdgeschoss“ auf Höhenlage 0.0 mit der Geschosshöhe 3.0.
 
 Aus dem Ordner `Haus Müller` wird so:
 
@@ -63,7 +63,8 @@ Aus dem Ordner `Haus Müller` wird so:
     {
       "id": "storey-ground",
       "name": "Erdgeschoss",
-      "elevation": 0.0
+      "elevation": 0.0,
+      "height": 3.0
     }
   ]
 }
@@ -95,6 +96,8 @@ Wo die einzelnen Teile beschrieben sind:
 - Jeder Storey hat einen `name`, der ohne Leerzeichen am Rand nicht leer ist.
 - Jeder Storey hat als `elevation` (Höhenlage in m) eine endliche Zahl.
 - Die Höhenlagen **steigen in der Reihenfolge der Datei streng an**: Jeder Storey liegt höher als der vor ihm, zwei Storeys auf derselben Höhe sind also ein Fehler. Verglichen wird mit dem nächsten Storey davor, der eine gültige Höhenlage hat.
+- `height` (Geschosshöhe in m, seit dem Nachtrag zu M2, [#48](https://github.com/ghostcrawler24/Formwerk/issues/48)) ist wie in ArchiCAD der **Abstand zum nächsten Storey darüber**; nur beim obersten ist sie frei. Hat ein Storey eine `height`, ist sie eine endliche Zahl größer 0 (`Storey storey-ground height must be a finite number greater than 0`) und, außer beim obersten, gleich dem Abstand zum nächsten Storey dahinter in der Datei, der eine gültige, höhere Höhenlage hat, mit einer Toleranz von 1e-9 m (`Storey storey-ground height 3 must equal the distance 3.2 to the next Storey storey-001`).
+- **Fehlt `height`**, etwa in Projekten von vor dem Nachtrag und in den Fixtures, ist das kein Fehler: Der Kernel leitet sie ab, als Abstand zum nächsten Storey in der Datei (auf 1e-9 m gerundet), beim obersten 3.0, und schreibt sie bei der nächsten Änderung der Storeys.
 
 Die Meldungen stehen wie alle des Kernels auf Englisch, z. B. `Storey storey-001 elevation 0 must be greater than elevation 0 of the preceding Storey storey-ground`. Ein Projekt mit einem solchen Fehler nimmt wie jedes ungültige Projekt keine Änderung an.
 
@@ -102,13 +105,13 @@ Die Meldungen stehen wie alle des Kernels auf Englisch, z. B. `Storey storey-001
 
 **Stand:** Gebaut in M2 ([#44](https://github.com/ghostcrawler24/Formwerk/issues/44)), in der UI über das Popup *Geschosse* (siehe [Storey-Verwaltung](../ui/ui-README.md#storey-verwaltung))
 
-Storeys ändern sich nur über die Änderung „Geschosse ändern“ des Project Kernels. Sie bekommt die vollständige neue Liste der Storeys, jeden mit ID (fehlt bei neuen), Name und Höhenlage:
+Storeys ändern sich nur über die Änderung „Geschosse ändern“ des Project Kernels. Sie bekommt die vollständige neue Liste der Storeys, jeden mit ID (fehlt bei neuen), Name, Höhenlage und Geschosshöhe:
 
-- **Neue Storeys** bekommen IDs `storey-001`, `storey-002` … in der Reihenfolge der Liste, über `id-counters.json` (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)); eine gelöschte ID kommt nie wieder, `storey-ground` zählt nicht mit. Geschrieben werden sie mit `id`, `name` und `elevation`.
-- **Vorhandene Storeys:** Es ändern sich nur `name` und `elevation`; weitere Felder eines Storeys und der Sammlung bleiben samt ihrer Reihenfolge.
+- **Neue Storeys** bekommen IDs `storey-001`, `storey-002` … in der Reihenfolge der Liste, über `id-counters.json` (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)); eine gelöschte ID kommt nie wieder, `storey-ground` zählt nicht mit. Geschrieben werden sie mit `id`, `name`, `elevation` und `height`.
+- **Vorhandene Storeys:** Es ändern sich nur `name`, `elevation` und `height`. `height` schreibt der Kernel auch bei einem Storey, der bisher keine hatte, hinter seine vorhandenen Felder; weitere Felder eines Storeys und der Sammlung bleiben samt ihrer Reihenfolge.
 - **Gelöscht** wird jeder Storey, der in der Liste fehlt. Steht noch ein Bauteil auf ihm (Base oder Top Storey), blockiert die Prüfung die Änderung (`baseStorey references missing Storey …`); mitgelöscht wird nichts. Liegt der Zähler `storey` in `id-counters.json` unter der Nummer eines gelöschten Storeys (etwa ein von Hand angelegter `storey-001` ohne die Datei), hebt der Kernel ihn in derselben Änderung darauf, damit die ID nie wiederkommt.
 - **Reihenfolge:** Der Kernel schreibt `storeys.json` aufsteigend nach Höhenlage.
 - **Bauteile folgen ihrem Storey:** Ändert sich die Höhenlage eines bleibenden Storeys um Δ, verschiebt der Kernel in derselben Änderung das z aller Achspunkte jedes Bauteils mit diesem Base Storey und einer `placement.axis` um Δ, auf 1e-9 m gerundet (siehe [Wand](../zeichenwerkzeuge/wand.md)).
-- Eine **ID, die keinen Storey nennt**, ist eine ungültige Änderung; geschrieben wird nichts. Alles andere, auch die Regeln oben, entscheidet die Prüfung. Eine Liste ohne Unterschied ändert keine Datei.
+- Eine **ID, die keinen Storey nennt**, ist eine ungültige Änderung; geschrieben wird nichts. Alles andere, auch die Regeln oben, entscheidet die Prüfung, etwa eine Geschosshöhe, die nicht zum Abstand passt. Welche Storeys rücken, wenn sich eine Geschosshöhe ändert, rechnet das Popup aus; der Kernel bekommt die fertigen Höhenlagen. Eine Liste ohne Unterschied ändert keine Datei; in einem Projekt ohne `height` schreibt dieselbe Liste die Geschosshöhen und ändert damit `storeys.json`.
 
 Quellen: [`dokumentation/cadagent/git/ordnerstruktur.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/ordnerstruktur.md), [`verbindungen.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/verbindungen.md) · Alle Beispiele: [`fixtures/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/) · Konventionen: [`README.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/README.md)
