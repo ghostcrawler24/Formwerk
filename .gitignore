@@ -3,3 +3,6 @@ node_modules/
 dist/
 # Von tauri-build erzeugte JSON-Schemas der Capabilities.
 app/src-tauri/gen/
+
+# Worktrees der Claude-Code-Agents (lokal, nie einchecken).
+.claude/worktrees/
