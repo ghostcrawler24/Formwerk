@@ -209,6 +209,16 @@ export interface ViewportOptions {
     hotspots: readonly ViewportHotspot[],
   ) => void;
   /**
+   * A right click: built like `onPick`, with the component and the hotspots under the
+   * pointer, but no `onPick` and no `onPointer`, e.g. for a context menu. The browser's
+   * own menu does not open.
+   */
+  readonly onContextPick?: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => void;
+  /**
    * The pointer moved or clicked; not while the middle button moves the view. During a
    * drag it moves, but there is no click.
    */
@@ -742,6 +752,27 @@ export class Viewport {
       () => {
         this.#spaceHeld = false;
         this.#showCursor();
+      },
+      options,
+    );
+    host.addEventListener(
+      "contextmenu",
+      (event) => {
+        event.preventDefault();
+        const point = this.#toProject(event);
+        if (point !== null) {
+          const meshes = this.#pick(event);
+          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
+          this.#options.onContextPick?.(
+            bodies[0] ?? null,
+            { kind: "click", point, shift: event.shiftKey, pixelsPerMetre: this.#pixelsPerMetre },
+            [
+              ...this.#endpoints(point),
+              ...this.#referenceLinesAt(point),
+              ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
+            ],
+          );
+        }
       },
       options,
     );

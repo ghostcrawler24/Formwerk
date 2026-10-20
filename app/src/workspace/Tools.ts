@@ -5,6 +5,7 @@ import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportHotspot, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import type { ContextMenuItem } from "./ContextMenu";
 import { useCornerMode } from "./CornerMode";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
@@ -42,6 +43,17 @@ export interface Tools {
   ) => void;
   /** Hands the tools a drag of the viewport. */
   readonly onDrag: (drag: ViewportDrag) => void;
+  /**
+   * Hands the tools a right click, like {@link onPick}. Whether the context menu opens,
+   * with {@link contextMenu} for the selection.
+   */
+  readonly onContextPick: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => boolean;
+  /** The entries of the context menu: „Löschen“, „Bezugsseite“ and „Eigenschaften“. */
+  readonly contextMenu: readonly ContextMenuItem[];
 }
 
 /**
@@ -77,6 +89,13 @@ export interface Tools {
  * Reference Side of the selected walls, after the same (see {@link useReferenceSideAction}).
  * With exactly one wall selected, the infobox shows its thickness and Reference Side (see
  * {@link useWallInfobox}).
+ *
+ * A right click cancels a begun action (a mode or the first point of a wall) like Escape
+ * and does nothing else. Otherwise, with „Auswahl“ on a component, it opens the context
+ * menu: on a component not selected after selecting exactly it, on a selected one for the
+ * whole selection. Its entries run „Löschen“ and „Bezugsseite“, the same as the actions;
+ * „Eigenschaften“ is greyed out until the settings dialog of M3. Beside every component it
+ * opens nothing and the selection stays.
  */
 export function useTools({
   storeyId,
@@ -170,9 +189,9 @@ export function useTools({
     W: () => switchTo("wall"),
     Escape: () => escapeSteps.some((step) => step()),
   });
-  useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
+  const deletion = useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
   useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
-  const switchReferenceSide = useReferenceSideAction({
+  const referenceSide = useReferenceSideAction({
     selection,
     walls: scene.walls,
     onSwitch: cancelEdit,
@@ -182,7 +201,7 @@ export function useTools({
     selection,
     walls: scene.walls,
     onChange: cancelEdit,
-    switchReferenceSide,
+    switchReferenceSide: referenceSide.run,
     handleChange,
   });
 
@@ -226,5 +245,20 @@ export function useTools({
         selection.drag(drag);
       }
     },
+    onContextPick: (entityId) => {
+      if (cancelEdit() || wallTool.cancel() || tool !== "selection" || entityId === null) {
+        return false;
+      }
+      if (!selection.ids.has(entityId)) {
+        selection.click(entityId, false);
+      }
+      return true;
+    },
+    contextMenu: [
+      { id: "delete", label: "Löschen", ...deletion },
+      { id: "reference-side", label: "Bezugsseite", ...referenceSide },
+      // Opens the settings dialog of M3 (see the last ticket of M4L).
+      { id: "properties", label: "Eigenschaften", disabled: true, run: () => {} },
+    ],
   };
 }

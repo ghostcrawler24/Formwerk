@@ -1,6 +1,6 @@
 import { useBackend } from "../backend/BackendContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
-import { useChangeAction } from "./ChangeAction";
+import { useChangeAction, type ChangeCommand } from "./ChangeAction";
 import type { ChangeHandler } from "./Changes";
 import type { Selection } from "./Selection";
 
@@ -15,7 +15,8 @@ import type { Selection } from "./Selection";
  * It first calls `onDelete`, so an input begun on the selection (a move) stops. The
  * answer of the backend goes to `handleChange`. Accepted, the selection is empty; blocked
  * or after an error, it stays, since nothing was deleted. While the backend deletes, a
- * second key press does not send the same IDs again.
+ * second key press does not send the same IDs again. Returns the deletion, e.g. for the
+ * context menu of the floor plan.
  */
 export function useDeleteAction({
   selection,
@@ -25,7 +26,7 @@ export function useDeleteAction({
   selection: Selection;
   onDelete: () => void;
   handleChange: ChangeHandler;
-}): void {
+}): ChangeCommand {
   const backend = useBackend();
   const deleteSelection = useChangeAction({
     action: { id: "delete", label: "Löschen", title: "Löschen (Entf)" },
@@ -39,5 +40,6 @@ export function useDeleteAction({
       }
     },
   });
-  useShortcuts({ Delete: deleteSelection, Backspace: deleteSelection });
+  useShortcuts({ Delete: deleteSelection.run, Backspace: deleteSelection.run });
+  return deleteSelection;
 }

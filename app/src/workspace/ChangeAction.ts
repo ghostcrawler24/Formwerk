@@ -11,7 +11,8 @@ import type { ChangeHandler } from "./Changes";
  * an input begun on the selection (a move or a corner move) stops, then sends
  * `send(subject)`; the answer of the backend goes to `handleChange`, and its status (`null`
  * for an error of the backend) to `after`. While the backend works on it, running it again
- * sends nothing. Returns the run, e.g. for a key.
+ * sends nothing. Returns the run and whether it is greyed out, e.g. for a key or an entry
+ * of a menu.
  */
 export function useChangeAction<Subject>({
   action,
@@ -27,7 +28,7 @@ export function useChangeAction<Subject>({
   send: (subject: Subject) => Promise<Result<ChangeResult, ErrorMessage>>;
   handleChange: ChangeHandler;
   after?: (status: ChangeStatus | null) => void;
-}): () => void {
+}): ChangeCommand {
   // While the backend works on the change.
   const sending = useRef(false);
 
@@ -49,6 +50,15 @@ export function useChangeAction<Subject>({
     void sendChange(subject);
   };
 
-  useAction({ ...action, disabled: subject === null, run });
-  return run;
+  const disabled = subject === null;
+  useAction({ ...action, disabled, run });
+  return { run, disabled };
+}
+
+/** A change a view offers, as {@link useChangeAction} returns it. */
+export interface ChangeCommand {
+  /** Sends the change, unless it is greyed out or already being sent. */
+  readonly run: () => void;
+  /** Whether it is greyed out: there is nothing to change. */
+  readonly disabled: boolean;
 }

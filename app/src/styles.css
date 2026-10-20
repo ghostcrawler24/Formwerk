@@ -537,6 +537,54 @@ body {
   cursor: crosshair;
 }
 
+/* Context menu at the pointer, with the corner radius of menus (l). The backdrop covers the
+   window, so a click beside the menu only closes it. */
+.context-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.context-menu {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+
+.context-menu:focus {
+  outline: none;
+}
+
+.context-menu [role="menuitem"] {
+  padding: 5px 10px;
+  border: none;
+  border-radius: var(--radius-m);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu [role="menuitem"]:hover:not([aria-disabled="true"]),
+.context-menu [role="menuitem"]:focus-visible {
+  outline: none;
+  background: var(--panel2);
+  color: var(--accent);
+}
+
+.context-menu [role="menuitem"][aria-disabled="true"] {
+  color: var(--dim);
+  cursor: default;
+}
+
 /* Topbar like the template's: logo, project name, the offered actions, and closing the
    project at the right end. */
 .topbar {

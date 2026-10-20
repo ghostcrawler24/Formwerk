@@ -1,6 +1,6 @@
 import { useBackend } from "../backend/BackendContext";
 import type { SceneWall } from "../backend/BackendClient";
-import { useChangeAction } from "./ChangeAction";
+import { useChangeAction, type ChangeCommand } from "./ChangeAction";
 import type { ChangeHandler } from "./Changes";
 import type { Selection } from "./Selection";
 
@@ -14,7 +14,8 @@ import type { Selection } from "./Selection";
  * It first calls `onSwitch`, so an input begun on the selection (a move, a corner move)
  * stops. The answer of the backend goes to `handleChange`; the selection stays, as the walls
  * stay where they are. While the backend switches, a second click does not send the same
- * walls again. Returns the run, e.g. for the infobox.
+ * walls again. Returns the switch, e.g. for the infobox and the context menu of the floor
+ * plan.
  */
 export function useReferenceSideAction({
   selection,
@@ -26,7 +27,7 @@ export function useReferenceSideAction({
   walls: readonly SceneWall[];
   onSwitch: () => void;
   handleChange: ChangeHandler;
-}): () => void {
+}): ChangeCommand {
   const backend = useBackend();
   const selectedWalls = walls
     .map((wall) => wall.entityId)

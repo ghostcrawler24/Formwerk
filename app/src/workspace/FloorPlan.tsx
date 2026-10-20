@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ProjectStorey, StoreyScene } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import { ViewportView, type ProjectPoint, type ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { ContextMenu } from "./ContextMenu";
 import { pointToMillimetres } from "./Millimetres";
 import { useTools } from "./Tools";
 
@@ -21,7 +22,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
- * project coordinates (metres, to the millimetre) and the scale of the plan („1:n“).
+ * project coordinates (metres, to the millimetre) and the scale of the plan („1:n“). A
+ * right click on a component opens the context menu of the tools at the pointer (see
+ * {@link useTools}); it closes when the plan goes, e.g. with another tab.
  */
 export function FloorPlan({
   storey,
@@ -57,9 +60,19 @@ export function FloorPlan({
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
   useShortcuts({ Home: showAll });
+  // Where the last right click was on the screen, and where the context menu is open.
+  const rightClick = useRef({ x: 0, y: 0 });
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   return (
-    <div className="floor-plan">
+    // A right click reaches this before the viewport, which reports it without its place on
+    // the screen.
+    <div
+      className="floor-plan"
+      onContextMenuCapture={(event) => {
+        rightClick.current = { x: event.clientX, y: event.clientY };
+      }}
+    >
       <ViewportView
         label={floorPlanTitle(storey)}
         scene={scene}
@@ -67,6 +80,11 @@ export function FloorPlan({
         preview={tools.preview}
         highlighted={tools.highlighted}
         onPick={tools.onPick}
+        onContextPick={(entityId, pointer, hotspots) => {
+          if (tools.onContextPick(entityId, pointer, hotspots)) {
+            setMenu(rightClick.current);
+          }
+        }}
         onPointer={followPointer}
         onDrag={tools.onDrag}
         onScale={followScale}
@@ -77,6 +95,9 @@ export function FloorPlan({
           Alles zeigen
         </button>
       </div>
+      {menu !== null && (
+        <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
+      )}
     </div>
   );
 }
