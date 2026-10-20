@@ -159,8 +159,22 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         };
     let surface_entries = vec![
         surface(&surfaces[0], "Beton", "#a6a6a6", "beton", [1.0, 1.0], 0.9),
-        surface(&surfaces[1], "Mauerwerk", "#b5651d", "ziegel", [0.5, 0.25], 0.9),
-        surface(&surfaces[2], "Dämmung", "#f2e394", "daemmung", [0.5, 0.5], 1.0),
+        surface(
+            &surfaces[1],
+            "Mauerwerk",
+            "#b5651d",
+            "ziegel",
+            [0.5, 0.25],
+            0.9,
+        ),
+        surface(
+            &surfaces[2],
+            "Dämmung",
+            "#f2e394",
+            "daemmung",
+            [0.5, 0.5],
+            1.0,
+        ),
         surface(&surfaces[3], "Putz", "#f5f5f0", "putz", [1.0, 1.0], 0.8),
         surface(&surfaces[4], "Holz", "#c49a6c", "holz", [1.0, 1.0], 0.6),
     ];

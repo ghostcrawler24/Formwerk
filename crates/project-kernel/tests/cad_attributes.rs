@@ -363,8 +363,7 @@ fn completing_a_project_without_cad_writes_the_standard_set_and_a_layer_for_ever
 }
 
 #[test]
-fn completing_a_project_with_other_validation_errors_still_completes_it_and_keeps_only_those()
-{
+fn completing_a_project_with_other_validation_errors_still_completes_it_and_keeps_only_those() {
     let fixture = ProjectFixture::empty_folder("Altbau");
     fixture.write(
         "project.json",

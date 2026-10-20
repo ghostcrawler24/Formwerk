@@ -30,11 +30,7 @@ fn wall(entity_id: &str, start: [f64; 2], end: [f64; 2], layers: &[(f64, u32)]) 
 
 /// `through` and `butting` with the T joint of the end `end` of `butting` at the body of
 /// `through`, as each of them sees it.
-fn connect(
-    through: &WallBody,
-    butting: &WallBody,
-    end: WallEnd,
-) -> (WallBody, WallBody) {
+fn connect(through: &WallBody, butting: &WallBody, end: WallEnd) -> (WallBody, WallBody) {
     let mut joined_through = through.clone();
     joined_through.tees.push(WallTee::Receives {
         partner: butting.clone(),

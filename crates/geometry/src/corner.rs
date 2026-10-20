@@ -854,12 +854,7 @@ fn leans(wall: &WallBody) -> bool {
 /// near face while theirs have a lower intersection priority. `None` if the end does not
 /// lie on the axis of `through` strictly between its ends, the walls run parallel there,
 /// one of them has an inclined axis, leans or has no layer.
-fn tee_cut(
-    wall: &WallBody,
-    body: &Body,
-    end: WallEnd,
-    through: &WallBody,
-) -> Option<CornerCut> {
+fn tee_cut(wall: &WallBody, body: &Body, end: WallEnd, through: &WallBody) -> Option<CornerCut> {
     if leans(wall) || leans(through) {
         return None;
     }

@@ -295,9 +295,7 @@ pub fn apply_change(
 
     let report = validate_project(&snapshot.with_changes(&changed_records));
     let blocked = match change {
-        ProjectChange::CompleteCadAttributes => {
-            adds_errors(&validate_project(&snapshot), &report)
-        }
+        ProjectChange::CompleteCadAttributes => adds_errors(&validate_project(&snapshot), &report),
         _ => !report.is_success(),
     };
     if blocked {

@@ -314,7 +314,10 @@ fn a_new_elevation_of_the_top_storey_of_a_partner_wall_changes_the_cache_key_too
     let before = cache_keys(&fixture);
 
     // Only the elevation of the Upper Storey, the Top Storey of wall-001, changes.
-    fixture.write("storeys.json", THREE_STOREYS.replace("\"elevation\": 3.0", "\"elevation\": 3.2"));
+    fixture.write(
+        "storeys.json",
+        THREE_STOREYS.replace("\"elevation\": 3.0", "\"elevation\": 3.2"),
+    );
 
     let after = cache_keys(&fixture);
     assert_ne!(after["wall-001"], before["wall-001"]);

@@ -181,7 +181,10 @@ pub fn check_tool_setting(
 /// Building Material and Assembly, Reference Side centre, straight, upright, without offset
 /// and Top Storey, on the Layer „Wand“ of the project, else its first. `None` for a tool
 /// without a parameter list.
-pub fn tool_standard_values(snapshot: &ProjectSnapshot, tool: &str) -> Option<Vec<ParameterSetting>> {
+pub fn tool_standard_values(
+    snapshot: &ProjectSnapshot,
+    tool: &str,
+) -> Option<Vec<ParameterSetting>> {
     let list = parameter_list(tool)?;
     let text = |text: &str| Some(ParameterValue::Text(text.to_string()));
     Some(
