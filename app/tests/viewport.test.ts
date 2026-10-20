@@ -388,6 +388,42 @@ test("the pointer arrives in project coordinates with the scale of the view, als
   expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });
 });
 
+test("the pale underlay of the storey below is in its data apart from the scene, and a click or a drag never finds it", () => {
+  const onPick = vi.fn();
+  const onDrag = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onDrag });
+  // wall-101 lies below on y = 1.5, where the scene has nothing.
+  const below = mockWallMesh("wall-101", { x: 0, y: 1.5 }, { x: 4, y: 1.5 });
+  viewport.setScene({
+    meshes: [wall001],
+    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
+  });
+  viewport.setUnderlay([below]);
+
+  expect(viewportContent(host)?.objectIds).toEqual(["wall-001"]);
+  expect(viewportContent(host)?.underlayIds).toEqual(["wall-101"]);
+
+  // A click on (2, 1.5) and on its end point (0, 1.5) finds nothing.
+  fireEvent.click(host, { clientX: 500, clientY: 225 });
+  fireEvent.click(host, { clientX: 400, clientY: 225 });
+  expect(onPick.mock.calls.map(([entityId, , hotspots]) => [entityId, hotspots])).toEqual([
+    [null, []],
+    [null, []],
+  ]);
+
+  // A drag from (1, 1) to (3, 2) over it touches nothing.
+  press(host, 450, 250);
+  moveHeld(host, 550, 200);
+  release(host, 550, 200);
+  expect(onDrag.mock.lastCall?.[0]).toMatchObject({ kind: "end", entityIds: [] });
+
+  // A new scene keeps the underlay; a new underlay replaces it.
+  viewport.setScene({ meshes: [wall002] });
+  expect(viewportContent(host)?.underlayIds).toEqual(["wall-101"]);
+  viewport.setUnderlay([]);
+  expect(viewportContent(host)?.underlayIds).toEqual([]);
+});
+
 test("the grid behind the scene has the smallest spacing of 10ⁿ m that gives at least 8 px on the screen, and follows the zoom", () => {
   const onScale = vi.fn();
   const { host } = openViewport({ onScale });

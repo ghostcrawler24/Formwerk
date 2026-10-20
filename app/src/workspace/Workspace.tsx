@@ -1,6 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
 
-import type { ProjectDiagnostic, ProjectState, StoreyScene } from "../backend/BackendClient";
+import type {
+  ProjectDiagnostic,
+  ProjectState,
+  ProjectStorey,
+  StoreyScene,
+} from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
@@ -113,6 +118,7 @@ function workspaceRegistrations({
           <FloorPlan
             storey={storey}
             scene={sceneOf(project, storey.id)}
+            sceneBelow={sceneBelow(project, storey)}
             cancelInputSignal={cancelInputSignal}
             handleChange={handleChange}
           />
@@ -159,6 +165,21 @@ function countersText(diagnostics: readonly ProjectDiagnostic[]): string {
   const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
   const warnings = diagnostics.length - errors;
   return `${errors} Fehler · ${warnings} ${warnings === 1 ? "Warnung" : "Warnungen"}`;
+}
+
+/**
+ * The scene of the Storey directly below `storey` by elevation, whatever the order in the
+ * file; `null` for the lowest.
+ */
+function sceneBelow(project: ProjectState, storey: ProjectStorey): StoreyScene | null {
+  const below = project.storeys
+    .filter((other) => other.elevation < storey.elevation)
+    .reduce<ProjectStorey | null>(
+      (highest, other) =>
+        highest === null || other.elevation > highest.elevation ? other : highest,
+      null,
+    );
+  return below === null ? null : sceneOf(project, below.id);
 }
 
 /** The scene of the Storey `storeyId`; empty if the project state has none for it. */

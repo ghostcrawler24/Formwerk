@@ -237,6 +237,8 @@ export interface ViewportReferenceLine {
 export interface ViewportContent {
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
+  /** The IDs of the pale underlay (see {@link Viewport.setUnderlay}), in its order. */
+  readonly underlayIds: readonly string[];
   /**
    * The shapes of the preview as last set, in their order; none without a preview. Outlines
    * name only the IDs of shown components, in the order of the scene.
@@ -286,6 +288,8 @@ const ZOOM_PER_WHEEL_PIXEL = 0.0015;
 const WHEEL_LINE_PIXELS = 16;
 /** The share of width or height the scene fills after {@link Viewport.showAll}. */
 const SHOW_ALL_FILL = 0.8;
+/** How opaque the underlay is: pale beside the scene. */
+const UNDERLAY_OPACITY = 0.3;
 /** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
 const CAMERA_HEIGHT = 5_000;
 
@@ -337,6 +341,10 @@ export class Viewport {
   /** The reference lines of the highlighted walls and their handles. */
   readonly #referenceShapes = new Group();
   readonly #handleMaterial: PointsMaterial;
+  /** The pale underlay, one group per component; nothing in it can be hit. */
+  readonly #underlay = new Group();
+  readonly #underlayFillMaterial: MeshBasicMaterial;
+  readonly #underlayOutlineMaterial: LineBasicMaterial;
   /** The grid behind the scene, redrawn whenever the view changes. */
   readonly #grid: LineSegments<BufferGeometry, LineBasicMaterial>;
   /** The scale last reported to {@link ViewportOptions.onScale}. */
@@ -414,6 +422,21 @@ export class Viewport {
       sizeAttenuation: false,
       depthTest: false,
     });
+    // Pale and under everything else: transparent, without writing depth.
+    this.#underlayFillMaterial = new MeshBasicMaterial({
+      color: colour("--dim", "#86868b"),
+      side: DoubleSide,
+      transparent: true,
+      opacity: UNDERLAY_OPACITY,
+      depthWrite: false,
+    });
+    this.#underlayOutlineMaterial = new LineBasicMaterial({
+      color: colour("--dim", "#86868b"),
+      transparent: true,
+      opacity: UNDERLAY_OPACITY,
+      depthWrite: false,
+    });
+    this.#underlay.renderOrder = -1;
     // Behind the scene: drawn first and without the depth test, so the components cover it.
     this.#grid = new LineSegments(
       new BufferGeometry(),
@@ -421,7 +444,13 @@ export class Viewport {
     );
     this.#grid.renderOrder = -1;
     this.#grid.frustumCulled = false;
-    this.#scene.add(this.#grid, this.#objects, this.#referenceShapes, this.#previewShapes);
+    this.#scene.add(
+      this.#grid,
+      this.#underlay,
+      this.#objects,
+      this.#referenceShapes,
+      this.#previewShapes,
+    );
 
     this.#listen();
     this.#resizeObserver =
@@ -489,6 +518,31 @@ export class Viewport {
   }
 
   /**
+   * Shows `meshes` pale under the scene, e.g. those of the Storey below, instead of the
+   * previous ones; `[]`: none. A click, a drag or a hotspot never finds them, and a new scene
+   * keeps them.
+   */
+  setUnderlay(meshes: readonly ViewportMesh[]): void {
+    clearGroups(this.#underlay);
+    for (const [entityId, geometries] of geometriesById(meshes)) {
+      const object = new Group();
+      object.name = entityId;
+      for (const geometry of geometries) {
+        const fill = new Mesh(geometry, this.#underlayFillMaterial);
+        const outline = new LineSegments(
+          new EdgesGeometry(geometry),
+          this.#underlayOutlineMaterial,
+        );
+        fill.renderOrder = outline.renderOrder = -1;
+        object.add(fill, outline);
+      }
+      this.#underlay.add(object);
+    }
+    this.#scene.updateMatrixWorld();
+    this.#requestRender();
+  }
+
+  /**
    * Moves and zooms the view so that it shows the whole scene, in the middle. An empty
    * scene leaves the view as it is; before the element has a size, it waits for one.
    */
@@ -515,6 +569,7 @@ export class Viewport {
   content(): ViewportContent {
     return {
       objectIds: this.#objects.children.map((object) => object.name),
+      underlayIds: this.#underlay.children.map((object) => object.name),
       preview: this.#preview.map((shape) =>
         shape.kind === "outlines"
           ? { ...shape, entityIds: this.#shownOf(shape.entityIds).map((object) => object.name) }
@@ -543,6 +598,9 @@ export class Viewport {
     this.#previewMaterial.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
+    clearGroups(this.#underlay);
+    this.#underlayFillMaterial.dispose();
+    this.#underlayOutlineMaterial.dispose();
     this.#grid.geometry.dispose();
     this.#grid.material.dispose();
     this.#renderer?.dispose();
@@ -1112,6 +1170,31 @@ function alongAndAcross(
   const [dx, dy] = [point.x - startX, point.y - startY];
   const along = length === 0 ? 0 : (dx * (endX - startX) + dy * (endY - startY)) / length;
   return { along, across: dx * left.x + dy * left.y, length };
+}
+
+/** The geometry of each mesh of `meshes`, by the ID of its component, in their order. */
+function geometriesById(meshes: readonly ViewportMesh[]): Map<string, BufferGeometry[]> {
+  const byId = new Map<string, BufferGeometry[]>();
+  for (const mesh of meshes) {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
+    geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
+    geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+    byId.set(mesh.entityId, [...(byId.get(mesh.entityId) ?? []), geometry]);
+  }
+  return byId;
+}
+
+/** Frees the geometry of the components in `parent`, one group each, and removes them. */
+function clearGroups(parent: Group): void {
+  for (const object of parent.children) {
+    for (const part of object.children) {
+      if (part instanceof Mesh || part instanceof LineSegments) {
+        part.geometry.dispose();
+      }
+    }
+  }
+  parent.clear();
 }
 
 /** `shape` drawn over the scene, wherever it lies, like the preview. */

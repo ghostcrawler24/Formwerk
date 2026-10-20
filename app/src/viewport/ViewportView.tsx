@@ -5,6 +5,7 @@ import {
   type PreviewShape,
   type ViewportDrag,
   type ViewportHotspot,
+  type ViewportMesh,
   type ViewportPointer,
   type ViewportScene,
 } from "./Viewport";
@@ -13,6 +14,11 @@ export interface ViewportViewProps {
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */
   label: string;
   scene: ViewportScene;
+  /**
+   * Meshes shown pale under the scene, e.g. those of the Storey below, which nothing can hit;
+   * without it, none.
+   */
+  underlay?: readonly ViewportMesh[];
   /**
    * The shapes of the preview, e.g. a line, a rectangle or moved outlines; without it, none.
    */
@@ -39,9 +45,12 @@ export interface ViewportViewProps {
 const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
 /** For {@link ViewportViewProps.preview} left out: the same empty list every render. */
 const NO_PREVIEW: readonly PreviewShape[] = [];
+/** For {@link ViewportViewProps.underlay} left out: the same empty list every render. */
+const NO_UNDERLAY: readonly ViewportMesh[] = [];
 
 /**
- * The {@link Viewport} as a React component: fills its parent, shows `scene`, `preview`
+ * The {@link Viewport} as a React component: fills its parent, shows `scene` over the pale
+ * `underlay`, `preview`
  * and the components in `highlighted` highlighted, and reports clicks, drags and the
  * pointer. When it is mounted it shows the whole scene; a later scene keeps the view as it
  * is, so a new wall does not move the plan. It draws where the browser has WebGL 2 and
@@ -50,6 +59,7 @@ const NO_PREVIEW: readonly PreviewShape[] = [];
 export function ViewportView({
   label,
   scene,
+  underlay = NO_UNDERLAY,
   preview = NO_PREVIEW,
   highlighted = NOTHING_HIGHLIGHTED,
   onPick,
@@ -95,6 +105,10 @@ export function ViewportView({
       viewport.current?.showAll();
     }
   }, [scene]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setUnderlay(underlay);
+  }, [underlay]);
 
   useLayoutEffect(() => {
     if (shownAllSignal.current !== showAllSignal) {
