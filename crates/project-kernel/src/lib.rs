@@ -16,6 +16,7 @@ mod id_counters;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
+mod plan_attributes;
 mod reference_side_switch;
 mod representation;
 mod restoration;
@@ -43,6 +44,10 @@ pub use derivation::{
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, object_parameters, parameter_list,
+};
+pub use plan_attributes::{
+    CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,
+    derive_hatch_patterns, derive_pens,
 };
 pub use representation::{
     AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { MOCK_EMPTY_PLAN, MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -23,7 +23,13 @@ afterEach(() => {
 function musterhausBackend(): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8, height: 3 });
-  project.scenes.push({ storeyId: "storey-upper", meshes: [], walls: [], surfaces: [] });
+  project.scenes.push({
+    storeyId: "storey-upper",
+    meshes: [],
+    walls: [],
+    surfaces: [],
+    ...MOCK_EMPTY_PLAN,
+  });
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: { [FOLDER]: { project } },

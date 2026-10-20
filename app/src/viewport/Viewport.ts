@@ -6,8 +6,10 @@
  * Documentation/software-architektur/rendering-export.md). It does not know
  * `BackendClient`.
  *
- * In M1 it is a floor plan: an orthographic view from above onto the meshes, looking
- * down along Z. The middle mouse button moves the view, the wheel zooms about the pointer.
+ * It is a floor plan: an orthographic view from above, looking down along Z. A scene with
+ * the floor plan's cut (`outlines`, since M3) shows its cut areas with their hatch patterns
+ * and pens and its outlines; a scene without shows the meshes from above. The middle mouse
+ * button moves the view, the wheel zooms about the pointer.
  * It draws components highlighted when told their IDs, e.g. those of the selection, whose
  * logic it does not know; of a highlighted wall it also shows the reference line (the axis)
  * with its end points as handles. A drag with the primary button it reports as a rectangle and,
@@ -35,6 +37,8 @@ import {
   PointsMaterial,
   Raycaster,
   Scene,
+  Shape,
+  ShapeGeometry,
   Triangle,
   Uint32BufferAttribute,
   Vector2,
@@ -51,6 +55,7 @@ import {
   type PlanWall,
   type WallEnd,
 } from "../plan/WallPlan";
+import { edges, hatchLength, hatchSegments, penWidth, type PlanSegment } from "./PlanGeometry";
 
 /** A point in project coordinates, in metres. In the floor plan x points right, y up. */
 export interface ProjectPoint {
@@ -85,13 +90,109 @@ export interface ViewportWall extends PlanWall {
 }
 
 /**
+ * A cut area of the floor plan with its fill: the polygon of a layer, or of neighbouring
+ * layers of the same Building Material, of a component. A `SceneCutPolygon` of
+ * `BackendClient` is one.
+ */
+export interface ViewportCutPolygon {
+  /** ID of the component (a Project Entity ID). */
+  readonly entityId: string;
+  /** Indices of its layers, counted from 0 at the left face of the component. */
+  readonly layers: readonly number[];
+  /** The closed polygon, `[x, y]` in metres, its corners without repeating the first. */
+  readonly points: readonly (readonly [number, number])[];
+  /** ID of its pattern among the scene's `hatchPatterns`. */
+  readonly hatchPatternId: string;
+  /** Pen number of the pattern's lines or solid fill, among the scene's `pens`. */
+  readonly foregroundPen: number;
+  /** Pen number of the fill behind the pattern; `null`: transparent. */
+  readonly backgroundPen: number | null;
+}
+
+/**
+ * A closed outline of the floor plan in a pen: of a cut area (`"cut"`), or a view line of a
+ * component below the cut plane (`"view"`). A `SceneOutline` of `BackendClient` is one.
+ */
+export interface ViewportOutline {
+  /** ID of the component (a Project Entity ID). */
+  readonly entityId: string;
+  /** The closed outline, `[x, y]` in metres, its corners without repeating the first. */
+  readonly points: readonly (readonly [number, number])[];
+  /** Pen number, among the scene's `pens`. */
+  readonly pen: number;
+  readonly kind: "cut" | "view";
+}
+
+/**
+ * A hatch pattern of the floor plan: a solid fill or families of parallel lines, its lengths
+ * in millimetres on paper or in metres in the model. A `SceneHatchPattern` of
+ * `BackendClient` is one.
+ */
+export interface ViewportHatchPattern {
+  readonly id: string;
+  readonly kind: "solid" | "lines";
+  /** The line families: direction in degrees, spacing and shift from the origin across them. */
+  readonly lines: readonly {
+    readonly angle: number;
+    readonly spacing: number;
+    readonly offset: number;
+  }[];
+  /** `"paper"`: millimetres on the screen at every zoom; `"model"`: metres. */
+  readonly scale: "paper" | "model";
+  /** Opacity of the foreground from 0 to 100. */
+  readonly opacity: number;
+}
+
+/** A pen: its number, colour as `#rrggbb` and width in millimetres on paper. */
+export interface ViewportPen {
+  readonly number: number;
+  readonly color: string;
+  readonly width: number;
+}
+
+/** A cut area as the floor plan draws it, for tests ({@link ViewportContent}). */
+export interface ViewportPlanArea {
+  readonly entityId: string;
+  readonly hatchPatternId: string;
+  /** Colour of the background; `null`: transparent. */
+  readonly background: string | null;
+  /** Colour of the lines or the solid fill. */
+  readonly foreground: string;
+  /** Opacity of the foreground from 0 to 1. */
+  readonly opacity: number;
+  /** The spacing of each line family in the model at the current zoom, in metres. */
+  readonly spacings: readonly number[];
+  /** How many line pieces lie in the area at the current zoom. */
+  readonly segments: number;
+}
+
+/** An outline as the floor plan draws it, for tests ({@link ViewportContent}). */
+export interface ViewportPlanLine {
+  readonly entityId: string;
+  readonly kind: "cut" | "view";
+  readonly color: string;
+  /** Width in the model at the current zoom, in metres. */
+  readonly width: number;
+}
+
+/**
  * What the viewport shows: display meshes, e.g. those of one Storey, and the walls among
- * them in plan, whose hotspots a click reports, as far as they have a mesh; without `walls`,
- * a click reports bodies only.
+ * them in plan, whose hotspots a click reports, as far as they are shown; without `walls`,
+ * a click reports bodies only. With `outlines`, the floor plan's cut, it draws the plan
+ * instead of the meshes: the cut polygons with their hatch patterns and pens, and the
+ * outlines in their pens; a component shows (and a click hits it) within its outlines, so
+ * one with meshes but without outlines, e.g. above the cut plane, does not show. A
+ * `StoreyScene` of `BackendClient` is one.
  */
 export interface ViewportScene {
   readonly meshes: readonly ViewportMesh[];
   readonly walls?: readonly ViewportWall[];
+  readonly cutPolygons?: readonly ViewportCutPolygon[];
+  readonly outlines?: readonly ViewportOutline[];
+  /** The hatch patterns the cut polygons name. */
+  readonly hatchPatterns?: readonly ViewportHatchPattern[];
+  /** The pens the cut polygons and outlines name; a missing one draws in `--text`, 1 px. */
+  readonly pens?: readonly ViewportPen[];
 }
 
 /**
@@ -246,6 +347,14 @@ export interface ViewportContent {
    * a display mesh, in the order of its walls.
    */
   readonly referenceLines: readonly ViewportReferenceLine[];
+  /**
+   * The floor plan's cut as drawn at the current zoom, in the order of the scene: the cut
+   * areas with a known pattern and the outlines; `null` for a scene without it.
+   */
+  readonly plan: {
+    readonly areas: readonly ViewportPlanArea[];
+    readonly lines: readonly ViewportPlanLine[];
+  } | null;
 }
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
@@ -327,6 +436,19 @@ export class Viewport {
   /** The reference lines of the highlighted walls and their handles. */
   readonly #referenceShapes = new Group();
   readonly #handleMaterial: PointsMaterial;
+  /** The floor plan's cut of the scene; `null` for a scene that shows its meshes. */
+  #plan: Required<Omit<ViewportScene, "meshes" | "walls">> | null = null;
+  /** The scale the plan was last drawn at. */
+  #planScale = 0;
+  /** What the plan draws, as plain data. */
+  #planContent: ViewportContent["plan"] = null;
+  /** The area a click hits in the plan: invisible, or tinted when highlighted. */
+  readonly #pickMaterial: MeshBasicMaterial;
+  readonly #highlightPickMaterial: MeshBasicMaterial;
+  /** Outlines of highlighted components in the plan. */
+  readonly #highlightLineMaterial: MeshBasicMaterial;
+  /** Colour of a pen the scene does not have. */
+  readonly #penFallbackColour: string;
 
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
@@ -391,6 +513,10 @@ export class Viewport {
       color: colour("--accent", "#0a84ff"),
       depthTest: false,
     });
+    this.#pickMaterial = planMaterial("#000000", 0);
+    this.#highlightPickMaterial = planMaterial(colour("--accent-dim", "#8ab8f0").getStyle(), 0.4);
+    this.#highlightLineMaterial = planMaterial(colour("--accent", "#0a84ff").getStyle(), 1);
+    this.#penFallbackColour = `#${colour("--text", "#1d1d1f").getHexString()}`;
     // Squares of the same size at every zoom.
     this.#handleMaterial = new PointsMaterial({
       color: colour("--accent", "#0a84ff"),
@@ -413,8 +539,20 @@ export class Viewport {
    * shows and which IDs are highlighted stay as they are.
    */
   setScene(scene: ViewportScene): void {
-    this.#clearObjects();
     this.#walls = structuredClone(scene.walls ?? []);
+    if (scene.outlines !== undefined) {
+      this.#plan = structuredClone({
+        cutPolygons: scene.cutPolygons ?? [],
+        outlines: scene.outlines,
+        hatchPatterns: scene.hatchPatterns ?? [],
+        pens: scene.pens ?? [],
+      });
+      this.#drawPlan();
+      return;
+    }
+    this.#plan = null;
+    this.#planContent = null;
+    this.#clearObjects();
     const byId = new Map<string, Group>();
     for (const mesh of scene.meshes) {
       const geometry = new BufferGeometry();
@@ -469,7 +607,15 @@ export class Viewport {
    * scene leaves the view as it is; before the element has a size, it waits for one.
    */
   showAll(): void {
-    const box = new Box3().setFromObject(this.#objects);
+    // The bodies of the components, without the width of the pens in the plan.
+    const box = new Box3();
+    for (const object of this.#objects.children) {
+      for (const part of object.children) {
+        if ((part.userData.role ?? "pick") === "pick") {
+          box.expandByObject(part);
+        }
+      }
+    }
     this.#showAllPending = false;
     if (box.isEmpty()) {
       return;
@@ -500,6 +646,7 @@ export class Viewport {
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
       referenceLines: this.#referenceLines(),
+      plan: this.#planContent,
     };
   }
 
@@ -518,6 +665,9 @@ export class Viewport {
     this.#previewMaterial.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
+    this.#pickMaterial.dispose();
+    this.#highlightPickMaterial.dispose();
+    this.#highlightLineMaterial.dispose();
     this.#renderer?.dispose();
     this.#canvas.remove();
   }
@@ -868,7 +1018,12 @@ export class Viewport {
     );
     return this.#objects.children
       .filter((object) =>
-        object.children.some((part) => part instanceof Mesh && meets(part.geometry, column)),
+        object.children.some(
+          (part) =>
+            part instanceof Mesh &&
+            (part.userData.role ?? "pick") === "pick" &&
+            meets(part.geometry, column),
+        ),
       )
       .map((object) => object.name);
   }
@@ -903,6 +1058,9 @@ export class Viewport {
     camera.position.set(this.#centre.x, this.#centre.y, CAMERA_HEIGHT);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    if (this.#plan !== null && this.#planScale !== this.#pixelsPerMetre) {
+      this.#drawPlan();
+    }
     this.#requestRender();
   }
 
@@ -923,7 +1081,14 @@ export class Viewport {
     for (const object of this.#objects.children) {
       const highlighted = this.#highlighted.has(object.name);
       for (const part of object.children) {
-        if (part instanceof Mesh) {
+        const role: PlanRole | undefined = part.userData.role;
+        if (role === "pick" && part instanceof Mesh) {
+          part.material = highlighted ? this.#highlightPickMaterial : this.#pickMaterial;
+        } else if (role === "line" && part instanceof Mesh) {
+          part.material = highlighted ? this.#highlightLineMaterial : part.userData.material;
+        } else if (role !== undefined) {
+          // Fills and hatch lines keep their pens.
+        } else if (part instanceof Mesh) {
           part.material = highlighted ? this.#highlightFillMaterial : this.#fillMaterial;
         } else if (part instanceof LineSegments) {
           part.material = highlighted ? this.#highlightOutlineMaterial : this.#outlineMaterial;
@@ -937,11 +1102,128 @@ export class Viewport {
       for (const part of object.children) {
         if (part instanceof Mesh || part instanceof LineSegments) {
           part.geometry.dispose();
+          if (part.userData.material?.userData.owned === true) {
+            part.userData.material.dispose();
+          }
         }
       }
     }
     this.#objects.clear();
     this.#fills = [];
+  }
+
+  /**
+   * Draws the floor plan of the scene at the current zoom, instead of the objects before:
+   * per component the fills and hatch lines of its cut polygons, its outlines in their pens
+   * and, under each outline, the area a click hits. Hatch patterns bound to paper and the
+   * smallest line width depend on the zoom, so it draws again when the zoom changes.
+   */
+  #drawPlan(): void {
+    const plan = this.#plan;
+    if (plan === null) {
+      return;
+    }
+    this.#clearObjects();
+    const pixelsPerMetre = this.#pixelsPerMetre;
+    this.#planScale = pixelsPerMetre;
+    const pens = new Map(plan.pens.map((pen) => [pen.number, pen]));
+    const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
+    const colourOf = (pen: number) => pens.get(pen)?.color ?? this.#penFallbackColour;
+    const widthOf = (pen: number) => penWidth(pens.get(pen)?.width ?? 0, pixelsPerMetre);
+    const byId = new Map<string, Group>();
+    const objectOf = (entityId: string): Group => {
+      let object = byId.get(entityId);
+      if (object === undefined) {
+        object = new Group();
+        object.name = entityId;
+        byId.set(entityId, object);
+        this.#objects.add(object);
+      }
+      return object;
+    };
+
+    const areas: ViewportPlanArea[] = [];
+    for (const polygon of plan.cutPolygons) {
+      const pattern = patterns.get(polygon.hatchPatternId);
+      if (pattern === undefined) {
+        continue;
+      }
+      const object = objectOf(polygon.entityId);
+      const background = polygon.backgroundPen === null ? null : colourOf(polygon.backgroundPen);
+      if (background !== null) {
+        object.add(
+          planPart(new Mesh(shapeOf(polygon.points), planMaterial(background, 1)), "fill", 0),
+        );
+      }
+      const foreground = colourOf(polygon.foregroundPen);
+      const opacity = pattern.opacity / 100;
+      const spacings: number[] = [];
+      const segments: PlanSegment[] = [];
+      if (pattern.kind === "solid") {
+        object.add(
+          planPart(
+            new Mesh(shapeOf(polygon.points), planMaterial(foreground, opacity)),
+            "fill",
+            0.25,
+          ),
+        );
+      } else {
+        for (const family of pattern.lines) {
+          const spacing = hatchLength(family.spacing, pattern.scale, pixelsPerMetre);
+          spacings.push(spacing);
+          // Lines closer than a pixel would only grey the area; the background shows.
+          if (spacing * pixelsPerMetre >= 1) {
+            const offset = hatchLength(family.offset, pattern.scale, pixelsPerMetre);
+            segments.push(...hatchSegments(polygon.points, family.angle, spacing, offset));
+          }
+        }
+        if (segments.length > 0) {
+          const stroke = strokeOf(segments, widthOf(polygon.foregroundPen));
+          object.add(planPart(new Mesh(stroke, planMaterial(foreground, opacity)), "fill", 0.25));
+        }
+      }
+      areas.push({
+        entityId: polygon.entityId,
+        hatchPatternId: pattern.id,
+        background,
+        foreground,
+        opacity,
+        spacings,
+        segments: segments.length,
+      });
+    }
+
+    const lines: ViewportPlanLine[] = [];
+    for (const outline of plan.outlines) {
+      const object = objectOf(outline.entityId);
+      const pick = planPart(new Mesh(shapeOf(outline.points), this.#pickMaterial), "pick", 0.5);
+      this.#fills.push(pick);
+      const color = colourOf(outline.pen);
+      const width = widthOf(outline.pen);
+      const stroke = strokeOf(edges(outline.points), width);
+      // The outline as thin lines, not drawn: what the preview moves.
+      const hairline = new LineSegments(
+        new BufferGeometry().setFromPoints(
+          edges(outline.points).flatMap((segment) => segment.map(([x, y]) => new Vector3(x, y, 0))),
+        ),
+        this.#outlineMaterial,
+      );
+      hairline.visible = false;
+      object.add(
+        pick,
+        planPart(new Mesh(stroke, planMaterial(color, 1)), "line", 0.75),
+        planPart(hairline, "outline", 0.75),
+      );
+      lines.push({ entityId: outline.entityId, kind: outline.kind, color, width });
+    }
+    this.#planContent = { areas, lines };
+
+    this.#applyHighlight();
+    this.#drawReferenceLines();
+    // Outlines in the preview follow the new objects.
+    this.#drawPreview();
+    this.#scene.updateMatrixWorld();
+    this.#requestRender();
   }
 
   /** Draws the shapes of {@link setPreview} with the components of the scene. */
@@ -1034,6 +1316,84 @@ function alongAndAcross(
   const [dx, dy] = [point.x - startX, point.y - startY];
   const along = length === 0 ? 0 : (dx * (endX - startX) + dy * (endY - startY)) / length;
   return { along, across: dx * left.x + dy * left.y, length };
+}
+
+/**
+ * What a part of a component in the floor plan is: a fill or the hatch lines of a cut area
+ * (`"fill"`), the area a click hits (`"pick"`), an outline in its pen (`"line"`) or the
+ * outline as thin lines, not drawn, which the preview moves (`"outline"`).
+ */
+type PlanRole = "fill" | "pick" | "line" | "outline";
+
+/** `part` as a part of the floor plan in the role `role`, drawn in the order `order`. */
+function planPart<T extends Mesh | LineSegments>(part: T, role: PlanRole, order: number): T {
+  part.userData.role = role;
+  // The material when not highlighted.
+  part.userData.material = part.material;
+  part.renderOrder = order;
+  return part;
+}
+
+/**
+ * A material of the floor plan in `colour` with `opacity` (0 to 1). All parts lie in one
+ * plane, so they are drawn without the depth test in the order of their parts.
+ */
+function planMaterial(colour: string, opacity: number): MeshBasicMaterial {
+  const material = new MeshBasicMaterial({
+    color: new Color(colour),
+    opacity,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: DoubleSide,
+  });
+  // Belongs to its part and goes with it.
+  material.userData.owned = true;
+  return material;
+}
+
+/** The filled polygon through `points` in the plane z = 0. */
+function shapeOf(points: readonly (readonly [number, number])[]): ShapeGeometry {
+  return new ShapeGeometry(new Shape(points.map(([x, y]) => new Vector2(x, y))));
+}
+
+/**
+ * The pieces `segments` drawn `width` wide in the plane z = 0: a rectangle per piece,
+ * lengthened by half the width at both ends, so that the pieces of an outline meet at its
+ * corners.
+ */
+function strokeOf(segments: readonly PlanSegment[], width: number): BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const half = width / 2;
+  for (const [[startX, startY], [endX, endY]] of segments) {
+    const length = Math.hypot(endX - startX, endY - startY);
+    if (length === 0) {
+      continue;
+    }
+    const [alongX, alongY] = [((endX - startX) / length) * half, ((endY - startY) / length) * half];
+    const [acrossX, acrossY] = [-alongY, alongX];
+    const first = positions.length / 3;
+    positions.push(
+      startX - alongX - acrossX,
+      startY - alongY - acrossY,
+      0,
+      endX + alongX - acrossX,
+      endY + alongY - acrossY,
+      0,
+      endX + alongX + acrossX,
+      endY + alongY + acrossY,
+      0,
+      startX - alongX + acrossX,
+      startY - alongY + acrossY,
+      0,
+    );
+    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  return geometry;
 }
 
 /** `shape` drawn over the scene, wherever it lies, like the preview. */

@@ -991,6 +991,7 @@ export class MockBackendClient implements BackendClient {
           storeyId: storey.id,
           walls: scene?.walls ?? [],
           surfaces: scene?.surfaces ?? [],
+          ...MOCK_EMPTY_PLAN,
           meshes: (scene?.meshes ?? []).map((mesh) => ({
             ...mesh,
             positions: mesh.positions.map((value, index) =>
@@ -1126,12 +1127,14 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * A copy of `project`, the state of the open project, with the names of its next Undo
-   * Steps and the scene of all Storeys made from its Storeys' scenes, for an answer.
+   * Steps, the floor plan of each Storey (see {@link withMockPlan}) and the scene of all
+   * Storeys made from its Storeys' scenes, for an answer.
    */
   #state(project: ProjectState): ProjectState {
     const copy = structuredClone(project);
     return {
       ...copy,
+      scenes: copy.scenes.map(withMockPlan),
       allStoreysScene: mockAllStoreysScene(copy.scenes),
       undo: this.#undoSteps.at(-1)?.name ?? null,
       redo: this.#redoSteps.at(-1)?.name ?? null,
@@ -1245,19 +1248,21 @@ export interface MockWall {
 
 /**
  * The scene of the Storey `storeyId` with `walls`, as the core sends it: the display mesh
- * (see {@link mockWallMesh}) and the wall data (see {@link mockSceneWall}) of each.
+ * (see {@link mockWallMesh}) and the wall data (see {@link mockSceneWall}) of each, and the
+ * floor plan as the mock cuts it (see {@link withMockPlan}).
  */
 export function mockStoreyScene(storeyId: string, walls: readonly MockWall[] = []): StoreyScene {
-  return {
+  return withMockPlan({
     storeyId,
     meshes: walls.map(({ entityId, start, end, measures }) =>
       mockWallMesh(entityId, start, end, measures),
     ),
     surfaces: [],
+    ...MOCK_EMPTY_PLAN,
     walls: walls.map(({ entityId, start, end, measures }) =>
       mockSceneWall(entityId, start, end, measures),
     ),
-  };
+  });
 }
 
 /** The data of a straight wall from `start` to `end` without connections, as the core sends it. */
@@ -1339,6 +1344,63 @@ export function mockWallMesh(
     );
   }
   return mesh;
+}
+
+/** The floor plan of a scene without any wall. */
+export const MOCK_EMPTY_PLAN = {
+  cutPolygons: [],
+  outlines: [],
+  hatchPatterns: [],
+  pens: [],
+} as const satisfies Pick<StoreyScene, "cutPolygons" | "outlines" | "hatchPatterns" | "pens">;
+
+/** Pen 1 of the Pen Set „Standard“ of a new project. */
+const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
+
+/**
+ * `scene` with its floor plan as the mock cuts it: every mesh is cut, without Building
+ * Material, so each shows the outline of its plan (the convex hull of its vertices seen from
+ * above, which a straight wall is) in pen 1, and there are no cut polygons.
+ */
+export function withMockPlan(scene: StoreyScene): StoreyScene {
+  const outlines = scene.meshes.map((mesh) => ({
+    entityId: mesh.entityId,
+    points: convexHull(mesh.positions),
+    pen: MOCK_CONTOUR_PEN.number,
+    kind: "cut" as const,
+  }));
+  return {
+    ...structuredClone(scene),
+    ...MOCK_EMPTY_PLAN,
+    outlines,
+    pens: outlines.length === 0 ? [] : [MOCK_CONTOUR_PEN],
+  };
+}
+
+/**
+ * The convex hull in plan of the points `positions` (consecutive x, y, z), counter-clockwise
+ * from the lowest point on the left.
+ */
+function convexHull(positions: readonly number[]): [number, number][] {
+  const points: [number, number][] = [];
+  for (let index = 0; index + 2 < positions.length; index += 3) {
+    points.push([positions[index], positions[index + 1]]);
+  }
+  points.sort(([ax, ay], [bx, by]) => ax - bx || ay - by);
+  const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (sorted: [number, number][]) => {
+    const hull: [number, number][] = [];
+    for (const point of sorted) {
+      while (hull.length >= 2 && cross(hull.at(-2)!, hull.at(-1)!, point) <= 0) {
+        hull.pop();
+      }
+      hull.push(point);
+    }
+    hull.pop();
+    return hull;
+  };
+  return [...half(points), ...half([...points].reverse())];
 }
 
 /** A new project as the core creates it: named after its folder, with one Storey. */

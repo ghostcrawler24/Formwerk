@@ -110,6 +110,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         axis_start: [1.0, 1.0, 0.5],
         axis_end: [4.0, 5.0, 0.5],
         layer_thicknesses: vec![0.2],
+        layer_materials: vec![None],
         height: 3.0,
         reference_side: ReferenceSide::Center,
     };
@@ -137,6 +138,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
             layer_thicknesses: vec![0.2],
+            layer_materials: vec![None],
             height: 3.0,
             reference_side,
         };
@@ -567,6 +569,7 @@ fn second_wall(entity_id: &str) -> StraightWall {
         axis_start: [0.0, 3.0, 0.0],
         axis_end: [4.0, 3.0, 0.0],
         layer_thicknesses: vec![0.24],
+        layer_materials: vec![None],
         height: 2.8,
         reference_side: ReferenceSide::Center,
     }

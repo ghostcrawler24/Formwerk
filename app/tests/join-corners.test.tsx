@@ -3,7 +3,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState, SceneWall } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
+import {
+  MOCK_EMPTY_PLAN,
+  MockBackendClient,
+  mockProject,
+  mockWallMesh,
+} from "../src/backend/MockBackendClient";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -49,6 +54,7 @@ function musterhaus(): ProjectState {
       ),
       walls,
       surfaces: [],
+      ...MOCK_EMPTY_PLAN,
     },
   ];
   return project;

@@ -2,8 +2,9 @@
 //! [`GeometryEngine`] from the Project Kernel's typed wall parameters, the table of the
 //! Surfaces they use, a geometry hint for every wall the engine rejects, and the data of
 //! each wall the tools and the hotspots of the viewport work with (axis, thickness,
-//! reference side, connections). For the 3D view, the scene of all Storeys holds the
-//! meshes of every Storey together.
+//! reference side, connections). For the floor plan it holds the walls' cut at the cut
+//! plane, with the tables of the Hatch Patterns and pens it is drawn with. For the 3D
+//! view, the scene of all Storeys holds the meshes of every Storey together.
 //!
 //! Only changed walls are built again (ADR 0004): the meshes stay in memory under the
 //! kernel's cache key of the wall, and only a wall with a key the orchestrator does not
@@ -11,8 +12,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use geometry::{DisplayMesh, GeometryEngine, StraightWall};
-use project_kernel::{ProjectSnapshot, WallParameters, derive_surfaces, derive_wall_parameters};
+use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, StraightWall};
+use project_kernel::{
+    ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_pens,
+    derive_surfaces, derive_wall_parameters,
+};
 use serde::{Deserialize, Serialize};
 
 /// The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
@@ -33,6 +37,124 @@ pub struct StoreyScene {
     pub walls: Vec<SceneWall>,
     /// The Surfaces the meshes name, each once, in the order of their first mesh.
     pub surfaces: Vec<SceneSurface>,
+    /// The floor plan's cut areas that have a fill: those of the walls with a mesh that the
+    /// cut plane, 1.10 m above the Storey's elevation, cuts and whose Building Material has
+    /// a cut fill, in the order of the walls and of their areas. An area without Building
+    /// Material has only its outline.
+    pub cut_polygons: Vec<SceneCutPolygon>,
+    /// The floor plan's outlines: of every cut area of a wall with a mesh (`cut`) and of
+    /// every wall with a mesh below the cut plane (`view`), in the order of the walls. A wall
+    /// above the cut plane has none.
+    pub outlines: Vec<SceneOutline>,
+    /// The Hatch Patterns the cut polygons name, each once, in the order of first use.
+    pub hatch_patterns: Vec<SceneHatchPattern>,
+    /// The pens the cut polygons and outlines name that the Pen Set has, by number.
+    pub pens: Vec<ScenePen>,
+}
+
+/// A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers
+/// of the same Building Material, which show without a line between them.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneCutPolygon {
+    /// ID of the wall's 3D Object.
+    pub entity_id: String,
+    /// Indices of the layers, counted from 0 at the wall's left face.
+    pub layers: Vec<u32>,
+    /// The closed polygon, `[x, y]` in metres, its corners without repeating the first;
+    /// arcs split into chords no farther than 1 mm from them.
+    pub points: Vec<[f64; 2]>,
+    /// ID of the Hatch Pattern of the Building Material's cut (see `hatchPatterns`).
+    pub hatch_pattern_id: String,
+    /// Pen number of the pattern's lines or solid fill (see `pens`).
+    pub foreground_pen: u32,
+    /// Pen number of the fill behind the pattern; `null` for a transparent background.
+    pub background_pen: Option<u32>,
+}
+
+/// A closed outline in the floor plan, drawn with a pen.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneOutline {
+    /// ID of the wall's 3D Object.
+    pub entity_id: String,
+    /// The closed outline, `[x, y]` in metres, its corners without repeating the first.
+    pub points: Vec<[f64; 2]>,
+    /// Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+    pub pen: u32,
+    /// Whether it is the outline of a cut area or a view line of a wall below the cut plane.
+    pub kind: OutlineKind,
+}
+
+/// What an outline of the floor plan shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum OutlineKind {
+    /// The outline of a cut area.
+    Cut,
+    /// The outline of a wall below the cut plane, seen from above.
+    View,
+}
+
+/// A Hatch Pattern (CAD Attribute) as the floor plan draws it.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneHatchPattern {
+    /// ID of the Hatch Pattern.
+    pub id: String,
+    /// Solid fill or line families.
+    pub kind: HatchKind,
+    /// The line families; none for a solid fill.
+    pub lines: Vec<SceneHatchLine>,
+    /// Whether the spacings are millimetres on paper or metres in the model.
+    pub scale: HatchScale,
+    /// Opacity of the foreground from 0 to 100 (Mischschraffur).
+    pub opacity: f64,
+}
+
+/// Whether a Hatch Pattern is a solid fill or made of line families.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HatchKind {
+    /// The area is filled with the foreground pen.
+    Solid,
+    /// Families of parallel lines in the foreground pen.
+    Lines,
+}
+
+/// What the spacings of a Hatch Pattern are measured in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HatchScale {
+    /// Millimetres on paper: the pattern looks equally dense at every zoom.
+    Paper,
+    /// Metres in the model: the pattern has its true size.
+    Model,
+}
+
+/// One family of parallel lines of a Hatch Pattern.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneHatchLine {
+    /// Direction in degrees, counter-clockwise from the x axis.
+    pub angle: f64,
+    /// Distance between neighbouring lines, in the pattern's scale.
+    pub spacing: f64,
+    /// Shift of the lines across their direction from the project origin, in the
+    /// pattern's scale.
+    pub offset: f64,
+}
+
+/// A pen of the Pen Set.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenePen {
+    /// Pen number, 1 to 255.
+    pub number: u32,
+    /// Colour as `#rrggbb`.
+    pub color: String,
+    /// Width in millimetres on paper; the floor plan draws it at the scale 1:100.
+    pub width: f64,
 }
 
 /// The scene of all Storeys for the 3D view: the display meshes of every wall whose Base
@@ -329,6 +451,7 @@ impl WallMeshes {
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);
+        let plan_attributes = PlanAttributes::of(snapshot);
         let all_meshes = meshes_of(&mut walls.iter());
         ProjectScenes {
             per_storey: storeys
@@ -339,7 +462,17 @@ impl WallMeshes {
                             .iter()
                             .filter(|wall| wall.base_storey() == storey.id()),
                     );
+                    let shown: Vec<&WallParameters> = walls
+                        .iter()
+                        .filter(|wall| wall.base_storey() == storey.id())
+                        .filter(|wall| built(wall).is_ok())
+                        .collect();
+                    let plan = plan_attributes.plan(&shown, storey.elevation() + CUT_PLANE_HEIGHT);
                     StoreyScene {
+                        cut_polygons: plan.cut_polygons,
+                        outlines: plan.outlines,
+                        hatch_patterns: plan.hatch_patterns,
+                        pens: plan.pens,
                         storey_id: storey.id().to_string(),
                         surfaces: surfaces_of(&meshes, &surfaces),
                         walls: walls
@@ -365,6 +498,155 @@ impl WallMeshes {
     /// Forgets every wall, e.g. when the project is closed.
     pub(crate) fn clear(&mut self) {
         self.built.clear();
+    }
+}
+
+/// The floor plan of a Storey's walls with the tables it is drawn with.
+struct StoreyPlan {
+    cut_polygons: Vec<SceneCutPolygon>,
+    outlines: Vec<SceneOutline>,
+    hatch_patterns: Vec<SceneHatchPattern>,
+    pens: Vec<ScenePen>,
+}
+
+/// The CAD Attributes of a project the floor plan is drawn with.
+struct PlanAttributes {
+    cut_fills: Vec<project_kernel::CutFill>,
+    hatch_patterns: Vec<project_kernel::HatchPattern>,
+    pens: Vec<project_kernel::Pen>,
+}
+
+impl PlanAttributes {
+    fn of(snapshot: &ProjectSnapshot) -> Self {
+        Self {
+            cut_fills: derive_cut_fills(snapshot),
+            hatch_patterns: derive_hatch_patterns(snapshot),
+            pens: derive_pens(snapshot),
+        }
+    }
+
+    /// The floor plan of `walls` with the cut plane at the height `cut_z`. An area whose
+    /// Building Material has no cut fill, or one with a Hatch Pattern that does not exist,
+    /// has only its outline.
+    fn plan(&self, walls: &[&WallParameters], cut_z: f64) -> StoreyPlan {
+        let mut cut_polygons = Vec::new();
+        let mut outlines = Vec::new();
+        for wall in walls {
+            let outline = |points: Vec<[f64; 2]>, kind| SceneOutline {
+                entity_id: wall.entity_id().to_string(),
+                points,
+                pen: wall.cut_contour_pen(),
+                kind,
+            };
+            match StraightWall::from(*wall).plan_cut(cut_z) {
+                Ok(PlanCut::Cut(areas)) => {
+                    for area in areas {
+                        if let Some(fill) = area
+                            .material
+                            .as_deref()
+                            .and_then(|material| self.cut_fill(material))
+                        {
+                            cut_polygons.push(SceneCutPolygon {
+                                entity_id: wall.entity_id().to_string(),
+                                layers: area
+                                    .layers
+                                    .iter()
+                                    .map(|&layer| u32::try_from(layer).unwrap_or(u32::MAX))
+                                    .collect(),
+                                points: area.polygon.clone(),
+                                hatch_pattern_id: fill.hatch_pattern().to_string(),
+                                foreground_pen: fill.foreground_pen(),
+                                background_pen: fill.background_pen(),
+                            });
+                        }
+                        outlines.push(outline(area.polygon, OutlineKind::Cut));
+                    }
+                }
+                Ok(PlanCut::Below(points)) => outlines.push(outline(points, OutlineKind::View)),
+                // A wall above the plane does not appear; one with an inclined axis has no
+                // mesh either.
+                Ok(PlanCut::Above) | Err(_) => {}
+            }
+        }
+
+        let mut hatch_patterns: Vec<SceneHatchPattern> = Vec::new();
+        for polygon in &cut_polygons {
+            if !hatch_patterns
+                .iter()
+                .any(|pattern| pattern.id == polygon.hatch_pattern_id)
+            {
+                hatch_patterns.extend(
+                    self.hatch_pattern(&polygon.hatch_pattern_id)
+                        .map(SceneHatchPattern::from),
+                );
+            }
+        }
+        let used_pens: Vec<u32> = cut_polygons
+            .iter()
+            .flat_map(|polygon| [Some(polygon.foreground_pen), polygon.background_pen])
+            .flatten()
+            .chain(outlines.iter().map(|outline| outline.pen))
+            .collect();
+        let mut pens: Vec<ScenePen> = self
+            .pens
+            .iter()
+            .filter(|pen| used_pens.contains(&pen.number()))
+            .map(|pen| ScenePen {
+                number: pen.number(),
+                color: pen.color().to_string(),
+                width: pen.width(),
+            })
+            .collect();
+        pens.sort_by_key(|pen| pen.number);
+        pens.dedup_by_key(|pen| pen.number);
+
+        StoreyPlan {
+            cut_polygons,
+            outlines,
+            hatch_patterns,
+            pens,
+        }
+    }
+
+    /// The cut fill of the Building Material `material`, if it has one with a Hatch Pattern
+    /// that exists.
+    fn cut_fill(&self, material: &str) -> Option<&project_kernel::CutFill> {
+        self.cut_fills
+            .iter()
+            .find(|fill| fill.material() == material)
+            .filter(|fill| self.hatch_pattern(fill.hatch_pattern()).is_some())
+    }
+
+    fn hatch_pattern(&self, id: &str) -> Option<&project_kernel::HatchPattern> {
+        self.hatch_patterns
+            .iter()
+            .find(|pattern| pattern.id() == id)
+    }
+}
+
+impl From<&project_kernel::HatchPattern> for SceneHatchPattern {
+    fn from(pattern: &project_kernel::HatchPattern) -> Self {
+        Self {
+            id: pattern.id().to_string(),
+            kind: match pattern.kind() {
+                project_kernel::HatchKind::Solid => HatchKind::Solid,
+                project_kernel::HatchKind::Lines => HatchKind::Lines,
+            },
+            lines: pattern
+                .lines()
+                .iter()
+                .map(|line| SceneHatchLine {
+                    angle: line.angle,
+                    spacing: line.spacing,
+                    offset: line.offset,
+                })
+                .collect(),
+            scale: match pattern.scale() {
+                project_kernel::HatchScale::Paper => HatchScale::Paper,
+                project_kernel::HatchScale::Model => HatchScale::Model,
+            },
+            opacity: pattern.opacity(),
+        }
     }
 }
 

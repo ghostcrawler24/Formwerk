@@ -3,7 +3,12 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ChangeResult, ProjectState } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
+import {
+  MOCK_EMPTY_PLAN,
+  MockBackendClient,
+  mockProject,
+  mockWallMesh,
+} from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -27,7 +32,10 @@ function musterhaus({ upper = false } = {}): ProjectState {
       ...project.storeys,
       { id: "storey-001", name: "Obergeschoss", elevation: 3, height: 3 },
     ],
-    scenes: [...project.scenes, { storeyId: "storey-001", meshes: [], walls: [], surfaces: [] }],
+    scenes: [
+      ...project.scenes,
+      { storeyId: "storey-001", meshes: [], walls: [], surfaces: [], ...MOCK_EMPTY_PLAN },
+    ],
   };
 }
 
@@ -49,6 +57,7 @@ function threeStoreys(): ProjectState {
       meshes: [],
       walls: [],
       surfaces: [],
+      ...MOCK_EMPTY_PLAN,
     })),
   };
 }
@@ -385,6 +394,7 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
         walls: [],
         surfaces: [],
+        ...MOCK_EMPTY_PLAN,
       },
       project.scenes[1],
     ],
@@ -509,6 +519,7 @@ test("deleting a Storey with a wall on it is blocked: the popup stays open with 
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3 })],
         walls: [],
         surfaces: [],
+        ...MOCK_EMPTY_PLAN,
       },
     ],
   });
@@ -675,6 +686,7 @@ test("OK with a new height moves the walls of the Storeys above in the mock, as 
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3.2 })],
         walls: [],
         surfaces: [],
+        ...MOCK_EMPTY_PLAN,
       },
       project.scenes[2],
     ],

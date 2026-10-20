@@ -2,7 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import { MockBackendClient, mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
+import {
+  MOCK_EMPTY_PLAN,
+  MockBackendClient,
+  mockProject,
+  mockWallMesh,
+} from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 
 afterEach(() => {
@@ -12,7 +17,9 @@ afterEach(() => {
 /** The mock with the project Musterhaus, whose ground storey has the walls `walls`. */
 function musterhausBackend(...walls: ReturnType<typeof mockWallMesh>[]): MockBackendClient {
   const project = mockProject("C:\\Projekte\\Musterhaus", "Musterhaus");
-  project.scenes = [{ storeyId: "storey-ground", meshes: walls, walls: [], surfaces: [] }];
+  project.scenes = [
+    { storeyId: "storey-ground", meshes: walls, walls: [], surfaces: [], ...MOCK_EMPTY_PLAN },
+  ];
   return new MockBackendClient({
     recentProjects: [
       { folder: project.folder, name: project.name, lastOpened: "2026-10-18T09:30:00Z" },

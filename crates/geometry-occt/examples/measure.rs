@@ -151,6 +151,7 @@ fn generated_walls(count: u32) -> Vec<StraightWall> {
                 axis_start: start,
                 axis_end: [start[0] + LENGTH * cos, start[1] + LENGTH * sin, 0.0],
                 layer_thicknesses: vec![0.24],
+                layer_materials: vec![None],
                 height: 2.8,
                 reference_side: ReferenceSide::Center,
             }

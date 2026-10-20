@@ -122,6 +122,12 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 height: wall_height(json)?,
                 reference_side: wall_reference_side(json)?,
                 connections: wall_connections(json).unwrap_or_default(),
+                cut_contour_pen: json
+                    .get("parameters")
+                    .and_then(|parameters| parameters.get("cutContourPen"))
+                    .and_then(Value::as_u64)
+                    .and_then(|pen| u32::try_from(pen).ok())
+                    .unwrap_or(DEFAULT_CUT_CONTOUR_PEN),
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::WallParameters,
@@ -148,8 +154,12 @@ pub struct WallParameters {
     height: f64,
     reference_side: ReferenceSide,
     connections: WallConnections,
+    cut_contour_pen: u32,
     metadata: DerivedOutputMetadata,
 }
+
+/// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
+const DEFAULT_CUT_CONTOUR_PEN: u32 = 1;
 
 impl WallParameters {
     pub fn entity_id(&self) -> &str {
@@ -194,6 +204,13 @@ impl WallParameters {
     /// `references.connections` is unreadable, which is a Validation Error.
     pub fn connections(&self) -> &WallConnections {
         &self.connections
+    }
+
+    /// Number of the pen of the outline of the wall's cut areas in plan
+    /// (`parameters.cutContourPen`); pen 1 without one or for a value that is no whole
+    /// number.
+    pub fn cut_contour_pen(&self) -> u32 {
+        self.cut_contour_pen
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {

@@ -4,8 +4,9 @@
 use std::fs;
 
 use application_orchestrator::{
-    ChangeStatus, GeometryHint, NewWall, ProjectState, ReferenceSide, SceneMesh, SceneSurface,
-    SceneWall, WallConnections,
+    ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind, ProjectState,
+    ReferenceSide, SceneCutPolygon, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
+    ScenePen, SceneSurface, SceneWall, WallConnections,
 };
 
 mod support;
@@ -339,6 +340,188 @@ fn after_a_change_of_a_building_material_only_the_walls_with_it_go_to_the_engine
             "wall-assembly-001",
             "wall-assembly-001"
         ]
+    );
+}
+
+#[test]
+fn the_floor_plan_holds_a_cut_polygon_per_layer_with_the_hatch_and_pens_of_its_material() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let scene = &state.scenes[0];
+    assert_eq!(
+        scene
+            .cut_polygons
+            .iter()
+            .map(|polygon| (
+                polygon.entity_id.as_str(),
+                polygon.layers.clone(),
+                polygon.hatch_pattern_id.as_str(),
+                polygon.foreground_pen,
+                polygon.background_pen,
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("wall-assembly-001", vec![0], "hatch-solid", 1, None),
+            ("wall-assembly-001", vec![1], "hatch-diagonal", 1, Some(9)),
+            ("wall-assembly-001", vec![2], "hatch-solid", 1, None),
+            ("wall-direct-001", vec![0], "hatch-solid", 1, None),
+        ],
+        "plaster, concrete, plaster and the plaster wall, each with the pens of its material"
+    );
+    assert_eq!(
+        scene.cut_polygons[3],
+        SceneCutPolygon {
+            entity_id: "wall-direct-001".to_string(),
+            layers: vec![0],
+            points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+            hatch_pattern_id: "hatch-solid".to_string(),
+            foreground_pen: 1,
+            background_pen: None,
+        }
+    );
+    assert_eq!(
+        scene.outlines.last(),
+        Some(&SceneOutline {
+            entity_id: "wall-direct-001".to_string(),
+            points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+            pen: 1,
+            kind: OutlineKind::Cut,
+        }),
+        "each cut polygon has its outline in the contour pen, 1 without `cutContourPen`"
+    );
+    assert_eq!(scene.outlines.len(), 4);
+    assert_eq!(
+        scene.hatch_patterns,
+        [
+            SceneHatchPattern {
+                id: "hatch-solid".to_string(),
+                kind: HatchKind::Solid,
+                lines: vec![],
+                scale: HatchScale::Paper,
+                opacity: 100.0,
+            },
+            SceneHatchPattern {
+                id: "hatch-diagonal".to_string(),
+                kind: HatchKind::Lines,
+                lines: vec![SceneHatchLine {
+                    angle: 45.0,
+                    spacing: 2.0,
+                    offset: 0.0,
+                }],
+                scale: HatchScale::Paper,
+                opacity: 100.0,
+            },
+        ],
+        "the hatch patterns the cut polygons use, in the order of first use"
+    );
+    assert_eq!(
+        scene.pens,
+        [
+            ScenePen {
+                number: 1,
+                color: "#000000".to_string(),
+                width: 0.25,
+            },
+            ScenePen {
+                number: 9,
+                color: "#ffffff".to_string(),
+                width: 0.1,
+            },
+        ],
+        "the pens the floor plan uses, by number"
+    );
+}
+
+#[test]
+fn a_wall_without_building_material_shows_only_its_outline_in_its_contour_pen() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    let state = orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap()
+        .state;
+
+    let scene = &state.scenes[0];
+    assert_eq!(scene.cut_polygons, []);
+    assert_eq!(scene.hatch_patterns, []);
+    assert_eq!(
+        scene.outlines,
+        [SceneOutline {
+            entity_id: "wall-001".to_string(),
+            points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+            pen: 1,
+            kind: OutlineKind::Cut,
+        }]
+    );
+    assert_eq!(
+        scene.pens,
+        [ScenePen {
+            number: 1,
+            color: "#000000".to_string(),
+            width: 0.13,
+        }],
+        "pen 1 of the Pen Set „Standard“ of a new project"
+    );
+
+    // By hand: the contour pen becomes 5.
+    let path = "objects/wall-001/object.json";
+    let record = fs::read_to_string(folder.path().join(path)).unwrap();
+    fs::write(
+        folder.path().join(path),
+        record.replace(r#""height": 2.8"#, r#""height": 2.8, "cutContourPen": 5"#),
+    )
+    .unwrap();
+    let state = orchestrator.open_project(folder.path()).unwrap();
+
+    assert_eq!(state.scenes[0].outlines[0].pen, 5);
+    assert_eq!(state.scenes[0].pens[0].number, 5);
+}
+
+#[test]
+fn a_wall_below_the_cut_plane_shows_view_lines_and_one_above_it_nothing_in_plan() {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::new();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let wall_001 =
+        include_str!("../../../fixtures/minimal-valid-project/objects/wall-001/object.json");
+
+    // By hand: wall-001 is 1.0 m high, below the cut plane 1.10 m above the Storey.
+    project.write(
+        "objects/wall-001/object.json",
+        wall_001.replace(r#""height": 2.8"#, r#""height": 1.0"#),
+    );
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.scenes[0].cut_polygons, []);
+    assert_eq!(
+        state.scenes[0].outlines,
+        [SceneOutline {
+            entity_id: "wall-001".to_string(),
+            points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+            pen: 1,
+            kind: OutlineKind::View,
+        }]
+    );
+
+    // By hand: wall-001 starts 2.0 m above the Storey.
+    project.write(
+        "objects/wall-001/object.json",
+        wall_001.replace("0.0]", "2.0]"),
+    );
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.scenes[0].outlines, []);
+    assert_eq!(
+        scene_walls(&state),
+        [("storey-ground", vec!["wall-001"])],
+        "the wall keeps its mesh for 3D"
     );
 }
 

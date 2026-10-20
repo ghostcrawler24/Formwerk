@@ -5,7 +5,8 @@
 //! (ADR 0006). [`GeometryEngine`] is the replaceable part; this crate holds no engine and
 //! does not depend on one. What a building element looks like as a solid is neutral code
 //! here: a straight wall in neutral types ([`StraightWall`]) becomes one extrusion per
-//! layer, each its strip of the footprint. `OpenCascadeEngine` in the crate `geometry-occt` implements
+//! layer, each its strip of the footprint, and has a floor plan cut at the cut plane
+//! ([`StraightWall::plan_cut`]) without any engine. `OpenCascadeEngine` in the crate `geometry-occt` implements
 //! it with OpenCascade (ADR 0003), and [`contract`] checks what every engine must
 //! deliver. Coordinates are project coordinates in metres with Z up.
 //!
@@ -41,6 +42,9 @@ pub struct StraightWall {
     /// Thickness of each layer across the axis (metres), from the left face to the right
     /// one, seen from the start to the end point; a wall with direct thickness has one.
     pub layer_thicknesses: Vec<f64>,
+    /// ID of each layer's Building Material, in the order of `layer_thicknesses`; `None`
+    /// for a layer without one, also for a layer beyond the end of the list.
+    pub layer_materials: Vec<Option<String>>,
     /// Height above the axis (metres).
     pub height: f64,
     /// To which side of the axis the thickness grows.
@@ -71,6 +75,73 @@ impl StraightWall {
     /// the start, right of the end, left of the end, left of the start. An inclined axis
     /// has no solid.
     pub fn layer_solids(&self) -> Result<Vec<Solid>, GeometryError> {
+        let footprint = self.footprint()?;
+        let mut layer_left = footprint.left_face;
+        Ok(self
+            .layer_thicknesses
+            .iter()
+            .map(|thickness| {
+                let layer_right = layer_left - thickness;
+                let solid = Solid::Extrude {
+                    profile: footprint.strip(layer_right, layer_left),
+                    vector: [0.0, 0.0, self.height],
+                };
+                layer_left = layer_right;
+                solid
+            })
+            .collect())
+    }
+
+    /// What the floor plan shows of the wall with the cut plane at the height `cut_z`
+    /// (metres, project coordinates; [`CUT_PLANE_HEIGHT`] above its Storey's elevation).
+    /// A plane from the bottom of the wall (its axis) up to below its top cuts it: one
+    /// [`CutArea`] per layer, from the left face to the right one, neighbouring layers of
+    /// the same Building Material as one. Below a plane at or above its top the wall shows
+    /// its outline ([`PlanCut::Below`]), above the plane nothing. The polygons run like the
+    /// footprints of [`StraightWall::layer_solids`], arcs split into chords no farther than
+    /// [`CHORD_TOLERANCE`] from them. An inclined axis has no plan cut.
+    pub fn plan_cut(&self, cut_z: f64) -> Result<PlanCut, GeometryError> {
+        let footprint = self.footprint()?;
+        let bottom = footprint.z;
+        if cut_z < bottom {
+            return Ok(PlanCut::Above);
+        }
+        let polygon =
+            |right: f64, left: f64| footprint.strip(right, left).polyline(CHORD_TOLERANCE);
+        if cut_z >= bottom + self.height {
+            let [right_face, left_face] = self.faces_across_axis();
+            return Ok(PlanCut::Below(polygon(right_face, left_face)));
+        }
+        // Each area with the position of its left face across the axis.
+        let mut areas: Vec<(CutArea, f64)> = Vec::new();
+        let mut layer_left = footprint.left_face;
+        for (index, thickness) in self.layer_thicknesses.iter().enumerate() {
+            let layer_right = layer_left - thickness;
+            let material = self.layer_materials.get(index).cloned().flatten();
+            match areas.last_mut() {
+                Some((area, area_left)) if area.material.is_some() && area.material == material => {
+                    area.layers.push(index);
+                    area.polygon = polygon(layer_right, *area_left);
+                }
+                _ => areas.push((
+                    CutArea {
+                        layers: vec![index],
+                        material,
+                        polygon: polygon(layer_right, layer_left),
+                    },
+                    layer_left,
+                )),
+            }
+            layer_left = layer_right;
+        }
+        Ok(PlanCut::Cut(
+            areas.into_iter().map(|(area, _)| area).collect(),
+        ))
+    }
+
+    /// The wall's footprint in plan at axis height; [`GeometryError::InclinedWallAxis`] for
+    /// an inclined axis.
+    fn footprint(&self) -> Result<Footprint, GeometryError> {
         let [start_x, start_y, z] = self.axis_start;
         let [end_x, end_y, end_z] = self.axis_end;
         if z != end_z {
@@ -87,29 +158,13 @@ impl StraightWall {
             [0.0, 0.0]
         };
         let [_, left_face] = self.faces_across_axis();
-        let beside = |[x, y]: [f64; 2], across: f64| [x + left[0] * across, y + left[1] * across];
-        let mut layer_left = left_face;
-        Ok(self
-            .layer_thicknesses
-            .iter()
-            .map(|thickness| {
-                let layer_right = layer_left - thickness;
-                let solid = Solid::Extrude {
-                    profile: Profile::polygon(
-                        z,
-                        &[
-                            beside([start_x, start_y], layer_right),
-                            beside([end_x, end_y], layer_right),
-                            beside([end_x, end_y], layer_left),
-                            beside([start_x, start_y], layer_left),
-                        ],
-                    ),
-                    vector: [0.0, 0.0, self.height],
-                };
-                layer_left = layer_right;
-                solid
-            })
-            .collect())
+        Ok(Footprint {
+            start: [start_x, start_y],
+            end: [end_x, end_y],
+            z,
+            left,
+            left_face,
+        })
     }
 
     /// The display meshes of the wall's [`layer_solids`](Self::layer_solids), one per
@@ -172,10 +227,75 @@ impl From<&WallParameters> for StraightWall {
                 .iter()
                 .map(|layer| layer.thickness())
                 .collect(),
+            layer_materials: wall
+                .layers()
+                .iter()
+                .map(|layer| layer.material().map(str::to_string))
+                .collect(),
             height: wall.height(),
             reference_side: wall.reference_side().into(),
         }
     }
+}
+
+/// The footprint of a straight wall in plan: its axis at height `z`, the unit vector `left`
+/// across it and where its left face lies across it.
+struct Footprint {
+    start: [f64; 2],
+    end: [f64; 2],
+    z: f64,
+    left: [f64; 2],
+    left_face: f64,
+}
+
+impl Footprint {
+    /// The strip between `right` and `left` across the axis, counter-clockwise seen from
+    /// above: right of the start, right of the end, left of the end, left of the start.
+    fn strip(&self, right: f64, left: f64) -> Profile {
+        let beside =
+            |[x, y]: [f64; 2], across: f64| [x + self.left[0] * across, y + self.left[1] * across];
+        Profile::polygon(
+            self.z,
+            &[
+                beside(self.start, right),
+                beside(self.end, right),
+                beside(self.end, left),
+                beside(self.start, left),
+            ],
+        )
+    }
+}
+
+/// Height of the floor plan's cut plane above the elevation of its Storey (metres); fixed
+/// in M3, set per View from M14 on.
+pub const CUT_PLANE_HEIGHT: f64 = 1.1;
+
+/// Largest distance of a chord from its arc when a plan polygon is split into a polyline
+/// for display (metres).
+pub const CHORD_TOLERANCE: f64 = 0.001;
+
+/// What the floor plan shows of a wall ([`StraightWall::plan_cut`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlanCut {
+    /// The cut plane cuts the wall: its cut areas from the left face to the right one.
+    Cut(Vec<CutArea>),
+    /// The wall lies below the cut plane: the outline of its footprint seen from above, as
+    /// a closed polyline (view lines), its corners without repeating the first.
+    Below(Vec<[f64; 2]>),
+    /// The wall lies above the cut plane and does not appear.
+    Above,
+}
+
+/// One area of a wall's cut: a layer, or neighbouring layers of the same Building
+/// Material, which show as one area without a line between them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutArea {
+    /// Indices of the layers, counted from 0 at the left face.
+    pub layers: Vec<usize>,
+    /// ID of the layers' Building Material; `None` without one.
+    pub material: Option<String>,
+    /// The closed polygon of the area, its corners without repeating the first.
+    pub polygon: Vec<[f64; 2]>,
 }
 
 /// Display mesh of one 3D Object as flat sequences that three.js takes over directly as

@@ -10,6 +10,7 @@ fn wall(reference_side: ReferenceSide) -> StraightWall {
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],
         layer_thicknesses: vec![0.24],
+        layer_materials: vec![None],
         height: 2.8,
         reference_side,
     }

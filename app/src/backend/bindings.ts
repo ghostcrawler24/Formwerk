@@ -412,6 +412,30 @@ entityId: string;
  */
 message: string }
 /**
+ * Whether a Hatch Pattern is a solid fill or made of line families.
+ */
+export type HatchKind = 
+/**
+ * The area is filled with the foreground pen.
+ */
+"solid" | 
+/**
+ * Families of parallel lines in the foreground pen.
+ */
+"lines"
+/**
+ * What the spacings of a Hatch Pattern are measured in.
+ */
+export type HatchScale = 
+/**
+ * Millimetres on paper: the pattern looks equally dense at every zoom.
+ */
+"paper" | 
+/**
+ * Metres in the model: the pattern has its true size.
+ */
+"model"
+/**
  * A Model Commit that was made.
  */
 export type ModelCommit = { 
@@ -461,6 +485,18 @@ value: ParameterValue | null;
  * Whether the components have different values („verschieden“).
  */
 varied: boolean }
+/**
+ * What an outline of the floor plan shows.
+ */
+export type OutlineKind = 
+/**
+ * The outline of a cut area.
+ */
+"cut" | 
+/**
+ * The outline of a wall below the cut plane, seen from above.
+ */
+"view"
 /**
  * A lower or upper bound of a number.
  */
@@ -659,6 +695,77 @@ export type ReferenceSide =
  */
 "center"
 /**
+ * A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers
+ * of the same Building Material, which show without a line between them.
+ */
+export type SceneCutPolygon = { 
+/**
+ * ID of the wall's 3D Object.
+ */
+entityId: string; 
+/**
+ * Indices of the layers, counted from 0 at the wall's left face.
+ */
+layers: number[]; 
+/**
+ * The closed polygon, `[x, y]` in metres, its corners without repeating the first;
+ * arcs split into chords no farther than 1 mm from them.
+ */
+points: ([number, number])[]; 
+/**
+ * ID of the Hatch Pattern of the Building Material's cut (see `hatchPatterns`).
+ */
+hatchPatternId: string; 
+/**
+ * Pen number of the pattern's lines or solid fill (see `pens`).
+ */
+foregroundPen: number; 
+/**
+ * Pen number of the fill behind the pattern; `null` for a transparent background.
+ */
+backgroundPen: number | null }
+/**
+ * One family of parallel lines of a Hatch Pattern.
+ */
+export type SceneHatchLine = { 
+/**
+ * Direction in degrees, counter-clockwise from the x axis.
+ */
+angle: number; 
+/**
+ * Distance between neighbouring lines, in the pattern's scale.
+ */
+spacing: number; 
+/**
+ * Shift of the lines across their direction from the project origin, in the
+ * pattern's scale.
+ */
+offset: number }
+/**
+ * A Hatch Pattern (CAD Attribute) as the floor plan draws it.
+ */
+export type SceneHatchPattern = { 
+/**
+ * ID of the Hatch Pattern.
+ */
+id: string; 
+/**
+ * Solid fill or line families.
+ */
+kind: HatchKind; 
+/**
+ * The line families; none for a solid fill.
+ */
+lines: SceneHatchLine[]; 
+/**
+ * Whether the spacings are millimetres on paper or metres in the model.
+ */
+scale: HatchScale; 
+/**
+ * Opacity of the foreground from 0 to 100 (Mischschraffur).
+ */
+opacity: number }
+/**
  * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
  * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
  * seen from outside. A 3D Object has one mesh per layer.
@@ -690,6 +797,42 @@ layerIndex: number;
  * `null` for a layer without one.
  */
 surfaceId: string | null }
+/**
+ * A closed outline in the floor plan, drawn with a pen.
+ */
+export type SceneOutline = { 
+/**
+ * ID of the wall's 3D Object.
+ */
+entityId: string; 
+/**
+ * The closed outline, `[x, y]` in metres, its corners without repeating the first.
+ */
+points: ([number, number])[]; 
+/**
+ * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+ */
+pen: number; 
+/**
+ * Whether it is the outline of a cut area or a view line of a wall below the cut plane.
+ */
+kind: OutlineKind }
+/**
+ * A pen of the Pen Set.
+ */
+export type ScenePen = { 
+/**
+ * Pen number, 1 to 255.
+ */
+number: number; 
+/**
+ * Colour as `#rrggbb`.
+ */
+color: string; 
+/**
+ * Width in millimetres on paper; the floor plan draws it at the scale 1:100.
+ */
+width: number }
 /**
  * A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
  */
@@ -797,7 +940,28 @@ walls: SceneWall[];
 /**
  * The Surfaces the meshes name, each once, in the order of their first mesh.
  */
-surfaces: SceneSurface[] }
+surfaces: SceneSurface[]; 
+/**
+ * The floor plan's cut areas that have a fill: those of the walls with a mesh that the
+ * cut plane, 1.10 m above the Storey's elevation, cuts and whose Building Material has
+ * a cut fill, in the order of the walls and of their areas. An area without Building
+ * Material has only its outline.
+ */
+cutPolygons: SceneCutPolygon[]; 
+/**
+ * The floor plan's outlines: of every cut area of a wall with a mesh (`cut`) and of
+ * every wall with a mesh below the cut plane (`view`), in the order of the walls. A wall
+ * above the cut plane has none.
+ */
+outlines: SceneOutline[]; 
+/**
+ * The Hatch Patterns the cut polygons name, each once, in the order of first use.
+ */
+hatchPatterns: SceneHatchPattern[]; 
+/**
+ * The pens the cut polygons and outlines name that the Pen Set has, by number.
+ */
+pens: ScenePen[] }
 /**
  * Per end of a wall's axis, the wall ends it is connected to; an end without connection
  * has an empty list.

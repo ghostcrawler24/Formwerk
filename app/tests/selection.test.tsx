@@ -4,7 +4,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { BackendProvider } from "../src/backend/BackendContext";
-import { MockBackendClient, mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
+import {
+  MOCK_EMPTY_PLAN,
+  MockBackendClient,
+  mockProject,
+  mockWallMesh,
+  withMockPlan,
+} from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { Workspace } from "../src/workspace/Workspace";
 
@@ -35,8 +41,14 @@ function musterhaus(walls = [WALL_001, WALL_002]): ProjectState {
   const project = mockProject(FOLDER, "Musterhaus");
   project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8, height: 3 });
   project.scenes = [
-    { storeyId: "storey-ground", meshes: walls, walls: [], surfaces: [] },
-    { storeyId: "storey-upper", meshes: [], walls: [], surfaces: [] },
+    withMockPlan({
+      storeyId: "storey-ground",
+      meshes: walls,
+      walls: [],
+      surfaces: [],
+      ...MOCK_EMPTY_PLAN,
+    }),
+    { storeyId: "storey-upper", meshes: [], walls: [], surfaces: [], ...MOCK_EMPTY_PLAN },
   ];
   return project;
 }

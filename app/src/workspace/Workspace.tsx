@@ -238,6 +238,10 @@ function sceneOf(project: ProjectState, storeyId: string): StoreyScene {
       meshes: [],
       walls: [],
       surfaces: [],
+      cutPolygons: [],
+      outlines: [],
+      hatchPatterns: [],
+      pens: [],
     }
   );
 }
