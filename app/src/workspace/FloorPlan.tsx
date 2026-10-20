@@ -20,7 +20,7 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
- * project coordinates (metres, to the millimetre).
+ * project coordinates (metres, to the millimetre) and the scale of the plan („1:n“).
  */
 export function FloorPlan({
   storey,
@@ -39,8 +39,16 @@ export function FloorPlan({
     contract.setStatus("coordinates", formatCoordinates(pointer.point));
     tools.onPointer(pointer);
   };
-  // The coordinates hold only while the plan is there.
-  useEffect(() => () => contract.setStatus("coordinates", null), [contract]);
+  const followScale = (pixelsPerMetre: number) =>
+    contract.setStatus("scale", formatScale(pixelsPerMetre));
+  // The coordinates and the scale hold only while the plan is there.
+  useEffect(
+    () => () => {
+      contract.setStatus("coordinates", null);
+      contract.setStatus("scale", null);
+    },
+    [contract],
+  );
   // „Alles zeigen“: the button at the plan and Pos1.
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
@@ -56,6 +64,7 @@ export function FloorPlan({
         onPick={tools.onPick}
         onPointer={followPointer}
         onDrag={tools.onDrag}
+        onScale={followScale}
         showAllSignal={showAllSignal}
       />
       <div className="floor-plan-navigation">
@@ -65,6 +74,14 @@ export function FloorPlan({
       </div>
     </div>
   );
+}
+
+/** CSS pixels per metre at 1:1: 96 per inch of 25.4 mm. */
+const SCREEN_PIXELS_PER_METRE = 96 / 0.0254;
+
+/** The scale of a view at `pixelsPerMetre` for the status bar, e.g. „1:76“ at 50 px per metre. */
+function formatScale(pixelsPerMetre: number): string {
+  return `1:${Math.round(SCREEN_PIXELS_PER_METRE / pixelsPerMetre)}`;
 }
 
 /** `point` for the status bar, in metres to the millimetre, e.g. „x 1.235 m · y -0.500 m“. */

@@ -9,6 +9,7 @@
 
 export {
   EDGE_PIXELS,
+  GRID_PIXELS,
   HOTSPOT_PIXELS,
   REFERENCE_LINE_PIXELS,
   Viewport,

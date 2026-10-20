@@ -215,6 +215,11 @@ export interface ViewportOptions {
   readonly onPointer?: (pointer: ViewportPointer) => void;
   /** A drag with the primary button, each move after `onPointer`. */
   readonly onDrag?: (drag: ViewportDrag) => void;
+  /**
+   * The scale of the view, in px per metre: once when the viewport is created and after
+   * every change, e.g. by zooming; moving the view keeps it.
+   */
+  readonly onScale?: (pixelsPerMetre: number) => void;
 }
 
 /**
@@ -244,6 +249,11 @@ export interface ViewportContent {
    * a display mesh, in the order of its walls.
    */
   readonly referenceLines: readonly ViewportReferenceLine[];
+  /**
+   * The spacing of the grid behind the scene, in metres: the smallest power of ten that is
+   * at least {@link GRID_PIXELS} on the screen.
+   */
+  readonly gridSpacing: number;
 }
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
@@ -263,6 +273,8 @@ export const REFERENCE_LINE_PIXELS = 3;
  * line has the strip of {@link REFERENCE_LINE_PIXELS} instead.
  */
 export const EDGE_PIXELS = 3;
+/** The lines of the grid lie at least this far apart, in px on the screen. */
+export const GRID_PIXELS = 8;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
 const DEFAULT_PIXELS_PER_METRE = 50;
 /** Zoom limits: 0.5 px per metre (800 px show 1.6 km) up to 20 px per millimetre. */
@@ -325,6 +337,10 @@ export class Viewport {
   /** The reference lines of the highlighted walls and their handles. */
   readonly #referenceShapes = new Group();
   readonly #handleMaterial: PointsMaterial;
+  /** The grid behind the scene, redrawn whenever the view changes. */
+  readonly #grid: LineSegments<BufferGeometry, LineBasicMaterial>;
+  /** The scale last reported to {@link ViewportOptions.onScale}. */
+  #reportedScale: number | null = null;
 
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
@@ -398,13 +414,21 @@ export class Viewport {
       sizeAttenuation: false,
       depthTest: false,
     });
-    this.#scene.add(this.#objects, this.#referenceShapes, this.#previewShapes);
+    // Behind the scene: drawn first and without the depth test, so the components cover it.
+    this.#grid = new LineSegments(
+      new BufferGeometry(),
+      new LineBasicMaterial({ color: colour("--line", "#e3e3e9"), depthTest: false }),
+    );
+    this.#grid.renderOrder = -1;
+    this.#grid.frustumCulled = false;
+    this.#scene.add(this.#grid, this.#objects, this.#referenceShapes, this.#previewShapes);
 
     this.#listen();
     this.#resizeObserver =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.#resize());
     this.#resizeObserver?.observe(host);
     this.#resize();
+    this.#reportScale();
     live.set(host, this);
   }
 
@@ -500,6 +524,7 @@ export class Viewport {
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
       referenceLines: this.#referenceLines(),
+      gridSpacing: gridSpacing(this.#pixelsPerMetre),
     };
   }
 
@@ -518,6 +543,8 @@ export class Viewport {
     this.#previewMaterial.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
+    this.#grid.geometry.dispose();
+    this.#grid.material.dispose();
     this.#renderer?.dispose();
     this.#canvas.remove();
   }
@@ -927,7 +954,34 @@ export class Viewport {
     camera.position.set(this.#centre.x, this.#centre.y, CAMERA_HEIGHT);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    this.#drawGrid();
+    this.#reportScale();
     this.#requestRender();
+  }
+
+  /** Reports the scale to {@link ViewportOptions.onScale} if it changed since last time. */
+  #reportScale(): void {
+    if (this.#reportedScale !== this.#pixelsPerMetre) {
+      this.#reportedScale = this.#pixelsPerMetre;
+      this.#options.onScale?.(this.#pixelsPerMetre);
+    }
+  }
+
+  /** Draws the lines of the grid across what the camera sees. */
+  #drawGrid(): void {
+    const spacing = gridSpacing(this.#pixelsPerMetre);
+    const camera = this.#camera;
+    const [left, right] = [this.#centre.x + camera.left, this.#centre.x + camera.right];
+    const [bottom, top] = [this.#centre.y + camera.bottom, this.#centre.y + camera.top];
+    const points: Vector3[] = [];
+    for (let i = Math.ceil(left / spacing); i * spacing <= right; i++) {
+      points.push(new Vector3(i * spacing, bottom, 0), new Vector3(i * spacing, top, 0));
+    }
+    for (let i = Math.ceil(bottom / spacing); i * spacing <= top; i++) {
+      points.push(new Vector3(left, i * spacing, 0), new Vector3(right, i * spacing, 0));
+    }
+    this.#grid.geometry.dispose();
+    this.#grid.geometry = new BufferGeometry().setFromPoints(points);
   }
 
   /** Draws once at the next frame, if there is a renderer. */
@@ -1116,6 +1170,16 @@ function meets(geometry: BufferGeometry, box: Box3): boolean {
     }
   }
   return false;
+}
+
+/**
+ * The spacing of the grid at `pixelsPerMetre`: the smallest 10ⁿ m that is at least
+ * {@link GRID_PIXELS} on the screen.
+ */
+function gridSpacing(pixelsPerMetre: number): number {
+  // Rounded first, so that e.g. exactly 8 px for 0.1 m give 0.1 m despite floating point.
+  const exponent = Math.ceil(Number(Math.log10(GRID_PIXELS / pixelsPerMetre).toFixed(9)));
+  return 10 ** exponent;
 }
 
 function clampScale(pixelsPerMetre: number): number {

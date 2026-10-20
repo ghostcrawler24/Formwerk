@@ -388,6 +388,34 @@ test("the pointer arrives in project coordinates with the scale of the view, als
   expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });
 });
 
+test("the grid behind the scene has the smallest spacing of 10ⁿ m that gives at least 8 px on the screen, and follows the zoom", () => {
+  const onScale = vi.fn();
+  const { host } = openViewport({ onScale });
+  // At 50 px per metre 0.1 m are only 5 px: the grid has 1 m.
+  expect(viewportContent(host)?.gridSpacing).toBe(1);
+  expect(onScale).toHaveBeenLastCalledWith(50);
+
+  // Ten notches closer: about 224 px per metre, 0.1 m are about 22 px, 0.01 m only 2 px.
+  fireEvent.wheel(host, { deltaY: -1000, clientX: 400, clientY: 300 });
+  expect(viewportContent(host)?.gridSpacing).toBe(0.1);
+  expect(onScale).toHaveBeenLastCalledWith(expect.closeTo(224.08, 2));
+
+  // Back and ten notches further away: about 11 px per metre, still 1 m.
+  fireEvent.wheel(host, { deltaY: 2000, clientX: 400, clientY: 300 });
+  expect(viewportContent(host)?.gridSpacing).toBe(1);
+  // Another ten: about 2.5 px per metre, 10 m.
+  fireEvent.wheel(host, { deltaY: 1000, clientX: 400, clientY: 300 });
+  expect(viewportContent(host)?.gridSpacing).toBe(10);
+  expect(onScale).toHaveBeenLastCalledWith(expect.closeTo(2.49, 2));
+
+  // Moving the view keeps the scale: no new report.
+  const reports = onScale.mock.calls.length;
+  fireEvent.pointerDown(host, { button: 1, buttons: 4, clientX: 400, clientY: 300, pointerId: 1 });
+  fireEvent.pointerMove(host, { buttons: 4, clientX: 300, clientY: 300, pointerId: 1 });
+  fireEvent.pointerUp(host, { button: 1, clientX: 300, clientY: 300, pointerId: 1 });
+  expect(onScale).toHaveBeenCalledTimes(reports);
+});
+
 test("with Space held the pointer is the hand, and a drag with the primary button moves the view: no pick, no drag, no pointer", () => {
   const onPick = vi.fn();
   const onPointer = vi.fn();

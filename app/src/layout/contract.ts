@@ -64,10 +64,10 @@ export interface LayoutContract {
 }
 
 /**
- * The fields of the status bar: the coordinates of the pointer, the hint text, and the
- * counters (e.g. "1 Fehler · 0 Warnungen").
+ * The fields of the status bar: the coordinates of the pointer, the scale of the view
+ * (e.g. "1:76"), the hint text, and the counters (e.g. "1 Fehler · 0 Warnungen").
  */
-export type StatusField = "coordinates" | "hint" | "counters";
+export type StatusField = "coordinates" | "scale" | "hint" | "counters";
 
 /** What is written into the status bar, by field; `null` where nothing is written. */
 export type Status = Readonly<Record<StatusField, string | null>>;

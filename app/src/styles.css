@@ -508,6 +508,11 @@ body {
   color: var(--text);
 }
 
+.statusbar-scale {
+  flex: none;
+  color: var(--text);
+}
+
 .statusbar-hint {
   flex: 1;
   overflow: hidden;
