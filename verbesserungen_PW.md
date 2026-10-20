@@ -3,6 +3,15 @@
 Verbesserungen M4L:
 - cursor/Maus normele darstellung kein kreutz und gegengeetzte frabe vom hinter grund.
 
+- wenn elemente verbunden sind zb. eine wandecke und man nur eine der beiden vebunden elemente ausgewählt hat und man es verschiebt wird die verbindung unterbrochen. Es müssen beide augewählt sein an den ecken und nur dan bleibt die verbindung bestehnen.
+- wenn man zwei wände die nicht verbunden kann man beide auswählen und sie mit einem knopf verbinden 
+
+
+
+
+
+
+
 Verbesserungen M2.1:
 - Bei verschieben, ziehen und manipulieren der ausgewählten elementen keine popup funktionen am anfang. verschiben ist volumen, und kannten und ecken ist manipulieren. später gibt es wie bei archicad ein kleine auswahl an tools die neben den der maus sind und verschiedene kleine tools direkt zur hand haben.
     refernzlinien verhalten:
