@@ -1,0 +1,672 @@
+//! The footprint of a wall and its L corners (ADR 0006): how the end of a wall is cut where
+//! it meets the end of its partner wall.
+//!
+//! In the corner the bands of both walls' layers, extended, cross each other in cells: one
+//! layer of each wall. The cells are handed out from the inner corner outwards. A layer
+//! reaches a cell if it owns the whole cell before it in its own band (or the cell lies on
+//! the face it comes from). If both layers reach a cell, the one of higher intersection
+//! priority gets it; between layers of the same priority the mitre decides, the line
+//! through the inner corner (where the inner faces meet) and the outer corner (where the
+//! outer faces meet). If only one reaches it, that one gets it. So a layer of higher
+//! priority runs through to the outer face of the other wall, the lower one ends at it, and
+//! both walls together fill the corner without gap or overlap.
+//!
+//! An arc wall continues its faces as circles: which side is inside and which layer comes
+//! first follow from the tangent at its end, the corners of the cut are the crossings of
+//! the faces, lines and circles alike, and a layer ending on a face of an arc wall ends on
+//! an arc.
+
+use std::f64::consts::{PI, TAU};
+
+use crate::{Profile, Segment, StraightWall, WallEnd};
+
+/// Largest distance between the two end points of a corner, smallest sine of the angle
+/// between the two walls, and the distance (metres) within which points count as the same.
+const TOLERANCE: f64 = 1e-9;
+
+/// Distance (metres) within which two corners of a path count as one; below the smallest
+/// segment an engine builds.
+const SAME_POINT: f64 = 1e-7;
+
+fn add(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [a[0] + b[0], a[1] + b[1]]
+}
+
+fn sub(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [a[0] - b[0], a[1] - b[1]]
+}
+
+fn scale(a: [f64; 2], factor: f64) -> [f64; 2] {
+    [a[0] * factor, a[1] * factor]
+}
+
+fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {
+    a[0] * b[0] + a[1] * b[1]
+}
+
+fn cross(a: [f64; 2], b: [f64; 2]) -> f64 {
+    a[0] * b[1] - a[1] * b[0]
+}
+
+fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// A face of a wall, or the mitre, continued without end: a line or a circle in plan.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Curve {
+    Line {
+        point: [f64; 2],
+        direction: [f64; 2],
+    },
+    Circle {
+        centre: [f64; 2],
+        radius: f64,
+    },
+}
+
+impl Curve {
+    /// The line through `from` and `to`.
+    fn through(from: [f64; 2], to: [f64; 2]) -> Option<Self> {
+        let length = distance(from, to);
+        (length > TOLERANCE).then(|| Self::Line {
+            point: from,
+            direction: scale(sub(to, from), 1.0 / length),
+        })
+    }
+
+    /// Where the curve crosses `other`, the crossing nearest `near` if there are two.
+    fn meet(self, other: Self, near: [f64; 2]) -> Option<[f64; 2]> {
+        let nearest = |a: [f64; 2], b: [f64; 2]| {
+            if distance(a, near) <= distance(b, near) {
+                a
+            } else {
+                b
+            }
+        };
+        match (self, other) {
+            (
+                Self::Line {
+                    point: p,
+                    direction: d,
+                },
+                Self::Line {
+                    point: q,
+                    direction: e,
+                },
+            ) => {
+                let denominator = cross(d, e);
+                (denominator.abs() > TOLERANCE)
+                    .then(|| add(p, scale(d, cross(sub(q, p), e) / denominator)))
+            }
+            (Self::Line { point, direction }, Self::Circle { centre, radius })
+            | (Self::Circle { centre, radius }, Self::Line { point, direction }) => {
+                let offset = sub(point, centre);
+                let half = dot(offset, direction);
+                let discriminant = half * half - (dot(offset, offset) - radius * radius);
+                if discriminant < -TOLERANCE {
+                    return None;
+                }
+                let root = discriminant.max(0.0).sqrt();
+                Some(nearest(
+                    add(point, scale(direction, -half + root)),
+                    add(point, scale(direction, -half - root)),
+                ))
+            }
+            (
+                Self::Circle {
+                    centre: c,
+                    radius: r,
+                },
+                Self::Circle {
+                    centre: k,
+                    radius: s,
+                },
+            ) => {
+                let gap = distance(c, k);
+                if gap < TOLERANCE {
+                    return None;
+                }
+                let along = (r * r - s * s + gap * gap) / (2.0 * gap);
+                let height_squared = r * r - along * along;
+                if height_squared < -TOLERANCE {
+                    return None;
+                }
+                let height = height_squared.max(0.0).sqrt();
+                let unit = scale(sub(k, c), 1.0 / gap);
+                let foot = add(c, scale(unit, along));
+                let across = [-unit[1], unit[0]];
+                Some(nearest(
+                    add(foot, scale(across, height)),
+                    add(foot, scale(across, -height)),
+                ))
+            }
+        }
+    }
+
+    /// The point halfway between `from` and `to` on a circle, the shorter way round; `None`
+    /// on a line, which needs none.
+    fn between(self, from: [f64; 2], to: [f64; 2]) -> Option<[f64; 2]> {
+        let Self::Circle { centre, radius } = self else {
+            return None;
+        };
+        let angle = |[x, y]: [f64; 2]| (y - centre[1]).atan2(x - centre[0]);
+        let start = angle(from);
+        let turn = (angle(to) - start + PI).rem_euclid(TAU) - PI;
+        let middle = start + turn / 2.0;
+        Some([
+            centre[0] + radius * middle.cos(),
+            centre[1] + radius * middle.sin(),
+        ])
+    }
+}
+
+/// The axis of a wall in plan, straight or on an arc, with the positions along and across
+/// it.
+#[derive(Debug, Clone)]
+pub(crate) struct Body {
+    start: [f64; 2],
+    end: [f64; 2],
+    length: f64,
+    /// The unit vector along a straight axis.
+    direction: [f64; 2],
+    arc: Option<BodyArc>,
+}
+
+/// The arc of an arc wall's axis.
+#[derive(Debug, Clone)]
+struct BodyArc {
+    axis: project_kernel::AxisArc,
+    centre: [f64; 2],
+    radius: f64,
+    start_angle: f64,
+    /// 1 if the arc runs counter-clockwise, -1 if clockwise.
+    turn: f64,
+}
+
+impl Body {
+    pub(crate) fn of(wall: &StraightWall) -> Self {
+        let start = [wall.axis_start[0], wall.axis_start[1]];
+        let end = [wall.axis_end[0], wall.axis_end[1]];
+        let chord = distance(start, end);
+        let direction = if chord > 0.0 {
+            scale(sub(end, start), 1.0 / chord)
+        } else {
+            [0.0, 0.0]
+        };
+        match project_kernel::AxisArc::new(start, end, wall.arc_angle) {
+            Some(arc) => {
+                let centre = arc.centre();
+                Self {
+                    start,
+                    end,
+                    length: arc.length(),
+                    direction,
+                    arc: Some(BodyArc {
+                        axis: arc,
+                        centre,
+                        radius: arc.radius(),
+                        start_angle: (start[1] - centre[1]).atan2(start[0] - centre[0]),
+                        // Bulging to the left runs clockwise.
+                        turn: -wall.arc_angle.signum(),
+                    }),
+                }
+            }
+            None => Self {
+                start,
+                end,
+                length: chord,
+                direction,
+                arc: None,
+            },
+        }
+    }
+
+    /// The face `across` metres beside the axis towards its left, continued.
+    fn face(&self, across: f64) -> Curve {
+        match &self.arc {
+            Some(arc) => Curve::Circle {
+                centre: arc.centre,
+                radius: arc.radius - arc.turn * across,
+            },
+            None => Curve::Line {
+                point: add(self.start, scale(self.left(), across)),
+                direction: self.direction,
+            },
+        }
+    }
+
+    /// The unit vector to the left of the chord from the start to the end point.
+    pub(crate) fn left(&self) -> [f64; 2] {
+        [-self.direction[1], self.direction[0]]
+    }
+
+    /// The point `along` metres along the axis from its start and `across` beside it.
+    pub(crate) fn point(&self, along: f64, across: f64) -> [f64; 2] {
+        match &self.arc {
+            Some(arc) => arc.axis.point(along, across),
+            // The end point itself at the end, so that a square end lies exactly on it.
+            None if along == self.length => add(self.end, scale(self.left(), across)),
+            None => add(
+                add(self.start, scale(self.direction, along)),
+                scale(self.left(), across),
+            ),
+        }
+    }
+
+    /// How far along the axis `point` lies; on an arc between half the missing circle
+    /// before the start and half of it after the end.
+    fn along(&self, point: [f64; 2]) -> f64 {
+        match &self.arc {
+            Some(arc) => {
+                let angle = (point[1] - arc.centre[1]).atan2(point[0] - arc.centre[0]);
+                let circle = TAU * arc.radius;
+                let along = (arc.turn * (angle - arc.start_angle)).rem_euclid(TAU) * arc.radius;
+                if along > self.length + (circle - self.length) / 2.0 {
+                    along - circle
+                } else {
+                    along
+                }
+            }
+            None => dot(sub(point, self.start), self.direction),
+        }
+    }
+
+    /// How far beside the axis `point` lies, towards its left.
+    fn across(&self, point: [f64; 2]) -> f64 {
+        match &self.arc {
+            Some(arc) => (arc.radius - distance(point, arc.centre)) * arc.turn,
+            None => dot(sub(point, self.start), self.left()),
+        }
+    }
+
+    /// The point on the face `across` halfway along between `from` and `to` on it, for an
+    /// arc wall; `None` for a straight one.
+    fn face_between(&self, across: f64, from: [f64; 2], to: [f64; 2]) -> Option<[f64; 2]> {
+        self.arc.as_ref()?;
+        Some(self.point((self.along(from) + self.along(to)) / 2.0, across))
+    }
+
+    /// Distance along the axis of the end `end`.
+    fn along_at(&self, end: WallEnd) -> f64 {
+        match end {
+            WallEnd::Start => 0.0,
+            WallEnd::End => self.length,
+        }
+    }
+
+    /// The unit vector to the left of the axis at its end `end`.
+    fn left_at(&self, end: WallEnd) -> [f64; 2] {
+        match &self.arc {
+            Some(arc) => arc.axis.left_at(self.along_at(end)),
+            None => self.left(),
+        }
+    }
+
+    /// The unit vector pointing out of the wall along the axis at its end `end`.
+    fn outward_at(&self, end: WallEnd) -> [f64; 2] {
+        let left = self.left_at(end);
+        let forward = [left[1], -left[0]];
+        match end {
+            WallEnd::Start => scale(forward, -1.0),
+            WallEnd::End => forward,
+        }
+    }
+}
+
+/// How one end of a wall is cut: square, or against the partner of its L corner.
+#[derive(Debug, Clone)]
+pub(crate) struct EndCut {
+    end: WallEnd,
+    corner: Option<CornerCut>,
+}
+
+/// Who gets a cell of the corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    /// The layer of this wall, the whole cell.
+    Own,
+    /// The layer of the partner, the whole cell.
+    Partner,
+    /// Split on the mitre: this wall's layer gets the part on its side.
+    Mitre,
+}
+
+/// The partner of an L corner as the end sees it.
+#[derive(Debug, Clone)]
+struct CornerCut {
+    /// The end point of the axis, its distance along the axis and the unit vector out of the
+    /// wall there.
+    origin: [f64; 2],
+    end_along: f64,
+    outward: [f64; 2],
+    /// The faces of this wall's layers across the axis, from its left face to its right one.
+    faces: Vec<f64>,
+    /// The faces of the partner's layers in the order the end meets them going outwards:
+    /// the partner's inner face first, its outer face last.
+    boundaries: Vec<Curve>,
+    mitre: Curve,
+    /// Per layer of this wall (by its index from the left face), who gets each cell of its
+    /// band, in the order of the partner's layers between `boundaries`.
+    owners: Vec<Vec<Owner>>,
+}
+
+/// One corner of a path along the end of a band: the point and, if the path reaches it on
+/// an arc, a point of that arc in between.
+#[derive(Debug, Clone, Copy)]
+struct PathPoint {
+    point: [f64; 2],
+    through: Option<[f64; 2]>,
+}
+
+impl EndCut {
+    /// The cut of the end `end` of `wall`, against the partner of its L corner at that end
+    /// if it has exactly one there that it can be cut against.
+    pub(crate) fn of(wall: &StraightWall, body: &Body, end: WallEnd) -> Self {
+        let mut corners = wall.corners.iter().filter(|corner| corner.end == end);
+        let corner = match (corners.next(), corners.next()) {
+            (Some(corner), None) => {
+                corner_cut(wall, body, end, &corner.partner, corner.partner_end)
+            }
+            _ => None,
+        };
+        Self { end, corner }
+    }
+
+    /// The end of the band between `right` and `left` across the axis (`right < left`), as
+    /// a path from the right to the left: the ends of the layers in it, or with `mitre` the
+    /// end of the whole wall on the mitre. A square end is the line across the axis.
+    fn path(&self, body: &Body, right: f64, left: f64, mitre: bool) -> Vec<PathPoint> {
+        self.corner
+            .as_ref()
+            .and_then(|corner| corner.path(body, right, left, mitre))
+            .unwrap_or_else(|| {
+                let along = body.along_at(self.end);
+                [right, left]
+                    .map(|across| PathPoint {
+                        point: body.point(along, across),
+                        through: None,
+                    })
+                    .to_vec()
+            })
+    }
+}
+
+impl CornerCut {
+    /// How far out of the wall the face `across` crosses `curve` near the end.
+    fn crossing(&self, body: &Body, across: f64, curve: Curve) -> Option<([f64; 2], f64)> {
+        let near = body.point(self.end_along, across);
+        let point = body.face(across).meet(curve, near)?;
+        Some((point, dot(sub(point, self.origin), self.outward)))
+    }
+
+    /// The curve at which this wall ends at `across`: the face of the first cell of the
+    /// partner it does not get, the mitre in the first cell split on it where the mitre
+    /// lies, or the partner's outer face.
+    fn end_curve(&self, body: &Body, across: f64) -> Option<Curve> {
+        let owners = self
+            .faces
+            .windows(2)
+            .position(|faces| across <= faces[0] && across >= faces[1])
+            .and_then(|layer| self.owners.get(layer))?;
+        let (_, mitre) = self.crossing(body, across, self.mitre)?;
+        for (cell, owner) in owners.iter().enumerate() {
+            let near = self.boundaries[cell];
+            let (_, near_s) = self.crossing(body, across, near)?;
+            match owner {
+                Owner::Own => {}
+                Owner::Partner => return Some(near),
+                Owner::Mitre if mitre <= near_s => return Some(near),
+                Owner::Mitre => {
+                    let (_, far_s) = self.crossing(body, across, self.boundaries[cell + 1])?;
+                    if mitre < far_s {
+                        return Some(self.mitre);
+                    }
+                }
+            }
+        }
+        self.boundaries.last().copied()
+    }
+
+    fn path(&self, body: &Body, right: f64, left: f64, mitre: bool) -> Option<Vec<PathPoint>> {
+        let mut breaks = vec![right, left];
+        breaks.extend(self.faces.iter().copied());
+        for &boundary in &self.boundaries {
+            if let Some(point) = self.mitre.meet(boundary, self.origin) {
+                breaks.push(body.across(point));
+            }
+        }
+        breaks.retain(|&t| t >= right && t <= left);
+        breaks.sort_by(f64::total_cmp);
+        breaks.dedup_by(|t, previous| *t - *previous < SAME_POINT);
+        if let Some(last) = breaks.last_mut() {
+            *last = left;
+        }
+
+        let mut path: Vec<PathPoint> = Vec::new();
+        // The curve the path follows and where it joined it.
+        let mut following: Option<(Curve, [f64; 2])> = None;
+        for pair in breaks.windows(2) {
+            let [from, to] = [pair[0], pair[1]];
+            let curve = if mitre {
+                self.mitre
+            } else {
+                self.end_curve(body, (from + to) / 2.0)?
+            };
+            let (end, _) = self.crossing(body, to, curve)?;
+            if let Some((joined, at)) = following.filter(|(joined, _)| *joined == curve) {
+                let last = path.last_mut()?;
+                *last = PathPoint {
+                    point: end,
+                    through: joined.between(at, end),
+                };
+                continue;
+            }
+            let (start, _) = self.crossing(body, from, curve)?;
+            match path.last() {
+                None => path.push(PathPoint {
+                    point: start,
+                    through: None,
+                }),
+                Some(last) if distance(last.point, start) >= SAME_POINT => {
+                    let through = body.face(from).between(last.point, start);
+                    path.push(PathPoint {
+                        point: start,
+                        through,
+                    });
+                }
+                Some(_) => {}
+            }
+            path.push(PathPoint {
+                point: end,
+                through: curve.between(start, end),
+            });
+            following = Some((curve, start));
+        }
+        Some(path)
+    }
+}
+
+/// The strip between `right` and `left` across the axis of `body` with the ends `start`
+/// and `end`, counter-clockwise seen from above: from the right of the start along the
+/// right face to the end, along the end to the left face, back along it and along the
+/// start to where it began. The faces of an arc wall are arcs, each through its middle.
+pub(crate) fn strip(
+    body: &Body,
+    start: &EndCut,
+    end: &EndCut,
+    z: f64,
+    right: f64,
+    left: f64,
+    mitre: bool,
+) -> Profile {
+    let start_path = start.path(body, right, left, mitre);
+    let end_path = end.path(body, right, left, mitre);
+    let first = start_path[0].point;
+    let mut segments: Vec<Segment> = Vec::new();
+    let go = |to: [f64; 2], through: Option<[f64; 2]>, segments: &mut Vec<Segment>| {
+        segments.push(match through {
+            Some(through) => Segment::Arc { through, end: to },
+            None => Segment::Line { end: to },
+        });
+    };
+    let end_right = end_path[0].point;
+    go(
+        end_right,
+        body.face_between(right, first, end_right),
+        &mut segments,
+    );
+    for point in &end_path[1..] {
+        go(point.point, point.through, &mut segments);
+    }
+    let end_left = end_path[end_path.len() - 1].point;
+    let start_left = start_path[start_path.len() - 1].point;
+    go(
+        start_left,
+        body.face_between(left, end_left, start_left),
+        &mut segments,
+    );
+    for pair in start_path.windows(2).rev() {
+        go(pair[0].point, pair[1].through, &mut segments);
+    }
+    if let Some(Segment::Line { end } | Segment::Arc { end, .. }) = segments.last_mut() {
+        *end = first;
+    }
+    Profile {
+        z,
+        start: first,
+        segments,
+    }
+}
+
+/// The faces of `wall`'s layers across its axis, from its left face to its right one.
+fn layer_faces(wall: &StraightWall) -> Vec<f64> {
+    let [_, left_face] = wall.faces_across_axis();
+    std::iter::once(left_face)
+        .chain(
+            wall.layer_thicknesses
+                .iter()
+                .scan(left_face, |face, thickness| {
+                    *face -= thickness;
+                    Some(*face)
+                }),
+        )
+        .collect()
+}
+
+/// The cut of the end `end` of `wall` (with the axis `body`) against the end `partner_end`
+/// of `partner`; `None` if the two ends do not meet, the walls run parallel there, one of
+/// them has an inclined axis, leans or has no layer, or their faces do not cross.
+fn corner_cut(
+    wall: &StraightWall,
+    body: &Body,
+    end: WallEnd,
+    partner: &StraightWall,
+    partner_end: WallEnd,
+) -> Option<CornerCut> {
+    // Inclined walls overlap at their corners in M3.
+    if wall.axis_start[2] != wall.axis_end[2]
+        || partner.axis_start[2] != partner.axis_end[2]
+        || wall.inclination != 0.0
+        || partner.inclination != 0.0
+    {
+        return None;
+    }
+    let partner_body = Body::of(partner);
+    let origin = body.point(body.along_at(end), 0.0);
+    let partner_origin = partner_body.point(partner_body.along_at(partner_end), 0.0);
+    if distance(origin, partner_origin) > TOLERANCE {
+        return None;
+    }
+    let outward = body.outward_at(end);
+    let partner_outward = partner_body.outward_at(partner_end);
+    // How far a step outwards from this end moves across the partner, and the other way.
+    let across_partner = dot(outward, partner_body.left_at(partner_end));
+    let across_wall = dot(partner_outward, body.left_at(end));
+    if across_partner.abs() < TOLERANCE || across_wall.abs() < TOLERANCE {
+        return None;
+    }
+    let mut boundaries: Vec<Curve> = layer_faces(partner)
+        .into_iter()
+        .map(|across| partner_body.face(across))
+        .collect();
+    let mut partner_layers: Vec<usize> = (0..partner.layer_thicknesses.len()).collect();
+    // Going outwards the distance across the partner grows with a positive
+    // `across_partner`, so its right face (the smallest) comes first.
+    if across_partner > 0.0 {
+        boundaries.reverse();
+        partner_layers.reverse();
+    }
+    // The partner meets this wall's right face first if it moves to its left going out.
+    let faces = layer_faces(wall);
+    let mut own_layers: Vec<usize> = (0..wall.layer_thicknesses.len()).collect();
+    if across_wall > 0.0 {
+        own_layers.reverse();
+    }
+    let (&first_layer, &last_layer) = (own_layers.first()?, own_layers.last()?);
+    let (inner, outer) = if across_wall > 0.0 {
+        (faces[first_layer + 1], faces[last_layer])
+    } else {
+        (faces[first_layer], faces[last_layer + 1])
+    };
+    let (first, last) = (*boundaries.first()?, *boundaries.last()?);
+    if partner_layers.is_empty() {
+        return None;
+    }
+    let inner_corner = body.face(inner).meet(first, origin)?;
+    let outer_corner = body.face(outer).meet(last, origin)?;
+    let mitre = Curve::through(inner_corner, outer_corner)?;
+
+    let mut cut = CornerCut {
+        origin,
+        end_along: body.along_at(end),
+        outward,
+        faces,
+        boundaries,
+        mitre,
+        owners: Vec::new(),
+    };
+    // The cells from the inner corner outwards: rows along this wall's layers, columns
+    // along the partner's.
+    let mut owners = vec![vec![Owner::Mitre; partner_layers.len()]; own_layers.len()];
+    for (row, &layer) in own_layers.iter().enumerate() {
+        for (column, &partner_layer) in partner_layers.iter().enumerate() {
+            let own_reaches = column == 0 || owners[layer][column - 1] == Owner::Own;
+            let partner_reaches = row == 0 || owners[own_layers[row - 1]][column] == Owner::Partner;
+            let own_priority = wall.layer_priority(layer);
+            let partner_priority = partner.layer_priority(partner_layer);
+            owners[layer][column] = if own_reaches != partner_reaches {
+                if own_reaches {
+                    Owner::Own
+                } else {
+                    Owner::Partner
+                }
+            } else if own_priority != partner_priority {
+                if own_priority > partner_priority {
+                    Owner::Own
+                } else {
+                    Owner::Partner
+                }
+            } else {
+                // Which side of the mitre the cell's corners lie on.
+                let mut sides = Vec::new();
+                for across in [cut.faces[layer], cut.faces[layer + 1]] {
+                    let (_, mitre_s) = cut.crossing(body, across, cut.mitre)?;
+                    for boundary in [cut.boundaries[column], cut.boundaries[column + 1]] {
+                        let (_, s) = cut.crossing(body, across, boundary)?;
+                        sides.push(s - mitre_s);
+                    }
+                }
+                if sides.iter().all(|&side| side <= TOLERANCE) {
+                    Owner::Own
+                } else if sides.iter().all(|&side| side >= -TOLERANCE) {
+                    Owner::Partner
+                } else {
+                    Owner::Mitre
+                }
+            };
+        }
+    }
+    cut.owners = owners;
+    Some(cut)
+}

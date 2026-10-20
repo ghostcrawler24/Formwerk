@@ -16,8 +16,10 @@ fn half_circle_wall() -> StraightWall {
         arc_angle: 180.0,
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
+        layer_priorities: Vec::new(),
         height: 2.8,
         reference_offset: 0.12,
+        corners: Vec::new(),
         inclination: 0.0,
     }
 }

@@ -620,6 +620,76 @@ fn cache_key_changes_with_assembly_building_material_and_surface_of_the_wall_onl
     );
 }
 
+#[test]
+fn cache_key_changes_with_the_connected_walls_and_their_building_materials() {
+    let fixture = fixture_copy_with_walls();
+    let materials =
+        include_str!("../../../fixtures/valid-thickness-rules/cad/building-materials.json");
+    // The end of wall-direct-001 is connected to the start of wall-assembly-001 (L corner);
+    // wall-other is connected to neither.
+    let direct = changed(
+        WALL_DIRECT,
+        r#""baseStorey": "storey-ground""#,
+        r#""baseStorey": "storey-ground", "connections": { "end": [{ "wallRef": "wall-assembly-001", "end": "start" }] }"#,
+    );
+    let assembly = changed(
+        WALL_ASSEMBLY,
+        r#""baseStorey": "storey-ground""#,
+        r#""baseStorey": "storey-ground", "connections": { "start": [{ "wallRef": "wall-direct-001", "end": "end" }] }"#,
+    );
+    fixture.write("objects/wall-direct-001/object.json", &direct);
+    fixture.write("objects/wall-assembly-001/object.json", &assembly);
+    let other_parameters = r#"{"height":2.8,"thickness":0.24}"#;
+    let storey = r#"{"baseStorey":"storey-ground"}"#;
+    write_wall(
+        &fixture,
+        "wall-other",
+        storey,
+        "[[0,5,0],[4,5,0]]",
+        other_parameters,
+    );
+    let original = cache_keys(&fixture);
+
+    write_wall(
+        &fixture,
+        "wall-other",
+        storey,
+        "[[0,6,0],[4,6,0]]",
+        other_parameters,
+    );
+    let other_changed = cache_keys(&fixture);
+    fixture.write(
+        "objects/wall-assembly-001/object.json",
+        changed(&assembly, r#""height": 2.8"#, r#""height": 3.0"#),
+    );
+    let partner_changed = cache_keys(&fixture);
+    fixture.write("objects/wall-assembly-001/object.json", &assembly);
+    // Only wall-assembly-001 has concrete.
+    fixture.write(
+        "cad/building-materials.json",
+        changed(materials, r#""priority": 900"#, r#""priority": 950"#),
+    );
+    let partner_material_changed = cache_keys(&fixture);
+
+    assert_eq!(
+        other_changed["wall-direct-001"],
+        original["wall-direct-001"]
+    );
+    assert_ne!(other_changed["wall-other"], original["wall-other"]);
+    assert_ne!(
+        partner_changed["wall-direct-001"],
+        original["wall-direct-001"]
+    );
+    assert_ne!(
+        partner_material_changed["wall-direct-001"],
+        original["wall-direct-001"]
+    );
+    assert_eq!(
+        partner_material_changed["wall-other"],
+        other_changed["wall-other"]
+    );
+}
+
 type LayerValues<'a> = (f64, Option<&'a str>, Option<&'a str>, u32, bool);
 
 /// Thickness, Building Material, its Surface, priority and core of each layer.

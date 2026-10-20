@@ -112,8 +112,10 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         arc_angle: 0.0,
         layer_thicknesses: vec![0.2],
         layer_materials: vec![None],
+        layer_priorities: vec![0],
         height: 3.0,
         reference_offset: 0.1,
+        corners: Vec::new(),
         inclination: 0.0,
     };
     let snapshot = snapshot_with_wall(&wall);
@@ -143,8 +145,10 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
             arc_angle: 0.0,
             layer_thicknesses: vec![0.2],
             layer_materials: vec![None],
+            layer_priorities: vec![0],
             height: 3.0,
             reference_offset,
+            corners: Vec::new(),
             inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
@@ -169,9 +173,11 @@ fn inclined_walls_match_kernel_bounds_and_volume() {
             arc_angle: 0.0,
             layer_thicknesses: vec![0.25],
             layer_materials: vec![None],
+            layer_priorities: vec![0],
             height: 3.0,
             reference_offset: 0.0,
             inclination,
+            corners: Vec::new(),
         };
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
@@ -196,8 +202,10 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
             arc_angle,
             layer_thicknesses: vec![0.2],
             layer_materials: vec![None],
+            layer_priorities: vec![0],
             height: 3.0,
             reference_offset,
+            corners: Vec::new(),
             inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
@@ -354,6 +362,94 @@ fn overlapping_walls_unite_into_one_closed_mesh() {
     assert!(
         (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
         "volume {volume} should count the overlap once, {expected}"
+    );
+}
+
+#[test]
+fn layers_of_an_l_corner_with_an_arc_wall_are_closed_meshes_without_overlap() {
+    // A straight wall along x to (4, 0) and an arc wall on the quarter circle around (8, 0)
+    // from there to (8, 4), connected end to start, with layers of different priorities.
+    let straight = StraightWall {
+        entity_id: "wall-straight".to_string(),
+        axis_start: [0.0, 0.0, 0.0],
+        axis_end: [4.0, 0.0, 0.0],
+        layer_thicknesses: vec![0.1, 0.1],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![100, 900],
+        height: 3.0,
+        ..second_wall("wall-straight")
+    };
+    let arc = StraightWall {
+        entity_id: "wall-arc".to_string(),
+        axis_start: [4.0, 0.0, 0.0],
+        axis_end: [8.0, 4.0, 0.0],
+        arc_angle: 90.0,
+        layer_thicknesses: vec![0.08, 0.12],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![300, 700],
+        ..straight.clone()
+    };
+    let corner = |end, partner: &StraightWall, partner_end| geometry::WallCorner {
+        end,
+        partner: partner.clone(),
+        partner_end,
+    };
+    let joined_straight = StraightWall {
+        corners: vec![corner(
+            geometry::WallEnd::End,
+            &arc,
+            geometry::WallEnd::Start,
+        )],
+        ..straight.clone()
+    };
+    let joined_arc = StraightWall {
+        corners: vec![corner(
+            geometry::WallEnd::Start,
+            &straight,
+            geometry::WallEnd::End,
+        )],
+        ..arc.clone()
+    };
+    // The same walls of one layer each meet on one mitre.
+    let one_layer = |wall: &StraightWall| StraightWall {
+        layer_thicknesses: vec![0.2],
+        layer_materials: vec![None],
+        layer_priorities: vec![500],
+        corners: wall
+            .corners
+            .iter()
+            .map(|corner| geometry::WallCorner {
+                partner: StraightWall {
+                    layer_thicknesses: vec![0.2],
+                    layer_materials: vec![None],
+                    layer_priorities: vec![500],
+                    ..corner.partner.clone()
+                },
+                ..corner.clone()
+            })
+            .collect(),
+        ..wall.clone()
+    };
+    let volume = |walls: &[StraightWall]| -> f64 {
+        walls
+            .iter()
+            .flat_map(|wall| {
+                wall.display_meshes(&OpenCascadeEngine)
+                    .expect("every layer should become a display mesh")
+            })
+            .map(|mesh| {
+                assert_closed_and_outward(&mesh);
+                signed_volume(&mesh)
+            })
+            .sum()
+    };
+
+    let layered = volume(&[joined_straight.clone(), joined_arc.clone()]);
+    let single = volume(&[one_layer(&joined_straight), one_layer(&joined_arc)]);
+
+    assert!(
+        (layered - single).abs() <= 1e-3 * single,
+        "the layers {layered} should fill the same corner as one layer each {single}"
     );
 }
 
@@ -633,8 +729,10 @@ fn second_wall(entity_id: &str) -> StraightWall {
         arc_angle: 0.0,
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
+        layer_priorities: vec![0],
         height: 2.8,
         reference_offset: 0.12,
+        corners: Vec::new(),
         inclination: 0.0,
     }
 }

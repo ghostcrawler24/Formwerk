@@ -120,6 +120,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
             let reference_offset = reference_side.offset_from_left_face(
                 &layers.iter().map(WallLayer::thickness).collect::<Vec<_>>(),
             )?;
+            let connections = wall_connections(json).unwrap_or_default();
 
             Some(WallParameters {
                 entity_id: object.id().to_string(),
@@ -132,7 +133,6 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 reference_side,
                 reference_offset,
                 inclination: wall_inclination(json)?,
-                connections: wall_connections(json).unwrap_or_default(),
                 cut_contour_pen: json
                     .get("parameters")
                     .and_then(|parameters| parameters.get("cutContourPen"))
@@ -143,13 +143,37 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                     object.id(),
                     DerivedOutputKind::WallParameters,
                     &format!(
-                        "{}{}{}",
+                        "{}{}{}{}",
                         record.text(),
                         cad_derivation_input(snapshot, json),
-                        storey_derivation_input(snapshot, json)
+                        storey_derivation_input(snapshot, json),
+                        partner_derivation_input(snapshot, &connections)
                     ),
                 ),
+                connections,
             })
+        })
+        .collect()
+}
+
+/// The derivation input of the walls `connections` names, each once in the order of its
+/// ID: its Project Record's text and its CAD Attribute entries, since the shape of a corner
+/// depends on both walls. A partner that does not exist adds nothing.
+fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnections) -> String {
+    let partners: BTreeSet<&str> = connections
+        .iter()
+        .map(|(_, partner)| partner.wall_id.as_str())
+        .collect();
+    partners
+        .into_iter()
+        .filter_map(|id| {
+            let object = snapshot.objects().iter().find(|object| object.id() == id)?;
+            let record = snapshot.record(object.record_path())?;
+            let cad = record
+                .json()
+                .map(|json| cad_derivation_input(snapshot, json))
+                .unwrap_or_default();
+            Some(format!("\n# partner {id}\n{}{cad}", record.text()))
         })
         .collect()
 }
@@ -158,8 +182,9 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
 /// CAD Attributes it references, also for its bounding box and quantities. The geometry
 /// builds the wall from them without reading Project Records. `metadata().cache_key()` is
 /// the wall's ID plus the hash of its Project Record's text, of the entries of its
-/// Assembly, Building Materials and their Surfaces, and of the ID and elevation of its Base
-/// and Top Storey: it changes whenever one of them changes, and only then.
+/// Assembly, Building Materials and their Surfaces, of the ID and elevation of its Base
+/// and Top Storey, and of the Project Record and CAD entries of every wall it is connected
+/// to (its corners depend on them): it changes whenever one of them changes, and only then.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WallParameters {
     entity_id: String,

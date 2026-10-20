@@ -13,8 +13,10 @@ fn wall(reference_offset: f64) -> StraightWall {
         arc_angle: 0.0,
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
+        layer_priorities: Vec::new(),
         height: 2.8,
         reference_offset,
+        corners: Vec::new(),
         inclination: 0.0,
     }
 }

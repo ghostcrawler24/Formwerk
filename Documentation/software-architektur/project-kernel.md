@@ -93,7 +93,7 @@ flowchart LR
     subgraph W["derive_wall_parameters – typisierte Wandparameter"]
         direction TB
         w1["jede Wand mit lesbaren Werten,<br/>auch mit Validation Error"] --> w2["ID, Base Storey, Achse, Höhe,<br/>Schichten und Gesamtdicke<br/>(Aufbau oder direkte Dicke),<br/>Bezugsseite (ohne: center)"]
-        w2 --> w3["Cache-Key: ID + Hash des Project Record<br/>und der Einträge von Aufbau,<br/>Baustoffen, Oberflächen"]
+        w2 --> w3["Cache-Key: ID + Hash des Project Record<br/>und der Einträge von Aufbau,<br/>Baustoffen, Oberflächen,<br/>auch der verknüpften Wände"]
     end
 
     l4 --> snap[("ProjectSnapshot")]

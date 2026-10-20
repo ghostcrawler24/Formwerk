@@ -6,7 +6,7 @@ use std::fs;
 use application_orchestrator::{
     ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind, ProjectState,
     SceneCutPolygon, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    SceneSurface, SceneWall, WallConnections,
+    SceneSurface, SceneWall, WallConnections, WallEnd, WallEndRef,
 };
 
 mod support;
@@ -632,6 +632,68 @@ fn an_arc_wall_carries_its_arc_angle_and_its_plan_outline_follows_the_arc() {
         .map(|point| point[1])
         .fold(f64::NEG_INFINITY, f64::max);
     assert!((top - (8f64.sqrt() - 2.0 + 0.12)).abs() <= 0.001, "{top}");
+}
+
+#[test]
+fn walls_connected_at_an_l_corner_are_cut_on_it_and_a_change_of_one_builds_both_again() {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::new();
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+
+    // wall-001 runs along x to (4, 0), 0.24 thick around its axis; wall-002 turns left
+    // there.
+    let result = orchestrator
+        .create_wall(&NewWall {
+            connections: WallConnections {
+                start: vec![WallEndRef {
+                    wall_id: "wall-001".to_string(),
+                    end: WallEnd::End,
+                }],
+                end: Vec::new(),
+            },
+            ..wall_from([4.0, 0.0], [4.0, 3.0])
+        })
+        .unwrap();
+    assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.report);
+    let outline_of = |state: &ProjectState, entity_id: &str| -> Vec<[f64; 2]> {
+        state.scenes[0]
+            .outlines
+            .iter()
+            .find(|outline| outline.entity_id == entity_id)
+            .expect("the wall should have an outline")
+            .points
+            .iter()
+            .map(|[x, y]| [(x * 1e6).round() / 1e6, (y * 1e6).round() / 1e6])
+            .collect()
+    };
+    // The two walls meet on the mitre from (3.88, 0.12) to (4.12, -0.12).
+    assert_eq!(
+        outline_of(&result.state, "wall-001"),
+        [[0.0, -0.12], [4.12, -0.12], [3.88, 0.12], [0.0, 0.12]]
+    );
+    assert_eq!(
+        outline_of(&result.state, "wall-002"),
+        [[4.12, -0.12], [4.12, 3.0], [3.88, 3.0], [3.88, 0.12]]
+    );
+    let built = engine.built_walls().len();
+
+    // By hand: wall-002 becomes thicker; the corner of wall-001 changes with it.
+    let wall_002 = fs::read_to_string(project.path().join("objects/wall-002/object.json")).unwrap();
+    project.write(
+        "objects/wall-002/object.json",
+        wall_002.replace("0.24", "0.3"),
+    );
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let mut rebuilt = engine.built_walls()[built..].to_vec();
+    rebuilt.sort();
+    assert_eq!(rebuilt, ["wall-001", "wall-002"]);
+    assert_eq!(
+        outline_of(&state, "wall-001"),
+        [[0.0, -0.12], [4.15, -0.12], [3.85, 0.12], [0.0, 0.12]]
+    );
 }
 
 /// A wall on the ground Storey of a new project with the wall tool's start values.

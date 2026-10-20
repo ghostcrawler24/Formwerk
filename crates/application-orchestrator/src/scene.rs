@@ -413,7 +413,7 @@ impl WallMeshes {
             self.built
                 .entry(cache_key(wall).to_string())
                 .or_insert_with(|| {
-                    StraightWall::from(wall)
+                    StraightWall::joined(wall, &walls)
                         .display_meshes(engine)
                         .map(|meshes| {
                             meshes
@@ -454,7 +454,8 @@ impl WallMeshes {
                         .filter(|wall| wall.base_storey() == storey.id())
                         .filter(|wall| built(wall).is_ok())
                         .collect();
-                    let plan = plan_attributes.plan(&shown, storey.elevation() + CUT_PLANE_HEIGHT);
+                    let plan =
+                        plan_attributes.plan(&shown, &walls, storey.elevation() + CUT_PLANE_HEIGHT);
                     StoreyScene {
                         cut_polygons: plan.cut_polygons,
                         outlines: plan.outlines,
@@ -512,10 +513,16 @@ impl PlanAttributes {
         }
     }
 
-    /// The floor plan of `walls` with the cut plane at the height `cut_z`. An area whose
+    /// The floor plan of `walls`, cut at their L corners with the walls among `all_walls`,
+    /// with the cut plane at the height `cut_z`. An area whose
     /// Building Material has no cut fill, or one with a Hatch Pattern that does not exist,
     /// has only its outline.
-    fn plan(&self, walls: &[&WallParameters], cut_z: f64) -> StoreyPlan {
+    fn plan(
+        &self,
+        walls: &[&WallParameters],
+        all_walls: &[WallParameters],
+        cut_z: f64,
+    ) -> StoreyPlan {
         let mut cut_polygons = Vec::new();
         let mut outlines = Vec::new();
         for wall in walls {
@@ -525,7 +532,7 @@ impl PlanAttributes {
                 pen: wall.cut_contour_pen(),
                 kind,
             };
-            match StraightWall::from(*wall).plan_cut(cut_z) {
+            match StraightWall::joined(wall, all_walls).plan_cut(cut_z) {
                 Ok(PlanCut::Cut(areas)) => {
                     for area in areas {
                         if let Some(fill) = area

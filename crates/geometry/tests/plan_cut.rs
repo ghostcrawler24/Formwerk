@@ -19,8 +19,10 @@ fn wall() -> StraightWall {
             Some("material-concrete".to_string()),
             Some("material-plaster".to_string()),
         ],
+        layer_priorities: Vec::new(),
         height: 2.8,
         reference_offset: 0.0,
+        corners: Vec::new(),
         inclination: 0.0,
     }
 }
