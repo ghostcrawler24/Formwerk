@@ -9,6 +9,7 @@ import { useCornerMode } from "./CornerMode";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { actedHotspot, startHotspotAction, type HotspotActions } from "./HotspotActions";
+import { useMeasureTool } from "./MeasureTool";
 import { useMoveMode } from "./MoveMode";
 import {
   OBJECT_SETTINGS_DIALOG,
@@ -21,14 +22,15 @@ import { useSplitMode } from "./SplitMode";
 import { useWallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
-type Tool = "selection" | "wall";
+type Tool = "selection" | "wall" | "measure";
 
 /** What the tools give the view: what to show besides the scene, and where the pointer goes. */
 export interface Tools {
   /** The IDs to show highlighted: the selection. */
   readonly highlighted: ReadonlySet<string>;
   /**
-   * The preview of the tool that is on: the axis of the wall being drawn, or with „Auswahl“
+   * The preview of the tool that is on: the axis of the wall being drawn, the dimension
+   * lines of „Messen“, or with „Auswahl“
    * the rectangle being dragged, the line and outlines of a move, the walls with the new
    * end of a corner move or the two halves of a wall being split.
    */
@@ -62,18 +64,21 @@ export interface Tools {
  * next click is the new end (see {@link useCornerMode}); on the reference line of a wall
  * between its ends a new point there, whose next click is its new place, which splits the
  * wall (see {@link useSplitMode}). With „Wand“ two clicks make a wall
- * (see {@link useWallTool}); switching it on clears the selection. The answers of the backend
+ * (see {@link useWallTool}); switching it on clears the selection. With „Messen“ two clicks
+ * make a measurement, which stays until Escape or until another tool is chosen (see
+ * {@link useMeasureTool}); the selection stays. The answers of the backend
  * to their changes go to `handleChange`.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
- * „Auswahl“ and „Wand“ (once more goes back to „Auswahl“) and listen to the keys (see
- * {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“. Choosing a tool, „Auswahl“
+ * „Auswahl“, „Wand“ and „Messen“ (once more on either goes back to „Auswahl“) and listen to
+ * the keys (see {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, M to „Messen“. Choosing a tool, „Auswahl“
  * included, cancels a begun action (a move, „Ecke verschieben“ or „Wand teilen“), which is
  * a mode of „Auswahl“; the selection stays. Escape takes back one step, the first in its order that
- * does something: such an action, then the first point of a wall, then „Wand“ back to
+ * does something: the first point of a measurement, then the standing measurements, then
+ * such an action, then the first point of a wall, then „Wand“ or „Messen“ back to
  * „Auswahl“, then the selection. Each new value of `cancelInputSignal` (with each Rückgängig
  * and Wiederholen) cancels such an action and drops the first point of a wall, so none goes
- * on on another state. The hint text of the status bar shows the hint of the tool or the
+ * on on another state, and drops the first point of a measurement. The hint text of the status bar shows the hint of the tool or the
  * action that is on, otherwise that of the selection.
  *
  * A double click on „Wand“ switches the wall tool on and opens its Werkzeug-Voreinstellungen,
@@ -98,7 +103,10 @@ export function useTools({
   storeyId: string;
   scene: SelectableScene & { readonly walls: readonly SceneWall[] };
   cancelInputSignal: number;
-  /** Whether the snap is on (Schalter „Fang“) for the wall tool and the modes of „Auswahl“. */
+  /**
+   * Whether the snap is on (Schalter „Fang“) for the wall tool, „Messen“ and the modes of
+   * „Auswahl“.
+   */
   snapping: boolean;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
@@ -112,6 +120,11 @@ export function useTools({
     walls: scene.walls,
     snapping,
     handleChange,
+  });
+  const measureTool = useMeasureTool({
+    active: tool === "measure",
+    walls: scene.walls,
+    snapping,
   });
   const move = useMoveMode({ selection: selection.ids, handleChange });
   const corner = useCornerMode({ walls: scene.walls, snapping, handleChange });
@@ -158,6 +171,8 @@ export function useTools({
       return;
     }
     wallTool.cancel();
+    measureTool.cancel();
+    measureTool.clear();
     if (next === "wall") {
       selection.clear();
     }
@@ -184,6 +199,13 @@ export function useTools({
     },
   });
   useAction({
+    id: "measure-tool",
+    label: "Messen",
+    title: "Messen (M)",
+    pressed: tool === "measure",
+    run: () => switchTo(tool === "measure" ? "selection" : "measure"),
+  });
+  useAction({
     id: TOOL_PRESETS_DIALOG,
     label: "Werkzeug-Voreinstellungen",
     menu: "settings",
@@ -195,14 +217,17 @@ export function useTools({
   });
 
   /**
-   * What Escape takes back, in this order: a begun mode; the first point of a wall; „Wand“,
-   * back to „Auswahl“; the selection. Each says whether it did something.
+   * What Escape takes back, in this order: the first point of a measurement; the standing
+   * measurements; a begun mode; the first point of a wall; „Wand“ or „Messen“, back to
+   * „Auswahl“; the selection. Each says whether it did something.
    */
   const escapeSteps: (() => boolean)[] = [
+    measureTool.cancel,
+    measureTool.clear,
     cancelEdit,
     wallTool.cancel,
     () => {
-      if (tool !== "wall") {
+      if (tool === "selection") {
         return false;
       }
       switchTo("selection");
@@ -213,6 +238,7 @@ export function useTools({
   useShortcuts({
     Q: () => switchTo("selection"),
     W: () => switchTo("wall"),
+    M: () => switchTo("measure"),
     Escape: () => escapeSteps.some((step) => step()),
     // The settings of the selection; without one the presets of the active tool, which
     // only the wall tool has in M3: with „Auswahl“ on there is nothing to open, as in 3D.
@@ -232,11 +258,12 @@ export function useTools({
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {
     wallTool.cancel();
+    measureTool.cancel();
     cancelEdit();
   }, [cancelInputSignal]);
 
-  // A mode on the selection and the wall tool are never on together.
-  const hint = editing?.hint ?? wallTool.hint ?? selection.hint;
+  // A mode on the selection, the wall tool and the measure tool are never on together.
+  const hint = editing?.hint ?? wallTool.hint ?? measureTool.hint ?? selection.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -244,9 +271,15 @@ export function useTools({
 
   return {
     highlighted: selection.ids,
-    preview: tool === "wall" ? wallTool.preview : (editing?.preview ?? selection.preview),
+    preview:
+      tool === "wall"
+        ? wallTool.preview
+        : tool === "measure"
+          ? measureTool.preview
+          : (editing?.preview ?? selection.preview),
     onPointer: (pointer) => {
       wallTool.onPointer(pointer);
+      measureTool.onPointer(pointer);
       for (const mode of modes) {
         mode.onPointer(pointer);
       }

@@ -15,7 +15,8 @@
  * with its end points as handles. A drag with the primary button it reports as a rectangle and,
  * once released, with the components the rectangle touches. Over the scene it shows the
  * preview of a tool: lines, rectangles, closed outlines, the outlines of components at an
- * offset, snap markers with their hint text and guide lines with theirs.
+ * offset, snap markers with their hint text, guide lines with theirs and dimension lines
+ * with their text.
  */
 
 import {
@@ -284,6 +285,18 @@ export interface PreviewGuideLine {
 }
 
 /**
+ * A dimension line (Maßlinie) of a measurement: from `start` to `end`, with a tick of the
+ * same size on the screen at every zoom across each end, and the text `text` over its
+ * middle, e.g. „5.00 m · 53.1° · Δx 3.00 · Δy 4.00“.
+ */
+export interface PreviewDimension {
+  readonly kind: "dimension";
+  readonly start: ProjectPoint;
+  readonly end: ProjectPoint;
+  readonly text: string;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -293,7 +306,8 @@ export type PreviewShape =
   | PreviewPolygon
   | PreviewOutlines
   | PreviewSnapMarker
-  | PreviewGuideLine;
+  | PreviewGuideLine
+  | PreviewDimension;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -418,6 +432,8 @@ export interface ViewportContent {
 const HANDLE_PIXELS = 7;
 /** Size of the symbol of a snap marker, in px on the screen. */
 const SNAP_MARKER_PIXELS = 10;
+/** Length of the tick across each end of a dimension line, in px on the screen. */
+const DIMENSION_TICK_PIXELS = 10;
 /** A press of the primary button that moves farther than this, in px, is a drag. */
 const DRAG_PIXELS = 4;
 /** A click as close as this to an end point of an axis, in px on the screen, hits it. */
@@ -494,7 +510,10 @@ export class Viewport {
   /** Guide lines: the colour of the preview, paler, so the line being drawn stands out. */
   readonly #guideMaterial: LineBasicMaterial;
   #preview: readonly PreviewShape[] = [];
-  /** The hint texts of the snap markers of the preview, as elements over the canvas. */
+  /**
+   * The hint texts of the snap markers and the texts of the dimension lines of the preview,
+   * as elements over the canvas.
+   */
   #labels: HTMLElement[] = [];
   /** The reference lines of the highlighted walls and their handles. */
   readonly #referenceShapes = new Group();
@@ -1144,10 +1163,13 @@ export class Viewport {
     if (this.#plan !== null && this.#planScale !== this.#pixelsPerMetre) {
       this.#drawPlan();
     } else if (
-      this.#preview.some((shape) => shape.kind === "snapMarker" || shape.kind === "guideLine")
+      this.#preview.some(
+        (shape) =>
+          shape.kind === "snapMarker" || shape.kind === "guideLine" || shape.kind === "dimension",
+      )
     ) {
-      // Snap markers keep their size, guide lines span the view, and texts keep their place
-      // on the screen.
+      // Snap markers and ticks keep their size, guide lines span the view, and texts keep
+      // their place on the screen.
       this.#drawPreview();
     }
     this.#requestRender();
@@ -1341,6 +1363,10 @@ export class Viewport {
         this.#drawGuideLine(shape);
         continue;
       }
+      if (shape.kind === "dimension") {
+        this.#drawDimension(shape);
+        continue;
+      }
       const geometry = new BufferGeometry().setFromPoints(
         previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
       );
@@ -1394,6 +1420,44 @@ export class Viewport {
     const { x, y } = point;
     label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre + offset}px`;
     label.style.top = `${this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre + offset}px`;
+    this.#host.append(label);
+    this.#labels.push(label);
+  }
+
+  /**
+   * Draws the dimension line `dimension` at the current zoom: the line, a tick of
+   * {@link DIMENSION_TICK_PIXELS} on the screen across each end at 45°, as on a drawing,
+   * and its text centred over its middle.
+   */
+  #drawDimension(dimension: PreviewDimension): void {
+    const { start, end } = dimension;
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    // The direction of the line; any for a line of no length.
+    const [alongX, alongY] =
+      length === 0 ? [1, 0] : [(end.x - start.x) / length, (end.y - start.y) / length];
+    // Half a tick, the direction turned by 45°.
+    const half = DIMENSION_TICK_PIXELS / 2 / this.#pixelsPerMetre;
+    const tickX = (alongX - alongY) * Math.SQRT1_2 * half;
+    const tickY = (alongX + alongY) * Math.SQRT1_2 * half;
+    const ticks = [start, end].flatMap(({ x, y }) => [
+      new Vector3(x - tickX, y - tickY, 0),
+      new Vector3(x + tickX, y + tickY, 0),
+    ]);
+    const geometry = new BufferGeometry().setFromPoints([
+      new Vector3(start.x, start.y, 0),
+      new Vector3(end.x, end.y, 0),
+      ...ticks,
+    ]);
+    this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
+
+    const label = document.createElement("div");
+    label.className = "viewport-dimension-label";
+    label.textContent = dimension.text;
+    // The middle of the line, in px from the top left corner of the element.
+    const x = (start.x + end.x) / 2;
+    const y = (start.y + end.y) / 2;
+    label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre}px`;
+    label.style.top = `${this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre}px`;
     this.#host.append(label);
     this.#labels.push(label);
   }

@@ -1,0 +1,240 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { viewportContent, type PreviewShape } from "../src/viewport";
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** What the status bar and the dimension line show for the measurement from (0, 0) to (3, 4). */
+const FIVE_METRES = "5.00 m · 53.1° · Δx 3.00 · Δy 4.00";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px. The project has no walls, so the
+  // plan shows the project origin in its middle at 50 px per metre: the point (x, y) lies
+  // at (400 + 50·x, 300 − 50·y) px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** The mock with the empty project Musterhaus. */
+function musterhausBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [
+      {
+        folder: FOLDER,
+        name: "Musterhaus",
+        lastOpened: "2026-10-18T09:30:00Z",
+      },
+    ],
+    folders: { [FOLDER]: { project: mockProject(FOLDER, "Musterhaus") } },
+  });
+}
+
+/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", {
+    name: "Grundriss Erdgeschoss",
+  });
+  await action("Messen");
+  return plan;
+}
+
+/** The button of the action `label` in the topbar. */
+function action(label: string): Promise<HTMLElement> {
+  return within(screen.getByRole("banner")).findByRole("button", {
+    name: label,
+  });
+}
+
+/** The point (x, y) of the project on the plan, in px. */
+function at(x: number, y: number) {
+  return { clientX: 400 + 50 * x, clientY: 300 - 50 * y };
+}
+
+/**
+ * Draws the wall from (0, 0) to (3, 4) with the wall tool and waits until it is there and
+ * Rückgängig offers to take it back.
+ */
+async function drawWall(plan: HTMLElement): Promise<void> {
+  fireEvent.keyDown(document.body, { key: "w" });
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(3, 4));
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  await waitFor(async () => expect(await action("Rückgängig")).toBeEnabled());
+}
+
+/** The dimension lines among the preview of `plan`. */
+function dimensions(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "dimension");
+}
+
+/** The field of the status bar with the values of the measurement. */
+function measurement(): HTMLElement {
+  const field = within(screen.getByRole("contentinfo"))
+    .getByText(/Δx/)
+    .closest(".statusbar-measurement");
+  if (!(field instanceof HTMLElement)) {
+    throw new Error("no measurement in the status bar");
+  }
+  return field;
+}
+
+/** Spies on every method of `backend` that changes the project. */
+function changes(backend: MockBackendClient) {
+  return [
+    vi.spyOn(backend, "createWall"),
+    vi.spyOn(backend, "moveObjects"),
+    vi.spyOn(backend, "moveCorner"),
+    vi.spyOn(backend, "splitWall"),
+    vi.spyOn(backend, "changeObjectParameters"),
+    vi.spyOn(backend, "changeProjectSettings"),
+    vi.spyOn(backend, "changeCadAttributes"),
+    vi.spyOn(backend, "deleteObjects"),
+    vi.spyOn(backend, "joinCorners"),
+    vi.spyOn(backend, "changeStoreys"),
+    vi.spyOn(backend, "switchReferenceSides"),
+    vi.spyOn(backend, "saveToolPresets"),
+    vi.spyOn(backend, "modelCommit"),
+    vi.spyOn(backend, "undo"),
+    vi.spyOn(backend, "redo"),
+  ];
+}
+
+test("M and two clicks on wall ends measure between them: dimension line and status bar show distance, angle, Δx and Δy, the backend changes nothing, and Rückgängig still takes back the wall", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await drawWall(plan);
+  const spies = changes(backend);
+  const undo = spies[spies.length - 2];
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  expect(await action("Messen")).toHaveAttribute("aria-pressed", "true");
+  expect(await action("Messen")).toHaveAttribute("title", "Messen (M)");
+  // A little beside each end: the drawing aid snaps onto it.
+  fireEvent.click(plan, { clientX: 403, clientY: 302 });
+  fireEvent.pointerMove(plan, { clientX: 552, clientY: 103, pointerId: 1 });
+  // Between the clicks the preview shows the dimension line to the snapped point.
+  await waitFor(() =>
+    expect(dimensions(plan)).toEqual([
+      {
+        kind: "dimension",
+        start: { x: 0, y: 0 },
+        end: { x: 3, y: 4 },
+        text: FIVE_METRES,
+      },
+    ]),
+  );
+  fireEvent.click(plan, { clientX: 552, clientY: 103 });
+
+  await waitFor(() =>
+    expect(dimensions(plan)).toEqual([
+      {
+        kind: "dimension",
+        start: { x: 0, y: 0 },
+        end: { x: 3, y: 4 },
+        text: FIVE_METRES,
+      },
+    ]),
+  );
+  expect(measurement()).toHaveTextContent(FIVE_METRES);
+  for (const spy of spies) {
+    expect(spy).not.toHaveBeenCalled();
+  }
+
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
+});
+
+test("two measurements stay; Escape drops a begun one first, then all, then switches back to „Auswahl“", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+
+  fireEvent.click(await action("Messen"));
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(3, 4));
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(-2, 0));
+  // A third, begun.
+  fireEvent.click(plan, at(1, 1));
+  fireEvent.pointerMove(plan, { ...at(1, 2), pointerId: 1 });
+  await waitFor(() => expect(dimensions(plan)).toHaveLength(3));
+  expect(dimensions(plan).slice(0, 2)).toEqual([
+    {
+      kind: "dimension",
+      start: { x: 0, y: 0 },
+      end: { x: 3, y: 4 },
+      text: FIVE_METRES,
+    },
+    {
+      kind: "dimension",
+      start: { x: 0, y: 0 },
+      end: { x: -2, y: 0 },
+      text: "2.00 m · 180.0° · Δx -2.00 · Δy 0.00",
+    },
+  ]);
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(dimensions(plan)).toHaveLength(2));
+  expect(await action("Messen")).toHaveAttribute("aria-pressed", "true");
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(dimensions(plan)).toEqual([]));
+  expect(await action("Messen")).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(async () =>
+    expect(await action("Messen")).toHaveAttribute("aria-pressed", "false"),
+  );
+  expect(await action("Auswahl")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a click on a value of the measurement copies it, as a number in the length unit of the project", async () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(3, 4));
+  await waitFor(() => expect(measurement()).toHaveTextContent(FIVE_METRES));
+
+  fireEvent.click(within(measurement()).getByRole("button", { name: "5.00 m" }));
+  expect(writeText).toHaveBeenLastCalledWith("5.00");
+  fireEvent.click(within(measurement()).getByRole("button", { name: "53.1°" }));
+  expect(writeText).toHaveBeenLastCalledWith("53.1");
+  fireEvent.click(within(measurement()).getByRole("button", { name: "Δy 4.00" }));
+  expect(writeText).toHaveBeenLastCalledWith("4.00");
+});
+
+test("switching to „Wand“ removes the measurements", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(3, 4));
+  await waitFor(() => expect(dimensions(plan)).toHaveLength(1));
+
+  fireEvent.click(await action("Wand"));
+  await waitFor(() => expect(dimensions(plan)).toEqual([]));
+  expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
+
+  // Back to „Messen“, nothing of before is there.
+  fireEvent.keyDown(document.body, { key: "m" });
+  await waitFor(async () => expect(await action("Messen")).toHaveAttribute("aria-pressed", "true"));
+  expect(dimensions(plan)).toEqual([]);
+});

@@ -18,6 +18,7 @@ export {
   type PreviewGuideLine,
   type PreviewLine,
   type PreviewOutlines,
+  type PreviewDimension,
   type PreviewPolygon,
   type PreviewRectangle,
   type PreviewShape,

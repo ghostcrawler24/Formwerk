@@ -391,6 +391,20 @@ body {
   pointer-events: none;
 }
 
+/* The text of a dimension line over its middle, e.g. „5.00 m · 53.1°“; the viewport places
+   its centre in px. It lets the pointer through to the canvas. */
+.viewport-dimension-label {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--panel);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
 /* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
 .three-d-view {
   position: relative;
@@ -503,6 +517,26 @@ body {
   flex: none;
   min-width: 190px;
   color: var(--text);
+}
+
+/* The values of a measurement, each a button without a frame that copies it. */
+.statusbar-measurement {
+  flex: none;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.statusbar-value {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: copy;
+}
+
+.statusbar-value:hover {
+  text-decoration: underline;
 }
 
 .statusbar-hint {
