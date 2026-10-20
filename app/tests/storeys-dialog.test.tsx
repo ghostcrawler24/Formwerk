@@ -27,7 +27,7 @@ function musterhaus({ upper = false } = {}): ProjectState {
       ...project.storeys,
       { id: "storey-001", name: "Obergeschoss", elevation: 3, height: 3 },
     ],
-    scenes: [...project.scenes, { storeyId: "storey-001", meshes: [], walls: [] }],
+    scenes: [...project.scenes, { storeyId: "storey-001", meshes: [], walls: [], surfaces: [] }],
   };
 }
 
@@ -48,6 +48,7 @@ function threeStoreys(): ProjectState {
       storeyId,
       meshes: [],
       walls: [],
+      surfaces: [],
     })),
   };
 }
@@ -380,6 +381,7 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
         storeyId: "storey-ground",
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
         walls: [],
+        surfaces: [],
       },
       project.scenes[1],
     ],
@@ -503,6 +505,7 @@ test("deleting a Storey with a wall on it is blocked: the popup stays open with 
         storeyId: "storey-001",
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3 })],
         walls: [],
+        surfaces: [],
       },
     ],
   });
@@ -668,6 +671,7 @@ test("OK with a new height moves the walls of the Storeys above in the mock, as 
         storeyId: "storey-001",
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3.2 })],
         walls: [],
+        surfaces: [],
       },
       project.scenes[2],
     ],

@@ -779,6 +779,7 @@ export class MockBackendClient implements BackendClient {
         return {
           storeyId: storey.id,
           walls: scene?.walls ?? [],
+          surfaces: scene?.surfaces ?? [],
           meshes: (scene?.meshes ?? []).map((mesh) => ({
             ...mesh,
             positions: mesh.positions.map((value, index) =>
@@ -1006,6 +1007,7 @@ export function mockStoreyScene(storeyId: string, walls: readonly MockWall[] = [
     meshes: walls.map(({ entityId, start, end, measures }) =>
       mockWallMesh(entityId, start, end, measures),
     ),
+    surfaces: [],
     walls: walls.map(({ entityId, start, end, measures }) =>
       mockSceneWall(entityId, start, end, measures),
     ),
@@ -1063,7 +1065,14 @@ export function mockWallMesh(
     return [point.x, point.y, z];
   };
 
-  const mesh: SceneMesh = { entityId, positions: [], normals: [], indices: [] };
+  const mesh: SceneMesh = {
+    entityId,
+    positions: [],
+    normals: [],
+    indices: [],
+    layerIndex: 0,
+    surfaceId: null,
+  };
   const face = (corners: [number, number, number][], normal: [number, number, number]) => {
     const first = mesh.positions.length / 3;
     for (const corner of corners) {

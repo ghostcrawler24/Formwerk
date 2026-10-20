@@ -37,8 +37,8 @@ pub use corner_move::CornerMove;
 pub use creation::create_project;
 pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
-    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, WallParameters,
-    derive_project_outputs, derive_wall_parameters,
+    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
+    WallLayer, WallParameters, derive_project_outputs, derive_surfaces, derive_wall_parameters,
 };
 pub use representation::{
     AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,

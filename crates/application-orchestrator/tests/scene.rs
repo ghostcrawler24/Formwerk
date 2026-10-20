@@ -4,8 +4,8 @@
 use std::fs;
 
 use application_orchestrator::{
-    ChangeStatus, GeometryHint, NewWall, ProjectState, ReferenceSide, SceneMesh, SceneWall,
-    WallConnections,
+    ChangeStatus, GeometryHint, NewWall, ProjectState, ReferenceSide, SceneMesh, SceneSurface,
+    SceneWall, WallConnections,
 };
 
 mod support;
@@ -34,6 +34,8 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             positions: vec![0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0, 0.0, 2.8],
             normals: vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0],
             indices: vec![0, 1, 2],
+            layer_index: 0,
+            surface_id: None,
         },
         "the scene holds the engine's mesh as number sequences in project coordinates"
     );
@@ -237,6 +239,107 @@ fn a_wall_the_engine_rejects_is_a_geometry_hint_and_the_other_walls_still_appear
     );
     assert_eq!(state.geometry_hints.len(), 1);
     assert_eq!(scene_walls(&state), [("storey-ground", vec!["wall-001"])]);
+}
+
+#[test]
+fn the_scene_holds_one_mesh_per_layer_with_its_surface_and_the_table_of_the_surfaces() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let scene = &state.scenes[0];
+    assert_eq!(
+        scene
+            .meshes
+            .iter()
+            .map(|mesh| (
+                mesh.entity_id.as_str(),
+                mesh.layer_index,
+                mesh.surface_id.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("wall-assembly-001", 0, Some("surface-plaster")),
+            ("wall-assembly-001", 1, Some("surface-concrete")),
+            ("wall-assembly-001", 2, Some("surface-plaster")),
+            ("wall-direct-001", 0, Some("surface-plaster")),
+        ],
+        "the exterior wall assembly has three layers, the wall with direct thickness one"
+    );
+    assert_eq!(
+        scene
+            .walls
+            .iter()
+            .map(|wall| (wall.entity_id.as_str(), wall.thickness))
+            .collect::<Vec<_>>(),
+        [("wall-assembly-001", 0.23), ("wall-direct-001", 0.24)],
+        "the walls carry their total thickness"
+    );
+    assert_eq!(
+        scene.surfaces,
+        [
+            SceneSurface {
+                id: "surface-plaster".to_string(),
+                name: "Putz".to_string(),
+                color: "#f5f5f0".to_string(),
+                texture: None,
+                texture_size: [1.0, 1.0],
+                roughness: 0.8,
+                metalness: 0.0,
+                transparency: 0.0,
+            },
+            SceneSurface {
+                id: "surface-concrete".to_string(),
+                name: "Beton".to_string(),
+                color: "#a6a6a6".to_string(),
+                texture: None,
+                texture_size: [1.0, 1.0],
+                roughness: 0.9,
+                metalness: 0.0,
+                transparency: 0.0,
+            },
+        ],
+        "the Surfaces the meshes of the Storey use, in the order of first use"
+    );
+}
+
+#[test]
+fn after_a_change_of_a_building_material_only_the_walls_with_it_go_to_the_engine_again() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    assert_eq!(
+        engine.built_walls(),
+        [
+            "wall-assembly-001",
+            "wall-assembly-001",
+            "wall-assembly-001",
+            "wall-direct-001"
+        ],
+        "one solid per layer"
+    );
+    let materials =
+        include_str!("../../../fixtures/valid-thickness-rules/cad/building-materials.json");
+
+    // By hand: concrete, only in the assembly of wall-assembly-001, gets another priority.
+    project.write(
+        "cad/building-materials.json",
+        materials.replace(r#""priority": 900"#, r#""priority": 950"#),
+    );
+    orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(
+        engine.built_walls()[4..],
+        [
+            "wall-assembly-001",
+            "wall-assembly-001",
+            "wall-assembly-001"
+        ]
+    );
 }
 
 /// A wall on the ground Storey of a new project with the wall tool's start values.

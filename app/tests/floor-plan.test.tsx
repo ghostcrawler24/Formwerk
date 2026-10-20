@@ -12,7 +12,7 @@ afterEach(() => {
 /** The mock with the project Musterhaus, whose ground storey has the walls `walls`. */
 function musterhausBackend(...walls: ReturnType<typeof mockWallMesh>[]): MockBackendClient {
   const project = mockProject("C:\\Projekte\\Musterhaus", "Musterhaus");
-  project.scenes = [{ storeyId: "storey-ground", meshes: walls, walls: [] }];
+  project.scenes = [{ storeyId: "storey-ground", meshes: walls, walls: [], surfaces: [] }];
   return new MockBackendClient({
     recentProjects: [
       { folder: project.folder, name: project.name, lastOpened: "2026-10-18T09:30:00Z" },

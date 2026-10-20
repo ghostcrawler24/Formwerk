@@ -515,9 +515,9 @@ export type ReferenceSide =
  */
 "center"
 /**
- * Display mesh of one 3D Object as number sequences, in project coordinates (metres) with
- * Z up. Every face has its own vertices; triangles run counter-clockwise seen from
- * outside.
+ * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
+ * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
+ * seen from outside. A 3D Object has one mesh per layer.
  */
 export type SceneMesh = { 
 /**
@@ -535,7 +535,53 @@ normals: number[];
 /**
  * Every three indices into the vertices form one triangle.
  */
-indices: number[] }
+indices: number[]; 
+/**
+ * Index of the layer the mesh shows, counted from 0 at the wall's left face (seen from
+ * the start to the end of its axis).
+ */
+layerIndex: number; 
+/**
+ * ID of the Surface of the layer's Building Material (see the Storey's `surfaces`);
+ * `null` for a layer without one.
+ */
+surfaceId: string | null }
+/**
+ * A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
+ */
+export type SceneSurface = { 
+/**
+ * ID of the Surface.
+ */
+id: string; 
+/**
+ * Name of the Surface.
+ */
+name: string; 
+/**
+ * Colour as `#rrggbb`.
+ */
+color: string; 
+/**
+ * Supplied texture as `builtin:<name>`; `null` without one.
+ */
+texture: string | null; 
+/**
+ * Width and height one repetition of the texture covers, in metres.
+ */
+textureSize: [number, number]; 
+/**
+ * Roughness from 0 to 1.
+ */
+roughness: number; 
+/**
+ * Metalness from 0 to 1.
+ */
+metalness: number; 
+/**
+ * Transparency from 0 (opaque) to 1.
+ */
+transparency: number }
 /**
  * A wall of a Storey's scene, from the Project Kernel's typed wall parameters (ADR 0004).
  */
@@ -583,7 +629,8 @@ elevation: number;
  */
 height: number }
 /**
- * The display meshes of the walls whose Base Storey is one Storey.
+ * The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
+ * use.
  */
 export type StoreyScene = { 
 /**
@@ -591,9 +638,9 @@ export type StoreyScene = {
  */
 storeyId: string; 
 /**
- * One display mesh per wall of the Storey with typed wall parameters, in the order
- * of the project's 3D Objects. A wall the engine rejects is missing here and stands
- * in the geometry hints instead.
+ * One display mesh per layer of each wall of the Storey with typed wall parameters,
+ * in the order of the project's 3D Objects and then of the layers. A wall the engine
+ * rejects is missing here and stands in the geometry hints instead.
  */
 meshes: SceneMesh[]; 
 /**
@@ -602,7 +649,11 @@ meshes: SceneMesh[];
  * e.g. to snap to a wall end, in the order of the project's 3D Objects; also of a wall
  * the engine rejects.
  */
-walls: SceneWall[] }
+walls: SceneWall[]; 
+/**
+ * The Surfaces the meshes name, each once, in the order of their first mesh.
+ */
+surfaces: SceneSurface[] }
 /**
  * Per end of a wall's axis, the wall ends it is connected to; an end without connection
  * has an empty list.

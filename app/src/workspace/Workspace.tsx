@@ -168,6 +168,7 @@ function sceneOf(project: ProjectState, storeyId: string): StoreyScene {
       storeyId,
       meshes: [],
       walls: [],
+      surfaces: [],
     }
   );
 }

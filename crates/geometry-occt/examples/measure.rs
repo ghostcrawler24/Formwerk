@@ -119,11 +119,12 @@ fn mesh_generated_walls(count: u32) -> Result<(StepTimings, Duration), String> {
     let mut sum = StepTimings::default();
     let started = Instant::now();
     for wall in &walls {
-        let solid = wall.solid().map_err(|error| error.to_string())?;
-        let (_, timings) = OpenCascadeEngine
-            .tessellate_timed(&solid, &wall.entity_id)
-            .map_err(|error| error.to_string())?;
-        sum += timings;
+        for solid in wall.layer_solids().map_err(|error| error.to_string())? {
+            let (_, timings) = OpenCascadeEngine
+                .tessellate_timed(&solid, &wall.entity_id)
+                .map_err(|error| error.to_string())?;
+            sum += timings;
+        }
     }
     Ok((sum, started.elapsed()))
 }
@@ -149,7 +150,7 @@ fn generated_walls(count: u32) -> Vec<StraightWall> {
                 entity_id: format!("generated-{number}"),
                 axis_start: start,
                 axis_end: [start[0] + LENGTH * cos, start[1] + LENGTH * sin, 0.0],
-                thickness: 0.24,
+                layer_thicknesses: vec![0.24],
                 height: 2.8,
                 reference_side: ReferenceSide::Center,
             }

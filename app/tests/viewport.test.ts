@@ -211,6 +211,53 @@ test("the reference line between the ends is a hotspot in a strip of ±3 px arou
   expect(hotspotsAt(450, 164)).toEqual([{ kind: "body", entityId: "wall-002" }]);
 });
 
+test("a wall of two layers is one object with one mesh per layer: a click on either layer or on the line between them reports its body once, and it highlights as a whole", () => {
+  const onPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick });
+  // wall-001 around its axis on y = 0, 1 m (50 px) thick, of two layers of 0.5 m: layer 0
+  // left of the axis (y from 0 to 0.5, 275 to 300 px), layer 1 right of it (y from −0.5 to 0,
+  // 300 to 325 px).
+  const start = { x: 0, y: 0 };
+  const end = { x: 4, y: 0 };
+  const layer0 = {
+    ...mockWallMesh("wall-001", start, end, { thickness: 0.5, referenceSide: "right" }),
+    layerIndex: 0,
+    surfaceId: "surface-plaster",
+  };
+  const layer1 = {
+    ...mockWallMesh("wall-001", start, end, { thickness: 0.5, referenceSide: "left" }),
+    layerIndex: 1,
+    surfaceId: "surface-concrete",
+  };
+  viewport.setScene({
+    meshes: [layer0, layer1],
+    walls: [mockSceneWall("wall-001", start, end, { thickness: 1 })],
+  });
+  const hotspotsAt = (clientX: number, clientY: number) => {
+    fireEvent.click(host, { clientX, clientY });
+    return onPick.mock.lastCall?.[2];
+  };
+  const body = { kind: "body", entityId: "wall-001" };
+
+  expect(viewportContent(host)?.objectIds).toEqual(["wall-001"]);
+  // (2, 0.2) on layer 0, (2, −0.2) on layer 1, 2 px outside the right long edge of layer 1.
+  expect(hotspotsAt(500, 290)).toEqual([body]);
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-001");
+  expect(hotspotsAt(500, 310)).toEqual([body]);
+  expect(hotspotsAt(500, 327)).toEqual([body]);
+  // On the axis, where both layers meet: the reference line and the body, each once.
+  expect(hotspotsAt(500, 300)).toEqual([referenceLineAt("wall-001", 2, 0), body]);
+  // Near the end point, on layer 1.
+  expect(hotspotsAt(598, 301)).toEqual([
+    { kind: "endpoint", entityId: "wall-001", end: "end" },
+    referenceLineAt("wall-001", 3.96, 0),
+    body,
+  ]);
+
+  viewport.setHighlighted(new Set(["wall-001"]));
+  expect(viewportContent(host)?.highlightedIds).toEqual(["wall-001"]);
+});
+
 test("a wall without a display mesh, e.g. one the engine rejects, has no hotspots", () => {
   const onPick = vi.fn();
   const { viewport, host } = openViewport({ onPick });

@@ -109,7 +109,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         entity_id: "wall-oblique".to_string(),
         axis_start: [1.0, 1.0, 0.5],
         axis_end: [4.0, 5.0, 0.5],
-        thickness: 0.2,
+        layer_thicknesses: vec![0.2],
         height: 3.0,
         reference_side: ReferenceSide::Center,
     };
@@ -136,7 +136,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
             entity_id: "wall-beside-axis".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
-            thickness: 0.2,
+            layer_thicknesses: vec![0.2],
             height: 3.0,
             reference_side,
         };
@@ -155,7 +155,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
 #[test]
 fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
     let wall = StraightWall {
-        thickness: 0.0,
+        layer_thicknesses: vec![0.0],
         ..second_wall("wall-flat")
     };
 
@@ -228,7 +228,7 @@ fn wall_beyond_any_building_reports_an_error_and_other_walls_still_mesh() {
         ),
         (
             StraightWall {
-                thickness: 1e101,
+                layer_thicknesses: vec![1e101],
                 ..second_wall("wall-huge")
             },
             SolidDefect::OutOfRange,
@@ -566,7 +566,7 @@ fn second_wall(entity_id: &str) -> StraightWall {
         entity_id: entity_id.to_string(),
         axis_start: [0.0, 3.0, 0.0],
         axis_end: [4.0, 3.0, 0.0],
-        thickness: 0.24,
+        layer_thicknesses: vec![0.24],
         height: 2.8,
         reference_side: ReferenceSide::Center,
     }
@@ -587,7 +587,7 @@ fn wall_record(wall: &StraightWall) -> Value {
         },
         "parameters": {
             "height": wall.height,
-            "thickness": wall.thickness,
+            "thickness": wall.thickness(),
             "referenceSide": match wall.reference_side {
                 ReferenceSide::Left => "left",
                 ReferenceSide::Right => "right",

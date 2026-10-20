@@ -48,6 +48,7 @@ function musterhaus(): ProjectState {
         mockWallMesh(entityId, { x: start[0], y: start[1] }, { x: end[0], y: end[1] }),
       ),
       walls,
+      surfaces: [],
     },
   ];
   return project;

@@ -579,22 +579,22 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
                 "wall-001",
                 ObjectBoundingGeometry,
                 "03bad68209456a47",
-                "project-kernel-derived-outputs-v2",
-                "wall-001:object-bounds:project-kernel-derived-outputs-v2:03bad68209456a47"
+                "project-kernel-derived-outputs-v3",
+                "wall-001:object-bounds:project-kernel-derived-outputs-v3:03bad68209456a47"
             ),
             (
                 "wall-001",
                 ObjectBoundingGeometry,
                 "43838091cc6d567a",
-                "project-kernel-derived-outputs-v2",
-                "wall-001:object-bounds:project-kernel-derived-outputs-v2:43838091cc6d567a"
+                "project-kernel-derived-outputs-v3",
+                "wall-001:object-bounds:project-kernel-derived-outputs-v3:43838091cc6d567a"
             ),
             (
                 "window-001",
                 ObjectBoundingGeometry,
                 "67e7a6235412ef78",
-                "project-kernel-derived-outputs-v2",
-                "window-001:object-bounds:project-kernel-derived-outputs-v2:67e7a6235412ef78"
+                "project-kernel-derived-outputs-v3",
+                "window-001:object-bounds:project-kernel-derived-outputs-v3:67e7a6235412ef78"
             ),
         ]
     );
@@ -609,22 +609,22 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
                 "wall-001",
                 QuantitySummary,
                 "03bad68209456a47",
-                "project-kernel-derived-outputs-v2",
-                "wall-001:quantity-summary:project-kernel-derived-outputs-v2:03bad68209456a47"
+                "project-kernel-derived-outputs-v3",
+                "wall-001:quantity-summary:project-kernel-derived-outputs-v3:03bad68209456a47"
             ),
             (
                 "wall-001",
                 QuantitySummary,
                 "43838091cc6d567a",
-                "project-kernel-derived-outputs-v2",
-                "wall-001:quantity-summary:project-kernel-derived-outputs-v2:43838091cc6d567a"
+                "project-kernel-derived-outputs-v3",
+                "wall-001:quantity-summary:project-kernel-derived-outputs-v3:43838091cc6d567a"
             ),
             (
                 "window-001",
                 QuantitySummary,
                 "67e7a6235412ef78",
-                "project-kernel-derived-outputs-v2",
-                "window-001:quantity-summary:project-kernel-derived-outputs-v2:67e7a6235412ef78"
+                "project-kernel-derived-outputs-v3",
+                "window-001:quantity-summary:project-kernel-derived-outputs-v3:67e7a6235412ef78"
             ),
         ]
     );
@@ -634,8 +634,8 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
             "view-duplicate-host",
             GeneratedViewGeometry,
             "004cd6902846ce83",
-            "project-kernel-derived-outputs-v2",
-            "view-duplicate-host:generated-view-geometry:project-kernel-derived-outputs-v2:004cd6902846ce83"
+            "project-kernel-derived-outputs-v3",
+            "view-duplicate-host:generated-view-geometry:project-kernel-derived-outputs-v3:004cd6902846ce83"
         )
     );
 }
@@ -833,8 +833,8 @@ fn cross_kind_host_collision_changes_index_based_quantity_but_preserves_object_b
             "wall-001",
             DerivedOutputKind::GeneratedViewGeometry,
             "e031eae468c52f79",
-            "project-kernel-derived-outputs-v2",
-            "wall-001:generated-view-geometry:project-kernel-derived-outputs-v2:e031eae468c52f79"
+            "project-kernel-derived-outputs-v3",
+            "wall-001:generated-view-geometry:project-kernel-derived-outputs-v3:e031eae468c52f79"
         )
     );
 }

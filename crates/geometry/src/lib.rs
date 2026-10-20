@@ -4,8 +4,8 @@
 //! of general operations, goes in, a [`DisplayMesh`] or a [`GeometryError`] comes out
 //! (ADR 0006). [`GeometryEngine`] is the replaceable part; this crate holds no engine and
 //! does not depend on one. What a building element looks like as a solid is neutral code
-//! here: a straight wall in neutral types ([`StraightWall`]) becomes an extrusion of its
-//! footprint. `OpenCascadeEngine` in the crate `geometry-occt` implements
+//! here: a straight wall in neutral types ([`StraightWall`]) becomes one extrusion per
+//! layer, each its strip of the footprint. `OpenCascadeEngine` in the crate `geometry-occt` implements
 //! it with OpenCascade (ADR 0003), and [`contract`] checks what every engine must
 //! deliver. Coordinates are project coordinates in metres with Z up.
 //!
@@ -23,9 +23,10 @@ mod solid;
 
 pub use solid::{Profile, Segment, Solid, circle_through};
 
-/// A straight wall beside or around its axis, as its [`ReferenceSide`] gives, reaching
-/// `height` upwards from the axis, like the Project Kernel's bounding box. Only a
-/// horizontal axis (both end points at the same height) becomes a display mesh.
+/// A straight wall of one or more layers beside or around its axis, as its
+/// [`ReferenceSide`] gives, reaching `height` upwards from the axis, like the Project
+/// Kernel's bounding box. Only a horizontal axis (both end points at the same height)
+/// becomes display meshes.
 ///
 /// A wall of a project comes from the kernel's typed wall parameters:
 /// `StraightWall::from(&wall_parameters)`.
@@ -37,8 +38,9 @@ pub struct StraightWall {
     pub axis_start: [f64; 3],
     /// End point of the axis in project coordinates (metres).
     pub axis_end: [f64; 3],
-    /// Total thickness across the axis (metres).
-    pub thickness: f64,
+    /// Thickness of each layer across the axis (metres), from the left face to the right
+    /// one, seen from the start to the end point; a wall with direct thickness has one.
+    pub layer_thicknesses: Vec<f64>,
     /// Height above the axis (metres).
     pub height: f64,
     /// To which side of the axis the thickness grows.
@@ -46,6 +48,11 @@ pub struct StraightWall {
 }
 
 impl StraightWall {
+    /// Total thickness across the axis (metres): the sum of the layers' thicknesses.
+    pub fn thickness(&self) -> f64 {
+        self.layer_thicknesses.iter().sum()
+    }
+
     /// Distances of the wall's right and left long face from the axis in plan, measured
     /// across the axis towards its left (seen from the start to the end point):
     /// `[-thickness, 0]` for [`ReferenceSide::Left`], `[0, thickness]` for
@@ -54,14 +61,16 @@ impl StraightWall {
     /// is the Project Kernel's (`project_kernel::ReferenceSide::faces_across_axis`), so that
     /// mesh and bounding box agree.
     pub fn faces_across_axis(&self) -> [f64; 2] {
-        project_kernel::ReferenceSide::from(self.reference_side).faces_across_axis(self.thickness)
+        project_kernel::ReferenceSide::from(self.reference_side).faces_across_axis(self.thickness())
     }
 
-    /// The wall as a solid: its footprint at axis height, extruded straight up by its
-    /// height. The footprint runs counter-clockwise seen from above: right of the start,
-    /// right of the end, left of the end, left of the start, its width across the axis
-    /// given by [`StraightWall::faces_across_axis`]. An inclined axis has no solid.
-    pub fn solid(&self) -> Result<Solid, GeometryError> {
+    /// One solid per layer, in the order of the layers: the layer's strip of the footprint at
+    /// axis height, extruded straight up by the wall's height. The strips lie next to each
+    /// other without gap, from the left face given by [`StraightWall::faces_across_axis`]
+    /// to the right one. Each footprint runs counter-clockwise seen from above: right of
+    /// the start, right of the end, left of the end, left of the start. An inclined axis
+    /// has no solid.
+    pub fn layer_solids(&self) -> Result<Vec<Solid>, GeometryError> {
         let [start_x, start_y, z] = self.axis_start;
         let [end_x, end_y, end_z] = self.axis_end;
         if z != end_z {
@@ -77,25 +86,42 @@ impl StraightWall {
         } else {
             [0.0, 0.0]
         };
-        let [right_face, left_face] = self.faces_across_axis();
+        let [_, left_face] = self.faces_across_axis();
         let beside = |[x, y]: [f64; 2], across: f64| [x + left[0] * across, y + left[1] * across];
-        Ok(Solid::Extrude {
-            profile: Profile::polygon(
-                z,
-                &[
-                    beside([start_x, start_y], right_face),
-                    beside([end_x, end_y], right_face),
-                    beside([end_x, end_y], left_face),
-                    beside([start_x, start_y], left_face),
-                ],
-            ),
-            vector: [0.0, 0.0, self.height],
-        })
+        let mut layer_left = left_face;
+        Ok(self
+            .layer_thicknesses
+            .iter()
+            .map(|thickness| {
+                let layer_right = layer_left - thickness;
+                let solid = Solid::Extrude {
+                    profile: Profile::polygon(
+                        z,
+                        &[
+                            beside([start_x, start_y], layer_right),
+                            beside([end_x, end_y], layer_right),
+                            beside([end_x, end_y], layer_left),
+                            beside([start_x, start_y], layer_left),
+                        ],
+                    ),
+                    vector: [0.0, 0.0, self.height],
+                };
+                layer_left = layer_right;
+                solid
+            })
+            .collect())
     }
 
-    /// The display mesh of the wall's [`solid`](Self::solid), built by `engine`.
-    pub fn display_mesh(&self, engine: &dyn GeometryEngine) -> Result<DisplayMesh, GeometryError> {
-        engine.tessellate(&self.solid()?, &self.entity_id)
+    /// The display meshes of the wall's [`layer_solids`](Self::layer_solids), one per
+    /// layer, built by `engine`; the first error if one fails.
+    pub fn display_meshes(
+        &self,
+        engine: &dyn GeometryEngine,
+    ) -> Result<Vec<DisplayMesh>, GeometryError> {
+        self.layer_solids()?
+            .iter()
+            .map(|solid| engine.tessellate(solid, &self.entity_id))
+            .collect()
     }
 }
 
@@ -133,7 +159,7 @@ impl From<ReferenceSide> for project_kernel::ReferenceSide {
 }
 
 /// The wall of the Project Kernel's typed wall parameters, with the same ID, axis,
-/// thickness, height and Reference Side.
+/// layer thicknesses, height and Reference Side.
 impl From<&WallParameters> for StraightWall {
     fn from(wall: &WallParameters) -> Self {
         let [axis_start, axis_end] = wall.axis();
@@ -141,7 +167,11 @@ impl From<&WallParameters> for StraightWall {
             entity_id: wall.entity_id().to_string(),
             axis_start,
             axis_end,
-            thickness: wall.thickness(),
+            layer_thicknesses: wall
+                .layers()
+                .iter()
+                .map(|layer| layer.thickness())
+                .collect(),
             height: wall.height(),
             reference_side: wall.reference_side().into(),
         }
@@ -241,15 +271,21 @@ pub trait GeometryEngine {
     fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError>;
 }
 
-/// Builds every wall the Project Kernel offers typed wall parameters for and returns one
-/// display mesh or error per wall, in the order of the snapshot's 3D Objects. A wall
-/// without readable parameters is left out; the kernel reports it as a Validation Error.
+/// Builds every wall the Project Kernel offers typed wall parameters for and returns the
+/// display mesh of each of its layers, or one error for a wall that fails, in the order of
+/// the snapshot's 3D Objects. A wall without readable parameters is left out; the kernel
+/// reports it as a Validation Error.
 pub fn wall_meshes(
     engine: &dyn GeometryEngine,
     snapshot: &ProjectSnapshot,
 ) -> Vec<Result<DisplayMesh, GeometryError>> {
     derive_wall_parameters(snapshot)
         .iter()
-        .map(|wall| StraightWall::from(wall).display_mesh(engine))
+        .flat_map(
+            |wall| match StraightWall::from(wall).display_meshes(engine) {
+                Ok(meshes) => meshes.into_iter().map(Ok).collect(),
+                Err(error) => vec![Err(error)],
+            },
+        )
         .collect()
 }

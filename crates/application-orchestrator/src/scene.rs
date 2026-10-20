@@ -1,7 +1,8 @@
-//! Scene of each Storey: the display meshes of its walls, built by the [`GeometryEngine`]
-//! from the Project Kernel's typed wall parameters, a geometry hint for every wall the
-//! engine rejects, and the data of each wall the tools and the hotspots of the viewport
-//! work with (axis, thickness, reference side, connections).
+//! Scene of each Storey: the display meshes of its walls, one per layer, built by the
+//! [`GeometryEngine`] from the Project Kernel's typed wall parameters, the table of the
+//! Surfaces they use, a geometry hint for every wall the engine rejects, and the data of
+//! each wall the tools and the hotspots of the viewport work with (axis, thickness,
+//! reference side, connections).
 //!
 //! Only changed walls are built again (ADR 0004): the meshes stay in memory under the
 //! kernel's cache key of the wall, and only a wall with a key the orchestrator does not
@@ -10,24 +11,64 @@
 use std::collections::{HashMap, HashSet};
 
 use geometry::{DisplayMesh, GeometryEngine, StraightWall};
-use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
+use project_kernel::{ProjectSnapshot, WallParameters, derive_surfaces, derive_wall_parameters};
 use serde::{Deserialize, Serialize};
 
-/// The display meshes of the walls whose Base Storey is one Storey.
+/// The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
+/// use.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreyScene {
     /// ID of the Storey.
     pub storey_id: String,
-    /// One display mesh per wall of the Storey with typed wall parameters, in the order
-    /// of the project's 3D Objects. A wall the engine rejects is missing here and stands
-    /// in the geometry hints instead.
+    /// One display mesh per layer of each wall of the Storey with typed wall parameters,
+    /// in the order of the project's 3D Objects and then of the layers. A wall the engine
+    /// rejects is missing here and stands in the geometry hints instead.
     pub meshes: Vec<SceneMesh>,
     /// The data of each wall of the Storey with typed wall parameters that the tools and
     /// the hotspots of the viewport (body, end points of the axis, long edges) work with,
     /// e.g. to snap to a wall end, in the order of the project's 3D Objects; also of a wall
     /// the engine rejects.
     pub walls: Vec<SceneWall>,
+    /// The Surfaces the meshes name, each once, in the order of their first mesh.
+    pub surfaces: Vec<SceneSurface>,
+}
+
+/// A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSurface {
+    /// ID of the Surface.
+    pub id: String,
+    /// Name of the Surface.
+    pub name: String,
+    /// Colour as `#rrggbb`.
+    pub color: String,
+    /// Supplied texture as `builtin:<name>`; `null` without one.
+    pub texture: Option<String>,
+    /// Width and height one repetition of the texture covers, in metres.
+    pub texture_size: [f64; 2],
+    /// Roughness from 0 to 1.
+    pub roughness: f64,
+    /// Metalness from 0 to 1.
+    pub metalness: f64,
+    /// Transparency from 0 (opaque) to 1.
+    pub transparency: f64,
+}
+
+impl From<&project_kernel::Surface> for SceneSurface {
+    fn from(surface: &project_kernel::Surface) -> Self {
+        Self {
+            id: surface.id().to_string(),
+            name: surface.name().to_string(),
+            color: surface.color().to_string(),
+            texture: surface.texture().map(str::to_string),
+            texture_size: surface.texture_size(),
+            roughness: surface.roughness(),
+            metalness: surface.metalness(),
+            transparency: surface.transparency(),
+        }
+    }
 }
 
 /// A wall of a Storey's scene, from the Project Kernel's typed wall parameters (ADR 0004).
@@ -155,9 +196,9 @@ impl From<&WallParameters> for SceneWall {
     }
 }
 
-/// Display mesh of one 3D Object as number sequences, in project coordinates (metres) with
-/// Z up. Every face has its own vertices; triangles run counter-clockwise seen from
-/// outside.
+/// Display mesh of one layer of a 3D Object as number sequences, in project coordinates
+/// (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
+/// seen from outside. A 3D Object has one mesh per layer.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneMesh {
@@ -169,6 +210,12 @@ pub struct SceneMesh {
     pub normals: Vec<f32>,
     /// Every three indices into the vertices form one triangle.
     pub indices: Vec<u32>,
+    /// Index of the layer the mesh shows, counted from 0 at the wall's left face (seen from
+    /// the start to the end of its axis).
+    pub layer_index: u32,
+    /// ID of the Surface of the layer's Building Material (see the Storey's `surfaces`);
+    /// `null` for a layer without one.
+    pub surface_id: Option<String>,
 }
 
 /// Geometry hint: a wall the geometry engine could not turn into a display mesh. It
@@ -182,13 +229,20 @@ pub struct GeometryHint {
     pub message: String,
 }
 
-impl From<DisplayMesh> for SceneMesh {
-    fn from(mesh: DisplayMesh) -> Self {
+impl SceneMesh {
+    /// The scene mesh of the display mesh of `wall`'s layer `layer_index`.
+    fn of_layer(mesh: DisplayMesh, wall: &WallParameters, layer_index: usize) -> Self {
         Self {
             entity_id: mesh.entity_id,
             positions: mesh.positions,
             normals: mesh.normals,
             indices: mesh.indices,
+            layer_index: u32::try_from(layer_index).unwrap_or(u32::MAX),
+            surface_id: wall
+                .layers()
+                .get(layer_index)
+                .and_then(|layer| layer.surface())
+                .map(str::to_string),
         }
     }
 }
@@ -204,7 +258,7 @@ pub(crate) struct ProjectScenes {
 /// The result of the engine for each wall in memory, under the wall's cache key.
 #[derive(Default)]
 pub(crate) struct WallMeshes {
-    built: HashMap<String, Result<SceneMesh, GeometryHint>>,
+    built: HashMap<String, Result<Vec<SceneMesh>, GeometryHint>>,
 }
 
 impl WallMeshes {
@@ -235,8 +289,14 @@ impl WallMeshes {
                 .entry(cache_key(wall).to_string())
                 .or_insert_with(|| {
                     StraightWall::from(wall)
-                        .display_mesh(engine)
-                        .map(SceneMesh::from)
+                        .display_meshes(engine)
+                        .map(|meshes| {
+                            meshes
+                                .into_iter()
+                                .enumerate()
+                                .map(|(index, mesh)| SceneMesh::of_layer(mesh, wall, index))
+                                .collect()
+                        })
                         .map_err(|error| GeometryHint {
                             entity_id: wall.entity_id().to_string(),
                             message: error.to_string(),
@@ -245,21 +305,38 @@ impl WallMeshes {
         }
 
         let built = |wall: &WallParameters| &self.built[cache_key(wall)];
+        let surfaces = derive_surfaces(snapshot);
         ProjectScenes {
             per_storey: storeys
                 .iter()
-                .map(|storey| StoreyScene {
-                    storey_id: storey.id().to_string(),
-                    meshes: walls
+                .map(|storey| {
+                    let meshes: Vec<SceneMesh> = walls
                         .iter()
                         .filter(|wall| wall.base_storey() == storey.id())
-                        .filter_map(|wall| built(wall).as_ref().ok().cloned())
-                        .collect(),
-                    walls: walls
-                        .iter()
-                        .filter(|wall| wall.base_storey() == storey.id())
-                        .map(SceneWall::from)
-                        .collect(),
+                        .filter_map(|wall| built(wall).as_ref().ok())
+                        .flatten()
+                        .cloned()
+                        .collect();
+                    let mut used: Vec<&str> = Vec::new();
+                    for surface in meshes.iter().filter_map(|mesh| mesh.surface_id.as_deref()) {
+                        if !used.contains(&surface) {
+                            used.push(surface);
+                        }
+                    }
+                    StoreyScene {
+                        storey_id: storey.id().to_string(),
+                        surfaces: used
+                            .iter()
+                            .filter_map(|id| surfaces.iter().find(|surface| surface.id() == *id))
+                            .map(SceneSurface::from)
+                            .collect(),
+                        walls: walls
+                            .iter()
+                            .filter(|wall| wall.base_storey() == storey.id())
+                            .map(SceneWall::from)
+                            .collect(),
+                        meshes,
+                    }
                 })
                 .collect(),
             geometry_hints: walls
