@@ -29,6 +29,7 @@ const LEFT_WALL: &str = r#"{
   "role": "block",
   "name": "Left Wall",
   "comment": "drawn by hand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },
@@ -70,6 +71,7 @@ fn changing_the_thickness_writes_only_the_thickness_and_keeps_axis_and_unknown_f
   "role": "block",
   "name": "Left Wall",
   "comment": "drawn by hand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },

@@ -63,6 +63,7 @@ const WALL_001_CONNECTED: &str = r#"{
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground",
     "connections": {
@@ -104,6 +105,7 @@ const WALL_002_CONNECTED: &str = r#"{
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground",
     "connections": {
@@ -217,6 +219,7 @@ fn wall_record(id: &str, start: [f64; 2], end: [f64; 2], connections: Option<&st
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {{
     "baseStorey": "storey-ground"{connections}
   }},

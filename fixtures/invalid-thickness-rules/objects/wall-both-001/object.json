@@ -4,6 +4,7 @@
   "type": "wall",
   "role": "block",
   "name": "Wall With Direct Thickness And Assembly",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },

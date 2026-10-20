@@ -32,6 +32,7 @@ fn nested_project_record_paths_are_relative_and_joined_with_forward_slashes() {
             .map(|record| text(record.relative_path()))
             .collect::<Vec<_>>(),
         [
+            "cad/layers.json",
             "objects/wall-001/object.json",
             WINDOW,
             "project.json",

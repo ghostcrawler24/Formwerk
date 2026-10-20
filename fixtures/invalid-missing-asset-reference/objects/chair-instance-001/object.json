@@ -4,6 +4,7 @@
   "type": "genericObject",
   "role": "block",
   "name": "Chair Instance With Missing Asset",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },

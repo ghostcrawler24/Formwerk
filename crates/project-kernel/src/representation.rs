@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::cad_attributes::CadAttributeKind;
 use crate::numerical_interpretation::round_coordinate;
 use crate::{ChangedRecord, format_project_record_path};
 
@@ -46,6 +47,7 @@ pub struct ProjectSnapshot {
     annotation_objects: Vec<AnnotationObject>,
     view_overrides: Vec<ViewOverride>,
     provenance_logs: Vec<ProvenanceLog>,
+    cad_attributes: Vec<CadAttribute>,
     index: ProjectIndex,
 }
 
@@ -62,6 +64,7 @@ impl ProjectSnapshot {
         let annotation_objects = parse_annotation_objects(&records);
         let view_overrides = parse_view_overrides(&records);
         let provenance_logs = parse_provenance_logs(&records);
+        let cad_attributes = parse_cad_attributes(&records);
         let index = ProjectIndex::build(
             project_metadata.as_ref(),
             &storeys,
@@ -70,6 +73,7 @@ impl ProjectSnapshot {
             &views,
             &annotation_objects,
             &view_overrides,
+            &cad_attributes,
         );
 
         Self {
@@ -83,6 +87,7 @@ impl ProjectSnapshot {
             annotation_objects,
             view_overrides,
             provenance_logs,
+            cad_attributes,
             index,
         }
     }
@@ -153,6 +158,13 @@ impl ProjectSnapshot {
 
     pub fn provenance_logs(&self) -> &[ProvenanceLog] {
         &self.provenance_logs
+    }
+
+    /// The entries of the CAD Attribute files under `cad/`, file by file in the order of
+    /// [`CadAttributeKind::ALL`] and in file order within a file. Entries without an `id`
+    /// are left out.
+    pub fn cad_attributes(&self) -> &[CadAttribute] {
+        &self.cad_attributes
     }
 
     pub fn index(&self) -> &ProjectIndex {
@@ -540,12 +552,48 @@ impl ProvenanceLog {
     }
 }
 
+/// One entry of a CAD Attribute file under `cad/`, e.g. a Layer in `cad/layers.json`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CadAttribute {
+    id: String,
+    kind: CadAttributeKind,
+    name: String,
+    record_path: PathBuf,
+    json: Value,
+}
+
+impl CadAttribute {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn kind(&self) -> CadAttributeKind {
+        self.kind
+    }
+
+    /// `name` of the entry; empty if it has none.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn record_path(&self) -> &Path {
+        &self.record_path
+    }
+
+    /// The entry as it stands in its file.
+    pub fn json(&self) -> &Value {
+        &self.json
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectIndex {
     entities: BTreeMap<String, ProjectIndexEntry>,
 }
 
 impl ProjectIndex {
+    // One slice per projection; a struct of them would only rename the arguments.
+    #[allow(clippy::too_many_arguments)]
     fn build(
         project_metadata: Option<&ProjectMetadata>,
         storeys: &[Storey],
@@ -554,6 +602,7 @@ impl ProjectIndex {
         views: &[View],
         annotation_objects: &[AnnotationObject],
         view_overrides: &[ViewOverride],
+        cad_attributes: &[CadAttribute],
     ) -> Self {
         let mut entities = BTreeMap::new();
 
@@ -677,6 +726,22 @@ impl ProjectIndex {
             );
         }
 
+        for cad_attribute in cad_attributes {
+            entities.insert(
+                cad_attribute.id.clone(),
+                ProjectIndexEntry {
+                    id: cad_attribute.id.clone(),
+                    kind: EntityKind::CadAttribute(cad_attribute.kind),
+                    record_path: cad_attribute.record_path.clone(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: None,
+                    dependency_references: Vec::new(),
+                },
+            );
+        }
+
         Self { entities }
     }
 
@@ -744,11 +809,14 @@ pub enum EntityKind {
     View,
     AnnotationObject,
     ViewOverride,
+    /// An entry of a CAD Attribute file under `cad/`.
+    CadAttribute(CadAttributeKind),
 }
 
 impl EntityKind {
     pub fn label(self) -> &'static str {
         match self {
+            EntityKind::CadAttribute(kind) => kind.label(),
             EntityKind::Project => "Project",
             EntityKind::Storey => "Storey",
             EntityKind::Asset => "Asset",
@@ -1098,6 +1166,37 @@ fn parse_provenance_logs(records: &[ProjectRecord]) -> Vec<ProvenanceLog> {
                 .count(),
         })
         .collect()
+}
+
+fn parse_cad_attributes(records: &[ProjectRecord]) -> Vec<CadAttribute> {
+    CadAttributeKind::ALL
+        .into_iter()
+        .filter_map(|kind| Some((kind, record_by_path(records, kind.record_path())?)))
+        .flat_map(|(kind, record)| {
+            cad_entries(record)
+                .iter()
+                .filter_map(move |entry| {
+                    Some(CadAttribute {
+                        id: string_field(entry, "id")?.to_string(),
+                        kind,
+                        name: string_field(entry, "name").unwrap_or("").to_string(),
+                        record_path: record.relative_path.clone(),
+                        json: entry.clone(),
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The `entries` of a CAD Attribute file; none if it has no such array.
+pub(crate) fn cad_entries(record: &ProjectRecord) -> &[Value] {
+    record
+        .json
+        .as_ref()
+        .and_then(|json| json.get("entries"))
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
 }
 
 fn record_by_path<'a>(

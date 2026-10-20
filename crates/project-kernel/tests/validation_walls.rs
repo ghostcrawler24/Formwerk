@@ -34,7 +34,7 @@ fn write_wall(fixture: &ProjectFixture, id: &str, axis: &str, parameters: &str) 
     fixture.write(
         &format!("objects/{id}/object.json"),
         format!(
-            r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":{axis}}},"parameters":{parameters}}}"#
+            r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":{axis}}},"parameters":{parameters}}}"#
         ),
     );
 }
@@ -161,7 +161,7 @@ fn every_axis_that_is_not_two_points_of_three_numbers_is_malformed() {
         fixture.write(
             "objects/wall-001/object.json",
             format!(
-                r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{{"baseStorey":"storey-ground"}},"placement":{placement},"parameters":{{"height":2.8,"thickness":0.24}}}}"#
+                r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{placement},"parameters":{{"height":2.8,"thickness":0.24}}}}"#
             ),
         );
 

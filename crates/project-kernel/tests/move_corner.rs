@@ -48,6 +48,7 @@ const UPPER_WALL: &str = r#"{
   "role": "block",
   "name": "Upper Wall",
   "comment": "drawn by hand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-upper"
   },
@@ -94,6 +95,7 @@ fn moving_a_corner_changes_only_x_and_y_of_that_axis_point_and_keeps_z_the_other
   "role": "block",
   "name": "Upper Wall",
   "comment": "drawn by hand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-upper"
   },

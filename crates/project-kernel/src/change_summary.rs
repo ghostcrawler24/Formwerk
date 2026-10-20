@@ -254,6 +254,12 @@ fn project_entity_fingerprint(
         EntityKind::Storey => snapshot
             .first_storey(entry.id())
             .map(|storey| format!("{storey:?}")),
+        // A CAD Attribute file holds many entries; only the entry itself counts.
+        EntityKind::CadAttribute(_) => snapshot
+            .cad_attributes()
+            .iter()
+            .find(|attribute| attribute.id() == entry.id())
+            .map(|attribute| attribute.json().to_string()),
         _ => snapshot
             .record(entry.record_path())
             .map(ProjectRecord::text)

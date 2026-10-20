@@ -1,0 +1,332 @@
+//! CAD Attributes: Layers, Pen Sets, Hatch Patterns, Surfaces, Building Materials and
+//! Assemblies, each kind in one Project Record under `cad/` of the form
+//! `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every entry is a Project Entity with
+//! its own ID, given out by the kernel through `id-counters.json`.
+//!
+//! This module names the kinds and writes the standard set of a new project; validation
+//! owns the rules for the entries and for the references to them.
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::id_counters::IdAssignment;
+use crate::validation::RECORD_SCHEMA_VERSION;
+use crate::writing::format_project_record;
+use crate::{ChangedRecord, ProjectSnapshot};
+
+/// Kind of a CAD Attribute, one per file under `cad/`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CadAttributeKind {
+    Layer,
+    PenSet,
+    HatchPattern,
+    Surface,
+    BuildingMaterial,
+    Assembly,
+}
+
+impl CadAttributeKind {
+    /// Every kind, in the order the standard set gives out their IDs.
+    pub const ALL: [CadAttributeKind; 6] = [
+        CadAttributeKind::Layer,
+        CadAttributeKind::PenSet,
+        CadAttributeKind::HatchPattern,
+        CadAttributeKind::Surface,
+        CadAttributeKind::BuildingMaterial,
+        CadAttributeKind::Assembly,
+    ];
+
+    /// Path of the file of this kind, relative to the project folder.
+    pub fn record_path(self) -> &'static str {
+        match self {
+            CadAttributeKind::Layer => "cad/layers.json",
+            CadAttributeKind::PenSet => "cad/pen-sets.json",
+            CadAttributeKind::HatchPattern => "cad/hatch-patterns.json",
+            CadAttributeKind::Surface => "cad/surfaces.json",
+            CadAttributeKind::BuildingMaterial => "cad/building-materials.json",
+            CadAttributeKind::Assembly => "cad/assemblies.json",
+        }
+    }
+
+    /// Prefix of the IDs the kernel gives out for this kind, e.g. `layer` for `layer-001`.
+    pub fn id_prefix(self) -> &'static str {
+        match self {
+            CadAttributeKind::Layer => "layer",
+            CadAttributeKind::PenSet => "pen-set",
+            CadAttributeKind::HatchPattern => "hatch",
+            CadAttributeKind::Surface => "surface",
+            CadAttributeKind::BuildingMaterial => "material",
+            CadAttributeKind::Assembly => "assembly",
+        }
+    }
+
+    /// Name of the kind in messages, e.g. `Layer`.
+    pub fn label(self) -> &'static str {
+        match self {
+            CadAttributeKind::Layer => "Layer",
+            CadAttributeKind::PenSet => "Pen Set",
+            CadAttributeKind::HatchPattern => "Hatch Pattern",
+            CadAttributeKind::Surface => "Surface",
+            CadAttributeKind::BuildingMaterial => "Building Material",
+            CadAttributeKind::Assembly => "Assembly",
+        }
+    }
+}
+
+/// Name of the Layer that „Wand anlegen“ and the completion of an old project use.
+pub(crate) const WALL_LAYER_NAME: &str = "Wand";
+
+/// The six files of the standard set with their texts, in the order of
+/// [`CadAttributeKind::ALL`]; the IDs come from `ids`.
+pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind, String)> {
+    let layer = ids.next_id("layer");
+    let pen_set = ids.next_id("pen-set");
+    let hatches = [(); 6].map(|()| ids.next_id("hatch"));
+    let surfaces = [(); 5].map(|()| ids.next_id("surface"));
+    let materials = [(); 5].map(|()| ids.next_id("material"));
+    let assemblies = [(); 2].map(|()| ids.next_id("assembly"));
+    let [
+        solid_black,
+        solid_light,
+        diagonal,
+        cross,
+        diagonal_dense,
+        horizontal,
+    ] = &hatches;
+    let [concrete, masonry, insulation, plaster, timber] = &materials;
+
+    let layers = vec![json!({ "id": layer, "name": WALL_LAYER_NAME, "visible": true })];
+
+    let pens = [
+        (1, "#000000", 0.13),
+        (2, "#000000", 0.18),
+        (3, "#000000", 0.25),
+        (4, "#000000", 0.35),
+        (5, "#000000", 0.5),
+        (6, "#000000", 0.7),
+        (7, "#808080", 0.13),
+        (8, "#808080", 0.25),
+        (9, "#ffffff", 0.1),
+        (10, "#d9d9d9", 0.1),
+    ]
+    .map(|(number, color, width)| json!({ "number": number, "color": color, "width": width }));
+    let pen_sets = vec![json!({ "id": pen_set, "name": "Standard", "pens": pens })];
+
+    let solid = |id: &str, name: &str, pen: u32| {
+        json!({
+            "id": id, "name": name, "kind": "solid", "scale": "paper",
+            "foregroundPen": pen, "backgroundPen": null, "opacity": 100
+        })
+    };
+    let lines = |id: &str, name: &str, families: Value| {
+        json!({
+            "id": id, "name": name, "kind": "lines", "lines": families, "scale": "paper",
+            "foregroundPen": 1, "backgroundPen": 9, "opacity": 100
+        })
+    };
+    let family =
+        |angle: f64, spacing: f64| json!({ "angle": angle, "spacing": spacing, "offset": 0.0 });
+    let hatch_patterns = vec![
+        solid(solid_black, "Vollfläche schwarz", 1),
+        solid(solid_light, "Vollfläche hell", 10),
+        lines(diagonal, "Schraffur 45°", json!([family(45.0, 2.0)])),
+        lines(
+            cross,
+            "Kreuzschraffur 45°",
+            json!([family(45.0, 1.5), family(135.0, 1.5)]),
+        ),
+        lines(
+            diagonal_dense,
+            "Schraffur 135° eng",
+            json!([family(135.0, 1.0)]),
+        ),
+        lines(horizontal, "Linien 0°", json!([family(0.0, 1.0)])),
+    ];
+
+    let surface = |id: &str, name: &str, color: &str, roughness: f64| {
+        json!({
+            "id": id, "name": name, "color": color, "texture": null,
+            "textureSize": [1.0, 1.0], "roughness": roughness, "metalness": 0.0,
+            "transparency": 0.0
+        })
+    };
+    let surface_entries = vec![
+        surface(&surfaces[0], "Beton", "#a6a6a6", 0.9),
+        surface(&surfaces[1], "Mauerwerk", "#b5651d", 0.9),
+        surface(&surfaces[2], "Dämmung", "#f2e394", 1.0),
+        surface(&surfaces[3], "Putz", "#f5f5f0", 0.8),
+        surface(&surfaces[4], "Holz", "#c49a6c", 0.6),
+    ];
+
+    let material =
+        |id: &str, name: &str, hatch: &str, surface: &str, priority: u32, physical: [f64; 3]| {
+            json!({
+                "id": id, "name": name, "cutHatchRef": hatch, "cutForegroundPen": 1,
+                "cutBackgroundPen": 9, "surfaceRef": surface, "priority": priority,
+                "physical": {
+                    "conductivity": physical[0], "density": physical[1], "heatCapacity": physical[2]
+                }
+            })
+        };
+    let material_entries = vec![
+        material(
+            concrete,
+            "Beton",
+            cross,
+            &surfaces[0],
+            900,
+            [2.3, 2400.0, 1000.0],
+        ),
+        material(
+            masonry,
+            "Mauerwerk",
+            diagonal,
+            &surfaces[1],
+            800,
+            [0.44, 1400.0, 1000.0],
+        ),
+        material(
+            insulation,
+            "Dämmung",
+            horizontal,
+            &surfaces[2],
+            400,
+            [0.035, 20.0, 1450.0],
+        ),
+        material(
+            plaster,
+            "Putz",
+            solid_light,
+            &surfaces[3],
+            200,
+            [0.87, 1600.0, 1000.0],
+        ),
+        material(
+            timber,
+            "Holz",
+            diagonal_dense,
+            &surfaces[4],
+            600,
+            [0.13, 500.0, 1600.0],
+        ),
+    ];
+
+    let layer_of = |material: &str, thickness: f64, core: bool| json!({ "materialRef": material, "thickness": thickness, "core": core });
+    let assembly_entries = vec![
+        json!({
+            "id": assemblies[0], "name": "Außenwand verputzt",
+            "layers": [
+                layer_of(plaster, 0.015, false),
+                layer_of(masonry, 0.175, true),
+                layer_of(insulation, 0.16, false),
+                layer_of(plaster, 0.01, false),
+            ]
+        }),
+        json!({
+            "id": assemblies[1], "name": "Innenwand",
+            "layers": [
+                layer_of(plaster, 0.01, false),
+                layer_of(masonry, 0.115, true),
+                layer_of(plaster, 0.01, false),
+            ]
+        }),
+    ];
+
+    [
+        layers,
+        pen_sets,
+        hatch_patterns,
+        surface_entries,
+        material_entries,
+        assembly_entries,
+    ]
+    .into_iter()
+    .zip(CadAttributeKind::ALL)
+    .map(|(entries, kind)| (kind, cad_file_text(&entries)))
+    .collect()
+}
+
+/// The changed records that add the standard set to `snapshot`, which has none of the six
+/// files; the IDs come from `ids`.
+pub(crate) fn standard_set_records(
+    snapshot: &ProjectSnapshot,
+    ids: &mut IdAssignment<'_>,
+) -> Vec<ChangedRecord> {
+    standard_set(ids)
+        .into_iter()
+        .map(|(kind, text)| ChangedRecord::new(snapshot, kind.record_path(), Some(text)))
+        .collect()
+}
+
+/// ID of the Layer for new walls and for 3D Objects without one: the Layer named „Wand“,
+/// else the first Layer; `None` if the project has no Layer.
+pub(crate) fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
+    let layers = || {
+        snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == CadAttributeKind::Layer)
+    };
+    layers()
+        .find(|layer| layer.name() == WALL_LAYER_NAME)
+        .or_else(|| layers().next())
+        .map(|layer| layer.id().to_string())
+}
+
+/// „CAD-Attribute ergänzen“ for a project from M1 or M2: the standard set if the project has
+/// none of the six files under `cad/`, and `layerRef` with [`wall_layer`] for every 3D
+/// Object without one, beside its `references`; then `id-counters.json` if IDs were given
+/// out. Nothing for a project that has both. Other fields of a record keep their order.
+pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<ChangedRecord> {
+    let mut ids = IdAssignment::new(snapshot);
+    let has_cad_files = CadAttributeKind::ALL
+        .into_iter()
+        .any(|kind| snapshot.record(kind.record_path()).is_some());
+    let mut records = if has_cad_files {
+        Vec::new()
+    } else {
+        standard_set_records(snapshot, &mut ids)
+    };
+    let layer = wall_layer(&snapshot.with_changes(&records));
+
+    if let Some(layer) = layer {
+        for record in snapshot.object_records() {
+            let Some(mut json) = record.json().cloned() else {
+                continue;
+            };
+            let Some(fields) = json.as_object_mut() else {
+                continue;
+            };
+            if fields.contains_key("layerRef") {
+                continue;
+            }
+            let index = fields
+                .keys()
+                .position(|key| key == "references" || key == "placement")
+                .unwrap_or(fields.len());
+            fields.shift_insert(index, "layerRef".to_string(), Value::from(layer.as_str()));
+            records.push(ChangedRecord::new(
+                snapshot,
+                record.relative_path(),
+                Some(format_project_record(&json)),
+            ));
+        }
+    }
+    records.extend(ids.changed_record());
+    records
+}
+
+/// Text of a CAD Attribute file with `entries`.
+fn cad_file_text(entries: &[Value]) -> String {
+    format_project_record(&CadFileJson {
+        record_schema_version: RECORD_SCHEMA_VERSION,
+        entries,
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CadFileJson<'a> {
+    record_schema_version: i64,
+    entries: &'a [Value],
+}

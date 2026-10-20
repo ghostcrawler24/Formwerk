@@ -120,6 +120,7 @@ fn deleting_a_block_deletes_what_sits_in_it_over_two_levels_and_leaves_a_valid_p
   "type": "window",
   "role": "subblock",
   "name": "Sash Of The Window",
+  "layerRef": "layer-001",
   "references": {
     "hostRef": "window-001"
   },

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::cad_attributes::{complete_cad_attributes, wall_layer};
 use crate::connection::{RecordEdits, WallConnections, WallEndRef};
 use crate::corner_join::join_corners;
 use crate::corner_move::{CornerMove, move_corner};
@@ -88,6 +89,10 @@ pub enum ProjectChange {
     /// back, once every file on disk has the expected text. Every accepted change comes with
     /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
     RestoreRecords(Vec<RecordRestoration>),
+    /// „CAD-Attribute ergänzen“ for a project from M1 or M2: without any file under `cad/`
+    /// it gets the standard set of a new project, and every 3D Object without `layerRef`
+    /// gets the Layer „Wand“ (else the first Layer). A project that has both stays as it is.
+    CompleteCadAttributes,
 }
 
 /// Input of „Wand anlegen“, in metres.
@@ -246,6 +251,9 @@ pub fn apply_change(
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
         }
+        ProjectChange::CompleteCadAttributes => {
+            Ok((Vec::new(), complete_cad_attributes(&snapshot)))
+        }
     }?;
 
     let report = validate_project(&snapshot.with_changes(&changed_records));
@@ -276,7 +284,8 @@ pub fn apply_change(
 /// is connected to, each with the connection back, and `id-counters.json` with the counter
 /// of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the wall for its
 /// missing Storey. Numbers that are not finite are written as `null`, which validation
-/// blocks as well.
+/// blocks as well. The wall goes on the Layer „Wand“, else on the first Layer; without any
+/// Layer it has no `layerRef`, and validation blocks it.
 fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<ChangedRecord>) {
     let mut ids = IdAssignment::new(snapshot);
     let id = ids.next_id("wall");
@@ -292,6 +301,7 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
         record_type: "wall",
         role: "block",
         name: "Wand",
+        layer_ref: wall_layer(snapshot),
         references: WallReferencesJson {
             base_storey: &wall.base_storey,
         },
@@ -329,6 +339,8 @@ struct WallRecordJson<'a> {
     record_type: &'static str,
     role: &'static str,
     name: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    layer_ref: Option<String>,
     references: WallReferencesJson<'a>,
     placement: WallPlacementJson,
     parameters: WallParametersJson,

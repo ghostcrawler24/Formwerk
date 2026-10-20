@@ -3,7 +3,7 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use project_kernel::{ProjectKernelError, ProjectSnapshot};
+use project_kernel::{ProjectChange, ProjectKernelError, ProjectSnapshot};
 
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
@@ -28,6 +28,8 @@ impl Orchestrator {
     /// project and stays unchanged; otherwise version control makes sure the folder is a
     /// repository, and the project becomes the open one and the first recently used
     /// project. A folder that no longer exists also leaves the recently used projects.
+    /// A project from M1 or M2 gets its CAD Attributes and Layers first (see
+    /// [`complete_cad_attributes`]).
     pub fn open_project(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
         let folder = absolute(folder);
         let missing_records = match project_kernel::missing_required_records(&folder) {
@@ -48,6 +50,7 @@ impl Orchestrator {
         }
 
         self.ensure_repository(&folder)?;
+        complete_cad_attributes(&folder);
         let snapshot =
             project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
         Ok(self.open(snapshot))
@@ -86,6 +89,16 @@ impl Orchestrator {
         self.open_project = Some(project);
         state
     }
+}
+
+/// Completes a project from M1 or M2 through the Project Kernel: without `cad/` it gets the
+/// standard set of CAD Attributes, and every 3D Object without `layerRef` the Layer „Wand“.
+/// This is no Undo Step; the written records show as Working Changes until the next Model
+/// Commit. A project that has both stays unchanged. If the kernel blocks the completion,
+/// e.g. because the project has other Validation Errors, or cannot write it, the project
+/// opens as it is and its state shows the errors.
+fn complete_cad_attributes(folder: &Path) {
+    let _ = project_kernel::apply_change(folder, &ProjectChange::CompleteCadAttributes);
 }
 
 /// `folder` as an absolute path, so every project is listed under one path. The file

@@ -1,17 +1,17 @@
 use std::path::Path;
 
 use project_kernel::{
-    DerivedOutputKind, DerivedOutputMetadata, EntityKind, ValidationReport, ValidationSeverity,
-    ValidationStatus, derive_project_outputs, load_project, validate_project,
+    CadAttributeKind, DerivedOutputKind, DerivedOutputMetadata, EntityKind, ValidationReport,
+    ValidationSeverity, ValidationStatus, derive_project_outputs, load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
 use project_fixture::ProjectFixture;
 
-const FIRST_HOST: &str = r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"First host","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[0,0,0],[8,0,0]]},"parameters":{"height":4,"thickness":0.5}}"#;
-const LAST_HOST: &str = r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Last host","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[20,0,0],[21,0,0]]},"parameters":{"height":1,"thickness":2}}"#;
-const OPENING: &str = r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":3,"width":2,"height":2},"sillHeight":1}}"#;
+const FIRST_HOST: &str = r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"First host","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[0,0,0],[8,0,0]]},"parameters":{"height":4,"thickness":0.5}}"#;
+const LAST_HOST: &str = r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Last host","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[20,0,0],[21,0,0]]},"parameters":{"height":1,"thickness":2}}"#;
+const OPENING: &str = r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":3,"width":2,"height":2},"sillHeight":1}}"#;
 const HOST_VIEW: &str = r#"{"id":"view-duplicate-host","recordSchemaVersion":1,"type":"view","viewType":"plan","dependencies":{"objectRefs":["window-001","wall-001","wall-001"]},"display":{"style":"hiddenLine"}}"#;
 
 fn duplicate_host_fixture(last_host: &str) -> ProjectFixture {
@@ -58,7 +58,7 @@ fn duplicate_objects_retain_every_projection_but_index_the_last_and_report_each_
     // Write in reverse discovery order. Three occurrences distinguish the
     // immediately preceding record from the original record in diagnostics.
     fixture.write("objects/wall-001/object.json", LAST_HOST);
-    fixture.write("objects/m/wall-001.json", r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Middle host","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[10,0,0],[14,0,0]]},"parameters":{"height":3,"thickness":1}}"#);
+    fixture.write("objects/m/wall-001.json", r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Middle host","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[10,0,0],[14,0,0]]},"parameters":{"height":3,"thickness":1}}"#);
     fixture.write("objects/a/wall-001.json", FIRST_HOST);
     let snapshot = load_project(fixture.path()).unwrap();
 
@@ -93,6 +93,11 @@ fn duplicate_objects_retain_every_projection_but_index_the_last_and_report_each_
             .map(|entry| (entry.id(), entry.kind(), entry.record_path()))
             .collect::<Vec<_>>(),
         [
+            (
+                "layer-001",
+                EntityKind::CadAttribute(CadAttributeKind::Layer),
+                Path::new("cad/layers.json")
+            ),
             (
                 "storey-ground",
                 EntityKind::Storey,
@@ -160,7 +165,7 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
         (
             Object3d,
             "objects/shared/object.json",
-            r#"{"id":"shared","recordSchemaVersion":1,"type":"column","role":"block","name":"Shared column","references":{"baseStorey":"storey-ground"}}"#,
+            r#"{"id":"shared","recordSchemaVersion":1,"type":"column","role":"block","name":"Shared column","layerRef":"layer-001","references":{"baseStorey":"storey-ground"}}"#,
         ),
         (
             View,
@@ -192,6 +197,10 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
                 .map(|entry| (entry.id(), entry.kind()))
                 .collect::<Vec<_>>(),
             [
+                (
+                    "layer-001",
+                    EntityKind::CadAttribute(CadAttributeKind::Layer)
+                ),
                 ("shared", kind),
                 ("storey-ground", Storey),
                 ("wall-001", Object3d)
@@ -569,23 +578,23 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
             (
                 "wall-001",
                 ObjectBoundingGeometry,
-                "4f7a10af8230c606",
+                "03bad68209456a47",
                 "project-kernel-derived-outputs-v2",
-                "wall-001:object-bounds:project-kernel-derived-outputs-v2:4f7a10af8230c606"
+                "wall-001:object-bounds:project-kernel-derived-outputs-v2:03bad68209456a47"
             ),
             (
                 "wall-001",
                 ObjectBoundingGeometry,
-                "96a5669ed7e0aa53",
+                "43838091cc6d567a",
                 "project-kernel-derived-outputs-v2",
-                "wall-001:object-bounds:project-kernel-derived-outputs-v2:96a5669ed7e0aa53"
+                "wall-001:object-bounds:project-kernel-derived-outputs-v2:43838091cc6d567a"
             ),
             (
                 "window-001",
                 ObjectBoundingGeometry,
-                "ec83c72cb4f3d4a0",
+                "67e7a6235412ef78",
                 "project-kernel-derived-outputs-v2",
-                "window-001:object-bounds:project-kernel-derived-outputs-v2:ec83c72cb4f3d4a0"
+                "window-001:object-bounds:project-kernel-derived-outputs-v2:67e7a6235412ef78"
             ),
         ]
     );
@@ -599,23 +608,23 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
             (
                 "wall-001",
                 QuantitySummary,
-                "4f7a10af8230c606",
+                "03bad68209456a47",
                 "project-kernel-derived-outputs-v2",
-                "wall-001:quantity-summary:project-kernel-derived-outputs-v2:4f7a10af8230c606"
+                "wall-001:quantity-summary:project-kernel-derived-outputs-v2:03bad68209456a47"
             ),
             (
                 "wall-001",
                 QuantitySummary,
-                "96a5669ed7e0aa53",
+                "43838091cc6d567a",
                 "project-kernel-derived-outputs-v2",
-                "wall-001:quantity-summary:project-kernel-derived-outputs-v2:96a5669ed7e0aa53"
+                "wall-001:quantity-summary:project-kernel-derived-outputs-v2:43838091cc6d567a"
             ),
             (
                 "window-001",
                 QuantitySummary,
-                "ec83c72cb4f3d4a0",
+                "67e7a6235412ef78",
                 "project-kernel-derived-outputs-v2",
-                "window-001:quantity-summary:project-kernel-derived-outputs-v2:ec83c72cb4f3d4a0"
+                "window-001:quantity-summary:project-kernel-derived-outputs-v2:67e7a6235412ef78"
             ),
         ]
     );
@@ -624,9 +633,9 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
         (
             "view-duplicate-host",
             GeneratedViewGeometry,
-            "1549ab6c9adbdfff",
+            "004cd6902846ce83",
             "project-kernel-derived-outputs-v2",
-            "view-duplicate-host:generated-view-geometry:project-kernel-derived-outputs-v2:1549ab6c9adbdfff"
+            "view-duplicate-host:generated-view-geometry:project-kernel-derived-outputs-v2:004cd6902846ce83"
         )
     );
 }
@@ -823,9 +832,9 @@ fn cross_kind_host_collision_changes_index_based_quantity_but_preserves_object_b
         (
             "wall-001",
             DerivedOutputKind::GeneratedViewGeometry,
-            "f6ad7aaed67d9295",
+            "e031eae468c52f79",
             "project-kernel-derived-outputs-v2",
-            "wall-001:generated-view-geometry:project-kernel-derived-outputs-v2:f6ad7aaed67d9295"
+            "wall-001:generated-view-geometry:project-kernel-derived-outputs-v2:e031eae468c52f79"
         )
     );
 }

@@ -4,6 +4,7 @@
   "type": "wall",
   "role": "annotation",
   "name": "Invalid Role",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },

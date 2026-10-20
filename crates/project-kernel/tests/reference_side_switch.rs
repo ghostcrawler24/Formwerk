@@ -93,6 +93,7 @@ fn switching_from_center_to_right_moves_the_axis_by_half_the_thickness_and_keeps
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },

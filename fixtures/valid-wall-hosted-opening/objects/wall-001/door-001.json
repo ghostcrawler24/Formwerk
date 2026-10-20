@@ -4,6 +4,7 @@
   "type": "door",
   "role": "subblock",
   "name": "Hosted Door",
+  "layerRef": "layer-001",
   "references": {
     "hostRef": "wall-001"
   },

@@ -2,6 +2,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+mod cad_attributes;
+mod cad_validation;
 mod change_application;
 mod change_summary;
 mod connection;
@@ -22,6 +24,7 @@ mod validation;
 mod wall_split;
 mod writing;
 
+pub use cad_attributes::CadAttributeKind;
 pub use change_application::{
     ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
 };
@@ -38,7 +41,7 @@ pub use derivation::{
     derive_project_outputs, derive_wall_parameters,
 };
 pub use representation::{
-    AnnotationObject, Asset, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,
+    AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,
     ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot, ProvenanceLog, Storey,
     View, ViewOverride, load_project,
 };

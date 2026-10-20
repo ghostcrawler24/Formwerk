@@ -4,6 +4,7 @@
   "type": "wall",
   "role": "block",
   "name": "Missing Storey Reference",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-upper"
   },

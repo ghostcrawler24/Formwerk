@@ -111,6 +111,7 @@ fn hosting_wording_precedes_asset_reference_wording_for_invalid_3d_objects() {
   "recordSchemaVersion": 1,
   "type": "genericObject",
   "role": "subblock",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground",
     "hostRef": "wall-001"

@@ -71,6 +71,7 @@ const WALL_001_JOINED: &str = r#"{
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground",
     "connections": {
@@ -112,6 +113,7 @@ const WALL_002_JOINED: &str = r#"{
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground",
     "connections": {

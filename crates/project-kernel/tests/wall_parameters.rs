@@ -305,7 +305,7 @@ fn write_wall(fixture: &ProjectFixture, id: &str, references: &str, axis: &str, 
     fixture.write(
         &format!("objects/{id}/object.json"),
         format!(
-            r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","references":{references},"placement":{{"coordinateFrame":"project","axis":{axis}}},"parameters":{parameters}}}"#
+            r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{references},"placement":{{"coordinateFrame":"project","axis":{axis}}},"parameters":{parameters}}}"#
         ),
     );
 }

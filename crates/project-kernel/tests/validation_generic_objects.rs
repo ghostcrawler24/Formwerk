@@ -140,6 +140,7 @@ fn generic_object_record(id: &str, parameters: Option<Value>) -> String {
         "recordSchemaVersion": 1,
         "type": "genericObject",
         "role": "block",
+        "layerRef": "layer-001",
         "references": {
             "baseStorey": "storey-ground"
         },

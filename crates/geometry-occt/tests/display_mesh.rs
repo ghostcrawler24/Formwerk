@@ -579,6 +579,7 @@ fn wall_record(wall: &StraightWall) -> Value {
         "recordSchemaVersion": 1,
         "type": "wall",
         "role": "block",
+        "layerRef": "layer-001",
         "references": { "baseStorey": "storey-ground" },
         "placement": {
             "coordinateFrame": "project",

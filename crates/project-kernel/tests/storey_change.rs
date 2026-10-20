@@ -141,6 +141,7 @@ fn a_storey_inserted_between_two_gets_storey_001_the_upper_one_moves_up_and_its_
   "type": "wall",
   "role": "block",
   "name": "Upper Wall South",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-upper"
   },

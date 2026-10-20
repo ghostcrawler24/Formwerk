@@ -14,11 +14,11 @@ fn identity_mismatch_fixture() -> ProjectFixture {
     );
     fixture.write(
         "objects/stable-block-folder/object.json",
-        r#"{"id":"block-record-id","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[0,1,0],[4,1,0]]},"parameters":{"height":2.8,"thickness":0.24}}"#,
+        r#"{"id":"block-record-id","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[0,1,0],[4,1,0]]},"parameters":{"height":2.8,"thickness":0.24}}"#,
     );
     fixture.write(
         "objects/wall-001/stable-subblock-filename.json",
-        r#"{"id":"subblock-record-id","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":1}}"#,
+        r#"{"id":"subblock-record-id","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":1}}"#,
     );
     fixture.write(
         "views/stable-view-folder/view.json",

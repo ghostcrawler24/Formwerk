@@ -4,6 +4,7 @@
   "type": "door",
   "role": "subblock",
   "name": "Door On Slab",
+  "layerRef": "layer-001",
   "references": {
     "hostRef": "slab-001"
   },

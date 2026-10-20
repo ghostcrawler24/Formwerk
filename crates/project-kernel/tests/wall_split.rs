@@ -125,6 +125,7 @@ fn splitting_a_wall_in_the_middle_with_a_target_beside_it_gives_two_connected_wa
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground",
     "connections": {
@@ -262,6 +263,7 @@ fn what_sits_in_a_window_that_goes_into_the_new_wall_goes_into_its_folder_as_wel
   "type": "window",
   "role": "subblock",
   "name": "Part Of The Window",
+  "layerRef": "layer-001",
   "references": {{
     "hostRef": "{host}"
   }},

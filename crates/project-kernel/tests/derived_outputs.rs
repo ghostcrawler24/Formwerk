@@ -183,6 +183,7 @@ fn formatting_only_object_changes_preserve_values_but_change_dependent_metadata(
   "type": "wall",
   "role": "block",
   "name": "Reference Wall",
+  "layerRef": "layer-001",
   "references": { "baseStorey": "storey-ground" },
   "placement": {
     "coordinateFrame": "project",
@@ -197,7 +198,7 @@ fn formatting_only_object_changes_preserve_values_but_change_dependent_metadata(
     );
     after_fixture.write(
         "objects/wall-001/object.json",
-        r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Reference Wall","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0.0,0.0,0.0],[4.0,0.0,0.0]]},"parameters":{"height":2.8,"thickness":0.24,"referenceSide":"center"}}"#,
+        r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Reference Wall","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0.0,0.0,0.0],[4.0,0.0,0.0]]},"parameters":{"height":2.8,"thickness":0.24,"referenceSide":"center"}}"#,
     );
 
     let before_snapshot = load_project(before_fixture.path()).unwrap();
@@ -302,12 +303,12 @@ fn bounds_of_a_wall_and_its_openings_lie_on_the_side_of_the_axis_its_reference_s
         fixture.write(
             "objects/wall-001/object.json",
             format!(
-                r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]}},"parameters":{{"height":2.8,"thickness":0.24,"referenceSide":"{reference_side}"}}}}"#
+                r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]}},"parameters":{{"height":2.8,"thickness":0.24,"referenceSide":"{reference_side}"}}}}"#
             ),
         );
         fixture.write(
             "objects/wall-001/window-001.json",
-            r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1.2},"sillHeight":0.9}}"#,
+            r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1.2},"sillHeight":0.9}}"#,
         );
 
         let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
@@ -367,11 +368,11 @@ fn retained_partial_objects_keep_count_quantities_while_malformed_json_has_no_ou
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/roof-unsupported/object.json",
-        r#"{"id":"roof-unsupported","recordSchemaVersion":1,"type":"roof","role":"block"}"#,
+        r#"{"id":"roof-unsupported","recordSchemaVersion":1,"type":"roof","role":"block","layerRef":"layer-001"}"#,
     );
     fixture.write(
         "objects/generic-incomplete/object.json",
-        r#"{"id":"generic-incomplete","recordSchemaVersion":1,"type":"genericObject","role":"block"}"#,
+        r#"{"id":"generic-incomplete","recordSchemaVersion":1,"type":"genericObject","role":"block","layerRef":"layer-001"}"#,
     );
     fixture.write(
         "objects/object-malformed/object.json",
@@ -425,27 +426,27 @@ fn degenerate_and_malformed_numerical_inputs_preserve_partial_results_and_defaul
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/wall-zero-axis/object.json",
-        r#"{"id":"wall-zero-axis","recordSchemaVersion":1,"type":"wall","role":"block","placement":{"axis":[[2,3,4],[2,3,4]]},"parameters":{"height":3,"thickness":0.2}}"#,
+        r#"{"id":"wall-zero-axis","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","placement":{"axis":[[2,3,4],[2,3,4]]},"parameters":{"height":3,"thickness":0.2}}"#,
     );
     fixture.write(
         "objects/wall-malformed-axis/object.json",
-        r#"{"id":"wall-malformed-axis","recordSchemaVersion":1,"type":"wall","role":"block","placement":{"axis":[[0,0,0],[4,"bad",0]]},"parameters":{"height":3,"thickness":0.2}}"#,
+        r#"{"id":"wall-malformed-axis","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","placement":{"axis":[[0,0,0],[4,"bad",0]]},"parameters":{"height":3,"thickness":0.2}}"#,
     );
     fixture.write(
         "objects/wall-malformed-height/object.json",
-        r#"{"id":"wall-malformed-height","recordSchemaVersion":1,"type":"wall","role":"block","placement":{"axis":[[0,0,0],[2,0,0]]},"parameters":{"height":"high","thickness":0.4}}"#,
+        r#"{"id":"wall-malformed-height","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","placement":{"axis":[[0,0,0],[2,0,0]]},"parameters":{"height":"high","thickness":0.4}}"#,
     );
     fixture.write(
         "objects/slab-malformed-numbers/object.json",
-        r#"{"id":"slab-malformed-numbers","recordSchemaVersion":1,"type":"slab","role":"block","parameters":{"thickness":"thin","size":[2,"deep"]}}"#,
+        r#"{"id":"slab-malformed-numbers","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","parameters":{"thickness":"thin","size":[2,"deep"]}}"#,
     );
     fixture.write(
         "objects/asset-malformed-scale/object.json",
-        r#"{"id":"asset-malformed-scale","recordSchemaVersion":1,"type":"genericObject","role":"block","parameters":{"kind":"assetReference","assetRef":"missing-asset","scale":[2,"wide",4]}}"#,
+        r#"{"id":"asset-malformed-scale","recordSchemaVersion":1,"type":"genericObject","role":"block","layerRef":"layer-001","parameters":{"kind":"assetReference","assetRef":"missing-asset","scale":[2,"wide",4]}}"#,
     );
     fixture.write(
         "objects/primitive-incomplete-size/object.json",
-        r#"{"id":"primitive-incomplete-size","recordSchemaVersion":1,"type":"genericObject","role":"block","parameters":{"kind":"primitive","primitiveType":"box","size":[2,3]}}"#,
+        r#"{"id":"primitive-incomplete-size","recordSchemaVersion":1,"type":"genericObject","role":"block","layerRef":"layer-001","parameters":{"kind":"primitive","primitiveType":"box","size":[2,3]}}"#,
     );
 
     let snapshot = load_project(fixture.path()).unwrap();
@@ -531,7 +532,7 @@ fn hosted_openings_use_sill_height_before_falling_back_to_threshold_height() {
         fixture.write(
             &format!("objects/{id}/object.json"),
             format!(
-                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"{object_type}","role":"subblock","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2,"width":1,"height":1}},{offsets}}}}}"#
+                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"{object_type}","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2,"width":1,"height":1}},{offsets}}}}}"#
             ),
         );
 
@@ -566,7 +567,7 @@ fn column_without_parameters_omits_bounds_but_retains_count_quantity() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/column-no-parameters/object.json",
-        r#"{"id":"column-no-parameters","recordSchemaVersion":1,"type":"column","role":"block"}"#,
+        r#"{"id":"column-no-parameters","recordSchemaVersion":1,"type":"column","role":"block","layerRef":"layer-001"}"#,
     );
 
     let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
@@ -579,7 +580,7 @@ fn column_without_parameters_omits_bounds_but_retains_count_quantity() {
         quantities.metadata(),
         "column-no-parameters",
         DerivedOutputKind::QuantitySummary,
-        "98f34760bd44054d",
+        "94a17a6076931d96",
     );
 }
 
@@ -588,7 +589,7 @@ fn column_missing_height_and_profile_uses_current_defaults() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/column-defaults/object.json",
-        r#"{"id":"column-defaults","recordSchemaVersion":1,"type":"column","role":"block","parameters":{}}"#,
+        r#"{"id":"column-defaults","recordSchemaVersion":1,"type":"column","role":"block","layerRef":"layer-001","parameters":{}}"#,
     );
 
     let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
@@ -602,7 +603,7 @@ fn column_missing_height_and_profile_uses_current_defaults() {
         find_quantities(&outputs, "column-defaults"),
         &[("count", 1.0), ("volume", 0.27)],
     );
-    assert_output_metadata(&outputs, "column-defaults", "column", "61c7f150ada1a317");
+    assert_output_metadata(&outputs, "column-defaults", "column", "054f18b62c9d7004");
 }
 
 #[test]
@@ -610,7 +611,7 @@ fn column_size_precedes_profile_size_and_ignores_extra_coordinates() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/column-size-precedence/object.json",
-        r#"{"id":"column-size-precedence","recordSchemaVersion":1,"type":"column","role":"block","parameters":{"height":4,"size":[2,4,99],"profileSize":[8,10]}}"#,
+        r#"{"id":"column-size-precedence","recordSchemaVersion":1,"type":"column","role":"block","layerRef":"layer-001","parameters":{"height":4,"size":[2,4,99],"profileSize":[8,10]}}"#,
     );
 
     let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
@@ -628,7 +629,7 @@ fn column_size_precedes_profile_size_and_ignores_extra_coordinates() {
         &outputs,
         "column-size-precedence",
         "column",
-        "9c71e3bac8694a0a",
+        "3d7b9def2c106caf",
     );
 }
 
@@ -637,7 +638,7 @@ fn column_insufficient_size_falls_back_to_profile_size_with_extra_coordinates() 
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/column-profile-fallback/object.json",
-        r#"{"id":"column-profile-fallback","recordSchemaVersion":1,"type":"column","role":"block","parameters":{"height":5,"size":[2],"profileSize":[6,8,10]}}"#,
+        r#"{"id":"column-profile-fallback","recordSchemaVersion":1,"type":"column","role":"block","layerRef":"layer-001","parameters":{"height":5,"size":[2],"profileSize":[6,8,10]}}"#,
     );
 
     let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
@@ -655,7 +656,7 @@ fn column_insufficient_size_falls_back_to_profile_size_with_extra_coordinates() 
         &outputs,
         "column-profile-fallback",
         "column",
-        "53cd119c49b6ec7b",
+        "1b2642070765a8bc",
     );
 }
 
@@ -664,7 +665,7 @@ fn beam_without_parameters_or_axis_uses_current_defaults() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/beam-defaults/object.json",
-        r#"{"id":"beam-defaults","recordSchemaVersion":1,"type":"beam","role":"block"}"#,
+        r#"{"id":"beam-defaults","recordSchemaVersion":1,"type":"beam","role":"block","layerRef":"layer-001"}"#,
     );
 
     let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
@@ -678,7 +679,7 @@ fn beam_without_parameters_or_axis_uses_current_defaults() {
         find_quantities(&outputs, "beam-defaults"),
         &[("count", 1.0), ("volume", 0.117)],
     );
-    assert_output_metadata(&outputs, "beam-defaults", "beam", "2a46552ac70091af");
+    assert_output_metadata(&outputs, "beam-defaults", "beam", "4aeee5e871507560");
 }
 
 #[test]
@@ -688,25 +689,25 @@ fn beam_malformed_axes_use_the_current_default_axis() {
         (
             "beam-axis-not-array",
             r#""not-an-axis""#,
-            "74bd45a323fa8fb4",
+            "a4cbfda09ddb6257",
         ),
-        ("beam-axis-one-endpoint", r#"[[5,6,7]]"#, "73762c05586958bc"),
+        ("beam-axis-one-endpoint", r#"[[5,6,7]]"#, "81d3ba627c474c61"),
         (
             "beam-axis-insufficient-coordinates",
             r#"[[5,6],[7,8,9]]"#,
-            "ea8991bc9218e9fe",
+            "f4de7de6239cd99d",
         ),
         (
             "beam-axis-extra-coordinates",
             r#"[[5,6,7,8],[9,10,11]]"#,
-            "07cbfa3f998d433c",
+            "f1532fd16d11c375",
         ),
     ];
     for (id, axis, _) in cases {
         fixture.write(
             &format!("objects/{id}/object.json"),
             format!(
-                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"beam","role":"block","placement":{{"axis":{axis}}},"parameters":{{"size":[2,4]}}}}"#
+                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"beam","role":"block","layerRef":"layer-001","placement":{{"axis":{axis}}},"parameters":{{"size":[2,4]}}}}"#
             ),
         );
     }
@@ -732,7 +733,7 @@ fn beam_reversed_endpoints_keep_axis_extents_and_size_precedence() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/beam-reversed/object.json",
-        r#"{"id":"beam-reversed","recordSchemaVersion":1,"type":"beam","role":"block","placement":{"axis":[[4,6,8],[1,2,3]]},"parameters":{"size":[2,4],"profileSize":[8,10]}}"#,
+        r#"{"id":"beam-reversed","recordSchemaVersion":1,"type":"beam","role":"block","layerRef":"layer-001","placement":{"axis":[[4,6,8],[1,2,3]]},"parameters":{"size":[2,4],"profileSize":[8,10]}}"#,
     );
 
     let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
@@ -746,7 +747,7 @@ fn beam_reversed_endpoints_keep_axis_extents_and_size_precedence() {
         find_quantities(&outputs, "beam-reversed"),
         &[("count", 1.0), ("volume", 270.0)],
     );
-    assert_output_metadata(&outputs, "beam-reversed", "beam", "5a826a57d4851163");
+    assert_output_metadata(&outputs, "beam-reversed", "beam", "b804d63463d19514");
 }
 
 #[test]
@@ -754,7 +755,7 @@ fn beam_insufficient_size_falls_back_to_profile_size_with_extra_coordinates() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/beam-profile-fallback/object.json",
-        r#"{"id":"beam-profile-fallback","recordSchemaVersion":1,"type":"beam","role":"block","placement":{"axis":[[0,0,0],[2,0,0]]},"parameters":{"size":[2],"profileSize":[4,6,8]}}"#,
+        r#"{"id":"beam-profile-fallback","recordSchemaVersion":1,"type":"beam","role":"block","layerRef":"layer-001","placement":{"axis":[[0,0,0],[2,0,0]]},"parameters":{"size":[2],"profileSize":[4,6,8]}}"#,
     );
 
     let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
@@ -772,7 +773,7 @@ fn beam_insufficient_size_falls_back_to_profile_size_with_extra_coordinates() {
         &outputs,
         "beam-profile-fallback",
         "beam",
-        "9350a5ddc8a12f94",
+        "80bcbdf617c17a0d",
     );
 }
 
@@ -789,7 +790,7 @@ fn view_selection_preserves_group_order_deduplicates_and_applies_exclusions_last
         fixture.write(
             &format!("objects/{id}/object.json"),
             format!(
-                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"genericObject","role":"block","references":{{"baseStorey":"{storey}"}}}}"#
+                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"genericObject","role":"block","layerRef":"layer-001","references":{{"baseStorey":"{storey}"}}}}"#
             ),
         );
     }
@@ -819,7 +820,7 @@ fn view_selection_preserves_group_order_deduplicates_and_applies_exclusions_last
         view.metadata(),
         "view-selection",
         DerivedOutputKind::GeneratedViewGeometry,
-        "209860ae3f0df501",
+        "285956a0f9f3f760",
     );
 }
 
@@ -844,7 +845,7 @@ fn unresolved_view_references_count_as_projected_but_do_not_supply_hash_input() 
 
     fixture.write(
         "objects/object-not-loaded/object.json",
-        r#"{"id":"object-not-loaded","recordSchemaVersion":1,"type":"genericObject","role":"block"}"#,
+        r#"{"id":"object-not-loaded","recordSchemaVersion":1,"type":"genericObject","role":"block","layerRef":"layer-001"}"#,
     );
     let resolved_outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
     let resolved = find_view(&resolved_outputs, "view-unresolved");
@@ -857,7 +858,7 @@ fn unresolved_view_references_count_as_projected_but_do_not_supply_hash_input() 
         resolved.metadata(),
         "view-unresolved",
         DerivedOutputKind::GeneratedViewGeometry,
-        "a0fa0679bcfbf9a2",
+        "f4ff19a372426d87",
     );
     assert_ne!(resolved.metadata(), unresolved.metadata());
 }
@@ -887,7 +888,7 @@ fn selected_object_hashing_does_not_follow_host_references() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/selected-child/object.json",
-        r#"{"id":"selected-child","recordSchemaVersion":1,"type":"genericObject","role":"subblock","references":{"hostRef":"wall-001"}}"#,
+        r#"{"id":"selected-child","recordSchemaVersion":1,"type":"genericObject","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"}}"#,
     );
     fixture.write(
         "views/view-child/view.json",
@@ -902,7 +903,7 @@ fn selected_object_hashing_does_not_follow_host_references() {
 
     fixture.write(
         "objects/wall-001/object.json",
-        r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Changed host that is not a direct View input"}"#,
+        r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","name":"Changed host that is not a direct View input"}"#,
     );
     let after = derive_project_outputs(&load_project(fixture.path()).unwrap());
     assert_eq!(
@@ -1068,12 +1069,12 @@ fn hosted_opening_fixture(host_axis_end: [u8; 3]) -> ProjectFixture {
     fixture.write(
         "objects/wall-001/object.json",
         format!(
-            r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":[[0,0,0],[{x},{y},{z}]]}},"parameters":{{"height":2.8,"thickness":0.24,"referenceSide":"center"}}}}"#
+            r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":[[0,0,0],[{x},{y},{z}]]}},"parameters":{{"height":2.8,"thickness":0.24,"referenceSide":"center"}}}}"#
         ),
     );
     fixture.write(
         "objects/wall-001/window-001.json",
-        r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1.2},"sillHeight":0.9}}"#,
+        r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1.2},"sillHeight":0.9}}"#,
     );
     fixture
 }

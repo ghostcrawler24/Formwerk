@@ -1,22 +1,26 @@
 //! Project creation: the kernel turns an empty folder into a new project of
-//! exactly `project.json` and `storeys.json`. Git is not part of the kernel.
+//! `project.json`, `storeys.json`, the standard set of CAD Attributes under `cad/` and
+//! `id-counters.json` with the counters of their IDs. Git is not part of the kernel.
 
 use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
 
+use crate::cad_attributes::standard_set_records;
+use crate::id_counters::IdAssignment;
 use crate::representation::{DEFAULT_STOREY_HEIGHT, require_directory};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, write_new_project_record};
-use crate::{ProjectKernelError, ProjectSnapshot, load_project};
+use crate::{ProjectKernelError, ProjectSnapshot, format_project_record_path, load_project};
 
 /// Creates a new project in the empty folder `folder` and returns it as loaded
 /// from there.
 ///
 /// `project.json` takes the folder name as project name and derives the project
 /// ID from it; `storeys.json` holds the one Storey `storey-ground` „Erdgeschoss“
-/// at elevation 0.0 with the Storey height 3.0. A folder with any entry is
+/// at elevation 0.0 with the Storey height 3.0. The standard set of CAD Attributes goes to
+/// `cad/`, with IDs given out through `id-counters.json`. A folder with any entry is
 /// rejected before anything is written, so a project never mixes with foreign
 /// files.
 pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
@@ -61,6 +65,16 @@ pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, Proje
     ];
     for (relative_path, text) in &records {
         write_new_project_record(folder, relative_path, text)?;
+    }
+
+    let snapshot = load_project(folder)?;
+    let mut ids = IdAssignment::new(&snapshot);
+    let cad_records = standard_set_records(&snapshot, &mut ids);
+    for record in cad_records.iter().chain(ids.changed_record().iter()) {
+        let text = record
+            .after()
+            .expect("the standard set only creates records");
+        write_new_project_record(folder, &format_project_record_path(record.path()), text)?;
     }
 
     load_project(folder)

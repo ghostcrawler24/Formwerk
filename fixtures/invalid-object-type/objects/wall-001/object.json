@@ -4,6 +4,7 @@
   "type": "roof",
   "role": "block",
   "name": "Invalid Roof",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },

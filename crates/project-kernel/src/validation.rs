@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::connection::{WallEndRef, wall_connections};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
@@ -47,6 +48,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_project_record(snapshot, &mut diagnostics);
     validate_storey_record(snapshot, &mut diagnostics);
     validate_id_counters_record(snapshot, &mut diagnostics);
+    validate_cad_records(snapshot, &mut diagnostics);
     validate_asset_records(snapshot, &mut diagnostics);
     validate_object_records(snapshot, &mut diagnostics);
     validate_view_records(snapshot, &mut diagnostics);
@@ -117,7 +119,7 @@ pub struct ValidationDiagnostic {
 }
 
 impl ValidationDiagnostic {
-    fn error(path: Option<PathBuf>, message: impl Into<String>) -> Self {
+    pub(crate) fn error(path: Option<PathBuf>, message: impl Into<String>) -> Self {
         Self {
             severity: ValidationSeverity::Error,
             path,
@@ -148,6 +150,27 @@ impl ValidationDiagnostic {
             severity: ValidationSeverity::Error,
             path: Some(record.relative_path().to_path_buf()),
             project_entity_id: storey_id.map(str::to_string),
+            entity_from_path: false,
+            message: message.into(),
+        }
+    }
+
+    /// An error about the Project Entity `entity_id` in `record`, which holds several, so
+    /// its path does not name the entity, e.g. an entry of a CAD Attribute file.
+    pub(crate) fn entity_error(
+        record: &ProjectRecord,
+        entity_id: Option<&str>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self::storey_error(record, entity_id, message)
+    }
+
+    /// [`Self::entity_error`] for the record at `path`.
+    fn entity_error_at(path: &Path, entity_id: &str, message: impl Into<String>) -> Self {
+        Self {
+            severity: ValidationSeverity::Error,
+            path: Some(path.to_path_buf()),
+            project_entity_id: Some(entity_id.to_string()),
             entity_from_path: false,
             message: message.into(),
         }
@@ -434,6 +457,7 @@ fn validate_object_records(
 
         require_schema_version(record, json, diagnostics);
         validate_object_id(record, json, diagnostics);
+        validate_object_cad_references(record, json, snapshot, diagnostics);
         validate_object_type(record, json, diagnostics);
         validate_object_role(record, json, diagnostics);
         validate_role_compatibility(record, json, diagnostics);
@@ -1238,6 +1262,22 @@ fn validate_duplicate_entity_ids(
         }
     }
 
+    for cad_attribute in snapshot.cad_attributes() {
+        if let Some(first_path) =
+            first_path_by_id.insert(cad_attribute.id(), cad_attribute.record_path())
+        {
+            diagnostics.push(ValidationDiagnostic::entity_error_at(
+                cad_attribute.record_path(),
+                cad_attribute.id(),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    cad_attribute.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+
     for view in snapshot.views() {
         if let Some(first_path) = first_path_by_id.insert(view.id(), view.record_path()) {
             diagnostics.push(ValidationDiagnostic::error(
@@ -1323,7 +1363,7 @@ fn validate_id_counters_record(
     }
 }
 
-fn require_schema_version(
+pub(crate) fn require_schema_version(
     record: &ProjectRecord,
     json: &Value,
     diagnostics: &mut Vec<ValidationDiagnostic>,
