@@ -258,6 +258,24 @@ impl Orchestrator {
         self.step(Direction::Undo)
     }
 
+    /// Rückgängig of the latest `count` Undo Steps, one after the other, each as
+    /// [`Self::undo`]; beyond the steps there are, it stops at the oldest. The first step
+    /// that is not accepted stops the rest: the result is then its own, blocked, with its
+    /// message and the state after the last step taken back. Otherwise the result is the
+    /// last step's. `count` 0 counts as 1. Without a step, the error of [`Self::undo`].
+    pub fn undo_many(&mut self, count: usize) -> Result<ChangeResult, OrchestratorError> {
+        let mut result = self.undo()?;
+        for _ in 1..count {
+            if result.status != ChangeStatus::Accepted
+                || self.history.next(Direction::Undo).is_none()
+            {
+                break;
+            }
+            result = self.undo()?;
+        }
+        Ok(result)
+    }
+
     /// Wiederholen: applies the latest Undo Step taken back again, like [`Self::undo`] the
     /// other way round („Wiederholen ist nicht möglich: …“, „Es gibt nichts zu
     /// wiederholen.“).

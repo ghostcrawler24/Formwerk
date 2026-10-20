@@ -37,7 +37,10 @@ fn a_moved_corner_moves_the_end_of_the_wall_in_its_scene_and_rueckgaengig_brings
         .unwrap();
 
     assert_eq!(moved.status, ChangeStatus::Accepted, "{:?}", moved.message);
-    assert_eq!(moved.state.undo.as_deref(), Some("Ecke verschieben"));
+    assert_eq!(
+        moved.state.undo_steps.first().map(String::as_str),
+        Some("Ecke verschieben")
+    );
     assert_eq!(
         wall_of(&moved.state, "wall-003").axis,
         [[4.0, 0.0], [5.0, 4.5]]
@@ -56,7 +59,10 @@ fn a_moved_corner_moves_the_end_of_the_wall_in_its_scene_and_rueckgaengig_brings
 
     assert_eq!(undone.status, ChangeStatus::Accepted);
     assert_eq!(
-        (undone.state.undo.as_deref(), undone.state.redo.as_deref()),
+        (
+            undone.state.undo_steps.first().map(String::as_str),
+            undone.state.redo.as_deref()
+        ),
         (None, Some("Ecke verschieben"))
     );
     assert_eq!(
@@ -90,7 +96,10 @@ fn a_connected_corner_takes_the_connected_wall_along_and_only_both_walls_go_to_t
         .unwrap();
 
     assert_eq!(moved.status, ChangeStatus::Accepted, "{:?}", moved.message);
-    assert_eq!(moved.state.undo.as_deref(), Some("Ecke verschieben"));
+    assert_eq!(
+        moved.state.undo_steps.first().map(String::as_str),
+        Some("Ecke verschieben")
+    );
     assert_eq!(
         wall_of(&moved.state, "wall-001").axis,
         [[0.0, 0.0], [5.0, -1.0]]

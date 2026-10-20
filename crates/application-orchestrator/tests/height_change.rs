@@ -24,14 +24,20 @@ fn a_new_height_reaches_the_scene_and_undo_restores_the_old_one() {
         "{:?}",
         changed.message
     );
-    assert_eq!(changed.state.undo.as_deref(), Some("Höhe ändern"));
+    assert_eq!(
+        changed.state.undo_steps.first().map(String::as_str),
+        Some("Höhe ändern")
+    );
     assert_eq!(wall_of(&changed.state, "wall-003").height, 3.25);
 
     let undone = orchestrator.undo().unwrap();
 
     assert_eq!(undone.status, ChangeStatus::Accepted);
     assert_eq!(
-        (undone.state.undo.as_deref(), undone.state.redo.as_deref()),
+        (
+            undone.state.undo_steps.first().map(String::as_str),
+            undone.state.redo.as_deref()
+        ),
         (None, Some("Höhe ändern"))
     );
     assert_eq!(wall_of(&undone.state, "wall-003").height, old_height);

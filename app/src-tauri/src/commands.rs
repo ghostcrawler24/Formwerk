@@ -192,16 +192,23 @@ pub fn change_height(
         .map_err(ErrorMessage::from)
 }
 
-/// Rückgängig: takes back the latest change of the open project, its Undo Step (named in
-/// `ProjectState.undo`), through the Project Kernel, which restores the files the change
-/// changed and validates the result like every change. A blocked Rückgängig keeps its step
-/// and is a result with the kernel's message; a file changed outside Formwerk blocks it as
-/// well, the message names the file, and Rückgängig and Wiederholen are empty afterwards.
-/// Without a step, an error.
+/// Rückgängig: takes back the latest `count` changes of the open project (without it: 1),
+/// its Undo Steps (named in `ProjectState.undoSteps`, the newest first), one after the
+/// other through the Project Kernel, which restores the files each change changed and
+/// validates the result like every change. A blocked step stops the rest and keeps its
+/// step: the result has the kernel's message and the state after the last step taken
+/// back; a file changed outside Formwerk blocks it as well, the message names the file,
+/// and Rückgängig and Wiederholen are empty afterwards. Without a step, an error.
 #[tauri::command]
 #[specta::specta]
-pub fn undo(orchestrator: State<'_, Mutex<Orchestrator>>) -> Result<ChangeResult, ErrorMessage> {
-    lock(&orchestrator).undo().map_err(ErrorMessage::from)
+pub fn undo(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    count: Option<u32>,
+) -> Result<ChangeResult, ErrorMessage> {
+    let count = usize::try_from(count.unwrap_or(1)).unwrap_or(usize::MAX);
+    lock(&orchestrator)
+        .undo_many(count)
+        .map_err(ErrorMessage::from)
 }
 
 /// Wiederholen: applies the latest Undo Step taken back again (named in

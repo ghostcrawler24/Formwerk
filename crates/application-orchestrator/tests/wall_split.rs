@@ -44,7 +44,10 @@ fn a_split_wall_gives_both_walls_in_its_scene_only_they_go_to_the_engine_and_rue
         .unwrap();
 
     assert_eq!(split.status, ChangeStatus::Accepted, "{:?}", split.message);
-    assert_eq!(split.state.undo.as_deref(), Some("Wand teilen"));
+    assert_eq!(
+        split.state.undo_steps.first().map(String::as_str),
+        Some("Wand teilen")
+    );
     let first = wall_of(&split.state, "wall-001");
     let second = wall_of(&split.state, "wall-004");
     assert_eq!(first.axis, [[0.0, 0.0], [2.0, 1.0]]);
@@ -82,7 +85,10 @@ fn a_split_wall_gives_both_walls_in_its_scene_only_they_go_to_the_engine_and_rue
 
     assert_eq!(undone.status, ChangeStatus::Accepted);
     assert_eq!(
-        (undone.state.undo.as_deref(), undone.state.redo.as_deref()),
+        (
+            undone.state.undo_steps.first().map(String::as_str),
+            undone.state.redo.as_deref()
+        ),
         (None, Some("Wand teilen"))
     );
     assert_eq!(

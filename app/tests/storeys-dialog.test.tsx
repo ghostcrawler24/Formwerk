@@ -716,5 +716,5 @@ test("OK with a new height moves the walls of the Storeys above in the mock, as 
   ]);
   const wall = state.data.scenes[1].meshes[0];
   expect(Math.min(...wall.positions.filter((_, index) => index % 3 === 2))).toBeCloseTo(3.4, 9);
-  expect(state.data.undo).toBe("Geschosse ändern");
+  expect(state.data.undoSteps[0]).toBe("Geschosse ändern");
 });

@@ -171,7 +171,7 @@ test("a blocked Rückgängig shows the core's message as a toast", async () => {
       status: "blocked",
       report: [],
       message,
-      state: { ...before.data, undo: null, redo: null },
+      state: { ...before.data, undoSteps: [], redo: null },
     },
   });
 

@@ -20,7 +20,7 @@ test("the mock gives a wall a new height with its mesh as one Undo Step, undoes 
 
   expect(changed.status === "ok" && changed.data.status).toBe("accepted");
   const state = changed.status === "ok" ? changed.data.state : null;
-  expect(state?.undo).toBe("Höhe ändern");
+  expect(state?.undoSteps[0]).toBe("Höhe ändern");
   expect(state?.scenes[0].walls[0].height).toBe(3.2);
   const zs = (state?.scenes[0].meshes[0].positions ?? []).filter((_, index) => index % 3 === 2);
   expect([Math.min(...zs), Math.max(...zs)]).toEqual([0, expect.closeTo(3.2, 9)]);

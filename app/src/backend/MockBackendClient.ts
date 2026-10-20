@@ -582,8 +582,8 @@ export class MockBackendClient implements BackendClient {
     return accepted(this.#state(changed));
   }
 
-  undo(): Promise<Result<ChangeResult, ErrorMessage>> {
-    return this.#step("undo");
+  undo(count = 1): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#step("undo", count);
   }
 
   redo(): Promise<Result<ChangeResult, ErrorMessage>> {
@@ -908,9 +908,10 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * Rückgängig or Wiederholen of the open project: the state before or after the next Undo
-   * Step that way. Every step is accepted; the mock has no files to change outside it.
+   * Step that way, `count` steps one after the other, as many as there are. Every step is
+   * accepted; the mock has no files to change outside it.
    */
-  #step(direction: "undo" | "redo"): Promise<Result<ChangeResult, ErrorMessage>> {
+  #step(direction: "undo" | "redo", count = 1): Promise<Result<ChangeResult, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
       return error(NO_OPEN_PROJECT);
@@ -918,7 +919,7 @@ export class MockBackendClient implements BackendClient {
     const { folder } = open;
     const [from, to] =
       direction === "undo" ? [this.#undoSteps, this.#redoSteps] : [this.#redoSteps, this.#undoSteps];
-    const step = from.pop();
+    let step = from.pop();
     if (step === undefined) {
       return error(
         direction === "undo"
@@ -927,6 +928,14 @@ export class MockBackendClient implements BackendClient {
       );
     }
     to.push(step);
+    for (let taken = 1; taken < count; taken += 1) {
+      const older = from.pop();
+      if (older === undefined) {
+        break;
+      }
+      to.push(older);
+      step = older;
+    }
     const project = direction === "undo" ? step.before : step.after;
     this.#folders.set(folder, { project, workingChanges: true });
     return accepted(this.#state(project));
@@ -960,7 +969,7 @@ export class MockBackendClient implements BackendClient {
   #state(project: ProjectState): ProjectState {
     return {
       ...structuredClone(project),
-      undo: this.#undoSteps.at(-1)?.name ?? null,
+      undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,
     };
   }
@@ -1017,7 +1026,7 @@ export function mockProject(folder: string, name: string): ProjectState {
     diagnostics: [],
     geometryHints: [],
     scenes: [mockStoreyScene("storey-ground")],
-    undo: null,
+    undoSteps: [],
     redo: null,
   };
 }

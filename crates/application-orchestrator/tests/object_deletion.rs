@@ -101,9 +101,12 @@ fn ids(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|id| id.to_string()).collect()
 }
 
-/// `ProjectState.undo` and `redo`: the names of the next Undo Step either way.
+/// The names of the next Undo Step either way: the first of `ProjectState.undoSteps`, and `redo`.
 fn history(state: &ProjectState) -> (Option<&str>, Option<&str>) {
-    (state.undo.as_deref(), state.redo.as_deref())
+    (
+        state.undo_steps.first().map(String::as_str),
+        state.redo.as_deref(),
+    )
 }
 
 fn assert_accepted(result: &ChangeResult) {

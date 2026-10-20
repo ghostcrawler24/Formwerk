@@ -1,3 +1,4 @@
+import { ActionButton } from "../layout/ActionButton";
 import { useActions } from "../layout/contract";
 
 /**
@@ -20,17 +21,7 @@ export function Topbar({
       <h1 className="topbar-project">{projectName}</h1>
       <div className="topbar-actions">
         {actions.map((action) => (
-          <button
-            key={action.id}
-            type="button"
-            className="btn"
-            title={action.title}
-            aria-pressed={action.pressed}
-            disabled={action.disabled}
-            onClick={action.run}
-          >
-            {action.label}
-          </button>
+          <ActionButton key={action.id} action={action} className="btn" />
         ))}
       </div>
       <button type="button" className="btn" onClick={onCloseProject}>

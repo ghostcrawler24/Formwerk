@@ -301,7 +301,10 @@ fn a_model_commit_keeps_rueckgaengig_and_wiederholen() {
 
     let state = orchestrator.project_state().unwrap();
     assert_eq!(
-        (state.undo.as_deref(), state.redo.as_deref()),
+        (
+            state.undo_steps.first().map(String::as_str),
+            state.redo.as_deref()
+        ),
         (Some("Wand anlegen"), Some("Wand anlegen"))
     );
     let undone = orchestrator.undo().unwrap();

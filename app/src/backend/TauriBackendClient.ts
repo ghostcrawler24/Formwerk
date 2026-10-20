@@ -69,8 +69,8 @@ export class TauriBackendClient implements BackendClient {
     return commands.changeHeight(wallId, height);
   }
 
-  undo(): Promise<Result<ChangeResult, ErrorMessage>> {
-    return commands.undo();
+  undo(count = 1): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.undo(count);
   }
 
   redo(): Promise<Result<ChangeResult, ErrorMessage>> {

@@ -285,7 +285,7 @@ test("like the kernel, the mock blocks a corner moved beside a wall end it is to
     [0, 0],
     [2, 0],
   ]);
-  expect(state.status === "ok" && state.data.undo).toBeNull();
+  expect(state.status === "ok" && state.data.undoSteps).toEqual([]);
 });
 
 /**

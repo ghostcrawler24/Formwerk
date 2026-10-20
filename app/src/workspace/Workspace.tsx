@@ -101,7 +101,7 @@ function workspaceRegistrations({
       component: (
         <>
           <ProjectActions
-            undo={project.undo}
+            undoSteps={project.undoSteps}
             redo={project.redo}
             onHistoryStep={cancelInput}
             handleChange={handleChange}

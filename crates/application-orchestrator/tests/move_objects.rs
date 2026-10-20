@@ -26,7 +26,10 @@ fn a_moved_wall_moves_in_the_scene_of_its_storey_and_rueckgaengig_brings_it_back
         .unwrap();
 
     assert_eq!(moved.status, ChangeStatus::Accepted, "{:?}", moved.message);
-    assert_eq!(moved.state.undo.as_deref(), Some("Verschieben"));
+    assert_eq!(
+        moved.state.undo_steps.first().map(String::as_str),
+        Some("Verschieben")
+    );
     assert_eq!(
         mesh_of(&moved.state, "wall-003").positions,
         [5.5, -0.25, 0.0, 5.5, 2.75, 0.0, 5.5, 2.75, 2.8]
@@ -45,7 +48,10 @@ fn a_moved_wall_moves_in_the_scene_of_its_storey_and_rueckgaengig_brings_it_back
 
     assert_eq!(undone.status, ChangeStatus::Accepted);
     assert_eq!(
-        (undone.state.undo.as_deref(), undone.state.redo.as_deref()),
+        (
+            undone.state.undo_steps.first().map(String::as_str),
+            undone.state.redo.as_deref()
+        ),
         (None, Some("Verschieben"))
     );
     assert_eq!(

@@ -31,7 +31,10 @@ fn switched_walls_get_the_next_reference_side_in_the_scene_in_one_undo_step() {
         "{:?}",
         switched.message
     );
-    assert_eq!(switched.state.undo.as_deref(), Some("Bezugsseite ändern"));
+    assert_eq!(
+        switched.state.undo_steps.first().map(String::as_str),
+        Some("Bezugsseite ändern")
+    );
     let wall = wall_of(&switched.state, "wall-003");
     assert_eq!(wall.reference_side, ReferenceSide::Right);
     // Looking up along y, right is +x: the axis jumps half of 0.24 m to the right edge.
@@ -50,7 +53,10 @@ fn switched_walls_get_the_next_reference_side_in_the_scene_in_one_undo_step() {
 
     assert_eq!(undone.status, ChangeStatus::Accepted);
     assert_eq!(
-        (undone.state.undo.as_deref(), undone.state.redo.as_deref()),
+        (
+            undone.state.undo_steps.first().map(String::as_str),
+            undone.state.redo.as_deref()
+        ),
         (None, Some("Bezugsseite ändern"))
     );
     assert_eq!(undone.state.scenes, opened.scenes);

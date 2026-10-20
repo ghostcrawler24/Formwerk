@@ -27,9 +27,9 @@ pub struct ProjectState {
     pub geometry_hints: Vec<GeometryHint>,
     /// The scene of each Storey, in the order of `storeys`.
     pub scenes: Vec<StoreyScene>,
-    /// Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
-    /// if there is none.
-    pub undo: Option<String>,
+    /// Names of the Undo Steps of Rückgängig, e.g. „Wand anlegen“, the one it takes back
+    /// next first; at most 100, empty if there is none.
+    pub undo_steps: Vec<String>,
     /// Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
     pub redo: Option<String>,
 }
@@ -103,7 +103,7 @@ impl ProjectState {
                 .collect(),
             geometry_hints: project.scenes.geometry_hints.clone(),
             scenes: project.scenes.per_storey.clone(),
-            undo: history.next_name(Direction::Undo).map(String::from),
+            undo_steps: history.names(Direction::Undo),
             redo: history.next_name(Direction::Redo).map(String::from),
         }
     }

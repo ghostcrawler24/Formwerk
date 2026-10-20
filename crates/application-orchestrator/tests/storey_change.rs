@@ -98,7 +98,10 @@ fn after_a_storey_change_the_state_holds_the_new_storeys_with_scenes_and_only_mo
         ["wall-002"],
         "only wall-002 moved up with its storey"
     );
-    assert_eq!(result.state.undo.as_deref(), Some("Geschosse ändern"));
+    assert_eq!(
+        result.state.undo_steps.first().map(String::as_str),
+        Some("Geschosse ändern")
+    );
     assert_eq!(result.state.redo, None);
 }
 
@@ -158,7 +161,7 @@ fn a_storey_change_without_a_difference_is_no_undo_step_and_keeps_wiederholen() 
         .unwrap();
 
     assert_accepted(&result);
-    assert_eq!(result.state.undo, None);
+    assert!(result.state.undo_steps.is_empty());
     assert_eq!(result.state.redo.as_deref(), Some("Geschosse ändern"));
 }
 

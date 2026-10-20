@@ -171,16 +171,17 @@ async changeHeight(wallId: string, height: number) : Promise<Result<ChangeResult
 }
 },
 /**
- * Rückgängig: takes back the latest change of the open project, its Undo Step (named in
- * `ProjectState.undo`), through the Project Kernel, which restores the files the change
- * changed and validates the result like every change. A blocked Rückgängig keeps its step
- * and is a result with the kernel's message; a file changed outside Formwerk blocks it as
- * well, the message names the file, and Rückgängig and Wiederholen are empty afterwards.
- * Without a step, an error.
+ * Rückgängig: takes back the latest `count` changes of the open project (without it: 1),
+ * its Undo Steps (named in `ProjectState.undoSteps`, the newest first), one after the
+ * other through the Project Kernel, which restores the files each change changed and
+ * validates the result like every change. A blocked step stops the rest and keeps its
+ * step: the result has the kernel's message and the state after the last step taken
+ * back; a file changed outside Formwerk blocks it as well, the message names the file,
+ * and Rückgängig and Wiederholen are empty afterwards. Without a step, an error.
  */
-async undo() : Promise<Result<ChangeResult, ErrorMessage>> {
+async undo(count: number | null) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("undo") };
+    return { status: "ok", data: await TAURI_INVOKE("undo", { count }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -466,10 +467,10 @@ geometryHints: GeometryHint[];
  */
 scenes: StoreyScene[]; 
 /**
- * Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
- * if there is none.
+ * Names of the Undo Steps of Rückgängig, e.g. „Wand anlegen“, the one it takes back
+ * next first; at most 100, empty if there is none.
  */
-undo: string | null; 
+undoSteps: string[]; 
 /**
  * Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
  */

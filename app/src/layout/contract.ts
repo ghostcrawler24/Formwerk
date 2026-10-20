@@ -109,6 +109,23 @@ export interface Action {
    * graphic. Without it, the shell shows the `label`.
    */
   readonly icon?: ActionIcon;
+  /**
+   * Entries the shell folds out as a list beside the button, e.g. the history of
+   * Rückgängig, in this order; with an empty list the fold-out button is greyed out.
+   * Without it, there is no fold-out button. Choosing an entry runs it and folds the list
+   * in.
+   */
+  readonly menu?: readonly ActionMenuItem[];
+  /** Does it. */
+  readonly run: () => void;
+}
+
+/** An entry of {@link Action.menu}. */
+export interface ActionMenuItem {
+  /** Unique within the menu. */
+  readonly id: string;
+  /** Text of the entry. */
+  readonly label: string;
   /** Does it. */
   readonly run: () => void;
 }

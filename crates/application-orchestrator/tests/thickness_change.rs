@@ -24,7 +24,10 @@ fn a_new_thickness_reaches_the_scene_and_only_that_wall_goes_to_the_engine_again
         "{:?}",
         changed.message
     );
-    assert_eq!(changed.state.undo.as_deref(), Some("Dicke ändern"));
+    assert_eq!(
+        changed.state.undo_steps.first().map(String::as_str),
+        Some("Dicke ändern")
+    );
     assert_eq!(wall_of(&changed.state, "wall-003").thickness, 0.365);
     assert_eq!(
         wall_of(&changed.state, "wall-003").axis,
@@ -42,7 +45,10 @@ fn a_new_thickness_reaches_the_scene_and_only_that_wall_goes_to_the_engine_again
 
     assert_eq!(undone.status, ChangeStatus::Accepted);
     assert_eq!(
-        (undone.state.undo.as_deref(), undone.state.redo.as_deref()),
+        (
+            undone.state.undo_steps.first().map(String::as_str),
+            undone.state.redo.as_deref()
+        ),
         (None, Some("Dicke ändern"))
     );
     assert_eq!(undone.state.scenes, opened.scenes);

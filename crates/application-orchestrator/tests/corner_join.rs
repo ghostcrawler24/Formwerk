@@ -37,7 +37,10 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
         "{:?}",
         joined.message
     );
-    assert_eq!(joined.state.undo.as_deref(), Some("Ecken zusammenfügen"));
+    assert_eq!(
+        joined.state.undo_steps.first().map(String::as_str),
+        Some("Ecken zusammenfügen")
+    );
     assert_eq!(
         mesh_of(&joined.state, "wall-001").positions,
         [0.0, 0.0, 0.0, 4.5, 0.0, 0.0, 4.5, 0.0, 2.8]
@@ -65,7 +68,10 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
 
     assert_eq!(undone.status, ChangeStatus::Accepted);
     assert_eq!(
-        (undone.state.undo.as_deref(), undone.state.redo.as_deref()),
+        (
+            undone.state.undo_steps.first().map(String::as_str),
+            undone.state.redo.as_deref()
+        ),
         (Some("Verschieben"), Some("Ecken zusammenfügen"))
     );
     assert_eq!(undone.state.scenes, moved.state.scenes);

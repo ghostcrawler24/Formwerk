@@ -8,22 +8,28 @@ import type { ChangeHandler } from "./Changes";
  * Offers Rückgängig and Wiederholen of the open project while the calling component is
  * mounted: as the actions „Rückgängig“ and „Wiederholen“, which belong to the project, not
  * to a tab, and as Strg+Z and Strg+Shift+Z (see {@link useShortcuts}, so not in an input
- * field or a dialog, where Strg+Z stays the field's own). `undo` and `redo` are the names
- * of the next Undo Steps from the project state, e.g. „Wand anlegen“; an action without a
- * step is greyed out, its title names the step otherwise, e.g. „Rückgängig: Wand anlegen
- * (Strg+Z)“. A key always asks the backend, which answers without a step with its message.
+ * field or a dialog, where Strg+Z stays the field's own). `undoSteps` names every Undo Step
+ * of Rückgängig, the newest first, and `redo` the next one of Wiederholen, from the project
+ * state, e.g. „Wand anlegen“; an action without a step is greyed out, its title names the
+ * next step otherwise, e.g. „Rückgängig: Wand anlegen (Strg+Z)“. A key always asks the
+ * backend, which answers without a step with its message.
+ *
+ * „Rückgängig“ has the steps as its menu (`Action.menu`), the newest first: an entry takes
+ * back its step and all newer ones in one call to the backend, which stops at a step it
+ * cannot take back and gives its message. The steps taken back are then next for
+ * Wiederholen, one by one.
  *
  * Each Rückgängig and Wiederholen first calls `onStep`, so the views drop an input they
  * have begun; then the answer of the backend goes to `handleChange`, which shows the
  * message of a blocked step (also a file changed outside Formwerk) or of an error.
  */
 export function useHistoryActions({
-  undo,
+  undoSteps,
   redo,
   onStep,
   handleChange,
 }: {
-  undo: string | null;
+  undoSteps: readonly string[];
   redo: string | null;
   onStep: () => void;
   handleChange: ChangeHandler;
@@ -36,12 +42,18 @@ export function useHistoryActions({
   }
   const undoStep = () => void step(() => backend.undo());
   const redoStep = () => void step(() => backend.redo());
+  const undo = undoSteps[0] ?? null;
 
   useAction({
     id: "undo",
     label: "Rückgängig",
     title: title("Rückgängig", undo, "Strg+Z"),
     disabled: undo === null,
+    menu: undoSteps.map((name, index) => ({
+      id: `undo-${index + 1}`,
+      label: name,
+      run: () => void step(() => backend.undo(index + 1)),
+    })),
     run: undoStep,
   });
   useAction({

@@ -99,6 +99,7 @@ fn rueckgaengig_keeps_at_most_100_steps_and_the_oldest_falls_out() {
             .create_wall(&wall_from([0.0, y], [4.0, y]))
             .unwrap();
     }
+    assert_eq!(orchestrator.project_state().unwrap().undo_steps.len(), 100);
 
     for _ in 0..100 {
         assert_accepted(&orchestrator.undo().unwrap());
@@ -236,12 +237,142 @@ fn a_blocked_rueckgaengig_keeps_its_step_and_gives_the_kernels_message() {
     assert!(walls(folder.path()).is_empty());
 }
 
+#[test]
+fn undo_steps_name_every_step_newest_first() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    let created = orchestrator.create_project(folder.path()).unwrap();
+    assert!(created.undo_steps.is_empty());
+    orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap();
+
+    let changed = orchestrator.change_thickness("wall-001", 0.365).unwrap();
+
+    assert_eq!(changed.state.undo_steps, ["Dicke ändern", "Wand anlegen"]);
+    let undone = orchestrator.undo().unwrap();
+    assert_eq!(undone.state.undo_steps, ["Wand anlegen"]);
+}
+
+#[test]
+fn undo_many_takes_back_count_steps_and_wiederholen_brings_them_back_one_by_one() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    for y in [0.0, 3.0, 6.0] {
+        orchestrator
+            .create_wall(&wall_from([0.0, y], [4.0, y]))
+            .unwrap();
+    }
+
+    let undone = orchestrator.undo_many(2).unwrap();
+
+    assert_accepted(&undone);
+    assert_eq!(walls(folder.path()), ["wall-001"]);
+    assert_eq!(scene_walls(&undone.state), ["wall-001"]);
+    assert_eq!(undone.state.undo_steps, ["Wand anlegen"]);
+    assert_eq!(undone.state.redo.as_deref(), Some("Wand anlegen"));
+    assert_accepted(&orchestrator.redo().unwrap());
+    assert_eq!(walls(folder.path()), ["wall-001", "wall-002"]);
+    assert_accepted(&orchestrator.redo().unwrap());
+    assert_eq!(walls(folder.path()), ["wall-001", "wall-002", "wall-003"]);
+    assert_eq!(orchestrator.redo(), Err(OrchestratorError::NothingToRedo));
+}
+
+#[test]
+fn undo_many_stops_at_a_blocked_step_with_its_message_and_the_state_before_it() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    for y in [0.0, 3.0, 6.0] {
+        orchestrator
+            .create_wall(&wall_from([0.0, y], [4.0, y]))
+            .unwrap();
+    }
+    // A window set into the second wall by hand: without the wall it would lack its host.
+    std::fs::write(
+        folder.path().join("objects/wall-002/window-001.json"),
+        include_str!(
+            "../../../fixtures/valid-wall-hosted-opening/objects/wall-001/window-001.json"
+        )
+        .replace("\"hostRef\": \"wall-001\"", "\"hostRef\": \"wall-002\""),
+    )
+    .unwrap();
+
+    let result = orchestrator.undo_many(3).unwrap();
+
+    assert_eq!(result.status, ChangeStatus::Blocked);
+    assert_eq!(
+        result.message.as_deref(),
+        Some(
+            "Rückgängig ist nicht möglich: \
+             subblock window-001 references missing host Block wall-002."
+        )
+    );
+    assert_eq!(walls(folder.path()), ["wall-001", "wall-002"]);
+    assert_eq!(scene_walls(&result.state), ["wall-001", "wall-002"]);
+    assert_eq!(result.state.undo_steps, ["Wand anlegen", "Wand anlegen"]);
+    assert_eq!(result.state.redo.as_deref(), Some("Wand anlegen"));
+    assert_eq!(orchestrator.project_state(), Ok(result.state));
+}
+
+#[test]
+fn undo_many_stops_at_a_file_changed_outside_formwerk_and_empties_both_stacks() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    for y in [0.0, 3.0, 6.0] {
+        orchestrator
+            .create_wall(&wall_from([0.0, y], [4.0, y]))
+            .unwrap();
+    }
+    let wall_002 = folder.path().join("objects/wall-002/object.json");
+    let changed = std::fs::read_to_string(&wall_002)
+        .unwrap()
+        .replace("\"Wand\"", "\"Außenwand\"");
+    std::fs::write(&wall_002, &changed).unwrap();
+
+    let result = orchestrator.undo_many(3).unwrap();
+
+    assert_eq!(result.status, ChangeStatus::Blocked);
+    assert_eq!(
+        result.message.as_deref(),
+        Some(
+            "Rückgängig ist nicht möglich: \
+             objects/wall-002/object.json wurde außerhalb von Formwerk geändert."
+        )
+    );
+    assert_eq!(walls(folder.path()), ["wall-001", "wall-002"]);
+    assert!(result.state.undo_steps.is_empty());
+    assert_eq!(result.state.redo, None);
+}
+
+#[test]
+fn undo_many_without_a_step_is_the_error_of_undo() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    assert_eq!(
+        orchestrator.undo_many(3),
+        Err(OrchestratorError::NothingToUndo)
+    );
+}
+
 /// The object record of the first wall of a new project.
 const WALL_001: &str = "objects/wall-001/object.json";
 
-/// `ProjectState.undo` and `redo`: the names of the next Undo Step either way.
+/// The names of the next Undo Step either way: the first of `ProjectState.undoSteps`, and `redo`.
 fn history(state: &ProjectState) -> (Option<&str>, Option<&str>) {
-    (state.undo.as_deref(), state.redo.as_deref())
+    (
+        state.undo_steps.first().map(String::as_str),
+        state.redo.as_deref(),
+    )
 }
 
 fn assert_accepted(result: &ChangeResult) {

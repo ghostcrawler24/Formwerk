@@ -167,11 +167,17 @@ export function useAction(action: Action): void {
   const owner = useId();
   // The latest `run`, so a new function on every render does not offer the action anew.
   const run = useRef(action.run);
+  // Likewise the latest menu: offered anew only when its entries' ids or labels change.
+  const menu = useRef(action.menu);
   useLayoutEffect(() => {
     run.current = action.run;
+    menu.current = action.menu;
   });
   const { id, label, title, pressed, disabled, group, icon } = action;
+  const menuKey =
+    action.menu === undefined ? null : JSON.stringify(action.menu.map((item) => [item.id, item.label]));
   useEffect(() => {
+    const entries: [string, string][] | null = menuKey === null ? null : JSON.parse(menuKey);
     board.offerAction(owner, {
       id,
       label,
@@ -180,9 +186,14 @@ export function useAction(action: Action): void {
       disabled,
       group,
       icon,
+      menu: entries?.map(([itemId, itemLabel]) => ({
+        id: itemId,
+        label: itemLabel,
+        run: () => menu.current?.find((item) => item.id === itemId)?.run(),
+      })),
       run: () => run.current(),
     });
-  }, [board, owner, id, label, title, pressed, disabled, group, icon]);
+  }, [board, owner, id, label, title, pressed, disabled, group, icon, menuKey]);
   useEffect(() => () => board.withdrawAction(owner, id), [board, owner, id]);
 }
 

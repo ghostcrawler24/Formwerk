@@ -6,22 +6,22 @@ import { useStoreysAction } from "./StoreysDialog";
 /**
  * The actions of the open project itself, not of a tab, offered through the layout
  * contract while it is mounted, so that a later shell can show them elsewhere: „Rückgängig“
- * and „Wiederholen“ with the names of the next Undo Steps `undo` and `redo` (see
- * {@link useHistoryActions}, which gets `onHistoryStep` and `handleChange`), „Model Commit“
- * and „Geschosse“. It shows nothing itself.
+ * and „Wiederholen“ with the names of the Undo Steps `undoSteps` (newest first) and of the
+ * next one `redo` (see {@link useHistoryActions}, which gets `onHistoryStep` and
+ * `handleChange`), „Model Commit“ and „Geschosse“. It shows nothing itself.
  */
 export function ProjectActions({
-  undo,
+  undoSteps,
   redo,
   onHistoryStep,
   handleChange,
 }: {
-  undo: string | null;
+  undoSteps: readonly string[];
   redo: string | null;
   onHistoryStep: () => void;
   handleChange: ChangeHandler;
 }): null {
-  useHistoryActions({ undo, redo, onStep: onHistoryStep, handleChange });
+  useHistoryActions({ undoSteps, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction();
   useStoreysAction();
   return null;

@@ -174,15 +174,18 @@ export interface BackendClient {
   changeHeight(wallId: string, height: number): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
-   * Rückgängig: takes back the latest change of the open project, its Undo Step, which
-   * `ProjectState.undo` names (e.g. „Wand anlegen“). The Project Kernel restores the files
-   * the change changed and validates the result like every change: `blocked` keeps the
-   * step, with the message „Rückgängig ist nicht möglich: …“. A file changed outside
-   * Formwerk is `blocked` as well, its message names the file, and Rückgängig and
-   * Wiederholen are empty afterwards. Accepted, the step is next for {@link redo}. Without a
-   * step an error, „Es gibt nichts rückgängig zu machen.“
+   * Rückgängig: takes back the latest `count` changes of the open project (without it: 1),
+   * its Undo Steps, which `ProjectState.undoSteps` names, the newest first (e.g. „Wand
+   * anlegen“), one after the other. For each, the Project Kernel restores the files the
+   * change changed and validates the result like every change: `blocked` keeps the step,
+   * with the message „Rückgängig ist nicht möglich: …“. A file changed outside Formwerk is
+   * `blocked` as well, its message names the file, and Rückgängig and Wiederholen are empty
+   * afterwards. A blocked step stops the rest: the result is then that step's, with the
+   * state after the last step taken back. Accepted, each step is next for {@link redo}, the
+   * oldest first. Beyond the steps there are, it stops at the oldest. Without a step an
+   * error, „Es gibt nichts rückgängig zu machen.“
    */
-  undo(): Promise<Result<ChangeResult, ErrorMessage>>;
+  undo(count?: number): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
    * Wiederholen: applies the latest Undo Step taken back again, which `ProjectState.redo`
