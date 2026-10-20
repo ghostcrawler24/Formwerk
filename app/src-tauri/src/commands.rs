@@ -174,6 +174,24 @@ pub fn change_thickness(
         .map_err(ErrorMessage::from)
 }
 
+/// Gives the wall `wall_id` of the open project the height `height`, in metres („Höhe
+/// ändern“, the Undo Step of that name): the Project Kernel writes it; the result holds the
+/// state of the project afterwards. A height of zero or less is blocked, a result with the
+/// kernel's message („Die Höhe wurde nicht geändert: …“), not an error; an error means there
+/// is no open project, `wall_id` names no wall, or the project folder could not be read or
+/// written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_height(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_id: String,
+    height: f64,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .change_height(&wall_id, height)
+        .map_err(ErrorMessage::from)
+}
+
 /// Rückgängig: takes back the latest change of the open project, its Undo Step (named in
 /// `ProjectState.undo`), through the Project Kernel, which restores the files the change
 /// changed and validates the result like every change. A blocked Rückgängig keeps its step

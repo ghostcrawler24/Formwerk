@@ -155,6 +155,22 @@ async changeThickness(wallId: string, thickness: number) : Promise<Result<Change
 }
 },
 /**
+ * Gives the wall `wall_id` of the open project the height `height`, in metres („Höhe
+ * ändern“, the Undo Step of that name): the Project Kernel writes it; the result holds the
+ * state of the project afterwards. A height of zero or less is blocked, a result with the
+ * kernel's message („Die Höhe wurde nicht geändert: …“), not an error; an error means there
+ * is no open project, `wall_id` names no wall, or the project folder could not be read or
+ * written.
+ */
+async changeHeight(wallId: string, height: number) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_height", { wallId, height }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Rückgängig: takes back the latest change of the open project, its Undo Step (named in
  * `ProjectState.undo`), through the Project Kernel, which restores the files the change
  * changed and validates the result like every change. A blocked Rückgängig keeps its step
@@ -552,6 +568,10 @@ axis: [([number, number]), ([number, number])];
  * Total thickness across the axis (metres).
  */
 thickness: number; 
+/**
+ * Height of the wall (metres).
+ */
+height: number; 
 /**
  * On which side of the body the axis lies.
  */

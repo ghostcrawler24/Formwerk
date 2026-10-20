@@ -213,6 +213,7 @@ export class MockBackendClient implements BackendClient {
       entityId,
       axis,
       thickness: wall.thickness,
+      height: wall.height,
       referenceSide: "center",
       connections,
     };
@@ -533,6 +534,51 @@ export class MockBackendClient implements BackendClient {
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
     this.#record({ name: "Dicke ändern", before: project, after: changed });
+    return accepted(this.#state(changed));
+  }
+
+  /**
+   * Gives the wall `wallId` of the scenes the height `height`: its scene data and its mesh,
+   * built again on the same footprint and elevation. Like the kernel, a height of zero or
+   * less (or not finite) is blocked.
+   */
+  changeHeight(wallId: string, height: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const wall = project.scenes.flatMap((scene) => scene.walls).find((w) => w.entityId === wallId);
+    if (wall === undefined) {
+      return error(
+        entityIdsOf(project).includes(wallId)
+          ? `invalid change: ${wallId} is no wall`
+          : `invalid change: ${wallId} is no 3D Object of the project`,
+      );
+    }
+    if (!(height > 0)) {
+      return blocked(this.#state(project), "Die Höhe wurde nicht geändert", [
+        {
+          severity: "error",
+          entityId: wallId,
+          recordPath: `objects/${wallId}/object.json`,
+          message: `wall ${wallId} parameters.height must be greater than zero`,
+        },
+      ]);
+    }
+
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map((other) => (other.entityId === wallId ? { ...other, height } : other)),
+        meshes: scene.meshes.map((mesh) =>
+          mesh.entityId === wallId ? rebuiltMesh(mesh, wall, height) : mesh,
+        ),
+      })),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({ name: "Höhe ändern", before: project, after: changed });
     return accepted(this.#state(changed));
   }
 
@@ -1017,7 +1063,7 @@ export function mockSceneWall(
   entityId: string,
   start: { x: number; y: number },
   end: { x: number; y: number },
-  { thickness = 0.24, referenceSide = "center" }: MockWallMeasures = {},
+  { thickness = 0.24, height = 2.8, referenceSide = "center" }: MockWallMeasures = {},
 ): SceneWall {
   return {
     entityId,
@@ -1026,6 +1072,7 @@ export function mockSceneWall(
       [end.x, end.y],
     ],
     thickness,
+    height,
     referenceSide,
     connections: { start: [], end: [] },
   };
@@ -1247,10 +1294,10 @@ function withoutConnections(
 }
 
 /**
- * The display mesh of `wall` (see {@link mockWallMesh}), with the height and elevation of
- * `mesh`, e.g. the mesh of the wall before a change.
+ * The display mesh of `wall` (see {@link mockWallMesh}), with the elevation of `mesh`, e.g.
+ * the mesh of the wall before a change, and its height unless `height` is given.
  */
-function rebuiltMesh(mesh: SceneMesh, wall: SceneWall): SceneMesh {
+function rebuiltMesh(mesh: SceneMesh, wall: SceneWall, height?: number): SceneMesh {
   const heights = mesh.positions.filter((_, index) => index % 3 === 2);
   const elevation = Math.min(...heights);
   const [[startX, startY], [endX, endY]] = wall.axis;
@@ -1262,7 +1309,7 @@ function rebuiltMesh(mesh: SceneMesh, wall: SceneWall): SceneMesh {
       thickness: wall.thickness,
       referenceSide: wall.referenceSide,
       elevation,
-      height: Math.max(...heights) - elevation,
+      height: height ?? Math.max(...heights) - elevation,
     },
   );
 }

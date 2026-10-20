@@ -152,6 +152,12 @@ In der App wählt man die Wand aus und klickt auf ihre Bezugslinie zwischen den 
 
 Die Dicke ändert der Project Kernel mit der Änderung **„Dicke ändern“** (`ChangeThickness`): Eingabe sind die ID einer Wand und die neue Gesamtdicke in Metern. Der Kernel schreibt nur `parameters.thickness` der Wand um; Achse, Bezugsseite, Verknüpfungen, unbekannte Felder und ihre Reihenfolge bleiben, die Dateien gehosteter Fenster und Türen auch. Eine Dicke ≤ 0 (oder keine endliche Zahl) ist ein Validation Error wie bisher („wall wall-001 parameters.thickness must be greater than zero“), die Änderung ist blockiert, und keine Datei ändert sich. Eine unbekannte ID und ein Bauteil, das keine Wand ist, sind eine ungültige Änderung („invalid change: wall-009 is no 3D Object of the project“, „… is no wall“). Im offenen Projekt (`change_thickness`) ist sie der Undo-Schritt „Dicke ändern“, nur diese Wand geht neu an die Geometrie-Engine, und blockiert meldet sie „Die Dicke wurde nicht geändert: …“.
 
+## Höhe ändern
+
+**Stand:** Backend seit M4L ([#83](https://github.com/ghostcrawler24/Formwerk/issues/83)), durch alle Schichten wie *Dicke ändern*; die Infobox ruft sie später auf.
+
+Die Höhe ändert der Project Kernel mit der Änderung **„Höhe ändern“** (`ChangeHeight`): Eingabe sind die ID einer Wand und die neue Höhe in Metern. Der Kernel schreibt nur `parameters.height` der Wand um; alles andere im Record bleibt. Eine Höhe ≤ 0 (oder keine endliche Zahl) ist ein Validation Error („wall wall-001 parameters.height must be greater than zero“), die Änderung ist blockiert, und keine Datei ändert sich. Eine unbekannte ID und ein Bauteil, das keine Wand ist, sind eine ungültige Änderung wie bei *Dicke ändern*. Im offenen Projekt (`change_height`, Tauri-Befehl `change_height`, `BackendClient.changeHeight(wallId, height)`) ist sie der Undo-Schritt „Höhe ändern“; Rückgängig stellt die alte Höhe wieder her, und blockiert meldet sie „Die Höhe wurde nicht geändert: …“. Die Wand im Grundriss (`SceneWall`) trägt ihre Höhe (`height`), damit die Infobox sie zeigen kann.
+
 ## Wand löschen
 
 Seit M2 löscht der Project Kernel Bauteile mit der Änderung **„Löschen“** (`DeleteObjects`, [#41](https://github.com/ghostcrawler24/Formwerk/issues/41)). Eingabe sind die IDs von 3D Objects, mindestens eine. Der Kernel

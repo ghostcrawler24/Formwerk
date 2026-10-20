@@ -165,6 +165,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                 entity_id: "wall-001".to_string(),
                 axis: [[0.0, 0.0], [4.0, 0.0]],
                 thickness: 0.24,
+                height: 2.8,
                 reference_side: ReferenceSide::Center,
                 connections: WallConnections {
                     start: Vec::new(),
@@ -175,6 +176,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                 entity_id: "wall-002".to_string(),
                 axis: [[4.0, 0.0], [4.0, 3.0]],
                 thickness: 0.24,
+                height: 2.8,
                 reference_side: ReferenceSide::Center,
                 connections: WallConnections {
                     start: vec![end_of("wall-001", WallEnd::End)],

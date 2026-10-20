@@ -230,6 +230,24 @@ impl Orchestrator {
         self.apply(&change, "Dicke ändern", "Die Dicke wurde nicht geändert")
     }
 
+    /// „Höhe ändern“: gives the wall `wall_id` of the open project the height `height`, in
+    /// metres, through „Änderung anwenden“ of the Project Kernel. An accepted change is the
+    /// Undo Step „Höhe ändern“. A height the kernel blocks (zero or less) is a result with
+    /// [`ChangeStatus::Blocked`] („Die Höhe wurde nicht geändert: …“). An error means there
+    /// is no open project, `wall_id` names no wall, or the kernel could not read or write
+    /// the project folder.
+    pub fn change_height(
+        &mut self,
+        wall_id: &str,
+        height: f64,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::ChangeHeight {
+            wall_id: wall_id.to_string(),
+            height,
+        };
+        self.apply(&change, "Höhe ändern", "Die Höhe wurde nicht geändert")
+    }
+
     /// Rückgängig: takes back the latest Undo Step through the kernel, which restores the
     /// Project Records it changed; accepted, the step is next for Wiederholen. Blocked, the
     /// step stays, and the message („Rückgängig ist nicht möglich: …“) names the kernel's

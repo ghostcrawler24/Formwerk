@@ -24,6 +24,7 @@ function wall(entityId: string, start: [number, number], end: [number, number]):
     axis: [start, end],
     connections: { start: [], end: [] },
     thickness: 0.24,
+    height: 2.8,
     referenceSide: "center",
   };
 }

@@ -40,6 +40,8 @@ pub struct SceneWall {
     pub axis: [[f64; 2]; 2],
     /// Total thickness across the axis (metres).
     pub thickness: f64,
+    /// Height of the wall (metres).
+    pub height: f64,
     /// On which side of the body the axis lies.
     pub reference_side: ReferenceSide,
     /// The wall ends each end of the axis is connected to (Verknüpfung).
@@ -149,6 +151,7 @@ impl From<&WallParameters> for SceneWall {
             entity_id: wall.entity_id().to_string(),
             axis: [[start_x, start_y], [end_x, end_y]],
             thickness: wall.thickness(),
+            height: wall.height(),
             reference_side: wall.reference_side().into(),
             connections: wall.connections().into(),
         }

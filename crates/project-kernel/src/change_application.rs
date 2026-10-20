@@ -20,7 +20,7 @@ use crate::reference_side_switch::switch_reference_sides;
 use crate::representation::block_record_path;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
-use crate::thickness_change::change_thickness;
+use crate::thickness_change::{change_height, change_thickness};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::wall_split::{WallSplit, split_wall};
 use crate::writing::write_changed_records;
@@ -69,6 +69,10 @@ pub enum ProjectChange {
     /// invalid change. The UI changes the thickness only through the settings dialog of M3
     /// (or Nodes), not in the floor plan.
     ChangeThickness { wall_id: String, thickness: f64 },
+    /// „Höhe ändern“: the wall `wall_id` gets the height `height`, in metres; nothing else of
+    /// its record changes. A height of zero or less is a Validation Error; an unknown ID or a
+    /// component that is no wall is an invalid change.
+    ChangeHeight { wall_id: String, height: f64 },
     /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
     /// plan, are lengthened or shortened up to the intersection of their axes, each at its
     /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall
@@ -235,6 +239,9 @@ pub fn apply_change(
         }
         ProjectChange::ChangeThickness { wall_id, thickness } => {
             change_thickness(&snapshot, wall_id, *thickness).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::ChangeHeight { wall_id, height } => {
+            change_height(&snapshot, wall_id, *height).map(|records| (Vec::new(), records))
         }
         ProjectChange::JoinCorners(wall_ids) => {
             join_corners(&snapshot, wall_ids).map(|records| (Vec::new(), records))
