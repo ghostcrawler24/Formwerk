@@ -55,6 +55,7 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
         WallConnections {
             start: Vec::new(),
             end: vec![end_of("wall-003", WallEnd::Start)],
+            ..WallConnections::default()
         }
     );
     let mut built = engine.built_walls()[built_before..].to_vec();

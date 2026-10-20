@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
-use crate::connection::{WallEndRef, wall_connections};
+use crate::connection::{WallEndRef, on_reference_line, wall_connections};
 use crate::derivation::{WallLayer, wall_layers};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
@@ -1142,7 +1142,9 @@ fn validate_wall_inclination(
 /// Requires every connection of a wall (Verknüpfung) to stand in both walls and the
 /// connected ends to meet in plan, within 1e-9 m. A connection whose ends do not meet is
 /// reported once, by the wall whose end comes first by ID and end; a partner without a
-/// readable axis has its own Validation Error.
+/// readable axis has its own Validation Error. At a T joint the end must lie on the
+/// reference line of the through wall, strictly between its ends (1e-9 m), reported by the
+/// butting wall.
 fn validate_wall_connections(
     record: &ProjectRecord,
     json: &Value,
@@ -1158,7 +1160,7 @@ fn validate_wall_connections(
     };
     let Ok(connections) = wall_connections(json) else {
         diagnostics.push(error(format!(
-            "wall {id} references.connections must list, under start and end, wall ends with a wallRef and an end of start or end"
+            "wall {id} references.connections must list, under start, end and body, wall ends with a wallRef and an end of start, end or body (body only under start and end)"
         )));
         return;
     };
@@ -1175,12 +1177,7 @@ fn validate_wall_connections(
             )));
             continue;
         }
-        let partner_json = snapshot
-            .last_object(partner_id)
-            .filter(|object| object.object_type() == "wall")
-            .and_then(|object| snapshot.record(object.record_path()))
-            .and_then(ProjectRecord::json);
-        let Some(partner_json) = partner_json else {
+        let Some(partner_json) = wall_json(snapshot, partner_id) else {
             diagnostics.push(error(format!(
                 "wall {id} is connected at its {end} to missing wall {partner_id}"
             )));
@@ -1208,6 +1205,69 @@ fn validate_wall_connections(
             }
         }
     }
+
+    for (end, through_id) in connections.on_bodies() {
+        let own = WallEndRef {
+            wall_id: id.to_string(),
+            end,
+        };
+        let end = end.key();
+        if through_id == id {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to its own body"
+            )));
+            continue;
+        }
+        let Some(through_json) = wall_json(snapshot, through_id) else {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to missing wall {through_id}"
+            )));
+            continue;
+        };
+        if !wall_connections(through_json).is_ok_and(|back| back.body.contains(&own)) {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to the body of wall {through_id}, which is not connected back"
+            )));
+            continue;
+        }
+        if let Some(axis) = wall_axis(json) {
+            let [x, y, _] = axis[own.end.index()];
+            if !on_reference_line([x, y], through_json) {
+                diagnostics.push(error(format!(
+                    "wall {id} is connected at its {end} to the body of wall {through_id}, but the end does not lie on its reference line between its ends"
+                )));
+            }
+        }
+    }
+
+    for butting in &connections.body {
+        let (end, butting_id) = (butting.end.key(), &butting.wall_id);
+        let Some(butting_json) = wall_json(snapshot, butting_id) else {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its body to missing wall {butting_id}"
+            )));
+            continue;
+        };
+        let connected_back = wall_connections(butting_json).is_ok_and(|back| {
+            back.on_body(butting.end)
+                .iter()
+                .any(|through| through == id)
+        });
+        if !connected_back {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its body to the {end} of wall {butting_id}, which is not connected back"
+            )));
+        }
+    }
+}
+
+/// The record of the wall `wall_id`, `None` if there is no wall of this ID.
+fn wall_json<'a>(snapshot: &'a ProjectSnapshot, wall_id: &str) -> Option<&'a Value> {
+    snapshot
+        .last_object(wall_id)
+        .filter(|object| object.object_type() == "wall")
+        .and_then(|object| snapshot.record(object.record_path()))
+        .and_then(ProjectRecord::json)
 }
 
 fn validate_view_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {

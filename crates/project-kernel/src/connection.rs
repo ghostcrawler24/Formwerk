@@ -12,7 +12,18 @@
 //! }
 //! ```
 //!
-//! An end without connections has no list, a wall without any has no `connections`.
+//! At a T joint the end of a wall meets the body of another wall, the through wall: the
+//! butting end names its partner with `end: "body"`, and the through wall lists the butting
+//! end under `body`:
+//!
+//! ```json
+//! "connections": { "end": [{ "wallRef": "wall-001", "end": "body" }] }
+//! "connections": { "body": [{ "wallRef": "wall-002", "end": "end" }] }
+//! ```
+//!
+//! The end lies on the reference line of the through wall, strictly between its ends
+//! ([`on_reference_line`]). An end without connections has no list, a wall without any has
+//! no `connections`; under an end the connections to ends come before those to bodies.
 //! Changes edit connections through [`RecordEdits`], which keeps both walls in step.
 
 use std::collections::BTreeSet;
@@ -20,7 +31,9 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
-use crate::numerical_interpretation::{json_number, wall_arc_angle, wall_axis};
+use crate::axis_arc::AxisArc;
+use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_angle, wall_axis};
+use crate::validation::CONNECTION_TOLERANCE;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -68,11 +81,19 @@ pub struct WallEndRef {
     pub end: WallEnd,
 }
 
-/// The wall ends each end of one wall is connected to.
+/// The wall ends each end of one wall is connected to (L), the walls on whose body each of
+/// its ends lies (T, as the butting wall) and the wall ends on its own body (T, as the
+/// through wall).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WallConnections {
     pub start: Vec<WallEndRef>,
     pub end: Vec<WallEndRef>,
+    /// IDs of the walls whose body the start butts against.
+    pub start_on_body: Vec<String>,
+    /// IDs of the walls whose body the end butts against.
+    pub end_on_body: Vec<String>,
+    /// The ends of other walls that butt against the body of this one.
+    pub body: Vec<WallEndRef>,
 }
 
 impl WallConnections {
@@ -91,21 +112,58 @@ impl WallConnections {
         }
     }
 
-    /// Every connection as (own end, partner end), start first.
+    /// IDs of the walls whose body `end` butts against.
+    pub fn on_body(&self, end: WallEnd) -> &[String] {
+        match end {
+            WallEnd::Start => &self.start_on_body,
+            WallEnd::End => &self.end_on_body,
+        }
+    }
+
+    fn on_body_mut(&mut self, end: WallEnd) -> &mut Vec<String> {
+        match end {
+            WallEnd::Start => &mut self.start_on_body,
+            WallEnd::End => &mut self.end_on_body,
+        }
+    }
+
+    /// Every connection of an end to an end as (own end, partner end), start first.
     pub fn iter(&self) -> impl Iterator<Item = (WallEnd, &WallEndRef)> {
         WallEnd::BOTH
             .into_iter()
             .flat_map(move |end| self.at(end).iter().map(move |partner| (end, partner)))
     }
 
+    /// Every connection of an end to the body of another wall as (own end, ID of that
+    /// wall), start first.
+    pub fn on_bodies(&self) -> impl Iterator<Item = (WallEnd, &str)> {
+        WallEnd::BOTH.into_iter().flat_map(move |end| {
+            self.on_body(end)
+                .iter()
+                .map(move |through| (end, through.as_str()))
+        })
+    }
+
+    /// IDs of every wall connected to this one, in any way, each as often as it is named.
+    pub fn partner_ids(&self) -> impl Iterator<Item = &str> {
+        self.iter()
+            .map(|(_, partner)| partner.wall_id.as_str())
+            .chain(self.on_bodies().map(|(_, through)| through))
+            .chain(self.body.iter().map(|partner| partner.wall_id.as_str()))
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.start.is_empty() && self.end.is_empty()
+        self.start.is_empty()
+            && self.end.is_empty()
+            && self.start_on_body.is_empty()
+            && self.end_on_body.is_empty()
+            && self.body.is_empty()
     }
 }
 
 /// The stored connections of the wall record `json`; none without `references.connections`.
-/// `Err` if they are not an object of the lists `start` and `end`, each of entries with a
-/// `wallRef` and an `end` of `start` or `end`.
+/// `Err` if they are not an object of the lists `start`, `end` and `body`, each of entries
+/// with a `wallRef` and an `end` of `start` or `end`, or `body` under `start` and `end`.
 pub(crate) fn wall_connections(json: &Value) -> Result<WallConnections, ()> {
     let Some(connections) = json.pointer("/references/connections") else {
         return Ok(WallConnections::default());
@@ -113,21 +171,66 @@ pub(crate) fn wall_connections(json: &Value) -> Result<WallConnections, ()> {
     let connections = connections.as_object().ok_or(())?;
     let mut parsed = WallConnections::default();
     for (key, entries) in connections {
-        let end = WallEnd::parse(key).ok_or(())?;
+        let own = match key.as_str() {
+            "body" => None,
+            key => Some(WallEnd::parse(key).ok_or(())?),
+        };
         for entry in entries.as_array().ok_or(())? {
-            let wall_id = entry.get("wallRef").and_then(Value::as_str).ok_or(())?;
-            let partner_end = entry
-                .get("end")
+            let wall_id = entry
+                .get("wallRef")
                 .and_then(Value::as_str)
-                .and_then(WallEnd::parse)
-                .ok_or(())?;
-            parsed.at_mut(end).push(WallEndRef {
-                wall_id: wall_id.to_string(),
-                end: partner_end,
-            });
+                .ok_or(())?
+                .to_string();
+            let partner_end = entry.get("end").and_then(Value::as_str).ok_or(())?;
+            match (own, partner_end) {
+                (Some(own), "body") => parsed.on_body_mut(own).push(wall_id),
+                (own, partner_end) => {
+                    let partner = WallEndRef {
+                        wall_id,
+                        end: WallEnd::parse(partner_end).ok_or(())?,
+                    };
+                    match own {
+                        Some(own) => parsed.at_mut(own).push(partner),
+                        None => parsed.body.push(partner),
+                    }
+                }
+            }
         }
     }
     Ok(parsed)
+}
+
+/// Whether `point` (plan, metres) lies on the reference line (the axis) of the wall record
+/// `through`, strictly between its ends, within [`CONNECTION_TOLERANCE`]: where the end of a
+/// wall at a T joint must lie. On an arc wall the reference line is the arc.
+pub(crate) fn on_reference_line(point: [f64; 2], through: &Value) -> bool {
+    let Some([[start_x, start_y, _], [end_x, end_y, _]]) = wall_axis(through) else {
+        return false;
+    };
+    let (start, end) = ([start_x, start_y], [end_x, end_y]);
+    let (along, across, length) =
+        match AxisArc::new(start, end, wall_arc_angle(through).unwrap_or(0.0)) {
+            Some(arc) => {
+                let (along, across) = arc.locate(point);
+                (along, across, arc.length())
+            }
+            None => {
+                let length = (end[0] - start[0]).hypot(end[1] - start[1]);
+                if length == 0.0 {
+                    return false;
+                }
+                let direction = [(end[0] - start[0]) / length, (end[1] - start[1]) / length];
+                let offset = [point[0] - start[0], point[1] - start[1]];
+                (
+                    offset[0] * direction[0] + offset[1] * direction[1],
+                    direction[0] * offset[1] - direction[1] * offset[0],
+                    length,
+                )
+            }
+        };
+    round_coordinate(across.abs()) <= CONNECTION_TOLERANCE
+        && round_coordinate(along) > CONNECTION_TOLERANCE
+        && round_coordinate(length - along) > CONNECTION_TOLERANCE
 }
 
 /// Writes `connections` into the wall record `json`: `references.connections` in its
@@ -141,21 +244,36 @@ fn set_wall_connections(json: &mut Value, connections: &WallConnections) {
         references.remove("connections");
         return;
     }
+    let entry = |wall_ref: &str, end: &str| {
+        let mut entry = Map::new();
+        entry.insert("wallRef".into(), Value::from(wall_ref));
+        entry.insert("end".into(), Value::from(end));
+        Value::Object(entry)
+    };
     let mut stored = Map::new();
     for end in WallEnd::BOTH {
-        let partners = connections.at(end);
-        if !partners.is_empty() {
-            let entries = partners
-                .iter()
-                .map(|partner| {
-                    let mut entry = Map::new();
-                    entry.insert("wallRef".into(), Value::from(partner.wall_id.as_str()));
-                    entry.insert("end".into(), Value::from(partner.end.key()));
-                    Value::Object(entry)
-                })
-                .collect();
+        let entries: Vec<Value> = connections
+            .at(end)
+            .iter()
+            .map(|partner| entry(&partner.wall_id, partner.end.key()))
+            .chain(
+                connections
+                    .on_body(end)
+                    .iter()
+                    .map(|through| entry(through, "body")),
+            )
+            .collect();
+        if !entries.is_empty() {
             stored.insert(end.key().into(), Value::Array(entries));
         }
+    }
+    if !connections.body.is_empty() {
+        let entries = connections
+            .body
+            .iter()
+            .map(|partner| entry(&partner.wall_id, partner.end.key()))
+            .collect();
+        stored.insert("body".into(), Value::Array(entries));
     }
     references.insert("connections".into(), Value::Object(stored));
 }
@@ -235,10 +353,87 @@ impl<'a> RecordEdits<'a> {
         self.edit_connections(b, |partners| partners.retain(|other| other != a));
     }
 
+    /// Connects the wall end `end` to the body of the wall `through` (T), in both walls. A
+    /// side that is no wall stays as it is, so validation reports the other side's
+    /// connection to a missing wall.
+    pub(crate) fn connect_to_body(&mut self, end: &WallEndRef, through: &str) {
+        self.edit_on_body(end, |throughs| {
+            if !throughs.iter().any(|other| other == through) {
+                throughs.push(through.to_string());
+            }
+        });
+        self.edit_body(through, |ends| {
+            if !ends.contains(end) {
+                ends.push(end.clone());
+            }
+        });
+    }
+
+    /// Dissolves the T joint of the wall end `end` and the body of `through`, in both walls.
+    pub(crate) fn disconnect_from_body(&mut self, end: &WallEndRef, through: &str) {
+        self.edit_on_body(end, |throughs| throughs.retain(|other| other != through));
+        self.edit_body(through, |ends| ends.retain(|other| other != end));
+    }
+
+    /// Dissolves, in both walls, each T joint of the walls `wall_ids`, as the butting or the
+    /// through wall, as edited so far for which `dissolves(butting end, through wall)`
+    /// holds, e.g. one whose partner does not move along.
+    pub(crate) fn dissolve_tees<'id>(
+        &mut self,
+        wall_ids: impl IntoIterator<Item = &'id str>,
+        dissolves: impl Fn(&WallEndRef, &str) -> bool,
+    ) {
+        for (end, through) in self.tees_of(wall_ids) {
+            if dissolves(&end, &through) {
+                self.disconnect_from_body(&end, &through);
+            }
+        }
+    }
+
+    /// Dissolves, in both walls, each T joint of the walls `wall_ids` as edited so far
+    /// whose end no longer lies on the reference line of the through wall between its
+    /// ends, e.g. because one of them has moved.
+    pub(crate) fn dissolve_detached_tees<'id>(
+        &mut self,
+        wall_ids: impl IntoIterator<Item = &'id str>,
+    ) {
+        for (end, through) in self.tees_of(wall_ids) {
+            let point = self
+                .wall_json(&end.wall_id)
+                .and_then(wall_axis)
+                .map(|axis| axis[end.end.index()]);
+            let attached = match (point, self.wall_json(&through)) {
+                (Some([x, y, _]), Some(through_json)) => on_reference_line([x, y], through_json),
+                // A missing side is up to validation.
+                _ => true,
+            };
+            if !attached {
+                self.disconnect_from_body(&end, &through);
+            }
+        }
+    }
+
     /// Hands every connection of the wall end `from` over to the wall end `to`, in both
     /// walls: each partner names `to` in the place where it named `from`, and `to` gets the
-    /// partners of `from` after its own, which keeps none.
+    /// partners of `from` after its own, which keeps none. The same goes for the bodies
+    /// `from` butts against.
     pub(crate) fn transfer_connections(&mut self, from: &WallEndRef, to: &WallEndRef) {
+        let throughs = self.connections(&from.wall_id).on_body(from.end).to_vec();
+        for through in &throughs {
+            self.edit_body(through, |ends| {
+                for end in ends.iter_mut().filter(|end| *end == from) {
+                    *end = to.clone();
+                }
+            });
+        }
+        self.edit_on_body(from, Vec::clear);
+        self.edit_on_body(to, |ends| {
+            for through in throughs {
+                if !ends.contains(&through) {
+                    ends.push(through);
+                }
+            }
+        });
         let partners = self.connections(&from.wall_id).at(from.end).to_vec();
         for partner in &partners {
             self.edit_connections(partner, |ends| {
@@ -279,6 +474,14 @@ impl<'a> RecordEdits<'a> {
         for (own, partner) in self.connections_of(wall_ids.iter().copied()) {
             if !wall_ids.contains(partner.wall_id.as_str()) {
                 self.edit_connections(&partner, |partners| partners.retain(|other| *other != own));
+            }
+        }
+        for (end, through) in self.tees_of(wall_ids.iter().copied()) {
+            if !wall_ids.contains(end.wall_id.as_str()) {
+                self.edit_on_body(&end, |throughs| throughs.retain(|other| *other != through));
+            }
+            if !wall_ids.contains(through.as_str()) {
+                self.edit_body(&through, |ends| ends.retain(|other| *other != end));
             }
         }
     }
@@ -372,21 +575,72 @@ impl<'a> RecordEdits<'a> {
             .collect()
     }
 
+    /// Every T joint of the walls `wall_ids`, as the butting or the through wall, as edited
+    /// so far, as (butting end, ID of the through wall), each once, in the order found.
+    fn tees_of<'id>(
+        &self,
+        wall_ids: impl IntoIterator<Item = &'id str>,
+    ) -> Vec<(WallEndRef, String)> {
+        let mut tees: Vec<(WallEndRef, String)> = Vec::new();
+        for wall_id in wall_ids {
+            let connections = self.connections(wall_id);
+            let found = connections
+                .on_bodies()
+                .map(|(end, through)| {
+                    let end = WallEndRef {
+                        wall_id: wall_id.to_string(),
+                        end,
+                    };
+                    (end, through.to_string())
+                })
+                .chain(
+                    connections
+                        .body
+                        .iter()
+                        .map(|end| (end.clone(), wall_id.to_string())),
+                );
+            for tee in found {
+                if !tees.contains(&tee) {
+                    tees.push(tee);
+                }
+            }
+        }
+        tees
+    }
+
     /// Changes the list of wall ends `at` is connected to with `edit`; nothing if `at`'s
     /// wall is no wall, its connections are unreadable or `edit` changes nothing.
     fn edit_connections(&mut self, at: &WallEndRef, edit: impl FnOnce(&mut Vec<WallEndRef>)) {
-        let Some(json) = self.wall_json(&at.wall_id) else {
+        self.edit_wall_connections(&at.wall_id, |connections| edit(connections.at_mut(at.end)));
+    }
+
+    /// Changes the list of walls whose body `at` butts against with `edit`.
+    fn edit_on_body(&mut self, at: &WallEndRef, edit: impl FnOnce(&mut Vec<String>)) {
+        self.edit_wall_connections(&at.wall_id, |connections| {
+            edit(connections.on_body_mut(at.end));
+        });
+    }
+
+    /// Changes the list of wall ends on the body of the wall `wall_id` with `edit`.
+    fn edit_body(&mut self, wall_id: &str, edit: impl FnOnce(&mut Vec<WallEndRef>)) {
+        self.edit_wall_connections(wall_id, |connections| edit(&mut connections.body));
+    }
+
+    /// Changes the connections of the wall `wall_id` with `edit`; nothing if it is no wall,
+    /// its connections are unreadable or `edit` changes nothing.
+    fn edit_wall_connections(&mut self, wall_id: &str, edit: impl FnOnce(&mut WallConnections)) {
+        let Some(json) = self.wall_json(wall_id) else {
             return;
         };
         let Ok(mut connections) = wall_connections(json) else {
             return;
         };
         let before = connections.clone();
-        edit(connections.at_mut(at.end));
+        edit(&mut connections);
         if connections == before {
             return;
         }
-        if let Some(json) = self.object_mut(&at.wall_id) {
+        if let Some(json) = self.object_mut(wall_id) {
             set_wall_connections(json, &connections);
         }
     }

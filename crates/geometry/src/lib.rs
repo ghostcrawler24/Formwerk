@@ -10,9 +10,9 @@
 //! it with OpenCascade (ADR 0003), and [`contract`] checks what every engine must
 //! deliver. Coordinates are project coordinates in metres with Z up.
 //!
-//! At an L corner ([`WallCorner`]) the layers of both walls are cut against each other by
-//! the intersection priority of their Building Materials, also on arc walls, before solids
-//! and plan cut are made from them.
+//! At an L corner ([`WallCorner`]) and a T joint ([`WallTee`]) the layers of both walls are
+//! cut against each other by the intersection priority of their Building Materials, also on
+//! arc walls, before solids and plan cut are made from them.
 //!
 //! The walls come from the Project Kernel's typed wall parameters ([`WallParameters`]);
 //! this crate reads no Project Records (ADR 0004).
@@ -27,7 +27,7 @@ pub mod contract;
 mod corner;
 mod solid;
 
-use corner::{Body, EndCut};
+use corner::{Body, EndCut, Notch};
 
 pub use solid::{Profile, Segment, Solid, circle_through};
 
@@ -38,7 +38,7 @@ pub use solid::{Profile, Segment, Solid, circle_through};
 /// same height) becomes display meshes.
 ///
 /// A wall of a project comes from the kernel's typed wall parameters:
-/// `StraightWall::from(&wall_parameters)`, with the partners of its L corners
+/// `StraightWall::from(&wall_parameters)`, with the partners of its L corners and T joints
 /// [`StraightWall::joined`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct StraightWall {
@@ -76,6 +76,27 @@ pub struct StraightWall {
     /// An end with exactly one corner, whose partner end lies on it and does not run
     /// parallel, is cut; any other end stays square.
     pub corners: Vec<WallCorner>,
+    /// The T joints of the wall: its ends that butt against the body of another wall, and
+    /// the ends of other walls that butt against its body. An end with exactly one joint,
+    /// L or T, is cut against it.
+    pub tees: Vec<WallTee>,
+}
+
+/// A T joint (Verknüpfung end to body) of a [`StraightWall`], as the wall sees it. The
+/// butting wall ends at the near face of the through wall; its layers of higher
+/// intersection priority reach into the through wall up to its first layer of the same or
+/// higher priority, and the through wall's layers they pass are cut away there. The joint
+/// counts only if the end lies on the axis of the through wall, strictly between its ends,
+/// and does not run parallel to it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WallTee {
+    /// The end `end` of the wall butts against the body of `through`.
+    Butts { end: WallEnd, through: StraightWall },
+    /// The end `partner_end` of `partner` butts against the body of the wall.
+    Receives {
+        partner: StraightWall,
+        partner_end: WallEnd,
+    },
 }
 
 /// An L corner (Verknüpfung end to end) at one end of a [`StraightWall`]: the partner wall
@@ -117,10 +138,28 @@ impl StraightWall {
         self.layer_priorities.get(index).copied().unwrap_or(0)
     }
 
-    /// The wall of `wall` with the L corners of its connections to the walls among
-    /// `walls`: every connection of one of its ends to the end of a wall in `walls`.
+    /// The wall of `wall` with the L corners and T joints of its connections to the walls
+    /// among `walls`: every connection of one of its ends to the end or the body of a wall
+    /// in `walls`, and of the end of a wall in `walls` to its body.
     pub fn joined(wall: &WallParameters, walls: &[WallParameters]) -> Self {
         let mut joined = Self::from(wall);
+        let find = |id: &str| walls.iter().find(|other| other.entity_id() == id);
+        let connections = wall.connections();
+        joined.tees = connections
+            .on_bodies()
+            .filter_map(|(end, through)| {
+                Some(WallTee::Butts {
+                    end: end.into(),
+                    through: Self::from(find(through)?),
+                })
+            })
+            .chain(connections.body.iter().filter_map(|partner| {
+                Some(WallTee::Receives {
+                    partner: Self::from(find(&partner.wall_id)?),
+                    partner_end: partner.end.into(),
+                })
+            }))
+            .collect();
         joined.corners = wall
             .connections()
             .iter()
@@ -167,6 +206,9 @@ impl StraightWall {
     /// counter-clockwise seen from above: right of the start, right of the end, left of the
     /// end, left of the start. On an arc wall the long faces are exact arcs, concentric with
     /// the axis, and the ends radial lines. An inclined axis has no solid.
+    ///
+    /// Where the layers of a wall butting into this one at a T joint pass through a layer,
+    /// the layer is cut away; its pieces on either side make one [`Solid::Union`].
     pub fn layer_solids(&self) -> Result<Vec<Solid>, GeometryError> {
         let footprint = self.footprint()?;
         let across = self.lean_per_height() * self.height;
@@ -176,12 +218,18 @@ impl StraightWall {
         Ok(self
             .layer_thicknesses
             .iter()
-            .map(|thickness| {
+            .enumerate()
+            .map(|(index, thickness)| {
                 let layer_right = layer_left - thickness;
-                let solid = Solid::Extrude {
-                    profile: footprint.strip(layer_right, layer_left, false),
-                    vector,
-                };
+                let solid = footprint
+                    .pieces(layer_right, layer_left, index)
+                    .into_iter()
+                    .map(|profile| Solid::Extrude { profile, vector })
+                    .reduce(|union, piece| Solid::Union(Box::new(union), Box::new(piece)))
+                    .unwrap_or_else(|| Solid::Extrude {
+                        profile: footprint.strip(layer_right, layer_left, false),
+                        vector,
+                    });
                 layer_left = layer_right;
                 solid
             })
@@ -198,7 +246,9 @@ impl StraightWall {
     /// [`CHORD_TOLERANCE`] from them. An inclined wall is cut where it leans to at the
     /// plane: its footprint moved across the axis by its lean up to the plane, and its
     /// outline below the plane spans its bottom and its top. An inclined axis has no plan
-    /// cut.
+    /// cut. A layer cut away where a wall butts into it at a T joint has one area per piece;
+    /// neighbouring layers of the same Building Material are one area only if they are cut
+    /// away alike.
     pub fn plan_cut(&self, cut_z: f64) -> Result<PlanCut, GeometryError> {
         let mut footprint = self.footprint()?;
         let bottom = footprint.z;
@@ -219,35 +269,41 @@ impl StraightWall {
             ));
         }
         footprint.left_face += self.lean_per_height() * (cut_z - bottom);
-        let polygon = |right: f64, left: f64, mitre: bool| {
-            footprint
-                .strip(right, left, mitre)
-                .polyline(CHORD_TOLERANCE)
-        };
-        // Each area with the position of its left face across the axis.
-        let mut areas: Vec<(CutArea, f64)> = Vec::new();
+        // Groups of neighbouring layers that show as one area: their layers, Building
+        // Material, right and left face across the axis.
+        let mut groups: Vec<(Vec<usize>, Option<String>, f64, f64)> = Vec::new();
         let mut layer_left = footprint.left_face;
         for (index, thickness) in self.layer_thicknesses.iter().enumerate() {
             let layer_right = layer_left - thickness;
             let material = self.layer_materials.get(index).cloned().flatten();
-            match areas.last_mut() {
-                Some((area, area_left)) if area.material.is_some() && area.material == material => {
-                    area.layers.push(index);
-                    area.polygon = polygon(layer_right, *area_left, false);
+            match groups.last_mut() {
+                Some((layers, group_material, group_right, _))
+                    if group_material.is_some()
+                        && *group_material == material
+                        && footprint.notch_sides(layers[0]) == footprint.notch_sides(index) =>
+                {
+                    layers.push(index);
+                    *group_right = layer_right;
                 }
-                _ => areas.push((
-                    CutArea {
-                        layers: vec![index],
-                        material,
-                        polygon: polygon(layer_right, layer_left, false),
-                    },
-                    layer_left,
-                )),
+                _ => groups.push((vec![index], material, layer_right, layer_left)),
             }
             layer_left = layer_right;
         }
         Ok(PlanCut::Cut(
-            areas.into_iter().map(|(area, _)| area).collect(),
+            groups
+                .into_iter()
+                .flat_map(|(layers, material, right, left)| {
+                    footprint
+                        .pieces(right, left, layers[0])
+                        .into_iter()
+                        .map(move |profile| CutArea {
+                            layers: layers.clone(),
+                            material: material.clone(),
+                            polygon: profile.polyline(CHORD_TOLERANCE),
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect(),
         ))
     }
 
@@ -268,6 +324,7 @@ impl StraightWall {
             left_face,
             start: EndCut::of(self, &body, WallEnd::Start),
             end: EndCut::of(self, &body, WallEnd::End),
+            notches: corner::notches(self, &body),
             body,
         })
     }
@@ -297,6 +354,7 @@ impl From<&WallParameters> for StraightWall {
             arc_angle: wall.arc_angle(),
             layer_priorities: wall.layers().iter().map(|layer| layer.priority()).collect(),
             corners: Vec::new(),
+            tees: Vec::new(),
             layer_thicknesses: wall
                 .layers()
                 .iter()
@@ -315,13 +373,15 @@ impl From<&WallParameters> for StraightWall {
 }
 
 /// The footprint of a wall in plan: at height `z`, its axis, where its left face lies
-/// across the axis and how its two ends are cut.
+/// across the axis, how its two ends are cut and where walls butting into it at T joints cut
+/// its layers away.
 struct Footprint {
     body: Body,
     z: f64,
     left_face: f64,
     start: EndCut,
     end: EndCut,
+    notches: Vec<Notch>,
 }
 
 impl Footprint {
@@ -341,6 +401,40 @@ impl Footprint {
             left,
             mitre,
         )
+    }
+
+    /// The faces of the butting walls the notches of the layer `layer` lie between, along
+    /// the axis.
+    fn notch_sides(&self, layer: usize) -> Vec<[corner::Curve; 2]> {
+        self.notches
+            .iter()
+            .filter(|notch| notch.layer == layer)
+            .map(Notch::sides)
+            .collect()
+    }
+
+    /// The pieces of the strip between `right` and `left` across the axis that are left
+    /// where the notches of the layer `layer` cut it away, along the axis; a piece that the
+    /// notches leave no length is dropped.
+    fn pieces(&self, right: f64, left: f64, layer: usize) -> Vec<Profile> {
+        let notches: Vec<&Notch> = self
+            .notches
+            .iter()
+            .filter(|notch| notch.layer == layer)
+            .collect();
+        let mut starts = vec![self.start.clone()];
+        let mut ends = Vec::new();
+        for notch in notches {
+            ends.push(notch.before());
+            starts.push(notch.after());
+        }
+        ends.push(self.end.clone());
+        starts
+            .iter()
+            .zip(&ends)
+            .filter(|(start, end)| start.along() < end.along())
+            .map(|(start, end)| corner::strip(&self.body, start, end, self.z, right, left, false))
+            .collect()
     }
 }
 

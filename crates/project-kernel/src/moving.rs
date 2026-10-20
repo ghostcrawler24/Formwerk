@@ -3,7 +3,8 @@
 //! else in their records stays as it was, fields the kernel does not know and their order
 //! included. Subblocks lie in the coordinate frame of their host, so they move with it
 //! without a change to their records. A wall that moves without a wall it is connected to
-//! loses that connection, in both walls (Verknüpfung, see `connection.rs`).
+//! loses that connection, in both walls (Verknüpfung, see `connection.rs`), an L corner and
+//! a T joint alike.
 
 use std::collections::BTreeSet;
 
@@ -94,6 +95,9 @@ pub(crate) fn move_objects(
     let moved_ids = moved_ids.into_iter().collect::<BTreeSet<_>>();
     edits.dissolve_connections(moved_ids.iter().copied(), |_, partner| {
         !moved_ids.contains(partner.wall_id.as_str())
+    });
+    edits.dissolve_tees(moved_ids.iter().copied(), |end, through| {
+        !(moved_ids.contains(end.wall_id.as_str()) && moved_ids.contains(through))
     });
     Ok(edits.into_changed_records())
 }

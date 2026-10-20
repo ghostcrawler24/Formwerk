@@ -10,6 +10,9 @@
 //! those walls changes like the first one. An end that stays in its place changes nothing.
 //! At the target, the moved ends can be connected to further wall ends, e.g. the one the
 //! pointer snapped to; validation blocks such an end that does not lie at the target.
+//! Likewise they can be connected as T to the body of a wall whose reference line the
+//! pointer snapped to. A T joint of a changed wall whose end no longer lies on the
+//! reference line of the through wall dissolves, in both walls.
 
 use crate::connection::{RecordEdits, WallEndRef};
 use crate::numerical_interpretation::round_coordinate;
@@ -25,6 +28,10 @@ pub struct CornerMove {
     /// The wall ends at the target the moved ends are connected to, e.g. the end snapped to
     /// and the ends connected to it; none to connect to nothing new.
     pub connections: Vec<WallEndRef>,
+    /// IDs of the walls on whose body the moved ends are connected as T at the target,
+    /// e.g. the wall whose reference line the pointer snapped to; validation blocks one
+    /// whose reference line the target does not lie on between its ends.
+    pub bodies: Vec<String>,
 }
 
 /// The records of „Ecke verschieben“ `corner_move`: the wall, then the walls whose ends
@@ -40,6 +47,7 @@ pub(crate) fn move_corner(
         corner,
         target,
         connections,
+        bodies,
     } = corner_move;
     let mut edits = RecordEdits::new(snapshot);
     let axis = edits.plan_axis(&corner.wall_id)?;
@@ -58,7 +66,12 @@ pub(crate) fn move_corner(
         {
             edits.connect(end, partner);
         }
+        for through in bodies.iter().filter(|through| **through != end.wall_id) {
+            edits.connect_to_body(end, through);
+        }
     }
+    let walls: Vec<String> = moved.iter().map(|end| end.wall_id.clone()).collect();
+    edits.dissolve_detached_tees(walls.iter().map(String::as_str));
     Ok(edits.into_changed_records())
 }
 

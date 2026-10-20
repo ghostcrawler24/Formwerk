@@ -38,7 +38,11 @@ fn create_wall(
             project_kernel::ParameterSetting::number("height", 2.8),
             project_kernel::ParameterSetting::number("thickness", 0.24),
         ],
-        connections: WallConnections { start, end },
+        connections: WallConnections {
+            start,
+            end,
+            ..WallConnections::default()
+        },
     })
 }
 
@@ -348,7 +352,7 @@ fn each_rule_of_connections_reports_its_own_validation_error() {
             ),
             error(
                 "objects/wall-005/object.json",
-                "wall wall-005 references.connections must list, under start and end, wall ends with a wallRef and an end of start or end"
+                "wall wall-005 references.connections must list, under start, end and body, wall ends with a wallRef and an end of start, end or body (body only under start and end)"
             ),
         ]
     );

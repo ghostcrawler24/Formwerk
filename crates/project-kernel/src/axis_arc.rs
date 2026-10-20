@@ -127,6 +127,17 @@ impl AxisArc {
         (a * a - b * b).abs() / 2.0 * self.sweep.abs()
     }
 
+    /// Where `point` lies seen from the arc: how far along it from its start, going round
+    /// the whole circle in the arc's direction (0 up to its circumference), and how far
+    /// beside it towards its left, as [`AxisArc::point`] takes them.
+    pub fn locate(&self, point: [f64; 2]) -> (f64, f64) {
+        let offset = [point[0] - self.centre[0], point[1] - self.centre[1]];
+        let angle = offset[1].atan2(offset[0]);
+        let turned = (self.sweep.signum() * (angle - self.start_angle)).rem_euclid(2.0 * PI);
+        let across = (self.radius - offset[0].hypot(offset[1])) * self.sweep.signum();
+        (turned * self.radius, across)
+    }
+
     fn angle_at(&self, along: f64) -> f64 {
         self.start_angle + self.sweep.signum() * along / self.radius
     }

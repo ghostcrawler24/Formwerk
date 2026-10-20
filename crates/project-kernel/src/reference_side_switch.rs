@@ -165,6 +165,7 @@ pub(crate) fn move_reference_lines(
             });
         !meets
     });
+    edits.dissolve_detached_tees(switched.iter().copied());
     Ok(())
 }
 

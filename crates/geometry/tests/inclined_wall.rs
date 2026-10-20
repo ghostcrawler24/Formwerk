@@ -29,6 +29,7 @@ fn wall(inclination: f64) -> StraightWall {
         inclination,
         layer_priorities: Vec::new(),
         corners: Vec::new(),
+        tees: Vec::new(),
     }
 }
 

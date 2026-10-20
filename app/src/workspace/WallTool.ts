@@ -42,8 +42,10 @@ interface Presets {
  * on after a wall. Both points are rounded to millimetres, unless the pointer is within the
  * snap radius of an end of one of `walls` (see {@link pointerPoint}): then the point is
  * exactly that end, the preview shows it, and the new wall is connected there to that end
- * and the ends already connected to it (Verknüpfung). Every wall gets the Storey `storeyId`
- * and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
+ * and the ends already connected to it (Verknüpfung). Within the snap radius of the
+ * reference line of a wall, between its ends, the point lies exactly on the line, and the
+ * new wall is connected there to the body of that wall (T). Every wall gets the Storey
+ * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
  * whenever it is switched on and with {@link WallTool.reloadPresets}; its hint names their
  * thickness or Assembly and height in the units of the project. The answer of the backend
  * goes to `handleChange`, so the new wall appears at once, and a wall the kernel blocks, a
@@ -115,7 +117,12 @@ export function useWallTool({
         start: [start.point.x, start.point.y],
         end: [end.point.x, end.point.y],
         parameters: [...loaded.parameters],
-        connections: { start: [...start.connections], end: [...end.connections] },
+        connections: {
+          start: [...start.connections],
+          end: [...end.connections],
+          ...(start.bodies?.length ? { startOnBody: [...start.bodies] } : {}),
+          ...(end.bodies?.length ? { endOnBody: [...end.bodies] } : {}),
+        },
       }),
     );
   }

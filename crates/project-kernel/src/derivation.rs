@@ -156,14 +156,11 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
         .collect()
 }
 
-/// The derivation input of the walls `connections` names, each once in the order of its
+/// The derivation input of the walls `connections` names (L and T), each once in the order of its
 /// ID: its Project Record's text and its CAD Attribute entries, since the shape of a corner
 /// depends on both walls. A partner that does not exist adds nothing.
 fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnections) -> String {
-    let partners: BTreeSet<&str> = connections
-        .iter()
-        .map(|(_, partner)| partner.wall_id.as_str())
-        .collect();
+    let partners: BTreeSet<&str> = connections.partner_ids().collect();
     partners
         .into_iter()
         .filter_map(|id| {

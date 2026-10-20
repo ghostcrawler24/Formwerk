@@ -64,6 +64,7 @@ pub(crate) fn join_corners(
     });
     let [a, b] = &joined;
     edits.connect(a, b);
+    edits.dissolve_detached_tees([first.as_str(), second.as_str()]);
     Ok(edits.into_changed_records())
 }
 

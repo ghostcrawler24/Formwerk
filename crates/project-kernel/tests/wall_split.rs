@@ -45,6 +45,7 @@ fn create_wall(
         connections: WallConnections {
             start: connections,
             end: Vec::new(),
+            ..WallConnections::default()
         },
     };
     let outcome = apply_change(fixture.path(), &ProjectChange::CreateWall(wall)).unwrap();

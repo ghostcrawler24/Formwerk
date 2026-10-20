@@ -848,7 +848,15 @@ export class MockBackendClient implements BackendClient {
       errors.push(`wall ${entityId} placement.axis must have a length greater than zero in plan`);
     }
     const axis: SceneWall["axis"] = [wall.start, wall.end];
-    const connections = { start: wall.connections?.start ?? [], end: wall.connections?.end ?? [] };
+    const connections: SceneWall["connections"] = {
+      start: wall.connections?.start ?? [],
+      end: wall.connections?.end ?? [],
+      // T joints, unchecked by the mock.
+      ...(wall.connections?.startOnBody?.length
+        ? { startOnBody: wall.connections.startOnBody }
+        : {}),
+      ...(wall.connections?.endOnBody?.length ? { endOnBody: wall.connections.endOnBody } : {}),
+    };
     errors.push(...connectionErrors(project, entityId, axis, connections));
     // A missing Storey is among the errors; checked again so that it is known below.
     if (errors.length > 0 || storey === undefined) {
@@ -2507,7 +2515,10 @@ function unmetConnections(walls: readonly SceneWall[]): ProjectDiagnostic[] {
   return errors;
 }
 
-/** `wall` with the connections back to the new wall `added`, as far as it names `wall`. */
+/**
+ * `wall` with the connections back to the new wall `added`, as far as it names `wall`: to
+ * its ends, and to its body where an end of `added` lies on it (T).
+ */
 function connectedBack(wall: SceneWall, added: SceneWall): SceneWall {
   const back = (end: WallEnd): WallEndRef[] =>
     WALL_ENDS.filter((addedEnd) =>
@@ -2515,11 +2526,20 @@ function connectedBack(wall: SceneWall, added: SceneWall): SceneWall {
         (partner) => partner.wallId === wall.entityId && partner.end === end,
       ),
     ).map((addedEnd) => ({ wallId: added.entityId, end: addedEnd }));
+  const onBody = {
+    start: added.connections.startOnBody ?? [],
+    end: added.connections.endOnBody ?? [],
+  };
+  const tees = WALL_ENDS.filter((addedEnd) => onBody[addedEnd].includes(wall.entityId)).map(
+    (addedEnd): WallEndRef => ({ wallId: added.entityId, end: addedEnd }),
+  );
   return {
     ...wall,
     connections: {
+      ...wall.connections,
       start: [...wall.connections.start, ...back("start")],
       end: [...wall.connections.end, ...back("end")],
+      ...(tees.length > 0 ? { body: [...(wall.connections.body ?? []), ...tees] } : {}),
     },
   };
 }

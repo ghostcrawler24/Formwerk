@@ -133,9 +133,11 @@ pub struct NewWall {
     /// An unknown key, a value of the wrong kind or a parameter whose condition does not
     /// hold is an invalid change; a value the project may not have is blocked.
     pub parameters: Vec<ParameterSetting>,
-    /// The wall ends the new wall is connected to at its start and at its end. The kernel
-    /// writes each connection into both walls; an end that does not meet its partner in plan,
-    /// or a partner that is no wall, is a Validation Error.
+    /// The wall ends the new wall is connected to at its start and at its end, and the walls
+    /// on whose body its ends lie (T). The kernel writes each connection into both walls; an
+    /// end that does not meet its partner in plan, or does not lie on the reference line of
+    /// the through wall between its ends, or a partner that is no wall, is a Validation
+    /// Error.
     pub connections: WallConnections,
 }
 
@@ -358,6 +360,16 @@ fn create_wall(
             end,
         };
         edits.connect(&own, partner);
+    }
+    for (end, through) in wall.connections.on_bodies() {
+        let own = WallEndRef {
+            wall_id: id.clone(),
+            end,
+        };
+        edits.connect_to_body(&own, through);
+    }
+    for butting in &wall.connections.body {
+        edits.connect_to_body(butting, &id);
     }
     let mut records = edits.into_changed_records();
     records.extend(ids.changed_record());

@@ -226,7 +226,8 @@ pub struct SceneWall {
     /// face across the axis (metres), from 0 to `thickness`, looking from the start to the
     /// end point of the axis. The Project Kernel resolves every Reference Side to it.
     pub reference_offset: f64,
-    /// The wall ends each end of the axis is connected to (Verknüpfung).
+    /// The wall ends each end of the axis is connected to (Verknüpfung), the walls on whose
+    /// body its ends lie and the wall ends on its body (T).
     pub connections: WallConnections,
 }
 
@@ -250,8 +251,9 @@ pub struct WallEndRef {
     pub end: WallEnd,
 }
 
-/// Per end of a wall's axis, the wall ends it is connected to; an end without connection
-/// has an empty list.
+/// Per end of a wall's axis, the wall ends it is connected to (L) and the walls on whose
+/// body it lies (T), and the wall ends on the wall's own body (T); an end without
+/// connection has empty lists.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WallConnections {
@@ -259,6 +261,15 @@ pub struct WallConnections {
     pub start: Vec<WallEndRef>,
     /// The wall ends the end of the axis is connected to.
     pub end: Vec<WallEndRef>,
+    /// IDs of the walls on whose body (reference line) the start lies, as T.
+    #[serde(default)]
+    pub start_on_body: Vec<String>,
+    /// IDs of the walls on whose body (reference line) the end lies, as T.
+    #[serde(default)]
+    pub end_on_body: Vec<String>,
+    /// The ends of other walls that lie on the body of this one, as T.
+    #[serde(default)]
+    pub body: Vec<WallEndRef>,
 }
 
 impl From<&project_kernel::WallConnections> for WallConnections {
@@ -277,6 +288,9 @@ impl From<&project_kernel::WallConnections> for WallConnections {
         Self {
             start: ends(&connections.start),
             end: ends(&connections.end),
+            start_on_body: connections.start_on_body.clone(),
+            end_on_body: connections.end_on_body.clone(),
+            body: ends(&connections.body),
         }
     }
 }
@@ -299,6 +313,9 @@ impl From<&WallConnections> for project_kernel::WallConnections {
         Self {
             start: ends(&connections.start),
             end: ends(&connections.end),
+            start_on_body: connections.start_on_body.clone(),
+            end_on_body: connections.end_on_body.clone(),
+            body: ends(&connections.body),
         }
     }
 }

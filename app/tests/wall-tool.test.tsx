@@ -261,3 +261,41 @@ test("a click farther than 10 px from every wall end does not snap and connects 
     }),
   );
 });
+
+test("a click within 10 px of the reference line of a wall, between its ends, snaps onto the line, and „Wand anlegen“ connects the new wall there as T", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  fireEvent.click(await wallTool());
+  // wall-001 from (0, 0) to (4, 0).
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+
+  // From (2, 3) down to 6 px below the reference line of wall-001, far from its ends.
+  fireEvent.click(plan, { clientX: 500, clientY: 150 });
+  fireEvent.pointerMove(plan, { clientX: 500, clientY: 306, pointerId: 1 });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "line", start: { x: 2, y: 3 }, end: { x: 2, y: 0 } },
+  ]);
+  fireEvent.click(plan, { clientX: 500, clientY: 306 });
+
+  expect(createWall).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      baseStorey: "storey-ground",
+      start: [2, 3],
+      end: [2, 0],
+      connections: { start: [], end: [], endOnBody: ["wall-001"] },
+    }),
+  );
+  // The scene of the backend has the T joint in both walls.
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+  const state = await backend.projectState();
+  const walls = state.status === "ok" ? state.data.scenes[0].walls : [];
+  expect(walls.map((wall) => wall.connections)).toEqual([
+    { start: [], end: [], body: [{ wallId: "wall-002", end: "end" }] },
+    { start: [], end: [], endOnBody: ["wall-001"] },
+  ]);
+});

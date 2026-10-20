@@ -116,6 +116,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         height: 3.0,
         reference_offset: 0.1,
         corners: Vec::new(),
+        tees: Vec::new(),
         inclination: 0.0,
     };
     let snapshot = snapshot_with_wall(&wall);
@@ -149,6 +150,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
             height: 3.0,
             reference_offset,
             corners: Vec::new(),
+            tees: Vec::new(),
             inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
@@ -178,6 +180,7 @@ fn inclined_walls_match_kernel_bounds_and_volume() {
             reference_offset: 0.0,
             inclination,
             corners: Vec::new(),
+            tees: Vec::new(),
         };
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
@@ -206,6 +209,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
             height: 3.0,
             reference_offset,
             corners: Vec::new(),
+            tees: Vec::new(),
             inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
@@ -733,6 +737,7 @@ fn second_wall(entity_id: &str) -> StraightWall {
         height: 2.8,
         reference_offset: 0.12,
         corners: Vec::new(),
+        tees: Vec::new(),
         inclination: 0.0,
     }
 }

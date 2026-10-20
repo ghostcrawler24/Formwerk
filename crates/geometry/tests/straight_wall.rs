@@ -17,6 +17,7 @@ fn wall(reference_offset: f64) -> StraightWall {
         height: 2.8,
         reference_offset,
         corners: Vec::new(),
+        tees: Vec::new(),
         inclination: 0.0,
     }
 }

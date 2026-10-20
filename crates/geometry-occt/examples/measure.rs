@@ -155,6 +155,7 @@ fn generated_walls(count: u32) -> Vec<StraightWall> {
                 height: 2.8,
                 reference_offset: 0.12,
                 corners: Vec::new(),
+                tees: Vec::new(),
                 inclination: 0.0,
             }
         })

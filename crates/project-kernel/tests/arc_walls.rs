@@ -198,6 +198,7 @@ fn moving_an_arc_wall_and_its_corner_keeps_its_arc_angle() {
             },
             target: [6.0, 4.0],
             connections: Vec::new(),
+            bodies: Vec::new(),
         }),
     )
     .unwrap();

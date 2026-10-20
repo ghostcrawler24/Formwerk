@@ -40,6 +40,7 @@ fn wall(
             }
         },
         corners: Vec::new(),
+        tees: Vec::new(),
     }
 }
 

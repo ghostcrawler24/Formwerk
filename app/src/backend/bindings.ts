@@ -524,7 +524,12 @@ target: [number, number];
  * The wall ends at the target the corner is connected to (Verknüpfung), e.g. the end
  * the pointer snapped to and the ends connected to it; none if left out.
  */
-connections?: WallEndRef[] }
+connections?: WallEndRef[]; 
+/**
+ * IDs of the walls on whose body (reference line) the corner is connected as T at the
+ * target, e.g. the wall the pointer snapped to; none if left out.
+ */
+bodies?: string[] }
 /**
  * Level of a [`ProjectDiagnostic`].
  */
@@ -1053,7 +1058,8 @@ thickness: number;
  */
 referenceOffset: number; 
 /**
- * The wall ends each end of the axis is connected to (Verknüpfung).
+ * The wall ends each end of the axis is connected to (Verknüpfung), the walls on whose
+ * body its ends lie and the wall ends on its body (T).
  */
 connections: WallConnections }
 /**
@@ -1130,8 +1136,9 @@ pens: ScenePen[] }
  */
 export type VolumeUnit = "m3"
 /**
- * Per end of a wall's axis, the wall ends it is connected to; an end without connection
- * has an empty list.
+ * Per end of a wall's axis, the wall ends it is connected to (L) and the walls on whose
+ * body it lies (T), and the wall ends on the wall's own body (T); an end without
+ * connection has empty lists.
  */
 export type WallConnections = { 
 /**
@@ -1141,7 +1148,19 @@ start: WallEndRef[];
 /**
  * The wall ends the end of the axis is connected to.
  */
-end: WallEndRef[] }
+end: WallEndRef[]; 
+/**
+ * IDs of the walls on whose body (reference line) the start lies, as T.
+ */
+startOnBody?: string[]; 
+/**
+ * IDs of the walls on whose body (reference line) the end lies, as T.
+ */
+endOnBody?: string[]; 
+/**
+ * The ends of other walls that lie on the body of this one, as T.
+ */
+body?: WallEndRef[] }
 /**
  * One end of a wall's axis.
  */

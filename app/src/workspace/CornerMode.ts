@@ -43,7 +43,8 @@ interface MovingEnd {
  * Escape bricht ab.“, with the walls with their new ends as preview, → click); the other
  * end stays. The wall ends connected to it (Verknüpfung) go along. Like the wall tool, the
  * pointer snaps onto a wall end within the snap radius (see {@link pointerPoint}), and the
- * corner is connected to that end and the ends connected to it. Afterwards the mode is off
+ * corner is connected to that end and the ends connected to it; on the reference line of
+ * another wall it is connected to its body (T). Afterwards the mode is off
  * and the selection stays. A click on the end itself moves nothing. The answer of the
  * backend goes to `handleChange`, which shows the message of a move the kernel blocks or of
  * an error. When the mode is started and the keys are up to the tools of the floor plan
@@ -85,6 +86,7 @@ export function useCornerMode({
         corner: { wallId: moving.wall.entityId, end: moving.end },
         target: [to.point.x, to.point.y],
         connections: [...to.connections],
+        ...(to.bodies?.length ? { bodies: [...to.bodies] } : {}),
       }),
     );
   }
@@ -97,9 +99,14 @@ export function useCornerMode({
     // The ends of the corner itself go along; it is not connected to them anew.
     const isMoving = (end: WallEndRef) =>
       corner.some((moving) => moving.wall.entityId === end.wallId && moving.end === end.end);
+    // Nor to the body of a wall whose end moves with it.
+    const bodies = (snapped.bodies ?? []).filter(
+      (wallId) => !corner.some((moving) => moving.wall.entityId === wallId),
+    );
     const to: ConnectedPoint = {
       point: snapped.point,
       connections: snapped.connections.filter((end) => !isMoving(end)),
+      ...(bodies.length > 0 ? { bodies } : {}),
     };
     if (event.kind === "move") {
       setTarget(to);
@@ -108,7 +115,12 @@ export function useCornerMode({
     cancel();
     const [first] = corner;
     const current = pointOf(first.wall, first.end);
-    if (to.point.x !== current.x || to.point.y !== current.y || to.connections.length > 0) {
+    if (
+      to.point.x !== current.x ||
+      to.point.y !== current.y ||
+      to.connections.length > 0 ||
+      bodies.length > 0
+    ) {
       void moveCorner(first, to);
     }
   };

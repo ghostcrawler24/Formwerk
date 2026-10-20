@@ -194,6 +194,7 @@ fn project_with_connected_walls(end: [f64; 2]) -> ProjectFixture {
                     end: WallEnd::End,
                 }],
                 end: Vec::new(),
+                ..WallConnections::default()
             },
         }),
     );

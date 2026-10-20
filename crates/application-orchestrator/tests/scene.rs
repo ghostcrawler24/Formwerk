@@ -652,6 +652,7 @@ fn walls_connected_at_an_l_corner_are_cut_on_it_and_a_change_of_one_builds_both_
                     end: WallEnd::End,
                 }],
                 end: Vec::new(),
+                ..WallConnections::default()
             },
             ..wall_from([4.0, 0.0], [4.0, 3.0])
         })
