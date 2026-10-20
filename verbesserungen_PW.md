@@ -4,10 +4,7 @@ Verbesserungen M4L:
 - cursor/Maus normele darstellung kein kreutz und gegengeetzte frabe vom hinter grund.
 
 - wenn elemente verbunden sind zb. eine wandecke und man nur eine der beiden vebunden elemente ausgewählt hat und man es verschiebt wird die verbindung unterbrochen. Es müssen beide augewählt sein an den ecken und nur dan bleibt die verbindung bestehnen.
-- wenn man zwei wände die nicht verbunden kann man beide auswählen und sie mit einem knopf verbinden 
-
-
-
+- wenn man zwei wände die nicht verbunden kann man beide auswählen und sie mit einem knopf verbinden
 
 
 
