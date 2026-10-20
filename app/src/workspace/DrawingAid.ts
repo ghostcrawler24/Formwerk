@@ -4,6 +4,7 @@ import {
   alongAndAcross,
   axisArc,
   axisPoint,
+  facesAcrossAxis,
   pointBeside,
   wallLength,
 } from "../plan/WallPlan";
@@ -109,6 +110,36 @@ function snapToReferenceLine(
     connections: [],
     bodies: [nearest.wall.entityId],
   };
+}
+
+/**
+ * The point on a long edge (Kante) of one of `walls` nearest to `pointer`, which lies outside
+ * the body of that wall, strictly between its ends and within {@link SNAP_PIXELS} of the edge
+ * on the screen, at the scale of the view, on the straight face or on the arc. It connects
+ * nothing: only „Messen“ snaps onto edges. Inside the body nothing snaps onto an edge, so a
+ * click there still hits the wall. `null` if there is none; of two edges equally near, the
+ * first in the order of `walls` wins.
+ */
+function snapToEdge(pointer: ViewportPointer, walls: readonly SceneWall[]): ConnectedPoint | null {
+  const radius = SNAP_PIXELS / pointer.pixelsPerMetre;
+  let nearest: { wall: SceneWall; along: number; face: number; distance: number } | null = null;
+  for (const wall of walls) {
+    const { along, across, length } = alongAndAcross(wall, pointer.point);
+    const [right, left] = facesAcrossAxis(wall);
+    if (!(along > 0 && along < length) || (across > right && across < left)) {
+      continue;
+    }
+    const face = across <= right ? right : left;
+    const distance = Math.abs(across - face);
+    if (distance <= radius && (nearest === null || distance < nearest.distance)) {
+      nearest = { wall, along, face, distance };
+    }
+  }
+  if (nearest === null) {
+    return null;
+  }
+  const [x, y] = pointBeside(nearest.wall, nearest.along, nearest.face);
+  return { point: { x: toNanometres(x), y: toNanometres(y) }, connections: [] };
 }
 
 /**
@@ -309,6 +340,7 @@ export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   midpoint: "Mitte",
   intersection: "Schnittpunkt",
   referenceLine: "Auf Bezugslinie",
+  edge: "Kante",
 };
 
 /** What a tool hands the drawing aid (Zeichenhilfe) for each pointer. */
@@ -330,6 +362,11 @@ export interface DrawingAidInput {
    * is the pointer to the millimetre, connected to nothing, without a snap marker.
    */
   readonly snapping?: boolean;
+  /**
+   * Whether the pointer also snaps onto the long edges of the walls (see {@link snapToEdge}),
+   * after the reference lines; left out, it does not. Only „Messen“ asks for it.
+   */
+  readonly edges?: boolean;
   /**
    * The units of the project, in which the live display (Live-Anzeige) writes length and
    * angle from `origin`; without them, or without `origin`, there is none.
@@ -392,8 +429,8 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
  * of `input` sets among its walls. In this order it is a wall end it snaps to (see
  * {@link snapToWallEnd}), the middle of a wall (see {@link snapToMidpoint}), the crossing of
  * two reference lines (see {@link snapToIntersection}), a point on a reference line it snaps
- * to (see {@link snapToReferenceLine}), or else the pointer to the millimetre, connected to
- * nothing.
+ * to (see {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
+ * (see {@link snapToEdge}), or else the pointer to the millimetre, connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
  * its hint text ({@link SNAP_TEXTS}). With the snap off (`snapping` false), it is always
  * the pointer to the millimetre.
@@ -432,6 +469,7 @@ function snappedAid(input: DrawingAidInput): DrawingAid {
         ["midpoint", snapToMidpoint(pointer, walls)],
         ["intersection", snapToIntersection(pointer, walls)],
         ["referenceLine", snapToReferenceLine(pointer, walls)],
+        ["edge", input.edges === true ? snapToEdge(pointer, walls) : null],
       ]
     : [];
   for (const [snap, point] of snapped) {

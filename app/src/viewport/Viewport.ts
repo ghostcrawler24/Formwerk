@@ -255,10 +255,10 @@ export interface PreviewOutlines {
  * (`"endpoint"`, „Endpunkt“), the middle of the reference line of a wall (`"midpoint"`,
  * „Mitte“), the point where the reference lines of two walls cross, extended beyond their
  * ends (`"intersection"`, „Schnittpunkt“), or a point on the reference line of a wall
- * between its ends (`"referenceLine"`, „Auf Bezugslinie“). A new kind is a new value here
- * and a symbol in the viewport.
+ * between its ends (`"referenceLine"`, „Auf Bezugslinie“), or a point on a long edge of a
+ * wall (`"edge"`, „Kante“). A new kind is a new value here and a symbol in the viewport.
  */
-export type SnapKind = "endpoint" | "midpoint" | "intersection" | "referenceLine";
+export type SnapKind = "endpoint" | "midpoint" | "intersection" | "referenceLine" | "edge";
 
 /**
  * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the
@@ -287,13 +287,16 @@ export interface PreviewGuideLine {
 /**
  * A dimension line (Maßlinie) of a measurement: from `start` to `end`, with a tick of the
  * same size on the screen at every zoom across each end, and the text `text` over its
- * middle, e.g. „5.00 m · 53.1° · Δx 3.00 · Δy 4.00“.
+ * middle, e.g. „5.00 m · 53.1° · Δx 3.00 · Δy 4.00“. With `reference`, the abbreviation of
+ * the reference (Bezug) the value is measured at, e.g. „IK“ for the inner edge, the text is
+ * led by it: „IK · Abstand 3.76 m · Winkel 0.0°“.
  */
 export interface PreviewDimension {
   readonly kind: "dimension";
   readonly start: ProjectPoint;
   readonly end: ProjectPoint;
   readonly text: string;
+  readonly reference?: string;
 }
 
 /**
@@ -1477,7 +1480,10 @@ export class Viewport {
 
     const label = document.createElement("div");
     label.className = "viewport-dimension-label";
-    label.textContent = dimension.text;
+    label.textContent =
+      dimension.reference === undefined
+        ? dimension.text
+        : `${dimension.reference} · ${dimension.text}`;
     // The middle of the line, in px from the top left corner of the element.
     const x = (start.x + end.x) / 2;
     const y = (start.y + end.y) / 2;
@@ -1634,7 +1640,7 @@ function overScene<T extends Line | Points>(shape: T): T {
 /**
  * The symbol of a snap marker of the kind `snap`, as line pieces around its point, from −1
  * to 1 for half its size: a square on a wall end, a triangle on a middle, a diamond on an
- * intersection, a cross on a reference line.
+ * intersection, a cross on a reference line, two parallel bars on an edge.
  */
 function snapSymbol(snap: SnapKind): PlanSegment[] {
   switch (snap) {
@@ -1667,6 +1673,17 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
         [
           [-1, 1],
           [1, -1],
+        ],
+      ];
+    case "edge":
+      return [
+        [
+          [-1, -0.5],
+          [1, -0.5],
+        ],
+        [
+          [-1, 0.5],
+          [1, 0.5],
         ],
       ];
   }

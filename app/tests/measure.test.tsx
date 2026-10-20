@@ -282,7 +282,7 @@ test("a click with „Messen“ on the body of a wall, beside every snap point, 
     "Länge 4.00 m · Dicke 0.24 m · Höhe 2.80 m · Fläche 11.20 m² · Anfang 0.00, 0.00 · Ende 4.00, 0.00";
   await waitFor(() =>
     expect(dimensions(plan)).toEqual([
-      { kind: "dimension", start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, text },
+      { kind: "dimension", start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, text, reference: "BL" },
     ]),
   );
   expect(measurement()).toHaveTextContent(text);
@@ -319,7 +319,125 @@ test("a click with „Messen“ on the body of an arc wall shows the length alon
         start: { x: 0, y: 0 },
         end: { x: 4, y: 0 },
         text: "Länge 6.28 m · Dicke 0.50 m · Höhe 2.50 m · Fläche 15.71 m² · Anfang 0.00, 0.00 · Ende 4.00, 0.00",
+        reference: "BL",
       },
     ]),
   );
+});
+
+/** The point (x, y) of the project on `plan`, whose view shows `centre` in its middle. */
+function onPlan(plan: HTMLElement, centre: { x: number; y: number }, x: number, y: number) {
+  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
+  return { clientX: 400 + scale * (x - centre.x), clientY: 300 - scale * (y - centre.y) };
+}
+
+test("clicks with „Messen“ on two parallel walls show the perpendicular distance of the chosen reference, the axes or the clear width between the inner edges, with its abbreviation", async () => {
+  // Axes 4 m apart, 0.24 m thick, reference side in the middle.
+  const backend = wallsBackend([
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    { entityId: "wall-002", start: { x: 0, y: 4 }, end: { x: 4, y: 4 } },
+  ]);
+  const plan = await openPlan(backend);
+  const spies = changes(backend);
+  // The plan shows the footprints from (0, −0.12) to (4, 4.12) around (2, 2).
+  const centre = { x: 2, y: 2 };
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  expect(await action("Bezug: Bezugslinie")).toBeEnabled();
+  // On each body, beside every snap point.
+  fireEvent.click(plan, onPlan(plan, centre, 1, 0.1));
+  fireEvent.click(plan, onPlan(plan, centre, 1, 3.9));
+
+  await waitFor(() => expect(dimensions(plan)).toHaveLength(2));
+  expect(dimensions(plan)[1]).toEqual({
+    kind: "dimension",
+    start: { x: 2, y: 0 },
+    end: { x: 2, y: 4 },
+    text: "Abstand 4.00 m · Winkel 0.0°",
+    reference: "BL",
+  });
+  expect(measurement()).toHaveTextContent("Abstand 4.00 m · Winkel 0.0°");
+  const labels = [...document.querySelectorAll(".viewport-dimension-label")].map(
+    (label) => label.textContent,
+  );
+  expect(labels).toContain("BL · Abstand 4.00 m · Winkel 0.0°");
+
+  fireEvent.click(await action("Bezug: Bezugslinie"));
+  expect(await action("Bezug: Innenkante")).toBeEnabled();
+  fireEvent.click(plan, onPlan(plan, centre, 1, 0.1));
+  fireEvent.click(plan, onPlan(plan, centre, 1, 3.9));
+
+  await waitFor(() => expect(dimensions(plan)).toHaveLength(4));
+  expect(dimensions(plan)[3]).toEqual({
+    kind: "dimension",
+    start: { x: 2, y: 0.12 },
+    end: { x: 2, y: 3.88 },
+    text: "Abstand 3.76 m · Winkel 0.0°",
+    reference: "IK",
+  });
+  for (const spy of spies) {
+    expect(spy).not.toHaveBeenCalled();
+  }
+});
+
+test("with „Messen“ a point beside the body of a wall snaps onto its long edge, with the marker „Kante“", async () => {
+  const backend = wallsBackend([
+    {
+      entityId: "wall-001",
+      start: { x: 0, y: 0 },
+      end: { x: 4, y: 0 },
+      measures: { thickness: 0.24, height: 2.8 },
+    },
+  ]);
+  const plan = await openPlan(backend);
+  // The plan shows the footprint from (0, −0.12) to (4, 0.12) around (2, 0).
+  const centre = { x: 2, y: 0 };
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  // 0.04 m outside the left long face at y = 0.12, within the snap radius.
+  fireEvent.pointerMove(plan, { ...onPlan(plan, centre, 1, 0.16), pointerId: 1 });
+  await waitFor(() =>
+    expect(
+      viewportContent(plan)?.preview.filter((shape) => shape.kind === "snapMarker"),
+    ).toEqual([{ kind: "snapMarker", snap: "edge", point: { x: 1, y: 0.12 }, text: "Kante" }]),
+  );
+
+  fireEvent.click(plan, onPlan(plan, centre, 1, 0.16));
+  fireEvent.click(plan, onPlan(plan, centre, 1, 1));
+  await waitFor(() =>
+    expect(dimensions(plan)).toEqual([
+      {
+        kind: "dimension",
+        start: { x: 1, y: 0.12 },
+        end: { x: 1, y: 1 },
+        text: "0.88 m · 90.0° · Δx 0.00 · Δy 0.88",
+      },
+    ]),
+  );
+});
+
+test("clicks with „Messen“ on two walls at 90° show the angle between them and no distance", async () => {
+  const backend = wallsBackend([
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 3, y: 0 } },
+    { entityId: "wall-002", start: { x: 5, y: 1 }, end: { x: 5, y: 3 } },
+  ]);
+  const plan = await openPlan(backend);
+  // The plan shows the footprints from (0, −0.12) to (5.12, 3) around (2.56, 1.44).
+  const centre = { x: 2.56, y: 1.44 };
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  fireEvent.click(plan, onPlan(plan, centre, 1, 0.1));
+  fireEvent.click(plan, onPlan(plan, centre, 5.1, 2.5));
+
+  await waitFor(() => expect(dimensions(plan)).toHaveLength(2));
+  // On the crossing of the two reference lines, extended.
+  expect(dimensions(plan)[1]).toEqual({
+    kind: "dimension",
+    start: { x: 5, y: 0 },
+    end: { x: 5, y: 0 },
+    text: "Winkel 90.0°",
+    reference: "BL",
+  });
+  expect(measurement()).toHaveTextContent("Winkel 90.0°");
+  expect(measurement()).not.toHaveTextContent("Abstand");
 });
