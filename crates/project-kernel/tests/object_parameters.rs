@@ -5,8 +5,8 @@
 use project_kernel::{
     CadAttributeKind, ChangeStatus, ParameterBound, ParameterCondition, ParameterGroup,
     ParameterKind, ParameterOption, ParameterSetting, ParameterValue, ProjectChange,
-    ProjectKernelError, apply_change, load_project, object_parameters, parameter_list,
-    validate_project_path,
+    ProjectKernelError, applicable_settings, apply_change, load_project, object_parameters,
+    parameter_list, tool_standard_values, validate_project_path,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -778,4 +778,74 @@ fn what_the_parameter_list_does_not_allow_is_an_invalid_change() {
         );
         assert_eq!(fixture.files(), files_before, "{reason}");
     }
+}
+
+#[test]
+fn the_standard_values_of_the_wall_tool_are_those_of_the_kernel_on_the_layer_wand() {
+    let fixture = project_with_cad_attributes();
+    let snapshot = load_project(fixture.path()).unwrap();
+
+    let values = tool_standard_values(&snapshot, "wall").expect("the wall has a parameter list");
+
+    let keys = parameter_list("wall")
+        .unwrap()
+        .into_iter()
+        .map(|parameter| parameter.key)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        values
+            .iter()
+            .map(|setting| setting.key.clone())
+            .collect::<Vec<_>>(),
+        keys,
+        "one value per parameter, in the order of the list"
+    );
+    let value = |key: &str| {
+        values
+            .iter()
+            .find(|setting| setting.key == key)
+            .and_then(|setting| setting.value.clone())
+    };
+    assert_eq!(value("height"), Some(number(2.8)));
+    assert_eq!(value("thickness"), Some(number(0.24)));
+    assert_eq!(value("structure"), Some(text("thickness")));
+    assert_eq!(value("referenceSide"), Some(text("center")));
+    assert_eq!(value("arcAngle"), Some(number(0.0)));
+    assert_eq!(value("inclination"), Some(number(0.0)));
+    assert_eq!(value("baseOffset"), Some(number(0.0)));
+    assert_eq!(value("layerRef"), Some(text("layer-001")));
+    assert_eq!(value("assemblyRef"), None);
+    assert_eq!(value("topStorey"), None);
+    assert_eq!(tool_standard_values(&snapshot, "roof"), None);
+}
+
+#[test]
+fn applicable_settings_leave_out_what_does_not_apply_with_the_others_and_empty_values_that_cannot_be_empty()
+ {
+    let settings = vec![
+        set("structure", text("assembly")),
+        set("assemblyRef", text("assembly-exterior-wall")),
+        // Beside an Assembly a thickness does not apply.
+        set("thickness", number(0.3)),
+        // A height cannot be empty.
+        ParameterSetting {
+            key: "height".to_string(),
+            value: None,
+        },
+        // The boundary applies only with `layer`.
+        set("referenceSide", text("center")),
+        set("referenceLayerBoundary", number(1.0)),
+        // Unknown: the kernel decides when the wall is made.
+        set("colour", text("red")),
+    ];
+
+    let kept = applicable_settings("wall", &settings)
+        .into_iter()
+        .map(|setting| setting.key)
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        kept,
+        ["structure", "assemblyRef", "referenceSide", "colour"]
+    );
 }

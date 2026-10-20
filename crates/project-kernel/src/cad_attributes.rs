@@ -147,19 +147,22 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         lines(horizontal, "Linien 0°", json!([family(0.0, 1.0)])),
     ];
 
-    let surface = |id: &str, name: &str, color: &str, roughness: f64| {
-        json!({
-            "id": id, "name": name, "color": color, "texture": null,
-            "textureSize": [1.0, 1.0], "roughness": roughness, "metalness": 0.0,
-            "transparency": 0.0
-        })
-    };
+    // Each with the supplied texture of its Building Material, one picture covering
+    // `size` metres, so that „voll gerendert“ shows textures at once.
+    let surface =
+        |id: &str, name: &str, color: &str, texture: &str, size: [f64; 2], roughness: f64| {
+            json!({
+                "id": id, "name": name, "color": color, "texture": format!("builtin:{texture}"),
+                "textureSize": size, "roughness": roughness, "metalness": 0.0,
+                "transparency": 0.0
+            })
+        };
     let surface_entries = vec![
-        surface(&surfaces[0], "Beton", "#a6a6a6", 0.9),
-        surface(&surfaces[1], "Mauerwerk", "#b5651d", 0.9),
-        surface(&surfaces[2], "Dämmung", "#f2e394", 1.0),
-        surface(&surfaces[3], "Putz", "#f5f5f0", 0.8),
-        surface(&surfaces[4], "Holz", "#c49a6c", 0.6),
+        surface(&surfaces[0], "Beton", "#a6a6a6", "beton", [1.0, 1.0], 0.9),
+        surface(&surfaces[1], "Mauerwerk", "#b5651d", "ziegel", [0.5, 0.25], 0.9),
+        surface(&surfaces[2], "Dämmung", "#f2e394", "daemmung", [0.5, 0.5], 1.0),
+        surface(&surfaces[3], "Putz", "#f5f5f0", "putz", [1.0, 1.0], 0.8),
+        surface(&surfaces[4], "Holz", "#c49a6c", "holz", [1.0, 1.0], 0.6),
     ];
 
     let material =

@@ -78,7 +78,8 @@ export interface Tools {
  *
  * A double click on „Wand“ switches the wall tool on and opens its Werkzeug-Voreinstellungen,
  * like the action „Werkzeug-Voreinstellungen“ of the menu „Einstellungen“ and Strg+T without
- * a selection; Strg+T with one opens the settings of the selection.
+ * a selection while the wall tool is on; with „Auswahl“ on, Strg+T without a selection does
+ * nothing, as in 3D. Strg+T with one opens the settings of the selection.
  *
  * The action „Löschen“, Entf and Backspace delete the selection and cancel such an action
  * (see {@link useDeleteAction}, which hands its answer to `handleChange` as well). The
@@ -209,11 +210,13 @@ export function useTools({
     Q: () => switchTo("selection"),
     W: () => switchTo("wall"),
     Escape: () => escapeSteps.some((step) => step()),
+    // The settings of the selection; without one the presets of the active tool, which
+    // only the wall tool has in M3: with „Auswahl“ on there is nothing to open, as in 3D.
     "Ctrl+T": () => {
       cancelEdit();
       if (selection.ids.size > 0) {
         openSettings([...selection.ids]);
-      } else {
+      } else if (tool === "wall") {
         openPresets();
       }
     },

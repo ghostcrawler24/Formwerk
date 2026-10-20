@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -180,4 +181,36 @@ test("a surface has a colour field and a supplied texture to choose", async () =
   expect(within(dialog).getByLabelText("Farbe")).toHaveValue("#a6a6a6");
   const texture = within(dialog).getByRole("combobox", { name: "Textur" });
   expect(within(texture).getByRole("option", { name: "Ziegel" })).toBeInTheDocument();
+});
+
+test("a hidden layer takes its walls out of the floor plan, and showing it again brings them back", async () => {
+  await openAttributesMenu(musterhausBackend());
+  fireEvent.click(screen.getByRole("menuitem", { name: "Layer" }));
+  const cancel = within(await screen.findByRole("dialog", { name: "Layer" })).getByRole("button", {
+    name: "Abbrechen",
+  });
+  fireEvent.click(cancel);
+  const plan = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
+  expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]);
+
+  /** „Sichtbar“ of the Layer „Wand“ set to `visible` in its editor, OK. */
+  const setVisible = async (visible: boolean) => {
+    fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Attribute" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Layer" }));
+    const dialog = await screen.findByRole("dialog", { name: "Layer" });
+    const entries = within(dialog).getByRole("listbox", { name: "Einträge" });
+    fireEvent.click(await within(entries).findByRole("option", { name: /Wand/ }));
+    const checkbox = within(dialog).getByRole("checkbox", { name: "Sichtbar" });
+    if ((checkbox as HTMLInputElement).checked !== visible) {
+      fireEvent.click(checkbox);
+    }
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Layer" })).toBeNull());
+  };
+
+  await setVisible(false);
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
+
+  await setVisible(true);
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 });

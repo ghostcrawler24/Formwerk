@@ -3,7 +3,7 @@
 //! extruded along the leaning vector, its top edge horizontal and its height measured
 //! vertically; its plan cut is its footprint moved by the lean up to the cut plane.
 
-use geometry::{CutArea, PlanCut, Profile, Solid, StraightWall};
+use geometry::{CutArea, PlanCut, Profile, Solid, WallBody};
 
 /// The inclination (degrees) whose tangent is 0.25: the top moves 0.25 m across per metre
 /// of height.
@@ -13,8 +13,8 @@ fn quarter_lean() -> f64 {
 
 /// A wall along x from 0 to 4 on z = 0.5, 2.8 high, its axis its left face (the layers lie
 /// below y = 0, to its right): plaster 0.25, concrete 0.5.
-fn wall(inclination: f64) -> StraightWall {
-    StraightWall {
+fn wall(inclination: f64) -> WallBody {
+    WallBody {
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],

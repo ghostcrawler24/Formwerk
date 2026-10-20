@@ -4,9 +4,9 @@
 //! of general operations, goes in, a [`DisplayMesh`] or a [`GeometryError`] comes out
 //! (ADR 0006). [`GeometryEngine`] is the replaceable part; this crate holds no engine and
 //! does not depend on one. What a building element looks like as a solid is neutral code
-//! here: a straight wall in neutral types ([`StraightWall`]) becomes one extrusion per
-//! layer, each its strip of the footprint, and has a floor plan cut at the cut plane
-//! ([`StraightWall::plan_cut`]) without any engine. `OpenCascadeEngine` in the crate `geometry-occt` implements
+//! here: a wall in neutral types ([`WallBody`]), straight or on an arc, upright or
+//! inclined, becomes one extrusion per layer, each its strip of the footprint, and has a floor plan cut at the cut plane
+//! ([`WallBody::plan_cut`]) without any engine. `OpenCascadeEngine` in the crate `geometry-occt` implements
 //! it with OpenCascade (ADR 0003), and [`contract`] checks what every engine must
 //! deliver. Coordinates are project coordinates in metres with Z up.
 //!
@@ -38,10 +38,10 @@ pub use solid::{Profile, Segment, Solid, circle_through};
 /// same height) becomes display meshes.
 ///
 /// A wall of a project comes from the kernel's typed wall parameters:
-/// `StraightWall::from(&wall_parameters)`, with the partners of its L corners and T joints
-/// [`StraightWall::joined`].
+/// `WallBody::from(&wall_parameters)`, with the partners of its L corners and T joints
+/// [`WallBody::joined`].
 #[derive(Debug, Clone, PartialEq)]
-pub struct StraightWall {
+pub struct WallBody {
     /// ID of the wall's 3D Object (a Project Entity ID); the display mesh carries it.
     pub entity_id: String,
     /// Start point of the axis in project coordinates (metres).
@@ -82,7 +82,7 @@ pub struct StraightWall {
     pub tees: Vec<WallTee>,
 }
 
-/// A T joint (Verknüpfung end to body) of a [`StraightWall`], as the wall sees it. The
+/// A T joint (Verknüpfung end to body) of a [`WallBody`], as the wall sees it. The
 /// butting wall ends at the near face of the through wall; its layers of higher
 /// intersection priority reach into the through wall up to its first layer of the same or
 /// higher priority, and the through wall's layers they pass are cut away there. The joint
@@ -91,22 +91,22 @@ pub struct StraightWall {
 #[derive(Debug, Clone, PartialEq)]
 pub enum WallTee {
     /// The end `end` of the wall butts against the body of `through`.
-    Butts { end: WallEnd, through: StraightWall },
+    Butts { end: WallEnd, through: WallBody },
     /// The end `partner_end` of `partner` butts against the body of the wall.
     Receives {
-        partner: StraightWall,
+        partner: WallBody,
         partner_end: WallEnd,
     },
 }
 
-/// An L corner (Verknüpfung end to end) at one end of a [`StraightWall`]: the partner wall
+/// An L corner (Verknüpfung end to end) at one end of a [`WallBody`]: the partner wall
 /// and its end that meet there. The partner's own corners do not count.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WallCorner {
     /// The end of the wall at the corner.
     pub end: WallEnd,
     /// The other wall of the corner.
-    pub partner: StraightWall,
+    pub partner: WallBody,
     /// The partner's end at the corner.
     pub partner_end: WallEnd,
 }
@@ -127,7 +127,7 @@ impl From<project_kernel::WallEnd> for WallEnd {
     }
 }
 
-impl StraightWall {
+impl WallBody {
     /// Total thickness across the axis (metres): the sum of the layers' thicknesses.
     pub fn thickness(&self) -> f64 {
         self.layer_thicknesses.iter().sum()
@@ -200,9 +200,9 @@ impl StraightWall {
 
     /// One solid per layer, in the order of the layers: the layer's strip of the footprint at
     /// axis height, extruded by the wall's height straight up, or for an inclined wall along
-    /// the vector leaning across the axis by [`StraightWall::inclination`]. The strips lie
+    /// the vector leaning across the axis by [`WallBody::inclination`]. The strips lie
     /// next to each other without gap, from the left face given by
-    /// [`StraightWall::faces_across_axis`] to the right one. Each footprint runs
+    /// [`WallBody::faces_across_axis`] to the right one. Each footprint runs
     /// counter-clockwise seen from above: right of the start, right of the end, left of the
     /// end, left of the start. On an arc wall the long faces are exact arcs, concentric with
     /// the axis, and the ends radial lines. An inclined axis has no solid.
@@ -242,7 +242,7 @@ impl StraightWall {
     /// [`CutArea`] per layer, from the left face to the right one, neighbouring layers of
     /// the same Building Material as one. Below a plane at or above its top the wall shows
     /// its outline ([`PlanCut::Below`]), above the plane nothing. The polygons run like the
-    /// footprints of [`StraightWall::layer_solids`], arcs split into chords no farther than
+    /// footprints of [`WallBody::layer_solids`], arcs split into chords no farther than
     /// [`CHORD_TOLERANCE`] from them. An inclined wall is cut where it leans to at the
     /// plane: its footprint moved across the axis by its lean up to the plane, and its
     /// outline below the plane spans its bottom and its top. An inclined axis has no plan
@@ -344,7 +344,7 @@ impl StraightWall {
 
 /// The wall of the Project Kernel's typed wall parameters, with the same ID, axis, arc
 /// angle, layer thicknesses, height and reference line.
-impl From<&WallParameters> for StraightWall {
+impl From<&WallParameters> for WallBody {
     fn from(wall: &WallParameters) -> Self {
         let [axis_start, axis_end] = wall.axis();
         Self {
@@ -446,7 +446,7 @@ pub const CUT_PLANE_HEIGHT: f64 = 1.1;
 /// for display (metres).
 pub const CHORD_TOLERANCE: f64 = 0.001;
 
-/// What the floor plan shows of a wall ([`StraightWall::plan_cut`]).
+/// What the floor plan shows of a wall ([`WallBody::plan_cut`]).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlanCut {
     /// The cut plane cuts the wall: its cut areas from the left face to the right one.
@@ -576,7 +576,7 @@ pub fn wall_meshes(
     walls
         .iter()
         .flat_map(
-            |wall| match StraightWall::joined(wall, &walls).display_meshes(engine) {
+            |wall| match WallBody::joined(wall, &walls).display_meshes(engine) {
                 Ok(meshes) => meshes.into_iter().map(Ok).collect(),
                 Err(error) => vec![Err(error)],
             },

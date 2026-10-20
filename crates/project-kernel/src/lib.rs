@@ -51,8 +51,8 @@ pub use derivation::{
 };
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, check_tool_setting, object_parameters,
-    parameter_list,
+    ParameterOption, ParameterSetting, ParameterValue, applicable_settings, check_tool_setting,
+    object_parameters, parameter_list, tool_standard_values,
 };
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,

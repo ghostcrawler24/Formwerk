@@ -4,9 +4,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
-import { useAction, type Action } from "../src/layout/contract";
-import { Shell } from "../src/layout/Shell";
-import { Topbar } from "../src/workspace/Topbar";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -35,6 +32,12 @@ function musterhaus(): ProjectState {
   return project;
 }
 
+/**
+ * How long a `findBy…` waits for the App to answer: the default of 1 s is too short when the
+ * whole suite runs under load, since opening a project renders the whole workspace.
+ */
+const WAIT = { timeout: 5000 };
+
 /** The plan shows wall-001 at y ≈ 522 px. */
 const ON_WALL_001 = { clientX: 400, clientY: 522 };
 
@@ -47,9 +50,9 @@ function musterhausBackend(project = musterhaus()): MockBackendClient {
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Projekt" });
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }, WAIT));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" }, WAIT);
+  await within(screen.getByRole("banner")).findByRole("button", { name: "Projekt" }, WAIT);
   return plan;
 }
 
@@ -61,8 +64,8 @@ function choose(menu: string, item: string): void {
 
 /** The dialog „Projekt-Einstellungen“, once its fields are there. */
 async function projectSettingsDialog(): Promise<HTMLElement> {
-  const dialog = await screen.findByRole("dialog", { name: "Projekt-Einstellungen" });
-  await within(dialog).findByRole("combobox", { name: "Länge" });
+  const dialog = await screen.findByRole("dialog", { name: "Projekt-Einstellungen" }, WAIT);
+  await within(dialog).findByRole("combobox", { name: "Länge" }, WAIT);
   return dialog;
 }
 
@@ -72,55 +75,11 @@ function doubleClick(plan: HTMLElement, at: { clientX: number; clientY: number }
   fireEvent.dblClick(plan, at);
 }
 
-/** Offers `actions` through the layout contract, in their order, and shows nothing. */
-function Offering({ actions }: { actions: readonly Action[] }) {
-  return actions.map((action) => <Offer key={action.id} action={action} />);
-}
-
-function Offer({ action }: { action: Action }) {
-  useAction(action);
-  return null;
-}
-
-test("the topbar shows the actions that name a menu in that menu and the others as buttons", () => {
-  const ran: string[] = [];
-  const action = (id: string, label: string, menu?: Action["menu"]): Action => ({
-    id,
-    label,
-    menu,
-    run: () => ran.push(id),
-  });
-  render(
-    <Shell
-      registrations={[
-        {
-          id: "topbar",
-          title: "Topbar",
-          place: "topbar",
-          component: <Topbar projectName="Musterhaus" onCloseProject={() => {}} />,
-        },
-        {
-          id: "offering",
-          title: "Werkzeuge",
-          place: "left",
-          component: (
-            <Offering
-              actions={[
-                action("tool-presets", "Werkzeug-Voreinstellungen", "settings"),
-                action("wall", "Wand"),
-                action("layers", "Layer", "attributes"),
-                action("storeys", "Geschosse", "project"),
-                action("pens", "Stifte", "attributes"),
-              ]}
-            />
-          ),
-        },
-      ]}
-    />,
-  );
+test("the topbar shows the actions that name a menu in that menu and the others as buttons", async () => {
+  await openPlan(musterhausBackend());
   const topbar = screen.getByRole("banner");
 
-  // The menus in their fixed order, then the actions without a menu.
+  // The menus in their fixed order; the tools, which name no menu, stay buttons.
   const menus = within(topbar)
     .getAllByRole("button")
     .filter((button) => button.getAttribute("aria-haspopup") === "menu")
@@ -138,12 +97,21 @@ test("the topbar shows the actions that name a menu in that menu and the others 
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
     "Layer",
     "Stifte",
+    "Schraffur-Muster",
+    "Baustoffe",
+    "Oberflächen",
+    "Aufbauten",
   ]);
 
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Stifte" }));
 
-  expect(ran).toEqual(["pens"]);
+  expect(await screen.findByRole("dialog", { name: "Stifte" }, WAIT)).toBeInTheDocument();
   expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Stifte" })).getByRole("button", {
+      name: "Abbrechen",
+    }),
+  );
 
   fireEvent.click(within(topbar).getByRole("button", { name: "Projekt" }));
   fireEvent.keyDown(screen.getByRole("menu", { name: "Projekt" }), { key: "Escape" });
@@ -197,7 +165,7 @@ test("Projekt-Einstellungen shows info, units and elevation and sends only what 
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT);
   expect(change).toHaveBeenCalledTimes(1);
   expect(change).toHaveBeenCalledWith([
     { key: "projectInfo.client", value: "Familie Muster" },
@@ -234,7 +202,7 @@ test("blocked Projekt-Einstellungen stay open with the core's message", async ()
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+  expect(await within(dialog).findByRole("alert", {}, WAIT)).toHaveTextContent(
     "Die Projekt-Einstellungen wurden nicht geändert: so nicht.",
   );
   expect(screen.getByRole("dialog", { name: "Projekt-Einstellungen" })).toBe(dialog);
@@ -252,8 +220,8 @@ test("lengths in the settings dialog and the coordinates of the status bar follo
   expect(screen.getByRole("contentinfo")).toHaveTextContent(/x \d+\.\d cm · y -?\d+\.\d cm/);
 
   doubleClick(plan, ON_WALL_001);
-  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
-  const height = await within(dialog).findByRole("textbox", { name: "Höhe (cm)" });
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" }, WAIT);
+  const height = await within(dialog).findByRole("textbox", { name: "Höhe (cm)" }, WAIT);
 
   expect(height).toHaveValue("280.0");
   expect(within(dialog).getByRole("textbox", { name: "Dicke (cm)" })).toHaveValue("24.0");
@@ -263,7 +231,7 @@ test("lengths in the settings dialog and the coordinates of the status bar follo
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT);
   expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "thickness", value: 0.365 }]);
 });
 
@@ -272,23 +240,23 @@ test("a length the dialog shows rounded is not sent unless it is changed", async
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
   doubleClick(plan, ON_WALL_001);
-  let dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
-  fireEvent.change(await within(dialog).findByRole("textbox", { name: "Dicke (m)" }), {
+  let dialog = await screen.findByRole("dialog", { name: "Einstellungen" }, WAIT);
+  fireEvent.change(await within(dialog).findByRole("textbox", { name: "Dicke (m)" }, WAIT), {
     target: { value: "0.365" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT);
   change.mockClear();
 
   doubleClick(plan, ON_WALL_001);
-  dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
-  const thickness = await within(dialog).findByRole("textbox", { name: "Dicke (m)" });
+  dialog = await screen.findByRole("dialog", { name: "Einstellungen" }, WAIT);
+  const thickness = await within(dialog).findByRole("textbox", { name: "Dicke (m)" }, WAIT);
   expect(thickness).toHaveValue("0.37");
   fireEvent.change(within(dialog).getByRole("combobox", { name: "Bezugsseite" }), {
     target: { value: "left" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT);
   expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "referenceSide", value: "left" }]);
 });

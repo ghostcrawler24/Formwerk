@@ -33,41 +33,36 @@ use crate::{Orchestrator, OrchestratorError, ParameterSetting, ParameterValue};
 /// Name of the file in the user-local folder.
 const TOOL_PRESETS_FILE: &str = "tool-presets.json";
 
-/// Thickness of a new wall without its Assembly (metres).
-const FALLBACK_THICKNESS: f64 = 0.24;
-
 impl Orchestrator {
     /// The Werkzeug-Voreinstellungen of the tool `tool` (e.g. `wall`): a value for each
     /// parameter of its Main Node's list, in its order, as saved, else the standard value
-    /// (for the wall height 2.80 m, thickness 0.24 m without Building Material, Reference
-    /// Side centre, straight, upright, without offset and Top Storey, on the Layer „Wand“ of
-    /// the open project, else its first). A reference the open project lacks is given as
-    /// saved; [`Orchestrator::create_wall`] replaces it. An error without an open project or for a tool without a list.
+    /// the kernel gives for the open project ([`project_kernel::tool_standard_values`]). A
+    /// reference the open project lacks is given as saved; [`Orchestrator::create_wall`]
+    /// replaces it. An error without an open project or for a tool without a list.
     pub fn tool_presets(&self, tool: &str) -> Result<Vec<ParameterSetting>, OrchestratorError> {
         let snapshot = &self.current_project()?.snapshot;
-        let list = project_kernel::parameter_list(tool).ok_or_else(|| {
+        let standard = project_kernel::tool_standard_values(snapshot, tool).ok_or_else(|| {
             OrchestratorError::NoParameterList {
                 tool: tool.to_string(),
             }
         })?;
         let file = self.read_tool_presets();
         let saved = file.get(tool).and_then(Value::as_object);
-        Ok(list
+        Ok(standard
             .into_iter()
-            .map(|parameter| {
-                let key = parameter.key;
+            .map(|standard| {
                 let saved = saved
-                    .and_then(|saved| saved.get(&key))
+                    .and_then(|saved| saved.get(&standard.key))
                     .map(|value| ParameterSetting {
-                        key: key.clone(),
+                        key: standard.key.clone(),
                         value: parameter_value(value),
                     })
                     .filter(|setting| {
                         project_kernel::check_tool_setting(tool, &setting.clone().into()).is_ok()
                     });
                 saved.unwrap_or_else(|| ParameterSetting {
-                    value: standard_value(snapshot, tool, &key),
-                    key,
+                    key: standard.key,
+                    value: standard.value.map(Into::into),
                 })
             })
             .collect())
@@ -137,9 +132,9 @@ impl Orchestrator {
 /// The parameters of a new wall in `snapshot` from `settings`, as „Wand anlegen“ sends them
 /// to the kernel, and the notice for the UI if one of them fell back. A reference the project
 /// lacks is replaced: a Layer by the first Layer, an Assembly by the thickness 0.24 m without
-/// Building Material, a Building Material by none. Settings whose condition does not hold
-/// with the others (e.g. a thickness beside an Assembly) and empty values of parameters that
-/// cannot be empty are left out, so the kernel's defaults apply.
+/// Building Material, a Building Material by none. Which settings apply with the others is
+/// up to the kernel ([`project_kernel::applicable_settings`]); the others are left out, so
+/// the kernel's defaults apply.
 pub(crate) fn new_wall_parameters(
     snapshot: &ProjectSnapshot,
     settings: &[ParameterSetting],
@@ -208,7 +203,10 @@ pub(crate) fn new_wall_parameters(
                     "Den Aufbau „{id}“ der Voreinstellung gibt es im Projekt nicht; \
                      die Wand hat die Dicke 0,24 m ohne Baustoff."
                 ));
-                parameters[index] = ParameterSetting::number("thickness", FALLBACK_THICKNESS);
+                parameters[index] = ParameterSetting {
+                    key: "thickness".to_string(),
+                    value: standard_value(snapshot, "thickness"),
+                };
                 let thickness_at = index;
                 let mut position = 0;
                 parameters.retain(|setting| {
@@ -236,55 +234,30 @@ pub(crate) fn new_wall_parameters(
         }
     }
 
-    let value_of = |key: &str| {
-        parameters
-            .iter()
-            .find(|setting| setting.key == key)
-            .map(|setting| setting.value.clone())
-    };
-    let applies: Vec<bool> = parameters
-        .iter()
-        .map(|setting| {
-            let Some(parameter) = list.iter().find(|parameter| parameter.key == setting.key) else {
-                // Unknown to the list: the kernel refuses it.
-                return true;
-            };
-            if setting.value.is_none() && !parameter.optional {
-                return false;
-            }
-            parameter.condition.as_ref().is_none_or(|condition| {
-                match value_of(&condition.key) {
-                    // Without the other parameter, the kernel decides.
-                    None => true,
-                    Some(value) => {
-                        let value = value.map(project_kernel::ParameterValue::from);
-                        condition.values.contains(&value) != condition.negated
-                    }
-                }
-            })
-        })
-        .collect();
-    let mut applies = applies.into_iter();
-    parameters.retain(|_| applies.next().unwrap_or(true));
+    let parameters = project_kernel::applicable_settings(
+        "wall",
+        &parameters
+            .into_iter()
+            .map(project_kernel::ParameterSetting::from)
+            .collect::<Vec<_>>(),
+    )
+    .into_iter()
+    .map(|setting| ParameterSetting {
+        key: setting.key,
+        value: setting.value.map(Into::into),
+    })
+    .collect();
     let notice = (!notices.is_empty()).then(|| notices.join(" "));
     (parameters, notice)
 }
 
-/// The standard value of the parameter `key` of the tool `tool` in `snapshot`.
-fn standard_value(snapshot: &ProjectSnapshot, tool: &str, key: &str) -> Option<ParameterValue> {
-    if tool != "wall" {
-        return None;
-    }
-    let text = |text: &str| Some(ParameterValue::Text(text.to_string()));
-    match key {
-        "height" => Some(ParameterValue::Number(2.8)),
-        "thickness" => Some(ParameterValue::Number(FALLBACK_THICKNESS)),
-        "arcAngle" | "inclination" | "baseOffset" => Some(ParameterValue::Number(0.0)),
-        "referenceSide" => text("center"),
-        "structure" => text("thickness"),
-        "layerRef" => project_kernel::wall_layer(snapshot).map(ParameterValue::Text),
-        _ => None,
-    }
+/// The kernel's standard value of the wall parameter `key` in `snapshot`.
+fn standard_value(snapshot: &ProjectSnapshot, key: &str) -> Option<ParameterValue> {
+    project_kernel::tool_standard_values(snapshot, "wall")?
+        .into_iter()
+        .find(|setting| setting.key == key)?
+        .value
+        .map(Into::into)
 }
 
 /// `value` of the file as a parameter value; `None` for `null` and what is none.

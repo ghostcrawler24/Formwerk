@@ -35,13 +35,13 @@ Ein neues Projekt bekommt den Standardsatz, die IDs in dieser Reihenfolge über 
 - Layer „Wand“ (`layer-001`)
 - Stiftset „Standard“ mit den Stiften 1–10 (1–6 schwarz von 0,13 bis 0,70 mm, 7 und 8 grau, 9 weiß, 10 hellgrau)
 - Schraffur-Muster: Vollfläche schwarz, Vollfläche hell, Schraffur 45°, Kreuzschraffur 45°, Schraffur 135° eng, Linien 0°
-- Oberflächen Beton, Mauerwerk, Dämmung, Putz, Holz
+- Oberflächen Beton, Mauerwerk, Dämmung, Putz, Holz, je mit der passenden mitgelieferten Textur (`beton`, `ziegel`, `daemmung`, `putz`, `holz`), damit *voll gerendert* sofort Texturen zeigt
 - Baustoffe Beton (Priorität 900), Mauerwerk (800), Dämmung (400), Putz (200) und Holz (600), mit physikalischen Werten
 - Aufbauten „Außenwand verputzt“ (Putz 1,5 cm, Mauerwerk 17,5 cm als Kern, Dämmung 16 cm, Putz 1 cm) und „Innenwand“ (Putz 1 cm, Mauerwerk 11,5 cm als Kern, Putz 1 cm)
 
 „Wand anlegen“ setzt `layerRef` auf den Layer „Wand“, gibt es keinen solchen, auf den ersten Layer.
 
-**Projekte aus M1 und M2** haben kein `cad/` und kein `layerRef`. Beim Öffnen ergänzt der Application Orchestrator sie über die Kernel-Änderung „CAD-Attribute ergänzen“ (`CompleteCadAttributes`): Fehlen alle sechs Dateien, schreibt sie den Standardsatz, und jedes 3D Object ohne `layerRef` bekommt den Layer „Wand“ (sonst den ersten Layer), neben `references`; alle anderen Felder bleiben samt Reihenfolge. Das ist kein Undo-Schritt und erscheint als Working Changes bis zum nächsten Model Commit. Ein Projekt, das beides schon hat, bleibt unverändert.
+**Projekte aus M1 und M2** haben kein `cad/` und kein `layerRef`. Beim Öffnen ergänzt der Application Orchestrator sie über die Kernel-Änderung „CAD-Attribute ergänzen“ (`CompleteCadAttributes`): Fehlen alle sechs Dateien, schreibt sie den Standardsatz, und jedes 3D Object ohne `layerRef` bekommt den Layer „Wand“ (sonst den ersten Layer), neben `references`; alle anderen Felder bleiben samt Reihenfolge. Das ist kein Undo-Schritt und erscheint als Working Changes bis zum nächsten Model Commit. Ein Projekt, das beides schon hat, bleibt unverändert. Andere Validation Errors des Projekts halten das Ergänzen nicht auf, denn es behebt Fehler und erzeugt keine; nur ein Fehler, den es neu hinzufügen würde, blockiert es.
 
 ### Attribut-Editoren
 

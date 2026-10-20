@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, GeometryEngine, GeometryError, Profile, Segment, Solid, SolidDefect, StraightWall,
+    DisplayMesh, GeometryEngine, GeometryError, Profile, Segment, Solid, SolidDefect, WallBody,
     contract, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
@@ -105,7 +105,7 @@ fn wall_001_converts_to_buffer_geometry_json_with_the_same_vertices_and_triangle
 
 #[test]
 fn oblique_wall_matches_kernel_bounds_and_volume() {
-    let wall = StraightWall {
+    let wall = WallBody {
         entity_id: "wall-oblique".to_string(),
         axis_start: [1.0, 1.0, 0.5],
         axis_end: [4.0, 5.0, 0.5],
@@ -139,7 +139,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
 fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
     // On the left face, on the right one, and free in between.
     for reference_offset in [0.0, 0.2, 0.05] {
-        let wall = StraightWall {
+        let wall = WallBody {
             entity_id: "wall-beside-axis".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
@@ -168,7 +168,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
 #[test]
 fn inclined_walls_match_kernel_bounds_and_volume() {
     for inclination in [30.0, -60.0] {
-        let wall = StraightWall {
+        let wall = WallBody {
             entity_id: "wall-inclined".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
@@ -198,7 +198,7 @@ fn inclined_walls_match_kernel_bounds_and_volume() {
 fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
     // Bulging left and right, less and more than a half circle, beside and around the axis.
     for (arc_angle, reference_offset) in [(90.0, 0.1), (-120.0, 0.0), (270.0, 0.2)] {
-        let wall = StraightWall {
+        let wall = WallBody {
             entity_id: "wall-arc".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
@@ -227,7 +227,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
 
 #[test]
 fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
-    let wall = StraightWall {
+    let wall = WallBody {
         layer_thicknesses: vec![0.0],
         reference_offset: 0.0,
         ..second_wall("wall-flat")
@@ -240,7 +240,7 @@ fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
 
 #[test]
 fn wall_axis_without_length_reports_an_error_and_other_walls_still_mesh() {
-    let wall = StraightWall {
+    let wall = WallBody {
         axis_end: [0.0, 3.0, 0.0],
         arc_angle: 0.0,
         ..second_wall("wall-point")
@@ -253,7 +253,7 @@ fn wall_axis_without_length_reports_an_error_and_other_walls_still_mesh() {
 
 #[test]
 fn wall_without_height_reports_an_error_and_other_walls_still_mesh() {
-    let wall = StraightWall {
+    let wall = WallBody {
         height: 0.0,
         ..second_wall("wall-low")
     };
@@ -275,7 +275,7 @@ fn wall_with_inclined_axis_reports_an_error_and_other_walls_still_mesh() {
         // A micrometre.
         [4.0, 3.0, 1e-6],
     ] {
-        let wall = StraightWall {
+        let wall = WallBody {
             axis_end,
             ..second_wall("wall-inclined")
         };
@@ -295,7 +295,7 @@ fn wall_with_inclined_axis_reports_an_error_and_other_walls_still_mesh() {
 fn wall_beyond_any_building_reports_an_error_and_other_walls_still_mesh() {
     for (wall, dimension) in [
         (
-            StraightWall {
+            WallBody {
                 axis_end: [1e101, 3.0, 0.0],
                 arc_angle: 0.0,
                 ..second_wall("wall-huge")
@@ -303,14 +303,14 @@ fn wall_beyond_any_building_reports_an_error_and_other_walls_still_mesh() {
             SolidDefect::OutOfRange,
         ),
         (
-            StraightWall {
+            WallBody {
                 layer_thicknesses: vec![1e101],
                 ..second_wall("wall-huge")
             },
             SolidDefect::OutOfRange,
         ),
         (
-            StraightWall {
+            WallBody {
                 height: 1e101,
                 ..second_wall("wall-huge")
             },
@@ -373,7 +373,7 @@ fn overlapping_walls_unite_into_one_closed_mesh() {
 fn layers_of_an_l_corner_with_an_arc_wall_are_closed_meshes_without_overlap() {
     // A straight wall along x to (4, 0) and an arc wall on the quarter circle around (8, 0)
     // from there to (8, 4), connected end to start, with layers of different priorities.
-    let straight = StraightWall {
+    let straight = WallBody {
         entity_id: "wall-straight".to_string(),
         axis_start: [0.0, 0.0, 0.0],
         axis_end: [4.0, 0.0, 0.0],
@@ -383,7 +383,7 @@ fn layers_of_an_l_corner_with_an_arc_wall_are_closed_meshes_without_overlap() {
         height: 3.0,
         ..second_wall("wall-straight")
     };
-    let arc = StraightWall {
+    let arc = WallBody {
         entity_id: "wall-arc".to_string(),
         axis_start: [4.0, 0.0, 0.0],
         axis_end: [8.0, 4.0, 0.0],
@@ -393,12 +393,12 @@ fn layers_of_an_l_corner_with_an_arc_wall_are_closed_meshes_without_overlap() {
         layer_priorities: vec![300, 700],
         ..straight.clone()
     };
-    let corner = |end, partner: &StraightWall, partner_end| geometry::WallCorner {
+    let corner = |end, partner: &WallBody, partner_end| geometry::WallCorner {
         end,
         partner: partner.clone(),
         partner_end,
     };
-    let joined_straight = StraightWall {
+    let joined_straight = WallBody {
         corners: vec![corner(
             geometry::WallEnd::End,
             &arc,
@@ -406,7 +406,7 @@ fn layers_of_an_l_corner_with_an_arc_wall_are_closed_meshes_without_overlap() {
         )],
         ..straight.clone()
     };
-    let joined_arc = StraightWall {
+    let joined_arc = WallBody {
         corners: vec![corner(
             geometry::WallEnd::Start,
             &straight,
@@ -415,7 +415,7 @@ fn layers_of_an_l_corner_with_an_arc_wall_are_closed_meshes_without_overlap() {
         ..arc.clone()
     };
     // The same walls of one layer each meet on one mitre.
-    let one_layer = |wall: &StraightWall| StraightWall {
+    let one_layer = |wall: &WallBody| WallBody {
         layer_thicknesses: vec![0.2],
         layer_materials: vec![None],
         layer_priorities: vec![500],
@@ -423,7 +423,7 @@ fn layers_of_an_l_corner_with_an_arc_wall_are_closed_meshes_without_overlap() {
             .corners
             .iter()
             .map(|corner| geometry::WallCorner {
-                partner: StraightWall {
+                partner: WallBody {
                     layer_thicknesses: vec![0.2],
                     layer_materials: vec![None],
                     layer_priorities: vec![500],
@@ -434,7 +434,7 @@ fn layers_of_an_l_corner_with_an_arc_wall_are_closed_meshes_without_overlap() {
             .collect(),
         ..wall.clone()
     };
-    let volume = |walls: &[StraightWall]| -> f64 {
+    let volume = |walls: &[WallBody]| -> f64 {
         walls
             .iter()
             .flat_map(|wall| {
@@ -725,8 +725,8 @@ fn assert_invalid(solid: Solid, defect: SolidDefect) {
 
 /// A valid wall 3 m beside wall-001 with the same length, thickness and height; tests
 /// change single values.
-fn second_wall(entity_id: &str) -> StraightWall {
-    StraightWall {
+fn second_wall(entity_id: &str) -> WallBody {
+    WallBody {
         entity_id: entity_id.to_string(),
         axis_start: [0.0, 3.0, 0.0],
         axis_end: [4.0, 3.0, 0.0],
@@ -743,7 +743,7 @@ fn second_wall(entity_id: &str) -> StraightWall {
 }
 
 /// Project Record of a straight wall with the wall's values.
-fn wall_record(wall: &StraightWall) -> Value {
+fn wall_record(wall: &WallBody) -> Value {
     json!({
         "id": wall.entity_id,
         "recordSchemaVersion": 1,
@@ -769,16 +769,16 @@ fn wall_record(wall: &StraightWall) -> Value {
 /// Snapshot of a test project with wall-001 and the given wall. The kernel offers the
 /// wall as typed wall parameters with exactly its values, so it reaches the engine as
 /// given.
-fn snapshot_with_wall(wall: &StraightWall) -> ProjectSnapshot {
+fn snapshot_with_wall(wall: &WallBody) -> ProjectSnapshot {
     let fixture = ProjectFixture::new();
     fixture.write(
         &format!("objects/{}/object.json", wall.entity_id),
         wall_record(wall).to_string(),
     );
     let snapshot = load_project(fixture.path()).expect("test project should load");
-    let typed_walls: Vec<StraightWall> = derive_wall_parameters(&snapshot)
+    let typed_walls: Vec<WallBody> = derive_wall_parameters(&snapshot)
         .iter()
-        .map(StraightWall::from)
+        .map(WallBody::from)
         .collect();
     assert!(
         typed_walls.contains(wall),
@@ -789,14 +789,14 @@ fn snapshot_with_wall(wall: &StraightWall) -> ProjectSnapshot {
 }
 
 /// Display meshes of a test project with wall-001 and the given wall.
-fn meshes_with_wall(wall: &StraightWall) -> Vec<Result<DisplayMesh, GeometryError>> {
+fn meshes_with_wall(wall: &WallBody) -> Vec<Result<DisplayMesh, GeometryError>> {
     wall_meshes(&OpenCascadeEngine, &snapshot_with_wall(wall))
 }
 
 /// Only the given wall fails, its solid invalid for the given defect.
 fn assert_only_wall_fails(
     meshes: &[Result<DisplayMesh, GeometryError>],
-    wall: &StraightWall,
+    wall: &WallBody,
     defect: SolidDefect,
 ) {
     assert_only_error(

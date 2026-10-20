@@ -157,8 +157,9 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
 }
 
 /// The derivation input of the walls `connections` names (L and T), each once in the order of its
-/// ID: its Project Record's text and its CAD Attribute entries, since the shape of a corner
-/// depends on both walls. A partner that does not exist adds nothing.
+/// ID: its Project Record's text, its CAD Attribute entries and the entries of its Base and
+/// Top Storey, since the shape of a corner depends on both walls. A partner that does not
+/// exist adds nothing.
 fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnections) -> String {
     let partners: BTreeSet<&str> = connections.partner_ids().collect();
     partners
@@ -168,7 +169,9 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
             let record = snapshot.record(object.record_path())?;
             let cad = record
                 .json()
-                .map(|json| cad_derivation_input(snapshot, json))
+                .map(|json| {
+                    cad_derivation_input(snapshot, json) + &storey_derivation_input(snapshot, json)
+                })
                 .unwrap_or_default();
             Some(format!("\n# partner {id}\n{}{cad}", record.text()))
         })
@@ -180,8 +183,8 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
 /// builds the wall from them without reading Project Records. `metadata().cache_key()` is
 /// the wall's ID plus the hash of its Project Record's text, of the entries of its
 /// Assembly, Building Materials and their Surfaces, of the ID and elevation of its Base
-/// and Top Storey, and of the Project Record and CAD entries of every wall it is connected
-/// to (its corners depend on them): it changes whenever one of them changes, and only then.
+/// and Top Storey, and of the Project Record, CAD entries and Storeys of every wall it is
+/// connected to (its corners depend on them): it changes whenever one of them changes, and only then.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WallParameters {
     entity_id: String,

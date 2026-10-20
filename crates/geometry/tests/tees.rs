@@ -4,13 +4,13 @@
 //! reach into the other wall up to its first layer of the same or higher priority, and the
 //! layers they cross are cut away there.
 
-use geometry::{CutArea, PlanCut, Solid, StraightWall, WallEnd, WallTee};
+use geometry::{CutArea, PlanCut, Solid, WallBody, WallEnd, WallTee};
 
 /// A wall on z = 0 from `start` to `end`, 3 m high, with the layers `(thickness, priority)`
 /// from its left face to its right one, each of the Building Material `material-<index>`,
 /// and its axis in the middle.
-fn wall(entity_id: &str, start: [f64; 2], end: [f64; 2], layers: &[(f64, u32)]) -> StraightWall {
-    StraightWall {
+fn wall(entity_id: &str, start: [f64; 2], end: [f64; 2], layers: &[(f64, u32)]) -> WallBody {
+    WallBody {
         entity_id: entity_id.to_string(),
         axis_start: [start[0], start[1], 0.0],
         axis_end: [end[0], end[1], 0.0],
@@ -31,10 +31,10 @@ fn wall(entity_id: &str, start: [f64; 2], end: [f64; 2], layers: &[(f64, u32)]) 
 /// `through` and `butting` with the T joint of the end `end` of `butting` at the body of
 /// `through`, as each of them sees it.
 fn connect(
-    through: &StraightWall,
-    butting: &StraightWall,
+    through: &WallBody,
+    butting: &WallBody,
     end: WallEnd,
-) -> (StraightWall, StraightWall) {
+) -> (WallBody, WallBody) {
     let mut joined_through = through.clone();
     joined_through.tees.push(WallTee::Receives {
         partner: butting.clone(),
@@ -49,14 +49,14 @@ fn connect(
 }
 
 /// The cut areas of `wall` at the height 1.
-fn cut_areas(wall: &StraightWall) -> Vec<CutArea> {
+fn cut_areas(wall: &WallBody) -> Vec<CutArea> {
     match wall.plan_cut(1.0) {
         Ok(PlanCut::Cut(areas)) => areas,
         other => panic!("the plane should cut {}: {other:?}", wall.entity_id),
     }
 }
 
-fn cut_polygons(wall: &StraightWall) -> Vec<Vec<[f64; 2]>> {
+fn cut_polygons(wall: &WallBody) -> Vec<Vec<[f64; 2]>> {
     cut_areas(wall)
         .into_iter()
         .map(|area| area.polygon)
@@ -76,7 +76,7 @@ fn assert_polygons(actual: &[Vec<[f64; 2]>], expected: &[&[[f64; 2]]]) {
 }
 
 /// Total footprint area of each layer solid of `wall`, its pieces added up.
-fn layer_areas(wall: &StraightWall) -> Vec<f64> {
+fn layer_areas(wall: &WallBody) -> Vec<f64> {
     fn area(solid: &Solid) -> f64 {
         match solid {
             Solid::Extrude { profile, .. } => profile.area(),

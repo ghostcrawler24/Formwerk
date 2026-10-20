@@ -24,7 +24,7 @@
 
 use std::f64::consts::{PI, TAU};
 
-use crate::{Profile, Segment, StraightWall, WallEnd, WallTee};
+use crate::{Profile, Segment, WallBody, WallEnd, WallTee};
 
 /// Largest distance between the two end points of a corner, smallest sine of the angle
 /// between the two walls, and the distance (metres) within which points count as the same.
@@ -191,7 +191,7 @@ struct BodyArc {
 }
 
 impl Body {
-    pub(crate) fn of(wall: &StraightWall) -> Self {
+    pub(crate) fn of(wall: &WallBody) -> Self {
         let start = [wall.axis_start[0], wall.axis_start[1]];
         let end = [wall.axis_end[0], wall.axis_end[1]];
         let chord = distance(start, end);
@@ -383,7 +383,7 @@ impl EndCut {
     /// The cut of the end `end` of `wall`, against the partner of its L corner or the
     /// through wall of its T joint at that end if it has exactly one joint there that it can
     /// be cut against; square otherwise.
-    pub(crate) fn of(wall: &StraightWall, body: &Body, end: WallEnd) -> Self {
+    pub(crate) fn of(wall: &WallBody, body: &Body, end: WallEnd) -> Self {
         let corners: Vec<_> = wall
             .corners
             .iter()
@@ -491,7 +491,7 @@ impl Notch {
 
 /// The notches of the layers of `wall` (with the axis `body`) where the walls butting into
 /// it at T joints pass through them, by layer and then along the axis.
-pub(crate) fn notches(wall: &StraightWall, body: &Body) -> Vec<Notch> {
+pub(crate) fn notches(wall: &WallBody, body: &Body) -> Vec<Notch> {
     let faces = layer_faces(wall);
     let mut notches = Vec::new();
     for tee in &wall.tees {
@@ -716,7 +716,7 @@ pub(crate) fn strip(
 }
 
 /// The faces of `wall`'s layers across its axis, from its left face to its right one.
-fn layer_faces(wall: &StraightWall) -> Vec<f64> {
+fn layer_faces(wall: &WallBody) -> Vec<f64> {
     let [_, left_face] = wall.faces_across_axis();
     std::iter::once(left_face)
         .chain(
@@ -734,10 +734,10 @@ fn layer_faces(wall: &StraightWall) -> Vec<f64> {
 /// of `partner`; `None` if the two ends do not meet, the walls run parallel there, one of
 /// them has an inclined axis, leans or has no layer, or their faces do not cross.
 fn corner_cut(
-    wall: &StraightWall,
+    wall: &WallBody,
     body: &Body,
     end: WallEnd,
-    partner: &StraightWall,
+    partner: &WallBody,
     partner_end: WallEnd,
 ) -> Option<CornerCut> {
     // Inclined walls overlap at their corners in M3.
@@ -845,7 +845,7 @@ fn corner_cut(
 }
 
 /// Whether `wall` has an inclined axis or leans; such walls overlap at their joints in M3.
-fn leans(wall: &StraightWall) -> bool {
+fn leans(wall: &WallBody) -> bool {
     wall.axis_start[2] != wall.axis_end[2] || wall.inclination != 0.0
 }
 
@@ -855,10 +855,10 @@ fn leans(wall: &StraightWall) -> bool {
 /// lie on the axis of `through` strictly between its ends, the walls run parallel there,
 /// one of them has an inclined axis, leans or has no layer.
 fn tee_cut(
-    wall: &StraightWall,
+    wall: &WallBody,
     body: &Body,
     end: WallEnd,
-    through: &StraightWall,
+    through: &WallBody,
 ) -> Option<CornerCut> {
     if leans(wall) || leans(through) {
         return None;

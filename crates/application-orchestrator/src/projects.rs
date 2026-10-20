@@ -94,9 +94,9 @@ impl Orchestrator {
 /// Completes a project from M1 or M2 through the Project Kernel: without `cad/` it gets the
 /// standard set of CAD Attributes, and every 3D Object without `layerRef` the Layer „Wand“.
 /// This is no Undo Step; the written records show as Working Changes until the next Model
-/// Commit. A project that has both stays unchanged. If the kernel blocks the completion,
-/// e.g. because the project has other Validation Errors, or cannot write it, the project
-/// opens as it is and its state shows the errors.
+/// Commit. A project that has both stays unchanged. Other Validation Errors of the project
+/// do not stop it; they stay and its state shows them. Only if the kernel cannot read or
+/// write the project, or the completion would add an error, the project opens as it is.
 fn complete_cad_attributes(folder: &Path) {
     let _ = project_kernel::apply_change(folder, &ProjectChange::CompleteCadAttributes);
 }

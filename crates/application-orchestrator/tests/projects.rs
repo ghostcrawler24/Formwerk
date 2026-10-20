@@ -197,6 +197,46 @@ fn opening_a_project_from_m2_completes_cad_attributes_and_layers_as_working_chan
 }
 
 #[test]
+fn opening_a_project_from_m2_with_another_validation_error_still_completes_it() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Altbau");
+    folder.write("project.json", minimal_record("project.json"));
+    folder.write("storeys.json", minimal_record("storeys.json"));
+    // A wall as M2 wrote it, edited by hand: it lost its height.
+    folder.write(
+        "objects/wall-001/object.json",
+        r#"{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "references": { "baseStorey": "storey-ground" },
+  "placement": { "coordinateFrame": "project", "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] },
+  "parameters": { "thickness": 0.24 }
+}
+"#,
+    );
+    let mut orchestrator = orchestrator(&user_data);
+
+    let state = orchestrator
+        .open_project(folder.path())
+        .expect("a project from M2 with an error should open");
+
+    assert!(folder.path().join("cad/layers.json").is_file());
+    let wall = fs::read_to_string(folder.path().join("objects/wall-001/object.json")).unwrap();
+    assert!(wall.contains("\"layerRef\": \"layer-001\""), "{wall}");
+    assert_eq!(
+        state
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>(),
+        ["wall wall-001 must declare parameters.height"],
+        "only the error the completion does not mend is left"
+    );
+}
+
+#[test]
 fn a_new_repository_keeps_the_lines_of_an_existing_gitignore_and_adds_the_cache() {
     let user_data = UserDataFolder::new();
     let fixture = ProjectFixture::empty_project();

@@ -38,7 +38,6 @@ export {
   type ViewportWall,
 } from "./Viewport";
 export { ViewportView, type ViewportViewProps } from "./ViewportView";
-export { BUILTIN_TEXTURE_NAMES } from "./BuiltinTextures";
 export {
   boxMappingUvs,
   MODEL_DEFAULT_COLOR,

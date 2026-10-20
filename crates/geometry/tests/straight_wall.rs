@@ -2,11 +2,11 @@
 //! wall becomes one extrusion per layer, each its strip of the footprint straight up by the
 //! wall's height, its left face as far from the axis as its reference line lies.
 
-use geometry::{GeometryError, Profile, Solid, StraightWall};
+use geometry::{GeometryError, Profile, Solid, WallBody};
 
 /// A wall of 0.24 along x from 0 to 4 whose axis lies `reference_offset` from its left face.
-fn wall(reference_offset: f64) -> StraightWall {
-    StraightWall {
+fn wall(reference_offset: f64) -> WallBody {
+    WallBody {
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],
@@ -55,7 +55,7 @@ fn a_wall_of_one_layer_is_its_footprint_extruded_straight_up_by_its_height() {
 
 #[test]
 fn the_layers_of_a_wall_lie_next_to_each_other_without_gap_from_its_left_face_to_its_right() {
-    let wall = StraightWall {
+    let wall = WallBody {
         layer_thicknesses: vec![0.25, 0.5, 0.125],
         ..wall(0.0)
     };
@@ -77,7 +77,7 @@ fn the_layers_of_a_wall_lie_next_to_each_other_without_gap_from_its_left_face_to
 #[test]
 fn a_reference_line_on_a_layer_boundary_puts_the_layers_left_of_it_to_the_left_of_the_axis() {
     // The boundary between the first and the second layer, 0.25 from the left face.
-    let wall = StraightWall {
+    let wall = WallBody {
         layer_thicknesses: vec![0.25, 0.5, 0.125],
         ..wall(0.25)
     };
@@ -95,7 +95,7 @@ fn a_reference_line_on_a_layer_boundary_puts_the_layers_left_of_it_to_the_left_o
 
 #[test]
 fn a_wall_with_an_inclined_axis_has_no_solid() {
-    let wall = StraightWall {
+    let wall = WallBody {
         axis_end: [4.0, 0.0, 0.6],
         arc_angle: 0.0,
         ..wall(0.12)

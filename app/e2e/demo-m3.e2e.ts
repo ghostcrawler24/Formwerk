@@ -4,9 +4,8 @@
  * there the Assembly „Außenwand verputzt“ and the Reference Side „Schicht“ (layer boundary
  * 2) → two walls drawn to an L corner, the second snapping to the end of the first → in the
  * settings dialog of the first wall the layer boundary 1: its axis moves across to the new
- * reference line, the body stays, and the connection dissolves, as documented for every
- * change of the Reference Side → „Ecken zusammenfügen“ connects the two walls again in the
- * corner of their axes → the tab 3D.
+ * reference line, the body stays, and the L corner stays, the start of the second wall
+ * following along its axis to the new corner of the reference lines → the tab 3D.
  *
  * Outside the app it reads the `object.json` of both walls (`assemblyRef`, `referenceSide`
  * `layer`, `referenceLayerBoundary`, `connections`, `layerRef`). What the floor plan and the
@@ -73,7 +72,10 @@ const OUTER_CORNER: [number, number] = [2.17, -0.17];
 const INNER_CORNER: [number, number] = [1.81, 0.19];
 const L_AREA = 4.17 * 0.36 + 0.36 * 2.81;
 
-/** After the new layer boundary of the first wall its axis lies at y = 0.175 m. */
+/**
+ * After the new layer boundary of the first wall its axis lies at y = 0.175 m, and so does
+ * the start of the second wall, the corner of both reference lines.
+ */
 const MOVED_AXIS_Y = 0.175;
 
 /** How long a check waits for the app to show the result of a change. */
@@ -163,7 +165,7 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
     expectLConnections();
   });
 
-  await step("the settings dialog of the first wall, opened with a double click on it, gives it layer boundary 1: its axis moves across, the body stays, the connection dissolves", async () => {
+  await step("the settings dialog of the first wall, opened with a double click on it, gives it layer boundary 1: its axis moves across, the body stays, the L corner stays and the second wall follows along its axis", async () => {
     const plan = await floorPlan();
     // On the body 0.1 m right of the axis, beside its reference line (±3 px).
     await doubleClick(plan, { x: -50, y: 5 });
@@ -179,25 +181,8 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
     const first = wallRecord(FIRST_WALL);
     expectLayerWall(first, Number(CHANGED_BOUNDARY));
     expectAxisCloseTo(first.placement.axis, [[-2, MOVED_AXIS_Y], [2, MOVED_AXIS_Y]]);
-    // Its end no longer meets the start of the second wall.
-    expect(first.references.connections).toBeUndefined();
-    expect(wallRecord(SECOND_WALL).references.connections).toBeUndefined();
-  });
-
-  await step("„Ecken zusammenfügen“ with both walls selected connects them again in the corner of their axes", async () => {
-    const plan = await floorPlan();
-    // The double click selected the first wall, and it stays selected (a click on it now
-    // would start „Verschieben“).
-    await expectHint(FIRST_WALL);
-    // On the body of the second wall, 0.08 m right of its axis.
-    await shiftClick(plan, { x: 104, y: -100 });
-    const join = browser().$("button=Ecken zusammenfügen");
-    await browser().waitUntil(() => join.isEnabled(), {
-      timeoutMsg: "„Ecken zusammenfügen“ stays greyed out with both walls selected",
-    });
-    await join.click();
-    await expectHistory({ undo: "Ecken zusammenfügen", redo: null });
-    expectAxisCloseTo(wallRecord(FIRST_WALL).placement.axis, [[-2, MOVED_AXIS_Y], [2, MOVED_AXIS_Y]]);
+    // The corner stays: the start of the second wall went along its axis to the new
+    // reference line of the first, its end stayed.
     expectAxisCloseTo(wallRecord(SECOND_WALL).placement.axis, [[2, MOVED_AXIS_Y], [2, 3]]);
     expectLConnections();
   });
@@ -333,16 +318,6 @@ async function doubleClick(plan: AnyElement, offset: { x: number; y: number }): 
     .down()
     .up()
     .perform();
-}
-
-/** A click with Shift held into `plan`, `offset` px from its middle. */
-async function shiftClick(plan: AnyElement, offset: { x: number; y: number }): Promise<void> {
-  const element = await plan.getElement();
-  // Tick by tick: Shift down with the move, held over press and release, then up.
-  await browser().actions([
-    browser().action("key").down(Key.Shift).pause(0).pause(0).up(Key.Shift),
-    browser().action("pointer").move({ origin: element, x: offset.x, y: offset.y }).down().up(),
-  ]);
 }
 
 async function expectHint(text: string): Promise<void> {

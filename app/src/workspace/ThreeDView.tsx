@@ -30,7 +30,8 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * plan shown last, the tab with the id `lastFloorPlan()`. A double click on a
  * wall, or Strg+T with a selection, hands the walls to `onOpenSettings` and opens the
  * settings dialog: the whole selection if the wall is in it, otherwise the wall alone, which
- * it selects.
+ * it selects. Strg+T without a selection does nothing, as in the floor plan with „Auswahl“
+ * on: the only tool here has no Werkzeug-Voreinstellungen.
  */
 export function ThreeDView({
   scene,

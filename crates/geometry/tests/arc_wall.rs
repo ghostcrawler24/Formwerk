@@ -4,12 +4,12 @@
 
 use std::f64::consts::PI;
 
-use geometry::{CHORD_TOLERANCE, PlanCut, Profile, Segment, Solid, StraightWall};
+use geometry::{CHORD_TOLERANCE, PlanCut, Profile, Segment, Solid, WallBody};
 
 /// A half circle bulging to the left (+y) from (0, 0) to (4, 0): radius 2 around (2, 0),
 /// 0.24 m thick around its axis, so between the radii 1.88 and 2.12.
-fn half_circle_wall() -> StraightWall {
-    StraightWall {
+fn half_circle_wall() -> WallBody {
+    WallBody {
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],
@@ -71,7 +71,7 @@ fn an_arc_wall_is_a_profile_of_two_exact_arcs_and_two_radial_ends_extruded_up() 
 
 #[test]
 fn the_layers_of_an_arc_wall_are_concentric_strips() {
-    let wall = StraightWall {
+    let wall = WallBody {
         layer_thicknesses: vec![0.1, 0.14],
         ..half_circle_wall()
     };
@@ -100,7 +100,7 @@ fn the_layers_of_an_arc_wall_are_concentric_strips() {
 
 #[test]
 fn an_arc_bulging_to_the_right_lies_below_its_axis() {
-    let wall = StraightWall {
+    let wall = WallBody {
         arc_angle: -180.0,
         ..half_circle_wall()
     };

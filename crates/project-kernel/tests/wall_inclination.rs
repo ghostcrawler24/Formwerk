@@ -223,3 +223,33 @@ fn einstellungen_aendern_sets_the_inclination_and_a_wall_without_one_shows_0() {
     let snapshot = load_project(fixture.path()).expect("test project should load");
     assert_eq!(inclination_of(&snapshot, "wall-001"), Some(15.0));
 }
+
+#[test]
+fn einstellungen_aendern_with_an_inclination_of_0_removes_the_field_like_an_arc_angle_of_0() {
+    let fixture = ProjectFixture::empty_project();
+    write_wall(
+        &fixture,
+        "wall-001",
+        "",
+        r#"{"height":2.8,"thickness":0.24,"inclination":15}"#,
+    );
+
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeObjectParameters {
+            entity_ids: vec!["wall-001".to_string()],
+            settings: vec![ParameterSetting {
+                key: "inclination".to_string(),
+                value: Some(ParameterValue::Number(0.0)),
+            }],
+        },
+    )
+    .expect("the change applies");
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    let written =
+        std::fs::read_to_string(fixture.path().join("objects/wall-001/object.json")).unwrap();
+    assert!(!written.contains("inclination"), "{written}");
+    let snapshot = load_project(fixture.path()).expect("test project should load");
+    assert_eq!(inclination_of(&snapshot, "wall-001"), Some(0.0));
+}

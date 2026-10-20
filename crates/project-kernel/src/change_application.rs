@@ -27,8 +27,8 @@ use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::wall_split::{WallSplit, split_wall};
 use crate::writing::write_changed_records;
 use crate::{
-    ProjectKernelError, ProjectSnapshot, RecordRestoration, Storey, ValidationReport, load_project,
-    validate_project,
+    ProjectKernelError, ProjectSnapshot, RecordRestoration, Storey, ValidationDiagnostic,
+    ValidationReport, ValidationSeverity, load_project, validate_project,
 };
 
 /// A change to a project, one variant per kind of change.
@@ -103,8 +103,8 @@ pub enum ProjectChange {
     ChangeStoreys(Vec<StoreyEntry>),
     /// „Bezugsseite umschalten“: each of these walls (at least one) goes to the next
     /// Reference Side, `left`, `center`, `right`, then `left` again, and its axis to the new
-    /// reference line, so that its body stays where it is. A connection of a switched wall
-    /// stays only where the connected ends still meet. An ID that is no wall, or a wall
+    /// reference line, so that its body stays where it is. Its L corners and T joints stay:
+    /// the connected ends go along their axes to where the reference lines cross now. An ID that is no wall, or a wall
     /// without readable parameters or with an axis of length zero, is an invalid change.
     SwitchReferenceSides(Vec<String>),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
@@ -114,6 +114,8 @@ pub enum ProjectChange {
     /// „CAD-Attribute ergänzen“ for a project from M1 or M2: without any file under `cad/`
     /// it gets the standard set of a new project, and every 3D Object without `layerRef`
     /// gets the Layer „Wand“ (else the first Layer). A project that has both stays as it is.
+    /// It mends errors and makes none: other Validation Errors the project has already do
+    /// not block it, only one it would add.
     CompleteCadAttributes,
 }
 
@@ -292,7 +294,13 @@ pub fn apply_change(
     }?;
 
     let report = validate_project(&snapshot.with_changes(&changed_records));
-    if !report.is_success() {
+    let blocked = match change {
+        ProjectChange::CompleteCadAttributes => {
+            adds_errors(&validate_project(&snapshot), &report)
+        }
+        _ => !report.is_success(),
+    };
+    if blocked {
         return Ok(ChangeOutcome {
             status: ChangeStatus::Blocked,
             report,
@@ -313,6 +321,24 @@ pub fn apply_change(
         undo: Some(undo),
         redo: Some(redo),
     })
+}
+
+/// Whether the report `after` has an error that the report `before` lacks, compared by path
+/// and message.
+fn adds_errors(before: &ValidationReport, after: &ValidationReport) -> bool {
+    let key = |diagnostic: &ValidationDiagnostic| {
+        (
+            diagnostic.path().map(Path::to_path_buf),
+            diagnostic.message().to_string(),
+        )
+    };
+    let known = before
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(key)
+        .collect::<std::collections::BTreeSet<_>>();
+    after
+        .diagnostics_of(ValidationSeverity::Error)
+        .any(|diagnostic| !known.contains(&key(diagnostic)))
 }
 
 /// „Wand anlegen“: the ID of the new wall, its object record, the records of the walls it

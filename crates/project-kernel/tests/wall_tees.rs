@@ -249,6 +249,60 @@ fn moving_both_walls_together_keeps_the_t_joint() {
     assert_eq!(validation_errors(&fixture), Vec::<String>::new());
 }
 
+fn axis_of(fixture: &ProjectFixture, path: &str) -> Value {
+    let text = std::fs::read_to_string(fixture.path().join(path)).unwrap();
+    let json: Value = serde_json::from_str(&text).unwrap();
+    json["placement"]["axis"].clone()
+}
+
+#[test]
+fn switching_the_reference_side_of_the_through_wall_keeps_the_t_joint_and_the_butting_end_follows_along_its_axis()
+ {
+    let fixture = project_with_tee();
+
+    accept(
+        &fixture,
+        &ProjectChange::SwitchReferenceSides(vec!["wall-001".to_string()]),
+    );
+
+    // `right` along +x: the reference line of wall-001 jumps to y = -0.12; the end of
+    // wall-002 runs down its own axis onto it.
+    assert_eq!(
+        axis_of(&fixture, WALL_001),
+        json!([[0.0, -0.12, 0.0], [6.0, -0.12, 0.0]])
+    );
+    assert_eq!(
+        axis_of(&fixture, WALL_002),
+        json!([[3.0, 3.0, 0.0], [3.0, -0.12, 0.0]])
+    );
+    assert_eq!(
+        connections(&fixture, WALL_001),
+        json!({ "body": [{ "wallRef": "wall-002", "end": "end" }] })
+    );
+    assert_eq!(validation_errors(&fixture), Vec::<String>::new());
+}
+
+#[test]
+fn switching_the_reference_side_of_the_butting_wall_keeps_the_t_joint() {
+    let fixture = project_with_tee();
+
+    accept(
+        &fixture,
+        &ProjectChange::SwitchReferenceSides(vec!["wall-002".to_string()]),
+    );
+
+    // `right` along -y: the reference line jumps to x = 2.88, its end stays on y = 0.
+    assert_eq!(
+        axis_of(&fixture, WALL_002),
+        json!([[2.88, 3.0, 0.0], [2.88, 0.0, 0.0]])
+    );
+    assert_eq!(
+        connections(&fixture, WALL_002),
+        json!({ "end": [{ "wallRef": "wall-001", "end": "body" }] })
+    );
+    assert_eq!(validation_errors(&fixture), Vec::<String>::new());
+}
+
 #[test]
 fn deleting_either_wall_removes_the_t_joint_from_the_other() {
     for (deleted, kept) in [("wall-001", WALL_002), ("wall-002", WALL_001)] {

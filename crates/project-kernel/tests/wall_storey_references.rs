@@ -288,6 +288,44 @@ fn a_new_elevation_of_the_top_storey_changes_height_and_cache_key_of_its_walls_o
 }
 
 #[test]
+fn a_new_elevation_of_the_top_storey_of_a_partner_wall_changes_the_cache_key_too() {
+    let fixture = project();
+    write_wall(
+        &fixture,
+        "wall-001",
+        r#"{"baseStorey":"storey-ground","topStorey":"storey-upper","connections":{"end":[{"wallRef":"wall-002","end":"start"}]}}"#,
+        0.0,
+        "",
+    );
+    write_wall(
+        &fixture,
+        "wall-002",
+        r#"{"baseStorey":"storey-ground","connections":{"start":[{"wallRef":"wall-001","end":"end"}]}}"#,
+        0.0,
+        r#","height":2.5"#,
+    );
+    write_wall(
+        &fixture,
+        "wall-003",
+        r#"{"baseStorey":"storey-ground"}"#,
+        0.0,
+        r#","height":2.5"#,
+    );
+    let before = cache_keys(&fixture);
+
+    // Only the elevation of the Upper Storey, the Top Storey of wall-001, changes.
+    fixture.write("storeys.json", THREE_STOREYS.replace("\"elevation\": 3.0", "\"elevation\": 3.2"));
+
+    let after = cache_keys(&fixture);
+    assert_ne!(after["wall-001"], before["wall-001"]);
+    assert_ne!(
+        after["wall-002"], before["wall-002"],
+        "its corner with wall-001 grows with it"
+    );
+    assert_eq!(after["wall-003"], before["wall-003"]);
+}
+
+#[test]
 fn a_storey_used_as_top_storey_cannot_be_deleted() {
     let fixture = project();
     write_wall(

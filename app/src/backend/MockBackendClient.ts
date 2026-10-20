@@ -352,7 +352,8 @@ function mockNewAttributeValues(
 
 /**
  * The CAD Attributes of a project the mock was given: its Layers, a Pen Set „Standard“, two
- * Hatch Patterns, two Surfaces, its materials and its Assemblies.
+ * Hatch Patterns, two Surfaces with supplied textures as in the standard set of the Project
+ * Kernel, its materials and its Assemblies.
  */
 const MOCK_ATTRIBUTES: MockAttributes = {
   layer: MOCK_LAYERS.map(({ value, label }) => ({
@@ -399,16 +400,22 @@ const MOCK_ATTRIBUTES: MockAttributes = {
     },
   ],
   surface: [
-    ["surface-001", "Beton", "#a6a6a6"],
-    ["surface-002", "Mauerwerk", "#b5651d"],
-  ].map(([id, name, color]) => ({
+    { id: "surface-001", name: "Beton", color: "#a6a6a6", texture: "builtin:beton", size: [1, 1] },
+    {
+      id: "surface-002",
+      name: "Mauerwerk",
+      color: "#b5651d",
+      texture: "builtin:ziegel",
+      size: [0.5, 0.25],
+    },
+  ].map(({ id, name, color, texture, size: [width, height] }) => ({
     id,
     values: {
       name,
       color,
-      texture: null,
-      "textureSize.0": 1,
-      "textureSize.1": 1,
+      texture,
+      "textureSize.0": width,
+      "textureSize.1": height,
       roughness: 0.9,
       metalness: 0,
       transparency: 0,
@@ -2043,14 +2050,35 @@ export class MockBackendClient implements BackendClient {
   /**
    * A copy of `project`, the state of the open project, with the names of its next Undo
    * Steps, the floor plan of each Storey (see {@link withMockPlan}) and the scene of all
-   * Storeys made from its Storeys' scenes, for an answer.
+   * Storeys made from its Storeys' scenes, for an answer. Walls on a hidden Layer are left
+   * out of every scene, like in the core; the mock keeps them in `project`, so that they
+   * come back when the Layer is shown again.
    */
   #state(project: ProjectState): ProjectState {
     const copy = structuredClone(project);
+    const hiddenLayers = new Set(
+      this.#attributes.layer
+        .filter((layer) => layer.values.visible === false)
+        .map((layer) => layer.id),
+    );
+    const hidden = new Set(
+      copy.scenes
+        .flatMap((scene) => scene.walls)
+        .map((wall) => wall.entityId)
+        .filter((id) => {
+          const layer = this.#wallParameters(project, id)?.layerRef;
+          return typeof layer === "string" && hiddenLayers.has(layer);
+        }),
+    );
+    const shown = copy.scenes.map((scene) => ({
+      ...scene,
+      meshes: scene.meshes.filter((mesh) => !hidden.has(mesh.entityId)),
+      walls: scene.walls.filter((wall) => !hidden.has(wall.entityId)),
+    }));
     return {
       ...copy,
-      scenes: copy.scenes.map(withMockPlan),
-      allStoreysScene: mockAllStoreysScene(copy.scenes),
+      scenes: shown.map(withMockPlan),
+      allStoreysScene: mockAllStoreysScene(shown),
       undo: this.#undoSteps.at(-1)?.name ?? null,
       redo: this.#redoSteps.at(-1)?.name ?? null,
     };

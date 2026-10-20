@@ -10,7 +10,7 @@ pub trait GeometryEngine {
 }
 ```
 
-`wall_mesh(&StraightWall)` entfällt. Der Baum `Solid` hat drei Operationen:
+`wall_mesh(&WallBody)` entfällt. Der Baum `Solid` hat drei Operationen:
 
 - **`Extrude { profile, vector }`:** ein geschlossenes 2D-Profil (`Profile`) in einer waagerechten Ebene auf Höhe `z`, entlang eines Vektors extrudiert: senkrecht für normale Wände, schräg für geneigte. Das Profil beginnt bei `start`, jedes Segment (`Segment::Line { end }` oder `Segment::Arc { through, end }`) läuft vom Ende des vorigen zu seinem `end`, und das letzte endet wieder bei `start`. Es darf im oder gegen den Uhrzeigersinn laufen.
 - **`Union` und `Difference`** zweier Körper: in M3 nur über die Vertragstests belegt, gebraucht ab M5 für Öffnungen.
@@ -35,11 +35,11 @@ Wie in [ADR 0002](0002-opencascade-binding-und-build.md) bricht eine Ausnahme vo
 
 Die Abstände rechnet die Prüfung für Linien und Bögen exakt (Schnittpunkte und kritische Punkte), ohne die Bögen zu zerlegen. Seam G (`geometry-occt/tests/display_mesh.rs`) belegt jede Prüfung mit ungültiger Eingabe.
 
-Eine geneigte Achse (Endpunkte unterschiedlich hoch) hat bis zur geneigten Wand in M3 keinen Körper: `StraightWall::solid` meldet `GeometryError::InclinedWallAxis`, wie der Kernel einen Validation Error. `GeometryError::InvalidWall` mit `WallDimension` entfällt; eine Wand ohne Dicke oder Länge ergibt jetzt `Degenerate`, eine ohne Höhe `NotUpward`.
+Eine geneigte Achse (Endpunkte unterschiedlich hoch) hat bis zur geneigten Wand in M3 keinen Körper: `WallBody::solid` meldet `GeometryError::InclinedWallAxis`, wie der Kernel einen Validation Error. `GeometryError::InvalidWall` mit `WallDimension` entfällt; eine Wand ohne Dicke oder Länge ergibt jetzt `Degenerate`, eine ohne Höhe `NotUpward`.
 
 ## Neutraler Code in `geometry`
 
-`StraightWall::solid` macht aus einer geraden Wand ihren Grundriss auf Achshöhe (vier Ecken gegen den Uhrzeigersinn, Breite nach der Bezugsseite) und extrudiert ihn senkrecht um die Höhe; `StraightWall::display_mesh(engine)` gibt ihn der Engine. Das ist das Verhalten von M2, nur an anderer Stelle. Mit M3 wächst dieser Code: Er baut aus den typisierten Wandparametern aller Wände eines Storeys zuerst die verschnittenen 2D-Schichtflächen (L und T nach Priorität) und daraus einen `Solid` je Schicht und den Grundriss-Schnitt (Spec [#61](https://github.com/ghostcrawler24/Formwerk/issues/61)).
+`WallBody::solid` macht aus einer geraden Wand ihren Grundriss auf Achshöhe (vier Ecken gegen den Uhrzeigersinn, Breite nach der Bezugsseite) und extrudiert ihn senkrecht um die Höhe; `WallBody::display_mesh(engine)` gibt ihn der Engine. Das ist das Verhalten von M2, nur an anderer Stelle. Mit M3 wächst dieser Code: Er baut aus den typisierten Wandparametern aller Wände eines Storeys zuerst die verschnittenen 2D-Schichtflächen (L und T nach Priorität) und daraus einen `Solid` je Schicht und den Grundriss-Schnitt (Spec [#61](https://github.com/ghostcrawler24/Formwerk/issues/61)).
 
 ## Considered Options
 

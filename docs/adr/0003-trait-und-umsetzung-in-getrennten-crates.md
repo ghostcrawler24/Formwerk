@@ -8,7 +8,7 @@ Auslöser der Regel: In P1 liegen `trait GeometryEngine` und `OpenCascadeEngine`
 
 | Crate | Inhalt | Trägt ein |
 | --- | --- | --- |
-| `geometry` | `trait GeometryEngine`, `StraightWall`, `DisplayMesh` mit Umwandlung in three.js-JSON, `GeometryError`, `WallDimension` (seit ADR 0006 `Solid` und `SolidDefect`); die Zuordnung der Wand des Project Kernel zu `StraightWall`; Vertragstests, die jede Engine bestehen muss | `project-kernel`, `serde_json`; **kein** OpenCascade |
+| `geometry` | `trait GeometryEngine`, `WallBody`, `DisplayMesh` mit Umwandlung in three.js-JSON, `GeometryError`, `WallDimension` (seit ADR 0006 `Solid` und `SolidDefect`); die Zuordnung der Wand des Project Kernel zu `WallBody`; Vertragstests, die jede Engine bestehen muss | `project-kernel`, `serde_json`; **kein** OpenCascade |
 | `geometry-occt` | `OpenCascadeEngine` mit der Prüfung jeder Eingabe vor OpenCascade, Grundriss, Extrusion, Triangulierung und Umwandlung in flache Listen; Zeitmessung und Messbefehl; Tests mit OpenCascade | `geometry`, `opencascade`, `glam`; zum Testen `project-kernel` |
 
 Abhängigkeiten zeigen nur in eine Richtung: `geometry-occt` → `geometry` → `project-kernel`. `wall_record.rs` braucht kein OpenCascade und bleibt in `geometry`, bis es durch die typisierten Wandparameter des Kernels entfällt (#15). Was [ADR 0002](0002-opencascade-binding-und-build.md) über Binding, Build, Ausnahmen und LGPL festhält, gilt für `geometry-occt`.

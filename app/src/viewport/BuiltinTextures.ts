@@ -2,9 +2,10 @@
  * The supplied textures (mitgelieferte Texturen) a Surface names as `builtin:<name>`: one
  * small picture per name, drawn here in code so that the app ships no image files. Each is
  * light and nearly grey, so that the colour of the Surface tints it, and it tiles
- * seamlessly: one picture covers the texture size of the Surface once. The names are those
- * the Project Kernel knows (`BUILTIN_TEXTURES`); a Surface with another name is a
- * Validation Error there.
+ * seamlessly: one picture covers the texture size of the Surface once. Which names there
+ * are is up to the Project Kernel (`BUILTIN_TEXTURES`): it offers them in the parameter list
+ * of a Surface, and a Surface with another name is a Validation Error there. The UI keeps no
+ * list of its own; a name without a picture here renders without texture.
  */
 
 /** Width and height of each picture, in pixels; a power of two for mipmaps. */
@@ -38,9 +39,6 @@ const PAINTERS: Readonly<Record<string, Painter>> = {
   // Metal: brushed streaks along the width.
   metall: (_u, v, random) => 0.85 + Math.sin(v * Math.PI * 2 * 24) * 0.03 + random() * 0.06,
 };
-
-/** The names of the supplied textures, in the order of the Project Kernel. */
-export const BUILTIN_TEXTURE_NAMES: readonly string[] = Object.keys(PAINTERS);
 
 /**
  * The name of the supplied texture `texture` (`builtin:<name>`) if this view has a picture

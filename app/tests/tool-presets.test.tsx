@@ -102,7 +102,7 @@ test("a double click on „Wand“ switches the tool on and opens its presets; O
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 });
 
-test("„Einstellungen › Werkzeug-Voreinstellungen“ and Strg+T without a selection open the same dialog; Abbrechen saves nothing", async () => {
+test("„Einstellungen › Werkzeug-Voreinstellungen“ and Strg+T with the wall tool on open the same dialog; Abbrechen saves nothing", async () => {
   const backend = musterhausBackend();
   const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
   await openPlan(backend);
@@ -112,6 +112,15 @@ test("„Einstellungen › Werkzeug-Voreinstellungen“ and Strg+T without a sel
   fireEvent.click(within(await presetsDialog()).getByRole("button", { name: "Abbrechen" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 
+  // With „Auswahl“ on and nothing selected, Strg+T has nothing to open: the tool has no
+  // presets.
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.keyDown(document.body, { key: "w" });
+  const wall = await wallTool();
+  await waitFor(() => expect(wall).toHaveAttribute("aria-pressed", "true"));
   fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
   const dialog = await presetsDialog();
   expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");

@@ -13,7 +13,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::cad_attributes::CadAttributeKind;
+use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::connection::RecordEdits;
 use crate::derivation::{ReferenceSide, WallLayer, wall_layers};
 use crate::numerical_interpretation::{
@@ -105,6 +105,18 @@ pub struct ParameterCondition {
     pub negated: bool,
 }
 
+impl ParameterCondition {
+    /// Whether the condition holds while the parameter [`Self::key`] has `value` (`None`
+    /// for none). The one place that evaluates a condition; the UI mirrors it for the
+    /// fields it shows (`applies` in `app/src/workspace/ParameterForm.ts`).
+    pub fn holds(&self, value: Option<&ParameterValue>) -> bool {
+        self.values
+            .iter()
+            .any(|candidate| candidate.as_ref() == value)
+            != self.negated
+    }
+}
+
 /// One parameter of a Main Node.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParameterDefinition {
@@ -161,6 +173,73 @@ pub fn check_tool_setting(
         ProjectKernelError::invalid_change(format!("the tool {tool} has no parameter list"))
     })?;
     check_setting(&list, setting, &format!("a {tool}"))
+}
+
+/// The standard value of each parameter of the Main Node of the tool `tool` in `snapshot`,
+/// in the order of its list, `None` for none: what a new component starts with without
+/// Werkzeug-Voreinstellungen. For the wall the height 2.80 m, the thickness 0.24 m without
+/// Building Material and Assembly, Reference Side centre, straight, upright, without offset
+/// and Top Storey, on the Layer „Wand“ of the project, else its first. `None` for a tool
+/// without a parameter list.
+pub fn tool_standard_values(snapshot: &ProjectSnapshot, tool: &str) -> Option<Vec<ParameterSetting>> {
+    let list = parameter_list(tool)?;
+    let text = |text: &str| Some(ParameterValue::Text(text.to_string()));
+    Some(
+        list.into_iter()
+            .map(|parameter| {
+                let value = match parameter.key.as_str() {
+                    "height" => Some(ParameterValue::Number(STANDARD_WALL_HEIGHT)),
+                    "thickness" => Some(ParameterValue::Number(STANDARD_WALL_THICKNESS)),
+                    ARC_ANGLE | "inclination" | BASE_OFFSET => Some(ParameterValue::Number(0.0)),
+                    "referenceSide" => text(ReferenceSide::Center.key()),
+                    STRUCTURE => text("thickness"),
+                    "layerRef" => wall_layer(snapshot).map(ParameterValue::Text),
+                    _ => None,
+                };
+                ParameterSetting {
+                    key: parameter.key,
+                    value,
+                }
+            })
+            .collect(),
+    )
+}
+
+/// Height of a new wall without Werkzeug-Voreinstellungen (metres).
+const STANDARD_WALL_HEIGHT: f64 = 2.8;
+
+/// Thickness of a new wall without Werkzeug-Voreinstellungen, and of one whose preset
+/// Assembly the project lacks (metres).
+const STANDARD_WALL_THICKNESS: f64 = 0.24;
+
+/// The settings of `settings` for a new component of the tool `tool` that apply with the
+/// others, in their order: left out are an empty value of a parameter that cannot be empty
+/// and a parameter whose condition does not hold with the value `settings` give the other
+/// parameter (e.g. a thickness beside an Assembly). A condition on a parameter `settings`
+/// lack, and a key the list does not know, are kept for the kernel to decide when the
+/// component is made. All settings for a tool without a parameter list.
+pub fn applicable_settings(tool: &str, settings: &[ParameterSetting]) -> Vec<ParameterSetting> {
+    let Some(list) = parameter_list(tool) else {
+        return settings.to_vec();
+    };
+    settings
+        .iter()
+        .filter(|setting| {
+            let Some(parameter) = list.iter().find(|parameter| parameter.key == setting.key) else {
+                return true;
+            };
+            if setting.value.is_none() && !parameter.optional {
+                return false;
+            }
+            parameter.condition.as_ref().is_none_or(|condition| {
+                settings
+                    .iter()
+                    .find(|other| other.key == condition.key)
+                    .is_none_or(|other| condition.holds(other.value.as_ref()))
+            })
+        })
+        .cloned()
+        .collect()
 }
 
 /// Key of the wall's choice between direct thickness and Assembly. It is no field of the
@@ -476,8 +555,8 @@ fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<Param
 /// „Einstellungen ändern“: the records of the components `entity_ids` with the parameters
 /// of `settings` set and every other field as it was. A new Reference Side, layer boundary
 /// or free offset keeps the body where it is, its axis moves across to the new reference
-/// line, as with „Bezugsseite umschalten“, and connections whose ends no longer meet
-/// dissolve; the boundary or offset of another Reference Side is removed. `layer` without a
+/// line, as with „Bezugsseite umschalten“, and its L corners and T joints follow the new
+/// reference line (see `reference_side_switch.rs`); the boundary or offset of another Reference Side is removed. `layer` without a
 /// boundary and `free` without an offset are an invalid change; a boundary or offset outside
 /// the wall is written with the axis where it was, and validation blocks it. A thickness, or
 /// `structure` `thickness`, removes the Assembly; an Assembly, or `structure` `assembly`,
@@ -781,16 +860,18 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
         }
         return;
     }
+    // 0 is a straight or upright wall, like a missing field: the field goes.
+    let zero = setting
+        .value
+        .as_ref()
+        .is_none_or(|value| *value == ParameterValue::Number(0.0));
     if key == ARC_ANGLE {
-        let straight = setting
-            .value
-            .as_ref()
-            .is_none_or(|value| *value == ParameterValue::Number(0.0));
         if let Some(placement) = object.get_mut("placement").and_then(Value::as_object_mut) {
-            put(placement, key, value.filter(|_| !straight));
+            put(placement, key, value.filter(|_| !zero));
         }
         return;
     }
+    let value = value.filter(|_| !(key == "inclination" && zero));
     let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) else {
         return;
     };
@@ -865,7 +946,7 @@ fn check_condition(
         .iter()
         .find(|setting| setting.key == condition.key)
         .and_then(|setting| setting.value.clone());
-    if condition.values.contains(&value) != condition.negated {
+    if condition.holds(value.as_ref()) {
         return Ok(());
     }
     let shown = match value {

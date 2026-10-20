@@ -130,7 +130,28 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
     );
     assert_eq!(materials[0]["id"], "material-001");
 
-    assert!(!entries(root, "cad/surfaces.json").is_empty());
+    // Each Surface of the standard set has the supplied texture of its Building Material,
+    // so „voll gerendert“ shows textures at once.
+    let surfaces = entries(root, "cad/surfaces.json");
+    let textures = surfaces
+        .iter()
+        .map(|surface| {
+            (
+                surface["name"].as_str().unwrap(),
+                surface["texture"].as_str().unwrap_or("none"),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        textures,
+        [
+            ("Beton", "builtin:beton"),
+            ("Mauerwerk", "builtin:ziegel"),
+            ("Dämmung", "builtin:daemmung"),
+            ("Putz", "builtin:putz"),
+            ("Holz", "builtin:holz"),
+        ]
+    );
 
     let assemblies = entries(root, "cad/assemblies.json");
     assert_eq!(names(&assemblies), ["Außenwand verputzt", "Innenwand"]);
@@ -339,6 +360,52 @@ fn completing_a_project_without_cad_writes_the_standard_set_and_a_layer_for_ever
         1
     );
     assert_eq!(errors(fixture.path()), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn completing_a_project_with_other_validation_errors_still_completes_it_and_keeps_only_those()
+{
+    let fixture = ProjectFixture::empty_folder("Altbau");
+    fixture.write(
+        "project.json",
+        include_str!("../../../fixtures/minimal-valid-project/project.json"),
+    );
+    fixture.write(
+        "storeys.json",
+        include_str!("../../../fixtures/minimal-valid-project/storeys.json"),
+    );
+    fixture.write("objects/wall-001/object.json", OLD_WALL);
+    // An error the completion does not mend: a wall of no thickness.
+    fixture.write(
+        "objects/wall-002/object.json",
+        OLD_WALL
+            .replace("wall-001", "wall-002")
+            .replace("\"thickness\": 0.24", "\"thickness\": 0.0"),
+    );
+    let before = errors(fixture.path());
+
+    let outcome = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join("objects/wall-001/object.json")).unwrap(),
+        COMPLETED_WALL
+    );
+    for (path, _) in CAD_FILES {
+        assert!(fixture.path().join(path).is_file(), "{path}");
+    }
+    let after = errors(fixture.path());
+    assert!(!after.is_empty(), "the wall of no thickness stays wrong");
+    assert!(after.len() < before.len(), "{before:?} -> {after:?}");
+    for error in &after {
+        assert_eq!(error.0, "objects/wall-002/object.json", "{error:?}");
+        assert!(before.contains(error), "a new error: {error:?}");
+    }
 }
 
 #[test]

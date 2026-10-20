@@ -3,7 +3,7 @@
 //! overlapping. Layers of the same intersection priority meet on a mitre; a layer of higher
 //! priority runs through to the outer face of the other wall, and the lower one ends at it.
 
-use geometry::{CutArea, PlanCut, Solid, StraightWall, WallCorner, WallEnd};
+use geometry::{CutArea, PlanCut, Solid, WallBody, WallCorner, WallEnd};
 
 /// Where the axis of a test wall lies: on its left face or in its middle.
 #[derive(Clone, Copy)]
@@ -20,8 +20,8 @@ fn wall(
     end: [f64; 2],
     layers: &[(f64, u32)],
     reference_side: ReferenceSide,
-) -> StraightWall {
-    StraightWall {
+) -> WallBody {
+    WallBody {
         entity_id: entity_id.to_string(),
         axis_start: [start[0], start[1], 0.0],
         axis_end: [end[0], end[1], 0.0],
@@ -47,11 +47,11 @@ fn wall(
 /// `first` and `second` with the L corner of the end `first_end` of `first` and the end
 /// `second_end` of `second`, as each of them sees it.
 fn connect(
-    first: &StraightWall,
+    first: &WallBody,
     first_end: WallEnd,
-    second: &StraightWall,
+    second: &WallBody,
     second_end: WallEnd,
-) -> (StraightWall, StraightWall) {
+) -> (WallBody, WallBody) {
     let mut joined_first = first.clone();
     joined_first.corners.push(WallCorner {
         end: first_end,
@@ -68,7 +68,7 @@ fn connect(
 }
 
 /// The polygons of the cut areas of `wall`, layer by layer, at the height 1.
-fn cut_polygons(wall: &StraightWall) -> Vec<Vec<[f64; 2]>> {
+fn cut_polygons(wall: &WallBody) -> Vec<Vec<[f64; 2]>> {
     match wall.plan_cut(1.0) {
         Ok(PlanCut::Cut(areas)) => areas
             .into_iter()
@@ -88,7 +88,7 @@ fn assert_polygon(actual: &[[f64; 2]], expected: &[[f64; 2]]) {
 }
 
 /// Area of the footprint of each layer solid of `wall`.
-fn layer_areas(wall: &StraightWall) -> Vec<f64> {
+fn layer_areas(wall: &WallBody) -> Vec<f64> {
     wall.layer_solids()
         .expect("the wall should have solids")
         .iter()
@@ -162,7 +162,7 @@ fn layer_boundaries_of_the_same_priority_meet_on_the_mitre() {
 /// Wall A along x to (4, 0) and wall B from there along y up to (4, 3), their axes on their
 /// inner faces (B turns left): A with plaster (100), masonry (500) and insulation (800)
 /// from the inside out, B with plaster (100) and concrete (900); both 0.32 thick.
-fn corner_of_different_priorities() -> (StraightWall, StraightWall) {
+fn corner_of_different_priorities() -> (WallBody, WallBody) {
     let a = wall(
         "wall-a",
         [0.0, 0.0],
@@ -292,8 +292,8 @@ fn an_oblique_corner_of_layers_of_different_priorities_fills_it_without_overlap(
 
 /// An arc wall from (4, 0) to (8, 4) on the quarter circle around (8, 0) of radius 4: it
 /// leaves (4, 0) along y, at a right angle to a wall along x ending there.
-fn quarter_circle(layers: &[(f64, u32)]) -> StraightWall {
-    StraightWall {
+fn quarter_circle(layers: &[(f64, u32)]) -> WallBody {
+    WallBody {
         arc_angle: 90.0,
         ..wall(
             "wall-b",
@@ -382,7 +382,7 @@ fn layers_of_different_priorities_at_an_arc_wall_fill_the_same_corner_as_one_lay
 
 #[test]
 fn an_inclined_wall_is_not_cut_at_its_corner_in_m3() {
-    let a = StraightWall {
+    let a = WallBody {
         inclination: 10.0,
         ..wall(
             "wall-a",

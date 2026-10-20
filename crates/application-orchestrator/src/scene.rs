@@ -13,7 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, StraightWall};
+use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, WallBody};
 use project_kernel::{
     ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_pens,
     derive_surfaces, derive_wall_parameters, objects_on_hidden_layers,
@@ -430,7 +430,7 @@ impl WallMeshes {
             self.built
                 .entry(cache_key(wall).to_string())
                 .or_insert_with(|| {
-                    StraightWall::joined(wall, &walls)
+                    WallBody::joined(wall, &walls)
                         .display_meshes(engine)
                         .map(|meshes| {
                             meshes
@@ -549,7 +549,7 @@ impl PlanAttributes {
                 pen: wall.cut_contour_pen(),
                 kind,
             };
-            match StraightWall::joined(wall, all_walls).plan_cut(cut_z) {
+            match WallBody::joined(wall, all_walls).plan_cut(cut_z) {
                 Ok(PlanCut::Cut(areas)) => {
                     for area in areas {
                         if let Some(fill) = area

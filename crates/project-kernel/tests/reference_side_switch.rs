@@ -209,17 +209,83 @@ fn connections_of(text: &str) -> &str {
     })
 }
 
+/// The axis of the record at `path`, `[[x, y, z]; 2]`.
+fn axis_of(fixture: &ProjectFixture, path: &str) -> serde_json::Value {
+    let json: serde_json::Value = serde_json::from_str(&read(fixture, path)).unwrap();
+    json["placement"]["axis"].clone()
+}
+
 #[test]
-fn a_connection_whose_ends_no_longer_meet_dissolves_in_both_walls() {
+fn an_l_corner_stays_and_the_partner_end_moves_along_its_axis_to_the_new_corner() {
     // A corner: wall-002 goes up from the end of wall-001.
     let fixture = project_with_connected_walls([4.0, 3.0]);
+    let before = [read(&fixture, WALL_001), read(&fixture, WALL_002)];
 
     let outcome = accept(&fixture, &switch_reference_sides(&["wall-001"]));
 
-    for path in [WALL_001, WALL_002] {
-        assert_eq!(connections_of(&read(&fixture, path)), "", "{path}");
+    // `right` along +x: the reference line of wall-001 jumps from y = 0 to y = -0.12, and
+    // the start of wall-002 follows down its own axis to meet it there.
+    assert_eq!(
+        axis_of(&fixture, WALL_001),
+        serde_json::json!([[0.0, -0.12, 0.0], [4.0, -0.12, 0.0]])
+    );
+    assert_eq!(
+        axis_of(&fixture, WALL_002),
+        serde_json::json!([[4.0, -0.12, 0.0], [4.0, 3.0, 0.0]])
+    );
+    for (path, before) in [WALL_001, WALL_002].into_iter().zip(before) {
+        let text = read(&fixture, path);
+        assert_ne!(connections_of(&text), "", "{path}");
+        assert_eq!(connections_of(&text), connections_of(&before), "{path}");
     }
     assert_eq!(changed_paths(&outcome), [WALL_001, WALL_002]);
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+}
+
+#[test]
+fn an_l_corner_of_two_switched_walls_goes_to_where_both_new_reference_lines_cross() {
+    let fixture = project_with_connected_walls([4.0, 3.0]);
+
+    accept(&fixture, &switch_reference_sides(&["wall-001", "wall-002"]));
+
+    // wall-001 to y = -0.12 as above; wall-002 along +y to `right`, x = 4.12.
+    assert_eq!(
+        axis_of(&fixture, WALL_001),
+        serde_json::json!([[0.0, -0.12, 0.0], [4.12, -0.12, 0.0]])
+    );
+    assert_eq!(
+        axis_of(&fixture, WALL_002),
+        serde_json::json!([[4.12, -0.12, 0.0], [4.12, 3.0, 0.0]])
+    );
+    assert_ne!(connections_of(&read(&fixture, WALL_001)), "");
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+}
+
+#[test]
+fn a_new_reference_side_in_the_settings_keeps_the_l_corner_too() {
+    let fixture = project_with_connected_walls([4.0, 3.0]);
+
+    accept(
+        &fixture,
+        &ProjectChange::ChangeObjectParameters {
+            entity_ids: vec!["wall-001".to_string()],
+            settings: vec![project_kernel::ParameterSetting {
+                key: "referenceSide".to_string(),
+                value: Some(project_kernel::ParameterValue::Text("left".to_string())),
+            }],
+        },
+    );
+
+    // `left` along +x: the reference line jumps to y = 0.12, and wall-002 gets shorter.
+    assert_eq!(
+        axis_of(&fixture, WALL_001),
+        serde_json::json!([[0.0, 0.12, 0.0], [4.0, 0.12, 0.0]])
+    );
+    assert_eq!(
+        axis_of(&fixture, WALL_002),
+        serde_json::json!([[4.0, 0.12, 0.0], [4.0, 3.0, 0.0]])
+    );
+    assert_ne!(connections_of(&read(&fixture, WALL_002)), "");
     assert!(validate_project_path(fixture.path()).unwrap().is_success());
 }
 

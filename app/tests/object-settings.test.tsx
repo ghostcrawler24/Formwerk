@@ -5,7 +5,6 @@ import { App } from "../src/App";
 import type { ParameterDefinition, ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
-import { ParameterList } from "../src/workspace/ParameterList";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -346,7 +345,7 @@ test("in 3D a double click on a wall selects it and opens its settings", async (
   expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-001"]);
 });
 
-test("the parameter list marks a field without a valid number and leaves out fields whose condition does not hold", () => {
+test("the parameter list marks a field without a valid number and leaves out fields whose condition does not hold", async () => {
   const parameters: ParameterDefinition[] = [
     {
       key: "mode",
@@ -378,36 +377,43 @@ test("the parameter list marks a field without a valid number and leaves out fie
       columns: [],
     },
   ];
-  const onEdit = vi.fn();
+  // A component whose parameter list is not the wall's: the dialog is built from the list
+  // alone.
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "parameterList").mockResolvedValue({ status: "ok", data: parameters });
+  vi.spyOn(backend, "objectParameters").mockResolvedValue({
+    status: "ok",
+    data: [
+      { key: "mode", value: "a", varied: false },
+      { key: "count", value: 2, varied: false },
+    ],
+  });
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  const mode = await within(dialog).findByRole("combobox", { name: "Art" });
+  expect(within(dialog).queryByRole("textbox", { name: "Anzahl" })).toBeNull();
 
-  const { rerender } = render(
-    <ParameterList
-      parameters={parameters}
-      values={[
-        { key: "mode", value: "a", varied: false },
-        { key: "count", value: 2, varied: false },
-      ]}
-      form={{ mode: "a", count: "2" }}
-      onEdit={onEdit}
-    />,
-  );
-  expect(screen.queryByRole("textbox", { name: "Anzahl" })).toBeNull();
-
-  rerender(
-    <ParameterList
-      parameters={parameters}
-      values={[
-        { key: "mode", value: "a", varied: false },
-        { key: "count", value: 2, varied: false },
-      ]}
-      form={{ mode: "b", count: "2,5" }}
-      onEdit={onEdit}
-    />,
-  );
-  const count = screen.getByRole("textbox", { name: "Anzahl" });
+  fireEvent.change(mode, { target: { value: "b" } });
+  const count = within(dialog).getByRole("textbox", { name: "Anzahl" });
+  expect(count).toHaveValue("2");
+  fireEvent.change(count, { target: { value: "2,5" } });
   expect(count).toHaveAttribute("aria-invalid", "true");
+  expect(within(dialog).getByRole("button", { name: "OK" })).toBeDisabled();
+
   fireEvent.change(count, { target: { value: "3" } });
-  expect(onEdit).toHaveBeenCalledWith("count", "3");
+  expect(count).not.toHaveAttribute("aria-invalid", "true");
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(
+      ["wall-001"],
+      [
+        { key: "mode", value: "b" },
+        { key: "count", value: 3 },
+      ],
+    ),
+  );
 });
 
 test("the inclination is an angle field in Geometrie, 0 for an upright wall, below 90° either way", async () => {

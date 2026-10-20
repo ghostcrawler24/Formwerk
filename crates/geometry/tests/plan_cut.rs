@@ -3,12 +3,12 @@
 //! layers of the same Building Material as one; a wall below the plane shows its outline,
 //! one above it nothing.
 
-use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, StraightWall};
+use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, WallBody};
 
 /// A wall along x from 0 to 4 on z = 0.5, 2.8 high, its axis its left face (the layers lie
 /// below y = 0): plaster 0.25, concrete 0.5, plaster 0.125.
-fn wall() -> StraightWall {
-    StraightWall {
+fn wall() -> WallBody {
+    WallBody {
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],
@@ -63,7 +63,7 @@ fn a_wall_the_plane_cuts_shows_one_polygon_per_layer_from_its_left_face_to_its_r
 
 #[test]
 fn neighbouring_layers_of_the_same_building_material_form_one_polygon() {
-    let wall = StraightWall {
+    let wall = WallBody {
         layer_materials: vec![
             Some("material-plaster".to_string()),
             Some("material-plaster".to_string()),
@@ -83,7 +83,7 @@ fn neighbouring_layers_of_the_same_building_material_form_one_polygon() {
 
 #[test]
 fn a_wall_without_building_material_is_one_polygon_without_material() {
-    let wall = StraightWall {
+    let wall = WallBody {
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
         reference_offset: 0.12,
@@ -117,7 +117,7 @@ fn a_wall_below_the_plane_shows_its_outline_and_one_above_it_nothing() {
 
 #[test]
 fn a_wall_with_an_inclined_axis_has_no_plan_cut() {
-    let wall = StraightWall {
+    let wall = WallBody {
         axis_end: [4.0, 0.0, 0.6],
         ..wall()
     };
