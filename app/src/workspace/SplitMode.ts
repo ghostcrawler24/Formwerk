@@ -7,7 +7,7 @@ import { REFERENCE_LINE_PIXELS, type PreviewShape, type ViewportPointer } from "
 import type { ChangeHandler } from "./Changes";
 import type { HotspotOf } from "./HotspotActions";
 import { roundToMillimetres } from "./Millimetres";
-import { pointerPoint, type ConnectedPoint } from "./Snapping";
+import { drawingAid, type ConnectedPoint } from "./DrawingAid";
 
 /** What the mode „Wand teilen“ gives the tools of the floor plan. */
 export interface SplitMode {
@@ -43,7 +43,8 @@ interface NewPoint {
  * onto the line and to the millimetre from its start, and the next click is its new place
  * („Neue Lage des Punkts klicken, Escape bricht ab.“, with both halves of the wall as preview,
  * → click). Like the wall tool, the pointer snaps onto a wall end within the snap radius (see
- * {@link pointerPoint}), and both halves are connected to that end and the ends connected to
+ * {@link drawingAid}), with the snap marker in the preview, and both halves are connected to
+ * that end and the ends connected to
  * it. Only a target beside the line of the axis makes a new corner and splits the wall
  * through `BackendClient` into two walls; a target on the line, which is within the strip of
  * the reference line on the screen ({@link REFERENCE_LINE_PIXELS}, also beyond its ends),
@@ -64,11 +65,14 @@ export function useSplitMode({
   const [point, setPoint] = useState<NewPoint | null>(null);
   // Where the new point would go, and the wall ends it would be connected to there.
   const [target, setTarget] = useState<ConnectedPoint | null>(null);
+  // The shapes of the drawing aid at the pointer, e.g. the snap marker.
+  const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const active = point !== null;
 
   const cancel = () => {
     setPoint(null);
     setTarget(null);
+    setAidPreview([]);
     return active;
   };
   const start = (hotspot: HotspotOf<"referenceLine">) => {
@@ -99,9 +103,11 @@ export function useSplitMode({
     if (point === null) {
       return;
     }
-    const to = pointerPoint(event, walls);
+    const aid = drawingAid({ pointer: event, walls });
+    const to = aid.point;
     if (event.kind === "move") {
       setTarget(to);
+      setAidPreview(aid.preview);
       return;
     }
     cancel();
@@ -125,8 +131,13 @@ export function useSplitMode({
       [bend, wall.axis[1]],
     ];
     // The plan of each half, as a closed outline.
-    return halves.map((axis) => ({ kind: "polygon", points: footprint({ ...wall, axis }) }));
-  }, [point, target]);
+    return [
+      ...halves.map(
+        (axis): PreviewShape => ({ kind: "polygon", points: footprint({ ...wall, axis }) }),
+      ),
+      ...aidPreview,
+    ];
+  }, [point, target, aidPreview]);
 
   const hint = active ? "Neue Lage des Punkts klicken, Escape bricht ab." : null;
   return { active, preview, hint, start, onPointer, cancel };

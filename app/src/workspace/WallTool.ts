@@ -10,7 +10,7 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import { pointerPoint, type ConnectedPoint } from "./Snapping";
+import { drawingAid, type ConnectedPoint } from "./DrawingAid";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
 /** What the wall tool gives the tools of the floor plan. */
@@ -40,8 +40,9 @@ interface Presets {
  *
  * Its states: ready → first point → (second click) „Wand anlegen“ → ready again; it stays
  * on after a wall. Both points are rounded to millimetres, unless the pointer is within the
- * snap radius of an end of one of `walls` (see {@link pointerPoint}): then the point is
- * exactly that end, the preview shows it, and the new wall is connected there to that end
+ * snap radius of an end of one of `walls` (see {@link drawingAid}): then the point is
+ * exactly that end, the preview shows it with the snap marker of the drawing aid, before the
+ * first point too, and the new wall is connected there to that end
  * and the ends already connected to it (Verknüpfung). Within the snap radius of the
  * reference line of a wall, between its ends, the point lies exactly on the line, and the
  * new wall is connected there to the body of that wall (T). Every wall gets the Storey
@@ -68,6 +69,8 @@ export function useWallTool({
   // The first point of the wall being drawn, and the pointer since.
   const [first, setFirst] = useState<ConnectedPoint | null>(null);
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
+  // The shapes of the drawing aid at the pointer, e.g. the snap marker.
+  const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const drawing = first !== null;
   const [reloads, setReloads] = useState(0);
   const [presets, setPresets] = useState<Presets | null>(null);
@@ -101,6 +104,13 @@ export function useWallTool({
     return drawing;
   };
 
+  // Switched off, the tool shows nothing at the pointer.
+  useEffect(() => {
+    if (!active) {
+      setAidPreview([]);
+    }
+  }, [active]);
+
   const startValues = presets === null ? "Wand" : `Wand: ${startValuesText(presets, units)}`;
   const hint = !active
     ? null
@@ -131,7 +141,9 @@ export function useWallTool({
     if (!active) {
       return;
     }
-    const point = pointerPoint(event, walls);
+    const aid = drawingAid({ pointer: event, walls, origin: first?.point });
+    const { point } = aid;
+    setAidPreview(aid.preview);
     if (event.kind === "move") {
       if (drawing) {
         setPointer(point.point);
@@ -150,11 +162,13 @@ export function useWallTool({
   };
 
   const preview = useMemo(
-    (): readonly PreviewShape[] =>
-      first === null || pointer === null
+    (): readonly PreviewShape[] => [
+      ...(first === null || pointer === null
         ? []
-        : [{ kind: "line", start: first.point, end: pointer }],
-    [first, pointer],
+        : [{ kind: "line", start: first.point, end: pointer } as const]),
+      ...aidPreview,
+    ],
+    [first, pointer, aidPreview],
   );
   return {
     preview,

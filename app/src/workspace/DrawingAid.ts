@@ -1,7 +1,13 @@
 import type { SceneWall, WallEnd, WallEndRef } from "../backend/BackendClient";
 import { WALL_ENDS, alongAndAcross, axisPoint, pointBeside } from "../plan/WallPlan";
-import type { ProjectPoint, ViewportPointer } from "../viewport";
+import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
 import { pointToMillimetres } from "./Millimetres";
+
+/*
+ * The drawing aid (Zeichenhilfe): the snap (Fang) for every tool that sets points; the angle
+ * snap and the live display of M3.1 join it here. The wall tool, „Ecke verschieben“ and
+ * „Wand teilen“ call {@link drawingAid} only.
+ */
 
 /**
  * How close to a wall end, or to the reference line of a wall, on the screen, the pointer
@@ -30,7 +36,7 @@ export interface ConnectedPoint {
  * connected to it; `null` if there is none. Of two ends equally near, the first in the order
  * of `walls` (start before end) wins.
  */
-export function snapToWallEnd(
+function snapToWallEnd(
   pointer: ViewportPointer,
   walls: readonly SceneWall[],
 ): ConnectedPoint | null {
@@ -68,7 +74,7 @@ export function snapToWallEnd(
  * straight axis or on the arc, connected there to the body of that wall (T); `null` if there
  * is none. Of two lines equally near, the first in the order of `walls` wins.
  */
-export function snapToReferenceLine(
+function snapToReferenceLine(
   pointer: ViewportPointer,
   walls: readonly SceneWall[],
 ): ConnectedPoint | null {
@@ -100,20 +106,61 @@ export function snapToReferenceLine(
   };
 }
 
+/** The hint text of the snap marker of each kind of snap (Fangart). */
+export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
+  endpoint: "Endpunkt",
+  referenceLine: "Auf Bezugslinie",
+};
+
+/** What a tool hands the drawing aid (Zeichenhilfe) for each pointer. */
+export interface DrawingAidInput {
+  /** The pointer of the viewport, moved or clicked, in project coordinates. */
+  readonly pointer: ViewportPointer;
+  /** The walls of the Storey, whose ends and reference lines the pointer snaps to. */
+  readonly walls: readonly SceneWall[];
+  /**
+   * The point the tool goes out from (Ausgangspunkt), if it has one: the first point of
+   * the wall being drawn, the end of the wall that stays, the base point of a move.
+   */
+  readonly origin?: ProjectPoint;
+}
+
+/** What the drawing aid gives a tool for a pointer. */
+export interface DrawingAid {
+  /** The point the pointer sets, with the wall ends and bodies it is connected to there. */
+  readonly point: ConnectedPoint;
+  /** The kind of the snap (Fangart); `null` for a free point, rounded to millimetres. */
+  readonly snap: SnapKind | null;
+  /** The shapes the preview of the tool shows besides its own: the snap marker, if any. */
+  readonly preview: readonly PreviewShape[];
+}
+
 /**
- * The point a click of `pointer` sets among `walls`: the wall end it snaps to (see
- * {@link snapToWallEnd}), else the point on a reference line it snaps to (see
+ * The drawing aid (Zeichenhilfe), one for every tool that sets points: the point the pointer
+ * of `input` sets among its walls. In this order it is a wall end it snaps to (see
+ * {@link snapToWallEnd}), a point on a reference line it snaps to (see
  * {@link snapToReferenceLine}), or else the pointer to the millimetre, connected to nothing.
+ * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
+ * its hint text ({@link SNAP_TEXTS}).
  */
-export function pointerPoint(
-  pointer: ViewportPointer,
-  walls: readonly SceneWall[],
-): ConnectedPoint {
-  return (
-    snapToWallEnd(pointer, walls) ??
-    snapToReferenceLine(pointer, walls) ?? {
-      point: pointToMillimetres(pointer.point),
-      connections: [],
+export function drawingAid(input: DrawingAidInput): DrawingAid {
+  const { pointer, walls } = input;
+  const snapped: [SnapKind, ConnectedPoint | null][] = [
+    ["endpoint", snapToWallEnd(pointer, walls)],
+    ["referenceLine", snapToReferenceLine(pointer, walls)],
+  ];
+  for (const [snap, point] of snapped) {
+    if (point !== null) {
+      return {
+        point,
+        snap,
+        preview: [{ kind: "snapMarker", snap, point: point.point, text: SNAP_TEXTS[snap] }],
+      };
     }
-  );
+  }
+  return {
+    point: { point: pointToMillimetres(pointer.point), connections: [] },
+    snap: null,
+    preview: [],
+  };
 }

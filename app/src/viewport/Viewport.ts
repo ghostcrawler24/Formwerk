@@ -14,8 +14,8 @@
  * logic it does not know; of a highlighted wall it also shows the reference line (the axis)
  * with its end points as handles. A drag with the primary button it reports as a rectangle and,
  * once released, with the components the rectangle touches. Over the scene it shows the
- * preview of a tool: lines, rectangles, closed outlines and the outlines of components at an
- * offset.
+ * preview of a tool: lines, rectangles, closed outlines, the outlines of components at an
+ * offset and snap markers with their hint text.
  */
 
 import {
@@ -250,10 +250,35 @@ export interface PreviewOutlines {
 }
 
 /**
+ * The kind of a snap (Fangart), which picks the symbol of its marker: a wall end
+ * (`"endpoint"`, „Endpunkt“) or a point on the reference line of a wall between its ends
+ * (`"referenceLine"`, „Auf Bezugslinie“). A new kind is a new value here and a symbol in
+ * the viewport.
+ */
+export type SnapKind = "endpoint" | "referenceLine";
+
+/**
+ * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the
+ * screen at every zoom, centred on `point`, and beside it the hint text `text`, e.g.
+ * „Endpunkt“.
+ */
+export interface PreviewSnapMarker {
+  readonly kind: "snapMarker";
+  readonly snap: SnapKind;
+  readonly point: ProjectPoint;
+  readonly text: string;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
-export type PreviewShape = PreviewLine | PreviewRectangle | PreviewPolygon | PreviewOutlines;
+export type PreviewShape =
+  | PreviewLine
+  | PreviewRectangle
+  | PreviewPolygon
+  | PreviewOutlines
+  | PreviewSnapMarker;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -374,6 +399,8 @@ export interface ViewportContent {
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
 const HANDLE_PIXELS = 7;
+/** Size of the symbol of a snap marker, in px on the screen. */
+const SNAP_MARKER_PIXELS = 10;
 /** A press of the primary button that moves farther than this, in px, is a drag. */
 const DRAG_PIXELS = 4;
 /** A click as close as this to an end point of an axis, in px on the screen, hits it. */
@@ -448,6 +475,8 @@ export class Viewport {
   readonly #previewShapes = new Group();
   readonly #previewMaterial: LineBasicMaterial;
   #preview: readonly PreviewShape[] = [];
+  /** The hint texts of the snap markers of the preview, as elements over the canvas. */
+  #labels: HTMLElement[] = [];
   /** The reference lines of the highlighted walls and their handles. */
   readonly #referenceShapes = new Group();
   readonly #handleMaterial: PointsMaterial;
@@ -1086,6 +1115,9 @@ export class Viewport {
     camera.updateMatrixWorld();
     if (this.#plan !== null && this.#planScale !== this.#pixelsPerMetre) {
       this.#drawPlan();
+    } else if (this.#preview.some((shape) => shape.kind === "snapMarker")) {
+      // Snap markers keep their size and their text its place on the screen.
+      this.#drawPreview();
     }
     this.#requestRender();
   }
@@ -1270,11 +1302,40 @@ export class Viewport {
         this.#previewShapes.add(outlines);
         continue;
       }
+      if (shape.kind === "snapMarker") {
+        this.#drawSnapMarker(shape);
+        continue;
+      }
       const geometry = new BufferGeometry().setFromPoints(
         previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
       );
       this.#previewShapes.add(overScene(new Line(geometry, this.#previewMaterial)));
     }
+  }
+
+  /**
+   * Draws the snap marker `marker` at the current zoom: its symbol of
+   * {@link SNAP_MARKER_PIXELS} on the screen around its point, and its hint text beside it.
+   */
+  #drawSnapMarker(marker: PreviewSnapMarker): void {
+    const half = SNAP_MARKER_PIXELS / 2 / this.#pixelsPerMetre;
+    const { x, y } = marker.point;
+    const segments = snapSymbol(marker.snap).map(([[startX, startY], [endX, endY]]) => [
+      new Vector3(x + startX * half, y + startY * half, 0),
+      new Vector3(x + endX * half, y + endY * half, 0),
+    ]);
+    const geometry = new BufferGeometry().setFromPoints(segments.flat());
+    this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
+
+    const label = document.createElement("div");
+    label.className = "viewport-snap-label";
+    label.textContent = marker.text;
+    // Right of and below the symbol, in px from the top left corner of the element.
+    const offset = SNAP_MARKER_PIXELS / 2 + 4;
+    label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre + offset}px`;
+    label.style.top = `${this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre + offset}px`;
+    this.#host.append(label);
+    this.#labels.push(label);
   }
 
   /** The reference lines of the highlighted walls that have a display mesh. */
@@ -1329,6 +1390,10 @@ export class Viewport {
       }
     }
     this.#previewShapes.clear();
+    for (const label of this.#labels) {
+      label.remove();
+    }
+    this.#labels = [];
   }
 }
 
@@ -1415,6 +1480,33 @@ function overScene<T extends Line | Points>(shape: T): T {
   shape.frustumCulled = false;
   shape.renderOrder = 2;
   return shape;
+}
+
+/**
+ * The symbol of a snap marker of the kind `snap`, as line pieces around its point, from −1
+ * to 1 for half its size: a square on a wall end, a cross on a reference line.
+ */
+function snapSymbol(snap: SnapKind): PlanSegment[] {
+  switch (snap) {
+    case "endpoint":
+      return edges([
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]);
+    case "referenceLine":
+      return [
+        [
+          [-1, -1],
+          [1, 1],
+        ],
+        [
+          [-1, 1],
+          [1, -1],
+        ],
+      ];
+  }
 }
 
 /** The points of `shape` in the plan, in the order a line through them draws it. */

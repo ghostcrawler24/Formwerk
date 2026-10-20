@@ -378,6 +378,19 @@ body {
   cursor: crosshair;
 }
 
+/* The hint text of a snap marker beside its symbol, e.g. „Endpunkt“; the viewport places
+   it in px. It lets the pointer through to the canvas. */
+.viewport-snap-label {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--panel);
+  pointer-events: none;
+}
+
 /* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
 .three-d-view {
   position: relative;

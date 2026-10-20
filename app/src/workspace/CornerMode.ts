@@ -6,7 +6,7 @@ import { axisPoint, endIndex, footprint } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { HotspotOf } from "./HotspotActions";
-import { pointerPoint, type ConnectedPoint } from "./Snapping";
+import { drawingAid, type ConnectedPoint } from "./DrawingAid";
 
 /** What the mode „Ecke verschieben“ gives the tools of the floor plan. */
 export interface CornerMode {
@@ -42,7 +42,8 @@ interface MovingEnd {
  * goes to the next click, rounded to millimetres, through `BackendClient` („Neues Ende klicken,
  * Escape bricht ab.“, with the walls with their new ends as preview, → click); the other
  * end stays. The wall ends connected to it (Verknüpfung) go along. Like the wall tool, the
- * pointer snaps onto a wall end within the snap radius (see {@link pointerPoint}), and the
+ * pointer snaps onto a wall end within the snap radius (see {@link drawingAid}), with the
+ * snap marker in the preview, and the
  * corner is connected to that end and the ends connected to it; on the reference line of
  * another wall it is connected to its body (T). Afterwards the mode is off
  * and the selection stays. A click on the end itself moves nothing. The answer of the
@@ -63,11 +64,14 @@ export function useCornerMode({
   const [corner, setCorner] = useState<readonly MovingEnd[] | null>(null);
   // Where the corner would go, and the wall ends it would be connected to there.
   const [target, setTarget] = useState<ConnectedPoint | null>(null);
+  // The shapes of the drawing aid at the pointer, e.g. the snap marker.
+  const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const active = corner !== null;
 
   const cancel = () => {
     setCorner(null);
     setTarget(null);
+    setAidPreview([]);
     return active;
   };
   const start = (hotspot: HotspotOf<"endpoint">) => {
@@ -95,7 +99,11 @@ export function useCornerMode({
     if (corner === null) {
       return;
     }
-    const snapped = pointerPoint(event, walls);
+    const [first] = corner;
+    // The other end of the wall clicked stays.
+    const fixed = pointOf(first.wall, first.end === "start" ? "end" : "start");
+    const aid = drawingAid({ pointer: event, walls, origin: fixed });
+    const snapped = aid.point;
     // The ends of the corner itself go along; it is not connected to them anew.
     const isMoving = (end: WallEndRef) =>
       corner.some((moving) => moving.wall.entityId === end.wallId && moving.end === end.end);
@@ -110,10 +118,10 @@ export function useCornerMode({
     };
     if (event.kind === "move") {
       setTarget(to);
+      setAidPreview(aid.preview);
       return;
     }
     cancel();
-    const [first] = corner;
     const current = pointOf(first.wall, first.end);
     if (
       to.point.x !== current.x ||
@@ -129,13 +137,14 @@ export function useCornerMode({
     if (corner === null || target === null) {
       return [];
     }
-    return corner.map(({ wall, end }) => {
+    const walls = corner.map(({ wall, end }): PreviewShape => {
       const moved: SceneWall["axis"] = [...wall.axis];
       moved[endIndex(end)] = [target.point.x, target.point.y];
       // The plan of the wall with the new axis, as a closed outline.
       return { kind: "polygon", points: footprint({ ...wall, axis: moved }) };
     });
-  }, [corner, target]);
+    return [...walls, ...aidPreview];
+  }, [corner, target, aidPreview]);
 
   const hint = active ? "Neues Ende klicken, Escape bricht ab." : null;
   return { active, preview, hint, start, onPointer, cancel };

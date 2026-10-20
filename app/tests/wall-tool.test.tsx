@@ -245,10 +245,12 @@ test("a click farther than 10 px from every wall end does not snap and connects 
 
   // 12 px right of the end (4, 0): at (4.24, 0).
   fireEvent.click(plan, { clientX: 612, clientY: 300 });
-  // The pointer 8 px below the start (0, 0) of wall-001: the line ends exactly there.
+  // The pointer 8 px below the start (0, 0) of wall-001: the line ends exactly there, where
+  // the drawing aid shows its snap marker.
   fireEvent.pointerMove(plan, { clientX: 400, clientY: 308, pointerId: 1 });
   expect(viewportContent(plan)?.preview).toEqual([
     { kind: "line", start: { x: 4.24, y: 0 }, end: { x: 0, y: 0 } },
+    { kind: "snapMarker", snap: "endpoint", point: { x: 0, y: 0 }, text: "Endpunkt" },
   ]);
   // To (4.24, 3).
   fireEvent.click(plan, { clientX: 612, clientY: 150 });
@@ -277,6 +279,7 @@ test("a click within 10 px of the reference line of a wall, between its ends, sn
   fireEvent.pointerMove(plan, { clientX: 500, clientY: 306, pointerId: 1 });
   expect(viewportContent(plan)?.preview).toEqual([
     { kind: "line", start: { x: 2, y: 3 }, end: { x: 2, y: 0 } },
+    { kind: "snapMarker", snap: "referenceLine", point: { x: 2, y: 0 }, text: "Auf Bezugslinie" },
   ]);
   fireEvent.click(plan, { clientX: 500, clientY: 306 });
 
