@@ -225,19 +225,52 @@ const PLAN_AXES: readonly AngleSnap[] = [0, 90, 180, 270].map((degrees) => ({
 export interface AngleSnap {
   /** The direction, a unit vector, from the point the tool goes out from. */
   readonly direction: ProjectPoint;
-  /** The hint text beside the guide line, e.g. „90°“. */
+  /** The hint text beside the guide line, e.g. „90°“ or „parallel zu wall-003“. */
   readonly text: string;
 }
 
 /**
- * The angle snap (Winkel-Einrasten): the direction of {@link PLAN_AXES} that the direction
- * from `origin` to `pointer` lies within {@link ANGLE_SNAP_DEGREES} of, and the pointer
- * projected onto it, its distance from `origin` rounded to millimetres; `null` beside every
- * one, and for the pointer on `origin`.
+ * The directions of the angle snap along the straight walls of `walls` with a length, after
+ * the axes of the plan: for each wall its direction both ways, „parallel zu …“, and its
+ * perpendicular both ways, „rechtwinklig zu …“, with its ID in the hint text. Arc walls give
+ * no direction.
+ */
+function wallDirections(walls: readonly SceneWall[]): AngleSnap[] {
+  const directions: AngleSnap[] = [];
+  for (const wall of walls) {
+    const [[x, y], [endX, endY]] = wall.axis;
+    const length = Math.hypot(endX - x, endY - y);
+    if (axisArc(wall) !== null || !(length > 0)) {
+      continue;
+    }
+    const along = { x: (endX - x) / length, y: (endY - y) / length };
+    const across = { x: -along.y, y: along.x };
+    for (const [direction, text] of [
+      [along, `parallel zu ${wall.entityId}`],
+      [across, `rechtwinklig zu ${wall.entityId}`],
+    ] as const) {
+      for (const sense of [1, -1]) {
+        directions.push({
+          direction: { x: sense * direction.x + 0, y: sense * direction.y + 0 },
+          text,
+        });
+      }
+    }
+  }
+  return directions;
+}
+
+/**
+ * The angle snap (Winkel-Einrasten): of the directions of {@link PLAN_AXES} and of the
+ * straight walls of `walls` (see {@link wallDirections}) that the direction from `origin` to
+ * `pointer` lies within {@link ANGLE_SNAP_DEGREES} of, the one nearest to it, an axis of the
+ * plan on a tie, and the pointer projected onto it, its distance from `origin` rounded to
+ * millimetres; `null` beside every one, and for the pointer on `origin`.
  */
 function snapToAngle(
   pointer: ProjectPoint,
   origin: ProjectPoint,
+  walls: readonly SceneWall[],
 ): { angle: AngleSnap; point: ProjectPoint } | null {
   const dx = pointer.x - origin.x;
   const dy = pointer.y - origin.y;
@@ -246,20 +279,28 @@ function snapToAngle(
   }
   const tolerance = Math.cos((ANGLE_SNAP_DEGREES * Math.PI) / 180);
   const length = Math.hypot(dx, dy);
-  for (const angle of PLAN_AXES) {
+  // The nearest direction has the largest cosine; a later one wins only by more than the
+  // rounding of a cosine, so a wall along an axis of the plan ties and the axis wins.
+  let nearest: { angle: AngleSnap; along: number; cosine: number } | null = null;
+  for (const angle of [...PLAN_AXES, ...wallDirections(walls)]) {
     const along = dx * angle.direction.x + dy * angle.direction.y;
-    if (along / length >= tolerance) {
-      const distance = roundToMillimetres(along);
-      return {
-        angle,
-        point: {
-          x: origin.x + angle.direction.x * distance + 0,
-          y: origin.y + angle.direction.y * distance + 0,
-        },
-      };
+    const cosine = along / length;
+    if (cosine >= tolerance && (nearest === null || cosine > nearest.cosine + 1e-12)) {
+      nearest = { angle, along, cosine };
     }
   }
-  return null;
+  if (nearest === null) {
+    return null;
+  }
+  const { angle } = nearest;
+  const distance = roundToMillimetres(nearest.along);
+  return {
+    angle,
+    point: {
+      x: origin.x + angle.direction.x * distance + 0,
+      y: origin.y + angle.direction.y * distance + 0,
+    },
+  };
 }
 
 /** The hint text of the snap marker of each kind of snap (Fangart). */
@@ -358,11 +399,12 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
  * the pointer to the millimetre.
  *
  * Beside every snap, with a point to go out from (`origin`), the snap on and without Alt
- * held, the direction from there to the pointer snaps onto 0°, 90°, 180° or 270° within
- * {@link ANGLE_SNAP_DEGREES} (see {@link snapToAngle}): the point lies on that direction at
- * the distance of the pointer, to the millimetre, and the preview shows a guide line through
- * it along the direction, with the angle as its hint text, e.g. „90°“. Alt lifts only the
- * angle snap, not the snap to points.
+ * held, the direction from there to the pointer snaps onto 0°, 90°, 180° or 270°, or onto
+ * the direction of a straight wall or its perpendicular, within {@link ANGLE_SNAP_DEGREES}
+ * (see {@link snapToAngle}): the point lies on that direction at the distance of the pointer,
+ * to the millimetre, and the preview shows a guide line through it along the direction, with
+ * the angle or the wall as its hint text, e.g. „90°“ or „parallel zu wall-003“. Alt lifts
+ * only the angle snap, not the snap to points.
  *
  * With an origin and units, the drawing aid also gives length and angle from the origin to
  * the point set ({@link DrawingAid.live}) and shows them in a label at that point.
@@ -406,7 +448,7 @@ function snappedAid(input: DrawingAidInput): DrawingAid {
   const angled =
     input.origin === undefined || pointer.alt || !snapping
       ? null
-      : snapToAngle(pointer.point, input.origin);
+      : snapToAngle(pointer.point, input.origin, walls);
   if (angled !== null) {
     const { angle, point } = angled;
     return {

@@ -53,8 +53,9 @@ interface Presets {
  * that point in the preview and as {@link WallTool.live} for the status bar. Within the
  * snap radius of the reference line of a wall, between its ends, the point lies exactly on
  * the line, and the new wall is connected there to the body of that wall (T). Beside both,
- * the direction from the first point snaps onto the axes of the plan, with a guide line,
- * unless Alt is held (Winkel-Einrasten, see {@link drawingAid}). Every wall gets the Storey
+ * the direction from the first point snaps onto the axes of the plan and onto straight
+ * walls, parallel or at right angles, with a guide line, unless Alt is held
+ * (Winkel-Einrasten, see {@link drawingAid}). Every wall gets the Storey
  * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
  * whenever it is switched on and with {@link WallTool.reloadPresets}; its hint names their
  * thickness or Assembly and height in the units of the project. The answer of the backend
