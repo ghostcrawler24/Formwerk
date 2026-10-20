@@ -21,6 +21,7 @@ fn wall() -> StraightWall {
         ],
         height: 2.8,
         reference_offset: 0.0,
+        inclination: 0.0,
     }
 }
 
@@ -83,6 +84,7 @@ fn a_wall_without_building_material_is_one_polygon_without_material() {
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
         reference_offset: 0.12,
+        inclination: 0.0,
         ..wall()
     };
 
@@ -114,7 +116,6 @@ fn a_wall_below_the_plane_shows_its_outline_and_one_above_it_nothing() {
 fn a_wall_with_an_inclined_axis_has_no_plan_cut() {
     let wall = StraightWall {
         axis_end: [4.0, 0.0, 0.6],
-        arc_angle: 0.0,
         ..wall()
     };
 

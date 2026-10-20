@@ -83,6 +83,25 @@ pub(super) fn wall_height(json: &Value) -> Option<f64> {
         .and_then(|parameters| number_field(parameters, "height"))
 }
 
+/// `parameters.inclination` of a wall in degrees from the vertical: 0 when it is missing,
+/// `None` for a value that is no number or whose amount is 90 or more.
+pub(super) fn wall_inclination(json: &Value) -> Option<f64> {
+    let Some(value) = json
+        .get("parameters")
+        .and_then(|parameters| parameters.get("inclination"))
+    else {
+        return Some(0.0);
+    };
+    value.as_f64().filter(|degrees| degrees.abs() < 90.0)
+}
+
+/// How far the top of a wall of `height` with the inclination `degrees` lies across its axis
+/// towards its left, from its bottom (metres): a positive inclination tilts the top to the
+/// right, so the offset is negative.
+pub(super) fn lean_across_axis(degrees: f64, height: f64) -> f64 {
+    -degrees.to_radians().tan() * height
+}
+
 /// `references.topStorey` of a wall, if it has one.
 pub(super) fn wall_top_storey(json: &Value) -> Option<&str> {
     json.get("references")?.get("topStorey")?.as_str()

@@ -5,8 +5,9 @@ use serde_json::Value;
 use crate::cad_attributes::CadAttributeKind;
 use crate::connection::{WallConnections, wall_connections};
 use crate::numerical_interpretation::{
-    number_field, point3, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
-    wall_axis_arc, wall_axis_length, wall_reference_side, wall_top_storey,
+    lean_across_axis, number_field, point3, resolved_wall_height, round_coordinate, wall_arc_angle,
+    wall_axis, wall_axis_arc, wall_axis_length, wall_inclination, wall_reference_side,
+    wall_top_storey,
 };
 use crate::representation::{
     CadAttribute, EntityKind, Object3d, ProjectRecord, ProjectSnapshot,
@@ -96,9 +97,10 @@ pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutpu
 /// snapshot's 3D Objects (ADR 0004). Readable means: a `references.baseStorey`, an axis of
 /// exactly two points with three numbers each, a height (a numeric `parameters.height`, or
 /// with `references.topStorey` an existing Storey and a missing or numeric
-/// `parameters.topOffset`), layers (see [`WallParameters::layers`]), and a reference line
-/// inside the wall (see [`WallParameters::reference_offset`]). Validity is not required; a
-/// wall with Validation Errors keeps its
+/// `parameters.topOffset`), layers (see [`WallParameters::layers`]), a reference line
+/// inside the wall (see [`WallParameters::reference_offset`]), and a
+/// `parameters.inclination` that is missing or a number whose amount is less than 90.
+/// Validity is not required; a wall with Validation Errors keeps its
 /// parameters as long as they are readable, and every wall without them has a Validation
 /// Error.
 pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
@@ -129,6 +131,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 height: resolved_wall_height(snapshot, json)?,
                 reference_side,
                 reference_offset,
+                inclination: wall_inclination(json)?,
                 connections: wall_connections(json).unwrap_or_default(),
                 cut_contour_pen: json
                     .get("parameters")
@@ -168,6 +171,7 @@ pub struct WallParameters {
     height: f64,
     reference_side: ReferenceSide,
     reference_offset: f64,
+    inclination: f64,
     connections: WallConnections,
     cut_contour_pen: u32,
     metadata: DerivedOutputMetadata,
@@ -231,6 +235,14 @@ impl WallParameters {
     /// only this number.
     pub fn reference_offset(&self) -> f64 {
         self.reference_offset
+    }
+
+    /// Lean across the axis in degrees from the vertical (`parameters.inclination`),
+    /// positive tilting the top to the right, seen from the axis' start to its end point;
+    /// 0 for a wall without one. The amount is less than 90; the top edge stays horizontal
+    /// and the height is measured vertically.
+    pub fn inclination(&self) -> f64 {
+        self.inclination
     }
 
     /// The wall ends each end of the axis is connected to (Verknüpfung); none if
@@ -705,6 +717,8 @@ fn wall_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<Boundin
             ],
         });
     }
+    // The top of an inclined wall lies across the axis from its bottom.
+    let lean = lean_across_axis(wall_inclination(json)?, height);
     let direction = normalized_vector(start, end)?;
     let normal = [-direction[1], direction[0], 0.0];
     let points = [
@@ -712,10 +726,10 @@ fn wall_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<Boundin
         offset_point(start, direction, normal, 0.0, left_face, 0.0),
         offset_point(end, direction, normal, 0.0, right_face, 0.0),
         offset_point(end, direction, normal, 0.0, left_face, 0.0),
-        offset_point(start, direction, normal, 0.0, right_face, height),
-        offset_point(start, direction, normal, 0.0, left_face, height),
-        offset_point(end, direction, normal, 0.0, right_face, height),
-        offset_point(end, direction, normal, 0.0, left_face, height),
+        offset_point(start, direction, normal, 0.0, right_face + lean, height),
+        offset_point(start, direction, normal, 0.0, left_face + lean, height),
+        offset_point(end, direction, normal, 0.0, right_face + lean, height),
+        offset_point(end, direction, normal, 0.0, left_face + lean, height),
     ];
 
     Some(aabb_from_points(&points))

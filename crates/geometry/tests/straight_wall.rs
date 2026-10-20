@@ -15,6 +15,7 @@ fn wall(reference_offset: f64) -> StraightWall {
         layer_materials: vec![None],
         height: 2.8,
         reference_offset,
+        inclination: 0.0,
     }
 }
 

@@ -18,6 +18,7 @@ fn half_circle_wall() -> StraightWall {
         layer_materials: vec![None],
         height: 2.8,
         reference_offset: 0.12,
+        inclination: 0.0,
     }
 }
 

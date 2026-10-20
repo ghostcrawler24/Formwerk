@@ -114,6 +114,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         layer_materials: vec![None],
         height: 3.0,
         reference_offset: 0.1,
+        inclination: 0.0,
     };
     let snapshot = snapshot_with_wall(&wall);
     let outputs = derive_project_outputs(&snapshot);
@@ -144,6 +145,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
             layer_materials: vec![None],
             height: 3.0,
             reference_offset,
+            inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
@@ -151,6 +153,32 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
         let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
 
         let mesh = mesh_for(&meshes, "wall-beside-axis");
+        assert_valid_buffers(mesh);
+        assert_matches_kernel(mesh, &outputs);
+        assert_closed_and_outward(mesh);
+    }
+}
+
+#[test]
+fn inclined_walls_match_kernel_bounds_and_volume() {
+    for inclination in [30.0, -60.0] {
+        let wall = StraightWall {
+            entity_id: "wall-inclined".to_string(),
+            axis_start: [1.0, 1.0, 0.5],
+            axis_end: [4.0, 5.0, 0.5],
+            arc_angle: 0.0,
+            layer_thicknesses: vec![0.25],
+            layer_materials: vec![None],
+            height: 3.0,
+            reference_offset: 0.0,
+            inclination,
+        };
+        let snapshot = snapshot_with_wall(&wall);
+        let outputs = derive_project_outputs(&snapshot);
+
+        let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+
+        let mesh = mesh_for(&meshes, "wall-inclined");
         assert_valid_buffers(mesh);
         assert_matches_kernel(mesh, &outputs);
         assert_closed_and_outward(mesh);
@@ -170,6 +198,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
             layer_materials: vec![None],
             height: 3.0,
             reference_offset,
+            inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
@@ -606,6 +635,7 @@ fn second_wall(entity_id: &str) -> StraightWall {
         layer_materials: vec![None],
         height: 2.8,
         reference_offset: 0.12,
+        inclination: 0.0,
     }
 }
 
@@ -628,6 +658,7 @@ fn wall_record(wall: &StraightWall) -> Value {
             "thickness": wall.thickness(),
             "referenceSide": "free",
             "referenceOffset": wall.reference_offset,
+            "inclination": wall.inclination,
         },
     })
 }

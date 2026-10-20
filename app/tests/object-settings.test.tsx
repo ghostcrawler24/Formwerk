@@ -409,3 +409,27 @@ test("the parameter list marks a field without a valid number and leaves out fie
   fireEvent.change(count, { target: { value: "3" } });
   expect(onEdit).toHaveBeenCalledWith("count", "3");
 });
+
+test("the inclination is an angle field in Geometrie, 0 for an upright wall, below 90° either way", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+  const geometry = within(dialog)
+    .getAllByRole("group")
+    .find((group) => group.querySelector("legend")?.textContent === "Geometrie");
+  const inclination = within(geometry as HTMLElement).getByRole("textbox", {
+    name: "Neigung (°)",
+  });
+  expect(inclination).toHaveValue("0.0");
+
+  fireEvent.change(inclination, { target: { value: "90" } });
+  expect(inclination).toHaveAttribute("aria-invalid", "true");
+  expect(within(dialog).getByRole("button", { name: "OK" })).toBeDisabled();
+  fireEvent.change(inclination, { target: { value: "-12,5" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "inclination", value: -12.5 }]);
+});

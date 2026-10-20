@@ -15,7 +15,7 @@ use crate::derivation::{WallLayer, wall_layers};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
     number_field, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
-    wall_axis_length, wall_base_offset, wall_top_storey,
+    wall_axis_length, wall_base_offset, wall_inclination, wall_top_storey,
 };
 use crate::project_settings::validate_project_settings;
 use crate::representation::{
@@ -476,6 +476,7 @@ fn validate_object_records(
         validate_wall_slab_thickness(record, json, diagnostics);
         validate_wall_axis_and_height(record, json, snapshot, diagnostics);
         validate_wall_reference_side(record, json, snapshot, diagnostics);
+        validate_wall_inclination(record, json, diagnostics);
         validate_wall_connections(record, json, snapshot, diagnostics);
     }
 }
@@ -1096,6 +1097,45 @@ fn validate_wall_reference_side(
             }
         }
         _ => {}
+    }
+}
+
+/// Requires an inclination the geometry builds: missing, or a number of degrees whose
+/// amount is less than 90, and a lean only on a straight axis (no `placement.arcAngle` other
+/// than 0).
+fn validate_wall_inclination(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") {
+        return;
+    }
+    let Some(inclination) = json
+        .get("parameters")
+        .and_then(|parameters| parameters.get("inclination"))
+    else {
+        return;
+    };
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let error = |message: String| {
+        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+    };
+    if wall_inclination(json).is_none() {
+        diagnostics.push(error(format!(
+            "wall {id} parameters.inclination must be a number of degrees greater than -90 and less than 90"
+        )));
+        return;
+    }
+    let arc_angle = json
+        .get("placement")
+        .and_then(|placement| placement.get("arcAngle"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    if inclination.as_f64() != Some(0.0) && arc_angle != 0.0 {
+        diagnostics.push(error(format!(
+            "wall {id} parameters.inclination applies to a straight axis only"
+        )));
     }
 }
 

@@ -1,10 +1,10 @@
 # Wand (`wall`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Gerade Wand gebaut in M1 (Wandwerkzeug im Grundriss, siehe [Neue Wand](#neue-wand)); Bezugsseite links, rechts, Mitte gebaut in M2 ([#49](https://github.com/ghostcrawler24/Formwerk/issues/49)), Bezugslinie anzeigen und Bezugsseite umschalten ([#56](https://github.com/ghostcrawler24/Formwerk/issues/56)); gebogene Wand gebaut in M3 ([#68](https://github.com/ghostcrawler24/Formwerk/issues/68), siehe [Gebogene Wand](#gebogene-wand)); Bezugsseite Schicht und frei gebaut in M3 ([#66](https://github.com/ghostcrawler24/Formwerk/issues/66)); Aufbau, schräge Wände beschlossen, nicht gebaut
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Gerade Wand gebaut in M1 (Wandwerkzeug im Grundriss, siehe [Neue Wand](#neue-wand)); Bezugsseite links, rechts, Mitte gebaut in M2 ([#49](https://github.com/ghostcrawler24/Formwerk/issues/49)), Bezugslinie anzeigen und Bezugsseite umschalten ([#56](https://github.com/ghostcrawler24/Formwerk/issues/56)); gebogene Wand gebaut in M3 ([#68](https://github.com/ghostcrawler24/Formwerk/issues/68), siehe [Gebogene Wand](#gebogene-wand)); Bezugsseite Schicht und frei gebaut in M3 ([#66](https://github.com/ghostcrawler24/Formwerk/issues/66)); schräge Wand gebaut in M3 ([#69](https://github.com/ghostcrawler24/Formwerk/issues/69), siehe [Schräge Wand](#schräge-wand)); Aufbau beschlossen, nicht gebaut
 
 - **Achse:** zwei Punkte, gerade dazwischen oder seit M3 auf einem Kreisbogen (`placement.arcAngle`, siehe [Gebogene Wand](#gebogene-wand)). Eine Polylinien-Wand (Polywand) besteht aus mehreren Wänden, die direkt miteinander verknüpft sind.
   - **Gebogene Wände** sind im MVP (beschlossen am 13.10.2026, bisher „später“). ADR [0064](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0064-mvp-walls-use-straight-segment-axes.md) (nur gerade Achsen) wird angepasst.
-  - **Schräge Wände** sind im MVP (beschlossen am 13.10.2026), wie in ArchiCAD.
+  - **Schräge Wände** sind im MVP (beschlossen am 13.10.2026), wie in ArchiCAD; gebaut in M3 ([#69](https://github.com/ghostcrawler24/Formwerk/issues/69)), siehe [Schräge Wand](#schräge-wand).
 - **Höhe** und **Dicke**. Die Dicke kommt entweder direkt aus `thickness` (einfache Wand, optional mit einem [Baustoff](cad-attribute.md#baustoff) über `materialRef`) oder aus `assemblyRef` (mehrschichtiger Aufbau) – genau eins von beiden, das prüft der Kernel.
 - **Prüfung im Kernel** (seit M1, damit Kernel und Geometry Engine dieselben Wände annehmen): `placement.axis` besteht aus genau zwei Punkten mit je drei endlichen Zahlen, hat im Grundriss eine Länge größer null, und beide Endpunkte liegen exakt gleich hoch; `parameters.height` ist vorhanden und größer null (seit M3: oder die Höhe ergibt sich aus dem Top Storey, siehe [z folgt dem Storey](#z-folgt-dem-storey)). Sonst ist die Wand ein Validation Error. Die Achse bleibt auch beim Bogen genau zwei Punkte; seit M3 ist `placement.arcAngle`, falls vorhanden, eine Zahl mit Betrag kleiner 360 („wall wall-001 placement.arcAngle must be a number of degrees greater than -360 and less than 360“). Die Einschränkung auf gleich hohe Endpunkte bleibt, auch mit der Neigung. Mindest- und Höchstmaße prüft nur die Engine.
 - **Bezugsseite** `parameters.referenceSide`: Sie legt fest, wohin die Dicke von der Achse aus wächst, gesehen vom Anfangs- zum Endpunkt der Achse. Die Achse ist die Bezugslinie.
@@ -166,6 +166,7 @@ In der App wählt man die Wand aus und klickt auf ihre Bezugslinie zwischen den 
 | `height` | Höhe | Geometrie | Länge | > 0; nur ohne `topStorey` | `parameters.height`; mit `topStorey` zeigt `object_parameters` die aufgelöste Höhe |
 | `referenceSide` | Bezugsseite | Geometrie | Auswahl `left` (Links), `center` (Mitte), `right` (Rechts) | | `parameters.referenceSide`, fehlt = `center` |
 | `arcAngle` | Bogenwinkel | Geometrie | Winkel | > −360 und < 360 | `placement.arcAngle`, fehlt = 0; 0 entfernt das Feld |
+| `inclination` | Neigung | Geometrie | Winkel in Grad | > −90 und < 90 | `parameters.inclination`, fehlt = 0 |
 | `baseOffset` | Versatz | Geschosse | Länge | | `parameters.baseOffset`, fehlt = 0 |
 | `topStorey` | Oberes Geschoss | Geschosse | Verweis auf einen Storey, darf leer sein („keines“) | | `references.topStorey` |
 | `topOffset` | Versatz oben | Geschosse | Länge, darf leer sein (= 0) | nur mit `topStorey` | `parameters.topOffset`, fehlt = 0 |
@@ -175,7 +176,7 @@ In der App wählt man die Wand aus und klickt auf ihre Bezugslinie zwischen den 
 | `assemblyRef` | Aufbau | Aufbau | Verweis auf einen Aufbau | nur bei `structure` = `assembly` | `parameters.assemblyRef` |
 | `layerRef` | Layer | Darstellung | Verweis auf einen Layer | | `layerRef` (oben im Record) |
 
-Eine Bedingung nennt einen anderen Parameter und Werte (`null` = leer), bei denen das Feld gilt, oder mit `negated` die, bei denen es nicht gilt: `height` gilt bei `topStorey` = leer, `topOffset` bei jedem anderen Wert. Schicht- und freie Bezugsseite und Neigung kommen mit ihren Tickets dazu, der Bogen kam mit [#68](https://github.com/ghostcrawler24/Formwerk/issues/68), Versatz und Top Storey mit [#67](https://github.com/ghostcrawler24/Formwerk/issues/67). `object_parameters(id)` liest die Werte einer Wand nach derselben Liste (fehlt ein Feld, ist der Wert leer).
+Eine Bedingung nennt einen anderen Parameter und Werte (`null` = leer), bei denen das Feld gilt, oder mit `negated` die, bei denen es nicht gilt: `height` gilt bei `topStorey` = leer, `topOffset` bei jedem anderen Wert. Schicht- und freie Bezugsseite kommen mit ihrem Ticket dazu, der Bogen kam mit [#68](https://github.com/ghostcrawler24/Formwerk/issues/68), Versatz und Top Storey mit [#67](https://github.com/ghostcrawler24/Formwerk/issues/67), die Neigung mit [#69](https://github.com/ghostcrawler24/Formwerk/issues/69). `object_parameters(id)` liest die Werte einer Wand nach derselben Liste (fehlt ein Feld, ist der Wert leer).
 
 Die Änderung **„Einstellungen ändern“** (`ChangeObjectParameters`) nimmt die IDs von Bauteilen (mindestens eins) und Paare aus Schlüssel und Wert (`null` = leer). Der Kernel setzt nur die genannten Parameter bei allen genannten Bauteilen; unbekannte Felder und ihre Reihenfolge bleiben, die Dateien gehosteter Fenster und Türen auch.
 
@@ -199,6 +200,18 @@ Seit M3 ([#68](https://github.com/ghostcrawler24/Formwerk/issues/68)) kann eine 
 - **Geometrie:** Jede Schicht ist eine Extrusion eines Profils aus zwei exakten Bögen und zwei radialen Strecken; erst die Engine trianguliert (ADR 0006). Der Grundriss-Schnitt zerlegt die Bögen in Sehnen mit höchstens 1 mm Abstand.
 - **Grundriss:** Szene (`SceneWall.arcAngle`), Hotspots und angezeigte Bezugslinie folgen dem Bogen: Ein Klick bis 3 px neben dem Bogen trifft die Bezugslinie, der Punkt liegt auf dem Bogen; ein Klick in die Sehne der Krümmung trifft die Wand nicht.
 - **Bearbeiten:** *Verschieben* und *Ecke verschieben* ändern nur die Achspunkte und behalten `arcAngle`. *Bezugsseite umschalten* und eine neue Bezugsseite im Dialog rücken jedes Ende radial auf die neue Bezugslinie; der Winkel bleibt, die Wand liegt danach auf dem konzentrischen Bogen. *Wand teilen* und *Ecken zusammenfügen* mit einer gebogenen Wand sind in M3 eine ungültige Änderung („invalid change: splitting wall-001 comes later for arc walls“, „… joining the corner of wall-001 comes later for arc walls“).
+
+## Schräge Wand
+
+**Stand:** seit M3 ([#69](https://github.com/ghostcrawler24/Formwerk/issues/69))
+
+Eine Wand kann quer zu ihrer Achse geneigt sein. `parameters.inclination` ist der Winkel gegen die Senkrechte in Grad, vorzeichenbehaftet: positiv kippt die Oberkante nach rechts, negativ nach links, gesehen vom Anfangs- zum Endpunkt der Achse. Fehlt das Feld, steht die Wand senkrecht (0). Im Einstellungsdialog ist es das Feld *Neigung (°)* in der Gruppe Geometrie.
+
+- **Körper:** Jede Schicht ist ihr Streifen des Grundrisses auf Höhe der Achse, extrudiert entlang des geneigten Vektors: quer zur Achse um tan(Neigung) × Höhe nach rechts (bzw. links), nach oben um die Höhe. Die Höhe wird also senkrecht gemessen, Unter- und Oberkante bleiben waagerecht, die Dicke quer zur Achse bleibt im Grundriss gleich. Die Achse liegt unten.
+- **Hüllquader und Mengen im Kernel** folgen dem geneigten Körper: Die oberen Ecken liegen um tan(Neigung) × Höhe quer verschoben. Das Volumen bleibt Länge × Höhe × Dicke (eine Scherung ändert es nicht); es passt zum Mesh der Engine.
+- **Grundriss:** Der Schnitt ist der Grundriss der Schichten, quer verschoben um tan(Neigung) × (Schnitthöhe − Unterkante). Liegt die Wand unter der Schnittebene, umfasst ihr Umriss Unter- und Oberkante, wie von oben gesehen.
+- **Ecken:** Eine geneigte Wand wird in M3 an Ecken nicht verschnitten; sie überlappt mit der Nachbarwand wie bisher.
+- **Prüfung (Validation Error):** `inclination` ist eine Zahl mit Betrag kleiner 90 („wall wall-001 parameters.inclination must be a number of degrees greater than -90 and less than 90“), und eine Neigung ungleich 0 gibt es nur bei gerader Achse, nicht mit `placement.arcAngle` ungleich 0 („wall wall-001 parameters.inclination applies to a straight axis only“). Eine Wand mit unlesbarer Neigung hat keine typisierten Wandparameter und keinen Körper.
 
 ## Wand löschen
 
@@ -229,6 +242,6 @@ Einen Storey, auf dem noch eine Wand steht oder der als Top Storey verwendet wir
 
 ## Offen
 
-- **Beim Bauen festzulegen:** Werte für Bezugsseite Schicht und frei (M3), Neigung der Achse. Der Bogen heißt seit #68 `placement.arcAngle` (siehe [Gebogene Wand](#gebogene-wand)). Die gespeicherte Verknüpfung heißt seit #51 `references.connections` (siehe *Ecken und Anschlüsse* oben); ob sie sich, wie beschlossen, als Option abschalten lässt und was pro Verknüpfung fest bleibt, ist noch offen.
+- **Beim Bauen festzulegen:** Werte für Bezugsseite Schicht und frei (M3). Der Bogen heißt seit #68 `placement.arcAngle` (siehe [Gebogene Wand](#gebogene-wand)), die Neigung seit #69 `parameters.inclination` (siehe [Schräge Wand](#schräge-wand)). Die gespeicherte Verknüpfung heißt seit #51 `references.connections` (siehe *Ecken und Anschlüsse* oben); ob sie sich, wie beschlossen, als Option abschalten lässt und was pro Verknüpfung fest bleibt, ist noch offen.
 
 Quellen: ADR [0062](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0062-mvp-walls-store-authoring-parameters-not-explicit-solids.md), [0064](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0064-mvp-walls-use-straight-segment-axes.md), [0065](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0065-mvp-wall-joins-are-derived-from-geometry.md), [0066](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0066-mvp-walls-support-direct-thickness-and-assembly-reference.md), [0067](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0067-direct-thickness-walls-can-reference-a-material.md), [0068](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0068-mvp-walls-require-reference-side.md), [0072](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0072-wall-opening-voids-are-derived-from-hosted-subblocks.md) · Beispiel: [`fixtures/minimal-valid-project`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/fixtures/minimal-valid-project/objects/wall-001/object.json)

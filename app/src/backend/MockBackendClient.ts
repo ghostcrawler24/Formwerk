@@ -188,6 +188,10 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       min: { value: -360, inclusive: false },
       max: { value: 360, inclusive: false },
     }),
+    parameter("inclination", "Neigung", "geometry", "angle", {
+      min: { value: -90, inclusive: false },
+      max: { value: 90, inclusive: false },
+    }),
     parameter("baseOffset", "Versatz", "storeys", "length"),
     // The options are the Storeys of the open project (see `parameterList`).
     parameter("topStorey", "Oberes Geschoss", "storeys", "storey", { optional: true }),
@@ -976,6 +980,7 @@ export class MockBackendClient implements BackendClient {
       materialRef: null,
       assemblyRef: null,
       layerRef: MOCK_LAYERS[0].value,
+      inclination: 0,
       referenceSide: side,
       referenceLayerBoundary: null,
       referenceOffset: side === "free" ? wall.referenceOffset : null,

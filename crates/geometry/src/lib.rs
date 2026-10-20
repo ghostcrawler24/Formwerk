@@ -56,6 +56,10 @@ pub struct StraightWall {
     /// across the axis (metres), from 0 (axis on the left face) to the total thickness (axis
     /// on the right face). The kernel resolves every Reference Side to this number.
     pub reference_offset: f64,
+    /// Lean across the axis in degrees from the vertical, positive tilting the top to the
+    /// right (seen from the start to the end point); 0 for an upright wall. The top edge
+    /// stays horizontal and `height` is measured vertically.
+    pub inclination: f64,
 }
 
 impl StraightWall {
@@ -75,15 +79,32 @@ impl StraightWall {
         ]
     }
 
+    /// How far the wall's face moves across the axis towards its left (metres) per metre
+    /// of height: negative for a top tilted to the right, 0 for an upright wall. An arc wall
+    /// does not lean; the Project Kernel reports an inclination on it as a Validation Error.
+    fn lean_per_height(&self) -> f64 {
+        if self.arc_angle != 0.0 {
+            return 0.0;
+        }
+        -self.inclination.to_radians().tan()
+    }
+
     /// One solid per layer, in the order of the layers: the layer's strip of the footprint at
-    /// axis height, extruded straight up by the wall's height. The strips lie next to each
-    /// other without gap, from the left face given by [`StraightWall::faces_across_axis`]
-    /// to the right one. Each footprint runs counter-clockwise seen from above: right of
-    /// the start, right of the end, left of the end, left of the start. On an arc wall the
-    /// long faces are exact arcs, concentric with the axis, and the ends radial lines. An
-    /// inclined axis has no solid.
+    /// axis height, extruded by the wall's height straight up, or for an inclined wall along
+    /// the vector leaning across the axis by [`StraightWall::inclination`]. The strips lie
+    /// next to each other without gap, from the left face given by
+    /// [`StraightWall::faces_across_axis`] to the right one. Each footprint runs
+    /// counter-clockwise seen from above: right of the start, right of the end, left of the
+    /// end, left of the start. On an arc wall the long faces are exact arcs, concentric with
+    /// the axis, and the ends radial lines. An inclined axis has no solid.
     pub fn layer_solids(&self) -> Result<Vec<Solid>, GeometryError> {
         let footprint = self.footprint()?;
+        let across = self.lean_per_height() * self.height;
+        let vector = [
+            footprint.left[0] * across,
+            footprint.left[1] * across,
+            self.height,
+        ];
         let mut layer_left = footprint.left_face;
         Ok(self
             .layer_thicknesses
@@ -92,7 +113,7 @@ impl StraightWall {
                 let layer_right = layer_left - thickness;
                 let solid = Solid::Extrude {
                     profile: footprint.strip(layer_right, layer_left),
-                    vector: [0.0, 0.0, self.height],
+                    vector,
                 };
                 layer_left = layer_right;
                 solid
@@ -107,19 +128,31 @@ impl StraightWall {
     /// the same Building Material as one. Below a plane at or above its top the wall shows
     /// its outline ([`PlanCut::Below`]), above the plane nothing. The polygons run like the
     /// footprints of [`StraightWall::layer_solids`], arcs split into chords no farther than
-    /// [`CHORD_TOLERANCE`] from them. An inclined axis has no plan cut.
+    /// [`CHORD_TOLERANCE`] from them. An inclined wall is cut where it leans to at the
+    /// plane: its footprint moved across the axis by its lean up to the plane, and its
+    /// outline below the plane spans its bottom and its top. An inclined axis has no plan
+    /// cut.
     pub fn plan_cut(&self, cut_z: f64) -> Result<PlanCut, GeometryError> {
-        let footprint = self.footprint()?;
+        let mut footprint = self.footprint()?;
         let bottom = footprint.z;
         if cut_z < bottom {
             return Ok(PlanCut::Above);
         }
-        let polygon =
-            |right: f64, left: f64| footprint.strip(right, left).polyline(CHORD_TOLERANCE);
         if cut_z >= bottom + self.height {
             let [right_face, left_face] = self.faces_across_axis();
-            return Ok(PlanCut::Below(polygon(right_face, left_face)));
+            let top_shift = self.lean_per_height() * self.height;
+            return Ok(PlanCut::Below(
+                footprint
+                    .strip(
+                        right_face + top_shift.min(0.0),
+                        left_face + top_shift.max(0.0),
+                    )
+                    .polyline(CHORD_TOLERANCE),
+            ));
         }
+        footprint.left_face += self.lean_per_height() * (cut_z - bottom);
+        let polygon =
+            |right: f64, left: f64| footprint.strip(right, left).polyline(CHORD_TOLERANCE);
         // Each area with the position of its left face across the axis.
         let mut areas: Vec<(CutArea, f64)> = Vec::new();
         let mut layer_left = footprint.left_face;
@@ -211,6 +244,7 @@ impl From<&WallParameters> for StraightWall {
                 .collect(),
             height: wall.height(),
             reference_offset: wall.reference_offset(),
+            inclination: wall.inclination(),
         }
     }
 }

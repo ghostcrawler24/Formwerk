@@ -258,6 +258,22 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
                 ParameterKind::Angle,
             )
         },
+        ParameterDefinition {
+            min: Some(ParameterBound {
+                value: -90.0,
+                inclusive: false,
+            }),
+            max: Some(ParameterBound {
+                value: 90.0,
+                inclusive: false,
+            }),
+            ..parameter(
+                "inclination",
+                "Neigung",
+                ParameterGroup::Geometry,
+                ParameterKind::Angle,
+            )
+        },
         parameter(
             BASE_OFFSET,
             "Versatz",
@@ -407,6 +423,7 @@ fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<Param
                 ReferenceSide::Center.key().to_string(),
             ));
         }
+        "inclination" if field(key).is_none() => return Some(ParameterValue::Number(0.0)),
         "layerRef" => json.get(key),
         ARC_ANGLE => {
             return match json.pointer("/placement/arcAngle") {
