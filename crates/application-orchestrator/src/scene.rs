@@ -234,8 +234,8 @@ impl WallMeshes {
             self.built
                 .entry(cache_key(wall).to_string())
                 .or_insert_with(|| {
-                    engine
-                        .wall_mesh(&StraightWall::from(wall))
+                    StraightWall::from(wall)
+                        .display_mesh(engine)
                         .map(SceneMesh::from)
                         .map_err(|error| GeometryHint {
                             entity_id: wall.entity_id().to_string(),

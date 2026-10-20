@@ -41,10 +41,8 @@ fn switched_walls_get_the_next_reference_side_in_the_scene_in_one_undo_step() {
         ["wall-003"],
         "only the switched wall goes to the engine again"
     );
-    assert_eq!(
-        engine.last_built_wall().map(|wall| wall.reference_side),
-        Some(geometry::ReferenceSide::Right)
-    );
+    // The wall lies left of its axis, towards -x.
+    support::assert_footprint(engine.last_built_footprint(), [3.88, 0.0], [4.12, 3.0]);
 
     let undone = orchestrator.undo().unwrap();
 

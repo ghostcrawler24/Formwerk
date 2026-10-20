@@ -178,10 +178,8 @@ fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it_and_the_scen
     let state = orchestrator.open_project(project.path()).unwrap();
 
     assert_eq!(engine.built_walls(), ["wall-001", "wall-001"]);
-    assert_eq!(
-        engine.last_built_wall().map(|wall| wall.reference_side),
-        Some(geometry::ReferenceSide::Left)
-    );
+    // The wall lies right of its axis, below y = 0.
+    support::assert_footprint(engine.last_built_footprint(), [0.0, -0.24], [4.0, 0.0]);
     assert_eq!(scene_reference_sides(&state), [ReferenceSide::Left]);
 
     // And to right.
@@ -195,10 +193,7 @@ fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it_and_the_scen
     let state = orchestrator.open_project(project.path()).unwrap();
 
     assert_eq!(engine.built_walls(), ["wall-001", "wall-001", "wall-001"]);
-    assert_eq!(
-        engine.last_built_wall().map(|wall| wall.reference_side),
-        Some(geometry::ReferenceSide::Right)
-    );
+    support::assert_footprint(engine.last_built_footprint(), [0.0, 0.0], [4.0, 0.24]);
     assert_eq!(scene_reference_sides(&state), [ReferenceSide::Right]);
 }
 

@@ -1,9 +1,11 @@
 //! Interface of the geometry: turns the walls of a loaded project into display meshes.
 //!
-//! The interface is deliberately narrow and free of CAD-kernel types: a straight wall in
-//! neutral types goes in ([`StraightWall`]), a [`DisplayMesh`] or a [`GeometryError`]
-//! comes out. [`GeometryEngine`] is the replaceable part; this crate holds no engine and
-//! does not depend on one. `OpenCascadeEngine` in the crate `geometry-occt` implements
+//! The interface is deliberately narrow and free of CAD-kernel types: a [`Solid`], a tree
+//! of general operations, goes in, a [`DisplayMesh`] or a [`GeometryError`] comes out
+//! (ADR 0006). [`GeometryEngine`] is the replaceable part; this crate holds no engine and
+//! does not depend on one. What a building element looks like as a solid is neutral code
+//! here: a straight wall in neutral types ([`StraightWall`]) becomes an extrusion of its
+//! footprint. `OpenCascadeEngine` in the crate `geometry-occt` implements
 //! it with OpenCascade (ADR 0003), and [`contract`] checks what every engine must
 //! deliver. Coordinates are project coordinates in metres with Z up.
 //!
@@ -17,6 +19,9 @@ use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
 
 mod buffer_geometry;
 pub mod contract;
+mod solid;
+
+pub use solid::{Profile, Segment, Solid, circle_through};
 
 /// A straight wall beside or around its axis, as its [`ReferenceSide`] gives, reaching
 /// `height` upwards from the axis, like the Project Kernel's bounding box. Only a
@@ -50,6 +55,47 @@ impl StraightWall {
     /// mesh and bounding box agree.
     pub fn faces_across_axis(&self) -> [f64; 2] {
         project_kernel::ReferenceSide::from(self.reference_side).faces_across_axis(self.thickness)
+    }
+
+    /// The wall as a solid: its footprint at axis height, extruded straight up by its
+    /// height. The footprint runs counter-clockwise seen from above: right of the start,
+    /// right of the end, left of the end, left of the start, its width across the axis
+    /// given by [`StraightWall::faces_across_axis`]. An inclined axis has no solid.
+    pub fn solid(&self) -> Result<Solid, GeometryError> {
+        let [start_x, start_y, z] = self.axis_start;
+        let [end_x, end_y, end_z] = self.axis_end;
+        if z != end_z {
+            return Err(GeometryError::InclinedWallAxis {
+                entity_id: self.entity_id.clone(),
+            });
+        }
+        let length = (end_x - start_x).hypot(end_y - start_y);
+        // Unit vector to the left of the axis, seen from above; without a length the
+        // footprint collapses and the engine reports it.
+        let left = if length > 0.0 {
+            [-(end_y - start_y) / length, (end_x - start_x) / length]
+        } else {
+            [0.0, 0.0]
+        };
+        let [right_face, left_face] = self.faces_across_axis();
+        let beside = |[x, y]: [f64; 2], across: f64| [x + left[0] * across, y + left[1] * across];
+        Ok(Solid::Extrude {
+            profile: Profile::polygon(
+                z,
+                &[
+                    beside([start_x, start_y], right_face),
+                    beside([end_x, end_y], right_face),
+                    beside([end_x, end_y], left_face),
+                    beside([start_x, start_y], left_face),
+                ],
+            ),
+            vector: [0.0, 0.0, self.height],
+        })
+    }
+
+    /// The display mesh of the wall's [`solid`](Self::solid), built by `engine`.
+    pub fn display_mesh(&self, engine: &dyn GeometryEngine) -> Result<DisplayMesh, GeometryError> {
+        engine.tessellate(&self.solid()?, &self.entity_id)
     }
 }
 
@@ -123,34 +169,45 @@ pub struct DisplayMesh {
 /// types.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GeometryError {
-    /// A dimension of the wall lies outside the range the geometry engine can build a
-    /// solid from: too small, too large or not a number, or the axis is inclined. The
-    /// engine checks this before the CAD kernel sees the wall.
-    InvalidWall {
+    /// The wall's axis is inclined (its end points lie at different heights); walls are
+    /// built from horizontal axes only.
+    InclinedWallAxis { entity_id: String },
+    /// An operation of the solid lies outside what the geometry engine can build. The
+    /// engine checks this before the CAD kernel sees the solid.
+    InvalidSolid {
         entity_id: String,
-        dimension: WallDimension,
+        defect: SolidDefect,
     },
-    /// The CAD kernel could not turn the wall into a display mesh.
+    /// The CAD kernel could not turn the solid into a display mesh.
     Engine { entity_id: String, message: String },
 }
 
-/// Dimension of a straight wall that [`GeometryError::InvalidWall`] reports.
+/// What makes a [`Solid`] invalid for an engine ([`GeometryError::InvalidSolid`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WallDimension {
-    /// The axis: its length in plan, its inclination or the position of its end points.
-    Axis,
-    /// Thickness across the axis.
-    Thickness,
-    /// Height above the axis.
-    Height,
+pub enum SolidDefect {
+    /// A coordinate of a profile or an extrusion vector is not a number or beyond the
+    /// largest extent the engine builds.
+    OutOfRange,
+    /// A profile has no segment, a segment is shorter than the smallest dimension the
+    /// engine builds, or an arc's three points (nearly) lie on one line.
+    Degenerate,
+    /// A profile's last segment does not end where its first one starts.
+    NotClosed,
+    /// A profile crosses or touches itself.
+    SelfIntersecting,
+    /// An extrusion vector does not point upwards by at least the smallest dimension the
+    /// engine builds.
+    NotUpward,
 }
 
-impl fmt::Display for WallDimension {
+impl fmt::Display for SolidDefect {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Axis => "axis",
-            Self::Thickness => "thickness",
-            Self::Height => "height",
+            Self::OutOfRange => "a coordinate is not a number or too far away",
+            Self::Degenerate => "a profile segment is too short or an arc too flat",
+            Self::NotClosed => "a profile is not closed",
+            Self::SelfIntersecting => "a profile crosses or touches itself",
+            Self::NotUpward => "an extrusion does not point upwards",
         })
     }
 }
@@ -158,20 +215,12 @@ impl fmt::Display for WallDimension {
 impl fmt::Display for GeometryError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidWall {
-                entity_id,
-                dimension,
-            } => {
-                let reason = match dimension {
-                    WallDimension::Axis => "too short, too far away, not a number or inclined",
-                    WallDimension::Thickness | WallDimension::Height => {
-                        "too small, too large or not a number"
-                    }
-                };
-                write!(
-                    formatter,
-                    "wall `{entity_id}` has an invalid {dimension}: {reason}"
-                )
+            Self::InclinedWallAxis { entity_id } => write!(
+                formatter,
+                "wall `{entity_id}` has an inclined axis: walls are built from horizontal axes only"
+            ),
+            Self::InvalidSolid { entity_id, defect } => {
+                write!(formatter, "solid of `{entity_id}` is invalid: {defect}")
             }
             Self::Engine { entity_id, message } => write!(
                 formatter,
@@ -183,10 +232,13 @@ impl fmt::Display for GeometryError {
 
 impl Error for GeometryError {}
 
-/// Replaceable geometry kernel: turns a straight wall into a display mesh.
+/// Replaceable geometry kernel with general operations (ADR 0006): turns a [`Solid`] into
+/// a display mesh. What a solid is made from (walls and other building elements) is
+/// neutral code in this crate, so a new engine only has to build the operations.
 pub trait GeometryEngine {
-    /// Builds the display mesh of a straight wall.
-    fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError>;
+    /// Builds the display mesh of `solid` and gives it the ID `entity_id` of the
+    /// 3D Object it belongs to.
+    fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError>;
 }
 
 /// Builds every wall the Project Kernel offers typed wall parameters for and returns one
@@ -198,6 +250,6 @@ pub fn wall_meshes(
 ) -> Vec<Result<DisplayMesh, GeometryError>> {
     derive_wall_parameters(snapshot)
         .iter()
-        .map(|wall| engine.wall_mesh(&StraightWall::from(wall)))
+        .map(|wall| StraightWall::from(wall).display_mesh(engine))
         .collect()
 }

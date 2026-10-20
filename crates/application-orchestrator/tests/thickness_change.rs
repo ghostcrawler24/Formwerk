@@ -36,7 +36,12 @@ fn a_new_thickness_reaches_the_scene_and_only_that_wall_goes_to_the_engine_again
         ["wall-003"],
         "only the changed wall goes to the engine again"
     );
-    assert_eq!(engine.last_built_wall().unwrap().thickness, 0.365);
+    // wall-003 runs from (4, 0) to (4, 3), centred on its axis.
+    support::assert_footprint(
+        engine.last_built_footprint(),
+        [4.0 - 0.1825, 0.0],
+        [4.0 + 0.1825, 3.0],
+    );
 
     let undone = orchestrator.undo().unwrap();
 

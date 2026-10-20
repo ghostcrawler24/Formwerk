@@ -1,5 +1,5 @@
 //! Seam G of ADR 0001: `geometry-occt` with fixture project, for the checks before
-//! OpenCascade (ADR 0002). Load a project through the Project Kernel, build display
+//! OpenCascade (ADR 0002), one per operation of a solid (ADR 0006). Load a project through the Project Kernel, build display
 //! meshes with `OpenCascadeEngine` from the kernel's typed wall parameters (ADR 0004) and
 //! check them against what the kernel derives for the same walls. Expected values come
 //! from `derive_project_outputs`. A wall the engine cannot build yields an error value for
@@ -12,7 +12,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, GeometryError, ReferenceSide, StraightWall, WallDimension, contract, wall_meshes,
+    DisplayMesh, GeometryEngine, GeometryError, Profile, ReferenceSide, Segment, Solid,
+    SolidDefect, StraightWall, contract, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
@@ -160,7 +161,7 @@ fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
 
     let meshes = meshes_with_wall(&wall);
 
-    assert_only_wall_fails(&meshes, &wall, WallDimension::Thickness);
+    assert_only_wall_fails(&meshes, &wall, SolidDefect::Degenerate);
 }
 
 #[test]
@@ -172,7 +173,7 @@ fn wall_axis_without_length_reports_an_error_and_other_walls_still_mesh() {
 
     let meshes = meshes_with_wall(&wall);
 
-    assert_only_wall_fails(&meshes, &wall, WallDimension::Axis);
+    assert_only_wall_fails(&meshes, &wall, SolidDefect::Degenerate);
 }
 
 #[test]
@@ -184,7 +185,7 @@ fn wall_without_height_reports_an_error_and_other_walls_still_mesh() {
 
     let meshes = meshes_with_wall(&wall);
 
-    assert_only_wall_fails(&meshes, &wall, WallDimension::Height);
+    assert_only_wall_fails(&meshes, &wall, SolidDefect::NotUpward);
 }
 
 #[test]
@@ -196,8 +197,8 @@ fn wall_with_inclined_axis_reports_an_error_and_other_walls_still_mesh() {
         [4.0, 3.0, 3.0],
         // Almost vertical: 2e-6 m in plan over 10 m.
         [2e-6, 3.0, 10.0],
-        // The smallest difference in height that counts.
-        [4.0, 3.0, OpenCascadeEngine::MIN_DIMENSION],
+        // A micrometre.
+        [4.0, 3.0, 1e-6],
     ] {
         let wall = StraightWall {
             axis_end,
@@ -206,7 +207,12 @@ fn wall_with_inclined_axis_reports_an_error_and_other_walls_still_mesh() {
 
         let meshes = meshes_with_wall(&wall);
 
-        assert_only_wall_fails(&meshes, &wall, WallDimension::Axis);
+        assert_only_error(
+            &meshes,
+            &GeometryError::InclinedWallAxis {
+                entity_id: wall.entity_id.clone(),
+            },
+        );
     }
 }
 
@@ -218,27 +224,339 @@ fn wall_beyond_any_building_reports_an_error_and_other_walls_still_mesh() {
                 axis_end: [1e101, 3.0, 0.0],
                 ..second_wall("wall-huge")
             },
-            WallDimension::Axis,
+            SolidDefect::OutOfRange,
         ),
         (
             StraightWall {
                 thickness: 1e101,
                 ..second_wall("wall-huge")
             },
-            WallDimension::Thickness,
+            SolidDefect::OutOfRange,
         ),
         (
             StraightWall {
                 height: 1e101,
                 ..second_wall("wall-huge")
             },
-            WallDimension::Height,
+            SolidDefect::OutOfRange,
         ),
     ] {
         let meshes = meshes_with_wall(&wall);
 
         assert_only_wall_fails(&meshes, &wall, dimension);
     }
+}
+
+#[test]
+fn wall_with_a_window_opening_is_a_closed_mesh_with_the_opening_subtracted() {
+    // A 4 × 0.24 × 2.8 wall minus a 1 m × 1.2 m opening through its whole thickness.
+    let wall = cuboid([0.0, -0.12, 0.0], [4.0, 0.12, 2.8]);
+    let opening = cuboid([1.5, -0.5, 0.9], [2.5, 0.5, 2.1]);
+
+    let mesh = OpenCascadeEngine
+        .tessellate(
+            &Solid::Difference(Box::new(wall), Box::new(opening)),
+            "wall-opening",
+        )
+        .expect("the wall with its opening should become a display mesh");
+
+    assert_eq!(mesh.entity_id, "wall-opening");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    let expected = (4.0 * 2.8 - 1.0 * 1.2) * 0.24;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be the wall's without the opening, {expected}"
+    );
+}
+
+#[test]
+fn overlapping_walls_unite_into_one_closed_mesh() {
+    // An L of two 0.24 m walls whose ends overlap in a 0.24 × 0.24 square.
+    let along_x = cuboid([0.0, 0.0, 0.0], [4.0, 0.24, 2.8]);
+    let along_y = cuboid([3.76, 0.0, 0.0], [4.0, 3.0, 2.8]);
+
+    let mesh = OpenCascadeEngine
+        .tessellate(
+            &Solid::Union(Box::new(along_x), Box::new(along_y)),
+            "wall-l",
+        )
+        .expect("the united walls should become a display mesh");
+
+    assert_closed_and_outward(&mesh);
+    let expected = (4.0 * 0.24 + 3.0 * 0.24 - 0.24 * 0.24) * 2.8;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should count the overlap once, {expected}"
+    );
+}
+
+#[test]
+fn bent_wall_is_a_closed_mesh_that_follows_its_arcs() {
+    // A quarter ring with outer radius 5 m: the mesh's corners on the curved faces lie on
+    // the arcs, and its volume misses the exact one by the chords only.
+    let (outer, inner, height) = (5.0, 4.76, 2.8);
+    let diagonal = std::f64::consts::FRAC_1_SQRT_2;
+    let solid = Solid::Extrude {
+        profile: Profile {
+            z: 0.0,
+            start: [outer, 0.0],
+            segments: vec![
+                Segment::Arc {
+                    through: [outer * diagonal, outer * diagonal],
+                    end: [0.0, outer],
+                },
+                Segment::Line { end: [0.0, inner] },
+                Segment::Arc {
+                    through: [inner * diagonal, inner * diagonal],
+                    end: [inner, 0.0],
+                },
+                Segment::Line { end: [outer, 0.0] },
+            ],
+        },
+        vector: [0.0, 0.0, height],
+    };
+
+    let mesh = OpenCascadeEngine
+        .tessellate(&solid, "wall-bent")
+        .expect("the bent wall should become a display mesh");
+
+    assert_closed_and_outward(&mesh);
+    for vertex in mesh.positions.chunks_exact(3) {
+        let radius = f64::from(vertex[0]).hypot(f64::from(vertex[1]));
+        let on_an_arc = [outer, inner]
+            .iter()
+            .any(|arc| (radius - arc).abs() <= COORDINATE_TOLERANCE);
+        assert!(
+            on_an_arc,
+            "vertex {vertex:?} should lie on one of the arcs, lies {radius} m from the centre"
+        );
+    }
+    let exact = std::f64::consts::FRAC_PI_4 * (outer * outer - inner * inner) * height;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - exact).abs() <= 1e-3 * exact,
+        "volume {volume} should miss the exact {exact} by the chords only"
+    );
+}
+
+#[test]
+fn profile_that_is_not_closed_is_reported_before_open_cascade() {
+    let mut profile = rectangle();
+    profile.segments.pop();
+
+    assert_invalid(extrusion(profile), SolidDefect::NotClosed);
+}
+
+#[test]
+fn profile_that_crosses_itself_is_reported_before_open_cascade() {
+    for (name, corners) in [
+        // A bow tie: the second and fourth side cross.
+        (
+            "bow tie",
+            vec![[0.0, 0.0], [4.0, 0.24], [4.0, 0.0], [0.0, 0.24]],
+        ),
+        // A corner touching the opposite side.
+        (
+            "touching corner",
+            vec![[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [2.0, 0.0], [0.0, 2.0]],
+        ),
+        // Two sides on top of each other, running back.
+        ("fold", vec![[0.0, 0.0], [4.0, 0.0], [2.0, 0.0]]),
+    ] {
+        let solid = extrusion(Profile::polygon(0.0, &corners));
+
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(SolidDefect::SelfIntersecting)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn arc_that_crosses_a_line_of_its_profile_is_reported_before_open_cascade() {
+    // A semicircle of radius 2 bulging upwards, closed by a line that cuts through it.
+    let solid = extrusion(Profile {
+        z: 0.0,
+        start: [2.0, 0.0],
+        segments: vec![
+            Segment::Arc {
+                through: [0.0, 2.0],
+                end: [-2.0, 0.0],
+            },
+            Segment::Line { end: [0.0, 3.0] },
+            Segment::Line { end: [2.0, 0.0] },
+        ],
+    });
+
+    assert_eq!(
+        OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+        Err(invalid(SolidDefect::SelfIntersecting))
+    );
+}
+
+#[test]
+fn degenerate_segments_are_reported_before_open_cascade() {
+    for (name, profile) in [
+        (
+            "no segment",
+            Profile {
+                z: 0.0,
+                start: [0.0, 0.0],
+                segments: Vec::new(),
+            },
+        ),
+        (
+            "segment shorter than the smallest dimension",
+            Profile::polygon(
+                0.0,
+                &[
+                    [0.0, 0.0],
+                    [4.0, 0.0],
+                    [4.0, 1e-7],
+                    [4.0, 0.24],
+                    [0.0, 0.24],
+                ],
+            ),
+        ),
+        (
+            "arc through three points on one line",
+            Profile {
+                z: 0.0,
+                start: [0.0, 0.0],
+                segments: vec![
+                    Segment::Arc {
+                        through: [2.0, 0.0],
+                        end: [4.0, 0.0],
+                    },
+                    Segment::Line { end: [4.0, 0.24] },
+                    Segment::Line { end: [0.0, 0.24] },
+                    Segment::Line { end: [0.0, 0.0] },
+                ],
+            },
+        ),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&extrusion(profile), "wall-invalid"),
+            Err(invalid(SolidDefect::Degenerate)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn extrusion_that_does_not_point_upwards_is_reported_before_open_cascade() {
+    for vector in [[0.0, 0.0, -2.8], [1.0, 0.0, 0.0], [0.0, 0.0, 1e-7]] {
+        let solid = Solid::Extrude {
+            profile: rectangle(),
+            vector,
+        };
+
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(SolidDefect::NotUpward)),
+            "{vector:?}"
+        );
+    }
+}
+
+#[test]
+fn coordinates_beyond_any_building_are_reported_before_open_cascade() {
+    for (name, solid) in [
+        (
+            "profile",
+            extrusion(Profile::polygon(
+                0.0,
+                &[[0.0, 0.0], [1e7, 0.0], [1e7, 0.24]],
+            )),
+        ),
+        (
+            "height of the profile",
+            extrusion(Profile {
+                z: f64::NAN,
+                ..rectangle()
+            }),
+        ),
+        (
+            "vector",
+            Solid::Extrude {
+                profile: rectangle(),
+                vector: [0.0, 0.0, 1e7],
+            },
+        ),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(SolidDefect::OutOfRange)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn invalid_operand_of_a_boolean_is_reported_before_open_cascade() {
+    let open = || {
+        let mut profile = rectangle();
+        profile.segments.pop();
+        Box::new(extrusion(profile))
+    };
+    let valid = || Box::new(extrusion(rectangle()));
+
+    for solid in [
+        Solid::Union(valid(), open()),
+        Solid::Difference(open(), valid()),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(SolidDefect::NotClosed))
+        );
+    }
+}
+
+/// Footprint of a 4 m × 0.24 m wall.
+fn rectangle() -> Profile {
+    Profile::polygon(0.0, &[[0.0, 0.0], [4.0, 0.0], [4.0, 0.24], [0.0, 0.24]])
+}
+
+/// The profile extruded 2.8 m straight up.
+fn extrusion(profile: Profile) -> Solid {
+    Solid::Extrude {
+        profile,
+        vector: [0.0, 0.0, 2.8],
+    }
+}
+
+/// Axis-parallel box from `min` to `max`.
+fn cuboid(min: [f64; 3], max: [f64; 3]) -> Solid {
+    Solid::Extrude {
+        profile: Profile::polygon(
+            min[2],
+            &[
+                [min[0], min[1]],
+                [max[0], min[1]],
+                [max[0], max[1]],
+                [min[0], max[1]],
+            ],
+        ),
+        vector: [0.0, 0.0, max[2] - min[2]],
+    }
+}
+
+fn invalid(defect: SolidDefect) -> GeometryError {
+    GeometryError::InvalidSolid {
+        entity_id: "wall-invalid".to_string(),
+        defect,
+    }
+}
+
+fn assert_invalid(solid: Solid, defect: SolidDefect) {
+    assert_eq!(
+        OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+        Err(invalid(defect))
+    );
 }
 
 /// A valid wall 3 m beside wall-001 with the same length, thickness and height; tests
@@ -305,17 +623,17 @@ fn meshes_with_wall(wall: &StraightWall) -> Vec<Result<DisplayMesh, GeometryErro
     wall_meshes(&OpenCascadeEngine, &snapshot_with_wall(wall))
 }
 
-/// Only the given wall fails, as invalid in the given dimension.
+/// Only the given wall fails, its solid invalid for the given defect.
 fn assert_only_wall_fails(
     meshes: &[Result<DisplayMesh, GeometryError>],
     wall: &StraightWall,
-    dimension: WallDimension,
+    defect: SolidDefect,
 ) {
     assert_only_error(
         meshes,
-        &GeometryError::InvalidWall {
+        &GeometryError::InvalidSolid {
             entity_id: wall.entity_id.clone(),
-            dimension,
+            defect,
         },
     );
 }

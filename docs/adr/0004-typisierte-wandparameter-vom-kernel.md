@@ -33,5 +33,5 @@ Der Application Orchestrator hält die Anzeige-Meshes im Speicher unter dem Cach
 
 - Der Kernel ist wieder die einzige Stelle, die Project Records liest; die Abweichung „nur für P1“ aus ADR 0002 ist aufgelöst. `ProjectRecord::json` bleibt öffentlich, dass nur der Kernel Records auslegt, bleibt also eine Regel, keine Sperre ([Rendering und Export](../../Documentation/software-architektur/rendering-export.md#was-die-trennung-garantiert)).
 - Ein neuer Parameter der Wand (ab M3 Reference Side, `layerRef`, Neigung, Bogen) kommt zuerst in `WallParameters`, dann in `StraightWall` und die Zuordnung. Die Standarddicke bei `assemblyRef` entfällt, sobald der Kernel Aufbauten auswertet.
-- Lehnt die Engine eine Wand ab, die der Kernel annimmt, liegt das an einer Grenze der Engine oder an einer Prüfung, die dem Kernel fehlt; `GeometryError::InvalidWall` nennt die Abmessung.
+- Lehnt die Engine eine Wand ab, die der Kernel annimmt, liegt das an einer Grenze der Engine oder an einer Prüfung, die dem Kernel fehlt; `GeometryError::InvalidWall` nennt die Abmessung (seit [ADR 0006](0006-geometry-engine-mit-allgemeinen-operationen.md#prüfungen-vor-opencascade) `GeometryError::InvalidSolid` mit dem Mangel der Operation).
 - Offen bleiben in ADR 0002 das Linken für die Weitergabe (M17) und was eine geneigte Achse bedeutet (M3).

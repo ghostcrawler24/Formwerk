@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use geometry::{
-    DisplayMesh, GeometryEngine, GeometryError, ReferenceSide, StraightWall, wall_meshes,
+    DisplayMesh, GeometryEngine, GeometryError, ReferenceSide, Solid, StraightWall, wall_meshes,
 };
 use geometry_occt::{OpenCascadeEngine, StepTimings};
 use project_kernel::load_project;
@@ -119,8 +119,9 @@ fn mesh_generated_walls(count: u32) -> Result<(StepTimings, Duration), String> {
     let mut sum = StepTimings::default();
     let started = Instant::now();
     for wall in &walls {
+        let solid = wall.solid().map_err(|error| error.to_string())?;
         let (_, timings) = OpenCascadeEngine
-            .wall_mesh_timed(wall)
+            .tessellate_timed(&solid, &wall.entity_id)
             .map_err(|error| error.to_string())?;
         sum += timings;
     }
@@ -176,9 +177,9 @@ struct TimingEngine {
 }
 
 impl GeometryEngine for TimingEngine {
-    fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
-        let (mesh, timings) = OpenCascadeEngine.wall_mesh_timed(wall)?;
-        if wall.entity_id == MEASURED_WALL {
+    fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError> {
+        let (mesh, timings) = OpenCascadeEngine.tessellate_timed(solid, entity_id)?;
+        if entity_id == MEASURED_WALL {
             self.measured_wall.set(Some(timings));
         }
         Ok(mesh)

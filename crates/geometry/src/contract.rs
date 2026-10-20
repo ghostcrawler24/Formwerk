@@ -1,135 +1,206 @@
-//! Contract every [`GeometryEngine`] must fulfil (ADR 0003): the tests of each engine
-//! crate call [`assert_fulfilled_by`] with their engine, so another engine provably
+//! Contract every [`GeometryEngine`] must fulfil (ADR 0003, ADR 0006): the tests of each
+//! engine crate call [`assert_fulfilled_by`] with their engine, so another engine provably
 //! delivers what OpenCascade delivers. `geometry` runs it with an engine without
 //! OpenCascade.
 //!
-//! The contract builds a few straight walls and checks every display mesh: it carries the
-//! wall's entity ID, every index points at a vertex, every normal has unit length, it lies
-//! on the side of the axis the wall's Reference Side gives, and its bounding box and
-//! enclosed volume are the wall's. The expected values are worked out by hand for each
-//! wall.
+//! The contract tessellates a few [`Solid`]s, one per operation and kind of profile:
+//! extrusions upwards and oblique, a profile with arcs, a profile running clockwise, a
+//! union and a difference. It checks every display mesh: it carries the given entity ID,
+//! every index points at a vertex, every normal has unit length, and its bounding box and
+//! enclosed volume are the solid's. The expected values are worked out by hand for each
+//! solid.
 
-use crate::{DisplayMesh, GeometryEngine, ReferenceSide, StraightWall};
+use crate::{DisplayMesh, GeometryEngine, Profile, Segment, Solid};
 
-/// Allowed deviation of the `f32` vertices from the wall's bounding box (metres).
+/// Allowed deviation of the `f32` vertices from a bounding box with plane faces only
+/// (metres).
 const COORDINATE_TOLERANCE: f64 = 1e-5;
-/// Allowed relative deviation of the enclosed volume from the wall's.
+/// Allowed relative deviation of the enclosed volume of a solid with plane faces only.
 const VOLUME_TOLERANCE: f64 = 1e-5;
 /// Allowed deviation of a normal's length from 1.
 const NORMAL_TOLERANCE: f64 = 1e-5;
 
-/// Builds the display mesh of every contract wall with the engine and panics with the
-/// first property a mesh violates.
+/// Largest distance between a curved face and the triangles that approximate it
+/// (metres). An engine triangulates an arc at least this finely, so a mesh of a profile
+/// with arcs may miss its bounding box and its volume by this much.
+pub const CHORD_TOLERANCE: f64 = 0.001;
+
+/// Tessellates every contract solid with the engine and panics with the first property a
+/// mesh violates.
 pub fn assert_fulfilled_by(engine: &dyn GeometryEngine) {
-    for expected in contract_walls() {
-        let entity_id = &expected.wall.entity_id;
+    for expected in contract_solids() {
+        let entity_id = expected.entity_id;
         let mesh = engine
-            .wall_mesh(&expected.wall)
+            .tessellate(&expected.solid, entity_id)
             .unwrap_or_else(|error| panic!("`{entity_id}` should become a display mesh: {error}"));
         assert_eq!(
-            &mesh.entity_id, entity_id,
+            mesh.entity_id, entity_id,
             "the display mesh of `{entity_id}` should carry its entity ID"
         );
         assert_indices_in_range(&mesh);
         assert_unit_normals(&mesh);
-        assert_side_of_axis(&mesh, &expected);
         assert_bounding_box(&mesh, &expected);
         assert_volume(&mesh, &expected);
     }
 }
 
-/// A wall of the contract with the bounding box and volume of its display mesh, and how
-/// far its mesh reaches across the axis: the smallest and largest distance of a vertex
-/// from the axis in plan, measured towards the left of the axis (seen from the start to
-/// the end point), so negative to the right.
-struct ContractWall {
-    wall: StraightWall,
+/// A solid of the contract with the bounding box and volume of its display mesh and how
+/// far the mesh may miss them.
+struct ContractSolid {
+    entity_id: &'static str,
+    solid: Solid,
     min: [f64; 3],
     max: [f64; 3],
-    across: [f64; 2],
+    coordinate_tolerance: f64,
     volume: f64,
+    /// Allowed absolute deviation of the enclosed volume.
+    volume_tolerance: f64,
 }
 
-/// Walls in different directions, thicknesses, heights and Reference Sides; two stand
-/// above zero.
-fn contract_walls() -> [ContractWall; 5] {
-    [
+impl ContractSolid {
+    /// A solid with plane faces only: its mesh is exact up to `f32`.
+    fn plane(
+        entity_id: &'static str,
+        solid: Solid,
+        min: [f64; 3],
+        max: [f64; 3],
+        volume: f64,
+    ) -> Self {
+        Self {
+            entity_id,
+            solid,
+            min,
+            max,
+            coordinate_tolerance: COORDINATE_TOLERANCE,
+            volume,
+            volume_tolerance: VOLUME_TOLERANCE * volume,
+        }
+    }
+}
+
+/// Extrusion of the polygon with the given corners at height `z` along `vector`.
+fn prism(z: f64, corners: &[[f64; 2]], vector: [f64; 3]) -> Solid {
+    Solid::Extrude {
+        profile: Profile::polygon(z, corners),
+        vector,
+    }
+}
+
+/// Axis-parallel box from `min` to `max`, extruded upwards.
+fn cuboid(min: [f64; 3], max: [f64; 3]) -> Solid {
+    prism(
+        min[2],
+        &[
+            [min[0], min[1]],
+            [max[0], min[1]],
+            [max[0], max[1]],
+            [min[0], max[1]],
+        ],
+        [0.0, 0.0, max[2] - min[2]],
+    )
+}
+
+fn contract_solids() -> Vec<ContractSolid> {
+    // Half a ring around the origin: outer radius 2.12 m, inner 1.88 m, 2.8 m high, like a
+    // 0.24 m wall bent by 180°. The outer arc passes its apex, the inner arc a point at
+    // 60°, so the engine must work out the circle from three points.
+    let (outer, inner, height) = (2.12, 1.88, 2.8);
+    let inner_through = [
+        inner * 60f64.to_radians().cos(),
+        inner * 60f64.to_radians().sin(),
+    ];
+    let half_ring = Solid::Extrude {
+        profile: Profile {
+            z: 0.0,
+            start: [outer, 0.0],
+            segments: vec![
+                Segment::Arc {
+                    through: [0.0, outer],
+                    end: [-outer, 0.0],
+                },
+                Segment::Line { end: [-inner, 0.0] },
+                Segment::Arc {
+                    through: inner_through,
+                    end: [inner, 0.0],
+                },
+                Segment::Line { end: [outer, 0.0] },
+            ],
+        },
+        vector: [0.0, 0.0, height],
+    };
+    let arc_lengths = std::f64::consts::PI * (outer + inner);
+
+    vec![
         // Like wall-001 of the fixture projects.
-        ContractWall {
-            wall: StraightWall {
-                entity_id: "wall-along-x".to_string(),
-                axis_start: [0.0, 0.0, 0.0],
-                axis_end: [4.0, 0.0, 0.0],
-                thickness: 0.24,
-                height: 2.8,
-                reference_side: ReferenceSide::Center,
-            },
-            min: [0.0, -0.12, 0.0],
-            max: [4.0, 0.12, 2.8],
-            across: [-0.12, 0.12],
-            volume: 4.0 * 0.24 * 2.8,
+        ContractSolid::plane(
+            "extrude-upwards",
+            prism(
+                0.0,
+                &[[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+                [0.0, 0.0, 2.8],
+            ),
+            [0.0, -0.12, 0.0],
+            [4.0, 0.12, 2.8],
+            4.0 * 0.24 * 2.8,
+        ),
+        // 5 m × 0.2 m in direction (0.6, 0.8) at 0.5 m, its corners clockwise seen from
+        // above.
+        ContractSolid::plane(
+            "extrude-clockwise-profile",
+            prism(
+                0.5,
+                &[[1.08, 0.94], [0.92, 1.06], [3.92, 5.06], [4.08, 4.94]],
+                [0.0, 0.0, 3.0],
+            ),
+            [0.92, 0.94, 0.5],
+            [4.08, 5.06, 3.5],
+            5.0 * 0.2 * 3.0,
+        ),
+        // Leaning 0.3 m towards +y over its height: a parallelepiped with the volume of
+        // the upright wall.
+        ContractSolid::plane(
+            "extrude-oblique",
+            prism(
+                0.0,
+                &[[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+                [0.0, 0.3, 2.8],
+            ),
+            [0.0, -0.12, 0.0],
+            [4.0, 0.42, 2.8],
+            4.0 * 0.24 * 2.8,
+        ),
+        ContractSolid {
+            entity_id: "extrude-arcs",
+            solid: half_ring,
+            min: [-outer, 0.0, 0.0],
+            max: [outer, outer, height],
+            coordinate_tolerance: CHORD_TOLERANCE + COORDINATE_TOLERANCE,
+            volume: std::f64::consts::FRAC_PI_2 * (outer * outer - inner * inner) * height,
+            volume_tolerance: CHORD_TOLERANCE * arc_lengths * height,
         },
-        // 5 m long in direction (0.6, 0.8): the corners lie 0.1 m × (-0.8, 0.6) beside the
-        // axis.
-        ContractWall {
-            wall: StraightWall {
-                entity_id: "wall-oblique".to_string(),
-                axis_start: [1.0, 1.0, 0.5],
-                axis_end: [4.0, 5.0, 0.5],
-                thickness: 0.2,
-                height: 3.0,
-                reference_side: ReferenceSide::Center,
-            },
-            min: [0.92, 0.94, 0.5],
-            max: [4.08, 5.06, 3.5],
-            across: [-0.1, 0.1],
-            volume: 5.0 * 0.2 * 3.0,
-        },
-        ContractWall {
-            wall: StraightWall {
-                entity_id: "wall-against-y".to_string(),
-                axis_start: [2.0, 5.0, 0.0],
-                axis_end: [2.0, 1.0, 0.0],
-                thickness: 0.3,
-                height: 2.4,
-                reference_side: ReferenceSide::Center,
-            },
-            min: [1.85, 1.0, 0.0],
-            max: [2.15, 5.0, 2.4],
-            across: [-0.15, 0.15],
-            volume: 4.0 * 0.3 * 2.4,
-        },
-        // Axis on the left edge: the whole wall lies right of the axis, here below y = 0.
-        ContractWall {
-            wall: StraightWall {
-                entity_id: "wall-left-reference".to_string(),
-                axis_start: [0.0, 0.0, 0.0],
-                axis_end: [4.0, 0.0, 0.0],
-                thickness: 0.24,
-                height: 2.8,
-                reference_side: ReferenceSide::Left,
-            },
-            min: [0.0, -0.24, 0.0],
-            max: [4.0, 0.0, 2.8],
-            across: [-0.24, 0.0],
-            volume: 4.0 * 0.24 * 2.8,
-        },
-        // Axis on the right edge: the whole wall lies left of the axis, its far corners
-        // 0.2 m × (-0.8, 0.6) beside it.
-        ContractWall {
-            wall: StraightWall {
-                entity_id: "wall-right-reference-oblique".to_string(),
-                axis_start: [1.0, 1.0, 0.5],
-                axis_end: [4.0, 5.0, 0.5],
-                thickness: 0.2,
-                height: 3.0,
-                reference_side: ReferenceSide::Right,
-            },
-            min: [0.84, 1.0, 0.5],
-            max: [4.0, 5.12, 3.5],
-            across: [0.0, 0.2],
-            volume: 5.0 * 0.2 * 3.0,
-        },
+        // Two boxes 1 m apart: 4 × 0.24 × 2.8 and 0.24 × 3 × 2.8.
+        ContractSolid::plane(
+            "union",
+            Solid::Union(
+                Box::new(cuboid([0.0, 0.0, 0.0], [4.0, 0.24, 2.8])),
+                Box::new(cuboid([5.0, 0.0, 0.0], [5.24, 3.0, 2.8])),
+            ),
+            [0.0, 0.0, 0.0],
+            [5.24, 3.0, 2.8],
+            (4.0 * 0.24 + 0.24 * 3.0) * 2.8,
+        ),
+        // A 4 × 2 × 3 box with a 2 × 1 × 1 cavity inside: the outside stays, the volume
+        // shrinks.
+        ContractSolid::plane(
+            "difference",
+            Solid::Difference(
+                Box::new(cuboid([0.0, 0.0, 0.0], [4.0, 2.0, 3.0])),
+                Box::new(cuboid([1.0, 0.5, 1.0], [3.0, 1.5, 2.0])),
+            ),
+            [0.0, 0.0, 0.0],
+            [4.0, 2.0, 3.0],
+            4.0 * 2.0 * 3.0 - 2.0 * 1.0 * 1.0,
+        ),
     ]
 }
 
@@ -178,31 +249,7 @@ fn assert_unit_normals(mesh: &DisplayMesh) {
     }
 }
 
-/// Every vertex lies between the wall's long faces, and the faces lie where the Reference
-/// Side puts them: right of the axis for `left`, left of it for `right`, symmetric for
-/// `center`.
-fn assert_side_of_axis(mesh: &DisplayMesh, expected: &ContractWall) {
-    let [start_x, start_y, _] = expected.wall.axis_start;
-    let [end_x, end_y, _] = expected.wall.axis_end;
-    let length = (end_x - start_x).hypot(end_y - start_y);
-    let left = [-(end_y - start_y) / length, (end_x - start_x) / length];
-    let (nearest, farthest) = vectors(&mesh.positions)
-        .map(|[x, y, _]| (x - start_x) * left[0] + (y - start_y) * left[1])
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), across| {
-            (min.min(across), max.max(across))
-        });
-    let [right_face, left_face] = expected.across;
-    assert!(
-        (nearest - right_face).abs() <= COORDINATE_TOLERANCE
-            && (farthest - left_face).abs() <= COORDINATE_TOLERANCE,
-        "`{}` with Reference Side {:?} should reach from {right_face} to {left_face} across \
-         its axis (positive to the left), reaches from {nearest} to {farthest}",
-        mesh.entity_id,
-        expected.wall.reference_side
-    );
-}
-
-fn assert_bounding_box(mesh: &DisplayMesh, expected: &ContractWall) {
+fn assert_bounding_box(mesh: &DisplayMesh, expected: &ContractSolid) {
     let (min, max) = vectors(&mesh.positions).fold(
         ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]),
         |(min, max), position| {
@@ -212,12 +259,12 @@ fn assert_bounding_box(mesh: &DisplayMesh, expected: &ContractWall) {
             )
         },
     );
-    let matches = |actual: [f64; 3], wall: [f64; 3]| {
-        (0..3).all(|axis| (actual[axis] - wall[axis]).abs() <= COORDINATE_TOLERANCE)
+    let matches = |actual: [f64; 3], solid: [f64; 3]| {
+        (0..3).all(|axis| (actual[axis] - solid[axis]).abs() <= expected.coordinate_tolerance)
     };
     assert!(
         matches(min, expected.min) && matches(max, expected.max),
-        "bounding box of `{}` is {min:?}..{max:?}, the wall's is {:?}..{:?}",
+        "bounding box of `{}` is {min:?}..{max:?}, the solid's is {:?}..{:?}",
         mesh.entity_id,
         expected.min,
         expected.max
@@ -225,8 +272,8 @@ fn assert_bounding_box(mesh: &DisplayMesh, expected: &ContractWall) {
 }
 
 /// Enclosed volume from the triangles (divergence theorem), summed in `f64`. It is only
-/// the wall's if the mesh is closed and its triangles face outwards.
-fn assert_volume(mesh: &DisplayMesh, expected: &ContractWall) {
+/// the solid's if the mesh is closed and its triangles face outwards.
+fn assert_volume(mesh: &DisplayMesh, expected: &ContractSolid) {
     let positions: Vec<[f64; 3]> = vectors(&mesh.positions).collect();
     let volume: f64 = mesh
         .indices
@@ -237,8 +284,8 @@ fn assert_volume(mesh: &DisplayMesh, expected: &ContractWall) {
         })
         .sum();
     assert!(
-        (volume - expected.volume).abs() <= VOLUME_TOLERANCE * expected.volume,
-        "volume of `{}` is {volume}, the wall's is {}",
+        (volume - expected.volume).abs() <= expected.volume_tolerance,
+        "volume of `{}` is {volume}, the solid's is {}",
         mesh.entity_id,
         expected.volume
     );

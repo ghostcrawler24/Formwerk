@@ -1,0 +1,56 @@
+# `GeometryEngine` mit allgemeinen Operationen
+
+`trait GeometryEngine` hat keine Methode pro Bauteil mehr, sondern allgemeine Operationen: Die Engine bekommt einen Körper als neutralen Baum (`Solid`) aus Extrusion, Vereinigung und Differenz und macht daraus ein `DisplayMesh`. Wie aus einer Wand (später auch aus Decke, Fenster, Tür, Dach) ein solcher Baum wird, steht in neutralem Code im Crate `geometry`. Gewählt, weil sonst jede Engine jedes Bauteil nachbauen müsste, auch wie aus Achse und Dicke ein Grundriss wird, und weil mit M3 Mehrschicht-, Bogen- und geneigte Wand dazukommen: Mit allgemeinen Operationen muss eine neue Engine (etwa für das Web) nur diese Operationen können, und die Bauteil-Logik wird einmal geschrieben und ohne OpenCascade getestet. Entscheidet die offene Frage aus [ADR 0003](0003-trait-und-umsetzung-in-getrennten-crates.md#consequences). Beschlossen am 20.10.2026 in der Spec von M3 ([#61](https://github.com/ghostcrawler24/Formwerk/issues/61)), gebaut im Ticket [#62](https://github.com/ghostcrawler24/Formwerk/issues/62).
+
+## Trait
+
+```rust
+pub trait GeometryEngine {
+    fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError>;
+}
+```
+
+`wall_mesh(&StraightWall)` entfällt. Der Baum `Solid` hat drei Operationen:
+
+- **`Extrude { profile, vector }`:** ein geschlossenes 2D-Profil (`Profile`) in einer waagerechten Ebene auf Höhe `z`, entlang eines Vektors extrudiert: senkrecht für normale Wände, schräg für geneigte. Das Profil beginnt bei `start`, jedes Segment (`Segment::Line { end }` oder `Segment::Arc { through, end }`) läuft vom Ende des vorigen zu seinem `end`, und das letzte endet wieder bei `start`. Es darf im oder gegen den Uhrzeigersinn laufen.
+- **`Union` und `Difference`** zweier Körper: in M3 nur über die Vertragstests belegt, gebraucht ab M5 für Öffnungen.
+
+Exakte Geometrie für IFC und STEP kann später als zweite Methode auf demselben Baum dazukommen; sie ist damit nicht mehr an Typen von OpenCascade gebunden.
+
+## Bögen bleiben exakt
+
+Ein Bogen ist ein Segment aus drei Punkten (Anfang, ein Punkt auf dem Bogen, Ende), kein Vieleck. `OpenCascadeEngine` baut daraus einen echten Kreisbogen (`GC_MakeArcOfCircle`); die Feinheit legt erst die Triangulierung fest (1 mm Sehnenabstand, `LINEAR_DEFLECTION`). Für die Anzeige im Grundriss zerlegt `Profile::polyline` ein Profil mit derselben Regel in Sehnen, ohne Engine.
+
+## Prüfungen vor OpenCascade
+
+Wie in [ADR 0002](0002-opencascade-binding-und-build.md) bricht eine Ausnahme von OpenCascade den Prozess ab. Deshalb prüft `OpenCascadeEngine` jede Operation, bevor OpenCascade sie sieht; eine Vereinigung oder Differenz ist so gültig wie ihre beiden Körper. Eine Extrusion scheitert am ersten Mangel in dieser Reihenfolge, als `GeometryError::InvalidSolid` mit der ID des 3D Object und dem Mangel (`SolidDefect`):
+
+| Mangel | Regel |
+| --- | --- |
+| `OutOfRange` | jede Koordinate des Profils, seine Höhe und jede Komponente des Vektors endlich und höchstens `MAX_EXTENT` = 1e6 m |
+| `NotUpward` | z-Komponente des Vektors mindestens `MIN_DIMENSION` = 1e-6 m |
+| `Degenerate` | mindestens ein Segment; jedes Segment mindestens `MIN_DIMENSION` lang; beim Bogen liegt der mittlere Punkt mindestens `MIN_DIMENSION` neben der Sehne und der Radius höchstens bei `MAX_EXTENT` |
+| `NotClosed` | das letzte Segment endet genau bei `start` |
+| `SelfIntersecting` | Segmente, die keine Ecke teilen, liegen mindestens `MIN_DIMENSION` auseinander; Segmente mit gemeinsamer Ecke treffen sich sonst nirgends und laufen an der Ecke nicht zurück (Winkel unter 1e-9 rad) |
+
+Die Abstände rechnet die Prüfung für Linien und Bögen exakt (Schnittpunkte und kritische Punkte), ohne die Bögen zu zerlegen. Seam G (`geometry-occt/tests/display_mesh.rs`) belegt jede Prüfung mit ungültiger Eingabe.
+
+Eine geneigte Achse (Endpunkte unterschiedlich hoch) hat bis zur geneigten Wand in M3 keinen Körper: `StraightWall::solid` meldet `GeometryError::InclinedWallAxis`, wie der Kernel einen Validation Error. `GeometryError::InvalidWall` mit `WallDimension` entfällt; eine Wand ohne Dicke oder Länge ergibt jetzt `Degenerate`, eine ohne Höhe `NotUpward`.
+
+## Neutraler Code in `geometry`
+
+`StraightWall::solid` macht aus einer geraden Wand ihren Grundriss auf Achshöhe (vier Ecken gegen den Uhrzeigersinn, Breite nach der Bezugsseite) und extrudiert ihn senkrecht um die Höhe; `StraightWall::display_mesh(engine)` gibt ihn der Engine. Das ist das Verhalten von M2, nur an anderer Stelle. Mit M3 wächst dieser Code: Er baut aus den typisierten Wandparametern aller Wände eines Storeys zuerst die verschnittenen 2D-Schichtflächen (L und T nach Priorität) und daraus einen `Solid` je Schicht und den Grundriss-Schnitt (Spec [#61](https://github.com/ghostcrawler24/Formwerk/issues/61)).
+
+## Considered Options
+
+- **Eine Methode pro Bauteil** (`wall_mesh`, später `slab_mesh`, `window_mesh` …): bisher so. Jede Engine baut jedes Bauteil nach, und die Bauteil-Logik lässt sich nur mit einer Engine testen.
+- **Profil als Vieleck:** einfacher für Engine und Prüfung. Dann wäre die Feinheit eines Bogens schon vor der Engine festgelegt, und exakte Geometrie für IFC und STEP bekäme nur Vielecke.
+- **Bogen über Mittelpunkt und Winkel:** kann sich selbst widersprechen (Anfang und Ende nicht auf dem Kreis). Drei Punkte bestimmen den Bogen eindeutig, und OpenCascade nimmt sie direkt.
+- **Prüfungen in `geometry`** für jede Engine: Die Grenzen `MIN_DIMENSION` und `MAX_EXTENT` sind die von OpenCascade; eine andere Engine kann andere haben. Die Prüfungen bleiben bei der Engine.
+
+## Consequences
+
+- **Neue Engine:** setzt `tessellate` für die drei Operationen um und besteht die Vertragstests in `geometry::contract`: Extrusion senkrecht, schräg, mit Bögen und mit Profil im Uhrzeigersinn, eine Vereinigung und eine Differenz, je mit Hüllquader, Volumen, Normalen, Indizes und ID. Bei Bögen darf das Mesh Hüllquader und Volumen um `contract::CHORD_TOLERANCE` (1 mm Sehnenabstand) verfehlen. `geometry` erfüllt den Vertrag mit einer Test-Engine ohne OpenCascade (`tests/contract.rs`), die Booleans nur für die Fälle des Vertrags kann.
+- **Neues Bauteil:** neuer neutraler Code in `geometry`, der einen `Solid` baut; keine Engine ändert sich, solange die Operationen reichen.
+- **Tests des Orchestrators:** `FakeEngine` bekommt einen `Solid` statt einer Wand und prüft, wo der Grundriss liegt (`last_built_footprint`).
+- **Normalen:** `OpenCascadeEngine` gibt jedem Eckpunkt den flächengewichteten Mittelwert der Normalen seiner Dreiecke: exakt auf ebenen Flächen, glatt auf gekrümmten.
