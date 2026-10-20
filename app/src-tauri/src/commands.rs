@@ -7,8 +7,9 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
-    ChangeResult, CornerMove, ErrorMessage, ModelCommit, NewWall, Orchestrator, ProjectState,
-    RecentProject, WallSplit,
+    CadAttributeEdit, CadAttributeList, ChangeResult, CornerMove, ErrorMessage, ModelCommit,
+    NewWall, ObjectParameter, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
+    ProjectState, RecentProject, WallSplit,
 };
 use tauri::{State, Window};
 
@@ -76,9 +77,11 @@ pub fn project_state(
         .map_err(ErrorMessage::from)
 }
 
-/// Creates a straight wall in the open project („Wand anlegen“): the Project Kernel
+/// Creates a straight wall with the parameters `wall.parameters` (e.g. the
+/// Werkzeug-Voreinstellungen) in the open project („Wand anlegen“): the Project Kernel
 /// applies and validates the change and writes it unless it is blocked; the result holds
-/// the state of the project afterwards. A blocked wall is a result with the kernel's
+/// the state of the project afterwards. A reference the project lacks falls back (Layer:
+/// the first; Assembly: thickness 0.24 m without Building Material), and `notice` says so. A blocked wall is a result with the kernel's
 /// message, not an error; an error means there is no open project or the project folder
 /// could not be read or written.
 #[tauri::command]
@@ -155,22 +158,147 @@ pub fn split_wall(
         .map_err(ErrorMessage::from)
 }
 
-/// Gives the wall `wall_id` of the open project the total thickness `thickness`, in metres
-/// („Dicke ändern“, the Undo Step of that name): the Project Kernel writes it, its axis, the
-/// reference line, stays, and only that wall goes to the Geometry Engine again; the result
-/// holds the state of the project afterwards. A thickness of zero or less is blocked, a
-/// result with the kernel's message („Die Dicke wurde nicht geändert: …“), not an error; an
-/// error means there is no open project, `wall_id` names no wall, or the project folder could
-/// not be read or written.
+/// The parameter list of the Main Node of the tool `tool` (e.g. `wall`): per parameter its
+/// key, label, group, kind, bounds and the condition under which its field applies, with
+/// the CAD Attributes and Storeys of the open project as the options of the fields that
+/// reference them. The settings dialog is built from it. An error without an open project
+/// or for a tool without a list.
 #[tauri::command]
 #[specta::specta]
-pub fn change_thickness(
+pub fn parameter_list(
     orchestrator: State<'_, Mutex<Orchestrator>>,
-    wall_id: String,
-    thickness: f64,
+    tool: String,
+) -> Result<Vec<ParameterDefinition>, ErrorMessage> {
+    lock(&orchestrator)
+        .parameter_list(&tool)
+        .map_err(ErrorMessage::from)
+}
+
+/// The values of the components `entity_ids` of the open project, per parameter: the value
+/// they all have, or `varied` („verschieden“) where they differ. An error without an open
+/// project, for an ID that is no 3D Object or a component without a parameter list.
+#[tauri::command]
+#[specta::specta]
+pub fn object_parameters(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+) -> Result<Vec<ObjectParameter>, ErrorMessage> {
+    lock(&orchestrator)
+        .object_parameters(&entity_ids)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Einstellungen ändern“: gives the components `entity_ids` of the open project the values
+/// of `settings` and nothing else, in one change, the Undo Step „Einstellungen ändern“. A new
+/// Reference Side keeps the body where it is; a thickness or an Assembly replaces the other.
+/// A change the Project Kernel blocks (e.g. a thickness of zero) is a result with its message
+/// („Die Einstellungen wurden nicht geändert: …“), not an error; an error means there is no
+/// open project, the kernel refuses the change as invalid (no ID, an unknown one, an unknown
+/// key, a value of the wrong kind, a field whose condition does not hold), or the project
+/// folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_object_parameters(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+    settings: Vec<ParameterSetting>,
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
-        .change_thickness(&wall_id, thickness)
+        .change_object_parameters(&entity_ids, &settings)
+        .map_err(ErrorMessage::from)
+}
+
+/// The Project Settings of the open project for the dialog „Projekt-Einstellungen“: the
+/// parameter list (project name, project info, units, reference elevation) with the value
+/// of each parameter. An error without an open project.
+#[tauri::command]
+#[specta::specta]
+pub fn project_settings(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+) -> Result<ProjectSettings, ErrorMessage> {
+    lock(&orchestrator)
+        .project_settings()
+        .map_err(ErrorMessage::from)
+}
+
+/// „Projekt-Einstellungen ändern“: gives `project.json` of the open project the values of
+/// `settings` and nothing else, in one change, the Undo Step „Projekt-Einstellungen ändern“.
+/// No component changes, whatever the units. A change the Project Kernel blocks (e.g. 9
+/// decimals) is a result with its message („Die Projekt-Einstellungen wurden nicht geändert:
+/// …“), not an error; an error means there is no open project, the kernel refuses the change
+/// as invalid (an unknown key, a value of the wrong kind, an empty project name), or the
+/// project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_project_settings(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    settings: Vec<ParameterSetting>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .change_project_settings(&settings)
+        .map_err(ErrorMessage::from)
+}
+
+/// The Werkzeug-Voreinstellungen of the tool `tool` (e.g. `wall`), per user in the
+/// user-local folder: a value for each parameter of its Main Node's list, as saved, else the
+/// standard value. A reference the open project lacks is given as saved; „Wand anlegen“
+/// replaces it. An error without an open project or for a tool without a list.
+#[tauri::command]
+#[specta::specta]
+pub fn tool_presets(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    tool: String,
+) -> Result<Vec<ParameterSetting>, ErrorMessage> {
+    lock(&orchestrator)
+        .tool_presets(&tool)
+        .map_err(ErrorMessage::from)
+}
+
+/// Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the other values
+/// stay. No change to the project and no Undo Step. An error for a tool without a list, an
+/// unknown key or a value of the wrong kind („invalid change: …“), or if the file in the
+/// user-local folder could not be written.
+#[tauri::command]
+#[specta::specta]
+pub fn save_tool_presets(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    tool: String,
+    settings: Vec<ParameterSetting>,
+) -> Result<(), ErrorMessage> {
+    lock(&orchestrator)
+        .save_tool_presets(&tool, &settings)
+        .map_err(ErrorMessage::from)
+}
+
+/// The CAD Attributes of the open project for the attribute editors, one list per kind
+/// (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly): the parameter list
+/// of an entry, the values a new entry starts with, and each entry with its values and how
+/// many components and other entries use it. An error without an open project.
+#[tauri::command]
+#[specta::specta]
+pub fn cad_attributes(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+) -> Result<Vec<CadAttributeList>, ErrorMessage> {
+    lock(&orchestrator)
+        .cad_attributes()
+        .map_err(ErrorMessage::from)
+}
+
+/// „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
+/// open project as `edits` say, all in one change, the Undo Step „Attribute ändern“. A new
+/// entry gets its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a
+/// Layer a wall is on) is a result with its message („Die Attribute wurden nicht geändert:
+/// …“), not an error; an error means there is no open project, the kernel refuses the
+/// change as invalid (an unknown ID or key, a value of the wrong kind), or the project
+/// folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_cad_attributes(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    edits: Vec<CadAttributeEdit>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .change_cad_attributes(&edits)
         .map_err(ErrorMessage::from)
 }
 

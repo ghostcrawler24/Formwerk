@@ -10,7 +10,7 @@ fn project_kernel_interface_loads_the_minimal_project_snapshot() {
     let snapshot = load_project(minimal_fixture_path()).expect("fixture should load");
     let report = validate_project(&snapshot);
 
-    assert_eq!(snapshot.record_count(), 4);
+    assert_eq!(snapshot.record_count(), 5);
     let project_metadata = snapshot
         .project_metadata()
         .expect("project metadata should load");

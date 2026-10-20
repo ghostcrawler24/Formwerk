@@ -17,8 +17,10 @@ fn create_wall(base_storey: &str, start: [f64; 2], end: [f64; 2]) -> ProjectChan
         base_storey: base_storey.to_string(),
         start,
         end,
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            project_kernel::ParameterSetting::number("height", 2.8),
+            project_kernel::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: Default::default(),
     })
 }
@@ -30,6 +32,7 @@ const NEW_WALL_RECORD: &str = r#"{
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },
@@ -85,16 +88,10 @@ fn changed_paths(outcome: &ChangeOutcome) -> Vec<&Path> {
 }
 
 #[test]
-fn creating_a_wall_in_a_new_project_writes_its_object_record_and_id_counters_byte_for_byte_and_names_both()
- {
-    let fixture = ProjectFixture::empty_folder("Musterhaus");
-    create_project(fixture.path()).expect("project should be created in an empty folder");
+fn creating_the_first_wall_writes_its_object_record_and_id_counters_byte_for_byte_and_names_both() {
+    // A project without walls and without id-counters.json, with the Layer „Wand“.
+    let fixture = ProjectFixture::empty_project();
     let project_records = fixture.files();
-    assert_eq!(
-        file_paths(&fixture),
-        ["project.json", "storeys.json"],
-        "a new project still consists of exactly two files"
-    );
 
     let outcome = apply_change(
         fixture.path(),
@@ -148,9 +145,14 @@ fn creating_a_wall_in_a_new_project_writes_its_object_record_and_id_counters_byt
     assert_eq!(report.status(), ValidationStatus::Valid);
 }
 
-/// Paths of all files in the project folder.
+/// Paths of all files in the project folder but the CAD Attributes under `cad/`.
 fn file_paths(fixture: &ProjectFixture) -> Vec<String> {
-    fixture.files().into_iter().map(|(path, _)| path).collect()
+    fixture
+        .files()
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter(|path| !path.starts_with("cad/"))
+        .collect()
 }
 
 #[test]

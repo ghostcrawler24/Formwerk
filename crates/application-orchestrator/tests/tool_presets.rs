@@ -1,0 +1,273 @@
+//! The Werkzeug-Voreinstellungen in the user-local folder and „Wand anlegen“ with them, at
+//! Seam B (ADR 0001): the presets live in `tool-presets.json` beside the recently used
+//! projects, outlast a new orchestrator, never touch the project, and a reference the open
+//! project lacks falls back with a notice instead of blocking the wall.
+
+use std::fs;
+
+use application_orchestrator::{
+    ChangeStatus, NewWall, OrchestratorError, ParameterSetting, ParameterValue,
+};
+use serde_json::{Value, json};
+
+mod support;
+use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
+
+fn set(key: &str, value: Option<ParameterValue>) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value,
+    }
+}
+
+fn number(value: f64) -> Option<ParameterValue> {
+    Some(ParameterValue::Number(value))
+}
+
+fn text(value: &str) -> Option<ParameterValue> {
+    Some(ParameterValue::Text(value.to_string()))
+}
+
+/// A wall from (0, 0) to (4, 0) on the ground storey with `parameters`.
+fn wall_with(parameters: Vec<ParameterSetting>) -> NewWall {
+    NewWall {
+        base_storey: "storey-ground".to_string(),
+        start: [0.0, 0.0],
+        end: [4.0, 0.0],
+        parameters,
+        connections: Default::default(),
+    }
+}
+
+/// The parameters of the record of `wall_id` in the project `folder`, with its `layerRef`.
+fn wall_record(folder: &std::path::Path, wall_id: &str) -> (Value, Value) {
+    let text = fs::read_to_string(folder.join(format!("objects/{wall_id}/object.json"))).unwrap();
+    let json: Value = serde_json::from_str(&text).unwrap();
+    (json["parameters"].clone(), json["layerRef"].clone())
+}
+
+/// The files of the project folder without the repository.
+fn project_files(folder: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    support::folder_contents(folder)
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with(".git/"))
+        .collect()
+}
+
+#[test]
+fn without_saved_presets_the_wall_starts_with_the_standard_values_on_the_layer_wand() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    assert_eq!(
+        orchestrator.tool_presets("wall"),
+        Err(OrchestratorError::NoOpenProject)
+    );
+    orchestrator.create_project(folder.path()).unwrap();
+
+    let presets = orchestrator.tool_presets("wall").unwrap();
+
+    let value = |key: &str| {
+        presets
+            .iter()
+            .find(|setting| setting.key == key)
+            .unwrap_or_else(|| panic!("the presets have {key}"))
+            .value
+            .clone()
+    };
+    assert_eq!(value("height"), number(2.8));
+    assert_eq!(value("thickness"), number(0.24));
+    assert_eq!(value("structure"), text("thickness"));
+    assert_eq!(value("referenceSide"), text("center"));
+    assert_eq!(value("arcAngle"), number(0.0));
+    assert_eq!(value("materialRef"), None);
+    assert_eq!(value("layerRef"), text("layer-001"));
+    assert_eq!(
+        orchestrator.tool_presets("door"),
+        Err(OrchestratorError::NoParameterList {
+            tool: "door".to_string()
+        })
+    );
+}
+
+#[test]
+fn saved_presets_outlast_a_restart_live_in_the_user_folder_and_change_nothing_in_the_project() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    let project_before = project_files(folder.path());
+    let undo_before = orchestrator.project_state().unwrap().undo;
+
+    orchestrator
+        .save_tool_presets(
+            "wall",
+            &[
+                set("height", number(3.1)),
+                set("structure", text("assembly")),
+                set("assemblyRef", text("assembly-001")),
+            ],
+        )
+        .unwrap();
+
+    assert_eq!(project_files(folder.path()), project_before);
+    assert_eq!(orchestrator.project_state().unwrap().undo, undo_before);
+    let file: Value = serde_json::from_str(
+        &fs::read_to_string(user_data.path().join("tool-presets.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(file["wall"]["height"], json!(3.1));
+    assert_eq!(file["wall"]["assemblyRef"], json!("assembly-001"));
+
+    let mut restarted = orchestrator_with(FakeEngine::new(), &user_data);
+    restarted.open_project(folder.path()).unwrap();
+    let presets = restarted.tool_presets("wall").unwrap();
+    let value = |key: &str| {
+        presets
+            .iter()
+            .find(|setting| setting.key == key)
+            .unwrap()
+            .value
+            .clone()
+    };
+    assert_eq!(value("height"), number(3.1));
+    assert_eq!(value("structure"), text("assembly"));
+    assert_eq!(value("assemblyRef"), text("assembly-001"));
+    // What was not saved keeps its standard value.
+    assert_eq!(value("referenceSide"), text("center"));
+}
+
+#[test]
+fn presets_with_an_unknown_parameter_or_a_value_of_the_wrong_kind_are_not_saved() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    assert_eq!(
+        orchestrator.save_tool_presets("wall", &[set("colour", text("rot"))]),
+        Err(OrchestratorError::ProjectKernel {
+            message: "invalid change: colour is no parameter of a wall".to_string()
+        })
+    );
+    assert_eq!(
+        orchestrator.save_tool_presets("wall", &[set("height", text("hoch"))]),
+        Err(OrchestratorError::ProjectKernel {
+            message: "invalid change: height takes a number".to_string()
+        })
+    );
+    assert!(!user_data.path().join("tool-presets.json").exists());
+}
+
+#[test]
+fn a_new_wall_takes_every_parameter_of_the_presets() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    let result = orchestrator
+        .create_wall(&wall_with(vec![
+            set("height", number(3.0)),
+            set("referenceSide", text("left")),
+            set("structure", text("assembly")),
+            // Does not apply with an Assembly and is left out.
+            set("thickness", number(0.24)),
+            set("assemblyRef", text("assembly-002")),
+            set("layerRef", text("layer-001")),
+        ]))
+        .unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    assert_eq!(result.notice, None);
+    let (parameters, layer) = wall_record(folder.path(), "wall-001");
+    assert_eq!(
+        parameters,
+        json!({ "height": 3.0, "referenceSide": "left", "assemblyRef": "assembly-002" })
+    );
+    assert_eq!(layer, json!("layer-001"));
+}
+
+#[test]
+fn a_reference_the_project_lacks_falls_back_and_the_result_says_so() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    let result = orchestrator
+        .create_wall(&wall_with(vec![
+            set("height", number(2.8)),
+            set("structure", text("assembly")),
+            set("assemblyRef", text("assembly-099")),
+            set("layerRef", text("layer-099")),
+        ]))
+        .unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    let (parameters, layer) = wall_record(folder.path(), "wall-001");
+    assert_eq!(
+        parameters,
+        json!({ "height": 2.8, "thickness": 0.24, "referenceSide": "center" })
+    );
+    assert_eq!(layer, json!("layer-001"));
+    assert_eq!(
+        result.notice.as_deref(),
+        Some(
+            "Den Aufbau „assembly-099“ der Voreinstellung gibt es im Projekt nicht; \
+             die Wand hat die Dicke 0,24 m ohne Baustoff. \
+             Den Layer „layer-099“ der Voreinstellung gibt es im Projekt nicht; \
+             die Wand liegt auf „Wand“."
+        )
+    );
+}
+
+#[test]
+fn a_preset_offset_raises_the_new_wall_and_a_missing_top_storey_is_left_out() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    let result = orchestrator
+        .create_wall(&wall_with(vec![
+            set("height", number(2.5)),
+            set("baseOffset", number(0.5)),
+            set("topStorey", text("storey-099")),
+            set("thickness", number(0.24)),
+        ]))
+        .unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    let text = fs::read_to_string(folder.path().join("objects/wall-001/object.json")).unwrap();
+    let json: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        json["placement"]["axis"],
+        json!([[0.0, 0.0, 0.5], [4.0, 0.0, 0.5]])
+    );
+    assert_eq!(json["parameters"]["baseOffset"], json!(0.5));
+    assert_eq!(json["parameters"]["height"], json!(2.5));
+    assert_eq!(json["references"].get("topStorey"), None);
+    assert_eq!(
+        result.notice.as_deref(),
+        Some(
+            "Das Geschoss „storey-099“ der Voreinstellung gibt es im Projekt nicht; \
+             die Wand hat kein oberes Geschoss."
+        )
+    );
+}

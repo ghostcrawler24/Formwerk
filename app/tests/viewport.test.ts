@@ -180,7 +180,7 @@ test("the reference line between the ends is a hotspot in a strip of ±3 px arou
   // wall-001 around its axis on y = 0, 0.24 m (12 px) thick; wall-002 with the reference side
   // `left`, so that its axis on y = 3 (at 150 px) is the left long edge and its body lies
   // below it, from 150 to 162 px.
-  const left = { referenceSide: "left" } as const;
+  const left = { referenceOffset: 0 } as const;
   viewport.setScene({
     meshes: [wall001, mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }, left)],
     walls: [
@@ -211,6 +211,80 @@ test("the reference line between the ends is a hotspot in a strip of ±3 px arou
   expect(hotspotsAt(450, 164)).toEqual([{ kind: "body", entityId: "wall-002" }]);
 });
 
+test("hotspots take where the reference line lies in the body from the scene: a line inside the body has the body on both sides", () => {
+  const onPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick });
+  // wall-001 along y = 0, 0.24 m thick, its reference line 0.09 m from its left face, e.g. on a
+  // layer boundary or free: the left face lies at y = 0.09 (295.5 px), the right one at
+  // y = −0.15 (307.5 px).
+  const inside = { referenceOffset: 0.09 } as const;
+  viewport.setScene({
+    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, inside)],
+    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, inside)],
+  });
+  const hotspotsAt = (clientX: number, clientY: number) => {
+    fireEvent.click(host, { clientX, clientY });
+    return onPick.mock.lastCall?.[2];
+  };
+  const body = { kind: "body", entityId: "wall-001" };
+
+  // On the line: the point on it, then the body around it.
+  expect(hotspotsAt(500, 300)).toEqual([referenceLineAt("wall-001", 2, 0), body]);
+  // 2.5 px outside the right long face, which a wall around its axis would not reach.
+  expect(hotspotsAt(500, 310)).toEqual([body]);
+  // 2.5 px outside the left long face.
+  expect(hotspotsAt(500, 293)).toEqual([body]);
+  // 5 px outside the right long face: nothing.
+  expect(hotspotsAt(500, 312.5)).toEqual([]);
+});
+
+test("a wall of two layers is one object with one mesh per layer: a click on either layer or on the line between them reports its body once, and it highlights as a whole", () => {
+  const onPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick });
+  // wall-001 around its axis on y = 0, 1 m (50 px) thick, of two layers of 0.5 m: layer 0
+  // left of the axis (y from 0 to 0.5, 275 to 300 px), layer 1 right of it (y from −0.5 to 0,
+  // 300 to 325 px).
+  const start = { x: 0, y: 0 };
+  const end = { x: 4, y: 0 };
+  const layer0 = {
+    ...mockWallMesh("wall-001", start, end, { thickness: 0.5, referenceOffset: 0.5 }),
+    layerIndex: 0,
+    surfaceId: "surface-plaster",
+  };
+  const layer1 = {
+    ...mockWallMesh("wall-001", start, end, { thickness: 0.5, referenceOffset: 0 }),
+    layerIndex: 1,
+    surfaceId: "surface-concrete",
+  };
+  viewport.setScene({
+    meshes: [layer0, layer1],
+    walls: [mockSceneWall("wall-001", start, end, { thickness: 1 })],
+  });
+  const hotspotsAt = (clientX: number, clientY: number) => {
+    fireEvent.click(host, { clientX, clientY });
+    return onPick.mock.lastCall?.[2];
+  };
+  const body = { kind: "body", entityId: "wall-001" };
+
+  expect(viewportContent(host)?.objectIds).toEqual(["wall-001"]);
+  // (2, 0.2) on layer 0, (2, −0.2) on layer 1, 2 px outside the right long edge of layer 1.
+  expect(hotspotsAt(500, 290)).toEqual([body]);
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-001");
+  expect(hotspotsAt(500, 310)).toEqual([body]);
+  expect(hotspotsAt(500, 327)).toEqual([body]);
+  // On the axis, where both layers meet: the reference line and the body, each once.
+  expect(hotspotsAt(500, 300)).toEqual([referenceLineAt("wall-001", 2, 0), body]);
+  // Near the end point, on layer 1.
+  expect(hotspotsAt(598, 301)).toEqual([
+    { kind: "endpoint", entityId: "wall-001", end: "end" },
+    referenceLineAt("wall-001", 3.96, 0),
+    body,
+  ]);
+
+  viewport.setHighlighted(new Set(["wall-001"]));
+  expect(viewportContent(host)?.highlightedIds).toEqual(["wall-001"]);
+});
+
 test("a wall without a display mesh, e.g. one the engine rejects, has no hotspots", () => {
   const onPick = vi.fn();
   const { viewport, host } = openViewport({ onPick });
@@ -231,7 +305,7 @@ test("at an L corner a click beside the body of one wall reports its end point t
   const { viewport, host } = openViewport({ onPick });
   // wall-001 from (0, 0) to (4, 0) around its axis, wall-002 from (4, 0) up to (4, 1) with
   // the reference side `right`, so that its body lies left of its axis, from x = 3.76 to 4.
-  const right = { referenceSide: "right" } as const;
+  const right = { referenceOffset: 0.24 } as const;
   viewport.setScene({
     meshes: [
       mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
@@ -265,7 +339,7 @@ test("the reference line and its end points of the highlighted walls are in its 
     meshes: [wall001, wall002],
     walls: [
       mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
-      mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }, { referenceSide: "left" }),
+      mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }, { referenceOffset: 0 }),
     ],
   });
   expect(viewportContent(host)?.referenceLines).toEqual([]);
@@ -280,7 +354,7 @@ test("the reference line and its end points of the highlighted walls are in its 
   viewport.setScene({
     meshes: [wall001],
     walls: [
-      mockSceneWall("wall-001", { x: 0, y: -0.12 }, { x: 4, y: -0.12 }, { referenceSide: "right" }),
+      mockSceneWall("wall-001", { x: 0, y: -0.12 }, { x: 4, y: -0.12 }, { referenceOffset: 0.24 }),
       mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }),
     ],
   });

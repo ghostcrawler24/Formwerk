@@ -33,6 +33,7 @@ fn move_corner_onto(
         },
         target,
         connections,
+        bodies: Vec::new(),
     })
 }
 
@@ -48,6 +49,7 @@ const UPPER_WALL: &str = r#"{
   "role": "block",
   "name": "Upper Wall",
   "comment": "drawn by hand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-upper"
   },
@@ -94,6 +96,7 @@ fn moving_a_corner_changes_only_x_and_y_of_that_axis_point_and_keeps_z_the_other
   "role": "block",
   "name": "Upper Wall",
   "comment": "drawn by hand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-upper"
   },
@@ -319,11 +322,14 @@ fn create_wall(
         base_storey: "storey-ground".to_string(),
         start,
         end,
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            project_kernel::ParameterSetting::number("height", 2.8),
+            project_kernel::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: WallConnections {
             start: connections,
             end: Vec::new(),
+            ..WallConnections::default()
         },
     };
     let outcome = apply_change(fixture.path(), &ProjectChange::CreateWall(wall)).unwrap();

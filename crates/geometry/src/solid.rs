@@ -1,0 +1,191 @@
+//! Neutral description of a solid as a tree of general operations (ADR 0006): what a
+//! [`GeometryEngine`](crate::GeometryEngine) tessellates. It carries no CAD-kernel types,
+//! and arcs stay exact arcs until the engine triangulates them.
+
+use std::f64::consts::TAU;
+
+/// A solid as a tree of operations.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Solid {
+    /// A closed horizontal [`Profile`] swept along `vector` (metres): straight up for an
+    /// upright wall, oblique for a leaning one. The vector points upwards (positive z).
+    Extrude { profile: Profile, vector: [f64; 3] },
+    /// Everything inside either solid.
+    Union(Box<Solid>, Box<Solid>),
+    /// Everything inside the first solid and outside the second.
+    Difference(Box<Solid>, Box<Solid>),
+}
+
+/// A closed 2D outline of line and arc segments in the horizontal plane at height `z`:
+/// it starts at `start`, every segment runs from the end of the one before it to its own
+/// `end`, and the last segment ends at `start` again. It may run clockwise or
+/// counter-clockwise. Coordinates are project coordinates in metres.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Profile {
+    /// Height of the plane the profile lies in.
+    pub z: f64,
+    /// Point the first segment starts from and the last one ends at.
+    pub start: [f64; 2],
+    /// The segments in order.
+    pub segments: Vec<Segment>,
+}
+
+/// One segment of a [`Profile`], starting where the segment before it ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Segment {
+    /// A straight line to `end`.
+    Line { end: [f64; 2] },
+    /// The circular arc that passes `through` on its way to `end`.
+    Arc { through: [f64; 2], end: [f64; 2] },
+}
+
+impl Segment {
+    /// The point the segment ends at.
+    pub fn end(&self) -> [f64; 2] {
+        match *self {
+            Self::Line { end } | Self::Arc { end, .. } => end,
+        }
+    }
+}
+
+/// Circle through three points: centre and radius, or `None` if the points lie on one
+/// line.
+pub fn circle_through(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Option<([f64; 2], f64)> {
+    let [bx, by] = [b[0] - a[0], b[1] - a[1]];
+    let [cx, cy] = [c[0] - a[0], c[1] - a[1]];
+    let denominator = 2.0 * (bx * cy - by * cx);
+    if denominator == 0.0 || !denominator.is_finite() {
+        return None;
+    }
+    let (b_squared, c_squared) = (bx * bx + by * by, cx * cx + cy * cy);
+    let ux = (cy * b_squared - by * c_squared) / denominator;
+    let uy = (bx * c_squared - cx * b_squared) / denominator;
+    let centre = [a[0] + ux, a[1] + uy];
+    Some((centre, ux.hypot(uy)))
+}
+
+/// An arc worked out from its three points: centre, radius, the angle of its start seen
+/// from the centre and the signed angle it sweeps (positive counter-clockwise).
+struct ArcGeometry {
+    centre: [f64; 2],
+    radius: f64,
+    start_angle: f64,
+    sweep: f64,
+}
+
+impl ArcGeometry {
+    fn new(start: [f64; 2], through: [f64; 2], end: [f64; 2]) -> Option<Self> {
+        let (centre, radius) = circle_through(start, through, end)?;
+        let angle = |[x, y]: [f64; 2]| (y - centre[1]).atan2(x - centre[0]);
+        let start_angle = angle(start);
+        let counter_clockwise = |to: [f64; 2]| (angle(to) - start_angle).rem_euclid(TAU);
+        let (to_through, to_end) = (counter_clockwise(through), counter_clockwise(end));
+        let sweep = if to_through < to_end {
+            to_end
+        } else {
+            to_end - TAU
+        };
+        Some(Self {
+            centre,
+            radius,
+            start_angle,
+            sweep,
+        })
+    }
+
+    fn point(&self, angle: f64) -> [f64; 2] {
+        [
+            self.centre[0] + self.radius * angle.cos(),
+            self.centre[1] + self.radius * angle.sin(),
+        ]
+    }
+}
+
+impl Profile {
+    /// A profile of straight lines through `corners`, closed back to the first corner.
+    pub fn polygon(z: f64, corners: &[[f64; 2]]) -> Self {
+        Self {
+            z,
+            start: corners.first().copied().unwrap_or_default(),
+            segments: corners
+                .iter()
+                .skip(1)
+                .chain(corners.first())
+                .map(|&end| Segment::Line { end })
+                .collect(),
+        }
+    }
+
+    /// Each segment with the point it starts from.
+    pub fn edges(&self) -> impl Iterator<Item = ([f64; 2], Segment)> + '_ {
+        let starts = std::iter::once(self.start).chain(self.segments.iter().map(Segment::end));
+        starts.zip(self.segments.iter().copied())
+    }
+
+    /// Whether the last segment ends exactly where the first one starts.
+    pub fn is_closed(&self) -> bool {
+        self.segments
+            .last()
+            .is_some_and(|segment| segment.end() == self.start)
+    }
+
+    /// Signed area enclosed by the closed profile in square metres: positive if it runs
+    /// counter-clockwise seen from above, negative if clockwise. Arcs count exactly.
+    pub fn area(&self) -> f64 {
+        self.edges()
+            .map(|(from, segment)| {
+                let to = segment.end();
+                let chord = (from[0] * to[1] - to[0] * from[1]) / 2.0;
+                let bulge = match segment {
+                    Segment::Line { .. } => 0.0,
+                    Segment::Arc { through, end } => ArcGeometry::new(from, through, end)
+                        .map_or(0.0, |arc| {
+                            arc.radius * arc.radius / 2.0 * (arc.sweep - arc.sweep.sin())
+                        }),
+                };
+                chord + bulge
+            })
+            .sum()
+    }
+
+    /// The same outline running the other way round.
+    pub fn reversed(&self) -> Self {
+        let points: Vec<[f64; 2]> = self.edges().map(|(from, _)| from).collect();
+        Self {
+            z: self.z,
+            start: self.start,
+            segments: self
+                .segments
+                .iter()
+                .zip(&points)
+                .rev()
+                .map(|(segment, &from)| match *segment {
+                    Segment::Line { .. } => Segment::Line { end: from },
+                    Segment::Arc { through, .. } => Segment::Arc { through, end: from },
+                })
+                .collect(),
+        }
+    }
+
+    /// Corners of the profile with every arc split into chords no farther than
+    /// `chord_tolerance` from the arc, starting at `start`, without repeating it at the
+    /// end. The chords' corners lie on the arc.
+    pub fn polyline(&self, chord_tolerance: f64) -> Vec<[f64; 2]> {
+        let mut corners = Vec::new();
+        for (from, segment) in self.edges() {
+            corners.push(from);
+            if let Segment::Arc { through, end } = segment {
+                let Some(arc) = ArcGeometry::new(from, through, end) else {
+                    continue;
+                };
+                // A chord over the angle φ lies r · (1 − cos(φ / 2)) from the arc.
+                let largest_step = 2.0 * (1.0 - (chord_tolerance / arc.radius).min(1.0)).acos();
+                let steps = (arc.sweep.abs() / largest_step).ceil().max(1.0) as usize;
+                corners.extend((1..steps).map(|step| {
+                    arc.point(arc.start_angle + arc.sweep * step as f64 / steps as f64)
+                }));
+            }
+        }
+        corners
+    }
+}

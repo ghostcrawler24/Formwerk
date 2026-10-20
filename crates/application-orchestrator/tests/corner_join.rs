@@ -55,6 +55,7 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
         WallConnections {
             start: Vec::new(),
             end: vec![end_of("wall-003", WallEnd::Start)],
+            ..WallConnections::default()
         }
     );
     let mut built = engine.built_walls()[built_before..].to_vec();
@@ -85,6 +86,7 @@ fn a_blocked_join_names_the_kernels_errors_and_is_no_undo_step() {
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": { "baseStorey": "storey-ground" },
   "placement": { "coordinateFrame": "project", "axis": [[2.2, 3.0, 0.0], [2.2, -1.0, 0.0]] },
   "parameters": { "height": 2.8, "thickness": 0.24 }

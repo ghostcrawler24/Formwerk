@@ -8,10 +8,10 @@ use project_kernel::{
 mod project_fixture;
 use project_fixture::ProjectFixture;
 
-const FIRST_DUPLICATE: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"First duplicate","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
-const CHANGED_FIRST_DUPLICATE: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"Changed first duplicate","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
-const LAST_DUPLICATE: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Last duplicate","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[10,0,0],[14,0,0]]},"parameters":{"height":3,"thickness":0.3}}"#;
-const CREATED_OBJECT: &str = r#"{"id":"created-001","recordSchemaVersion":1,"type":"column","role":"block","name":"Created object","references":{"baseStorey":"storey-ground"}}"#;
+const FIRST_DUPLICATE: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"First duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
+const CHANGED_FIRST_DUPLICATE: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"Changed first duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
+const LAST_DUPLICATE: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Last duplicate","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[10,0,0],[14,0,0]]},"parameters":{"height":3,"thickness":0.3}}"#;
+const CREATED_OBJECT: &str = r#"{"id":"created-001","recordSchemaVersion":1,"type":"column","role":"block","name":"Created object","layerRef":"layer-001","references":{"baseStorey":"storey-ground"}}"#;
 const WINNING_VIEW: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"view","viewType":"plan","name":"Winning view","dependencies":{"objectRefs":["wall-001"]},"display":{"style":"hiddenLine"}}"#;
 
 #[test]

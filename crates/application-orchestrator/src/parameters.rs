@@ -1,0 +1,411 @@
+//! The settings of components: the parameter list of a tool's Main Node, the values of the
+//! selected components and „Einstellungen ändern“. The Project Kernel describes the
+//! parameters and decides what is valid; the orchestrator adds the project's CAD Attributes
+//! and Storeys as options of the fields that reference them, merges the values of several
+//! components, and applies the change on the path of `changes.rs`.
+
+use project_kernel::{ProjectChange, ProjectSnapshot};
+use serde::{Deserialize, Serialize};
+
+use crate::changes::ChangeResult;
+use crate::projects::kernel_error;
+use crate::{Orchestrator, OrchestratorError};
+
+/// One parameter of a Main Node, from which the UI builds its field.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ParameterDefinition {
+    /// Name of the value, as in the record, e.g. `thickness`.
+    pub key: String,
+    /// Label of the field, e.g. „Dicke“.
+    pub label: String,
+    /// The group the field is shown in.
+    pub group: ParameterGroup,
+    /// What the parameter holds, and so which field it gets.
+    pub kind: ParameterKind,
+    /// For [`ParameterKind::CadAttribute`], the kind of CAD Attribute it references.
+    pub attribute_kind: Option<CadAttributeKind>,
+    /// What can be chosen: the options of a choice, the entries of the CAD Attribute kind
+    /// (ID and name) or the Storeys of the project; none for the other kinds.
+    pub options: Vec<ParameterOption>,
+    /// Whether the parameter may have no value, e.g. a wall without Building Material.
+    pub optional: bool,
+    /// Lower bound of a number.
+    pub min: Option<ParameterBound>,
+    /// Upper bound of a number.
+    pub max: Option<ParameterBound>,
+    /// When the field applies; always without one.
+    pub condition: Option<ParameterCondition>,
+    /// For [`ParameterKind::Table`], the columns of a row; none for the other kinds.
+    pub columns: Vec<ParameterDefinition>,
+}
+
+/// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
+/// for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, and „Allgemein“ for
+/// a CAD Attribute entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ParameterGroup {
+    Geometry,
+    Storeys,
+    Structure,
+    Display,
+    ProjectInfo,
+    Units,
+    Elevation,
+    General,
+}
+
+/// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
+/// number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
+/// and off, a free text, a colour `#rrggbb`, or a table of rows with a value per column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ParameterKind {
+    Length,
+    Angle,
+    Number,
+    Integer,
+    Choice,
+    CadAttribute,
+    Storey,
+    Switch,
+    Text,
+    Color,
+    Table,
+}
+
+/// Kind of a CAD Attribute, one per file under `cad/`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CadAttributeKind {
+    Layer,
+    PenSet,
+    HatchPattern,
+    Surface,
+    BuildingMaterial,
+    Assembly,
+}
+
+/// Something to choose: the value stored and its label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ParameterOption {
+    pub value: String,
+    pub label: String,
+}
+
+/// A lower or upper bound of a number.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ParameterBound {
+    pub value: f64,
+    /// Whether the bound itself is allowed.
+    pub inclusive: bool,
+}
+
+/// When a field applies: while the parameter `key` has one of `values` (`null` for none),
+/// or with `negated` while it has none of them.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ParameterCondition {
+    pub key: String,
+    pub values: Vec<Option<ParameterValue>>,
+    pub negated: bool,
+}
+
+/// The value of a parameter: a number (lengths in metres, angles in degrees), a text
+/// (choices, IDs and colours), a switch, or the rows of a table, each with a setting per
+/// column.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(untagged)]
+pub enum ParameterValue {
+    Number(f64),
+    Text(String),
+    Switch(bool),
+    Rows(Vec<Vec<ParameterSetting>>),
+}
+
+/// A parameter to set, with its new value; `null` for none, e.g. no Building Material.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ParameterSetting {
+    pub key: String,
+    pub value: Option<ParameterValue>,
+}
+
+impl ParameterSetting {
+    /// The parameter `key` with the number `value`, e.g. a thickness of 0.24 m.
+    pub fn number(key: &str, value: f64) -> Self {
+        Self {
+            key: key.to_string(),
+            value: Some(ParameterValue::Number(value)),
+        }
+    }
+}
+
+impl From<ParameterSetting> for project_kernel::ParameterSetting {
+    fn from(setting: ParameterSetting) -> Self {
+        Self {
+            key: setting.key,
+            value: setting.value.map(Into::into),
+        }
+    }
+}
+
+/// The value of a parameter across the components asked for.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectParameter {
+    pub key: String,
+    /// The value all of them have; `null` if they have none, or if it is varied.
+    pub value: Option<ParameterValue>,
+    /// Whether the components have different values („verschieden“).
+    pub varied: bool,
+}
+
+impl Orchestrator {
+    /// The parameter list of the Main Node of the tool `tool` (by the type of its
+    /// components, e.g. `wall`), with the CAD Attributes and Storeys of the open project as
+    /// the options of the fields that reference them. An error without an open project or
+    /// for a tool without a list.
+    pub fn parameter_list(
+        &self,
+        tool: &str,
+    ) -> Result<Vec<ParameterDefinition>, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let list = project_kernel::parameter_list(tool).ok_or_else(|| {
+            OrchestratorError::NoParameterList {
+                tool: tool.to_string(),
+            }
+        })?;
+        Ok(list
+            .into_iter()
+            .map(|parameter| definition(snapshot, parameter))
+            .collect())
+    }
+
+    /// The values of the components `entity_ids` of the open project, per parameter of
+    /// their Main Node's list: the value they all have, or „verschieden“ (`varied`) where
+    /// they differ. No ID gives none. An error without an open project, for an ID that is
+    /// no 3D Object or a component without parameter list, with the kernel's text.
+    pub fn object_parameters(
+        &self,
+        entity_ids: &[String],
+    ) -> Result<Vec<ObjectParameter>, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let mut merged = Vec::<ObjectParameter>::new();
+        for (index, id) in entity_ids.iter().enumerate() {
+            let values = project_kernel::object_parameters(snapshot, id)
+                .map_err(|error| kernel_error(snapshot.root(), error))?;
+            for setting in values {
+                let value = setting.value.map(ParameterValue::from);
+                match merged.iter_mut().find(|merged| merged.key == setting.key) {
+                    Some(merged) => {
+                        if !merged.varied && merged.value != value {
+                            merged.value = None;
+                            merged.varied = true;
+                        }
+                    }
+                    None => merged.push(ObjectParameter {
+                        key: setting.key,
+                        value,
+                        // A parameter that only a later component has differs.
+                        varied: index > 0,
+                    }),
+                }
+            }
+        }
+        Ok(merged)
+    }
+
+    /// „Einstellungen ändern“: gives the components `entity_ids` of the open project the
+    /// values of `settings` and nothing else, through „Änderung anwenden“ of the Project
+    /// Kernel. A new Reference Side keeps the body where it is. An accepted change is one
+    /// Undo Step „Einstellungen ändern“; only the changed walls go to the engine again.
+    ///
+    /// A change the kernel blocks (e.g. a thickness of zero, a Layer that does not exist)
+    /// is a result with [`crate::ChangeStatus::Blocked`] („Die Einstellungen wurden nicht
+    /// geändert: …“). An error means there is no open project, the kernel refuses the
+    /// change as invalid (no ID, an unknown one, an unknown key, a value of the wrong kind,
+    /// a field whose condition does not hold), or it could not read or write the project
+    /// folder.
+    pub fn change_object_parameters(
+        &mut self,
+        entity_ids: &[String],
+        settings: &[ParameterSetting],
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::ChangeObjectParameters {
+            entity_ids: entity_ids.to_vec(),
+            settings: settings
+                .iter()
+                .map(|setting| project_kernel::ParameterSetting {
+                    key: setting.key.clone(),
+                    value: setting.value.clone().map(Into::into),
+                })
+                .collect(),
+        };
+        self.apply(
+            &change,
+            "Einstellungen ändern",
+            "Die Einstellungen wurden nicht geändert",
+        )
+    }
+}
+
+/// `parameter` of the kernel as the UI gets it, with the CAD Attributes and Storeys of
+/// `snapshot` as the options of the fields that reference them.
+pub(crate) fn definition(
+    snapshot: &ProjectSnapshot,
+    parameter: project_kernel::ParameterDefinition,
+) -> ParameterDefinition {
+    let mut columns = Vec::new();
+    let (kind, attribute_kind, options) = match parameter.kind {
+        project_kernel::ParameterKind::Length => (ParameterKind::Length, None, vec![]),
+        project_kernel::ParameterKind::Angle => (ParameterKind::Angle, None, vec![]),
+        project_kernel::ParameterKind::Number => (ParameterKind::Number, None, vec![]),
+        project_kernel::ParameterKind::Integer => (ParameterKind::Integer, None, vec![]),
+        project_kernel::ParameterKind::Switch => (ParameterKind::Switch, None, vec![]),
+        project_kernel::ParameterKind::Text => (ParameterKind::Text, None, vec![]),
+        project_kernel::ParameterKind::Color => (ParameterKind::Color, None, vec![]),
+        project_kernel::ParameterKind::Table(cells) => {
+            columns = cells
+                .into_iter()
+                .map(|column| definition(snapshot, column))
+                .collect();
+            (ParameterKind::Table, None, vec![])
+        }
+        project_kernel::ParameterKind::Choice(options) => (
+            ParameterKind::Choice,
+            None,
+            options
+                .into_iter()
+                .map(|option| ParameterOption {
+                    value: option.value,
+                    label: option.label,
+                })
+                .collect(),
+        ),
+        project_kernel::ParameterKind::CadAttribute(kind) => (
+            ParameterKind::CadAttribute,
+            Some(CadAttributeKind::from(kind)),
+            snapshot
+                .cad_attributes()
+                .iter()
+                .filter(|entry| entry.kind() == kind)
+                .map(|entry| ParameterOption {
+                    value: entry.id().to_string(),
+                    label: entry.name().to_string(),
+                })
+                .collect(),
+        ),
+        project_kernel::ParameterKind::Storey => (
+            ParameterKind::Storey,
+            None,
+            snapshot
+                .storeys()
+                .iter()
+                .map(|storey| ParameterOption {
+                    value: storey.id().to_string(),
+                    label: storey.name().to_string(),
+                })
+                .collect(),
+        ),
+    };
+    ParameterDefinition {
+        key: parameter.key,
+        label: parameter.label,
+        group: match parameter.group {
+            project_kernel::ParameterGroup::Geometry => ParameterGroup::Geometry,
+            project_kernel::ParameterGroup::Storeys => ParameterGroup::Storeys,
+            project_kernel::ParameterGroup::Structure => ParameterGroup::Structure,
+            project_kernel::ParameterGroup::Display => ParameterGroup::Display,
+            project_kernel::ParameterGroup::ProjectInfo => ParameterGroup::ProjectInfo,
+            project_kernel::ParameterGroup::Units => ParameterGroup::Units,
+            project_kernel::ParameterGroup::Elevation => ParameterGroup::Elevation,
+            project_kernel::ParameterGroup::General => ParameterGroup::General,
+        },
+        kind,
+        attribute_kind,
+        options,
+        optional: parameter.optional,
+        min: parameter.min.map(Into::into),
+        max: parameter.max.map(Into::into),
+        condition: parameter.condition.map(|condition| ParameterCondition {
+            key: condition.key,
+            values: condition
+                .values
+                .into_iter()
+                .map(|value| value.map(Into::into))
+                .collect(),
+            negated: condition.negated,
+        }),
+        columns,
+    }
+}
+
+impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
+    fn from(kind: project_kernel::CadAttributeKind) -> Self {
+        match kind {
+            project_kernel::CadAttributeKind::Layer => Self::Layer,
+            project_kernel::CadAttributeKind::PenSet => Self::PenSet,
+            project_kernel::CadAttributeKind::HatchPattern => Self::HatchPattern,
+            project_kernel::CadAttributeKind::Surface => Self::Surface,
+            project_kernel::CadAttributeKind::BuildingMaterial => Self::BuildingMaterial,
+            project_kernel::CadAttributeKind::Assembly => Self::Assembly,
+        }
+    }
+}
+
+impl From<project_kernel::ParameterBound> for ParameterBound {
+    fn from(bound: project_kernel::ParameterBound) -> Self {
+        Self {
+            value: bound.value,
+            inclusive: bound.inclusive,
+        }
+    }
+}
+
+impl From<project_kernel::ParameterValue> for ParameterValue {
+    fn from(value: project_kernel::ParameterValue) -> Self {
+        match value {
+            project_kernel::ParameterValue::Number(number) => Self::Number(number),
+            project_kernel::ParameterValue::Text(text) => Self::Text(text),
+            project_kernel::ParameterValue::Switch(switch) => Self::Switch(switch),
+            project_kernel::ParameterValue::Rows(rows) => Self::Rows(
+                rows.into_iter()
+                    .map(|row| {
+                        row.into_iter()
+                            .map(|cell| ParameterSetting {
+                                key: cell.key,
+                                value: cell.value.map(Into::into),
+                            })
+                            .collect()
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}
+
+impl From<ParameterValue> for project_kernel::ParameterValue {
+    fn from(value: ParameterValue) -> Self {
+        match value {
+            ParameterValue::Number(number) => Self::Number(number),
+            ParameterValue::Text(text) => Self::Text(text),
+            ParameterValue::Switch(switch) => Self::Switch(switch),
+            ParameterValue::Rows(rows) => Self::Rows(
+                rows.into_iter()
+                    .map(|row| {
+                        row.into_iter()
+                            .map(|cell| project_kernel::ParameterSetting {
+                                key: cell.key,
+                                value: cell.value.map(Into::into),
+                            })
+                            .collect()
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}

@@ -25,8 +25,8 @@ impl ProjectFixture {
         fixture
     }
 
-    /// A project of only `project.json` and `storeys.json`, without any 3D Object,
-    /// as a new project starts out.
+    /// A project of `project.json`, `storeys.json` and `cad/layers.json` with the one Layer
+    /// `layer-001` „Wand“, without any 3D Object.
     pub fn empty_project() -> Self {
         let temporary = create_temporary_folder();
         let fixture = Self {
@@ -41,6 +41,10 @@ impl ProjectFixture {
             (
                 "storeys.json",
                 include_str!("../../fixtures/minimal-valid-project/storeys.json"),
+            ),
+            (
+                "cad/layers.json",
+                include_str!("../../fixtures/minimal-valid-project/cad/layers.json"),
             ),
         ] {
             fixture.write(path, text);

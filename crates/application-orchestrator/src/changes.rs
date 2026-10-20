@@ -1,5 +1,5 @@
 //! Changes to the open project: „Wand anlegen“, „Verschieben“, „Ecke verschieben“, „Wand teilen“,
-//! „Dicke ändern“, „Löschen“, „Ecken zusammenfügen“, „Bezugsseite umschalten“, Rückgängig
+//! „Löschen“, „Ecken zusammenfügen“, „Bezugsseite umschalten“, Rückgängig
 //! and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates
 //! it and decides whether it is written or blocked; the orchestrator passes the input on,
 //! keeps the Undo Steps and reloads the project through the kernel afterwards.
@@ -21,8 +21,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::history::Direction;
 use crate::projects::kernel_error;
+use crate::tool_presets::new_wall_parameters;
 use crate::{
-    Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState, WallConnections, WallEndRef,
+    Orchestrator, OrchestratorError, ParameterSetting, ProjectDiagnostic, ProjectState,
+    WallConnections, WallEndRef,
 };
 
 /// Input of „Wand anlegen“, as the UI sends it; lengths in metres.
@@ -35,10 +37,9 @@ pub struct NewWall {
     pub start: [f64; 2],
     /// End point of the axis in plan, `[x, y]`.
     pub end: [f64; 2],
-    /// Thickness of the wall.
-    pub thickness: f64,
-    /// Height of the wall above its Base Storey.
-    pub height: f64,
+    /// The parameters of the wall's Main Node, by the keys of its parameter list, e.g. the
+    /// Werkzeug-Voreinstellungen: height, Reference Side, thickness or Assembly, Layer.
+    pub parameters: Vec<ParameterSetting>,
     /// The wall ends the new wall is connected to at its start and its end (Verknüpfung),
     /// e.g. the end the wall tool snapped to; none if left out. The kernel writes each
     /// connection into both walls.
@@ -58,6 +59,10 @@ pub struct CornerMove {
     /// the pointer snapped to and the ends connected to it; none if left out.
     #[serde(default)]
     pub connections: Vec<WallEndRef>,
+    /// IDs of the walls on whose body (reference line) the corner is connected as T at the
+    /// target, e.g. the wall the pointer snapped to; none if left out.
+    #[serde(default)]
+    pub bodies: Vec<String>,
 }
 
 /// Input of „Wand teilen“, as the UI sends it; in metres.
@@ -101,29 +106,42 @@ pub struct ChangeResult {
     /// Text for the UI when the change is blocked: the kernel's Validation Errors, or the
     /// file changed outside Formwerk.
     pub message: Option<String>,
+    /// A short notice for the UI beside the result, e.g. that „Wand anlegen“ replaced a
+    /// reference of the Werkzeug-Voreinstellungen the project lacks. Left out without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub notice: Option<String>,
     /// State of the open project after the change, reloaded through the kernel; for a
     /// blocked change the state before it.
     pub state: ProjectState,
 }
 
 impl Orchestrator {
-    /// Creates a straight wall in the open project through „Änderung anwenden“ of the
-    /// Project Kernel, then reloads the project through the kernel. An accepted wall is the
-    /// Undo Step „Wand anlegen“.
+    /// Creates a straight wall with the parameters `wall.parameters` in the open project
+    /// through „Änderung anwenden“ of the Project Kernel, then reloads the project through the
+    /// kernel. An accepted wall is the Undo Step „Wand anlegen“.
+    ///
+    /// A reference the project lacks falls back instead of blocking the wall: a Layer to the
+    /// first Layer, an Assembly to the thickness 0.24 m without Building Material, a Building
+    /// Material to none; [`ChangeResult::notice`] says which. Parameters whose condition does
+    /// not hold with the others are left out.
     ///
     /// A wall the kernel blocks is a result with [`ChangeStatus::Blocked`], not an error.
     /// An error means there is no open project or the kernel could not read or write the
     /// project folder; if the reload fails, the open project stays as it was before.
     pub fn create_wall(&mut self, wall: &NewWall) -> Result<ChangeResult, OrchestratorError> {
+        let (parameters, notice) =
+            new_wall_parameters(&self.current_project()?.snapshot, &wall.parameters);
         let change = ProjectChange::CreateWall(project_kernel::NewWall {
             base_storey: wall.base_storey.clone(),
             start: wall.start,
             end: wall.end,
-            thickness: wall.thickness,
-            height: wall.height,
+            parameters: parameters.into_iter().map(Into::into).collect(),
             connections: (&wall.connections).into(),
         });
-        self.apply(&change, "Wand anlegen", "Die Wand wurde nicht angelegt")
+        let mut result = self.apply(&change, "Wand anlegen", "Die Wand wurde nicht angelegt")?;
+        result.notice = notice;
+        Ok(result)
     }
 
     /// Moves the 3D Objects `entity_ids` of the open project by `offset`, `[dx, dy]` in
@@ -170,6 +188,7 @@ impl Orchestrator {
             corner: (&corner_move.corner).into(),
             target: corner_move.target,
             connections: corner_move.connections.iter().map(Into::into).collect(),
+            bodies: corner_move.bodies.clone(),
         });
         self.apply(
             &change,
@@ -204,30 +223,6 @@ impl Orchestrator {
             connections: wall_split.connections.iter().map(Into::into).collect(),
         });
         self.apply(&change, "Wand teilen", "Die Wand wurde nicht geteilt")
-    }
-
-    /// „Dicke ändern“: gives the wall `wall_id` of the open project the total thickness
-    /// `thickness`, in metres, through „Änderung anwenden“ of the Project Kernel; its axis,
-    /// the reference line, stays. An accepted change is the Undo Step „Dicke ändern“, and
-    /// only that wall goes to the engine again.
-    ///
-    /// A thickness the kernel blocks (zero or less) is a result with
-    /// [`ChangeStatus::Blocked`] („Die Dicke wurde nicht geändert: …“). An error means there
-    /// is no open project, `wall_id` names no wall, or the kernel could not read or write
-    /// the project folder.
-    ///
-    /// The floor plan no longer offers it (*Kante versetzen* is gone in the UI); it stays for
-    /// the settings dialog of M3, where the thickness is changed.
-    pub fn change_thickness(
-        &mut self,
-        wall_id: &str,
-        thickness: f64,
-    ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::ChangeThickness {
-            wall_id: wall_id.to_string(),
-            thickness,
-        };
-        self.apply(&change, "Dicke ändern", "Die Dicke wurde nicht geändert")
     }
 
     /// Rückgängig: takes back the latest Undo Step through the kernel, which restores the
@@ -343,6 +338,7 @@ impl Orchestrator {
                         "{not_possible}: {} wurde außerhalb von Formwerk geändert.",
                         format_project_record_path(&path)
                     )),
+                    notice: None,
                     state: self.reload(&folder)?,
                 });
             }
@@ -381,6 +377,7 @@ impl Orchestrator {
                 .map(ProjectDiagnostic::from)
                 .collect(),
             message: (status == ChangeStatus::Blocked).then(|| blocked_message(not_done, outcome)),
+            notice: None,
             state,
         })
     }

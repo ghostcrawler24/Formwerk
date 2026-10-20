@@ -1,0 +1,131 @@
+//! Floor plan cut of the neutral wall code of `geometry` (ADR 0006), through its public
+//! interface: at the height of the cut plane a wall shows one polygon per layer, neighbouring
+//! layers of the same Building Material as one; a wall below the plane shows its outline,
+//! one above it nothing.
+
+use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, WallBody};
+
+/// A wall along x from 0 to 4 on z = 0.5, 2.8 high, its axis its left face (the layers lie
+/// below y = 0): plaster 0.25, concrete 0.5, plaster 0.125.
+fn wall() -> WallBody {
+    WallBody {
+        entity_id: "wall-001".to_string(),
+        axis_start: [0.0, 0.0, 0.5],
+        axis_end: [4.0, 0.0, 0.5],
+        arc_angle: 0.0,
+        layer_thicknesses: vec![0.25, 0.5, 0.125],
+        layer_materials: vec![
+            Some("material-plaster".to_string()),
+            Some("material-concrete".to_string()),
+            Some("material-plaster".to_string()),
+        ],
+        layer_priorities: Vec::new(),
+        height: 2.8,
+        reference_offset: 0.0,
+        corners: Vec::new(),
+        tees: Vec::new(),
+        inclination: 0.0,
+    }
+}
+
+/// The polygon of a wall along x from 0 to 4 between `right` and `left` across the axis,
+/// counter-clockwise from the right face at the start.
+fn strip(right: f64, left: f64) -> Vec<[f64; 2]> {
+    vec![[0.0, right], [4.0, right], [4.0, left], [0.0, left]]
+}
+
+fn area(layers: &[usize], material: Option<&str>, polygon: Vec<[f64; 2]>) -> CutArea {
+    CutArea {
+        layers: layers.to_vec(),
+        material: material.map(str::to_string),
+        polygon,
+    }
+}
+
+#[test]
+fn the_cut_plane_lies_1_10_m_above_the_storey() {
+    assert_eq!(CUT_PLANE_HEIGHT, 1.1);
+}
+
+#[test]
+fn a_wall_the_plane_cuts_shows_one_polygon_per_layer_from_its_left_face_to_its_right() {
+    let cut = wall().plan_cut(0.5 + CUT_PLANE_HEIGHT);
+
+    assert_eq!(
+        cut,
+        Ok(PlanCut::Cut(vec![
+            area(&[0], Some("material-plaster"), strip(-0.25, 0.0)),
+            area(&[1], Some("material-concrete"), strip(-0.75, -0.25)),
+            area(&[2], Some("material-plaster"), strip(-0.875, -0.75)),
+        ]))
+    );
+}
+
+#[test]
+fn neighbouring_layers_of_the_same_building_material_form_one_polygon() {
+    let wall = WallBody {
+        layer_materials: vec![
+            Some("material-plaster".to_string()),
+            Some("material-plaster".to_string()),
+            Some("material-concrete".to_string()),
+        ],
+        ..wall()
+    };
+
+    assert_eq!(
+        wall.plan_cut(1.0),
+        Ok(PlanCut::Cut(vec![
+            area(&[0, 1], Some("material-plaster"), strip(-0.75, 0.0)),
+            area(&[2], Some("material-concrete"), strip(-0.875, -0.75)),
+        ]))
+    );
+}
+
+#[test]
+fn a_wall_without_building_material_is_one_polygon_without_material() {
+    let wall = WallBody {
+        layer_thicknesses: vec![0.24],
+        layer_materials: vec![None],
+        reference_offset: 0.12,
+        inclination: 0.0,
+        ..wall()
+    };
+
+    assert_eq!(
+        wall.plan_cut(1.6),
+        Ok(PlanCut::Cut(vec![area(&[0], None, strip(-0.12, 0.12))]))
+    );
+}
+
+#[test]
+fn a_wall_below_the_plane_shows_its_outline_and_one_above_it_nothing() {
+    let wall = wall();
+
+    // The wall reaches from z = 0.5 to 3.3.
+    assert_eq!(
+        wall.plan_cut(3.3),
+        Ok(PlanCut::Below(strip(-0.875, 0.0))),
+        "a plane at the top of the wall does not cut it"
+    );
+    assert_eq!(wall.plan_cut(10.0), Ok(PlanCut::Below(strip(-0.875, 0.0))));
+    assert_eq!(wall.plan_cut(0.4), Ok(PlanCut::Above));
+    assert!(
+        matches!(wall.plan_cut(0.5), Ok(PlanCut::Cut(_))),
+        "a plane at the bottom of the wall cuts it"
+    );
+}
+
+#[test]
+fn a_wall_with_an_inclined_axis_has_no_plan_cut() {
+    let wall = WallBody {
+        axis_end: [4.0, 0.0, 0.6],
+        ..wall()
+    };
+
+    assert_eq!(
+        wall.plan_cut(1.6),
+        Err(GeometryError::InclinedWallAxis {
+            entity_id: "wall-001".to_string()
+        })
+    );
+}

@@ -35,11 +35,11 @@ fn hosted_openings_require_the_host_coordinate_frame() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/wall-001/window-missing-frame.json",
-        r#"{"id":"window-missing-frame","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
+        r#"{"id":"window-missing-frame","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
     );
     fixture.write(
         "objects/wall-001/window-project-frame.json",
-        r#"{"id":"window-project-frame","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"project"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
+        r#"{"id":"window-project-frame","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"project"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
     );
 
     let report = validate(&fixture);
@@ -85,7 +85,7 @@ fn hosted_openings_require_the_opening_declaration_and_each_dimension_field() {
         fixture.write(
             &format!("objects/wall-001/{id}.json"),
             format!(
-                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"window","role":"subblock","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{parameters}}}"#
+                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{parameters}}}"#
             ),
         );
     }
@@ -131,7 +131,7 @@ fn hosted_openings_reject_non_positive_width_and_height() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/wall-001/window-non-positive-size.json",
-        r#"{"id":"window-non-positive-size","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":0,"height":-1},"sillHeight":0.8}}"#,
+        r#"{"id":"window-non-positive-size","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":0,"height":-1},"sillHeight":0.8}}"#,
     );
 
     let report = validate(&fixture);
@@ -166,7 +166,7 @@ fn windows_require_sill_height_and_doors_require_threshold_height() {
         fixture.write(
             &format!("objects/wall-001/{id}.json"),
             format!(
-                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"{object_type}","role":"subblock","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2,"width":1,"height":1}}}}}}"#
+                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"{object_type}","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2,"width":1,"height":1}}}}}}"#
             ),
         );
     }
@@ -198,23 +198,23 @@ fn hosted_openings_require_an_existing_wall_block_host() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/slab-host/object.json",
-        r#"{"id":"slab-host","recordSchemaVersion":1,"type":"slab","role":"block","references":{"baseStorey":"storey-ground"},"parameters":{"thickness":0.2}}"#,
+        r#"{"id":"slab-host","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"parameters":{"thickness":0.2}}"#,
     );
     fixture.write(
         "objects/slab-host/door-non-wall-host.json",
-        r#"{"id":"door-non-wall-host","recordSchemaVersion":1,"type":"door","role":"subblock","references":{"hostRef":"slab-host"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":2},"thresholdHeight":0}}"#,
+        r#"{"id":"door-non-wall-host","recordSchemaVersion":1,"type":"door","role":"subblock","layerRef":"layer-001","references":{"hostRef":"slab-host"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":2},"thresholdHeight":0}}"#,
     );
     fixture.write(
         "objects/wall-001/window-host-subblock.json",
-        r#"{"id":"window-host-subblock","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
+        r#"{"id":"window-host-subblock","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
     );
     fixture.write(
         "objects/wall-001/door-non-block-host.json",
-        r#"{"id":"door-non-block-host","recordSchemaVersion":1,"type":"door","role":"subblock","references":{"hostRef":"window-host-subblock"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":2},"thresholdHeight":0}}"#,
+        r#"{"id":"door-non-block-host","recordSchemaVersion":1,"type":"door","role":"subblock","layerRef":"layer-001","references":{"hostRef":"window-host-subblock"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":2},"thresholdHeight":0}}"#,
     );
     fixture.write(
         "objects/wall-001/window-missing-host-54.json",
-        r#"{"id":"window-missing-host-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-missing-54"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
+        r#"{"id":"window-missing-host-54","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-missing-54"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
     );
 
     let report = validate(&fixture);
@@ -250,26 +250,26 @@ fn unreadable_host_wall_dimensions_are_reported_on_the_wall_instead_of_the_openi
     let cases = [
         (
             "missing wall axis",
-            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project"},"parameters":{"height":2.8,"thickness":0.24}}"#,
-            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":99,"width":2,"height":1},"sillHeight":0.8}}"#,
+            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project"},"parameters":{"height":2.8,"thickness":0.24}}"#,
+            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":99,"width":2,"height":1},"sillHeight":0.8}}"#,
             "wall wall-001 placement.axis must contain exactly two points with three finite numbers each",
         ),
         (
             "malformed wall axis",
-            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":"not-an-axis"},"parameters":{"height":2.8,"thickness":0.24}}"#,
-            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":99,"width":2,"height":1},"sillHeight":0.8}}"#,
+            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":"not-an-axis"},"parameters":{"height":2.8,"thickness":0.24}}"#,
+            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":99,"width":2,"height":1},"sillHeight":0.8}}"#,
             "wall wall-001 placement.axis must contain exactly two points with three finite numbers each",
         ),
         (
             "missing wall height",
-            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]},"parameters":{"thickness":0.24}}"#,
-            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":99}}}"#,
+            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]},"parameters":{"thickness":0.24}}"#,
+            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":99}}}"#,
             "wall wall-001 must declare parameters.height",
         ),
         (
             "malformed wall height",
-            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]},"parameters":{"height":"not-a-number","thickness":0.24}}"#,
-            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":99}}}"#,
+            r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]},"parameters":{"height":"not-a-number","thickness":0.24}}"#,
+            r#"{"id":"window-issue-54","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":99}}}"#,
             "wall wall-001 parameters.height must be greater than zero",
         ),
     ];

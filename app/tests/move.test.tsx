@@ -162,7 +162,7 @@ function leftReferenceSideBackend(): MockBackendClient {
         entityId: "wall-001",
         start: { x: 0, y: 0.12 },
         end: { x: 4, y: 0.12 },
-        measures: { referenceSide: "left" },
+        measures: { referenceOffset: 0 },
       },
     ]),
   ];
@@ -175,7 +175,7 @@ function leftReferenceSideBackend(): MockBackendClient {
 test("a click on the long edge opposite the reference line moves the wall like its body and changes no thickness", async () => {
   const backend = leftReferenceSideBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
-  const changeThickness = vi.spyOn(backend, "changeThickness");
+  const changeObjectParameters = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
   fireEvent.click(plan, ON_WALL_002);
@@ -186,7 +186,7 @@ test("a click on the long edge opposite the reference line moves the wall like i
   fireEvent.click(plan, TARGET);
 
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-001"], [0.525, -0.413]);
-  expect(changeThickness).not.toHaveBeenCalled();
+  expect(changeObjectParameters).not.toHaveBeenCalled();
   expect(palette()).toBeNull();
 });
 

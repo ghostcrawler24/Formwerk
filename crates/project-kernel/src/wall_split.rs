@@ -66,6 +66,7 @@ pub(crate) fn split_wall(
     } = split;
     let mut edits = RecordEdits::new(snapshot);
     let [[start_x, start_y], [end_x, end_y]] = edits.plan_axis(wall_id)?;
+    edits.refuse_arc(wall_id, &format!("splitting {wall_id}"))?;
     let length = (end_x - start_x).hypot(end_y - start_y);
     if !(*distance > 0.0 && *distance < length) {
         return Err(ProjectKernelError::invalid_change(format!(
@@ -111,11 +112,26 @@ pub(crate) fn split_wall(
     edits.set_plan_point(&old_end, target);
     edits.set_plan_point(&new_start, target);
     edits.transfer_connections(&old_end, &new_end);
+    // The ends on the body beyond the new point go over to the new wall.
+    let direction = [(end_x - start_x) / length, (end_y - start_y) / length];
+    for butting in edits.connections(wall_id).body {
+        let Some(point) = edits.plan_axis(&butting.wall_id).ok() else {
+            continue;
+        };
+        let [x, y] = point[butting.end.index()];
+        let along = (x - start_x) * direction[0] + (y - start_y) * direction[1];
+        if along > *distance {
+            edits.disconnect_from_body(&butting, wall_id);
+            edits.connect_to_body(&butting, &new_id);
+        }
+    }
     edits.connect(&old_end, &new_start);
     for partner in connections {
         edits.connect(&old_end, partner);
         edits.connect(&new_start, partner);
     }
+
+    edits.dissolve_detached_tees([wall_id.as_str(), new_id.as_str()]);
 
     let moved_files = move_openings_beyond(snapshot, &mut edits, wall_id, *distance, &new_id);
     let mut records = edits.into_changed_records();

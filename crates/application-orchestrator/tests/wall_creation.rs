@@ -1,8 +1,8 @@
 //! „Wand anlegen“ on the open project, at Seam B (ADR 0001).
 
 use application_orchestrator::{
-    ChangeStatus, DiagnosticSeverity, NewWall, OrchestratorError, ProjectDiagnostic, ReferenceSide,
-    SceneWall, WallConnections, WallEnd, WallEndRef,
+    ChangeStatus, DiagnosticSeverity, NewWall, OrchestratorError, ProjectDiagnostic, SceneWall,
+    WallConnections, WallEnd, WallEndRef,
 };
 
 mod support;
@@ -152,6 +152,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
             connections: WallConnections {
                 start: vec![end_of("wall-001", WallEnd::End)],
                 end: Vec::new(),
+                ..WallConnections::default()
             },
             ..wall_from([4.0, 0.0], [4.0, 3.0])
         })
@@ -164,24 +165,78 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
             SceneWall {
                 entity_id: "wall-001".to_string(),
                 axis: [[0.0, 0.0], [4.0, 0.0]],
+                arc_angle: 0.0,
                 thickness: 0.24,
-                reference_side: ReferenceSide::Center,
+                reference_offset: 0.12,
                 connections: WallConnections {
                     start: Vec::new(),
                     end: vec![end_of("wall-002", WallEnd::Start)],
+                    ..WallConnections::default()
                 },
             },
             SceneWall {
                 entity_id: "wall-002".to_string(),
                 axis: [[4.0, 0.0], [4.0, 3.0]],
+                arc_angle: 0.0,
                 thickness: 0.24,
-                reference_side: ReferenceSide::Center,
+                reference_offset: 0.12,
                 connections: WallConnections {
                     start: vec![end_of("wall-001", WallEnd::End)],
                     end: Vec::new(),
+                    ..WallConnections::default()
                 },
             },
         ]
+    );
+}
+
+#[test]
+fn a_wall_whose_end_lies_on_the_body_of_another_is_connected_as_t_and_ends_at_its_near_face_in_plan()
+ {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [6.0, 0.0]))
+        .unwrap();
+
+    let result = orchestrator
+        .create_wall(&NewWall {
+            connections: WallConnections {
+                end_on_body: vec!["wall-001".to_string()],
+                ..WallConnections::default()
+            },
+            ..wall_from([3.0, 3.0], [3.0, 0.0])
+        })
+        .unwrap();
+
+    assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.report);
+    let scene = &result.state.scenes[0];
+    assert_eq!(
+        scene.walls[0].connections.body,
+        [WallEndRef {
+            wall_id: "wall-002".to_string(),
+            end: WallEnd::End,
+        }]
+    );
+    assert_eq!(scene.walls[1].connections.end_on_body, ["wall-001"]);
+    // 0.24 thick around the axes: wall-002 ends at the near face y = 0.12 of wall-001.
+    let outline = scene
+        .outlines
+        .iter()
+        .find(|outline| outline.entity_id == "wall-002")
+        .expect("wall-002 should have an outline");
+    let expected = [[2.88, 3.0], [2.88, 0.12], [3.12, 0.12], [3.12, 3.0]];
+    assert!(
+        outline.points.len() == expected.len()
+            && outline
+                .points
+                .iter()
+                .zip(expected)
+                .all(|(a, e)| (a[0] - e[0]).abs() < 1e-9 && (a[1] - e[1]).abs() < 1e-9),
+        "{:?}",
+        outline.points
     );
 }
 
@@ -191,8 +246,10 @@ fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
         base_storey: "storey-ground".to_string(),
         start,
         end,
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            application_orchestrator::ParameterSetting::number("height", 2.8),
+            application_orchestrator::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: Default::default(),
     }
 }

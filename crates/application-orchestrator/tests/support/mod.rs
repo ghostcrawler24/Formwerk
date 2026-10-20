@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::Orchestrator;
-use geometry::{DisplayMesh, GeometryEngine, GeometryError, StraightWall};
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid};
 use git2::{ConfigLevel, ErrorCode, Repository};
 use version_control_git::GitVersionControl;
 
@@ -40,13 +40,15 @@ pub fn orchestrator_with(
     )
 }
 
-/// Geometry engine without OpenCascade. It turns every wall into a display mesh of one
-/// triangle, standing on the wall's axis and as high as the wall, except the walls it
-/// rejects, and records every wall it is asked for. Clones share the record, so a test
-/// keeps a clone of the engine it gives to the orchestrator.
+/// Geometry engine without OpenCascade. It turns every solid into a display mesh of one
+/// triangle and records every solid it is asked for, except the 3D Objects it rejects. A
+/// wall's solid is its footprint extruded upwards; the triangle stands on the line through
+/// the middle of the footprint (from the middle of its last side to the middle of its
+/// second side, the axis of a centred wall) and is as high as the extrusion. Clones share
+/// the record, so a test keeps a clone of the engine it gives to the orchestrator.
 #[derive(Clone, Default)]
 pub struct FakeEngine {
-    built_walls: Arc<Mutex<Vec<StraightWall>>>,
+    built: Arc<Mutex<Vec<(String, Solid)>>>,
     rejected_walls: Vec<String>,
 }
 
@@ -66,40 +68,81 @@ impl FakeEngine {
 
     /// The IDs of the walls the engine was asked for, in order, rejected ones included.
     pub fn built_walls(&self) -> Vec<String> {
-        self.built_walls
+        self.built
             .lock()
             .unwrap()
             .iter()
-            .map(|wall| wall.entity_id.clone())
+            .map(|(entity_id, _)| entity_id.clone())
             .collect()
     }
 
-    /// The wall the engine was asked for last, with all its values.
-    pub fn last_built_wall(&self) -> Option<StraightWall> {
-        self.built_walls.lock().unwrap().last().cloned()
+    /// Smallest and largest corner in plan of the profile of the solid the engine was
+    /// asked for last: where the last wall's footprint lies.
+    pub fn last_built_footprint(&self) -> Option<[[f64; 2]; 2]> {
+        let built = self.built.lock().unwrap();
+        let (_, Solid::Extrude { profile, .. }) = built.last()? else {
+            return None;
+        };
+        Some(profile.edges().fold(
+            [[f64::INFINITY; 2], [f64::NEG_INFINITY; 2]],
+            |[min, max], ([x, y], _)| {
+                [
+                    [min[0].min(x), min[1].min(y)],
+                    [max[0].max(x), max[1].max(y)],
+                ]
+            },
+        ))
     }
+}
+
+/// The footprint lies from `min` to `max` in plan, up to rounding.
+#[track_caller]
+pub fn assert_footprint(footprint: Option<[[f64; 2]; 2]>, min: [f64; 2], max: [f64; 2]) {
+    let footprint = footprint.expect("the engine should have built a wall");
+    let close = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9;
+    assert!(
+        close(footprint[0], min) && close(footprint[1], max),
+        "the footprint should lie from {min:?} to {max:?}, lies from {:?} to {:?}",
+        footprint[0],
+        footprint[1]
+    );
 }
 
 /// What [`FakeEngine`] reports for a wall it rejects.
 pub const REJECTION: &str = "the fake engine rejects this wall";
 
 impl GeometryEngine for FakeEngine {
-    fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
-        self.built_walls.lock().unwrap().push(wall.clone());
-        if self.rejected_walls.contains(&wall.entity_id) {
+    fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError> {
+        self.built
+            .lock()
+            .unwrap()
+            .push((entity_id.to_string(), solid.clone()));
+        if self
+            .rejected_walls
+            .iter()
+            .any(|rejected| rejected == entity_id)
+        {
             return Err(GeometryError::Engine {
-                entity_id: wall.entity_id.clone(),
+                entity_id: entity_id.to_string(),
                 message: REJECTION.to_string(),
             });
         }
-        let [start, end] = [wall.axis_start, wall.axis_end];
-        let top = [end[0], end[1], end[2] + wall.height];
-        // The triangle faces to the right of the axis: (end - start) × Z, unit length.
+        let Solid::Extrude { profile, vector } = solid else {
+            panic!("the fake engine builds extrusions only");
+        };
+        let corners: Vec<[f64; 2]> = profile.edges().map(|(from, _)| from).collect();
+        let middle = |side: usize| {
+            let [a, b] = [corners[side], corners[(side + 1) % corners.len()]];
+            [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, profile.z]
+        };
+        let [start, end] = [middle(corners.len() - 1), middle(1)];
+        let top = [end[0] + vector[0], end[1] + vector[1], end[2] + vector[2]];
+        // The triangle faces to the right of its base: (end - start) × Z, unit length.
         let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
         let length = dx.hypot(dy);
         let normal = [dy / length, -dx / length, 0.0];
         Ok(DisplayMesh {
-            entity_id: wall.entity_id.clone(),
+            entity_id: entity_id.to_string(),
             positions: [start, end, top]
                 .concat()
                 .iter()

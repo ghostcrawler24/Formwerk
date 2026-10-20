@@ -4,8 +4,9 @@
 use std::fs;
 
 use application_orchestrator::{
-    ChangeStatus, GeometryHint, NewWall, ProjectState, ReferenceSide, SceneMesh, SceneWall,
-    WallConnections,
+    ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind, ProjectState,
+    SceneCutPolygon, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
+    SceneSurface, SceneWall, WallConnections, WallEnd, WallEndRef,
 };
 
 mod support;
@@ -34,13 +35,15 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             positions: vec![0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0, 0.0, 2.8],
             normals: vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0],
             indices: vec![0, 1, 2],
+            layer_index: 0,
+            surface_id: None,
         },
         "the scene holds the engine's mesh as number sequences in project coordinates"
     );
 }
 
 #[test]
-fn the_scene_of_a_storey_holds_axis_thickness_and_reference_side_of_each_of_its_walls() {
+fn the_scene_of_a_storey_holds_axis_thickness_and_reference_line_of_each_of_its_walls() {
     let user_data = UserDataFolder::new();
     let project = support::fixture_project("valid-two-storeys");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
@@ -53,19 +56,21 @@ fn the_scene_of_a_storey_holds_axis_thickness_and_reference_side_of_each_of_its_
             SceneWall {
                 entity_id: "wall-001".to_string(),
                 axis: [[0.0, 0.0], [4.0, 0.0]],
+                arc_angle: 0.0,
                 thickness: 0.24,
-                reference_side: ReferenceSide::Center,
+                reference_offset: 0.12,
                 connections: WallConnections::default(),
             },
             SceneWall {
                 entity_id: "wall-003".to_string(),
                 axis: [[4.0, 0.0], [4.0, 3.0]],
+                arc_angle: 0.0,
                 thickness: 0.24,
-                reference_side: ReferenceSide::Center,
+                reference_offset: 0.12,
                 connections: WallConnections::default(),
             },
         ],
-        "the walls of the ground Storey in plan, without a reference side `center`"
+        "the walls of the ground Storey in plan, without a Reference Side in the middle"
     );
     assert_eq!(
         state.scenes[1]
@@ -178,11 +183,9 @@ fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it_and_the_scen
     let state = orchestrator.open_project(project.path()).unwrap();
 
     assert_eq!(engine.built_walls(), ["wall-001", "wall-001"]);
-    assert_eq!(
-        engine.last_built_wall().map(|wall| wall.reference_side),
-        Some(geometry::ReferenceSide::Left)
-    );
-    assert_eq!(scene_reference_sides(&state), [ReferenceSide::Left]);
+    // The wall lies right of its axis, below y = 0.
+    support::assert_footprint(engine.last_built_footprint(), [0.0, -0.24], [4.0, 0.0]);
+    assert_eq!(scene_reference_offsets(&state), [0.0]);
 
     // And to right.
     project.write(
@@ -195,11 +198,8 @@ fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it_and_the_scen
     let state = orchestrator.open_project(project.path()).unwrap();
 
     assert_eq!(engine.built_walls(), ["wall-001", "wall-001", "wall-001"]);
-    assert_eq!(
-        engine.last_built_wall().map(|wall| wall.reference_side),
-        Some(geometry::ReferenceSide::Right)
-    );
-    assert_eq!(scene_reference_sides(&state), [ReferenceSide::Right]);
+    support::assert_footprint(engine.last_built_footprint(), [0.0, 0.0], [4.0, 0.24]);
+    assert_eq!(scene_reference_offsets(&state), [0.24]);
 }
 
 #[test]
@@ -244,24 +244,480 @@ fn a_wall_the_engine_rejects_is_a_geometry_hint_and_the_other_walls_still_appear
     assert_eq!(scene_walls(&state), [("storey-ground", vec!["wall-001"])]);
 }
 
+#[test]
+fn the_scene_holds_one_mesh_per_layer_with_its_surface_and_the_table_of_the_surfaces() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let scene = &state.scenes[0];
+    assert_eq!(
+        scene
+            .meshes
+            .iter()
+            .map(|mesh| (
+                mesh.entity_id.as_str(),
+                mesh.layer_index,
+                mesh.surface_id.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("wall-assembly-001", 0, Some("surface-plaster")),
+            ("wall-assembly-001", 1, Some("surface-concrete")),
+            ("wall-assembly-001", 2, Some("surface-plaster")),
+            ("wall-direct-001", 0, Some("surface-plaster")),
+        ],
+        "the exterior wall assembly has three layers, the wall with direct thickness one"
+    );
+    assert_eq!(
+        scene
+            .walls
+            .iter()
+            .map(|wall| (wall.entity_id.as_str(), wall.thickness))
+            .collect::<Vec<_>>(),
+        [("wall-assembly-001", 0.23), ("wall-direct-001", 0.24)],
+        "the walls carry their total thickness"
+    );
+    assert_eq!(
+        scene.surfaces,
+        [
+            SceneSurface {
+                id: "surface-plaster".to_string(),
+                name: "Putz".to_string(),
+                color: "#f5f5f0".to_string(),
+                texture: None,
+                texture_size: [1.0, 1.0],
+                roughness: 0.8,
+                metalness: 0.0,
+                transparency: 0.0,
+            },
+            SceneSurface {
+                id: "surface-concrete".to_string(),
+                name: "Beton".to_string(),
+                color: "#a6a6a6".to_string(),
+                texture: None,
+                texture_size: [1.0, 1.0],
+                roughness: 0.9,
+                metalness: 0.0,
+                transparency: 0.0,
+            },
+        ],
+        "the Surfaces the meshes of the Storey use, in the order of first use"
+    );
+}
+
+#[test]
+fn after_a_change_of_a_building_material_only_the_walls_with_it_go_to_the_engine_again() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    assert_eq!(
+        engine.built_walls(),
+        [
+            "wall-assembly-001",
+            "wall-assembly-001",
+            "wall-assembly-001",
+            "wall-direct-001"
+        ],
+        "one solid per layer"
+    );
+    let materials =
+        include_str!("../../../fixtures/valid-thickness-rules/cad/building-materials.json");
+
+    // By hand: concrete, only in the assembly of wall-assembly-001, gets another priority.
+    project.write(
+        "cad/building-materials.json",
+        materials.replace(r#""priority": 900"#, r#""priority": 950"#),
+    );
+    orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(
+        engine.built_walls()[4..],
+        [
+            "wall-assembly-001",
+            "wall-assembly-001",
+            "wall-assembly-001"
+        ]
+    );
+}
+
+#[test]
+fn the_floor_plan_holds_a_cut_polygon_per_layer_with_the_hatch_and_pens_of_its_material() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let scene = &state.scenes[0];
+    assert_eq!(
+        scene
+            .cut_polygons
+            .iter()
+            .map(|polygon| (
+                polygon.entity_id.as_str(),
+                polygon.layers.clone(),
+                polygon.hatch_pattern_id.as_str(),
+                polygon.foreground_pen,
+                polygon.background_pen,
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("wall-assembly-001", vec![0], "hatch-solid", 1, None),
+            ("wall-assembly-001", vec![1], "hatch-diagonal", 1, Some(9)),
+            ("wall-assembly-001", vec![2], "hatch-solid", 1, None),
+            ("wall-direct-001", vec![0], "hatch-solid", 1, None),
+        ],
+        "plaster, concrete, plaster and the plaster wall, each with the pens of its material"
+    );
+    assert_eq!(
+        scene.cut_polygons[3],
+        SceneCutPolygon {
+            entity_id: "wall-direct-001".to_string(),
+            layers: vec![0],
+            points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+            hatch_pattern_id: "hatch-solid".to_string(),
+            foreground_pen: 1,
+            background_pen: None,
+        }
+    );
+    assert_eq!(
+        scene.outlines.last(),
+        Some(&SceneOutline {
+            entity_id: "wall-direct-001".to_string(),
+            points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+            pen: 1,
+            kind: OutlineKind::Cut,
+        }),
+        "each cut polygon has its outline in the contour pen, 1 without `cutContourPen`"
+    );
+    assert_eq!(scene.outlines.len(), 4);
+    assert_eq!(
+        scene.hatch_patterns,
+        [
+            SceneHatchPattern {
+                id: "hatch-solid".to_string(),
+                kind: HatchKind::Solid,
+                lines: vec![],
+                scale: HatchScale::Paper,
+                opacity: 100.0,
+            },
+            SceneHatchPattern {
+                id: "hatch-diagonal".to_string(),
+                kind: HatchKind::Lines,
+                lines: vec![SceneHatchLine {
+                    angle: 45.0,
+                    spacing: 2.0,
+                    offset: 0.0,
+                }],
+                scale: HatchScale::Paper,
+                opacity: 100.0,
+            },
+        ],
+        "the hatch patterns the cut polygons use, in the order of first use"
+    );
+    assert_eq!(
+        scene.pens,
+        [
+            ScenePen {
+                number: 1,
+                color: "#000000".to_string(),
+                width: 0.25,
+            },
+            ScenePen {
+                number: 9,
+                color: "#ffffff".to_string(),
+                width: 0.1,
+            },
+        ],
+        "the pens the floor plan uses, by number"
+    );
+}
+
+#[test]
+fn a_wall_without_building_material_shows_only_its_outline_in_its_contour_pen() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    let state = orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap()
+        .state;
+
+    let scene = &state.scenes[0];
+    assert_eq!(scene.cut_polygons, []);
+    assert_eq!(scene.hatch_patterns, []);
+    assert_eq!(
+        scene.outlines,
+        [SceneOutline {
+            entity_id: "wall-001".to_string(),
+            points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+            pen: 1,
+            kind: OutlineKind::Cut,
+        }]
+    );
+    assert_eq!(
+        scene.pens,
+        [ScenePen {
+            number: 1,
+            color: "#000000".to_string(),
+            width: 0.13,
+        }],
+        "pen 1 of the Pen Set „Standard“ of a new project"
+    );
+
+    // By hand: the contour pen becomes 5.
+    let path = "objects/wall-001/object.json";
+    let record = fs::read_to_string(folder.path().join(path)).unwrap();
+    fs::write(
+        folder.path().join(path),
+        record.replace(r#""height": 2.8"#, r#""height": 2.8, "cutContourPen": 5"#),
+    )
+    .unwrap();
+    let state = orchestrator.open_project(folder.path()).unwrap();
+
+    assert_eq!(state.scenes[0].outlines[0].pen, 5);
+    assert_eq!(state.scenes[0].pens[0].number, 5);
+}
+
+#[test]
+fn a_wall_below_the_cut_plane_shows_view_lines_and_one_above_it_nothing_in_plan() {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::new();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let wall_001 =
+        include_str!("../../../fixtures/minimal-valid-project/objects/wall-001/object.json");
+
+    // By hand: wall-001 is 1.0 m high, below the cut plane 1.10 m above the Storey.
+    project.write(
+        "objects/wall-001/object.json",
+        wall_001.replace(r#""height": 2.8"#, r#""height": 1.0"#),
+    );
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.scenes[0].cut_polygons, []);
+    assert_eq!(
+        state.scenes[0].outlines,
+        [SceneOutline {
+            entity_id: "wall-001".to_string(),
+            points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
+            pen: 1,
+            kind: OutlineKind::View,
+        }]
+    );
+
+    // By hand: wall-001 starts 2.0 m above the Storey.
+    project.write(
+        "objects/wall-001/object.json",
+        wall_001.replace("0.0]", "2.0]"),
+    );
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.scenes[0].outlines, []);
+    assert_eq!(
+        scene_walls(&state),
+        [("storey-ground", vec!["wall-001"])],
+        "the wall keeps its mesh for 3D"
+    );
+}
+
+#[test]
+fn the_scene_of_all_storeys_holds_the_meshes_of_every_storey_at_their_elevation() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let scene = &state.all_storeys_scene;
+    assert_eq!(
+        scene
+            .meshes
+            .iter()
+            .map(|mesh| mesh.entity_id.as_str())
+            .collect::<Vec<_>>(),
+        ["wall-001", "wall-002", "wall-003"],
+        "the walls of both Storeys, in the order of the project's 3D Objects"
+    );
+    assert_eq!(
+        scene.meshes[1].positions[2], 3.0,
+        "wall-002 stands on the upper Storey, 3 m up"
+    );
+    assert_eq!(scene.meshes[0], state.scenes[0].meshes[0]);
+    assert_eq!(scene.surfaces, []);
+}
+
+#[test]
+fn the_scene_of_all_storeys_holds_one_mesh_per_layer_and_the_table_of_the_surfaces() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let scene = &state.all_storeys_scene;
+    assert_eq!(
+        scene
+            .meshes
+            .iter()
+            .map(|mesh| (
+                mesh.entity_id.as_str(),
+                mesh.layer_index,
+                mesh.surface_id.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("wall-assembly-001", 0, Some("surface-plaster")),
+            ("wall-assembly-001", 1, Some("surface-concrete")),
+            ("wall-assembly-001", 2, Some("surface-plaster")),
+            ("wall-direct-001", 0, Some("surface-plaster")),
+        ]
+    );
+    assert_eq!(
+        scene
+            .surfaces
+            .iter()
+            .map(|surface| (surface.id.as_str(), surface.color.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("surface-plaster", "#f5f5f0"),
+            ("surface-concrete", "#a6a6a6")
+        ],
+        "the Surfaces the meshes use, each once, in the order of first use"
+    );
+}
+
+#[test]
+fn an_arc_wall_carries_its_arc_angle_and_its_plan_outline_follows_the_arc() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    let path = project.path().join("objects/wall-001/object.json");
+    let record = fs::read_to_string(&path).unwrap();
+    fs::write(
+        &path,
+        record.replace(
+            r#""coordinateFrame": "project","#,
+            r#""coordinateFrame": "project", "arcAngle": 90,"#,
+        ),
+    )
+    .unwrap();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.diagnostics, []);
+    let wall = &state.scenes[0].walls[0];
+    assert_eq!(
+        (wall.entity_id.as_str(), wall.arc_angle),
+        ("wall-001", 90.0)
+    );
+    let outline = state.scenes[0]
+        .outlines
+        .iter()
+        .find(|outline| outline.entity_id == "wall-001")
+        .expect("the cut plane cuts wall-001");
+    // A quarter circle of radius 2√2 around (2, −2) bulging to +y: the left face is 0.12
+    // outside it, its apex 2√2 − 2 + 0.12 above the axis; the arcs are split into chords
+    // no farther than 1 mm from them.
+    assert!(outline.points.len() > 20, "{:?}", outline.points);
+    let top = outline
+        .points
+        .iter()
+        .map(|point| point[1])
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!((top - (8f64.sqrt() - 2.0 + 0.12)).abs() <= 0.001, "{top}");
+}
+
+#[test]
+fn walls_connected_at_an_l_corner_are_cut_on_it_and_a_change_of_one_builds_both_again() {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::new();
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+
+    // wall-001 runs along x to (4, 0), 0.24 thick around its axis; wall-002 turns left
+    // there.
+    let result = orchestrator
+        .create_wall(&NewWall {
+            connections: WallConnections {
+                start: vec![WallEndRef {
+                    wall_id: "wall-001".to_string(),
+                    end: WallEnd::End,
+                }],
+                end: Vec::new(),
+                ..WallConnections::default()
+            },
+            ..wall_from([4.0, 0.0], [4.0, 3.0])
+        })
+        .unwrap();
+    assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.report);
+    let outline_of = |state: &ProjectState, entity_id: &str| -> Vec<[f64; 2]> {
+        state.scenes[0]
+            .outlines
+            .iter()
+            .find(|outline| outline.entity_id == entity_id)
+            .expect("the wall should have an outline")
+            .points
+            .iter()
+            .map(|[x, y]| [(x * 1e6).round() / 1e6, (y * 1e6).round() / 1e6])
+            .collect()
+    };
+    // The two walls meet on the mitre from (3.88, 0.12) to (4.12, -0.12).
+    assert_eq!(
+        outline_of(&result.state, "wall-001"),
+        [[0.0, -0.12], [4.12, -0.12], [3.88, 0.12], [0.0, 0.12]]
+    );
+    assert_eq!(
+        outline_of(&result.state, "wall-002"),
+        [[4.12, -0.12], [4.12, 3.0], [3.88, 3.0], [3.88, 0.12]]
+    );
+    let built = engine.built_walls().len();
+
+    // By hand: wall-002 becomes thicker; the corner of wall-001 changes with it.
+    let wall_002 = fs::read_to_string(project.path().join("objects/wall-002/object.json")).unwrap();
+    project.write(
+        "objects/wall-002/object.json",
+        wall_002.replace("0.24", "0.3"),
+    );
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let mut rebuilt = engine.built_walls()[built..].to_vec();
+    rebuilt.sort();
+    assert_eq!(rebuilt, ["wall-001", "wall-002"]);
+    assert_eq!(
+        outline_of(&state, "wall-001"),
+        [[0.0, -0.12], [4.15, -0.12], [3.85, 0.12], [0.0, 0.12]]
+    );
+}
+
 /// A wall on the ground Storey of a new project with the wall tool's start values.
 fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
     NewWall {
         base_storey: "storey-ground".to_string(),
         start,
         end,
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            application_orchestrator::ParameterSetting::number("height", 2.8),
+            application_orchestrator::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: Default::default(),
     }
 }
 
-/// The Reference Side of each wall in the scene of the first Storey, in order.
-fn scene_reference_sides(state: &ProjectState) -> Vec<ReferenceSide> {
+/// Where the reference line lies in each wall in the scene of the first Storey, from its
+/// left face, in order.
+fn scene_reference_offsets(state: &ProjectState) -> Vec<f64> {
     state.scenes[0]
         .walls
         .iter()
-        .map(|wall| wall.reference_side)
+        .map(|wall| wall.reference_offset)
         .collect()
 }
 

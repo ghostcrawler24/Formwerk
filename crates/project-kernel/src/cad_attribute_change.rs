@@ -1,0 +1,625 @@
+//! „Attribute ändern“ (`ChangeCadAttributes`): creating, changing and deleting entries of
+//! the CAD Attributes under `cad/`, any number of them and of any kind, in one change. Like
+//! the Main Node of a tool, each kind is described as a parameter list, whose keys are the
+//! fields of an entry; the attribute editor of the UI is built from it. It also says how
+//! often each entry is used, so the editor can grey out deleting it.
+//!
+//! What the list does not allow (an unknown ID or key, a value of the wrong kind) is an
+//! invalid change. A value it allows but the project may not have (an empty name, a Layer
+//! that a component still uses being deleted) is written, and validation blocks it through
+//! the reference that no longer resolves.
+
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Map, Value};
+
+use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind};
+use crate::id_counters::IdAssignment;
+use crate::object_parameters::{
+    ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
+    ParameterOption, ParameterSetting, ParameterValue, check_setting, json_value,
+};
+use crate::representation::string_field;
+use crate::validation::RECORD_SCHEMA_VERSION;
+use crate::writing::format_project_record;
+use crate::{CadAttribute, ChangedRecord, ProjectKernelError, ProjectSnapshot};
+
+/// One edit of „Attribute ändern“.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CadAttributeEdit {
+    /// A new entry of `kind` with the values of `settings`, at the end of its file, with the
+    /// next ID of its kind.
+    Create {
+        kind: CadAttributeKind,
+        settings: Vec<ParameterSetting>,
+    },
+    /// The entry `id` gets the values of `settings` and keeps every other field.
+    Change {
+        id: String,
+        settings: Vec<ParameterSetting>,
+    },
+    /// The entry `id` leaves its file; its ID is never given out again.
+    Delete { id: String },
+}
+
+/// Keys of fields that are `null` rather than missing when they have no value: no
+/// background pen, no texture.
+const NULLABLE: [&str; 3] = ["backgroundPen", "cutBackgroundPen", "texture"];
+
+/// The parameter list of the entries of `kind`, in the order of the editor, with the fields
+/// of `cad/` (see `Documentation/zeichenwerkzeuge/cad-attribute.md`). A key names the field
+/// of the entry; a field inside an object or array has the path to it, with dots, e.g.
+/// `physical.density` or `textureSize.0`. Pens, line families and the layers of an
+/// Assembly are tables, a row per pen, line family or layer, in their order.
+///
+/// The bounds are those of validation. A value outside them is still written if sent, and
+/// validation blocks it.
+pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefinition> {
+    let parameter = |key: &str, label: &str, kind| ParameterDefinition {
+        key: key.to_string(),
+        label: label.to_string(),
+        group: ParameterGroup::General,
+        kind,
+        optional: false,
+        min: None,
+        max: None,
+        condition: None,
+    };
+    let bound = |value, inclusive| Some(ParameterBound { value, inclusive });
+    let within = |key: &str, label: &str, kind, low: f64, high: f64| ParameterDefinition {
+        min: bound(low, true),
+        max: bound(high, true),
+        ..parameter(key, label, kind)
+    };
+    let positive = |key: &str, label: &str, kind| ParameterDefinition {
+        min: bound(0.0, false),
+        ..parameter(key, label, kind)
+    };
+    let pen = |key: &str, label: &str, optional| ParameterDefinition {
+        optional,
+        ..within(key, label, ParameterKind::Integer, 1.0, 255.0)
+    };
+    let mut list = vec![parameter("name", "Name", ParameterKind::Text)];
+    match kind {
+        CadAttributeKind::Layer => {
+            list.push(parameter("visible", "Sichtbar", ParameterKind::Switch));
+        }
+        CadAttributeKind::PenSet => list.push(parameter(
+            "pens",
+            "Stifte",
+            ParameterKind::Table(vec![
+                within("number", "Nummer", ParameterKind::Integer, 1.0, 255.0),
+                parameter("color", "Farbe", ParameterKind::Color),
+                positive("width", "Dicke (mm)", ParameterKind::Number),
+            ]),
+        )),
+        CadAttributeKind::HatchPattern => list.extend([
+            parameter(
+                "kind",
+                "Art",
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("solid", "Vollfläche"),
+                    ParameterOption::new("lines", "Linienscharen"),
+                ]),
+            ),
+            ParameterDefinition {
+                // Without line families while solid.
+                optional: true,
+                condition: Some(ParameterCondition {
+                    key: "kind".to_string(),
+                    values: vec![Some(ParameterValue::Text("lines".to_string()))],
+                    negated: false,
+                }),
+                ..parameter(
+                    "lines",
+                    "Linienscharen",
+                    ParameterKind::Table(vec![
+                        parameter("angle", "Winkel", ParameterKind::Angle),
+                        positive("spacing", "Abstand", ParameterKind::Number),
+                        parameter("offset", "Versatz", ParameterKind::Number),
+                    ]),
+                )
+            },
+            parameter(
+                "scale",
+                "Gebunden an",
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("paper", "Papier (mm)"),
+                    ParameterOption::new("model", "Modell (m)"),
+                ]),
+            ),
+            pen("foregroundPen", "Vordergrundstift", false),
+            pen("backgroundPen", "Hintergrundstift", true),
+            within(
+                "opacity",
+                "Deckkraft (%)",
+                ParameterKind::Integer,
+                0.0,
+                100.0,
+            ),
+        ]),
+        CadAttributeKind::Surface => list.extend([
+            parameter("color", "Farbe", ParameterKind::Color),
+            ParameterDefinition {
+                optional: true,
+                ..parameter(
+                    "texture",
+                    "Textur",
+                    ParameterKind::Choice(
+                        BUILTIN_TEXTURES
+                            .iter()
+                            .map(|name| {
+                                ParameterOption::new(
+                                    &format!("builtin:{name}"),
+                                    texture_label(name),
+                                )
+                            })
+                            .collect(),
+                    ),
+                )
+            },
+            positive("textureSize.0", "Texturbreite", ParameterKind::Length),
+            positive("textureSize.1", "Texturhöhe", ParameterKind::Length),
+            within("roughness", "Rauheit", ParameterKind::Number, 0.0, 1.0),
+            within("metalness", "Metall", ParameterKind::Number, 0.0, 1.0),
+            within(
+                "transparency",
+                "Transparenz",
+                ParameterKind::Number,
+                0.0,
+                1.0,
+            ),
+        ]),
+        CadAttributeKind::BuildingMaterial => {
+            let physical = |key: &str, label: &str| ParameterDefinition {
+                optional: true,
+                min: bound(0.0, true),
+                ..parameter(key, label, ParameterKind::Number)
+            };
+            list.extend([
+                parameter(
+                    "cutHatchRef",
+                    "Schnittschraffur",
+                    ParameterKind::CadAttribute(CadAttributeKind::HatchPattern),
+                ),
+                pen("cutForegroundPen", "Vordergrundstift", false),
+                pen("cutBackgroundPen", "Hintergrundstift", true),
+                parameter(
+                    "surfaceRef",
+                    "Oberfläche",
+                    ParameterKind::CadAttribute(CadAttributeKind::Surface),
+                ),
+                within(
+                    "priority",
+                    "Verschneidungspriorität",
+                    ParameterKind::Integer,
+                    0.0,
+                    999.0,
+                ),
+                physical("physical.conductivity", "Wärmeleitfähigkeit (W/mK)"),
+                physical("physical.density", "Rohdichte (kg/m³)"),
+                physical("physical.heatCapacity", "Wärmekapazität (J/kgK)"),
+            ]);
+        }
+        CadAttributeKind::Assembly => list.push(parameter(
+            "layers",
+            "Schichten",
+            ParameterKind::Table(vec![
+                parameter(
+                    "materialRef",
+                    "Baustoff",
+                    ParameterKind::CadAttribute(CadAttributeKind::BuildingMaterial),
+                ),
+                positive("thickness", "Dicke", ParameterKind::Length),
+                parameter("core", "Kern", ParameterKind::Switch),
+            ]),
+        )),
+    }
+    list
+}
+
+/// The label of the supplied texture `name`, e.g. „Dämmung“ for `daemmung`.
+fn texture_label(name: &str) -> &'static str {
+    match name {
+        "beton" => "Beton",
+        "ziegel" => "Ziegel",
+        "putz" => "Putz",
+        "holz" => "Holz",
+        "daemmung" => "Dämmung",
+        "metall" => "Metall",
+        _ => "Textur",
+    }
+}
+
+/// The values of a new entry of `kind` in `snapshot`, for each parameter of its list: a
+/// valid entry, e.g. „Neuer Layer“, shown, or „Neuer Baustoff“ with the first Hatch Pattern
+/// and Surface of the project.
+pub fn new_cad_attribute_values(
+    snapshot: &ProjectSnapshot,
+    kind: CadAttributeKind,
+) -> Vec<ParameterSetting> {
+    let first = |kind: CadAttributeKind| {
+        snapshot
+            .cad_attributes()
+            .iter()
+            .find(|entry| entry.kind() == kind)
+            .map(|entry| ParameterValue::Text(entry.id().to_string()))
+    };
+    let text = |text: &str| Some(ParameterValue::Text(text.to_string()));
+    let number = |number: f64| Some(ParameterValue::Number(number));
+    let cell = |key: &str, value| ParameterSetting {
+        key: key.to_string(),
+        value,
+    };
+    let name = match kind {
+        CadAttributeKind::Layer => "Neuer Layer",
+        CadAttributeKind::PenSet => "Neues Stiftset",
+        CadAttributeKind::HatchPattern => "Neues Muster",
+        CadAttributeKind::Surface => "Neue Oberfläche",
+        CadAttributeKind::BuildingMaterial => "Neuer Baustoff",
+        CadAttributeKind::Assembly => "Neuer Aufbau",
+    };
+    cad_attribute_parameter_list(kind)
+        .into_iter()
+        .map(|parameter| ParameterSetting {
+            value: match parameter.key.as_str() {
+                "name" => text(name),
+                "visible" => Some(ParameterValue::Switch(true)),
+                "pens" => Some(ParameterValue::Rows(vec![vec![
+                    cell("number", number(1.0)),
+                    cell("color", text("#000000")),
+                    cell("width", number(0.25)),
+                ]])),
+                "kind" => text("solid"),
+                "scale" => text("paper"),
+                "foregroundPen" | "cutForegroundPen" => number(1.0),
+                "opacity" => number(100.0),
+                "color" => text("#cccccc"),
+                "textureSize.0" | "textureSize.1" => number(1.0),
+                "roughness" => number(0.5),
+                "metalness" | "transparency" => number(0.0),
+                "cutHatchRef" => first(CadAttributeKind::HatchPattern),
+                "surfaceRef" => first(CadAttributeKind::Surface),
+                "priority" => number(500.0),
+                "layers" => Some(ParameterValue::Rows(
+                    first(CadAttributeKind::BuildingMaterial)
+                        .map(|material| {
+                            vec![
+                                cell("materialRef", Some(material)),
+                                cell("thickness", number(0.2)),
+                                cell("core", Some(ParameterValue::Switch(true))),
+                            ]
+                        })
+                        .into_iter()
+                        .collect(),
+                )),
+                _ => None,
+            },
+            key: parameter.key,
+        })
+        .collect()
+}
+
+/// The values of `entry` for each parameter of the list of its kind, in its order; `None`
+/// where the entry has none.
+pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
+    cad_attribute_parameter_list(entry.kind())
+        .into_iter()
+        .map(|parameter| ParameterSetting {
+            value: field_at(entry.json(), &parameter.key)
+                .and_then(|value| value_of(value, &parameter.kind)),
+            key: parameter.key,
+        })
+        .collect()
+}
+
+/// The field at `path` (keys and array indices, separated by dots) below `json`.
+fn field_at<'v>(json: &'v Value, path: &str) -> Option<&'v Value> {
+    path.split('.').try_fold(json, |json, key| match json {
+        Value::Array(items) => key.parse::<usize>().ok().and_then(|index| items.get(index)),
+        _ => json.get(key),
+    })
+}
+
+/// `value` of a field as the value of a parameter of `kind`; `None` for `null` or a value
+/// of another kind.
+fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
+    if let ParameterKind::Table(columns) = kind {
+        return value.as_array().map(|rows| {
+            ParameterValue::Rows(
+                rows.iter()
+                    .map(|row| {
+                        columns
+                            .iter()
+                            .map(|column| ParameterSetting {
+                                key: column.key.clone(),
+                                value: row
+                                    .get(&column.key)
+                                    .and_then(|value| value_of(value, &column.kind)),
+                            })
+                            .collect()
+                    })
+                    .collect(),
+            )
+        });
+    }
+    match value {
+        Value::Number(number) => number.as_f64().map(ParameterValue::Number),
+        Value::String(text) => Some(ParameterValue::Text(text.clone())),
+        Value::Bool(switch) => Some(ParameterValue::Switch(*switch)),
+        _ => None,
+    }
+}
+
+/// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
+/// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`) and of other
+/// entries (a Building Material's `cutHatchRef` and `surfaceRef`, the `materialRef` of an
+/// Assembly's layers) that reference it, each counted once. An unused entry is missing.
+pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
+    let mut usages = BTreeMap::new();
+    let mut count = |references: BTreeSet<&str>| {
+        for id in references {
+            *usages.entry(id.to_string()).or_insert(0) += 1;
+        }
+    };
+    for record in snapshot.object_records() {
+        let Some(json) = record.json() else {
+            continue;
+        };
+        let parameters = json.get("parameters");
+        let parameter = |key| parameters.and_then(|parameters| string_field(parameters, key));
+        count(
+            [
+                string_field(json, "layerRef"),
+                parameter("materialRef"),
+                parameter("assemblyRef"),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        );
+    }
+    for entry in snapshot.cad_attributes() {
+        let json = entry.json();
+        let references = match entry.kind() {
+            CadAttributeKind::BuildingMaterial => [
+                string_field(json, "cutHatchRef"),
+                string_field(json, "surfaceRef"),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            CadAttributeKind::Assembly => json
+                .get("layers")
+                .and_then(Value::as_array)
+                .map(|layers| {
+                    layers
+                        .iter()
+                        .filter_map(|layer| string_field(layer, "materialRef"))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            _ => BTreeSet::new(),
+        };
+        count(references);
+    }
+    usages
+}
+
+/// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer that is hidden
+/// (`visible` false). They are left out of every scene.
+pub fn objects_on_hidden_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
+    let hidden: BTreeSet<&str> = snapshot
+        .cad_attributes()
+        .iter()
+        .filter(|entry| entry.kind() == CadAttributeKind::Layer)
+        .filter(|layer| layer.json().get("visible").and_then(Value::as_bool) == Some(false))
+        .map(CadAttribute::id)
+        .collect();
+    snapshot
+        .object_records()
+        .filter_map(|record| record.json())
+        .filter(|json| string_field(json, "layerRef").is_some_and(|layer| hidden.contains(layer)))
+        .filter_map(|json| string_field(json, "id").map(str::to_string))
+        .collect()
+}
+
+/// „Attribute ändern“: the IDs of the new entries and the changed files under `cad/`, in
+/// the order of [`CadAttributeKind::ALL`], then `id-counters.json`. A file without a change
+/// is not among them; a kind without a file gets one.
+pub(crate) fn change_cad_attributes(
+    snapshot: &ProjectSnapshot,
+    edits: &[CadAttributeEdit],
+) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
+    let mut ids = IdAssignment::new(snapshot);
+    let mut files: BTreeMap<CadAttributeKind, Value> = BTreeMap::new();
+    let mut new_ids = Vec::new();
+    for edit in edits {
+        match edit {
+            CadAttributeEdit::Create { kind, settings } => {
+                check_settings(*kind, settings)?;
+                let id = ids.next_id(kind.id_prefix());
+                let mut entry = Map::new();
+                entry.insert("id".to_string(), Value::from(id.as_str()));
+                write(&mut entry, *kind, settings);
+                entries_of(snapshot, &mut files, *kind)?.push(Value::Object(entry));
+                new_ids.push(id);
+            }
+            CadAttributeEdit::Change { id, settings } => {
+                let kind = kind_of(snapshot, id)?;
+                check_settings(kind, settings)?;
+                let entry = entries_of(snapshot, &mut files, kind)?
+                    .iter_mut()
+                    .find(|entry| string_field(entry, "id") == Some(id))
+                    .and_then(Value::as_object_mut)
+                    .ok_or_else(|| no_cad_attribute(id))?;
+                write(entry, kind, settings);
+            }
+            CadAttributeEdit::Delete { id } => {
+                let kind = kind_of(snapshot, id)?;
+                let entries = entries_of(snapshot, &mut files, kind)?;
+                let count = entries.len();
+                entries.retain(|entry| string_field(entry, "id") != Some(id));
+                if entries.len() == count {
+                    return Err(no_cad_attribute(id));
+                }
+                ids.retire(id);
+            }
+        }
+    }
+
+    let mut records: Vec<ChangedRecord> = files
+        .into_iter()
+        .map(|(kind, json)| {
+            ChangedRecord::new(
+                snapshot,
+                kind.record_path(),
+                Some(format_project_record(&json)),
+            )
+        })
+        .filter(|record| record.before() != record.after())
+        .collect();
+    records.extend(ids.changed_record());
+    Ok((new_ids, records))
+}
+
+/// Whether each of `settings` names a parameter of the list of `kind` with a value of its
+/// kind.
+fn check_settings(
+    kind: CadAttributeKind,
+    settings: &[ParameterSetting],
+) -> Result<(), ProjectKernelError> {
+    let list = cad_attribute_parameter_list(kind);
+    let owner = match kind {
+        CadAttributeKind::Assembly => format!("an {}", kind.label()),
+        _ => format!("a {}", kind.label()),
+    };
+    settings
+        .iter()
+        .try_for_each(|setting| check_setting(&list, setting, &owner))
+}
+
+/// The kind of the entry `id` of `snapshot`.
+fn kind_of(snapshot: &ProjectSnapshot, id: &str) -> Result<CadAttributeKind, ProjectKernelError> {
+    snapshot
+        .cad_attributes()
+        .iter()
+        .find(|entry| entry.id() == id)
+        .map(CadAttribute::kind)
+        .ok_or_else(|| no_cad_attribute(id))
+}
+
+fn no_cad_attribute(id: &str) -> ProjectKernelError {
+    ProjectKernelError::invalid_change(format!("{id} is no CAD Attribute of the project"))
+}
+
+/// The `entries` of the file of `kind` as this change leaves it, read from `snapshot` the
+/// first time; a new, empty file if the project has none.
+fn entries_of<'f>(
+    snapshot: &ProjectSnapshot,
+    files: &'f mut BTreeMap<CadAttributeKind, Value>,
+    kind: CadAttributeKind,
+) -> Result<&'f mut Vec<Value>, ProjectKernelError> {
+    let path = kind.record_path();
+    let json = match files.entry(kind) {
+        Entry::Occupied(entry) => entry.into_mut(),
+        Entry::Vacant(entry) => entry.insert(match snapshot.record(path) {
+            Some(record) => record.json().cloned().ok_or_else(|| unreadable(path))?,
+            None => serde_json::json!({
+                "recordSchemaVersion": RECORD_SCHEMA_VERSION,
+                "entries": [],
+            }),
+        }),
+    };
+    json.get_mut("entries")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| unreadable(path))
+}
+
+fn unreadable(path: &str) -> ProjectKernelError {
+    ProjectKernelError::invalid_change(format!("{path} has no readable entries"))
+}
+
+/// Writes `settings` into `entry`, an entry of `kind`: a value in its place or at the end,
+/// `None` removes the field, or makes it `null` where the format wants that (see
+/// [`NULLABLE`]); an object left empty goes too. A Hatch Pattern that is `solid` has no
+/// line families.
+fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[ParameterSetting]) {
+    let list = cad_attribute_parameter_list(kind);
+    for setting in settings {
+        let path: Vec<&str> = setting.key.split('.').collect();
+        match &setting.value {
+            None if NULLABLE.contains(&setting.key.as_str()) => put(entry, &path, Value::Null),
+            None => remove(entry, &path),
+            Some(value) => {
+                let kind = list
+                    .iter()
+                    .find(|parameter| parameter.key == setting.key)
+                    .map_or(&ParameterKind::Text, |parameter| &parameter.kind);
+                put(entry, &path, json_value(value, kind));
+            }
+        }
+    }
+    if kind == CadAttributeKind::HatchPattern
+        && entry.get("kind").and_then(Value::as_str) == Some("solid")
+    {
+        entry.shift_remove("lines");
+    }
+}
+
+/// Sets the field at `path` below `object` to `value`, in its place or at the end, and
+/// creates the objects and arrays on the way (an array where the next key is an index,
+/// filled up with zeros).
+fn put(object: &mut Map<String, Value>, path: &[&str], value: Value) {
+    let Some((first, rest)) = path.split_first() else {
+        return;
+    };
+    if rest.is_empty() {
+        object.insert(first.to_string(), value);
+        return;
+    }
+    let child = object.entry(first.to_string()).or_insert(Value::Null);
+    put_in(child, rest, value);
+}
+
+fn put_in(json: &mut Value, path: &[&str], value: Value) {
+    let Some((first, rest)) = path.split_first() else {
+        *json = value;
+        return;
+    };
+    if let Ok(index) = first.parse::<usize>() {
+        if !json.is_array() {
+            *json = Value::Array(Vec::new());
+        }
+        let items = json.as_array_mut().expect("made an array just now");
+        while items.len() <= index {
+            items.push(Value::from(0));
+        }
+        put_in(&mut items[index], rest, value);
+    } else {
+        if !json.is_object() {
+            *json = Value::Object(Map::new());
+        }
+        let object = json.as_object_mut().expect("made an object just now");
+        put(object, path, value);
+    }
+}
+
+/// Removes the field at `path` below `object`, and an object that it leaves empty.
+fn remove(object: &mut Map<String, Value>, path: &[&str]) {
+    match path {
+        [] => {}
+        [last] => {
+            object.shift_remove(*last);
+        }
+        [first, rest @ ..] => {
+            if let Some(Value::Object(child)) = object.get_mut(*first) {
+                remove(child, rest);
+                if child.is_empty() {
+                    object.shift_remove(*first);
+                }
+            }
+        }
+    }
+}

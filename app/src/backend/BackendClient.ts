@@ -1,4 +1,9 @@
 import type {
+  AllStoreysScene,
+  CadAttributeEdit,
+  CadAttributeEntry,
+  CadAttributeKind,
+  CadAttributeList,
   ChangeResult,
   ChangeStatus,
   CornerMove,
@@ -7,13 +12,24 @@ import type {
   GeometryHint,
   ModelCommit,
   NewWall,
+  ObjectParameter,
+  ParameterBound,
+  ParameterCondition,
+  ParameterDefinition,
+  ParameterGroup,
+  ParameterKind,
+  ParameterOption,
+  ParameterSetting,
+  ParameterValue,
   ProjectDiagnostic,
+  ProjectSettings,
   ProjectState,
   ProjectStorey,
+  ProjectUnits,
   RecentProject,
-  ReferenceSide,
   Result,
   SceneMesh,
+  SceneSurface,
   SceneWall,
   StoreyEntry,
   StoreyScene,
@@ -24,6 +40,11 @@ import type {
 } from "./bindings";
 
 export type {
+  AllStoreysScene,
+  CadAttributeEdit,
+  CadAttributeEntry,
+  CadAttributeKind,
+  CadAttributeList,
   ChangeResult,
   ChangeStatus,
   CornerMove,
@@ -32,13 +53,24 @@ export type {
   GeometryHint,
   ModelCommit,
   NewWall,
+  ObjectParameter,
+  ParameterBound,
+  ParameterCondition,
+  ParameterDefinition,
+  ParameterGroup,
+  ParameterKind,
+  ParameterOption,
+  ParameterSetting,
+  ParameterValue,
   ProjectDiagnostic,
+  ProjectSettings,
   ProjectState,
   ProjectStorey,
+  ProjectUnits,
   RecentProject,
-  ReferenceSide,
   Result,
   SceneMesh,
+  SceneSurface,
   SceneWall,
   StoreyEntry,
   StoreyScene,
@@ -95,7 +127,11 @@ export interface BackendClient {
   /**
    * Creates a straight wall in the open project („Wand anlegen“) on the Storey
    * `wall.baseStorey`, with its axis from `wall.start` to `wall.end` (project coordinates
-   * in metres) and the given thickness and height. The Project Kernel validates it: a wall
+   * in metres) and the parameters `wall.parameters` of its Main Node, e.g. the
+   * Werkzeug-Voreinstellungen ({@link toolPresets}). A reference the project lacks falls
+   * back instead of blocking the wall (a Layer to the first Layer, an Assembly to the
+   * thickness 0.24 m without Building Material, a Building Material to none), and `notice`
+   * says so; a parameter whose condition does not hold is left out. The Project Kernel validates it: a wall
    * that would give the project a Validation Error is `blocked`, nothing is written, and
    * `message` holds the kernel's text for the user. Either way `state` is the state of the
    * project afterwards. An error means there is no open project or the project folder could
@@ -151,17 +187,97 @@ export interface BackendClient {
   splitWall(wallSplit: WallSplit): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
-   * Gives the wall `wallId` of the open project the total thickness `thickness`, in metres
-   * („Dicke ändern“, the Undo Step of that name). Its axis, the reference line, stays where it
-   * is, and so do its windows and doors; only that wall goes to the Geometry Engine again. A
-   * thickness of zero or less is `blocked`, nothing is written, and `message` says „Die
-   * Dicke wurde nicht geändert: …“. Either way `state` is the state of the project
-   * afterwards. An error means there is no open project, `wallId` names no wall, or the
-   * project folder could not be read or written. The floor plan no longer offers it (*Kante
-   * versetzen* is gone, see `Documentation/zeichenwerkzeuge/wand.md`); it stays for the
-   * settings dialog of M3, where the thickness is changed.
+   * The parameter list of the Main Node of the tool `tool` (e.g. `wall`), from which the
+   * settings dialog is built: per parameter its key, label, group, kind, bounds and the
+   * condition under which its field applies, with the CAD Attributes and Storeys of the open
+   * project as the options of the fields that reference them. An error without an open
+   * project or for a tool without a list.
    */
-  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>>;
+  parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>>;
+
+  /**
+   * The values of the components `entityIds` of the open project, per parameter of their
+   * list: the value they all have, or `varied` („verschieden“) where they differ. An error
+   * without an open project, for an ID that is no 3D Object or a component without a
+   * parameter list.
+   */
+  objectParameters(entityIds: string[]): Promise<Result<ObjectParameter[], ErrorMessage>>;
+
+  /**
+   * „Einstellungen ändern“: gives the components `entityIds` of the open project the values
+   * of `settings` and nothing else, in one change, the Undo Step „Einstellungen ändern“. A
+   * new Reference Side keeps the body where it is (the axis moves to the new reference line);
+   * a thickness or an Assembly replaces the other; a new thickness keeps the axis. A change
+   * that would give the project a Validation Error (e.g. a thickness of zero) is `blocked`,
+   * nothing is written, and `message` reads „Die Einstellungen wurden nicht geändert: …“.
+   * Either way `state` is the state of the project afterwards. An error means there is no
+   * open project, the kernel refuses the change as invalid („invalid change: …“: no ID, an
+   * unknown one, an unknown key, a value of the wrong kind, a field whose condition does not
+   * hold), or the project folder could not be read or written.
+   */
+  changeObjectParameters(
+    entityIds: string[],
+    settings: ParameterSetting[],
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * The Project Settings of the open project for the dialog „Projekt-Einstellungen“: the
+   * parameter list (project name, project info, units, reference elevation; keys are the
+   * paths below `settings` in `project.json`, e.g. `units.length`, and `name`) with the value
+   * of each parameter, missing ones as their defaults. An error without an open project.
+   */
+  projectSettings(): Promise<Result<ProjectSettings, ErrorMessage>>;
+
+  /**
+   * „Projekt-Einstellungen ändern“: gives `project.json` of the open project the values of
+   * `settings` and nothing else, in one change, the Undo Step „Projekt-Einstellungen
+   * ändern“. No component changes, whatever the units; `state.units` holds the new ones. A
+   * value the project may not have (e.g. 9 decimals) is `blocked`, nothing is written, and
+   * `message` reads „Die Projekt-Einstellungen wurden nicht geändert: …“. An error means
+   * there is no open project, the kernel refuses the change as invalid („invalid change:
+   * …“: an unknown key, a value of the wrong kind or an option the list does not have, an
+   * empty project name), or the project folder could not be read or written.
+   */
+  changeProjectSettings(settings: ParameterSetting[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * The Werkzeug-Voreinstellungen of the tool `tool` (e.g. `wall`), per user in the
+   * user-local folder, not in the project: a value for each parameter of its Main Node's
+   * list ({@link parameterList}), as saved, else the standard value (for the wall height
+   * 2.80 m, thickness 0.24 m, Reference Side centre, straight, on the Layer „Wand“). A
+   * reference the open project lacks is given as saved. An error without an open project or
+   * for a tool without a list.
+   */
+  toolPresets(tool: string): Promise<Result<ParameterSetting[], ErrorMessage>>;
+
+  /**
+   * Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the other values
+   * stay, and they outlast a restart. No change to the project and no Undo Step. An error
+   * for a tool without a list, an unknown key or a value of the wrong kind („invalid change:
+   * …“), or if the file could not be written.
+   */
+  saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>>;
+
+  /**
+   * The CAD Attributes of the open project for the attribute editors, one list per kind
+   * (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly): the parameter
+   * list of an entry, the values a new entry starts with (`newValues`), and each entry with
+   * its values and `usages`, how many components and other entries use it. An error without
+   * an open project.
+   */
+  cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>>;
+
+  /**
+   * „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
+   * open project as `edits` say, all in one change, the Undo Step „Attribute ändern“; a new
+   * entry gets its ID from the core. A change that would give the project a Validation
+   * Error (e.g. deleting a Layer a wall is on) is `blocked`, nothing is written, and
+   * `message` reads „Die Attribute wurden nicht geändert: …“. An error means there is no
+   * open project, the kernel refuses the change as invalid („invalid change: …“: an unknown
+   * ID or key, a value of the wrong kind), or the project folder could not be read or
+   * written.
+   */
+  changeCadAttributes(edits: CadAttributeEdit[]): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
    * Rückgängig: takes back the latest change of the open project, its Undo Step, which

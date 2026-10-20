@@ -265,6 +265,27 @@ test("a connected corner takes the connected wall along in the preview, and a ta
   ]);
 });
 
+test("a target within 10 px of the reference line of a wall, between its ends, snaps onto the line and connects the corner there as T", async () => {
+  const backend = connectedCornerBackend();
+  const moveCorner = vi.spyOn(backend, "moveCorner");
+  const plan = await openPlan(backend);
+  // Selects wall-002 at (3.75, −0.03), then starts at 1 px before its end (4, 0).
+  fireEvent.click(plan, { clientX: 680, clientY: 305 });
+  fireEvent.click(plan, AT_END_OF_WALL_002);
+
+  // (3.03125, 0.5): 5 px right of the reference line of wall-003 from (3, 1) to (3, −1).
+  const nearWall003 = { clientX: 565, clientY: 220 };
+  fireEvent.pointerMove(plan, { ...nearWall003, pointerId: 1 });
+  fireEvent.click(plan, nearWall003);
+
+  expect(moveCorner).toHaveBeenCalledExactlyOnceWith({
+    corner: { wallId: "wall-002", end: "end" },
+    target: [3, 0.5],
+    connections: [],
+    bodies: ["wall-003"],
+  });
+});
+
 test("like the kernel, the mock blocks a corner moved beside a wall end it is to be connected to", async () => {
   const backend = connectedCornerBackend();
   await openPlan(backend);
@@ -305,7 +326,7 @@ function lCornerBackend(): MockBackendClient {
         entityId: "wall-002",
         start: { x: 4, y: 0 },
         end: { x: 4, y: 1 },
-        measures: { referenceSide: "right" },
+        measures: { referenceOffset: 0.24 },
       },
     ]),
   ];

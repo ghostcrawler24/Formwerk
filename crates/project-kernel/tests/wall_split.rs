@@ -38,11 +38,14 @@ fn create_wall(
         base_storey: "storey-ground".to_string(),
         start,
         end,
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            project_kernel::ParameterSetting::number("height", 2.8),
+            project_kernel::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: WallConnections {
             start: connections,
             end: Vec::new(),
+            ..WallConnections::default()
         },
     };
     let outcome = apply_change(fixture.path(), &ProjectChange::CreateWall(wall)).unwrap();
@@ -125,6 +128,7 @@ fn splitting_a_wall_in_the_middle_with_a_target_beside_it_gives_two_connected_wa
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground",
     "connections": {
@@ -262,6 +266,7 @@ fn what_sits_in_a_window_that_goes_into_the_new_wall_goes_into_its_folder_as_wel
   "type": "window",
   "role": "subblock",
   "name": "Part Of The Window",
+  "layerRef": "layer-001",
   "references": {{
     "hostRef": "{host}"
   }},

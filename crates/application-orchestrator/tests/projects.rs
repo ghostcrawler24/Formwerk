@@ -137,6 +137,106 @@ fn opening_a_valid_project_without_repository_sets_one_up_and_remembers_the_proj
 }
 
 #[test]
+fn opening_a_project_from_m2_completes_cad_attributes_and_layers_as_working_changes() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Altbau");
+    folder.write("project.json", minimal_record("project.json"));
+    folder.write("storeys.json", minimal_record("storeys.json"));
+    // A wall as M2 wrote it, without cad/ and without layerRef.
+    folder.write(
+        "objects/wall-001/object.json",
+        r#"{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wand",
+  "references": { "baseStorey": "storey-ground" },
+  "placement": { "coordinateFrame": "project", "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] },
+  "parameters": { "height": 2.8, "thickness": 0.24, "referenceSide": "center" }
+}
+"#,
+    );
+    let repository = git2::Repository::init(folder.path()).unwrap();
+    commit_everything(&repository);
+    let mut orchestrator = orchestrator(&user_data);
+
+    let state = orchestrator
+        .open_project(folder.path())
+        .expect("a project from M2 should open");
+
+    assert_eq!(state.diagnostics, []);
+    assert_eq!(state.undo, None, "the completion is no Undo Step");
+    let wall = fs::read_to_string(folder.path().join("objects/wall-001/object.json")).unwrap();
+    assert!(wall.contains("\"layerRef\": \"layer-001\""), "{wall}");
+    let mut changed = repository
+        .statuses(Some(
+            git2::StatusOptions::new()
+                .include_untracked(true)
+                .recurse_untracked_dirs(true),
+        ))
+        .unwrap()
+        .iter()
+        .map(|entry| entry.path().unwrap().to_string())
+        .collect::<Vec<_>>();
+    changed.sort();
+    assert_eq!(
+        changed,
+        [
+            "cad/assemblies.json",
+            "cad/building-materials.json",
+            "cad/hatch-patterns.json",
+            "cad/layers.json",
+            "cad/pen-sets.json",
+            "cad/surfaces.json",
+            "id-counters.json",
+            "objects/wall-001/object.json",
+        ],
+        "the completion shows as Working Changes"
+    );
+}
+
+#[test]
+fn opening_a_project_from_m2_with_another_validation_error_still_completes_it() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Altbau");
+    folder.write("project.json", minimal_record("project.json"));
+    folder.write("storeys.json", minimal_record("storeys.json"));
+    // A wall as M2 wrote it, edited by hand: it lost its height.
+    folder.write(
+        "objects/wall-001/object.json",
+        r#"{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "references": { "baseStorey": "storey-ground" },
+  "placement": { "coordinateFrame": "project", "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] },
+  "parameters": { "thickness": 0.24 }
+}
+"#,
+    );
+    let mut orchestrator = orchestrator(&user_data);
+
+    let state = orchestrator
+        .open_project(folder.path())
+        .expect("a project from M2 with an error should open");
+
+    assert!(folder.path().join("cad/layers.json").is_file());
+    let wall = fs::read_to_string(folder.path().join("objects/wall-001/object.json")).unwrap();
+    assert!(wall.contains("\"layerRef\": \"layer-001\""), "{wall}");
+    assert_eq!(
+        state
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>(),
+        ["wall wall-001 must declare parameters.height"],
+        "only the error the completion does not mend is left"
+    );
+}
+
+#[test]
 fn a_new_repository_keeps_the_lines_of_an_existing_gitignore_and_adds_the_cache() {
     let user_data = UserDataFolder::new();
     let fixture = ProjectFixture::empty_project();
@@ -202,6 +302,7 @@ fn a_project_with_a_validation_error_opens_and_its_state_holds_the_error() {
   "recordSchemaVersion": 1,
   "type": "wall",
   "role": "block",
+  "layerRef": "layer-001",
   "references": { "baseStorey": "storey-ground" },
   "placement": { "coordinateFrame": "project", "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] },
   "parameters": { "thickness": 0.24 }

@@ -4,6 +4,7 @@
   "type": "wall",
   "role": "block",
   "name": "Wall Missing Thickness Rule",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },

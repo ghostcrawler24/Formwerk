@@ -2,6 +2,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+mod axis_arc;
+mod cad_attribute_change;
+mod cad_attributes;
+mod cad_validation;
 mod change_application;
 mod change_summary;
 mod connection;
@@ -13,15 +17,23 @@ mod derivation;
 mod id_counters;
 mod moving;
 mod numerical_interpretation;
+mod object_parameters;
+mod plan_attributes;
+mod project_settings;
 mod reference_side_switch;
 mod representation;
 mod restoration;
 mod storey_change;
-mod thickness_change;
 mod validation;
 mod wall_split;
 mod writing;
 
+pub use axis_arc::AxisArc;
+pub use cad_attribute_change::{
+    CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
+    new_cad_attribute_values, objects_on_hidden_layers,
+};
+pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, wall_layer};
 pub use change_application::{
     ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
 };
@@ -34,11 +46,24 @@ pub use corner_move::CornerMove;
 pub use creation::create_project;
 pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
-    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, WallParameters,
-    derive_project_outputs, derive_wall_parameters,
+    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
+    WallLayer, WallParameters, derive_project_outputs, derive_surfaces, derive_wall_parameters,
+};
+pub use object_parameters::{
+    ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
+    ParameterOption, ParameterSetting, ParameterValue, applicable_settings, check_tool_setting,
+    object_parameters, parameter_list, tool_standard_values,
+};
+pub use plan_attributes::{
+    CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,
+    derive_hatch_patterns, derive_pens,
+};
+pub use project_settings::{
+    AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit, project_settings,
+    project_settings_parameter_list,
 };
 pub use representation::{
-    AnnotationObject, Asset, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,
+    AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,
     ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot, ProvenanceLog, Storey,
     View, ViewOverride, load_project,
 };

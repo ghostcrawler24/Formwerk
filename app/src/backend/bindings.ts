@@ -64,9 +64,11 @@ async projectState() : Promise<Result<ProjectState, ErrorMessage>> {
 }
 },
 /**
- * Creates a straight wall in the open project („Wand anlegen“): the Project Kernel
+ * Creates a straight wall with the parameters `wall.parameters` (e.g. the
+ * Werkzeug-Voreinstellungen) in the open project („Wand anlegen“): the Project Kernel
  * applies and validates the change and writes it unless it is blocked; the result holds
- * the state of the project afterwards. A blocked wall is a result with the kernel's
+ * the state of the project afterwards. A reference the project lacks falls back (Layer:
+ * the first; Assembly: thickness 0.24 m without Building Material), and `notice` says so. A blocked wall is a result with the kernel's
  * message, not an error; an error means there is no open project or the project folder
  * could not be read or written.
  */
@@ -138,17 +140,135 @@ async splitWall(wallSplit: WallSplit) : Promise<Result<ChangeResult, ErrorMessag
 }
 },
 /**
- * Gives the wall `wall_id` of the open project the total thickness `thickness`, in metres
- * („Dicke ändern“, the Undo Step of that name): the Project Kernel writes it, its axis, the
- * reference line, stays, and only that wall goes to the Geometry Engine again; the result
- * holds the state of the project afterwards. A thickness of zero or less is blocked, a
- * result with the kernel's message („Die Dicke wurde nicht geändert: …“), not an error; an
- * error means there is no open project, `wall_id` names no wall, or the project folder could
- * not be read or written.
+ * The parameter list of the Main Node of the tool `tool` (e.g. `wall`): per parameter its
+ * key, label, group, kind, bounds and the condition under which its field applies, with
+ * the CAD Attributes and Storeys of the open project as the options of the fields that
+ * reference them. The settings dialog is built from it. An error without an open project
+ * or for a tool without a list.
  */
-async changeThickness(wallId: string, thickness: number) : Promise<Result<ChangeResult, ErrorMessage>> {
+async parameterList(tool: string) : Promise<Result<ParameterDefinition[], ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("change_thickness", { wallId, thickness }) };
+    return { status: "ok", data: await TAURI_INVOKE("parameter_list", { tool }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The values of the components `entity_ids` of the open project, per parameter: the value
+ * they all have, or `varied` („verschieden“) where they differ. An error without an open
+ * project, for an ID that is no 3D Object or a component without a parameter list.
+ */
+async objectParameters(entityIds: string[]) : Promise<Result<ObjectParameter[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("object_parameters", { entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Einstellungen ändern“: gives the components `entity_ids` of the open project the values
+ * of `settings` and nothing else, in one change, the Undo Step „Einstellungen ändern“. A new
+ * Reference Side keeps the body where it is; a thickness or an Assembly replaces the other.
+ * A change the Project Kernel blocks (e.g. a thickness of zero) is a result with its message
+ * („Die Einstellungen wurden nicht geändert: …“), not an error; an error means there is no
+ * open project, the kernel refuses the change as invalid (no ID, an unknown one, an unknown
+ * key, a value of the wrong kind, a field whose condition does not hold), or the project
+ * folder could not be read or written.
+ */
+async changeObjectParameters(entityIds: string[], settings: ParameterSetting[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_object_parameters", { entityIds, settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Project Settings of the open project for the dialog „Projekt-Einstellungen“: the
+ * parameter list (project name, project info, units, reference elevation) with the value
+ * of each parameter. An error without an open project.
+ */
+async projectSettings() : Promise<Result<ProjectSettings, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("project_settings") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Projekt-Einstellungen ändern“: gives `project.json` of the open project the values of
+ * `settings` and nothing else, in one change, the Undo Step „Projekt-Einstellungen ändern“.
+ * No component changes, whatever the units. A change the Project Kernel blocks (e.g. 9
+ * decimals) is a result with its message („Die Projekt-Einstellungen wurden nicht geändert:
+ * …“), not an error; an error means there is no open project, the kernel refuses the change
+ * as invalid (an unknown key, a value of the wrong kind, an empty project name), or the
+ * project folder could not be read or written.
+ */
+async changeProjectSettings(settings: ParameterSetting[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_project_settings", { settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Werkzeug-Voreinstellungen of the tool `tool` (e.g. `wall`), per user in the
+ * user-local folder: a value for each parameter of its Main Node's list, as saved, else the
+ * standard value. A reference the open project lacks is given as saved; „Wand anlegen“
+ * replaces it. An error without an open project or for a tool without a list.
+ */
+async toolPresets(tool: string) : Promise<Result<ParameterSetting[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("tool_presets", { tool }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the other values
+ * stay. No change to the project and no Undo Step. An error for a tool without a list, an
+ * unknown key or a value of the wrong kind („invalid change: …“), or if the file in the
+ * user-local folder could not be written.
+ */
+async saveToolPresets(tool: string, settings: ParameterSetting[]) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_tool_presets", { tool, settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The CAD Attributes of the open project for the attribute editors, one list per kind
+ * (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly): the parameter list
+ * of an entry, the values a new entry starts with, and each entry with its values and how
+ * many components and other entries use it. An error without an open project.
+ */
+async cadAttributes() : Promise<Result<CadAttributeList[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("cad_attributes") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
+ * open project as `edits` say, all in one change, the Undo Step „Attribute ändern“. A new
+ * entry gets its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a
+ * Layer a wall is on) is a result with its message („Die Attribute wurden nicht geändert:
+ * …“), not an error; an error means there is no open project, the kernel refuses the
+ * change as invalid (an unknown ID or key, a value of the wrong kind), or the project
+ * folder could not be read or written.
+ */
+async changeCadAttributes(edits: CadAttributeEdit[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_cad_attributes", { edits }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -276,6 +396,77 @@ async switchReferenceSides(wallIds: string[]) : Promise<Result<ChangeResult, Err
 /** user-defined types **/
 
 /**
+ * The scene of all Storeys for the 3D view: the display meshes of every wall whose Base
+ * Storey is a Storey of the project, each at its height, and the Surfaces they use.
+ */
+export type AllStoreysScene = { 
+/**
+ * One display mesh per layer of each wall, in the order of the project's 3D Objects
+ * and then of the layers; the meshes of the Storeys' scenes, of all of them together. A
+ * wall the engine rejects is missing here and stands in the geometry hints instead.
+ */
+meshes: SceneMesh[]; 
+/**
+ * The Surfaces the meshes name, each once, in the order of their first mesh.
+ */
+surfaces: SceneSurface[] }
+/**
+ * The unit of angles: degrees.
+ */
+export type AngleUnit = "deg"
+/**
+ * The unit of areas: square metres.
+ */
+export type AreaUnit = "m2"
+/**
+ * One edit of „Attribute ändern“, as the UI sends it.
+ */
+export type CadAttributeEdit = 
+/**
+ * A new entry of `kind` with the values of `settings`; the kernel gives it its ID.
+ */
+{ action: "create"; kind: CadAttributeKind; settings: ParameterSetting[] } | 
+/**
+ * The entry `id` gets the values of `settings`.
+ */
+{ action: "change"; id: string; settings: ParameterSetting[] } | 
+/**
+ * The entry `id` is deleted.
+ */
+{ action: "delete"; id: string }
+/**
+ * One entry of a CAD Attribute.
+ */
+export type CadAttributeEntry = { id: string; name: string; 
+/**
+ * The value of each parameter of its kind's list (never `varied`).
+ */
+values: ObjectParameter[]; 
+/**
+ * How many components and other entries use it; it cannot be deleted while above 0.
+ */
+usages: number }
+/**
+ * Kind of a CAD Attribute, one per file under `cad/`.
+ */
+export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly"
+/**
+ * The entries of one kind of CAD Attribute, for its editor.
+ */
+export type CadAttributeList = { kind: CadAttributeKind; 
+/**
+ * The parameter list of an entry of the kind, e.g. name and „Sichtbar“ of a Layer.
+ */
+parameters: ParameterDefinition[]; 
+/**
+ * The values a new entry starts with, e.g. „Neuer Layer“, shown.
+ */
+newValues: ObjectParameter[]; 
+/**
+ * The entries, in the order of their file.
+ */
+entries: CadAttributeEntry[] }
+/**
  * Result of a change to the open project.
  */
 export type ChangeResult = { 
@@ -294,6 +485,11 @@ report: ProjectDiagnostic[];
  * file changed outside Formwerk.
  */
 message: string | null; 
+/**
+ * A short notice for the UI beside the result, e.g. that „Wand anlegen“ replaced a
+ * reference of the Werkzeug-Voreinstellungen the project lacks. Left out without one.
+ */
+notice?: string | null; 
 /**
  * State of the open project after the change, reloaded through the kernel; for a
  * blocked change the state before it.
@@ -328,7 +524,12 @@ target: [number, number];
  * The wall ends at the target the corner is connected to (Verknüpfung), e.g. the end
  * the pointer snapped to and the ends connected to it; none if left out.
  */
-connections?: WallEndRef[] }
+connections?: WallEndRef[]; 
+/**
+ * IDs of the walls on whose body (reference line) the corner is connected as T at the
+ * target, e.g. the wall the pointer snapped to; none if left out.
+ */
+bodies?: string[] }
 /**
  * Level of a [`ProjectDiagnostic`].
  */
@@ -364,6 +565,34 @@ entityId: string;
  */
 message: string }
 /**
+ * Whether a Hatch Pattern is a solid fill or made of line families.
+ */
+export type HatchKind = 
+/**
+ * The area is filled with the foreground pen.
+ */
+"solid" | 
+/**
+ * Families of parallel lines in the foreground pen.
+ */
+"lines"
+/**
+ * What the spacings of a Hatch Pattern are measured in.
+ */
+export type HatchScale = 
+/**
+ * Millimetres on paper: the pattern looks equally dense at every zoom.
+ */
+"paper" | 
+/**
+ * Metres in the model: the pattern has its true size.
+ */
+"model"
+/**
+ * The unit of lengths: metres, centimetres or millimetres.
+ */
+export type LengthUnit = "m" | "cm" | "mm"
+/**
  * A Model Commit that was made.
  */
 export type ModelCommit = { 
@@ -388,19 +617,128 @@ start: [number, number];
  */
 end: [number, number]; 
 /**
- * Thickness of the wall.
+ * The parameters of the wall's Main Node, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: height, Reference Side, thickness or Assembly, Layer.
  */
-thickness: number; 
-/**
- * Height of the wall above its Base Storey.
- */
-height: number; 
+parameters: ParameterSetting[]; 
 /**
  * The wall ends the new wall is connected to at its start and its end (Verknüpfung),
  * e.g. the end the wall tool snapped to; none if left out. The kernel writes each
  * connection into both walls.
  */
 connections?: WallConnections }
+/**
+ * The value of a parameter across the components asked for.
+ */
+export type ObjectParameter = { key: string; 
+/**
+ * The value all of them have; `null` if they have none, or if it is varied.
+ */
+value: ParameterValue | null; 
+/**
+ * Whether the components have different values („verschieden“).
+ */
+varied: boolean }
+/**
+ * What an outline of the floor plan shows.
+ */
+export type OutlineKind = 
+/**
+ * The outline of a cut area.
+ */
+"cut" | 
+/**
+ * The outline of a wall below the cut plane, seen from above.
+ */
+"view"
+/**
+ * A lower or upper bound of a number.
+ */
+export type ParameterBound = { value: number; 
+/**
+ * Whether the bound itself is allowed.
+ */
+inclusive: boolean }
+/**
+ * When a field applies: while the parameter `key` has one of `values` (`null` for none),
+ * or with `negated` while it has none of them.
+ */
+export type ParameterCondition = { key: string; values: (ParameterValue | null)[]; negated: boolean }
+/**
+ * One parameter of a Main Node, from which the UI builds its field.
+ */
+export type ParameterDefinition = { 
+/**
+ * Name of the value, as in the record, e.g. `thickness`.
+ */
+key: string; 
+/**
+ * Label of the field, e.g. „Dicke“.
+ */
+label: string; 
+/**
+ * The group the field is shown in.
+ */
+group: ParameterGroup; 
+/**
+ * What the parameter holds, and so which field it gets.
+ */
+kind: ParameterKind; 
+/**
+ * For [`ParameterKind::CadAttribute`], the kind of CAD Attribute it references.
+ */
+attributeKind: CadAttributeKind | null; 
+/**
+ * What can be chosen: the options of a choice, the entries of the CAD Attribute kind
+ * (ID and name) or the Storeys of the project; none for the other kinds.
+ */
+options: ParameterOption[]; 
+/**
+ * Whether the parameter may have no value, e.g. a wall without Building Material.
+ */
+optional: boolean; 
+/**
+ * Lower bound of a number.
+ */
+min: ParameterBound | null; 
+/**
+ * Upper bound of a number.
+ */
+max: ParameterBound | null; 
+/**
+ * When the field applies; always without one.
+ */
+condition: ParameterCondition | null; 
+/**
+ * For [`ParameterKind::Table`], the columns of a row; none for the other kinds.
+ */
+columns: ParameterDefinition[] }
+/**
+ * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
+ * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, and „Allgemein“ for
+ * a CAD Attribute entry.
+ */
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general"
+/**
+ * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
+ * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
+ * and off, a free text, a colour `#rrggbb`, or a table of rows with a value per column.
+ */
+export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table"
+/**
+ * Something to choose: the value stored and its label.
+ */
+export type ParameterOption = { value: string; label: string }
+/**
+ * A parameter to set, with its new value; `null` for none, e.g. no Building Material.
+ */
+export type ParameterSetting = { key: string; value: ParameterValue | null }
+/**
+ * The value of a parameter: a number (lengths in metres, angles in degrees), a text
+ * (choices, IDs and colours), a switch, or the rows of a table, each with a setting per
+ * column.
+ */
+export type ParameterValue = number | string | boolean | ParameterSetting[][]
 /**
  * A Validation Error or Warning of the Project Kernel.
  */
@@ -422,6 +760,11 @@ recordPath: string | null;
  */
 message: string }
 /**
+ * The Project Settings for the dialog: the parameter list and the value of each of its
+ * parameters (never `varied`).
+ */
+export type ProjectSettings = { parameters: ParameterDefinition[]; values: ObjectParameter[] }
+/**
  * State of the open project after every operation.
  */
 export type ProjectState = { 
@@ -433,6 +776,11 @@ folder: string;
  * Project name from `project.json`; empty if the kernel cannot read one.
  */
 name: string; 
+/**
+ * The units of the Project Settings, in which the UI shows and takes lengths and
+ * angles; the defaults where `project.json` has none.
+ */
+units: ProjectUnits; 
 /**
  * The project's Storeys in the order of `storeys.json`.
  */
@@ -449,6 +797,10 @@ geometryHints: GeometryHint[];
  * The scene of each Storey, in the order of `storeys`.
  */
 scenes: StoreyScene[]; 
+/**
+ * The scene of all Storeys together, for the 3D view.
+ */
+allStoreysScene: AllStoreysScene; 
 /**
  * Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
  * if there is none.
@@ -481,6 +833,11 @@ elevation: number;
  */
 height: number }
 /**
+ * The units lengths, areas, volumes and angles are entered and shown in, each with its
+ * decimals. Stored is always m, m², m³ and degrees.
+ */
+export type ProjectUnits = { length: LengthUnit; lengthDecimals: number; area: AreaUnit; areaDecimals: number; volume: VolumeUnit; volumeDecimals: number; angle: AngleUnit; angleDecimals: number }
+/**
  * A recently used project.
  */
 export type RecentProject = { 
@@ -498,26 +855,80 @@ name: string;
  */
 lastOpened: string }
 /**
- * Where the axis of a wall lies on its body, looking from the start to the end point of
- * the axis: on its left long edge, on its right one, or in the middle between them.
+ * A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers
+ * of the same Building Material, which show without a line between them.
  */
-export type ReferenceSide = 
+export type SceneCutPolygon = { 
 /**
- * The axis is the left long edge; the thickness grows to the right.
+ * ID of the wall's 3D Object.
  */
-"left" | 
+entityId: string; 
 /**
- * The axis is the right long edge; the thickness grows to the left.
+ * Indices of the layers, counted from 0 at the wall's left face.
  */
-"right" | 
+layers: number[]; 
 /**
- * The axis lies in the middle; half the thickness on each side.
+ * The closed polygon, `[x, y]` in metres, its corners without repeating the first;
+ * arcs split into chords no farther than 1 mm from them.
  */
-"center"
+points: ([number, number])[]; 
 /**
- * Display mesh of one 3D Object as number sequences, in project coordinates (metres) with
- * Z up. Every face has its own vertices; triangles run counter-clockwise seen from
- * outside.
+ * ID of the Hatch Pattern of the Building Material's cut (see `hatchPatterns`).
+ */
+hatchPatternId: string; 
+/**
+ * Pen number of the pattern's lines or solid fill (see `pens`).
+ */
+foregroundPen: number; 
+/**
+ * Pen number of the fill behind the pattern; `null` for a transparent background.
+ */
+backgroundPen: number | null }
+/**
+ * One family of parallel lines of a Hatch Pattern.
+ */
+export type SceneHatchLine = { 
+/**
+ * Direction in degrees, counter-clockwise from the x axis.
+ */
+angle: number; 
+/**
+ * Distance between neighbouring lines, in the pattern's scale.
+ */
+spacing: number; 
+/**
+ * Shift of the lines across their direction from the project origin, in the
+ * pattern's scale.
+ */
+offset: number }
+/**
+ * A Hatch Pattern (CAD Attribute) as the floor plan draws it.
+ */
+export type SceneHatchPattern = { 
+/**
+ * ID of the Hatch Pattern.
+ */
+id: string; 
+/**
+ * Solid fill or line families.
+ */
+kind: HatchKind; 
+/**
+ * The line families; none for a solid fill.
+ */
+lines: SceneHatchLine[]; 
+/**
+ * Whether the spacings are millimetres on paper or metres in the model.
+ */
+scale: HatchScale; 
+/**
+ * Opacity of the foreground from 0 to 100 (Mischschraffur).
+ */
+opacity: number }
+/**
+ * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
+ * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
+ * seen from outside. A 3D Object has one mesh per layer.
  */
 export type SceneMesh = { 
 /**
@@ -535,7 +946,89 @@ normals: number[];
 /**
  * Every three indices into the vertices form one triangle.
  */
-indices: number[] }
+indices: number[]; 
+/**
+ * Index of the layer the mesh shows, counted from 0 at the wall's left face (seen from
+ * the start to the end of its axis).
+ */
+layerIndex: number; 
+/**
+ * ID of the Surface of the layer's Building Material (see the Storey's `surfaces`);
+ * `null` for a layer without one.
+ */
+surfaceId: string | null }
+/**
+ * A closed outline in the floor plan, drawn with a pen.
+ */
+export type SceneOutline = { 
+/**
+ * ID of the wall's 3D Object.
+ */
+entityId: string; 
+/**
+ * The closed outline, `[x, y]` in metres, its corners without repeating the first.
+ */
+points: ([number, number])[]; 
+/**
+ * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+ */
+pen: number; 
+/**
+ * Whether it is the outline of a cut area or a view line of a wall below the cut plane.
+ */
+kind: OutlineKind }
+/**
+ * A pen of the Pen Set.
+ */
+export type ScenePen = { 
+/**
+ * Pen number, 1 to 255.
+ */
+number: number; 
+/**
+ * Colour as `#rrggbb`.
+ */
+color: string; 
+/**
+ * Width in millimetres on paper; the floor plan draws it at the scale 1:100.
+ */
+width: number }
+/**
+ * A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
+ */
+export type SceneSurface = { 
+/**
+ * ID of the Surface.
+ */
+id: string; 
+/**
+ * Name of the Surface.
+ */
+name: string; 
+/**
+ * Colour as `#rrggbb`.
+ */
+color: string; 
+/**
+ * Supplied texture as `builtin:<name>`; `null` without one.
+ */
+texture: string | null; 
+/**
+ * Width and height one repetition of the texture covers, in metres.
+ */
+textureSize: [number, number]; 
+/**
+ * Roughness from 0 to 1.
+ */
+roughness: number; 
+/**
+ * Metalness from 0 to 1.
+ */
+metalness: number; 
+/**
+ * Transparency from 0 (opaque) to 1.
+ */
+transparency: number }
 /**
  * A wall of a Storey's scene, from the Project Kernel's typed wall parameters (ADR 0004).
  */
@@ -549,15 +1042,24 @@ entityId: string;
  */
 axis: [([number, number]), ([number, number])]; 
 /**
+ * Central angle of the arc the axis runs on between its two points, in degrees:
+ * positive bulges to the left, seen from the start to the end point, negative to the
+ * right; 0 for a straight wall.
+ */
+arcAngle: number; 
+/**
  * Total thickness across the axis (metres).
  */
 thickness: number; 
 /**
- * On which side of the body the axis lies.
+ * Where the axis, the reference line, lies in the body: its distance from the left long
+ * face across the axis (metres), from 0 to `thickness`, looking from the start to the
+ * end point of the axis. The Project Kernel resolves every Reference Side to it.
  */
-referenceSide: ReferenceSide; 
+referenceOffset: number; 
 /**
- * The wall ends each end of the axis is connected to (Verknüpfung).
+ * The wall ends each end of the axis is connected to (Verknüpfung), the walls on whose
+ * body its ends lie and the wall ends on its body (T).
  */
 connections: WallConnections }
 /**
@@ -583,7 +1085,8 @@ elevation: number;
  */
 height: number }
 /**
- * The display meshes of the walls whose Base Storey is one Storey.
+ * The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
+ * use.
  */
 export type StoreyScene = { 
 /**
@@ -591,9 +1094,9 @@ export type StoreyScene = {
  */
 storeyId: string; 
 /**
- * One display mesh per wall of the Storey with typed wall parameters, in the order
- * of the project's 3D Objects. A wall the engine rejects is missing here and stands
- * in the geometry hints instead.
+ * One display mesh per layer of each wall of the Storey with typed wall parameters,
+ * in the order of the project's 3D Objects and then of the layers. A wall the engine
+ * rejects is missing here and stands in the geometry hints instead.
  */
 meshes: SceneMesh[]; 
 /**
@@ -602,10 +1105,40 @@ meshes: SceneMesh[];
  * e.g. to snap to a wall end, in the order of the project's 3D Objects; also of a wall
  * the engine rejects.
  */
-walls: SceneWall[] }
+walls: SceneWall[]; 
 /**
- * Per end of a wall's axis, the wall ends it is connected to; an end without connection
- * has an empty list.
+ * The Surfaces the meshes name, each once, in the order of their first mesh.
+ */
+surfaces: SceneSurface[]; 
+/**
+ * The floor plan's cut areas that have a fill: those of the walls with a mesh that the
+ * cut plane, 1.10 m above the Storey's elevation, cuts and whose Building Material has
+ * a cut fill, in the order of the walls and of their areas. An area without Building
+ * Material has only its outline.
+ */
+cutPolygons: SceneCutPolygon[]; 
+/**
+ * The floor plan's outlines: of every cut area of a wall with a mesh (`cut`) and of
+ * every wall with a mesh below the cut plane (`view`), in the order of the walls. A wall
+ * above the cut plane has none.
+ */
+outlines: SceneOutline[]; 
+/**
+ * The Hatch Patterns the cut polygons name, each once, in the order of first use.
+ */
+hatchPatterns: SceneHatchPattern[]; 
+/**
+ * The pens the cut polygons and outlines name that the Pen Set has, by number.
+ */
+pens: ScenePen[] }
+/**
+ * The unit of volumes: cubic metres.
+ */
+export type VolumeUnit = "m3"
+/**
+ * Per end of a wall's axis, the wall ends it is connected to (L) and the walls on whose
+ * body it lies (T), and the wall ends on the wall's own body (T); an end without
+ * connection has empty lists.
  */
 export type WallConnections = { 
 /**
@@ -615,7 +1148,19 @@ start: WallEndRef[];
 /**
  * The wall ends the end of the axis is connected to.
  */
-end: WallEndRef[] }
+end: WallEndRef[]; 
+/**
+ * IDs of the walls on whose body (reference line) the start lies, as T.
+ */
+startOnBody?: string[]; 
+/**
+ * IDs of the walls on whose body (reference line) the end lies, as T.
+ */
+endOnBody?: string[]; 
+/**
+ * The ends of other walls that lie on the body of this one, as T.
+ */
+body?: WallEndRef[] }
 /**
  * One end of a wall's axis.
  */

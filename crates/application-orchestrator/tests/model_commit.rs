@@ -46,7 +46,18 @@ fn a_model_commit_of_a_new_project_is_the_first_commit_and_holds_its_records_and
     );
     assert_eq!(
         committed_files(&repository),
-        [".gitignore", "project.json", "storeys.json"]
+        [
+            ".gitignore",
+            "cad/assemblies.json",
+            "cad/building-materials.json",
+            "cad/hatch-patterns.json",
+            "cad/layers.json",
+            "cad/pen-sets.json",
+            "cad/surfaces.json",
+            "id-counters.json",
+            "project.json",
+            "storeys.json",
+        ]
     );
 }
 
@@ -88,6 +99,13 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
         committed_files(&repository),
         [
             ".gitignore",
+            "cad/assemblies.json",
+            "cad/building-materials.json",
+            "cad/hatch-patterns.json",
+            "cad/layers.json",
+            "cad/pen-sets.json",
+            "cad/surfaces.json",
+            "id-counters.json",
             "notizen.txt",
             "objects/wall-001/object.json",
             "project.json",
@@ -110,6 +128,13 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
         committed_files(&repository),
         [
             ".gitignore",
+            "cad/assemblies.json",
+            "cad/building-materials.json",
+            "cad/hatch-patterns.json",
+            "cad/layers.json",
+            "cad/pen-sets.json",
+            "cad/surfaces.json",
+            "id-counters.json",
             "objects/wall-001/object.json",
             "project.json",
             "storeys.json"
@@ -289,8 +314,10 @@ fn a_model_commit_keeps_rueckgaengig_and_wiederholen() {
         base_storey: "storey-ground".to_string(),
         start: [0.0, y],
         end: [4.0, y],
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            application_orchestrator::ParameterSetting::number("height", 2.8),
+            application_orchestrator::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: Default::default(),
     };
     orchestrator.create_wall(&wall(0.0)).unwrap();
@@ -375,7 +402,18 @@ fn derived_outputs_in_cache_are_neither_committed_nor_changes() {
     let repository = Repository::open(folder.path()).unwrap();
     assert_eq!(
         committed_files(&repository),
-        [".gitignore", "project.json", "storeys.json"]
+        [
+            ".gitignore",
+            "cad/assemblies.json",
+            "cad/building-materials.json",
+            "cad/hatch-patterns.json",
+            "cad/layers.json",
+            "cad/pen-sets.json",
+            "cad/surfaces.json",
+            "id-counters.json",
+            "project.json",
+            "storeys.json",
+        ]
     );
 
     folder.write(".cache/derived/wall-001.json", "{ \"neu\": true }\n");
@@ -397,6 +435,7 @@ const WALL_WITHOUT_HEIGHT: &str = r#"{
   "recordSchemaVersion": 1,
   "type": "wall",
   "role": "block",
+  "layerRef": "layer-001",
   "references": { "baseStorey": "storey-ground" },
   "placement": { "coordinateFrame": "project", "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] },
   "parameters": { "thickness": 0.24 }

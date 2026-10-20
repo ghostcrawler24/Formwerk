@@ -1,17 +1,28 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { ProjectDiagnostic, ProjectState, StoreyScene } from "../backend/BackendClient";
+import type { ModelDisplayMode } from "../viewport";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
+import { ATTRIBUTE_EDITORS, AttributeEditor } from "./AttributeEditor";
 import { changeHandler, type ChangeHandler } from "./Changes";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
+import {
+  OBJECT_SETTINGS_DIALOG,
+  ObjectSettingsDialog,
+  TOOL_PRESETS_DIALOG,
+  type SettingsTarget,
+} from "./ObjectSettingsDialog";
 import { ProjectActions } from "./ProjectActions";
+import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
+import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
+import { UnitsProvider } from "./Units";
 import { ValidationPanel } from "./ValidationPanel";
 
 /**
@@ -20,7 +31,8 @@ import { ValidationPanel } from "./ValidationPanel";
  * hands the answer of the backend to one {@link ChangeHandler}: the new state goes to
  * `onChanged`, the message of a blocked change or an error appears as a toast, like other
  * short messages of the components (the confirmation of a Model Commit). „Projekt
- * schließen“ closes the project in the backend and then hands on to `onClosed`. Each
+ * schließen“ closes the project in the backend and then hands on to `onClosed`. Every
+ * component gets the units of the Project Settings through `UnitsProvider`. Each
  * Rückgängig and Wiederholen gives a new `cancelInputSignal`, so that the floor plan drops
  * an input it has begun.
  */
@@ -37,7 +49,22 @@ export function Workspace({
   const { toast, showToast } = useToast();
   const [cancelInputSignal, setCancelInputSignal] = useState(0);
   const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
+  // The components the settings dialog shows, set before it opens.
+  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>(NO_SETTINGS_TARGET);
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
+  // The display mode of the tab 3D, kept here while the tab is not shown; not in the project.
+  const [threeDMode, setThreeDMode] = useState<ModelDisplayMode>("shaded");
+  // The tab of the floor plan shown last, for Tab in 3D.
+  const lastFloorPlan = useRef<string | null>(null);
+  const viewSwitch = useMemo(
+    (): ViewSwitch => ({
+      floorPlanShown: (id) => {
+        lastFloorPlan.current = id;
+      },
+      lastFloorPlan: () => lastFloorPlan.current,
+    }),
+    [],
+  );
   const closeProject = useCallback(async () => {
     await backend.closeProject();
     onClosed();
@@ -52,14 +79,30 @@ export function Workspace({
         showToast,
         cancelInputSignal,
         cancelInput,
+        viewSwitch,
+        threeDMode,
+        setThreeDMode,
+        settingsTarget,
+        openSettings: setSettingsTarget,
       }),
-    [project, onChanged, handleChange, closeProject, showToast, cancelInputSignal, cancelInput],
+    [
+      project,
+      onChanged,
+      handleChange,
+      closeProject,
+      showToast,
+      cancelInputSignal,
+      cancelInput,
+      viewSwitch,
+      threeDMode,
+      settingsTarget,
+    ],
   );
   return (
-    <>
+    <UnitsProvider units={project.units}>
       <Shell registrations={registrations} />
       {toast}
-    </>
+    </UnitsProvider>
   );
 }
 
@@ -68,7 +111,9 @@ export function Workspace({
  * dialog gets its entry here; it gets what it needs of the project as props,
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
- * floor plans to drop a begun input; `cancelInput` gives the next one.
+ * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
+ * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
+ * of the tab 3D, which it changes with `setThreeDMode`.
  */
 function workspaceRegistrations({
   project,
@@ -78,6 +123,11 @@ function workspaceRegistrations({
   showToast,
   cancelInputSignal,
   cancelInput,
+  viewSwitch,
+  threeDMode,
+  setThreeDMode,
+  settingsTarget,
+  openSettings,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -86,6 +136,11 @@ function workspaceRegistrations({
   showToast: (message: string) => void;
   cancelInputSignal: number;
   cancelInput: () => void;
+  viewSwitch: ViewSwitch;
+  threeDMode: ModelDisplayMode;
+  setThreeDMode: (mode: ModelDisplayMode) => void;
+  settingsTarget: SettingsTarget;
+  openSettings: (target: SettingsTarget) => void;
 }): Registration[] {
   return [
     {
@@ -110,15 +165,32 @@ function workspaceRegistrations({
         title: floorPlanTitle(storey),
         place: "center",
         component: (
-          <FloorPlan
-            storey={storey}
-            scene={sceneOf(project, storey.id)}
-            cancelInputSignal={cancelInputSignal}
-            handleChange={handleChange}
-          />
+          <FloorPlanTab id={`floor-plan:${storey.id}`} onShown={viewSwitch.floorPlanShown}>
+            <FloorPlan
+              storey={storey}
+              scene={sceneOf(project, storey.id)}
+              cancelInputSignal={cancelInputSignal}
+              handleChange={handleChange}
+              onOpenSettings={openSettings}
+            />
+          </FloorPlanTab>
         ),
       }),
     ),
+    {
+      id: THREE_D_VIEW,
+      title: THREE_D_TITLE,
+      place: "center",
+      component: (
+        <ThreeDView
+          scene={project.allStoreysScene}
+          lastFloorPlan={viewSwitch.lastFloorPlan}
+          displayMode={threeDMode}
+          onDisplayModeChange={setThreeDMode}
+          onOpenSettings={openSettings}
+        />
+      ),
+    },
     {
       id: "validation",
       title: "Prüfung",
@@ -147,7 +219,48 @@ function workspaceRegistrations({
       place: "dialog",
       component: <StoreysDialog storeys={project.storeys} onChanged={onChanged} />,
     },
+    {
+      id: PROJECT_SETTINGS_DIALOG,
+      title: "Projekt-Einstellungen",
+      place: "dialog",
+      component: <ProjectSettingsDialog onChanged={onChanged} />,
+    },
+    ...ATTRIBUTE_EDITORS.map(
+      ({ kind, id, label }): Registration => ({
+        id,
+        title: label,
+        place: "dialog",
+        component: <AttributeEditor kind={kind} dialogId={id} onChanged={onChanged} />,
+      }),
+    ),
+    {
+      id: OBJECT_SETTINGS_DIALOG,
+      title: "Einstellungen",
+      place: "dialog",
+      component: <ObjectSettingsDialog target={settingsTarget} onChanged={onChanged} />,
+    },
+    {
+      id: TOOL_PRESETS_DIALOG,
+      title: "Werkzeug-Voreinstellungen",
+      place: "dialog",
+      // The same dialog, for the presets of the tool instead of components.
+      component: (
+        <ObjectSettingsDialog
+          target={{ ...settingsTarget, entityIds: [] }}
+          onChanged={onChanged}
+        />
+      ),
+    },
   ];
+}
+
+/** What the settings dialog shows before a component asks for it: nothing. */
+const NO_SETTINGS_TARGET: SettingsTarget = { tool: "wall", entityIds: [] };
+
+/** Which floor plan was shown last: each floor plan tells it when shown, 3D asks it. */
+interface ViewSwitch {
+  floorPlanShown: (id: string) => void;
+  lastFloorPlan: () => string | null;
 }
 
 /**
@@ -168,6 +281,11 @@ function sceneOf(project: ProjectState, storeyId: string): StoreyScene {
       storeyId,
       meshes: [],
       walls: [],
+      surfaces: [],
+      cutPolygons: [],
+      outlines: [],
+      hatchPatterns: [],
+      pens: [],
     }
   );
 }

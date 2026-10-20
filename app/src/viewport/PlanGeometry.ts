@@ -1,0 +1,100 @@
+/**
+ * The arithmetic of the floor plan, without three.js: how wide a pen draws, how dense a
+ * hatch pattern is at a zoom, and which segments of a line family lie in a polygon. All
+ * lengths are in metres in the model, unless a name says otherwise.
+ */
+
+/** A point in plan, `[x, y]` in project coordinates (metres). */
+export type PlanCoordinates = readonly [number, number];
+
+/** A straight piece of a line from one point to another. */
+export type PlanSegment = readonly [PlanCoordinates, PlanCoordinates];
+
+/** The scale at which pen widths hold: 1:100, so 1 mm on paper is 0.1 m in the model. */
+export const PLAN_SCALE = 100;
+
+/** Pixels per millimetre on the screen (CSS: 96 px per inch): the paper of the screen. */
+export const PIXELS_PER_PAPER_MILLIMETRE = 96 / 25.4;
+
+/**
+ * How wide a pen of `widthMillimetres` on paper draws in the model at {@link PLAN_SCALE},
+ * but at least one pixel at `pixelsPerMetre`, so that thin pens stay visible from afar.
+ */
+export function penWidth(widthMillimetres: number, pixelsPerMetre: number): number {
+  return Math.max((widthMillimetres * PLAN_SCALE) / 1000, 1 / pixelsPerMetre);
+}
+
+/**
+ * A length of a hatch pattern in the model: one bound to the model (`"model"`) is metres
+ * already; one bound to paper (`"paper"`) is millimetres on the screen, so it stays equally
+ * dense at every zoom and changes in the model with `pixelsPerMetre`.
+ */
+export function hatchLength(
+  length: number,
+  scale: "paper" | "model",
+  pixelsPerMetre: number,
+): number {
+  return scale === "model" ? length : (length * PIXELS_PER_PAPER_MILLIMETRE) / pixelsPerMetre;
+}
+
+/**
+ * The pieces of a family of parallel lines inside `polygon` (closed, its corners without
+ * repeating the first): lines in the direction `angle` (degrees, counter-clockwise from x),
+ * `spacing` apart, shifted by `offset` across their direction from the project origin. Each
+ * line is cut at the edges of the polygon, so a concave polygon gives several pieces per line.
+ */
+export function hatchSegments(
+  polygon: readonly PlanCoordinates[],
+  angle: number,
+  spacing: number,
+  offset: number,
+): PlanSegment[] {
+  if (polygon.length < 3 || !(spacing > 0)) {
+    return [];
+  }
+  const radians = (angle * Math.PI) / 180;
+  const along: PlanCoordinates = [Math.cos(radians), Math.sin(radians)];
+  const across: PlanCoordinates = [-along[1], along[0]];
+  const dot = (point: PlanCoordinates, direction: PlanCoordinates) =>
+    point[0] * direction[0] + point[1] * direction[1];
+  const distances = polygon.map((point) => dot(point, across));
+  const first = Math.ceil((Math.min(...distances) - offset) / spacing);
+  const last = Math.floor((Math.max(...distances) - offset) / spacing);
+
+  const segments: PlanSegment[] = [];
+  for (let line = first; line <= last; line++) {
+    const distance = offset + line * spacing;
+    // Where the line crosses the edges, as positions along it; an edge counts from its
+    // first corner on, without its last, so a line through a corner crosses once.
+    const crossings: number[] = [];
+    polygon.forEach((from, index) => {
+      const to = polygon[(index + 1) % polygon.length];
+      const [a, b] = [
+        distances[index] - distance,
+        distances[(index + 1) % polygon.length] - distance,
+      ];
+      if (a < 0 !== b < 0) {
+        const share = a / (a - b);
+        crossings.push(
+          dot([from[0] + share * (to[0] - from[0]), from[1] + share * (to[1] - from[1])], along),
+        );
+      }
+    });
+    crossings.sort((x, y) => x - y);
+    for (let index = 0; index + 1 < crossings.length; index += 2) {
+      const point = (position: number): PlanCoordinates => [
+        along[0] * position + across[0] * distance,
+        along[1] * position + across[1] * distance,
+      ];
+      if (crossings[index + 1] > crossings[index]) {
+        segments.push([point(crossings[index]), point(crossings[index + 1])]);
+      }
+    }
+  }
+  return segments;
+}
+
+/** The edges of the closed `polygon`, from each corner to the next and back to the first. */
+export function edges(polygon: readonly PlanCoordinates[]): PlanSegment[] {
+  return polygon.map((point, index) => [point, polygon[(index + 1) % polygon.length]]);
+}

@@ -9,11 +9,15 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::connection::{WallEndRef, wall_connections};
+use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
+use crate::connection::{WallEndRef, on_reference_line, wall_connections};
+use crate::derivation::{WallLayer, wall_layers};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
-    number_field, round_coordinate, wall_axis, wall_axis_length, wall_height, wall_reference_side,
+    number_field, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
+    wall_axis_length, wall_base_offset, wall_inclination, wall_top_storey,
 };
+use crate::project_settings::validate_project_settings;
 use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
 };
@@ -22,6 +26,10 @@ use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
 /// How far a Storey height may be from the distance to the next Storey, in metres.
 const STOREY_HEIGHT_TOLERANCE: f64 = 1e-9;
+
+/// How far the z of a wall's axis may be from the elevation of its Base Storey plus its
+/// `parameters.baseOffset`, in metres.
+const WALL_BASE_TOLERANCE: f64 = 1e-9;
 /// Project Records every Formwerk project has, in the order their absence is reported.
 pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
 const MVP_OBJECT_TYPES: &[&str] = &[
@@ -47,6 +55,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_project_record(snapshot, &mut diagnostics);
     validate_storey_record(snapshot, &mut diagnostics);
     validate_id_counters_record(snapshot, &mut diagnostics);
+    validate_cad_records(snapshot, &mut diagnostics);
     validate_asset_records(snapshot, &mut diagnostics);
     validate_object_records(snapshot, &mut diagnostics);
     validate_view_records(snapshot, &mut diagnostics);
@@ -117,7 +126,7 @@ pub struct ValidationDiagnostic {
 }
 
 impl ValidationDiagnostic {
-    fn error(path: Option<PathBuf>, message: impl Into<String>) -> Self {
+    pub(crate) fn error(path: Option<PathBuf>, message: impl Into<String>) -> Self {
         Self {
             severity: ValidationSeverity::Error,
             path,
@@ -148,6 +157,27 @@ impl ValidationDiagnostic {
             severity: ValidationSeverity::Error,
             path: Some(record.relative_path().to_path_buf()),
             project_entity_id: storey_id.map(str::to_string),
+            entity_from_path: false,
+            message: message.into(),
+        }
+    }
+
+    /// An error about the Project Entity `entity_id` in `record`, which holds several, so
+    /// its path does not name the entity, e.g. an entry of a CAD Attribute file.
+    pub(crate) fn entity_error(
+        record: &ProjectRecord,
+        entity_id: Option<&str>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self::storey_error(record, entity_id, message)
+    }
+
+    /// [`Self::entity_error`] for the record at `path`.
+    fn entity_error_at(path: &Path, entity_id: &str, message: impl Into<String>) -> Self {
+        Self {
+            severity: ValidationSeverity::Error,
+            path: Some(path.to_path_buf()),
+            project_entity_id: Some(entity_id.to_string()),
             entity_from_path: false,
             message: message.into(),
         }
@@ -231,6 +261,7 @@ fn validate_project_record(
         "project.json must identify the project record as formwerkProject",
         diagnostics,
     );
+    validate_project_settings(record, json, diagnostics);
 }
 
 fn validate_storey_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
@@ -434,6 +465,7 @@ fn validate_object_records(
 
         require_schema_version(record, json, diagnostics);
         validate_object_id(record, json, diagnostics);
+        validate_object_cad_references(record, json, snapshot, diagnostics);
         validate_object_type(record, json, diagnostics);
         validate_object_role(record, json, diagnostics);
         validate_role_compatibility(record, json, diagnostics);
@@ -442,8 +474,9 @@ fn validate_object_records(
         validate_hosted_opening_placement(record, json, snapshot, diagnostics);
         validate_generic_object_parameters(record, json, &asset_ids, diagnostics);
         validate_wall_slab_thickness(record, json, diagnostics);
-        validate_wall_axis_and_height(record, json, diagnostics);
-        validate_wall_reference_side(record, json, diagnostics);
+        validate_wall_axis_and_height(record, json, snapshot, diagnostics);
+        validate_wall_reference_side(record, json, snapshot, diagnostics);
+        validate_wall_inclination(record, json, diagnostics);
         validate_wall_connections(record, json, snapshot, diagnostics);
     }
 }
@@ -734,8 +767,11 @@ fn validate_hosted_opening_placement(
             ));
         }
     }
+    // Without a length, the host's axis or arc angle is unreadable, which is a Validation
+    // Error of the host wall itself (`validate_wall_axis_and_height`), so the check is never
+    // skipped silently.
 
-    let Some(wall_height) = host_json.and_then(wall_height) else {
+    let Some(wall_height) = host_json.and_then(|host| resolved_wall_height(snapshot, host)) else {
         return;
     };
     let vertical_offset_field = match object_type {
@@ -859,10 +895,215 @@ fn validate_wall_slab_thickness(
     }
 }
 
-/// Requires the wall shape the Geometry Engine builds: a straight, horizontal axis with a
-/// length in plan and a positive height. Arcs and sloped axes stay errors until M3 defines
-/// them; minimum and maximum dimensions are checked by the engine only.
+/// Requires the wall shape the Geometry Engine builds: a horizontal axis of two points with
+/// a length in plan and an arc angle (`placement.arcAngle`, optional) with a magnitude less
+/// than 360 degrees. Sloped axes are errors; minimum and maximum dimensions are checked by
+/// the engine only. The axis lies at the elevation of the Base Storey plus
+/// `parameters.baseOffset` (missing = 0) within 1e-9 m. The height is, with a Top Storey
+/// Reference, one resolved from it (`parameters.topOffset`, missing = 0) and greater than
+/// zero, without `parameters.height`; otherwise `parameters.height` greater than zero.
 fn validate_wall_axis_and_height(
+    record: &ProjectRecord,
+    json: &Value,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") {
+        return;
+    }
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let error = |message: String| {
+        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+    };
+    let storey_elevation = |storey_id: &str| {
+        snapshot
+            .storeys()
+            .iter()
+            .find(|storey| storey.id() == storey_id)
+            .map(Storey::elevation)
+    };
+    let parameters = json.get("parameters");
+    let finite_number = |key: &str| {
+        parameters
+            .and_then(|parameters| parameters.get(key))
+            .is_none_or(|value| value.as_f64().is_some_and(f64::is_finite))
+    };
+
+    let axis = wall_axis(json).filter(|axis| axis.iter().flatten().all(|value| value.is_finite()));
+    match axis {
+        None => diagnostics.push(error(format!(
+            "wall {id} placement.axis must contain exactly two points with three finite numbers each"
+        ))),
+        Some([[start_x, start_y, start_z], [end_x, end_y, end_z]]) => {
+            if (end_x - start_x).hypot(end_y - start_y) <= 0.0 {
+                diagnostics.push(error(format!(
+                    "wall {id} placement.axis must have a length greater than zero in plan"
+                )));
+            }
+            if start_z != end_z {
+                diagnostics.push(error(format!(
+                    "wall {id} placement.axis endpoints must have the same z coordinate"
+                )));
+            }
+        }
+    }
+
+    if wall_arc_angle(json).is_none() {
+        diagnostics.push(error(format!(
+            "wall {id} placement.arcAngle must be a number of degrees greater than -360 and less than 360"
+        )));
+    }
+
+    if !finite_number("baseOffset") {
+        diagnostics.push(error(format!(
+            "wall {id} parameters.baseOffset must be a finite number"
+        )));
+    } else if let (Some([[_, _, z], _]), Some(base_storey), Some(base_offset)) = (
+        axis,
+        json.get("references")
+            .and_then(|references| string_field(references, "baseStorey")),
+        wall_base_offset(json),
+    ) {
+        if let Some(elevation) = storey_elevation(base_storey) {
+            let expected = round_coordinate(elevation + base_offset);
+            if (z - expected).abs() > WALL_BASE_TOLERANCE {
+                diagnostics.push(error(format!(
+                    "wall {id} placement.axis must lie at z {expected}, the elevation {elevation} of its Base Storey {base_storey} plus parameters.baseOffset {base_offset}"
+                )));
+            }
+        }
+    }
+
+    if let Some(top_storey) = wall_top_storey(json) {
+        if parameters.is_some_and(|parameters| parameters.get("height").is_some()) {
+            diagnostics.push(error(format!(
+                "wall {id} must not declare parameters.height with references.topStorey"
+            )));
+        }
+        if !finite_number("topOffset") {
+            diagnostics.push(error(format!(
+                "wall {id} parameters.topOffset must be a finite number"
+            )));
+        } else if storey_elevation(top_storey).is_some()
+            && axis.is_some()
+            && resolved_wall_height(snapshot, json).is_none_or(|height| height <= 0.0)
+        {
+            diagnostics.push(error(format!(
+                "wall {id} height from its Top Storey {top_storey} must be greater than zero"
+            )));
+        }
+        return;
+    }
+
+    match parameters.and_then(|parameters| parameters.get("height")) {
+        None => diagnostics.push(error(format!("wall {id} must declare parameters.height"))),
+        Some(height)
+            if height
+                .as_f64()
+                .is_none_or(|height| !height.is_finite() || height <= 0.0) =>
+        {
+            diagnostics.push(error(format!(
+                "wall {id} parameters.height must be greater than zero"
+            )));
+        }
+        Some(_) => {}
+    }
+}
+
+/// Requires a Reference Side `left`, `right`, `center`, `layer` or `free`, or none, which
+/// means `center`; the old name `centered` is an error like every other value. `layer`
+/// needs an Assembly and a `referenceLayerBoundary` from 1 to its number of layers − 1,
+/// `free` a `referenceOffset` from 0 to the total thickness; each of the two fields only
+/// with its Reference Side. A wall whose layers are unreadable has its own Validation Error,
+/// so its boundary and offset are not checked against them.
+fn validate_wall_reference_side(
+    record: &ProjectRecord,
+    json: &Value,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") {
+        return;
+    }
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let mut error = |message: String| {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            message,
+        ));
+    };
+    let parameters = json.get("parameters");
+    let field = |key: &str| parameters.and_then(|parameters| parameters.get(key));
+    let side = match field("referenceSide") {
+        None => "center",
+        Some(Value::String(side))
+            if ["left", "right", "center", "layer", "free"].contains(&side.as_str()) =>
+        {
+            side.as_str()
+        }
+        Some(_) => {
+            error(format!(
+                "wall {id} parameters.referenceSide must be left, right, center, layer or free"
+            ));
+            return;
+        }
+    };
+    for (key, its_side) in [
+        ("referenceLayerBoundary", "layer"),
+        ("referenceOffset", "free"),
+    ] {
+        if field(key).is_some() && side != its_side {
+            error(format!(
+                "wall {id} parameters.{key} applies only with referenceSide {its_side}"
+            ));
+        }
+    }
+    let thicknesses = wall_layers(snapshot, json)
+        .map(|layers| layers.iter().map(WallLayer::thickness).collect::<Vec<_>>());
+    match side {
+        "layer" => {
+            if field("assemblyRef").is_none() {
+                error(format!(
+                    "wall {id} parameters.referenceSide layer needs an Assembly (parameters.assemblyRef)"
+                ));
+                return;
+            }
+            let Some(thicknesses) = thicknesses else {
+                return;
+            };
+            let boundary = field("referenceLayerBoundary").and_then(Value::as_f64);
+            let inside = boundary.is_some_and(|boundary| {
+                boundary.fract() == 0.0
+                    && boundary >= 1.0
+                    && boundary <= (thicknesses.len() - 1) as f64
+            });
+            if !inside {
+                error(format!(
+                    "wall {id} parameters.referenceLayerBoundary must be a whole number from 1 to {}, a boundary between two layers of its Assembly",
+                    thicknesses.len() - 1
+                ));
+            }
+        }
+        "free" => {
+            let Some(thicknesses) = thicknesses else {
+                return;
+            };
+            let thickness = round_coordinate(thicknesses.iter().sum());
+            let offset = field("referenceOffset").and_then(Value::as_f64);
+            if !offset.is_some_and(|offset| (0.0..=thickness).contains(&offset)) {
+                error(format!(
+                    "wall {id} parameters.referenceOffset must be a number from 0 to {thickness}, its total thickness"
+                ));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Requires an inclination the geometry builds: missing, or a number of degrees whose
+/// amount is less than 90, and a lean only on a straight axis (no `placement.arcAngle` other
+/// than 0).
+fn validate_wall_inclination(
     record: &ProjectRecord,
     json: &Value,
     diagnostics: &mut Vec<ValidationDiagnostic>,
@@ -870,75 +1111,40 @@ fn validate_wall_axis_and_height(
     if string_field(json, "type") != Some("wall") {
         return;
     }
-    let id = string_field(json, "id").unwrap_or("<unknown>");
-
-    match wall_axis(json).filter(|axis| axis.iter().flatten().all(|value| value.is_finite())) {
-        None => diagnostics.push(ValidationDiagnostic::error(
-            Some(record.relative_path().to_path_buf()),
-            format!(
-                "wall {id} placement.axis must contain exactly two points with three finite numbers each"
-            ),
-        )),
-        Some([[start_x, start_y, start_z], [end_x, end_y, end_z]]) => {
-            if (end_x - start_x).hypot(end_y - start_y) <= 0.0 {
-                diagnostics.push(ValidationDiagnostic::error(
-                    Some(record.relative_path().to_path_buf()),
-                    format!("wall {id} placement.axis must have a length greater than zero in plan"),
-                ));
-            }
-            if start_z != end_z {
-                diagnostics.push(ValidationDiagnostic::error(
-                    Some(record.relative_path().to_path_buf()),
-                    format!("wall {id} placement.axis endpoints must have the same z coordinate"),
-                ));
-            }
-        }
-    }
-
-    match json
+    let Some(inclination) = json
         .get("parameters")
-        .and_then(|parameters| parameters.get("height"))
-    {
-        None => diagnostics.push(ValidationDiagnostic::error(
-            Some(record.relative_path().to_path_buf()),
-            format!("wall {id} must declare parameters.height"),
-        )),
-        Some(height)
-            if height
-                .as_f64()
-                .is_none_or(|height| !height.is_finite() || height <= 0.0) =>
-        {
-            diagnostics.push(ValidationDiagnostic::error(
-                Some(record.relative_path().to_path_buf()),
-                format!("wall {id} parameters.height must be greater than zero"),
-            ));
-        }
-        Some(_) => {}
-    }
-}
-
-/// Requires a Reference Side the Geometry Engine knows: `left`, `right` or `center`, or
-/// none, which means `center`. The old name `centered` is an error like every other value;
-/// layer and free Reference Sides come with the assemblies in M3.
-fn validate_wall_reference_side(
-    record: &ProjectRecord,
-    json: &Value,
-    diagnostics: &mut Vec<ValidationDiagnostic>,
-) {
-    if string_field(json, "type") != Some("wall") || wall_reference_side(json).is_some() {
+        .and_then(|parameters| parameters.get("inclination"))
+    else {
+        return;
+    };
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let error = |message: String| {
+        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+    };
+    if wall_inclination(json).is_none() {
+        diagnostics.push(error(format!(
+            "wall {id} parameters.inclination must be a number of degrees greater than -90 and less than 90"
+        )));
         return;
     }
-    let id = string_field(json, "id").unwrap_or("<unknown>");
-    diagnostics.push(ValidationDiagnostic::error(
-        Some(record.relative_path().to_path_buf()),
-        format!("wall {id} parameters.referenceSide must be left, right or center"),
-    ));
+    let arc_angle = json
+        .get("placement")
+        .and_then(|placement| placement.get("arcAngle"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    if inclination.as_f64() != Some(0.0) && arc_angle != 0.0 {
+        diagnostics.push(error(format!(
+            "wall {id} parameters.inclination applies to a straight axis only"
+        )));
+    }
 }
 
 /// Requires every connection of a wall (Verknüpfung) to stand in both walls and the
 /// connected ends to meet in plan, within 1e-9 m. A connection whose ends do not meet is
 /// reported once, by the wall whose end comes first by ID and end; a partner without a
-/// readable axis has its own Validation Error.
+/// readable axis has its own Validation Error. At a T joint the end must lie on the
+/// reference line of the through wall, strictly between its ends (1e-9 m), reported by the
+/// butting wall.
 fn validate_wall_connections(
     record: &ProjectRecord,
     json: &Value,
@@ -954,7 +1160,7 @@ fn validate_wall_connections(
     };
     let Ok(connections) = wall_connections(json) else {
         diagnostics.push(error(format!(
-            "wall {id} references.connections must list, under start and end, wall ends with a wallRef and an end of start or end"
+            "wall {id} references.connections must list, under start, end and body, wall ends with a wallRef and an end of start, end or body (body only under start and end)"
         )));
         return;
     };
@@ -971,12 +1177,7 @@ fn validate_wall_connections(
             )));
             continue;
         }
-        let partner_json = snapshot
-            .last_object(partner_id)
-            .filter(|object| object.object_type() == "wall")
-            .and_then(|object| snapshot.record(object.record_path()))
-            .and_then(ProjectRecord::json);
-        let Some(partner_json) = partner_json else {
+        let Some(partner_json) = wall_json(snapshot, partner_id) else {
             diagnostics.push(error(format!(
                 "wall {id} is connected at its {end} to missing wall {partner_id}"
             )));
@@ -1004,6 +1205,69 @@ fn validate_wall_connections(
             }
         }
     }
+
+    for (end, through_id) in connections.on_bodies() {
+        let own = WallEndRef {
+            wall_id: id.to_string(),
+            end,
+        };
+        let end = end.key();
+        if through_id == id {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to its own body"
+            )));
+            continue;
+        }
+        let Some(through_json) = wall_json(snapshot, through_id) else {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to missing wall {through_id}"
+            )));
+            continue;
+        };
+        if !wall_connections(through_json).is_ok_and(|back| back.body.contains(&own)) {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its {end} to the body of wall {through_id}, which is not connected back"
+            )));
+            continue;
+        }
+        if let Some(axis) = wall_axis(json) {
+            let [x, y, _] = axis[own.end.index()];
+            if !on_reference_line([x, y], through_json) {
+                diagnostics.push(error(format!(
+                    "wall {id} is connected at its {end} to the body of wall {through_id}, but the end does not lie on its reference line between its ends"
+                )));
+            }
+        }
+    }
+
+    for butting in &connections.body {
+        let (end, butting_id) = (butting.end.key(), &butting.wall_id);
+        let Some(butting_json) = wall_json(snapshot, butting_id) else {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its body to missing wall {butting_id}"
+            )));
+            continue;
+        };
+        let connected_back = wall_connections(butting_json).is_ok_and(|back| {
+            back.on_body(butting.end)
+                .iter()
+                .any(|through| through == id)
+        });
+        if !connected_back {
+            diagnostics.push(error(format!(
+                "wall {id} is connected at its body to the {end} of wall {butting_id}, which is not connected back"
+            )));
+        }
+    }
+}
+
+/// The record of the wall `wall_id`, `None` if there is no wall of this ID.
+fn wall_json<'a>(snapshot: &'a ProjectSnapshot, wall_id: &str) -> Option<&'a Value> {
+    snapshot
+        .last_object(wall_id)
+        .filter(|object| object.object_type() == "wall")
+        .and_then(|object| snapshot.record(object.record_path()))
+        .and_then(ProjectRecord::json)
 }
 
 fn validate_view_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
@@ -1238,6 +1502,22 @@ fn validate_duplicate_entity_ids(
         }
     }
 
+    for cad_attribute in snapshot.cad_attributes() {
+        if let Some(first_path) =
+            first_path_by_id.insert(cad_attribute.id(), cad_attribute.record_path())
+        {
+            diagnostics.push(ValidationDiagnostic::entity_error_at(
+                cad_attribute.record_path(),
+                cad_attribute.id(),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    cad_attribute.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+
     for view in snapshot.views() {
         if let Some(first_path) = first_path_by_id.insert(view.id(), view.record_path()) {
             diagnostics.push(ValidationDiagnostic::error(
@@ -1323,7 +1603,7 @@ fn validate_id_counters_record(
     }
 }
 
-fn require_schema_version(
+pub(crate) fn require_schema_version(
     record: &ProjectRecord,
     json: &Value,
     diagnostics: &mut Vec<ValidationDiagnostic>,

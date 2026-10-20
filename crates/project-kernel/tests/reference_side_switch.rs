@@ -1,6 +1,7 @@
 //! „Bezugsseite umschalten“ (`SwitchReferenceSides`): each wall named goes from `left` to
 //! `center` to `right` and back to `left`. Its body stays where it is: the axis jumps to the
-//! new reference line, by half the thickness or the whole of it across the axis.
+//! new reference line, by half the thickness or the whole of it across the axis. `layer` and
+//! `free` go to `left`.
 
 use project_kernel::{
     ChangeStatus, NewWall, ProjectChange, ProjectKernelError, WallConnections, WallEnd, WallEndRef,
@@ -43,8 +44,10 @@ fn project_with_walls(walls: &[([f64; 2], [f64; 2])]) -> ProjectFixture {
                 base_storey: "storey-ground".to_string(),
                 start,
                 end,
-                thickness: 0.24,
-                height: 2.8,
+                parameters: vec![
+                    project_kernel::ParameterSetting::number("height", 2.8),
+                    project_kernel::ParameterSetting::number("thickness", 0.24),
+                ],
                 connections: WallConnections::default(),
             }),
         );
@@ -93,6 +96,7 @@ fn switching_from_center_to_right_moves_the_axis_by_half_the_thickness_and_keeps
   "type": "wall",
   "role": "block",
   "name": "Wand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },
@@ -180,14 +184,17 @@ fn project_with_connected_walls(end: [f64; 2]) -> ProjectFixture {
             base_storey: "storey-ground".to_string(),
             start: [4.0, 0.0],
             end,
-            thickness: 0.24,
-            height: 2.8,
+            parameters: vec![
+                project_kernel::ParameterSetting::number("height", 2.8),
+                project_kernel::ParameterSetting::number("thickness", 0.24),
+            ],
             connections: WallConnections {
                 start: vec![WallEndRef {
                     wall_id: "wall-001".to_string(),
                     end: WallEnd::End,
                 }],
                 end: Vec::new(),
+                ..WallConnections::default()
             },
         }),
     );
@@ -202,17 +209,83 @@ fn connections_of(text: &str) -> &str {
     })
 }
 
+/// The axis of the record at `path`, `[[x, y, z]; 2]`.
+fn axis_of(fixture: &ProjectFixture, path: &str) -> serde_json::Value {
+    let json: serde_json::Value = serde_json::from_str(&read(fixture, path)).unwrap();
+    json["placement"]["axis"].clone()
+}
+
 #[test]
-fn a_connection_whose_ends_no_longer_meet_dissolves_in_both_walls() {
+fn an_l_corner_stays_and_the_partner_end_moves_along_its_axis_to_the_new_corner() {
     // A corner: wall-002 goes up from the end of wall-001.
     let fixture = project_with_connected_walls([4.0, 3.0]);
+    let before = [read(&fixture, WALL_001), read(&fixture, WALL_002)];
 
     let outcome = accept(&fixture, &switch_reference_sides(&["wall-001"]));
 
-    for path in [WALL_001, WALL_002] {
-        assert_eq!(connections_of(&read(&fixture, path)), "", "{path}");
+    // `right` along +x: the reference line of wall-001 jumps from y = 0 to y = -0.12, and
+    // the start of wall-002 follows down its own axis to meet it there.
+    assert_eq!(
+        axis_of(&fixture, WALL_001),
+        serde_json::json!([[0.0, -0.12, 0.0], [4.0, -0.12, 0.0]])
+    );
+    assert_eq!(
+        axis_of(&fixture, WALL_002),
+        serde_json::json!([[4.0, -0.12, 0.0], [4.0, 3.0, 0.0]])
+    );
+    for (path, before) in [WALL_001, WALL_002].into_iter().zip(before) {
+        let text = read(&fixture, path);
+        assert_ne!(connections_of(&text), "", "{path}");
+        assert_eq!(connections_of(&text), connections_of(&before), "{path}");
     }
     assert_eq!(changed_paths(&outcome), [WALL_001, WALL_002]);
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+}
+
+#[test]
+fn an_l_corner_of_two_switched_walls_goes_to_where_both_new_reference_lines_cross() {
+    let fixture = project_with_connected_walls([4.0, 3.0]);
+
+    accept(&fixture, &switch_reference_sides(&["wall-001", "wall-002"]));
+
+    // wall-001 to y = -0.12 as above; wall-002 along +y to `right`, x = 4.12.
+    assert_eq!(
+        axis_of(&fixture, WALL_001),
+        serde_json::json!([[0.0, -0.12, 0.0], [4.12, -0.12, 0.0]])
+    );
+    assert_eq!(
+        axis_of(&fixture, WALL_002),
+        serde_json::json!([[4.12, -0.12, 0.0], [4.12, 3.0, 0.0]])
+    );
+    assert_ne!(connections_of(&read(&fixture, WALL_001)), "");
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+}
+
+#[test]
+fn a_new_reference_side_in_the_settings_keeps_the_l_corner_too() {
+    let fixture = project_with_connected_walls([4.0, 3.0]);
+
+    accept(
+        &fixture,
+        &ProjectChange::ChangeObjectParameters {
+            entity_ids: vec!["wall-001".to_string()],
+            settings: vec![project_kernel::ParameterSetting {
+                key: "referenceSide".to_string(),
+                value: Some(project_kernel::ParameterValue::Text("left".to_string())),
+            }],
+        },
+    );
+
+    // `left` along +x: the reference line jumps to y = 0.12, and wall-002 gets shorter.
+    assert_eq!(
+        axis_of(&fixture, WALL_001),
+        serde_json::json!([[0.0, 0.12, 0.0], [4.0, 0.12, 0.0]])
+    );
+    assert_eq!(
+        axis_of(&fixture, WALL_002),
+        serde_json::json!([[4.0, 0.12, 0.0], [4.0, 3.0, 0.0]])
+    );
+    assert_ne!(connections_of(&read(&fixture, WALL_002)), "");
     assert!(validate_project_path(fixture.path()).unwrap().is_success());
 }
 
@@ -301,5 +374,72 @@ fn switching_nothing_an_unknown_id_or_a_component_that_is_no_wall_is_an_invalid_
             "{wall_ids:?}: {error:?}"
         );
         assert_eq!(fixture.files(), files_before, "{wall_ids:?}");
+    }
+}
+
+#[test]
+fn a_wall_on_a_layer_boundary_or_free_goes_to_left_and_keeps_its_body() {
+    let fixture = ProjectFixture::empty_project();
+    for kind in [
+        "assemblies",
+        "building-materials",
+        "surfaces",
+        "hatch-patterns",
+        "pen-sets",
+    ] {
+        let path = format!("cad/{kind}.json");
+        let text = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../fixtures/valid-thickness-rules")
+                .join(&path),
+        )
+        .unwrap();
+        fixture.write(&path, text);
+    }
+    // Along +x, 0.015 + 0.2 + 0.015: on the first boundary the left face lies at y = 0.015;
+    // free 0.1 from the left face, at y = 1.1.
+    for (id, y, reference) in [
+        (
+            "wall-001",
+            0.0,
+            r#""referenceSide":"layer","referenceLayerBoundary":1"#,
+        ),
+        (
+            "wall-002",
+            1.0,
+            r#""referenceSide":"free","referenceOffset":0.1"#,
+        ),
+    ] {
+        fixture.write(
+            &format!("objects/{id}/object.json"),
+            format!(
+                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":[[0.0,{y:.1},0.0],[4.0,{y:.1},0.0]]}},"parameters":{{"height":2.8,"assemblyRef":"assembly-exterior-wall",{reference}}}}}"#
+            ),
+        );
+    }
+    let bodies = [
+        bounding_box(&fixture, "wall-001"),
+        bounding_box(&fixture, "wall-002"),
+    ];
+
+    accept(&fixture, &switch_reference_sides(&["wall-001", "wall-002"]));
+
+    for (id, left_face, body) in [("wall-001", 0.015, bodies[0]), ("wall-002", 1.1, bodies[1])] {
+        let json: serde_json::Value =
+            serde_json::from_str(&read(&fixture, &format!("objects/{id}/object.json"))).unwrap();
+        assert_eq!(json["parameters"]["referenceSide"], "left", "{id}");
+        assert_eq!(
+            json["parameters"].get("referenceLayerBoundary"),
+            None,
+            "{id}"
+        );
+        assert_eq!(json["parameters"].get("referenceOffset"), None, "{id}");
+        // The axis is the left face now.
+        assert_eq!(
+            json["placement"]["axis"],
+            serde_json::json!([[0.0, left_face, 0.0], [4.0, left_face, 0.0]]),
+            "{id}"
+        );
+        assert_same_box(bounding_box(&fixture, id), body, id);
     }
 }

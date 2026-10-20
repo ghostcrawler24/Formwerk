@@ -1,18 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { SceneWall } from "../backend/BackendClient";
+import type {
+  BackendClient,
+  ParameterDefinition,
+  ParameterSetting,
+  ProjectUnits,
+  SceneWall,
+} from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { pointerPoint, type ConnectedPoint } from "./Snapping";
-
-/**
- * Thickness of a new wall in metres. Fixed in M1 (confirmed in #15); M3 takes it from the
- * presets of the tool.
- */
-export const WALL_THICKNESS = 0.24;
-/** Height of a new wall above its Base Storey in metres; like {@link WALL_THICKNESS}. */
-export const WALL_HEIGHT = 2.8;
+import { lengthSymbol, lengthText, useUnits } from "./Units";
 
 /** What the wall tool gives the tools of the floor plan. */
 export interface WallTool {
@@ -24,6 +23,14 @@ export interface WallTool {
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Drops the first point of the wall being drawn. Whether there was one. */
   readonly cancel: () => boolean;
+  /** Loads the Werkzeug-Voreinstellungen anew, e.g. after they were saved. */
+  readonly reloadPresets: () => void;
+}
+
+/** The presets of the wall and the parameter list, which names their Assemblies. */
+interface Presets {
+  readonly parameters: readonly ParameterSetting[];
+  readonly list: readonly ParameterDefinition[];
 }
 
 /**
@@ -35,10 +42,14 @@ export interface WallTool {
  * on after a wall. Both points are rounded to millimetres, unless the pointer is within the
  * snap radius of an end of one of `walls` (see {@link pointerPoint}): then the point is
  * exactly that end, the preview shows it, and the new wall is connected there to that end
- * and the ends already connected to it (Verknüpfung). Every wall gets the Storey
- * `storeyId` and the start values {@link WALL_THICKNESS} and {@link WALL_HEIGHT}, which its
- * hint names. The answer of the backend goes to `handleChange`, so the new wall appears at
- * once, and a wall the kernel blocks, or an error of the backend, shows its message.
+ * and the ends already connected to it (Verknüpfung). Within the snap radius of the
+ * reference line of a wall, between its ends, the point lies exactly on the line, and the
+ * new wall is connected there to the body of that wall (T). Every wall gets the Storey
+ * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
+ * whenever it is switched on and with {@link WallTool.reloadPresets}; its hint names their
+ * thickness or Assembly and height in the units of the project. The answer of the backend
+ * goes to `handleChange`, so the new wall appears at once, and a wall the kernel blocks, a
+ * preset that fell back, or an error of the backend, shows its message.
  */
 export function useWallTool({
   active,
@@ -53,10 +64,36 @@ export function useWallTool({
   handleChange: ChangeHandler;
 }): WallTool {
   const backend = useBackend();
+  const units = useUnits();
   // The first point of the wall being drawn, and the pointer since.
   const [first, setFirst] = useState<ConnectedPoint | null>(null);
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   const drawing = first !== null;
+  const [reloads, setReloads] = useState(0);
+  const [presets, setPresets] = useState<Presets | null>(null);
+  // The presets being loaded, which the next wall waits for.
+  const loading = useRef<Promise<Presets> | null>(null);
+  // The presets once loaded, until they are loaded anew.
+  const loadedPresets = useRef<Presets | null>(null);
+
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    let current = true;
+    const load = loadPresets(backend);
+    loading.current = load;
+    loadedPresets.current = null;
+    void load.then((loaded) => {
+      if (current) {
+        loadedPresets.current = loaded;
+        setPresets(loaded);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [active, reloads, backend]);
 
   const cancel = () => {
     setFirst(null);
@@ -64,7 +101,7 @@ export function useWallTool({
     return drawing;
   };
 
-  const startValues = `Wand: Dicke ${WALL_THICKNESS.toFixed(2)} m · Höhe ${WALL_HEIGHT.toFixed(2)} m`;
+  const startValues = presets === null ? "Wand" : `Wand: ${startValuesText(presets, units)}`;
   const hint = !active
     ? null
     : drawing
@@ -72,14 +109,20 @@ export function useWallTool({
       : `${startValues}. Anfangspunkt klicken.`;
 
   async function createWall(start: ConnectedPoint, end: ConnectedPoint): Promise<void> {
+    // Sent at once with the presets shown, else once they are there.
+    const loaded = loadedPresets.current ?? (await (loading.current ?? loadPresets(backend)));
     handleChange(
       await backend.createWall({
         baseStorey: storeyId,
         start: [start.point.x, start.point.y],
         end: [end.point.x, end.point.y],
-        thickness: WALL_THICKNESS,
-        height: WALL_HEIGHT,
-        connections: { start: [...start.connections], end: [...end.connections] },
+        parameters: [...loaded.parameters],
+        connections: {
+          start: [...start.connections],
+          end: [...end.connections],
+          ...(start.bodies?.length ? { startOnBody: [...start.bodies] } : {}),
+          ...(end.bodies?.length ? { endOnBody: [...end.bodies] } : {}),
+        },
       }),
     );
   }
@@ -113,5 +156,49 @@ export function useWallTool({
         : [{ kind: "line", start: first.point, end: pointer }],
     [first, pointer],
   );
-  return { preview, hint, onPointer, cancel };
+  return {
+    preview,
+    hint,
+    onPointer,
+    cancel,
+    reloadPresets: () => setReloads((count) => count + 1),
+  };
+}
+
+/**
+ * The presets of the wall and its parameter list from `backend`; none if the backend has
+ * none, so the kernel decides.
+ */
+async function loadPresets(backend: BackendClient): Promise<Presets> {
+  const [parameters, list] = await Promise.all([
+    backend.toolPresets("wall"),
+    backend.parameterList("wall"),
+  ]);
+  return {
+    parameters: parameters.status === "ok" ? parameters.data : [],
+    list: list.status === "ok" ? list.data : [],
+  };
+}
+
+/**
+ * The start values of the hint, e.g. „Dicke 0.24 m · Höhe 2.80 m“ or „Aufbau Innenwand ·
+ * Höhe 2.80 m“, lengths in `units`.
+ */
+function startValuesText(presets: Presets, units: ProjectUnits): string {
+  const value = (key: string) => presets.parameters.find((setting) => setting.key === key)?.value;
+  const length = (key: string) => {
+    const metres = value(key);
+    return typeof metres === "number" ? `${lengthText(metres, units)} ${lengthSymbol(units)}` : "–";
+  };
+  let structure: string;
+  if (value("structure") === "assembly") {
+    const id = value("assemblyRef");
+    const option = presets.list
+      .find((parameter) => parameter.key === "assemblyRef")
+      ?.options.find((candidate) => candidate.value === id);
+    structure = `Aufbau ${option?.label ?? String(id ?? "–")}`;
+  } else {
+    structure = `Dicke ${length("thickness")}`;
+  }
+  return `${structure} · Höhe ${length("height")}`;
 }

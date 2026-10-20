@@ -1,0 +1,141 @@
+import { useEffect, type ReactNode } from "react";
+
+import type { AllStoreysScene } from "../backend/BackendClient";
+import { useAction, useLayoutContract } from "../layout/contract";
+import { useShortcuts } from "../shortcuts/useShortcuts";
+import { ModelViewportView, type ModelDisplayMode } from "../viewport";
+import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
+import { useSelection } from "./Selection";
+
+/** The id of the tab 3D in the layout contract. */
+export const THREE_D_VIEW = "3d";
+
+/** Title of the tab 3D. */
+export const THREE_D_TITLE = "3D";
+
+/** The display modes (Darstellungsarten) of the tab 3D with their names, in this order. */
+const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
+  { mode: "shaded", label: "Einfach schattiert" },
+  { mode: "rendered", label: "Voll gerendert" },
+];
+
+/**
+ * The tab 3D: the walls of all Storeys perspectively, as the backend sends them in
+ * `scene`, in the display mode `displayMode`. A switch over the view chooses it and hands
+ * the choice to `onDisplayModeChange`; it belongs to the tab, not to the project, so the
+ * caller keeps it while the tab is not shown and nothing goes to the backend. A click
+ * selects like the tool „Auswahl“ in the floor plan (Shift adds or takes out), shown
+ * highlighted and in the hint text; selecting calls no backend. Editing (moving and the
+ * like) happens only in the floor plan, so it offers no tool. Tab switches to the floor
+ * plan shown last, the tab with the id `lastFloorPlan()`. A double click on a
+ * wall, or Strg+T with a selection, hands the walls to `onOpenSettings` and opens the
+ * settings dialog: the whole selection if the wall is in it, otherwise the wall alone, which
+ * it selects. Strg+T without a selection does nothing, as in the floor plan with „Auswahl“
+ * on: the only tool here has no Werkzeug-Voreinstellungen.
+ */
+export function ThreeDView({
+  scene,
+  lastFloorPlan,
+  displayMode,
+  onDisplayModeChange,
+  onOpenSettings,
+}: {
+  scene: AllStoreysScene;
+  lastFloorPlan: () => string | null;
+  displayMode: ModelDisplayMode;
+  onDisplayModeChange: (mode: ModelDisplayMode) => void;
+  onOpenSettings: (target: SettingsTarget) => void;
+}) {
+  const contract = useLayoutContract();
+  const selection = useSelection(scene);
+  /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
+  const openSettings = (entityIds: readonly string[]) => {
+    onOpenSettings({ tool: "wall", entityIds });
+    contract.openDialog(OBJECT_SETTINGS_DIALOG);
+  };
+  useShortcuts({
+    "Ctrl+T": () => {
+      if (selection.ids.size > 0) {
+        openSettings([...selection.ids]);
+      }
+    },
+    Tab: () => {
+      const floorPlan = lastFloorPlan();
+      if (floorPlan !== null) {
+        contract.openTab(floorPlan);
+      }
+    },
+    Escape: () => selection.clear(),
+  });
+  useEffect(() => {
+    contract.setStatus("hint", selection.hint);
+    return () => contract.setStatus("hint", null);
+  }, [contract, selection.hint]);
+
+  return (
+    <div className="three-d-view">
+      <ModelViewportView
+        label={THREE_D_TITLE}
+        scene={scene}
+        highlighted={selection.ids}
+        displayMode={displayMode}
+        onPick={(entityId, { shift }) => selection.click(entityId, shift)}
+        onOpen={(entityId) => {
+          if (selection.ids.has(entityId)) {
+            openSettings([...selection.ids]);
+          } else {
+            selection.click(entityId, false);
+            openSettings([entityId]);
+          }
+        }}
+      />
+      <div className="three-d-modes" role="radiogroup" aria-label="Darstellungsart">
+        {DISPLAY_MODES.map(({ mode, label }) => (
+          <button
+            key={mode}
+            type="button"
+            role="radio"
+            className="btn"
+            aria-checked={mode === displayMode}
+            onClick={() => onDisplayModeChange(mode)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A floor plan as a tab: while it is shown, it is the floor plan shown last (`onShown`
+ * gets its tab's `id`), and Tab switches to 3D.
+ */
+export function FloorPlanTab({
+  id,
+  onShown,
+  children,
+}: {
+  id: string;
+  onShown: (id: string) => void;
+  children: ReactNode;
+}) {
+  const contract = useLayoutContract();
+  useEffect(() => onShown(id), [id, onShown]);
+  useShortcuts({ Tab: () => contract.openTab(THREE_D_VIEW) });
+  return children;
+}
+
+/**
+ * Offers the action „3D“ while the calling component is mounted: it opens the tab 3D. It
+ * belongs to the project, not to a tab.
+ */
+export function useThreeDAction(): void {
+  const contract = useLayoutContract();
+  useAction({
+    id: "3d",
+    label: THREE_D_TITLE,
+    title: "3D (Tab)",
+    run: () => contract.openTab(THREE_D_VIEW),
+  });
+}

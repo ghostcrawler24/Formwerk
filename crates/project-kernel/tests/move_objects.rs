@@ -31,6 +31,7 @@ const UPPER_WALL: &str = r#"{
   "role": "block",
   "name": "Upper Wall",
   "comment": "drawn by hand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-upper"
   },
@@ -72,6 +73,7 @@ fn moving_a_wall_changes_only_x_and_y_of_its_axis_and_keeps_z_and_unknown_fields
   "role": "block",
   "name": "Upper Wall",
   "comment": "drawn by hand",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-upper"
   },

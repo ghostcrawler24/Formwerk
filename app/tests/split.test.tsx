@@ -39,7 +39,7 @@ function musterhausBackend(...more: MockWall[]): MockBackendClient {
       entityId: "wall-002",
       start: { x: 4, y: 0 },
       end: { x: 4, y: 0.62 },
-      measures: { referenceSide: "right" },
+      measures: { referenceOffset: 0.24 },
     },
     ...more,
   ]);

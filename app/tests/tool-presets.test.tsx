@@ -1,0 +1,160 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import {
+  MockBackendClient,
+  mockProject,
+  type MockBackendState,
+} from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px. The Storey has no walls, so the plan
+  // shows the project origin in its middle at 50 px per metre.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** The mock with the empty project Musterhaus, in the length unit `length`. */
+function musterhausBackend(
+  toolPresets?: MockBackendState["toolPresets"],
+  length: "m" | "cm" = "m",
+): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.units = { ...project.units, length, lengthDecimals: length === "cm" ? 1 : 2 };
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+    toolPresets,
+  });
+}
+
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await wallTool();
+  return plan;
+}
+
+function wallTool(): Promise<HTMLElement> {
+  return within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+}
+
+/** The dialog „Werkzeug-Voreinstellungen“, once its fields are there. */
+async function presetsDialog(): Promise<HTMLElement> {
+  const dialog = await screen.findByRole("dialog", { name: "Werkzeug-Voreinstellungen" });
+  await within(dialog).findByRole("textbox", { name: /^Höhe/ });
+  return dialog;
+}
+
+/** Draws a wall from (0, 0) to (4, 0) with the wall tool, which is on. */
+function drawWall(plan: HTMLElement): void {
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+}
+
+test("a double click on „Wand“ switches the tool on and opens its presets; OK saves the changed values, no Undo Step, and new walls take them", async () => {
+  const backend = musterhausBackend();
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  const button = await wallTool();
+
+  fireEvent.click(button);
+  fireEvent.click(button);
+  fireEvent.dblClick(button);
+
+  const dialog = await presetsDialog();
+  expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");
+  expect(within(dialog).getByRole("textbox", { name: "Dicke (m)" })).toHaveValue("0.24");
+  expect(within(dialog).getByRole("combobox", { name: "Layer" })).toHaveValue("layer-001");
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Höhe (m)" }), {
+    target: { value: "3,1" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(saveToolPresets).toHaveBeenCalledExactlyOnceWith("wall", [{ key: "height", value: 3.1 }]);
+  expect(within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" })).toBeDisabled();
+  expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
+  await waitFor(() =>
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("Dicke 0.24 m · Höhe 3.10 m"),
+  );
+
+  drawWall(plan);
+
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall.mock.calls[0][0].parameters).toEqual(
+    expect.arrayContaining([
+      { key: "height", value: 3.1 },
+      { key: "thickness", value: 0.24 },
+      { key: "layerRef", value: "layer-001" },
+    ]),
+  );
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+});
+
+test("„Einstellungen › Werkzeug-Voreinstellungen“ and Strg+T with the wall tool on open the same dialog; Abbrechen saves nothing", async () => {
+  const backend = musterhausBackend();
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  await openPlan(backend);
+
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Einstellungen" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Werkzeug-Voreinstellungen" }));
+  fireEvent.click(within(await presetsDialog()).getByRole("button", { name: "Abbrechen" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  // With „Auswahl“ on and nothing selected, Strg+T has nothing to open: the tool has no
+  // presets.
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.keyDown(document.body, { key: "w" });
+  const wall = await wallTool();
+  await waitFor(() => expect(wall).toHaveAttribute("aria-pressed", "true"));
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  const dialog = await presetsDialog();
+  expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+  expect(saveToolPresets).not.toHaveBeenCalled();
+});
+
+test("the wall tool names its start values from the presets in the units of the project", async () => {
+  const backend = musterhausBackend(
+    { wall: { structure: "assembly", assemblyRef: "assembly-001", height: 2.5 } },
+    "cm",
+  );
+  await openPlan(backend);
+
+  fireEvent.click(await wallTool());
+
+  await waitFor(() =>
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(
+      "Wand: Aufbau Außenwand verputzt · Höhe 250.0 cm. Anfangspunkt klicken.",
+    ),
+  );
+});
+
+test("a preset Assembly the project lacks still gives a wall, with the fallback as a short message", async () => {
+  const backend = musterhausBackend({
+    wall: { structure: "assembly", assemblyRef: "assembly-099" },
+  });
+  const plan = await openPlan(backend);
+  fireEvent.click(await wallTool());
+
+  drawWall(plan);
+
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Den Aufbau „assembly-099“ der Voreinstellung gibt es im Projekt nicht; die Wand hat die Dicke 0,24 m ohne Baustoff.",
+  );
+});

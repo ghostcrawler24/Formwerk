@@ -4,6 +4,7 @@
   "type": "window",
   "role": "subblock",
   "name": "Window With Missing Host",
+  "layerRef": "layer-001",
   "references": {
     "hostRef": "wall-missing"
   },

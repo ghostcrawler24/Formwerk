@@ -120,6 +120,7 @@ fn deleting_a_block_deletes_what_sits_in_it_over_two_levels_and_leaves_a_valid_p
   "type": "window",
   "role": "subblock",
   "name": "Sash Of The Window",
+  "layerRef": "layer-001",
   "references": {
     "hostRef": "window-001"
   },
@@ -162,8 +163,10 @@ fn create_wall() -> ProjectChange {
         base_storey: "storey-ground".to_string(),
         start: [0.0, 3.0],
         end: [4.0, 3.0],
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            project_kernel::ParameterSetting::number("height", 2.8),
+            project_kernel::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: Default::default(),
     })
 }

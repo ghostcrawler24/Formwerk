@@ -11,10 +11,14 @@
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen),
-//! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`) and
-//! `model_commit.rs` (the Model Commit). `scene.rs` builds the scene of each Storey
-//! whenever a project is loaded, with the display meshes in memory; `history.rs` keeps the
-//! Undo Steps of the open project.
+//! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
+//! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
+//! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
+//! `cad_attributes.rs` (the CAD Attributes and „Attribute ändern“, on the same path),
+//! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
+//! `model_commit.rs` (the Model Commit). `scene.rs` builds the scene of each Storey and
+//! of all Storeys together whenever a project is loaded, with the display meshes in
+//! memory; `history.rs` keeps the Undo Steps of the open project.
 //!
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
@@ -28,23 +32,36 @@ use version_control::VersionControl;
 use crate::history::History;
 use crate::scene::{ProjectScenes, WallMeshes};
 
+mod cad_attributes;
 mod changes;
 mod error;
 mod history;
 mod model_commit;
+mod parameters;
+mod project_settings;
 mod projects;
 mod recent_projects;
 mod scene;
 mod state;
 mod storey_change;
+mod tool_presets;
 
+pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};
 pub use changes::{ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit};
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
+pub use parameters::{
+    CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
+    ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue,
+};
+pub use project_settings::{
+    AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
+};
 pub use recent_projects::RecentProject;
 pub use scene::{
-    GeometryHint, ReferenceSide, SceneMesh, SceneWall, StoreyScene, WallConnections, WallEnd,
-    WallEndRef,
+    AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
+    SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall,
+    StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;

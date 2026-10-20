@@ -3,7 +3,12 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ChangeResult, ProjectState } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
+import {
+  MOCK_EMPTY_PLAN,
+  MockBackendClient,
+  mockProject,
+  mockWallMesh,
+} from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -27,7 +32,10 @@ function musterhaus({ upper = false } = {}): ProjectState {
       ...project.storeys,
       { id: "storey-001", name: "Obergeschoss", elevation: 3, height: 3 },
     ],
-    scenes: [...project.scenes, { storeyId: "storey-001", meshes: [], walls: [] }],
+    scenes: [
+      ...project.scenes,
+      { storeyId: "storey-001", meshes: [], walls: [], surfaces: [], ...MOCK_EMPTY_PLAN },
+    ],
   };
 }
 
@@ -48,15 +56,23 @@ function threeStoreys(): ProjectState {
       storeyId,
       meshes: [],
       walls: [],
+      surfaces: [],
+      ...MOCK_EMPTY_PLAN,
     })),
   };
 }
 
-/** The mock with `project` among the recently used projects. */
-function backendWith(project: ProjectState): MockBackendClient {
+/**
+ * The mock with `project` among the recently used projects. Its lengths are shown in m with
+ * three decimals, unless `units` says otherwise.
+ */
+function backendWith(
+  project: ProjectState,
+  units: Partial<ProjectState["units"]> = { lengthDecimals: 3 },
+): MockBackendClient {
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-    folders: { [FOLDER]: { project } },
+    folders: { [FOLDER]: { project: { ...project, units: { ...project.units, ...units } } } },
   });
 }
 
@@ -66,16 +82,17 @@ async function openStoreys(backend: MockBackendClient): Promise<HTMLElement> {
   return openStoreysAgain();
 }
 
-/** Opens Musterhaus from the start screen, as far as the topbar with „Geschosse“. */
+/** Opens Musterhaus from the start screen, as far as the topbar with the menu „Projekt“. */
 async function openMusterhaus(backend: MockBackendClient): Promise<void> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  await within(await screen.findByRole("banner")).findByRole("button", { name: "Geschosse" });
+  await within(await screen.findByRole("banner")).findByRole("button", { name: "Projekt" });
 }
 
-/** Opens the popup „Geschosse“ of the open project from the topbar. */
+/** Opens the popup „Geschosse“ of the open project from the menu „Projekt“ of the topbar. */
 function openStoreysAgain(): HTMLElement {
-  fireEvent.click(topbarButton("Geschosse"));
+  fireEvent.click(topbarButton("Projekt"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Geschosse" }));
   return screen.getByRole("dialog", { name: "Geschosse" });
 }
 
@@ -163,9 +180,12 @@ function click(dialog: HTMLElement, name: string): void {
   fireEvent.click(button(dialog, name));
 }
 
-/** The titles of the tabs, in their order. */
+/** The titles of the tabs of the floor plans, in their order; the tab 3D is left out. */
 function tabs(): string[] {
-  return screen.getAllByRole("tab").map((tab) => tab.textContent ?? "");
+  return screen
+    .getAllByRole("tab")
+    .map((tab) => tab.textContent ?? "")
+    .filter((title) => title !== "3D");
 }
 
 test("the popup lists the Storeys with the highest on top and elevations in metres with three decimals; the top row is marked, a click marks another", async () => {
@@ -180,6 +200,27 @@ test("the popup lists the Storeys with the highest on top and elevations in metr
   fireEvent.click(row(dialog, "Erdgeschoss"));
 
   expect(marked(dialog)).toBe("Erdgeschoss");
+});
+
+test("the popup shows and takes elevations and heights in the length unit of the project", async () => {
+  const backend = backendWith(musterhaus({ upper: true }), { length: "cm", lengthDecimals: 1 });
+  const change = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+
+  expect(within(dialog).getByRole("columnheader", { name: "Höhenlage (cm)" })).toBeInTheDocument();
+  expect(rows(dialog)).toEqual([
+    ["Obergeschoss", "300.0", "300.0"],
+    ["Erdgeschoss", "0.0", "300.0"],
+  ]);
+
+  type(elevationField(row(dialog, "Obergeschoss")), "320");
+  click(dialog, "OK");
+
+  await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+  expect(change.mock.calls[0][0].map((entry) => [entry.elevation, entry.height])).toEqual([
+    [0, 3.2],
+    [3.2, 3],
+  ]);
 });
 
 test("„Darüber einfügen“ over the top Storey puts „Neues Geschoss“ 3.00 m higher and marks it", async () => {
@@ -380,6 +421,8 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
         storeyId: "storey-ground",
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
         walls: [],
+        surfaces: [],
+        ...MOCK_EMPTY_PLAN,
       },
       project.scenes[1],
     ],
@@ -503,6 +546,8 @@ test("deleting a Storey with a wall on it is blocked: the popup stays open with 
         storeyId: "storey-001",
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3 })],
         walls: [],
+        surfaces: [],
+        ...MOCK_EMPTY_PLAN,
       },
     ],
   });
@@ -668,6 +713,8 @@ test("OK with a new height moves the walls of the Storeys above in the mock, as 
         storeyId: "storey-001",
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3.2 })],
         walls: [],
+        surfaces: [],
+        ...MOCK_EMPTY_PLAN,
       },
       project.scenes[2],
     ],

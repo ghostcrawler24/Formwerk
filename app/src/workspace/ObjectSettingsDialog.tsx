@@ -1,0 +1,207 @@
+import { useEffect, useState, type FormEvent } from "react";
+
+import type {
+  BackendClient,
+  ErrorMessage,
+  ObjectParameter,
+  ParameterDefinition,
+  ProjectState,
+  Result,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { useLayoutContract } from "../layout/contract";
+import { changeHandler } from "./Changes";
+import { changedSettings, initialForm, type ParameterForm } from "./ParameterForm";
+import { ParameterList } from "./ParameterList";
+import { useUnits } from "./Units";
+
+/** The id of the settings dialog with the layout contract. */
+export const OBJECT_SETTINGS_DIALOG = "object-settings";
+
+/**
+ * The id of the dialog „Werkzeug-Voreinstellungen“ with the layout contract, and of its
+ * action: the settings dialog for the presets of a tool instead of components.
+ */
+export const TOOL_PRESETS_DIALOG = "tool-presets";
+
+/** What the settings dialog shows: the components and the tool whose parameter list they have. */
+export interface SettingsTarget {
+  /** The type of the components, which names their parameter list, e.g. `wall`. */
+  readonly tool: string;
+  /**
+   * The IDs of the components, at least one; none for the Werkzeug-Voreinstellungen of
+   * `tool`.
+   */
+  readonly entityIds: readonly string[];
+  /** For the Werkzeug-Voreinstellungen: called once they were saved. */
+  readonly onPresetsSaved?: () => void;
+}
+
+/** The parameter list and values once they are loaded. */
+interface Loaded {
+  parameters: ParameterDefinition[];
+  values: ObjectParameter[];
+}
+
+/**
+ * The settings dialog (Einstellungsdialog), registered as {@link OBJECT_SETTINGS_DIALOG},
+ * like the settings of a component in ArchiCAD: it loads the parameter list of
+ * `target.tool` and the values of the components `target.entityIds` from the backend and
+ * shows them as a {@link ParameterList}; a value the components do not share starts empty.
+ * Everything stays in the dialog until OK. While a field that applies holds no valid value,
+ * OK is greyed out.
+ *
+ * OK sends only the fields that were changed, as one `changeObjectParameters`, which is one
+ * Undo Step „Einstellungen ändern“; without a change it only closes the dialog. Accepted,
+ * the dialog closes and the new project state goes to `onChanged`; blocked or an error, it
+ * stays open and shows the core's message. „Abbrechen“ and Escape close it without a
+ * change. Keys typed in it stay there: no shortcut of the floor plan acts while it is open.
+ * It is mounted only while it is open, so it loads anew every time.
+ *
+ * Without `target.entityIds` it is the dialog „Werkzeug-Voreinstellungen“
+ * ({@link TOOL_PRESETS_DIALOG}): the same list with the presets of `target.tool` as its
+ * values, a reference the project lacks shown empty. OK sends the changed fields as one
+ * `saveToolPresets`, no change to the project and no Undo Step; saved, the dialog closes and
+ * `target.onPresetsSaved` is called, an error keeps it open with the message.
+ */
+export function ObjectSettingsDialog({
+  target,
+  onChanged,
+}: {
+  target: SettingsTarget;
+  onChanged: (state: ProjectState) => void;
+}) {
+  const backend = useBackend();
+  const contract = useLayoutContract();
+  const units = useUnits();
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [form, setForm] = useState<ParameterForm>({});
+  // Why the core did not change the settings, until the next try.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const presets = target.entityIds.length === 0;
+  const close = () => contract.closeDialog(presets ? TOOL_PRESETS_DIALOG : OBJECT_SETTINGS_DIALOG);
+
+  useEffect(() => {
+    let current = true;
+    void Promise.all([
+      backend.parameterList(target.tool),
+      presets
+        ? presetValues(backend, target.tool)
+        : backend.objectParameters([...target.entityIds]),
+    ]).then(([parameters, values]) => {
+      if (!current) {
+        return;
+      }
+      if (parameters.status === "error") {
+        setRefusal(parameters.error.message);
+      } else if (values.status === "error") {
+        setRefusal(values.error.message);
+      } else {
+        const shown = presets ? withKnownReferences(parameters.data, values.data) : values.data;
+        setLoaded({ parameters: parameters.data, values: shown });
+        setForm(initialForm(parameters.data, shown, units));
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, target, units, presets]);
+
+  const settings =
+    loaded === null ? null : changedSettings(loaded.parameters, loaded.values, form, units);
+
+  async function confirm(event: FormEvent) {
+    event.preventDefault();
+    if (busy || settings === null) {
+      return;
+    }
+    if (settings.length === 0) {
+      close();
+      return;
+    }
+    setBusy(true);
+    setRefusal(null);
+    if (presets) {
+      try {
+        const saved = await backend.saveToolPresets(target.tool, settings);
+        if (saved.status === "error") {
+          setRefusal(saved.error.message);
+        } else {
+          close();
+          target.onPresetsSaved?.();
+        }
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    try {
+      // The core's message stays in the dialog, not in a toast.
+      const handleChange = changeHandler(onChanged, setRefusal);
+      const result = await backend.changeObjectParameters([...target.entityIds], settings);
+      if (handleChange(result) === "accepted") {
+        close();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="dialog-form settings-form" onSubmit={(event) => void confirm(event)}>
+      {loaded === null ? null : (
+        <ParameterList
+          parameters={loaded.parameters}
+          values={loaded.values}
+          form={form}
+          onEdit={(key, text) => setForm((current) => ({ ...current, [key]: text }))}
+        />
+      )}
+      {refusal === null ? null : (
+        <p className="dialog-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
+      <div className="dialog-buttons">
+        <button type="submit" className="btn primary" disabled={busy || settings === null}>
+          OK
+        </button>
+        <button type="button" className="btn" onClick={close}>
+          Abbrechen
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** The Werkzeug-Voreinstellungen of `tool` as the values of the dialog, never „verschieden“. */
+async function presetValues(
+  backend: BackendClient,
+  tool: string,
+): Promise<Result<ObjectParameter[], ErrorMessage>> {
+  const presets = await backend.toolPresets(tool);
+  if (presets.status === "error") {
+    return presets;
+  }
+  return {
+    status: "ok",
+    data: presets.data.map(({ key, value }) => ({ key, value, varied: false })),
+  };
+}
+
+/**
+ * `values` with every reference to a CAD Attribute or Storey that is none of the options of
+ * its field as none, so its field shows empty until one is chosen.
+ */
+function withKnownReferences(
+  parameters: readonly ParameterDefinition[],
+  values: readonly ObjectParameter[],
+): ObjectParameter[] {
+  return values.map((value) => {
+    const parameter = parameters.find((candidate) => candidate.key === value.key);
+    const reference = parameter?.kind === "cadAttribute" || parameter?.kind === "storey";
+    const known = parameter?.options.some((option) => option.value === value.value) ?? false;
+    return reference && value.value !== null && !known ? { ...value, value: null } : value;
+  });
+}

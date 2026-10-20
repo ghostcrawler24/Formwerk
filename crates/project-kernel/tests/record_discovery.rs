@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use project_kernel::{
-    ChangeOperation, EntityKind, ProjectKernelError, ValidationReport, ValidationSeverity,
-    ValidationStatus, derive_project_outputs, format_project_record_path, load_project,
-    summarize_project_change, validate_project, validate_project_path,
+    CadAttributeKind, ChangeOperation, EntityKind, ProjectKernelError, ValidationReport,
+    ValidationSeverity, ValidationStatus, derive_project_outputs, format_project_record_path,
+    load_project, summarize_project_change, validate_project, validate_project_path,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -33,6 +33,7 @@ fn malformed_json_retains_exact_raw_evidence_but_has_no_projections_or_index_ent
     let malformed = " \r\n{\"id\":\"raw-only\",\n  broken\n";
     let paths = [
         "assets/chair/asset.json",
+        "cad/layers.json",
         "objects/wall-001/object.json",
         "project.json",
         "storeys.json",
@@ -45,7 +46,7 @@ fn malformed_json_retains_exact_raw_evidence_but_has_no_projections_or_index_ent
         fixture.write(path, malformed);
     }
     let snapshot = load_project(fixture.path()).expect("malformed JSON is not a loading error");
-    assert_eq!(snapshot.record_count(), 8);
+    assert_eq!(snapshot.record_count(), 9);
     for path in paths {
         let record = snapshot.record(path).unwrap();
         assert_eq!(record.text(), malformed);
@@ -113,6 +114,10 @@ fn missing_ids_skip_projections_while_raw_records_still_receive_validation() {
         r#"{"recordSchemaVersion":1,"type":"importedAsset"}"#,
     );
     fixture.write(
+        "cad/layers.json",
+        r#"{"recordSchemaVersion":1,"entries":[{"name":"No ID","visible":true}]}"#,
+    );
+    fixture.write(
         "views/plan/view.json",
         r#"{"recordSchemaVersion":1,"type":"view","viewType":"plan"}"#,
     );
@@ -125,7 +130,7 @@ fn missing_ids_skip_projections_while_raw_records_still_receive_validation() {
         r#"{"recordSchemaVersion":1,"type":"viewOverride","overrideType":"graphical"}"#,
     );
     let snapshot = load_project(fixture.path()).unwrap();
-    assert_eq!(snapshot.record_count(), 7);
+    assert_eq!(snapshot.record_count(), 8);
     assert!(
         snapshot
             .records()
@@ -163,6 +168,12 @@ fn missing_ids_skip_projections_while_raw_records_still_receive_validation() {
             ),
             (
                 Error,
+                Some(Path::new("cad/layers.json")),
+                None,
+                "Layer entries in cad/layers.json must contain stable id fields"
+            ),
+            (
+                Error,
                 Some(Path::new("assets/chair/asset.json")),
                 None,
                 "assets/chair/asset.json must contain the id field"
@@ -172,6 +183,12 @@ fn missing_ids_skip_projections_while_raw_records_still_receive_validation() {
                 Some(Path::new("objects/wall-001/object.json")),
                 None,
                 "3D Object records must contain stable id fields"
+            ),
+            (
+                Error,
+                Some(Path::new("objects/wall-001/object.json")),
+                None,
+                "3D Object <unknown> must declare layerRef"
             ),
             (
                 Error,
@@ -283,6 +300,10 @@ fn retained_projections_default_missing_fields_without_implying_successful_valid
         [
             ("chair", EntityKind::Asset),
             ("graphics", EntityKind::ViewOverride),
+            (
+                "layer-001",
+                EntityKind::CadAttribute(CadAttributeKind::Layer)
+            ),
             ("note", EntityKind::AnnotationObject),
             ("plan", EntityKind::View),
             ("project-minimal", EntityKind::Project),
@@ -330,6 +351,12 @@ fn retained_projections_default_missing_fields_without_implying_successful_valid
                 Some(Path::new("storeys.json")),
                 Some("storey-wrong-types"),
                 "Storey storey-wrong-types elevation must be a finite number"
+            ),
+            (
+                Error,
+                Some(Path::new("objects/wall-001/object.json")),
+                Some("wall-001"),
+                "3D Object wall-001 must declare layerRef"
             ),
             (
                 Error,
@@ -533,6 +560,7 @@ fn discovers_sorted_records_and_classifies_paths_without_treating_every_record_a
             "assets/chair/asset.json",
             "assets/chair/other.json",
             "assets/deep/chair/asset.json",
+            "cad/layers.json",
             "nested/project.json",
             "nested/storeys.json",
             "objects/deep/child/object.json",
@@ -553,7 +581,7 @@ fn discovers_sorted_records_and_classifies_paths_without_treating_every_record_a
             "z-unknown.json",
         ]
     );
-    assert_eq!(snapshot.record_count(), 21);
+    assert_eq!(snapshot.record_count(), 22);
     for (path, id, kind) in records {
         let record = snapshot
             .record(path)

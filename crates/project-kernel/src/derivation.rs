@@ -2,17 +2,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::cad_attributes::CadAttributeKind;
 use crate::connection::{WallConnections, wall_connections};
 use crate::numerical_interpretation::{
-    number_field, point3, wall_axis, wall_axis_length, wall_height, wall_reference_side,
+    lean_across_axis, number_field, point3, resolved_wall_height, round_coordinate, wall_arc_angle,
+    wall_axis, wall_axis_arc, wall_axis_length, wall_inclination, wall_reference_side,
+    wall_top_storey,
 };
 use crate::representation::{
-    EntityKind, Object3d, ProjectRecord, ProjectSnapshot, deduplicate_preserving_order,
-    object_host_reference, string_field, view_object_reference_groups,
+    CadAttribute, EntityKind, Object3d, ProjectRecord, ProjectSnapshot,
+    deduplicate_preserving_order, object_host_reference, string_field,
+    view_object_reference_groups,
 };
 
-const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v2";
-const DEFAULT_ASSEMBLY_THICKNESS: f64 = 0.25;
+const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v4";
 
 pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutputs {
     let mut bounding_geometry = Vec::new();
@@ -92,11 +95,14 @@ pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutpu
 
 /// Typed wall parameters of every wall whose values are readable, in the order of the
 /// snapshot's 3D Objects (ADR 0004). Readable means: a `references.baseStorey`, an axis of
-/// exactly two points with three numbers each, a numeric `parameters.height`, a numeric
-/// `parameters.thickness` or a `parameters.assemblyRef`, and a `parameters.referenceSide`
-/// that is missing or `left`, `right` or `center`. Validity is not required; a wall
-/// with Validation Errors keeps its parameters as long as they are readable, and every wall
-/// without them has a Validation Error.
+/// exactly two points with three numbers each, a height (a numeric `parameters.height`, or
+/// with `references.topStorey` an existing Storey and a missing or numeric
+/// `parameters.topOffset`), layers (see [`WallParameters::layers`]), a reference line
+/// inside the wall (see [`WallParameters::reference_offset`]), and a
+/// `parameters.inclination` that is missing or a number whose amount is less than 90.
+/// Validity is not required; a wall with Validation Errors keeps its
+/// parameters as long as they are readable, and every wall without them has a Validation
+/// Error.
 pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
     snapshot
         .objects()
@@ -109,39 +115,95 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 .get("references")
                 .and_then(|references| string_field(references, "baseStorey"))?;
 
+            let layers = wall_layers(snapshot, json)?;
+            let reference_side = wall_reference_side(json)?;
+            let reference_offset = reference_side.offset_from_left_face(
+                &layers.iter().map(WallLayer::thickness).collect::<Vec<_>>(),
+            )?;
+            let connections = wall_connections(json).unwrap_or_default();
+
             Some(WallParameters {
                 entity_id: object.id().to_string(),
                 base_storey: base_storey.to_string(),
                 axis: wall_axis(json)?,
-                thickness: object_thickness(json)?,
-                height: wall_height(json)?,
-                reference_side: wall_reference_side(json)?,
-                connections: wall_connections(json).unwrap_or_default(),
+                arc_angle: wall_arc_angle(json)?,
+                thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
+                layers,
+                height: resolved_wall_height(snapshot, json)?,
+                reference_side,
+                reference_offset,
+                inclination: wall_inclination(json)?,
+                cut_contour_pen: json
+                    .get("parameters")
+                    .and_then(|parameters| parameters.get("cutContourPen"))
+                    .and_then(Value::as_u64)
+                    .and_then(|pen| u32::try_from(pen).ok())
+                    .unwrap_or(DEFAULT_CUT_CONTOUR_PEN),
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::WallParameters,
-                    record.text(),
+                    &format!(
+                        "{}{}{}{}",
+                        record.text(),
+                        cad_derivation_input(snapshot, json),
+                        storey_derivation_input(snapshot, json),
+                        partner_derivation_input(snapshot, &connections)
+                    ),
                 ),
+                connections,
             })
         })
         .collect()
 }
 
-/// Parameters of a straight wall as the kernel interprets its Project Record, also for its
-/// bounding box and quantities. The geometry builds the wall from them without reading
-/// Project Records. `metadata().cache_key()` is the wall's ID plus the hash of its Project
-/// Record's text: it changes whenever that record changes, and only then.
+/// The derivation input of the walls `connections` names (L and T), each once in the order of its
+/// ID: its Project Record's text, its CAD Attribute entries and the entries of its Base and
+/// Top Storey, since the shape of a corner depends on both walls. A partner that does not
+/// exist adds nothing.
+fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnections) -> String {
+    let partners: BTreeSet<&str> = connections.partner_ids().collect();
+    partners
+        .into_iter()
+        .filter_map(|id| {
+            let object = snapshot.objects().iter().find(|object| object.id() == id)?;
+            let record = snapshot.record(object.record_path())?;
+            let cad = record
+                .json()
+                .map(|json| {
+                    cad_derivation_input(snapshot, json) + &storey_derivation_input(snapshot, json)
+                })
+                .unwrap_or_default();
+            Some(format!("\n# partner {id}\n{}{cad}", record.text()))
+        })
+        .collect()
+}
+
+/// Parameters of a straight wall as the kernel interprets its Project Record and the
+/// CAD Attributes it references, also for its bounding box and quantities. The geometry
+/// builds the wall from them without reading Project Records. `metadata().cache_key()` is
+/// the wall's ID plus the hash of its Project Record's text, of the entries of its
+/// Assembly, Building Materials and their Surfaces, of the ID and elevation of its Base
+/// and Top Storey, and of the Project Record, CAD entries and Storeys of every wall it is
+/// connected to (its corners depend on them): it changes whenever one of them changes, and only then.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WallParameters {
     entity_id: String,
     base_storey: String,
     axis: [[f64; 3]; 2],
+    arc_angle: f64,
     thickness: f64,
+    layers: Vec<WallLayer>,
     height: f64,
     reference_side: ReferenceSide,
+    reference_offset: f64,
+    inclination: f64,
     connections: WallConnections,
+    cut_contour_pen: u32,
     metadata: DerivedOutputMetadata,
 }
+
+/// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
+const DEFAULT_CUT_CONTOUR_PEN: u32 = 1;
 
 impl WallParameters {
     pub fn entity_id(&self) -> &str {
@@ -158,21 +220,54 @@ impl WallParameters {
         self.axis
     }
 
-    /// Total thickness across the axis (metres): `parameters.thickness`, or the kernel's
-    /// default thickness for a wall that only references an assembly (until M3).
+    /// Central angle of the arc the axis runs on between its two points, in degrees
+    /// (`placement.arcAngle`): positive bulges to the left, seen from the start to the end
+    /// point, negative to the right; 0 for a straight wall, also without the field. Its
+    /// magnitude is less than 360. See [`crate::AxisArc`].
+    pub fn arc_angle(&self) -> f64 {
+        self.arc_angle
+    }
+
+    /// Total thickness across the axis (metres): the sum of its layers' thicknesses.
     pub fn thickness(&self) -> f64 {
         self.thickness
     }
 
-    /// Height above the axis (metres).
+    /// The wall's layers from its left face to its right one, seen from the axis' start to
+    /// its end point: those of its Assembly (`parameters.assemblyRef`), or for a wall with
+    /// `parameters.thickness` one core layer of that thickness with the Building Material
+    /// `parameters.materialRef`, if it has one. At least one layer.
+    pub fn layers(&self) -> &[WallLayer] {
+        &self.layers
+    }
+
+    /// Height above the axis (metres): `parameters.height`, or with a Top Storey Reference
+    /// the elevation of that Storey plus `parameters.topOffset` (missing = 0) minus the z of
+    /// the axis, rounded to 1e-9 m.
     pub fn height(&self) -> f64 {
         self.height
     }
 
-    /// To which side of the axis the thickness grows; `center` for a wall without
-    /// `parameters.referenceSide`.
+    /// The Reference Side as the record names it; `center` for a wall without
+    /// `parameters.referenceSide`. Where the axis lies is [`Self::reference_offset`].
     pub fn reference_side(&self) -> ReferenceSide {
         self.reference_side
+    }
+
+    /// Where the axis, the reference line, lies in the wall: its distance from the left face
+    /// across the axis (metres), from 0 to [`Self::thickness`], seen from the axis' start to
+    /// its end point. The Reference Side is resolved here; the geometry and the scene use
+    /// only this number.
+    pub fn reference_offset(&self) -> f64 {
+        self.reference_offset
+    }
+
+    /// Lean across the axis in degrees from the vertical (`parameters.inclination`),
+    /// positive tilting the top to the right, seen from the axis' start to its end point;
+    /// 0 for a wall without one. The amount is less than 90; the top edge stays horizontal
+    /// and the height is measured vertically.
+    pub fn inclination(&self) -> f64 {
+        self.inclination
     }
 
     /// The wall ends each end of the axis is connected to (Verknüpfung); none if
@@ -181,15 +276,141 @@ impl WallParameters {
         &self.connections
     }
 
+    /// Number of the pen of the outline of the wall's cut areas in plan
+    /// (`parameters.cutContourPen`); pen 1 without one or for a value that is no whole
+    /// number.
+    pub fn cut_contour_pen(&self) -> u32 {
+        self.cut_contour_pen
+    }
+
     pub fn metadata(&self) -> &DerivedOutputMetadata {
         &self.metadata
     }
 }
 
+/// One layer of a wall ([`WallParameters::layers`]) with its Building Material resolved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WallLayer {
+    thickness: f64,
+    material: Option<String>,
+    surface: Option<String>,
+    priority: u32,
+    core: bool,
+}
+
+impl WallLayer {
+    /// Thickness across the axis (metres).
+    pub fn thickness(&self) -> f64 {
+        self.thickness
+    }
+
+    /// ID of the layer's Building Material; `None` for a wall with direct thickness and
+    /// without `parameters.materialRef`.
+    pub fn material(&self) -> Option<&str> {
+        self.material.as_deref()
+    }
+
+    /// ID of the Surface of the layer's Building Material (`surfaceRef`); `None` without a
+    /// Building Material or if its Surface does not exist.
+    pub fn surface(&self) -> Option<&str> {
+        self.surface.as_deref()
+    }
+
+    /// Intersection priority of the layer's Building Material (0–999); 0 without one.
+    pub fn priority(&self) -> u32 {
+        self.priority
+    }
+
+    /// Whether the layer is a core layer; the one layer of a wall with direct thickness is.
+    pub fn core(&self) -> bool {
+        self.core
+    }
+}
+
+/// Every Surface of `cad/surfaces.json` whose values are readable, in the order of the
+/// file: `color` a string, `texture` `null` or a string, `textureSize` two numbers, and
+/// `roughness`, `metalness` and `transparency` numbers. Validity is up to validation.
+pub fn derive_surfaces(snapshot: &ProjectSnapshot) -> Vec<Surface> {
+    snapshot
+        .cad_attributes()
+        .iter()
+        .filter(|entry| entry.kind() == CadAttributeKind::Surface)
+        .filter_map(|entry| {
+            let json = entry.json();
+            let texture = match json.get("texture")? {
+                Value::Null => None,
+                texture => Some(texture.as_str()?.to_string()),
+            };
+            Some(Surface {
+                id: entry.id().to_string(),
+                name: entry.name().to_string(),
+                color: string_field(json, "color")?.to_string(),
+                texture,
+                texture_size: number_array2_field(json, "textureSize")?,
+                roughness: number_field(json, "roughness")?,
+                metalness: number_field(json, "metalness")?,
+                transparency: number_field(json, "transparency")?,
+            })
+        })
+        .collect()
+}
+
+/// A Surface (CAD Attribute in `cad/surfaces.json`): how a Building Material looks in 3D.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Surface {
+    id: String,
+    name: String,
+    color: String,
+    texture: Option<String>,
+    texture_size: [f64; 2],
+    roughness: f64,
+    metalness: f64,
+    transparency: f64,
+}
+
+impl Surface {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Colour as `#rrggbb`.
+    pub fn color(&self) -> &str {
+        &self.color
+    }
+
+    /// Supplied texture as `builtin:<name>`; `None` without one.
+    pub fn texture(&self) -> Option<&str> {
+        self.texture.as_deref()
+    }
+
+    /// Width and height one repetition of the texture covers (metres).
+    pub fn texture_size(&self) -> [f64; 2] {
+        self.texture_size
+    }
+
+    /// Roughness from 0 to 1.
+    pub fn roughness(&self) -> f64 {
+        self.roughness
+    }
+
+    /// Metalness from 0 to 1.
+    pub fn metalness(&self) -> f64 {
+        self.metalness
+    }
+
+    /// Transparency from 0 (opaque) to 1.
+    pub fn transparency(&self) -> f64 {
+        self.transparency
+    }
+}
+
 /// Reference Side of a wall (`parameters.referenceSide`): which line of the wall its axis
-/// is, and so to which side of the axis the thickness grows, seen from the axis' start to
-/// its end point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// is, seen from the axis' start to its end point.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ReferenceSide {
     /// `left`: the axis is the left long edge; the wall lies to the right of it.
     Left,
@@ -198,41 +419,54 @@ pub enum ReferenceSide {
     /// `center`, also when the wall has no `referenceSide`: the axis runs through the
     /// middle, half the thickness to either side.
     Center,
+    /// `layer` with `referenceLayerBoundary` `n`: the axis is the boundary between layer `n`
+    /// and `n + 1`, counted from the left face; only for a wall with Assembly, `n` from 1
+    /// to the number of layers − 1.
+    Layer(u32),
+    /// `free` with `referenceOffset`: the axis lies that far from the left face (metres),
+    /// from 0 to the total thickness.
+    Free(f64),
 }
 
 impl ReferenceSide {
-    /// The Reference Side the value `key` of `parameters.referenceSide` names: `left`,
-    /// `right` or `center`; `None` for any other value.
-    pub(crate) fn parse(key: &str) -> Option<Self> {
-        match key {
-            "left" => Some(ReferenceSide::Left),
-            "right" => Some(ReferenceSide::Right),
-            "center" => Some(ReferenceSide::Center),
-            _ => None,
-        }
-    }
-
-    /// Its value in `parameters.referenceSide`: `left`, `right` or `center`.
+    /// Its value in `parameters.referenceSide`: `left`, `right`, `center`, `layer` or `free`.
     pub(crate) fn key(self) -> &'static str {
         match self {
             ReferenceSide::Left => "left",
             ReferenceSide::Right => "right",
             ReferenceSide::Center => "center",
+            ReferenceSide::Layer(_) => "layer",
+            ReferenceSide::Free(_) => "free",
         }
     }
 
-    /// Distances of the wall's right and left long face from the axis for a wall of
-    /// `thickness`, measured across the axis towards its left: `[-thickness, 0]` for
-    /// `left`, `[0, thickness]` for `right`, `[-thickness / 2, thickness / 2]` for `center`.
-    /// The only place of this rule in Rust: bounding boxes, „Bezugsseite umschalten“ and the
-    /// footprint of `geometry::StraightWall` use it.
-    pub fn faces_across_axis(self, thickness: f64) -> [f64; 2] {
+    /// The distance of the axis from the left face for a wall of the layers with
+    /// `layer_thicknesses` (from the left face to the right one): 0 for `left`, the total
+    /// thickness for `right`, half of it for `center`, the thickness of the first `n` layers
+    /// for `layer` `n` and the offset for `free`, rounded to 1e-9 m. `None` for a boundary
+    /// or an offset outside the wall. The only place of this rule in Rust: typed wall
+    /// parameters, bounding boxes and the changes of the Reference Side use it.
+    pub fn offset_from_left_face(self, layer_thicknesses: &[f64]) -> Option<f64> {
+        let thickness = total_thickness(layer_thicknesses.iter().copied());
         match self {
-            ReferenceSide::Left => [-thickness, 0.0],
-            ReferenceSide::Right => [0.0, thickness],
-            ReferenceSide::Center => [-thickness / 2.0, thickness / 2.0],
+            ReferenceSide::Left => Some(0.0),
+            ReferenceSide::Right => Some(thickness),
+            ReferenceSide::Center => Some(round_coordinate(thickness / 2.0)),
+            ReferenceSide::Layer(boundary) => {
+                let boundary = usize::try_from(boundary).ok()?;
+                (boundary >= 1 && boundary < layer_thicknesses.len())
+                    .then(|| total_thickness(layer_thicknesses[..boundary].iter().copied()))
+            }
+            ReferenceSide::Free(offset) => (0.0..=thickness).contains(&offset).then_some(offset),
         }
     }
+}
+
+/// Distances of the right and the left long face of a wall from its axis, measured across
+/// the axis towards its left: `[offset - thickness, offset]` for a wall of `thickness` whose
+/// axis lies `offset` from its left face.
+pub fn faces_across_axis(thickness: f64, offset: f64) -> [f64; 2] {
+    [offset - thickness, offset]
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -440,8 +674,8 @@ fn derive_object_bounding_box(
     json: &Value,
 ) -> Option<BoundingBox> {
     match object.object_type() {
-        "wall" => wall_bounding_box(json),
-        "slab" => slab_bounding_box(json),
+        "wall" => wall_bounding_box(snapshot, json),
+        "slab" => slab_bounding_box(snapshot, json),
         "genericObject" => generic_object_bounding_box(json),
         "window" | "door" => hosted_opening_bounding_box(snapshot, json),
         "column" => column_bounding_box(json),
@@ -459,8 +693,8 @@ fn derive_object_quantities(
     quantities.insert("count".to_string(), 1.0);
 
     match object.object_type() {
-        "wall" => add_wall_quantities(json, &mut quantities),
-        "slab" => add_slab_quantities(json, &mut quantities),
+        "wall" => add_wall_quantities(snapshot, json, &mut quantities),
+        "slab" => add_slab_quantities(snapshot, json, &mut quantities),
         "genericObject" => add_generic_object_quantities(json, &mut quantities),
         "window" | "door" => add_opening_quantities(json, &mut quantities),
         "column" => add_column_quantities(json, &mut quantities),
@@ -486,11 +720,30 @@ fn derive_object_quantities(
     quantities
 }
 
-fn wall_bounding_box(json: &Value) -> Option<BoundingBox> {
+fn wall_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
     let [start, end] = wall_axis(json)?;
-    let height = wall_height(json)?;
-    let thickness = object_thickness(json)?;
-    let [right_face, left_face] = wall_reference_side(json)?.faces_across_axis(thickness);
+    let height = resolved_wall_height(snapshot, json)?;
+    let [right_face, left_face] = wall_faces(snapshot, json)?;
+    if let Some(arc) = wall_axis_arc(json)? {
+        // Both long faces are arcs; the ends are radial lines between them.
+        let (right_min, right_max) = arc.bounds(right_face);
+        let (left_min, left_max) = arc.bounds(left_face);
+        let z = start[2];
+        return Some(BoundingBox {
+            min: [
+                right_min[0].min(left_min[0]),
+                right_min[1].min(left_min[1]),
+                z,
+            ],
+            max: [
+                right_max[0].max(left_max[0]),
+                right_max[1].max(left_max[1]),
+                z + height,
+            ],
+        });
+    }
+    // The top of an inclined wall lies across the axis from its bottom.
+    let lean = lean_across_axis(wall_inclination(json)?, height);
     let direction = normalized_vector(start, end)?;
     let normal = [-direction[1], direction[0], 0.0];
     let points = [
@@ -498,17 +751,17 @@ fn wall_bounding_box(json: &Value) -> Option<BoundingBox> {
         offset_point(start, direction, normal, 0.0, left_face, 0.0),
         offset_point(end, direction, normal, 0.0, right_face, 0.0),
         offset_point(end, direction, normal, 0.0, left_face, 0.0),
-        offset_point(start, direction, normal, 0.0, right_face, height),
-        offset_point(start, direction, normal, 0.0, left_face, height),
-        offset_point(end, direction, normal, 0.0, right_face, height),
-        offset_point(end, direction, normal, 0.0, left_face, height),
+        offset_point(start, direction, normal, 0.0, right_face + lean, height),
+        offset_point(start, direction, normal, 0.0, left_face + lean, height),
+        offset_point(end, direction, normal, 0.0, right_face + lean, height),
+        offset_point(end, direction, normal, 0.0, left_face + lean, height),
     ];
 
     Some(aabb_from_points(&points))
 }
 
-fn slab_bounding_box(json: &Value) -> Option<BoundingBox> {
-    let thickness = object_thickness(json)?;
+fn slab_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
+    let thickness = object_thickness(snapshot, json)?;
     let [width, depth] = profile_size(json).unwrap_or([1.0, 1.0]);
 
     Some(BoundingBox {
@@ -545,14 +798,32 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
     let host = snapshot.first_object(host_ref)?;
     let host_json = snapshot.record(host.record_path())?.json()?;
     let [start, end] = wall_axis(host_json)?;
-    let host_thickness = object_thickness(host_json)?;
-    let [right_face, left_face] = wall_reference_side(host_json)?.faces_across_axis(host_thickness);
+    let [right_face, left_face] = wall_faces(snapshot, host_json)?;
     let opening = json.get("parameters")?.get("opening")?;
     let center_distance = number_field(opening, "centerDistanceAlongHost")?;
     let width = number_field(opening, "width")?;
     let height = number_field(opening, "height")?;
     let vertical_offset = number_field(json.get("parameters")?, "sillHeight")
         .or_else(|| number_field(json.get("parameters")?, "thresholdHeight"))?;
+    if let Some(arc) = wall_axis_arc(host_json)? {
+        // The opening follows the arc between its two ends along it.
+        let [from, to] = [center_distance - width / 2.0, center_distance + width / 2.0];
+        let (right_min, right_max) = arc.bounds_between(from, to, right_face);
+        let (left_min, left_max) = arc.bounds_between(from, to, left_face);
+        let z = start[2] + vertical_offset;
+        return Some(BoundingBox {
+            min: [
+                right_min[0].min(left_min[0]),
+                right_min[1].min(left_min[1]),
+                z,
+            ],
+            max: [
+                right_max[0].max(left_max[0]),
+                right_max[1].max(left_max[1]),
+                z + height,
+            ],
+        });
+    }
     let direction = normalized_vector(start, end)?;
     let normal = [-direction[1], direction[0], 0.0];
     let center = [
@@ -671,32 +942,44 @@ fn beam_bounding_box(json: &Value) -> Option<BoundingBox> {
     })
 }
 
-fn add_wall_quantities(json: &Value, quantities: &mut BTreeMap<String, f64>) {
+fn add_wall_quantities(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+    quantities: &mut BTreeMap<String, f64>,
+) {
     let Some(length) = wall_axis_length(json) else {
         return;
     };
     quantities.insert("length".to_string(), round_quantity(length));
 
-    if let Some(height) = wall_height(json) {
+    if let Some(height) = resolved_wall_height(snapshot, json) {
         quantities.insert("height".to_string(), round_quantity(height));
         quantities.insert("grossSideArea".to_string(), round_quantity(length * height));
 
-        if let Some(thickness) = object_thickness(json) {
+        if let Some(thickness) = object_thickness(snapshot, json) {
             quantities.insert("thickness".to_string(), round_quantity(thickness));
-            quantities.insert(
-                "volume".to_string(),
-                round_quantity(length * height * thickness),
-            );
+            // An arc wall's footprint is a ring sector, larger outside the bend.
+            let footprint = match (wall_axis_arc(json).flatten(), wall_faces(snapshot, json)) {
+                (Some(arc), Some([right_face, left_face])) => {
+                    arc.area_between(right_face, left_face)
+                }
+                _ => length * thickness,
+            };
+            quantities.insert("volume".to_string(), round_quantity(footprint * height));
         }
     }
 }
 
-fn add_slab_quantities(json: &Value, quantities: &mut BTreeMap<String, f64>) {
+fn add_slab_quantities(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+    quantities: &mut BTreeMap<String, f64>,
+) {
     let [width, depth] = profile_size(json).unwrap_or([1.0, 1.0]);
     let area = width * depth;
     quantities.insert("area".to_string(), round_quantity(area));
 
-    if let Some(thickness) = object_thickness(json) {
+    if let Some(thickness) = object_thickness(snapshot, json) {
         quantities.insert("thickness".to_string(), round_quantity(thickness));
         quantities.insert("volume".to_string(), round_quantity(area * thickness));
     }
@@ -761,6 +1044,12 @@ fn object_derivation_input(snapshot: &ProjectSnapshot, object: &Object3d) -> Str
     let mut input = String::new();
     if let Some(record) = snapshot.record(object.record_path()) {
         input.push_str(record.text());
+        if let Some(json) = record.json() {
+            input.push_str(&cad_derivation_input(snapshot, json));
+            if object.object_type() == "wall" {
+                input.push_str(&storey_derivation_input(snapshot, json));
+            }
+        }
     }
 
     if let Some(host_reference) = object.host_reference() {
@@ -768,6 +1057,9 @@ fn object_derivation_input(snapshot: &ProjectSnapshot, object: &Object3d) -> Str
             if let Some(host_record) = snapshot.record(host.record_path()) {
                 input.push_str("\n# host\n");
                 input.push_str(host_record.text());
+                if let Some(host_json) = host_record.json() {
+                    input.push_str(&cad_derivation_input(snapshot, host_json));
+                }
             }
         }
     }
@@ -822,11 +1114,180 @@ fn view_object_references(snapshot: &ProjectSnapshot, view_json: &Value) -> Vec<
     deduplicate_preserving_order(references)
 }
 
-fn object_thickness(json: &Value) -> Option<f64> {
-    let parameters = json.get("parameters")?;
+/// [`faces_across_axis`] of the wall `json` by its layers and its Reference Side; `None`
+/// if they are unreadable or the reference line lies outside the wall.
+fn wall_faces(snapshot: &ProjectSnapshot, json: &Value) -> Option<[f64; 2]> {
+    let thicknesses = wall_layers(snapshot, json)?
+        .iter()
+        .map(WallLayer::thickness)
+        .collect::<Vec<_>>();
+    let offset = wall_reference_side(json)?.offset_from_left_face(&thicknesses)?;
+    Some(faces_across_axis(
+        total_thickness(thicknesses.iter().copied()),
+        offset,
+    ))
+}
 
-    number_field(parameters, "thickness")
-        .or_else(|| string_field(parameters, "assemblyRef").map(|_| DEFAULT_ASSEMBLY_THICKNESS))
+/// Total thickness of a wall or slab: `parameters.thickness`, or the sum of the layers'
+/// thicknesses of its Assembly (`parameters.assemblyRef`).
+fn object_thickness(snapshot: &ProjectSnapshot, json: &Value) -> Option<f64> {
+    let parameters = json.get("parameters")?;
+    if let Some(thickness) = number_field(parameters, "thickness") {
+        return Some(thickness);
+    }
+    let assembly = cad_attribute(
+        snapshot,
+        CadAttributeKind::Assembly,
+        string_field(parameters, "assemblyRef")?,
+    )?;
+    let thicknesses = assembly_layers(assembly)?
+        .iter()
+        .map(|layer| number_field(layer, "thickness"))
+        .collect::<Option<Vec<_>>>()?;
+    Some(total_thickness(thicknesses))
+}
+
+/// Sum of layer thicknesses, rounded to 1e-9 m so that 0.015 + 0.2 + 0.015 is 0.23.
+fn total_thickness(thicknesses: impl IntoIterator<Item = f64>) -> f64 {
+    round_coordinate(thicknesses.into_iter().sum())
+}
+
+/// The layers of a wall ([`WallParameters::layers`]); `None` if `parameters.thickness` is
+/// not a number and there is no `parameters.assemblyRef`, or if a referenced Assembly or
+/// Building Material is missing or unreadable.
+pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<WallLayer>> {
+    let parameters = json.get("parameters")?;
+    if let Some(thickness) = number_field(parameters, "thickness") {
+        let (material, surface, priority) = match string_field(parameters, "materialRef") {
+            Some(material) => {
+                let (surface, priority) = building_material(snapshot, material)?;
+                (Some(material.to_string()), surface, priority)
+            }
+            None => (None, None, 0),
+        };
+        return Some(vec![WallLayer {
+            thickness,
+            material,
+            surface,
+            priority,
+            core: true,
+        }]);
+    }
+    let assembly = cad_attribute(
+        snapshot,
+        CadAttributeKind::Assembly,
+        string_field(parameters, "assemblyRef")?,
+    )?;
+    let layers = assembly_layers(assembly)?
+        .iter()
+        .map(|layer| {
+            let material = string_field(layer, "materialRef")?;
+            let (surface, priority) = building_material(snapshot, material)?;
+            Some(WallLayer {
+                thickness: number_field(layer, "thickness")?,
+                material: Some(material.to_string()),
+                surface,
+                priority,
+                core: layer.get("core")?.as_bool()?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!layers.is_empty()).then_some(layers)
+}
+
+/// Surface (if it exists) and priority of the Building Material `id`; `None` if there is
+/// no such Building Material or its priority is not an integer from 0 to 999.
+fn building_material(snapshot: &ProjectSnapshot, id: &str) -> Option<(Option<String>, u32)> {
+    let material = cad_attribute(snapshot, CadAttributeKind::BuildingMaterial, id)?.json();
+    let priority = material
+        .get("priority")
+        .and_then(Value::as_u64)
+        .filter(|priority| *priority <= 999)?;
+    let surface = string_field(material, "surfaceRef")
+        .filter(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some())
+        .map(str::to_string);
+    Some((surface, u32::try_from(priority).ok()?))
+}
+
+/// The `layers` of an Assembly entry.
+fn assembly_layers(assembly: &CadAttribute) -> Option<&Vec<Value>> {
+    assembly.json().get("layers")?.as_array()
+}
+
+/// The CAD Attribute entry of `kind` with the ID `id`.
+fn cad_attribute<'a>(
+    snapshot: &'a ProjectSnapshot,
+    kind: CadAttributeKind,
+    id: &str,
+) -> Option<&'a CadAttribute> {
+    snapshot
+        .cad_attributes()
+        .iter()
+        .find(|entry| entry.kind() == kind && entry.id() == id)
+}
+
+/// The Base and Top Storey of the wall `json` with their elevations, as text for its
+/// derivation input: its z and height follow them. Missing Storeys are left out.
+fn storey_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
+    let base_storey = json
+        .get("references")
+        .and_then(|references| string_field(references, "baseStorey"));
+    [("base", base_storey), ("top", wall_top_storey(json))]
+        .into_iter()
+        .filter_map(|(role, id)| {
+            let storey = snapshot
+                .storeys()
+                .iter()
+                .find(|storey| Some(storey.id()) == id)?;
+            Some(format!(
+                "
+# {role} storey {} elevation {}",
+                storey.id(),
+                storey.elevation()
+            ))
+        })
+        .collect()
+}
+
+/// The entries of the Assembly, the Building Materials and their Surfaces the 3D Object
+/// `json` references, as text for its derivation input: what its layers and thickness
+/// depend on besides its record. Missing entries are left out.
+fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
+    let Some(parameters) = json.get("parameters") else {
+        return String::new();
+    };
+    let mut entries: Vec<&CadAttribute> = Vec::new();
+    let mut materials: Vec<String> = string_field(parameters, "materialRef")
+        .map(str::to_string)
+        .into_iter()
+        .collect();
+    if let Some(assembly) = string_field(parameters, "assemblyRef")
+        .and_then(|id| cad_attribute(snapshot, CadAttributeKind::Assembly, id))
+    {
+        entries.push(assembly);
+        materials.extend(
+            assembly_layers(assembly)
+                .into_iter()
+                .flatten()
+                .filter_map(|layer| string_field(layer, "materialRef"))
+                .map(str::to_string),
+        );
+    }
+    for material in deduplicate_preserving_order(materials) {
+        let Some(material) = cad_attribute(snapshot, CadAttributeKind::BuildingMaterial, &material)
+        else {
+            continue;
+        };
+        entries.push(material);
+        entries.extend(
+            string_field(material.json(), "surfaceRef")
+                .and_then(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
+        );
+    }
+    entries
+        .iter()
+        .map(|entry| format!("\n# cad {}\n{}", entry.id(), entry.json()))
+        .collect()
 }
 
 fn profile_size(json: &Value) -> Option<[f64; 2]> {

@@ -9,7 +9,7 @@ use project_kernel::{ValidationDiagnostic, ValidationSeverity, format_project_re
 use serde::Serialize;
 
 use crate::history::{Direction, History};
-use crate::{GeometryHint, OpenProject, StoreyScene};
+use crate::{AllStoreysScene, GeometryHint, OpenProject, ProjectUnits, StoreyScene};
 
 /// State of the open project after every operation.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -19,6 +19,9 @@ pub struct ProjectState {
     pub folder: PathBuf,
     /// Project name from `project.json`; empty if the kernel cannot read one.
     pub name: String,
+    /// The units of the Project Settings, in which the UI shows and takes lengths and
+    /// angles; the defaults where `project.json` has none.
+    pub units: ProjectUnits,
     /// The project's Storeys in the order of `storeys.json`.
     pub storeys: Vec<ProjectStorey>,
     /// Validation Errors and Warnings of the Project Kernel, in its order.
@@ -27,6 +30,8 @@ pub struct ProjectState {
     pub geometry_hints: Vec<GeometryHint>,
     /// The scene of each Storey, in the order of `storeys`.
     pub scenes: Vec<StoreyScene>,
+    /// The scene of all Storeys together, for the 3D view.
+    pub all_storeys_scene: AllStoreysScene,
     /// Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
     /// if there is none.
     pub undo: Option<String>,
@@ -84,6 +89,9 @@ impl ProjectState {
                 .project_metadata()
                 .map(|metadata| metadata.name().to_string())
                 .unwrap_or_default(),
+            units: project_kernel::project_settings(&project.snapshot)
+                .units
+                .into(),
             storeys: project
                 .snapshot
                 .storeys()
@@ -103,6 +111,7 @@ impl ProjectState {
                 .collect(),
             geometry_hints: project.scenes.geometry_hints.clone(),
             scenes: project.scenes.per_storey.clone(),
+            all_storeys_scene: project.scenes.all_storeys.clone(),
             undo: history.next_name(Direction::Undo).map(String::from),
             redo: history.next_name(Direction::Redo).map(String::from),
         }

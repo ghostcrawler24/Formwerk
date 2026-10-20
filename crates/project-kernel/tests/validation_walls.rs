@@ -34,7 +34,7 @@ fn write_wall(fixture: &ProjectFixture, id: &str, axis: &str, parameters: &str) 
     fixture.write(
         &format!("objects/{id}/object.json"),
         format!(
-            r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":{axis}}},"parameters":{parameters}}}"#
+            r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":{axis}}},"parameters":{parameters}}}"#
         ),
     );
 }
@@ -123,7 +123,7 @@ fn a_straight_horizontal_wall_with_positive_height_stays_valid() {
         &fixture,
         "wall-diagonal-raised",
         "[[1,1,3],[4,5,3]]",
-        r#"{"height":0.5,"thickness":0.24}"#,
+        r#"{"height":0.5,"thickness":0.24,"baseOffset":3}"#,
     );
 
     let report = validate(&fixture);
@@ -161,7 +161,7 @@ fn every_axis_that_is_not_two_points_of_three_numbers_is_malformed() {
         fixture.write(
             "objects/wall-001/object.json",
             format!(
-                r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","references":{{"baseStorey":"storey-ground"}},"placement":{placement},"parameters":{{"height":2.8,"thickness":0.24}}}}"#
+                r#"{{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{placement},"parameters":{{"height":2.8,"thickness":0.24}}}}"#
             ),
         );
 
@@ -235,7 +235,7 @@ fn every_other_reference_side_is_a_validation_error_also_the_old_centered() {
                 ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/object.json")),
                 Some("wall-001"),
-                "wall wall-001 parameters.referenceSide must be left, right or center",
+                "wall wall-001 parameters.referenceSide must be left, right, center, layer or free",
             )],
             "{case}"
         );

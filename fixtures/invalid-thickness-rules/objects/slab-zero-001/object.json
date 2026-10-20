@@ -4,6 +4,7 @@
   "type": "slab",
   "role": "block",
   "name": "Slab With Zero Thickness",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },

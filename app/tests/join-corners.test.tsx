@@ -3,7 +3,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState, SceneWall } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
+import {
+  MOCK_EMPTY_PLAN,
+  MockBackendClient,
+  mockProject,
+  mockWallMesh,
+} from "../src/backend/MockBackendClient";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -22,9 +27,10 @@ function wall(entityId: string, start: [number, number], end: [number, number]):
   return {
     entityId,
     axis: [start, end],
+    arcAngle: 0,
     connections: { start: [], end: [] },
     thickness: 0.24,
-    referenceSide: "center",
+    referenceOffset: 0.12,
   };
 }
 
@@ -48,6 +54,8 @@ function musterhaus(): ProjectState {
         mockWallMesh(entityId, { x: start[0], y: start[1] }, { x: end[0], y: end[1] }),
       ),
       walls,
+      surfaces: [],
+      ...MOCK_EMPTY_PLAN,
     },
   ];
   return project;

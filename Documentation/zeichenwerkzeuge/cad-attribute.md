@@ -1,10 +1,67 @@
 # Einstellungen (CAD-Attribute)
 
-**Stand:** Beschlossen, nicht gebaut
+**Stand:** Dateien, Prüfungen und Standardsatz gebaut in M3 ([#63](https://github.com/ghostcrawler24/Formwerk/issues/63)), Editoren in M3 ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74), [#75](https://github.com/ghostcrawler24/Formwerk/issues/75))
 
 - **Was:** Layer, Baustoffe, Oberflächen, Schraffur-Muster, Aufbauten (mehrschichtige Bauteile), Node-Vorlagen, Stifte, Profile, Einheiten.
-- **Gespeichert** gruppiert pro Art in `cad/`, z. B. `cad/layers.json`, `cad/building-materials.json`, `cad/surfaces.json`, `cad/hatch-patterns.json`, `cad/assemblies.json`. Jeder Eintrag hat eine eigene ID, und die Bauteile verweisen darauf (`layerRef`, `materialRef`, `assemblyRef`). Die genauen Dateinamen werden beim Bauen festgelegt.
-- **Prototyp:** Den `cad/`-Ordner gibt es noch nicht, und Verweise werden nicht aufgelöst.
+- **Gespeichert** gruppiert pro Art in `cad/`, je Datei `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Jeder Eintrag ist eine Project Entity mit eigener ID und steht mit ID, Art und Pfad im Project Index; die Bauteile verweisen darauf (`layerRef`, `materialRef`, `assemblyRef`). Neue IDs vergibt der Kernel über `id-counters.json` (siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden)).
+
+### Dateien und Felder
+
+Alle Längen in m, Winkel in Grad, Stiftdicken in mm auf dem Papier.
+
+| Datei | ID-Präfix | Felder eines Eintrags |
+| --- | --- | --- |
+| `cad/layers.json` | `layer-` | `id`, `name`, `visible` (`true`/`false`) |
+| `cad/pen-sets.json` | `pen-set-` | `id`, `name`, `pens: [{ number, color, width }]`: Nummer 1–255, im Stiftset eindeutig; Farbe `#rrggbb`; Dicke > 0. In M3 gibt es genau ein Stiftset „Standard“; weitere kommen mit den Saved Views (M14). |
+| `cad/hatch-patterns.json` | `hatch-` | `id`, `name`, `kind` (`solid` oder `lines`), `lines: [{ angle, spacing, offset }]` (nur bei `lines`, mindestens eine Linienschar, `spacing` > 0), `scale` (`paper`: Abstände in mm auf dem Papier; `model`: in m), `foregroundPen`, `backgroundPen` (Nummer oder `null` = transparent), `opacity` (0–100, Mischschraffur) |
+| `cad/surfaces.json` | `surface-` | `id`, `name`, `color` (`#rrggbb`), `texture` (`null` oder `builtin:<name>`), `textureSize: [w, h]` (> 0), `roughness`, `metalness`, `transparency` (je 0–1) |
+| `cad/building-materials.json` | `material-` | `id`, `name`, `cutHatchRef`, `cutForegroundPen`, `cutBackgroundPen` (Nummer oder `null`), `surfaceRef`, `priority` (ganze Zahl 0–999), optional `physical: { conductivity, density, heatCapacity }` (Zahlen ≥ 0) |
+| `cad/assemblies.json` | `assembly-` | `id`, `name`, `layers: [{ materialRef, thickness, core }]` von der linken zur rechten Fläche (gesehen vom Anfang zum Ende der Achse); mindestens eine Schicht, jede dicker als null, `core` `true`/`false`. Die Gesamtdicke wird berechnet. |
+
+### Prüfungen
+
+Der Project Kernel prüft die Dateien bei jedem Laden und vor jeder Änderung; jeder Verstoß ist ein eigener Validation Error mit dem Pfad der Datei und der ID des Eintrags, z. B. `Layer layer-001 visible must be true or false`:
+
+- **Format:** `recordSchemaVersion` 1, ein Array `entries`, jeder Eintrag mit `id`, `name` und den Feldern seiner Art wie oben.
+- **Doppelte IDs** über alle Dateien und alle anderen Project Entities (`Project Entity ID … is already used by …`).
+- **Verweise** müssen auf einen Eintrag der richtigen Art zeigen: `cutHatchRef` (Schraffur-Muster), `surfaceRef` (Oberfläche), `materialRef` jeder Aufbau-Schicht (Baustoff), am Bauteil `layerRef` (Layer), `parameters.materialRef` (Baustoff) und `parameters.assemblyRef` (Aufbau), z. B. `wall wall-001 parameters.assemblyRef references missing Assembly assembly-009`. Ein Eintrag, der noch verwendet wird, lässt sich deshalb nicht löschen.
+- **Mitgelieferte Texturen:** `texture` einer Oberfläche nennt einen Namen, den der Kernel kennt: `beton`, `ziegel`, `putz`, `holz`, `daemmung` oder `metall` (`Surface surface-003 texture builtin:marmor is no supplied texture (beton, ziegel, putz, holz, daemmung, metall)`, seit [#78](https://github.com/ghostcrawler24/Formwerk/issues/78)).
+- **Stiftnummern** (`foregroundPen`, `backgroundPen`, `cutForegroundPen`, `cutBackgroundPen`, am Bauteil `parameters.cutContourPen`) müssen im Stiftset stehen, in M3 im ersten Stiftset der Datei (`… cutForegroundPen 42 is missing in Pen Set pen-set-001`).
+
+### Standardsatz
+
+Ein neues Projekt bekommt den Standardsatz, die IDs in dieser Reihenfolge über `id-counters.json`:
+
+- Layer „Wand“ (`layer-001`)
+- Stiftset „Standard“ mit den Stiften 1–10 (1–6 schwarz von 0,13 bis 0,70 mm, 7 und 8 grau, 9 weiß, 10 hellgrau)
+- Schraffur-Muster: Vollfläche schwarz, Vollfläche hell, Schraffur 45°, Kreuzschraffur 45°, Schraffur 135° eng, Linien 0°
+- Oberflächen Beton, Mauerwerk, Dämmung, Putz, Holz, je mit der passenden mitgelieferten Textur (`beton`, `ziegel`, `daemmung`, `putz`, `holz`), damit *voll gerendert* sofort Texturen zeigt
+- Baustoffe Beton (Priorität 900), Mauerwerk (800), Dämmung (400), Putz (200) und Holz (600), mit physikalischen Werten
+- Aufbauten „Außenwand verputzt“ (Putz 1,5 cm, Mauerwerk 17,5 cm als Kern, Dämmung 16 cm, Putz 1 cm) und „Innenwand“ (Putz 1 cm, Mauerwerk 11,5 cm als Kern, Putz 1 cm)
+
+„Wand anlegen“ setzt `layerRef` auf den Layer „Wand“, gibt es keinen solchen, auf den ersten Layer.
+
+**Projekte aus M1 und M2** haben kein `cad/` und kein `layerRef`. Beim Öffnen ergänzt der Application Orchestrator sie über die Kernel-Änderung „CAD-Attribute ergänzen“ (`CompleteCadAttributes`): Fehlen alle sechs Dateien, schreibt sie den Standardsatz, und jedes 3D Object ohne `layerRef` bekommt den Layer „Wand“ (sonst den ersten Layer), neben `references`; alle anderen Felder bleiben samt Reihenfolge. Das ist kein Undo-Schritt und erscheint als Working Changes bis zum nächsten Model Commit. Ein Projekt, das beides schon hat, bleibt unverändert. Andere Validation Errors des Projekts halten das Ergänzen nicht auf, denn es behebt Fehler und erzeugt keine; nur ein Fehler, den es neu hinzufügen würde, blockiert es.
+
+### Attribut-Editoren
+
+Das Menü *Attribute* hat je einen Editor für Layer, Stifte, Schraffur-Muster, Baustoffe, Oberflächen und Aufbauten ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74), [#75](https://github.com/ghostcrawler24/Formwerk/issues/75)). Links stehen die Einträge mit Suche, Neu, Duplizieren und Löschen (ausgegraut mit Zähler, solange ein Bauteil oder Attribut den Eintrag nutzt), rechts die Parameterliste des Eintrags, unten OK und Abbrechen. OK schickt alle Änderungen als eine Änderung „Attribute ändern“ (`ChangeCadAttributes`), einen Undo-Schritt.
+
+Die Parameterliste jeder Art beschreibt der Kernel (`cad_attribute_parameter_list`). Ihre Schlüssel sind die Felder oben; ein Feld in einem Objekt oder Array hat den Pfad mit Punkten (`physical.density`, `textureSize.0`). Listen von Zeilen sind Tabellen mit einer Spalte je Feld, im Editor mit Zeile hinzufügen, entfernen und nach oben oder unten verschieben:
+
+| Art | Felder im Editor |
+| --- | --- |
+| Layer | Name, Sichtbar |
+| Stifte | Name, Tabelle *Stifte* (Nummer, Farbe, Dicke in mm) |
+| Schraffur-Muster | Name, Art (Vollfläche, Linienscharen), Tabelle *Linienscharen* (Winkel, Abstand, Versatz; nur bei Linienscharen), Gebunden an (Papier, Modell), Vorder- und Hintergrundstift (leer = transparent), Deckkraft in % |
+| Oberflächen | Name, Farbe, Textur (leer oder eine mitgelieferte), Texturbreite und -höhe, Rauheit, Metall, Transparenz |
+| Baustoffe | Name, Schnittschraffur, Vorder- und Hintergrundstift, Oberfläche, Verschneidungspriorität, optional Wärmeleitfähigkeit, Rohdichte, Wärmekapazität |
+| Aufbauten | Name, Tabelle *Schichten* (Baustoff, Dicke, Kern) von links nach rechts; darunter die berechnete Gesamtdicke |
+
+- Leere Felder: Ein Hintergrundstift oder eine Textur ohne Wert wird als `null` geschrieben, ein leerer physikalischer Wert fällt weg. Ein Muster, das Vollfläche wird, verliert seine Linienscharen.
+- Ein neuer Eintrag beginnt gültig, z. B. ein Baustoff mit dem ersten Muster und der ersten Oberfläche des Projekts, ein Aufbau mit einer Schicht aus dem ersten Baustoff.
+- Werte außerhalb der Grenzen graut der Editor aus (OK ist gesperrt). Was die Prüfungen oben verbieten (Priorität außerhalb 0–999, Aufbau ohne Schicht, doppelte Stiftnummer, verwendeter Eintrag gelöscht), blockiert der Kernel; der Editor bleibt offen und zeigt dessen Meldung, z. B. `Die Attribute wurden nicht geändert: Pen Set pen-set-001 pen number 1 is used twice`.
+- Grundriss und 3D folgen sofort: Ändert sich ein Baustoff, Aufbau oder eine Oberfläche, gehen nur die Wände, die sie nutzen, wieder an die Geometry Engine (ihr Cache-Key enthält diese Einträge). Stifte und Schraffur-Muster ändern nur den Grundriss, ohne Engine.
 
 ## Layer, Stifte, Schraffuren und Baustoffe nach ArchiCAD-Art
 
@@ -23,7 +80,7 @@
 
 ## Baustoff
 
-**Stand:** Beschlossen am 13.10.2026, nicht gebaut
+**Stand:** Beschlossen am 13.10.2026; Datei und Prüfungen gebaut in M3 ([#63](https://github.com/ghostcrawler24/Formwerk/issues/63))
 
 Wie in ArchiCAD verbindet der **Baustoff** die 2D- und die 3D-Darstellung. **Schnittschraffur und Oberfläche sind keine eigenen Nodes**, sondern gehören zum Baustoff. Der Baustoff ist ein **Parameter im Node**: im Haupt-Node, in jeder Schicht und in jedem Teil (Rahmen, Glas, Türblatt …). Selbst gebauter Geometrie, z. B. einer Holzlattung, weist der einfache Node *Material* einen Baustoff zu (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#einfache-nodes)).
 

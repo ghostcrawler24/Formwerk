@@ -10,6 +10,11 @@ import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { actedHotspot, startHotspotAction, type HotspotActions } from "./HotspotActions";
 import { useMoveMode } from "./MoveMode";
+import {
+  OBJECT_SETTINGS_DIALOG,
+  TOOL_PRESETS_DIALOG,
+  type SettingsTarget,
+} from "./ObjectSettingsDialog";
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useSplitMode } from "./SplitMode";
@@ -41,6 +46,8 @@ export interface Tools {
   ) => void;
   /** Hands the tools a drag of the viewport. */
   readonly onDrag: (drag: ViewportDrag) => void;
+  /** Hands the tools the ID of a double-clicked component, `null` beside every one. */
+  readonly onDoublePick: (entityId: string | null) => void;
 }
 
 /**
@@ -69,6 +76,11 @@ export interface Tools {
  * on on another state. The hint text of the status bar shows the hint of the tool or the
  * action that is on, otherwise that of the selection.
  *
+ * A double click on „Wand“ switches the wall tool on and opens its Werkzeug-Voreinstellungen,
+ * like the action „Werkzeug-Voreinstellungen“ of the menu „Einstellungen“ and Strg+T without
+ * a selection while the wall tool is on; with „Auswahl“ on, Strg+T without a selection does
+ * nothing, as in 3D. Strg+T with one opens the settings of the selection.
+ *
  * The action „Löschen“, Entf and Backspace delete the selection and cancel such an action
  * (see {@link useDeleteAction}, which hands its answer to `handleChange` as well). The
  * action „Ecken zusammenfügen“ joins two selected walls in their corner and cancels such an
@@ -80,11 +92,13 @@ export function useTools({
   scene,
   cancelInputSignal,
   handleChange,
+  onOpenSettings,
 }: {
   storeyId: string;
   scene: SelectableScene & { readonly walls: readonly SceneWall[] };
   cancelInputSignal: number;
   handleChange: ChangeHandler;
+  onOpenSettings: (target: SettingsTarget) => void;
 }): Tools {
   const contract = useLayoutContract();
   const [tool, setTool] = useState<Tool>("selection");
@@ -110,6 +124,21 @@ export function useTools({
     endpoint: (_point, hotspot) => corner.start(hotspot),
     referenceLine: (_point, hotspot) => split.start(hotspot),
     body: (point) => move.start(point),
+  };
+
+  /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
+  const openSettings = (entityIds: readonly string[]) => {
+    onOpenSettings({ tool: "wall", entityIds });
+    contract.openDialog(OBJECT_SETTINGS_DIALOG);
+  };
+
+  /**
+   * Opens the Werkzeug-Voreinstellungen of the wall, the only tool with presets in M3; once
+   * saved, the wall tool loads them anew.
+   */
+  const openPresets = () => {
+    onOpenSettings({ tool: "wall", entityIds: [], onPresetsSaved: wallTool.reloadPresets });
+    contract.openDialog(TOOL_PRESETS_DIALOG);
   };
 
   /** Cancels a begun mode. Whether one was on. */
@@ -144,6 +173,21 @@ export function useTools({
     title: "Wand (W)",
     pressed: tool === "wall",
     run: () => switchTo(tool === "wall" ? "selection" : "wall"),
+    // After the two clicks, which switched it on and off again.
+    doubleRun: () => {
+      switchTo("wall");
+      openPresets();
+    },
+  });
+  useAction({
+    id: TOOL_PRESETS_DIALOG,
+    label: "Werkzeug-Voreinstellungen",
+    menu: "settings",
+    title: "Startwerte neuer Wände",
+    run: () => {
+      cancelEdit();
+      openPresets();
+    },
   });
 
   /**
@@ -166,6 +210,16 @@ export function useTools({
     Q: () => switchTo("selection"),
     W: () => switchTo("wall"),
     Escape: () => escapeSteps.some((step) => step()),
+    // The settings of the selection; without one the presets of the active tool, which
+    // only the wall tool has in M3: with „Auswahl“ on there is nothing to open, as in 3D.
+    "Ctrl+T": () => {
+      cancelEdit();
+      if (selection.ids.size > 0) {
+        openSettings([...selection.ids]);
+      } else if (tool === "wall") {
+        openPresets();
+      }
+    },
   });
   useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
   useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
@@ -203,6 +257,20 @@ export function useTools({
         selection.click(entityId, pointer.shift);
       } else {
         startHotspotAction(hotspotActions, pointer.point, hotspot);
+      }
+    },
+    // The two clicks before may have started a mode on the selection; the double click
+    // replaces it with the settings of the component, together with the selection it is in.
+    onDoublePick: (entityId) => {
+      if (tool !== "selection" || entityId === null) {
+        return;
+      }
+      cancelEdit();
+      if (selection.ids.has(entityId)) {
+        openSettings([...selection.ids]);
+      } else {
+        selection.click(entityId, false);
+        openSettings([entityId]);
       }
     },
     // While a mode is on, a drag selects nothing.

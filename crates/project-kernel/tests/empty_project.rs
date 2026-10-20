@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use project_kernel::{
-    EntityKind, ValidationReport, ValidationSeverity, ValidationStatus, load_project,
-    validate_project,
+    CadAttributeKind, EntityKind, ValidationReport, ValidationSeverity, ValidationStatus,
+    load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -27,10 +27,10 @@ fn diagnostic_tuples(
 }
 
 #[test]
-fn project_of_only_project_and_storeys_records_is_valid() {
+fn project_of_only_project_storeys_and_layer_records_is_valid() {
     let fixture = ProjectFixture::empty_project();
     let snapshot = load_project(fixture.path()).expect("empty project should load");
-    assert_eq!(snapshot.record_count(), 2);
+    assert_eq!(snapshot.record_count(), 3);
     assert!(snapshot.objects().is_empty());
 
     let report = validate_project(&snapshot);
@@ -47,7 +47,7 @@ fn malformed_json_under_git_directory_is_neither_diagnosed_nor_indexed() {
 
     let snapshot = load_project(fixture.path()).expect("project in a Git repository should load");
     assert!(snapshot.record(git_record).is_none());
-    assert_eq!(snapshot.record_count(), 2);
+    assert_eq!(snapshot.record_count(), 3);
     assert_eq!(
         snapshot
             .index()
@@ -55,6 +55,10 @@ fn malformed_json_under_git_directory_is_neither_diagnosed_nor_indexed() {
             .map(|entry| (entry.id(), entry.kind()))
             .collect::<Vec<_>>(),
         [
+            (
+                "layer-001",
+                EntityKind::CadAttribute(CadAttributeKind::Layer)
+            ),
             ("project-minimal", EntityKind::Project),
             ("storey-ground", EntityKind::Storey),
         ]

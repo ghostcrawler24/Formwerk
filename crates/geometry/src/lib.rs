@@ -1,11 +1,18 @@
 //! Interface of the geometry: turns the walls of a loaded project into display meshes.
 //!
-//! The interface is deliberately narrow and free of CAD-kernel types: a straight wall in
-//! neutral types goes in ([`StraightWall`]), a [`DisplayMesh`] or a [`GeometryError`]
-//! comes out. [`GeometryEngine`] is the replaceable part; this crate holds no engine and
-//! does not depend on one. `OpenCascadeEngine` in the crate `geometry-occt` implements
+//! The interface is deliberately narrow and free of CAD-kernel types: a [`Solid`], a tree
+//! of general operations, goes in, a [`DisplayMesh`] or a [`GeometryError`] comes out
+//! (ADR 0006). [`GeometryEngine`] is the replaceable part; this crate holds no engine and
+//! does not depend on one. What a building element looks like as a solid is neutral code
+//! here: a wall in neutral types ([`WallBody`]), straight or on an arc, upright or
+//! inclined, becomes one extrusion per layer, each its strip of the footprint, and has a floor plan cut at the cut plane
+//! ([`WallBody::plan_cut`]) without any engine. `OpenCascadeEngine` in the crate `geometry-occt` implements
 //! it with OpenCascade (ADR 0003), and [`contract`] checks what every engine must
 //! deliver. Coordinates are project coordinates in metres with Z up.
+//!
+//! At an L corner ([`WallCorner`]) and a T joint ([`WallTee`]) the layers of both walls are
+//! cut against each other by the intersection priority of their Building Materials, also on
+//! arc walls, before solids and plan cut are made from them.
 //!
 //! The walls come from the Project Kernel's typed wall parameters ([`WallParameters`]);
 //! this crate reads no Project Records (ADR 0004).
@@ -17,89 +24,450 @@ use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
 
 mod buffer_geometry;
 pub mod contract;
+mod corner;
+mod solid;
 
-/// A straight wall beside or around its axis, as its [`ReferenceSide`] gives, reaching
-/// `height` upwards from the axis, like the Project Kernel's bounding box. Only a
-/// horizontal axis (both end points at the same height) becomes a display mesh.
+use corner::{Body, EndCut, Notch};
+
+pub use solid::{Profile, Segment, Solid, circle_through};
+
+/// A wall of one or more layers beside or around its axis, which lies `reference_offset`
+/// from its left face, reaching `height` upwards from the axis, like the Project Kernel's
+/// bounding box. The axis runs straight between its two points, or on a circular arc for an
+/// `arc_angle` other than 0 (an arc wall). Only a horizontal axis (both end points at the
+/// same height) becomes display meshes.
 ///
 /// A wall of a project comes from the kernel's typed wall parameters:
-/// `StraightWall::from(&wall_parameters)`.
+/// `WallBody::from(&wall_parameters)`, with the partners of its L corners and T joints
+/// [`WallBody::joined`].
 #[derive(Debug, Clone, PartialEq)]
-pub struct StraightWall {
+pub struct WallBody {
     /// ID of the wall's 3D Object (a Project Entity ID); the display mesh carries it.
     pub entity_id: String,
     /// Start point of the axis in project coordinates (metres).
     pub axis_start: [f64; 3],
     /// End point of the axis in project coordinates (metres).
     pub axis_end: [f64; 3],
-    /// Total thickness across the axis (metres).
-    pub thickness: f64,
+    /// Central angle of the arc the axis runs on, in degrees: positive bulges to the left,
+    /// seen from the start to the end point, negative to the right; 0 for a straight wall
+    /// (see `project_kernel::AxisArc`).
+    pub arc_angle: f64,
+    /// Thickness of each layer across the axis (metres), from the left face to the right
+    /// one, seen from the start to the end point; a wall with direct thickness has one.
+    pub layer_thicknesses: Vec<f64>,
+    /// ID of each layer's Building Material, in the order of `layer_thicknesses`; `None`
+    /// for a layer without one, also for a layer beyond the end of the list.
+    pub layer_materials: Vec<Option<String>>,
+    /// Intersection priority of each layer's Building Material (0–999), in the order of
+    /// `layer_thicknesses`; 0 for a layer beyond the end of the list. At an L corner it
+    /// decides which layer runs through.
+    pub layer_priorities: Vec<u32>,
     /// Height above the axis (metres).
     pub height: f64,
-    /// To which side of the axis the thickness grows.
-    pub reference_side: ReferenceSide,
+    /// Where the axis, the reference line, lies in the wall: its distance from the left face
+    /// across the axis (metres), from 0 (axis on the left face) to the total thickness (axis
+    /// on the right face). The kernel resolves every Reference Side to this number.
+    pub reference_offset: f64,
+    /// Lean across the axis in degrees from the vertical, positive tilting the top to the
+    /// right (seen from the start to the end point); 0 for an upright wall. The top edge
+    /// stays horizontal and `height` is measured vertically.
+    pub inclination: f64,
+    /// The L corners at the ends of the axis, each with the partner wall it is cut against.
+    /// An end with exactly one corner, whose partner end lies on it and does not run
+    /// parallel, is cut; any other end stays square.
+    pub corners: Vec<WallCorner>,
+    /// The T joints of the wall: its ends that butt against the body of another wall, and
+    /// the ends of other walls that butt against its body. An end with exactly one joint,
+    /// L or T, is cut against it.
+    pub tees: Vec<WallTee>,
 }
 
-impl StraightWall {
+/// A T joint (Verknüpfung end to body) of a [`WallBody`], as the wall sees it. The
+/// butting wall ends at the near face of the through wall; its layers of higher
+/// intersection priority reach into the through wall up to its first layer of the same or
+/// higher priority, and the through wall's layers they pass are cut away there. The joint
+/// counts only if the end lies on the axis of the through wall, strictly between its ends,
+/// and does not run parallel to it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WallTee {
+    /// The end `end` of the wall butts against the body of `through`.
+    Butts { end: WallEnd, through: WallBody },
+    /// The end `partner_end` of `partner` butts against the body of the wall.
+    Receives {
+        partner: WallBody,
+        partner_end: WallEnd,
+    },
+}
+
+/// An L corner (Verknüpfung end to end) at one end of a [`WallBody`]: the partner wall
+/// and its end that meet there. The partner's own corners do not count.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WallCorner {
+    /// The end of the wall at the corner.
+    pub end: WallEnd,
+    /// The other wall of the corner.
+    pub partner: WallBody,
+    /// The partner's end at the corner.
+    pub partner_end: WallEnd,
+}
+
+/// One end of a wall's axis: its first or its last point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WallEnd {
+    Start,
+    End,
+}
+
+impl From<project_kernel::WallEnd> for WallEnd {
+    fn from(end: project_kernel::WallEnd) -> Self {
+        match end {
+            project_kernel::WallEnd::Start => Self::Start,
+            project_kernel::WallEnd::End => Self::End,
+        }
+    }
+}
+
+impl WallBody {
+    /// Total thickness across the axis (metres): the sum of the layers' thicknesses.
+    pub fn thickness(&self) -> f64 {
+        self.layer_thicknesses.iter().sum()
+    }
+
+    /// Intersection priority of the layer `index`; 0 beyond the end of `layer_priorities`.
+    pub fn layer_priority(&self, index: usize) -> u32 {
+        self.layer_priorities.get(index).copied().unwrap_or(0)
+    }
+
+    /// The wall of `wall` with the L corners and T joints of its connections to the walls
+    /// among `walls`: every connection of one of its ends to the end or the body of a wall
+    /// in `walls`, and of the end of a wall in `walls` to its body.
+    pub fn joined(wall: &WallParameters, walls: &[WallParameters]) -> Self {
+        let mut joined = Self::from(wall);
+        let find = |id: &str| walls.iter().find(|other| other.entity_id() == id);
+        let connections = wall.connections();
+        joined.tees = connections
+            .on_bodies()
+            .filter_map(|(end, through)| {
+                Some(WallTee::Butts {
+                    end: end.into(),
+                    through: Self::from(find(through)?),
+                })
+            })
+            .chain(connections.body.iter().filter_map(|partner| {
+                Some(WallTee::Receives {
+                    partner: Self::from(find(&partner.wall_id)?),
+                    partner_end: partner.end.into(),
+                })
+            }))
+            .collect();
+        joined.corners = wall
+            .connections()
+            .iter()
+            .filter_map(|(end, partner)| {
+                let partner_wall = walls
+                    .iter()
+                    .find(|other| other.entity_id() == partner.wall_id)?;
+                Some(WallCorner {
+                    end: end.into(),
+                    partner: Self::from(partner_wall),
+                    partner_end: partner.end.into(),
+                })
+            })
+            .collect();
+        joined
+    }
+
     /// Distances of the wall's right and left long face from the axis in plan, measured
     /// across the axis towards its left (seen from the start to the end point):
-    /// `[-thickness, 0]` for [`ReferenceSide::Left`], `[0, thickness]` for
-    /// [`ReferenceSide::Right`] and `[-thickness / 2, thickness / 2]` for
-    /// [`ReferenceSide::Center`]. The footprint of every engine spans this range. The rule
-    /// is the Project Kernel's (`project_kernel::ReferenceSide::faces_across_axis`), so that
-    /// mesh and bounding box agree.
+    /// `[reference_offset - thickness, reference_offset]`. The footprint of every engine
+    /// spans this range.
     pub fn faces_across_axis(&self) -> [f64; 2] {
-        project_kernel::ReferenceSide::from(self.reference_side).faces_across_axis(self.thickness)
+        [
+            self.reference_offset - self.thickness(),
+            self.reference_offset,
+        ]
     }
-}
 
-/// Which line of a [`StraightWall`] its axis is, seen from the axis' start to its end
-/// point; the counterpart of the Project Kernel's Reference Side without its types, mapped
-/// to and from it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReferenceSide {
-    /// The axis is the left long edge; the wall lies to the right of it.
-    Left,
-    /// The axis is the right long edge; the wall lies to the left of it.
-    Right,
-    /// The axis runs through the middle, half the thickness to either side.
-    Center,
-}
-
-impl From<project_kernel::ReferenceSide> for ReferenceSide {
-    fn from(reference_side: project_kernel::ReferenceSide) -> Self {
-        match reference_side {
-            project_kernel::ReferenceSide::Left => Self::Left,
-            project_kernel::ReferenceSide::Right => Self::Right,
-            project_kernel::ReferenceSide::Center => Self::Center,
+    /// How far the wall's face moves across the axis towards its left (metres) per metre
+    /// of height: negative for a top tilted to the right, 0 for an upright wall. An arc wall
+    /// does not lean; the Project Kernel reports an inclination on it as a Validation Error.
+    fn lean_per_height(&self) -> f64 {
+        if self.arc_angle != 0.0 {
+            return 0.0;
         }
+        -self.inclination.to_radians().tan()
     }
-}
 
-impl From<ReferenceSide> for project_kernel::ReferenceSide {
-    fn from(reference_side: ReferenceSide) -> Self {
-        match reference_side {
-            ReferenceSide::Left => Self::Left,
-            ReferenceSide::Right => Self::Right,
-            ReferenceSide::Center => Self::Center,
+    /// One solid per layer, in the order of the layers: the layer's strip of the footprint at
+    /// axis height, extruded by the wall's height straight up, or for an inclined wall along
+    /// the vector leaning across the axis by [`WallBody::inclination`]. The strips lie
+    /// next to each other without gap, from the left face given by
+    /// [`WallBody::faces_across_axis`] to the right one. Each footprint runs
+    /// counter-clockwise seen from above: right of the start, right of the end, left of the
+    /// end, left of the start. On an arc wall the long faces are exact arcs, concentric with
+    /// the axis, and the ends radial lines. An inclined axis has no solid.
+    ///
+    /// Where the layers of a wall butting into this one at a T joint pass through a layer,
+    /// the layer is cut away; its pieces on either side make one [`Solid::Union`].
+    pub fn layer_solids(&self) -> Result<Vec<Solid>, GeometryError> {
+        let footprint = self.footprint()?;
+        let across = self.lean_per_height() * self.height;
+        let left = footprint.body.left();
+        let vector = [left[0] * across, left[1] * across, self.height];
+        let mut layer_left = footprint.left_face;
+        Ok(self
+            .layer_thicknesses
+            .iter()
+            .enumerate()
+            .map(|(index, thickness)| {
+                let layer_right = layer_left - thickness;
+                let solid = footprint
+                    .pieces(layer_right, layer_left, index)
+                    .into_iter()
+                    .map(|profile| Solid::Extrude { profile, vector })
+                    .reduce(|union, piece| Solid::Union(Box::new(union), Box::new(piece)))
+                    .unwrap_or_else(|| Solid::Extrude {
+                        profile: footprint.strip(layer_right, layer_left, false),
+                        vector,
+                    });
+                layer_left = layer_right;
+                solid
+            })
+            .collect())
+    }
+
+    /// What the floor plan shows of the wall with the cut plane at the height `cut_z`
+    /// (metres, project coordinates; [`CUT_PLANE_HEIGHT`] above its Storey's elevation).
+    /// A plane from the bottom of the wall (its axis) up to below its top cuts it: one
+    /// [`CutArea`] per layer, from the left face to the right one, neighbouring layers of
+    /// the same Building Material as one. Below a plane at or above its top the wall shows
+    /// its outline ([`PlanCut::Below`]), above the plane nothing. The polygons run like the
+    /// footprints of [`WallBody::layer_solids`], arcs split into chords no farther than
+    /// [`CHORD_TOLERANCE`] from them. An inclined wall is cut where it leans to at the
+    /// plane: its footprint moved across the axis by its lean up to the plane, and its
+    /// outline below the plane spans its bottom and its top. An inclined axis has no plan
+    /// cut. A layer cut away where a wall butts into it at a T joint has one area per piece;
+    /// neighbouring layers of the same Building Material are one area only if they are cut
+    /// away alike.
+    pub fn plan_cut(&self, cut_z: f64) -> Result<PlanCut, GeometryError> {
+        let mut footprint = self.footprint()?;
+        let bottom = footprint.z;
+        if cut_z < bottom {
+            return Ok(PlanCut::Above);
         }
+        if cut_z >= bottom + self.height {
+            let [right_face, left_face] = self.faces_across_axis();
+            let top_shift = self.lean_per_height() * self.height;
+            return Ok(PlanCut::Below(
+                footprint
+                    .strip(
+                        right_face + top_shift.min(0.0),
+                        left_face + top_shift.max(0.0),
+                        true,
+                    )
+                    .polyline(CHORD_TOLERANCE),
+            ));
+        }
+        footprint.left_face += self.lean_per_height() * (cut_z - bottom);
+        // Groups of neighbouring layers that show as one area: their layers, Building
+        // Material, right and left face across the axis.
+        let mut groups: Vec<(Vec<usize>, Option<String>, f64, f64)> = Vec::new();
+        let mut layer_left = footprint.left_face;
+        for (index, thickness) in self.layer_thicknesses.iter().enumerate() {
+            let layer_right = layer_left - thickness;
+            let material = self.layer_materials.get(index).cloned().flatten();
+            match groups.last_mut() {
+                Some((layers, group_material, group_right, _))
+                    if group_material.is_some()
+                        && *group_material == material
+                        && footprint.notch_sides(layers[0]) == footprint.notch_sides(index) =>
+                {
+                    layers.push(index);
+                    *group_right = layer_right;
+                }
+                _ => groups.push((vec![index], material, layer_right, layer_left)),
+            }
+            layer_left = layer_right;
+        }
+        Ok(PlanCut::Cut(
+            groups
+                .into_iter()
+                .flat_map(|(layers, material, right, left)| {
+                    footprint
+                        .pieces(right, left, layers[0])
+                        .into_iter()
+                        .map(move |profile| CutArea {
+                            layers: layers.clone(),
+                            material: material.clone(),
+                            polygon: profile.polyline(CHORD_TOLERANCE),
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect(),
+        ))
+    }
+
+    /// The wall's footprint in plan at axis height; [`GeometryError::InclinedWallAxis`] for
+    /// an inclined axis.
+    fn footprint(&self) -> Result<Footprint, GeometryError> {
+        let [_, _, z] = self.axis_start;
+        let [_, _, end_z] = self.axis_end;
+        if z != end_z {
+            return Err(GeometryError::InclinedWallAxis {
+                entity_id: self.entity_id.clone(),
+            });
+        }
+        let [_, left_face] = self.faces_across_axis();
+        let body = Body::of(self);
+        Ok(Footprint {
+            z,
+            left_face,
+            start: EndCut::of(self, &body, WallEnd::Start),
+            end: EndCut::of(self, &body, WallEnd::End),
+            notches: corner::notches(self, &body),
+            body,
+        })
+    }
+
+    /// The display meshes of the wall's [`layer_solids`](Self::layer_solids), one per
+    /// layer, built by `engine`; the first error if one fails.
+    pub fn display_meshes(
+        &self,
+        engine: &dyn GeometryEngine,
+    ) -> Result<Vec<DisplayMesh>, GeometryError> {
+        self.layer_solids()?
+            .iter()
+            .map(|solid| engine.tessellate(solid, &self.entity_id))
+            .collect()
     }
 }
 
-/// The wall of the Project Kernel's typed wall parameters, with the same ID, axis,
-/// thickness, height and Reference Side.
-impl From<&WallParameters> for StraightWall {
+/// The wall of the Project Kernel's typed wall parameters, with the same ID, axis, arc
+/// angle, layer thicknesses, height and reference line.
+impl From<&WallParameters> for WallBody {
     fn from(wall: &WallParameters) -> Self {
         let [axis_start, axis_end] = wall.axis();
         Self {
             entity_id: wall.entity_id().to_string(),
             axis_start,
             axis_end,
-            thickness: wall.thickness(),
+            arc_angle: wall.arc_angle(),
+            layer_priorities: wall.layers().iter().map(|layer| layer.priority()).collect(),
+            corners: Vec::new(),
+            tees: Vec::new(),
+            layer_thicknesses: wall
+                .layers()
+                .iter()
+                .map(|layer| layer.thickness())
+                .collect(),
+            layer_materials: wall
+                .layers()
+                .iter()
+                .map(|layer| layer.material().map(str::to_string))
+                .collect(),
             height: wall.height(),
-            reference_side: wall.reference_side().into(),
+            reference_offset: wall.reference_offset(),
+            inclination: wall.inclination(),
         }
     }
+}
+
+/// The footprint of a wall in plan: at height `z`, its axis, where its left face lies
+/// across the axis, how its two ends are cut and where walls butting into it at T joints cut
+/// its layers away.
+struct Footprint {
+    body: Body,
+    z: f64,
+    left_face: f64,
+    start: EndCut,
+    end: EndCut,
+    notches: Vec<Notch>,
+}
+
+impl Footprint {
+    /// The strip between `right` and `left` across the axis, counter-clockwise seen from
+    /// above: right of the start, right of the end, along the end to the left of the end,
+    /// left of the start and along the start back; on an arc along the arcs `right` and
+    /// `left` beside it, each through its middle. A square end runs straight across the
+    /// axis; at an L corner the ends are cut as the layers are, with `mitre` as the whole
+    /// wall on the mitre.
+    fn strip(&self, right: f64, left: f64, mitre: bool) -> Profile {
+        corner::strip(
+            &self.body,
+            &self.start,
+            &self.end,
+            self.z,
+            right,
+            left,
+            mitre,
+        )
+    }
+
+    /// The faces of the butting walls the notches of the layer `layer` lie between, along
+    /// the axis.
+    fn notch_sides(&self, layer: usize) -> Vec<[corner::Curve; 2]> {
+        self.notches
+            .iter()
+            .filter(|notch| notch.layer == layer)
+            .map(Notch::sides)
+            .collect()
+    }
+
+    /// The pieces of the strip between `right` and `left` across the axis that are left
+    /// where the notches of the layer `layer` cut it away, along the axis; a piece that the
+    /// notches leave no length is dropped.
+    fn pieces(&self, right: f64, left: f64, layer: usize) -> Vec<Profile> {
+        let notches: Vec<&Notch> = self
+            .notches
+            .iter()
+            .filter(|notch| notch.layer == layer)
+            .collect();
+        let mut starts = vec![self.start.clone()];
+        let mut ends = Vec::new();
+        for notch in notches {
+            ends.push(notch.before());
+            starts.push(notch.after());
+        }
+        ends.push(self.end.clone());
+        starts
+            .iter()
+            .zip(&ends)
+            .filter(|(start, end)| start.along() < end.along())
+            .map(|(start, end)| corner::strip(&self.body, start, end, self.z, right, left, false))
+            .collect()
+    }
+}
+
+/// Height of the floor plan's cut plane above the elevation of its Storey (metres); fixed
+/// in M3, set per View from M14 on.
+pub const CUT_PLANE_HEIGHT: f64 = 1.1;
+
+/// Largest distance of a chord from its arc when a plan polygon is split into a polyline
+/// for display (metres).
+pub const CHORD_TOLERANCE: f64 = 0.001;
+
+/// What the floor plan shows of a wall ([`WallBody::plan_cut`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlanCut {
+    /// The cut plane cuts the wall: its cut areas from the left face to the right one.
+    Cut(Vec<CutArea>),
+    /// The wall lies below the cut plane: the outline of its footprint seen from above, as
+    /// a closed polyline (view lines), its corners without repeating the first.
+    Below(Vec<[f64; 2]>),
+    /// The wall lies above the cut plane and does not appear.
+    Above,
+}
+
+/// One area of a wall's cut: a layer, or neighbouring layers of the same Building
+/// Material, which show as one area without a line between them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutArea {
+    /// Indices of the layers, counted from 0 at the left face.
+    pub layers: Vec<usize>,
+    /// ID of the layers' Building Material; `None` without one.
+    pub material: Option<String>,
+    /// The closed polygon of the area, its corners without repeating the first.
+    pub polygon: Vec<[f64; 2]>,
 }
 
 /// Display mesh of one 3D Object as flat sequences that three.js takes over directly as
@@ -123,34 +491,45 @@ pub struct DisplayMesh {
 /// types.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GeometryError {
-    /// A dimension of the wall lies outside the range the geometry engine can build a
-    /// solid from: too small, too large or not a number, or the axis is inclined. The
-    /// engine checks this before the CAD kernel sees the wall.
-    InvalidWall {
+    /// The wall's axis is inclined (its end points lie at different heights); walls are
+    /// built from horizontal axes only.
+    InclinedWallAxis { entity_id: String },
+    /// An operation of the solid lies outside what the geometry engine can build. The
+    /// engine checks this before the CAD kernel sees the solid.
+    InvalidSolid {
         entity_id: String,
-        dimension: WallDimension,
+        defect: SolidDefect,
     },
-    /// The CAD kernel could not turn the wall into a display mesh.
+    /// The CAD kernel could not turn the solid into a display mesh.
     Engine { entity_id: String, message: String },
 }
 
-/// Dimension of a straight wall that [`GeometryError::InvalidWall`] reports.
+/// What makes a [`Solid`] invalid for an engine ([`GeometryError::InvalidSolid`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WallDimension {
-    /// The axis: its length in plan, its inclination or the position of its end points.
-    Axis,
-    /// Thickness across the axis.
-    Thickness,
-    /// Height above the axis.
-    Height,
+pub enum SolidDefect {
+    /// A coordinate of a profile or an extrusion vector is not a number or beyond the
+    /// largest extent the engine builds.
+    OutOfRange,
+    /// A profile has no segment, a segment is shorter than the smallest dimension the
+    /// engine builds, or an arc's three points (nearly) lie on one line.
+    Degenerate,
+    /// A profile's last segment does not end where its first one starts.
+    NotClosed,
+    /// A profile crosses or touches itself.
+    SelfIntersecting,
+    /// An extrusion vector does not point upwards by at least the smallest dimension the
+    /// engine builds.
+    NotUpward,
 }
 
-impl fmt::Display for WallDimension {
+impl fmt::Display for SolidDefect {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Axis => "axis",
-            Self::Thickness => "thickness",
-            Self::Height => "height",
+            Self::OutOfRange => "a coordinate is not a number or too far away",
+            Self::Degenerate => "a profile segment is too short or an arc too flat",
+            Self::NotClosed => "a profile is not closed",
+            Self::SelfIntersecting => "a profile crosses or touches itself",
+            Self::NotUpward => "an extrusion does not point upwards",
         })
     }
 }
@@ -158,20 +537,12 @@ impl fmt::Display for WallDimension {
 impl fmt::Display for GeometryError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidWall {
-                entity_id,
-                dimension,
-            } => {
-                let reason = match dimension {
-                    WallDimension::Axis => "too short, too far away, not a number or inclined",
-                    WallDimension::Thickness | WallDimension::Height => {
-                        "too small, too large or not a number"
-                    }
-                };
-                write!(
-                    formatter,
-                    "wall `{entity_id}` has an invalid {dimension}: {reason}"
-                )
+            Self::InclinedWallAxis { entity_id } => write!(
+                formatter,
+                "wall `{entity_id}` has an inclined axis: walls are built from horizontal axes only"
+            ),
+            Self::InvalidSolid { entity_id, defect } => {
+                write!(formatter, "solid of `{entity_id}` is invalid: {defect}")
             }
             Self::Engine { entity_id, message } => write!(
                 formatter,
@@ -183,21 +554,32 @@ impl fmt::Display for GeometryError {
 
 impl Error for GeometryError {}
 
-/// Replaceable geometry kernel: turns a straight wall into a display mesh.
+/// Replaceable geometry kernel with general operations (ADR 0006): turns a [`Solid`] into
+/// a display mesh. What a solid is made from (walls and other building elements) is
+/// neutral code in this crate, so a new engine only has to build the operations.
 pub trait GeometryEngine {
-    /// Builds the display mesh of a straight wall.
-    fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError>;
+    /// Builds the display mesh of `solid` and gives it the ID `entity_id` of the
+    /// 3D Object it belongs to.
+    fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError>;
 }
 
-/// Builds every wall the Project Kernel offers typed wall parameters for and returns one
-/// display mesh or error per wall, in the order of the snapshot's 3D Objects. A wall
-/// without readable parameters is left out; the kernel reports it as a Validation Error.
+/// Builds every wall the Project Kernel offers typed wall parameters for and returns the
+/// display mesh of each of its layers, cut at its L corners, or one error for a wall that
+/// fails, in the order of the snapshot's 3D Objects. A wall without readable parameters is
+/// left out; the kernel
+/// reports it as a Validation Error.
 pub fn wall_meshes(
     engine: &dyn GeometryEngine,
     snapshot: &ProjectSnapshot,
 ) -> Vec<Result<DisplayMesh, GeometryError>> {
-    derive_wall_parameters(snapshot)
+    let walls = derive_wall_parameters(snapshot);
+    walls
         .iter()
-        .map(|wall| engine.wall_mesh(&StraightWall::from(wall)))
+        .flat_map(
+            |wall| match WallBody::joined(wall, &walls).display_meshes(engine) {
+                Ok(meshes) => meshes.into_iter().map(Ok).collect(),
+                Err(error) => vec![Err(error)],
+            },
+        )
         .collect()
 }

@@ -1,0 +1,762 @@
+//! CAD Attributes as Project Records under `cad/` (Seam A): the Project Index, their
+//! Validation Errors, the required `layerRef` of every 3D Object, the standard set of a new
+//! project and the completion of a project from M1 or M2.
+
+use std::path::Path;
+
+use project_kernel::{
+    BUILTIN_TEXTURES, CadAttributeKind, ChangeStatus, EntityKind, ProjectChange,
+    ValidationSeverity, apply_change, create_project, load_project, validate_project,
+};
+use serde_json::Value;
+
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+use project_fixture::ProjectFixture;
+
+/// The six files of CAD Attributes with the kind of their entries.
+const CAD_FILES: [(&str, CadAttributeKind); 6] = [
+    ("cad/layers.json", CadAttributeKind::Layer),
+    ("cad/pen-sets.json", CadAttributeKind::PenSet),
+    ("cad/hatch-patterns.json", CadAttributeKind::HatchPattern),
+    ("cad/surfaces.json", CadAttributeKind::Surface),
+    (
+        "cad/building-materials.json",
+        CadAttributeKind::BuildingMaterial,
+    ),
+    ("cad/assemblies.json", CadAttributeKind::Assembly),
+];
+
+fn read_json(root: &Path, relative_path: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(root.join(relative_path)).unwrap()).unwrap()
+}
+
+fn entries(root: &Path, relative_path: &str) -> Vec<Value> {
+    read_json(root, relative_path)["entries"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn names(entries: &[Value]) -> Vec<&str> {
+    entries
+        .iter()
+        .map(|entry| entry["name"].as_str().unwrap())
+        .collect()
+}
+
+/// Errors of the project in `root`, as `(path, message)`.
+fn errors(root: &Path) -> Vec<(String, String)> {
+    validate_project(&load_project(root).unwrap())
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(|diagnostic| {
+            (
+                diagnostic
+                    .path()
+                    .map(|path| path.display().to_string().replace('\\', "/"))
+                    .unwrap_or_default(),
+                diagnostic.message().to_string(),
+            )
+        })
+        .collect()
+}
+
+// --- New project --------------------------------------------------------------------
+
+#[test]
+fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_counters() {
+    let fixture = ProjectFixture::empty_folder("Musterhaus");
+
+    let snapshot = create_project(fixture.path()).unwrap();
+
+    let paths = fixture
+        .files()
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        paths,
+        [
+            "cad/assemblies.json",
+            "cad/building-materials.json",
+            "cad/hatch-patterns.json",
+            "cad/layers.json",
+            "cad/pen-sets.json",
+            "cad/surfaces.json",
+            "id-counters.json",
+            "project.json",
+            "storeys.json",
+        ]
+    );
+    let root = fixture.path();
+
+    let layers = entries(root, "cad/layers.json");
+    assert_eq!(names(&layers), ["Wand"]);
+    assert_eq!(layers[0]["id"], "layer-001");
+    assert_eq!(layers[0]["visible"], true);
+
+    let pen_sets = entries(root, "cad/pen-sets.json");
+    assert_eq!(names(&pen_sets), ["Standard"]);
+    let pen_numbers = pen_sets[0]["pens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pen| pen["number"].as_u64().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(pen_numbers, (1..=10).collect::<Vec<_>>());
+
+    let hatches = entries(root, "cad/hatch-patterns.json");
+    let kinds = hatches
+        .iter()
+        .map(|hatch| hatch["kind"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert!(
+        kinds.contains(&"solid") && kinds.contains(&"lines"),
+        "{kinds:?}"
+    );
+
+    let materials = entries(root, "cad/building-materials.json");
+    assert_eq!(
+        names(&materials),
+        ["Beton", "Mauerwerk", "Dämmung", "Putz", "Holz"]
+    );
+    let priorities = materials
+        .iter()
+        .map(|material| material["priority"].as_u64().unwrap())
+        .collect::<Vec<_>>();
+    assert!(
+        priorities.iter().all(|priority| *priority <= 999),
+        "{priorities:?}"
+    );
+    assert_eq!(materials[0]["id"], "material-001");
+
+    // Each Surface of the standard set has the supplied texture of its Building Material,
+    // so „voll gerendert“ shows textures at once.
+    let surfaces = entries(root, "cad/surfaces.json");
+    let textures = surfaces
+        .iter()
+        .map(|surface| {
+            (
+                surface["name"].as_str().unwrap(),
+                surface["texture"].as_str().unwrap_or("none"),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        textures,
+        [
+            ("Beton", "builtin:beton"),
+            ("Mauerwerk", "builtin:ziegel"),
+            ("Dämmung", "builtin:daemmung"),
+            ("Putz", "builtin:putz"),
+            ("Holz", "builtin:holz"),
+        ]
+    );
+
+    let assemblies = entries(root, "cad/assemblies.json");
+    assert_eq!(names(&assemblies), ["Außenwand verputzt", "Innenwand"]);
+    assert_eq!(
+        assemblies[0]["id"], "assembly-001",
+        "IDs are given out from the counters"
+    );
+
+    let counters = &read_json(root, "id-counters.json")["counters"];
+    assert_eq!(counters["layer"], 1);
+    assert_eq!(counters["pen-set"], 1);
+    assert_eq!(counters["material"], 5);
+    assert_eq!(counters["assembly"], 2);
+
+    let report = validate_project(&snapshot);
+    assert!(
+        report.diagnostics().is_empty(),
+        "{:?}",
+        report.diagnostics()
+    );
+}
+
+// --- Project Index --------------------------------------------------------------------
+
+#[test]
+fn every_entry_of_a_cad_file_stands_in_the_project_index_with_its_kind_and_path() {
+    let fixture = ProjectFixture::empty_folder("Musterhaus");
+    create_project(fixture.path()).unwrap();
+
+    let snapshot = load_project(fixture.path()).unwrap();
+
+    for (path, kind) in CAD_FILES {
+        let ids = entries(fixture.path(), path)
+            .iter()
+            .map(|entry| entry["id"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>();
+        assert!(!ids.is_empty(), "{path}");
+        for id in ids {
+            let entry = snapshot
+                .index()
+                .entity(&id)
+                .unwrap_or_else(|| panic!("{id} is indexed"));
+            assert_eq!(entry.kind(), EntityKind::CadAttribute(kind), "{id}");
+            assert_eq!(entry.record_path(), Path::new(path), "{id}");
+        }
+    }
+}
+
+#[test]
+fn a_change_summary_names_only_the_changed_entry_of_a_cad_file() {
+    let fixture = new_project();
+    let before = load_project(fixture.path()).unwrap();
+    edit(&fixture, "cad/building-materials.json", |json| {
+        json["entries"][1]["priority"] = 750.into();
+    });
+    let after = load_project(fixture.path()).unwrap();
+
+    let summary = project_kernel::summarize_project_change(&before, &after);
+
+    let changed = summary
+        .entries()
+        .iter()
+        .map(|entry| (entry.entity_id(), entry.summary()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        changed,
+        [("material-002", "Updated Building Material material-002")]
+    );
+}
+
+// --- Wand anlegen -----------------------------------------------------------------------
+
+#[test]
+fn a_new_wall_goes_on_the_layer_wand() {
+    let fixture = new_project();
+    edit(&fixture, "cad/layers.json", |json| {
+        json["entries"].as_array_mut().unwrap().insert(
+            0,
+            serde_json::json!({ "id": "layer-007", "name": "Möbel", "visible": true }),
+        );
+    });
+
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::CreateWall(project_kernel::NewWall {
+            base_storey: "storey-ground".to_string(),
+            start: [0.0, 0.0],
+            end: [4.0, 0.0],
+            parameters: vec![
+                project_kernel::ParameterSetting::number("height", 2.8),
+                project_kernel::ParameterSetting::number("thickness", 0.24),
+            ],
+            connections: Default::default(),
+        }),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    let wall =
+        std::fs::read_to_string(fixture.path().join("objects/wall-001/object.json")).unwrap();
+    assert!(
+        wall.contains("  \"name\": \"Wand\",\n  \"layerRef\": \"layer-001\",\n  \"references\": {"),
+        "{wall}"
+    );
+}
+
+// --- Projects from M1 and M2 -------------------------------------------------------------
+
+/// A wall as M1 and M2 wrote it: without `layerRef`, with a field the kernel does not know.
+const OLD_WALL: &str = r#"{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Reference Wall",
+  "comment": "drawn in M1",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+"#;
+
+/// The same wall after the completion: `layerRef` beside `references`, the rest unchanged,
+/// written in the kernel's format.
+const COMPLETED_WALL: &str = r#"{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Reference Wall",
+  "comment": "drawn in M1",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+"#;
+
+#[test]
+fn completing_a_project_without_cad_writes_the_standard_set_and_a_layer_for_every_3d_object() {
+    let fixture = ProjectFixture::empty_folder("Altbau");
+    fixture.write(
+        "project.json",
+        include_str!("../../../fixtures/minimal-valid-project/project.json"),
+    );
+    fixture.write(
+        "storeys.json",
+        include_str!("../../../fixtures/minimal-valid-project/storeys.json"),
+    );
+    fixture.write("objects/wall-001/object.json", OLD_WALL);
+    assert!(
+        !errors(fixture.path()).is_empty(),
+        "an M1 wall lacks its layer"
+    );
+
+    let outcome = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join("objects/wall-001/object.json")).unwrap(),
+        COMPLETED_WALL
+    );
+    for (path, _) in CAD_FILES {
+        assert!(fixture.path().join(path).is_file(), "{path}");
+    }
+    assert_eq!(names(&entries(fixture.path(), "cad/layers.json")), ["Wand"]);
+    assert_eq!(
+        read_json(fixture.path(), "id-counters.json")["counters"]["layer"],
+        1
+    );
+    assert_eq!(errors(fixture.path()), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn completing_a_project_with_other_validation_errors_still_completes_it_and_keeps_only_those() {
+    let fixture = ProjectFixture::empty_folder("Altbau");
+    fixture.write(
+        "project.json",
+        include_str!("../../../fixtures/minimal-valid-project/project.json"),
+    );
+    fixture.write(
+        "storeys.json",
+        include_str!("../../../fixtures/minimal-valid-project/storeys.json"),
+    );
+    fixture.write("objects/wall-001/object.json", OLD_WALL);
+    // An error the completion does not mend: a wall of no thickness.
+    fixture.write(
+        "objects/wall-002/object.json",
+        OLD_WALL
+            .replace("wall-001", "wall-002")
+            .replace("\"thickness\": 0.24", "\"thickness\": 0.0"),
+    );
+    let before = errors(fixture.path());
+
+    let outcome = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join("objects/wall-001/object.json")).unwrap(),
+        COMPLETED_WALL
+    );
+    for (path, _) in CAD_FILES {
+        assert!(fixture.path().join(path).is_file(), "{path}");
+    }
+    let after = errors(fixture.path());
+    assert!(!after.is_empty(), "the wall of no thickness stays wrong");
+    assert!(after.len() < before.len(), "{before:?} -> {after:?}");
+    for error in &after {
+        assert_eq!(error.0, "objects/wall-002/object.json", "{error:?}");
+        assert!(before.contains(error), "a new error: {error:?}");
+    }
+}
+
+#[test]
+fn completing_a_project_that_has_its_cad_attributes_and_layers_changes_nothing() {
+    let fixture = new_project();
+    fixture.write(
+        "objects/wall-001/object.json",
+        wall_record(serde_json::json!({ "height": 2.8, "thickness": 0.24 })),
+    );
+    let before = fixture.files();
+
+    let outcome = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    assert_eq!(outcome.changed_records(), []);
+    assert_eq!(fixture.files(), before);
+}
+
+// --- Validation -----------------------------------------------------------------------
+
+/// A new project in a fresh folder, with the standard set.
+fn new_project() -> ProjectFixture {
+    let fixture = ProjectFixture::empty_folder("Musterhaus");
+    create_project(fixture.path()).unwrap();
+    fixture
+}
+
+/// Rewrites the record at `relative_path` of `fixture` with `edit` applied to its JSON.
+fn edit(fixture: &ProjectFixture, relative_path: &str, edit: impl FnOnce(&mut Value)) {
+    let mut json = read_json(fixture.path(), relative_path);
+    edit(&mut json);
+    fixture.write(
+        relative_path,
+        serde_json::to_string_pretty(&json).unwrap() + "\n",
+    );
+}
+
+/// `objects/wall-001/object.json`: a wall on the Layer `layer-001` with `parameters`.
+fn wall_record(parameters: Value) -> String {
+    serde_json::to_string_pretty(&serde_json::json!({
+        "id": "wall-001",
+        "recordSchemaVersion": 1,
+        "type": "wall",
+        "role": "block",
+        "name": "Wand",
+        "layerRef": "layer-001",
+        "references": { "baseStorey": "storey-ground" },
+        "placement": {
+            "coordinateFrame": "project",
+            "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]]
+        },
+        "parameters": parameters
+    }))
+    .unwrap()
+}
+
+fn error_messages(fixture: &ProjectFixture) -> Vec<String> {
+    errors(fixture.path())
+        .into_iter()
+        .map(|(_, message)| message)
+        .collect()
+}
+
+#[test]
+fn a_cad_file_needs_schema_version_1_and_an_entries_array() {
+    let fixture = new_project();
+    fixture.write("cad/layers.json", r#"{ "recordSchemaVersion": 2 }"#);
+
+    assert_eq!(
+        errors(fixture.path()),
+        [
+            (
+                "cad/layers.json".to_string(),
+                "cad/layers.json recordSchemaVersion must be integer 1".to_string()
+            ),
+            (
+                "cad/layers.json".to_string(),
+                "cad/layers.json must contain an entries array".to_string()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn every_entry_is_checked_for_the_format_of_its_kind() {
+    let fixture = new_project();
+    edit(&fixture, "cad/layers.json", |json| {
+        json["entries"][0]["visible"] = "ja".into();
+        json["entries"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({ "name": "ohne ID", "visible": true }));
+    });
+    edit(&fixture, "cad/pen-sets.json", |json| {
+        let pens = json["entries"][0]["pens"].as_array_mut().unwrap();
+        pens[1]["number"] = 1.into();
+        pens[2]["color"] = "black".into();
+        pens[3]["width"] = 0.into();
+        pens[4]["number"] = 256.into();
+    });
+    edit(&fixture, "cad/hatch-patterns.json", |json| {
+        let hatches = json["entries"].as_array_mut().unwrap();
+        hatches[0]["kind"] = "dots".into();
+        hatches[1]["opacity"] = 120.into();
+        hatches[1]["backgroundPen"] = "none".into();
+        hatches[2]["lines"] = serde_json::json!([]);
+        hatches[3]["scale"] = "sheet".into();
+    });
+    edit(&fixture, "cad/surfaces.json", |json| {
+        let surfaces = json["entries"].as_array_mut().unwrap();
+        surfaces[0]["color"] = "#abc".into();
+        surfaces[1]["texture"] = "beton.jpg".into();
+        surfaces[2]["textureSize"] = serde_json::json!([1.0]);
+        surfaces[3]["roughness"] = 1.5.into();
+    });
+    edit(&fixture, "cad/building-materials.json", |json| {
+        let materials = json["entries"].as_array_mut().unwrap();
+        materials[0]["priority"] = 1000.into();
+        materials[1]["physical"] = serde_json::json!({ "density": -1.0 });
+        materials[2]["cutForegroundPen"] = "1".into();
+    });
+    edit(&fixture, "cad/assemblies.json", |json| {
+        let assemblies = json["entries"].as_array_mut().unwrap();
+        assemblies[0]["layers"][1]["thickness"] = 0.into();
+        assemblies[0]["layers"][2]["core"] = "nein".into();
+        assemblies[1]["layers"] = serde_json::json!([]);
+    });
+
+    assert_eq!(
+        error_messages(&fixture),
+        [
+            "Layer layer-001 visible must be true or false",
+            "Layer entries in cad/layers.json must contain stable id fields",
+            "Pen Set pen-set-001 pen number 1 is used twice",
+            "Pen Set pen-set-001 pen 3 color must be #rrggbb",
+            "Pen Set pen-set-001 pen 4 width must be a number greater than zero",
+            "Pen Set pen-set-001 pen number must be an integer from 1 to 255",
+            "Hatch Pattern hatch-001 kind must be solid or lines",
+            "Hatch Pattern hatch-002 backgroundPen must be a pen number or null",
+            "Hatch Pattern hatch-002 opacity must be a number from 0 to 100",
+            "Hatch Pattern hatch-003 lines must be a non-empty array of line families with angle, spacing greater than zero and offset",
+            "Hatch Pattern hatch-004 scale must be paper or model",
+            "Surface surface-001 color must be #rrggbb",
+            "Surface surface-002 texture must be null or builtin:<name>",
+            "Surface surface-003 textureSize must be two numbers greater than zero",
+            "Surface surface-004 roughness must be a number from 0 to 1",
+            "Building Material material-001 priority must be an integer from 0 to 999",
+            "Building Material material-002 physical values must be numbers of at least 0",
+            "Building Material material-003 cutForegroundPen must be a pen number",
+            "Assembly assembly-001 layer 2 thickness must be a number greater than zero",
+            "Assembly assembly-001 layer 3 core must be true or false",
+            "Assembly assembly-002 layers must contain at least one layer",
+        ]
+    );
+}
+
+#[test]
+fn a_surface_may_name_only_a_supplied_texture_the_kernel_knows() {
+    assert_eq!(
+        BUILTIN_TEXTURES,
+        ["beton", "ziegel", "putz", "holz", "daemmung", "metall"]
+    );
+    let fixture = new_project();
+    edit(&fixture, "cad/surfaces.json", |json| {
+        let surfaces = json["entries"].as_array_mut().unwrap();
+        surfaces[0]["texture"] = "builtin:beton".into();
+        surfaces[1]["texture"] = "builtin:ziegel".into();
+        surfaces[2]["texture"] = "builtin:marmor".into();
+        surfaces[3]["texture"] = "builtin:".into();
+    });
+
+    assert_eq!(
+        error_messages(&fixture),
+        [
+            "Surface surface-003 texture builtin:marmor is no supplied texture (beton, ziegel, putz, holz, daemmung, metall)",
+            "Surface surface-004 texture must be null or builtin:<name>",
+        ]
+    );
+}
+
+#[test]
+fn a_cad_error_names_the_entry_as_its_project_entity() {
+    let fixture = new_project();
+    edit(&fixture, "cad/layers.json", |json| {
+        json["entries"][0]["visible"] = "ja".into();
+    });
+
+    let report = validate_project(&load_project(fixture.path()).unwrap());
+
+    let diagnostic = report
+        .diagnostics_of(ValidationSeverity::Error)
+        .next()
+        .unwrap();
+    assert_eq!(diagnostic.project_entity_id(), Some("layer-001"));
+}
+
+#[test]
+fn an_id_used_twice_across_cad_files_or_by_another_project_entity_is_an_error() {
+    let fixture = new_project();
+    edit(&fixture, "cad/surfaces.json", |json| {
+        json["entries"][4]["id"] = "layer-001".into();
+    });
+    edit(&fixture, "cad/assemblies.json", |json| {
+        json["entries"][1]["id"] = "storey-ground".into();
+    });
+
+    let messages = error_messages(&fixture);
+
+    assert!(
+        messages.contains(
+            &"Project Entity ID layer-001 is already used by cad/layers.json".to_string()
+        ),
+        "{messages:?}"
+    );
+    assert!(
+        messages.contains(
+            &"Project Entity ID storey-ground is already used by storeys.json".to_string()
+        ),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn references_between_cad_attributes_must_resolve_to_an_entry_of_their_kind() {
+    let fixture = new_project();
+    edit(&fixture, "cad/building-materials.json", |json| {
+        json["entries"][0]["cutHatchRef"] = "hatch-999".into();
+        json["entries"][1]["surfaceRef"] = "layer-001".into();
+    });
+    edit(&fixture, "cad/assemblies.json", |json| {
+        json["entries"][0]["layers"][1]["materialRef"] = "material-999".into();
+    });
+
+    assert_eq!(
+        error_messages(&fixture),
+        [
+            "Building Material material-001 cutHatchRef references missing Hatch Pattern hatch-999",
+            "Building Material material-002 surfaceRef references missing Surface layer-001",
+            "Assembly assembly-001 layer 2 materialRef references missing Building Material material-999",
+        ]
+    );
+}
+
+#[test]
+fn pen_numbers_must_stand_in_the_pen_set() {
+    let fixture = new_project();
+    edit(&fixture, "cad/building-materials.json", |json| {
+        json["entries"][0]["cutForegroundPen"] = 42.into();
+    });
+    edit(&fixture, "cad/hatch-patterns.json", |json| {
+        json["entries"][2]["backgroundPen"] = 11.into();
+    });
+    fixture.write(
+        "objects/wall-001/object.json",
+        wall_record(serde_json::json!({ "height": 2.8, "thickness": 0.24, "cutContourPen": 99 })),
+    );
+
+    assert_eq!(
+        error_messages(&fixture),
+        [
+            "Hatch Pattern hatch-003 backgroundPen 11 is missing in Pen Set pen-set-001",
+            "Building Material material-001 cutForegroundPen 42 is missing in Pen Set pen-set-001",
+            "wall wall-001 parameters.cutContourPen 99 is missing in Pen Set pen-set-001",
+        ]
+    );
+}
+
+#[test]
+fn material_and_assembly_of_a_wall_must_resolve() {
+    let fixture = new_project();
+    fixture.write(
+        "objects/wall-001/object.json",
+        wall_record(serde_json::json!({ "height": 2.8, "assemblyRef": "assembly-999" })),
+    );
+    fixture.write(
+        "objects/wall-002/object.json",
+        wall_record(serde_json::json!({
+            "height": 2.8, "thickness": 0.24, "materialRef": "assembly-001"
+        }))
+        .replace("wall-001", "wall-002"),
+    );
+
+    assert_eq!(
+        error_messages(&fixture),
+        [
+            "wall wall-001 parameters.assemblyRef references missing Assembly assembly-999",
+            "wall wall-002 parameters.materialRef references missing Building Material assembly-001",
+        ]
+    );
+
+    fixture.write(
+        "objects/wall-001/object.json",
+        wall_record(serde_json::json!({ "height": 2.8, "assemblyRef": "assembly-001" })),
+    );
+    fixture.write(
+        "objects/wall-002/object.json",
+        wall_record(serde_json::json!({
+            "height": 2.8, "thickness": 0.24, "materialRef": "material-002"
+        }))
+        .replace("wall-001", "wall-002"),
+    );
+    assert_eq!(error_messages(&fixture), Vec::<String>::new());
+}
+
+#[test]
+fn every_3d_object_needs_a_layer_ref_that_names_a_layer() {
+    let fixture = new_project();
+    let without_layer = wall_record(serde_json::json!({ "height": 2.8, "thickness": 0.24 }))
+        .replace("  \"layerRef\": \"layer-001\",\n", "");
+    fixture.write("objects/wall-001/object.json", without_layer);
+    fixture.write(
+        "objects/wall-002/object.json",
+        wall_record(serde_json::json!({ "height": 2.8, "thickness": 0.24 }))
+            .replace("wall-001", "wall-002")
+            .replace(
+                "\"layerRef\": \"layer-001\"",
+                "\"layerRef\": \"material-001\"",
+            ),
+    );
+    fixture.write(
+        "objects/wall-002/window-001.json",
+        r#"{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "references": { "hostRef": "wall-002" },
+  "placement": { "coordinateFrame": "host" },
+  "parameters": {
+    "opening": { "centerDistanceAlongHost": 2.0, "width": 1.0, "height": 1.2 },
+    "sillHeight": 0.9
+  }
+}
+"#,
+    );
+
+    assert_eq!(
+        errors(fixture.path()),
+        [
+            (
+                "objects/wall-001/object.json".to_string(),
+                "3D Object wall-001 must declare layerRef".to_string()
+            ),
+            (
+                "objects/wall-002/object.json".to_string(),
+                "3D Object wall-002 layerRef references missing Layer material-001".to_string()
+            ),
+            (
+                "objects/wall-002/window-001.json".to_string(),
+                "3D Object window-001 must declare layerRef".to_string()
+            ),
+        ]
+    );
+}

@@ -16,9 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use geometry::{
-    DisplayMesh, GeometryEngine, GeometryError, ReferenceSide, StraightWall, wall_meshes,
-};
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid, WallBody, wall_meshes};
 use geometry_occt::{OpenCascadeEngine, StepTimings};
 use project_kernel::load_project;
 
@@ -119,10 +117,12 @@ fn mesh_generated_walls(count: u32) -> Result<(StepTimings, Duration), String> {
     let mut sum = StepTimings::default();
     let started = Instant::now();
     for wall in &walls {
-        let (_, timings) = OpenCascadeEngine
-            .wall_mesh_timed(wall)
-            .map_err(|error| error.to_string())?;
-        sum += timings;
+        for solid in wall.layer_solids().map_err(|error| error.to_string())? {
+            let (_, timings) = OpenCascadeEngine
+                .tessellate_timed(&solid, &wall.entity_id)
+                .map_err(|error| error.to_string())?;
+            sum += timings;
+        }
     }
     Ok((sum, started.elapsed()))
 }
@@ -131,7 +131,7 @@ fn mesh_generated_walls(count: u32) -> Result<(StepTimings, Duration), String> {
 /// golden angle against the previous one. The grid grows with the square root of the
 /// count, so the walls stay within `OpenCascadeEngine::MAX_EXTENT` for any count that
 /// fits in memory.
-fn generated_walls(count: u32) -> Vec<StraightWall> {
+fn generated_walls(count: u32) -> Vec<WallBody> {
     const SPACING: f64 = 6.0;
     const LENGTH: f64 = 4.0;
     let golden_angle = std::f64::consts::PI * (3.0 - 5.0_f64.sqrt());
@@ -144,13 +144,19 @@ fn generated_walls(count: u32) -> Vec<StraightWall> {
                 0.0,
             ];
             let (sin, cos) = (f64::from(number) * golden_angle).sin_cos();
-            StraightWall {
+            WallBody {
                 entity_id: format!("generated-{number}"),
                 axis_start: start,
                 axis_end: [start[0] + LENGTH * cos, start[1] + LENGTH * sin, 0.0],
-                thickness: 0.24,
+                arc_angle: 0.0,
+                layer_thicknesses: vec![0.24],
+                layer_materials: vec![None],
+                layer_priorities: Vec::new(),
                 height: 2.8,
-                reference_side: ReferenceSide::Center,
+                reference_offset: 0.12,
+                corners: Vec::new(),
+                tees: Vec::new(),
+                inclination: 0.0,
             }
         })
         .collect()
@@ -176,9 +182,9 @@ struct TimingEngine {
 }
 
 impl GeometryEngine for TimingEngine {
-    fn wall_mesh(&self, wall: &StraightWall) -> Result<DisplayMesh, GeometryError> {
-        let (mesh, timings) = OpenCascadeEngine.wall_mesh_timed(wall)?;
-        if wall.entity_id == MEASURED_WALL {
+    fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError> {
+        let (mesh, timings) = OpenCascadeEngine.tessellate_timed(solid, entity_id)?;
+        if entity_id == MEASURED_WALL {
             self.measured_wall.set(Some(timings));
         }
         Ok(mesh)

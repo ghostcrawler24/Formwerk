@@ -73,16 +73,31 @@ export type StatusField = "coordinates" | "hint" | "counters";
 export type Status = Readonly<Record<StatusField, string | null>>;
 
 /**
+ * A menu an action can belong to: „Projekt“ (`project`), „Attribute“ (`attributes`) and
+ * „Einstellungen“ (`settings`). The topbar shows them in this order, see {@link MENUS}.
+ */
+export type Menu = "project" | "attributes" | "settings";
+
+/** The menus in the order they are shown, each with its label. */
+export const MENUS: readonly { readonly menu: Menu; readonly label: string }[] = [
+  { menu: "project", label: "Projekt" },
+  { menu: "attributes", label: "Attribute" },
+  { menu: "settings", label: "Einstellungen" },
+];
+
+/**
  * Something a component offers the user to do, with {@link useAction}, e.g. a tool to
  * switch on or a command. A registered component shows the offered actions with
- * {@link useActions} (in M1 the topbar, as buttons); the component that offers one does
- * not know where.
+ * {@link useActions} (the topbar: those with a {@link Menu} as an entry of that menu, the
+ * others as buttons); the component that offers one does not know where.
  */
 export interface Action {
   /** Unique among the actions offered at the same time. */
   readonly id: string;
-  /** Text of the button. */
+  /** Text of the button or of the menu entry. */
   readonly label: string;
+  /** The menu the action belongs to; without one it is shown on its own. */
+  readonly menu?: Menu;
   /** Longer description, e.g. with the key: "Wand (W)". */
   readonly title?: string;
   /** For something that is switched on or off, like a tool: whether it is on. */
@@ -91,6 +106,11 @@ export interface Action {
   readonly disabled?: boolean;
   /** Does it. */
   readonly run: () => void;
+  /**
+   * What a double click on its button does, after the two clicks have run it twice, e.g.
+   * the Werkzeug-Voreinstellungen of a tool; nothing without.
+   */
+  readonly doubleRun?: () => void;
 }
 
 /**

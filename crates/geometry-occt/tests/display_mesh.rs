@@ -1,5 +1,5 @@
 //! Seam G of ADR 0001: `geometry-occt` with fixture project, for the checks before
-//! OpenCascade (ADR 0002). Load a project through the Project Kernel, build display
+//! OpenCascade (ADR 0002), one per operation of a solid (ADR 0006). Load a project through the Project Kernel, build display
 //! meshes with `OpenCascadeEngine` from the kernel's typed wall parameters (ADR 0004) and
 //! check them against what the kernel derives for the same walls. Expected values come
 //! from `derive_project_outputs`. A wall the engine cannot build yields an error value for
@@ -12,7 +12,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, GeometryError, ReferenceSide, StraightWall, WallDimension, contract, wall_meshes,
+    DisplayMesh, GeometryEngine, GeometryError, Profile, Segment, Solid, SolidDefect, WallBody,
+    contract, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
@@ -104,13 +105,19 @@ fn wall_001_converts_to_buffer_geometry_json_with_the_same_vertices_and_triangle
 
 #[test]
 fn oblique_wall_matches_kernel_bounds_and_volume() {
-    let wall = StraightWall {
+    let wall = WallBody {
         entity_id: "wall-oblique".to_string(),
         axis_start: [1.0, 1.0, 0.5],
         axis_end: [4.0, 5.0, 0.5],
-        thickness: 0.2,
+        arc_angle: 0.0,
+        layer_thicknesses: vec![0.2],
+        layer_materials: vec![None],
+        layer_priorities: vec![0],
         height: 3.0,
-        reference_side: ReferenceSide::Center,
+        reference_offset: 0.1,
+        corners: Vec::new(),
+        tees: Vec::new(),
+        inclination: 0.0,
     };
     let snapshot = snapshot_with_wall(&wall);
     let outputs = derive_project_outputs(&snapshot);
@@ -130,14 +137,21 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
 
 #[test]
 fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
-    for reference_side in [ReferenceSide::Left, ReferenceSide::Right] {
-        let wall = StraightWall {
+    // On the left face, on the right one, and free in between.
+    for reference_offset in [0.0, 0.2, 0.05] {
+        let wall = WallBody {
             entity_id: "wall-beside-axis".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
-            thickness: 0.2,
+            arc_angle: 0.0,
+            layer_thicknesses: vec![0.2],
+            layer_materials: vec![None],
+            layer_priorities: vec![0],
             height: 3.0,
-            reference_side,
+            reference_offset,
+            corners: Vec::new(),
+            tees: Vec::new(),
+            inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
@@ -152,39 +166,101 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
 }
 
 #[test]
+fn inclined_walls_match_kernel_bounds_and_volume() {
+    for inclination in [30.0, -60.0] {
+        let wall = WallBody {
+            entity_id: "wall-inclined".to_string(),
+            axis_start: [1.0, 1.0, 0.5],
+            axis_end: [4.0, 5.0, 0.5],
+            arc_angle: 0.0,
+            layer_thicknesses: vec![0.25],
+            layer_materials: vec![None],
+            layer_priorities: vec![0],
+            height: 3.0,
+            reference_offset: 0.0,
+            inclination,
+            corners: Vec::new(),
+            tees: Vec::new(),
+        };
+        let snapshot = snapshot_with_wall(&wall);
+        let outputs = derive_project_outputs(&snapshot);
+
+        let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+
+        let mesh = mesh_for(&meshes, "wall-inclined");
+        assert_valid_buffers(mesh);
+        assert_matches_kernel(mesh, &outputs);
+        assert_closed_and_outward(mesh);
+    }
+}
+
+#[test]
+fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
+    // Bulging left and right, less and more than a half circle, beside and around the axis.
+    for (arc_angle, reference_offset) in [(90.0, 0.1), (-120.0, 0.0), (270.0, 0.2)] {
+        let wall = WallBody {
+            entity_id: "wall-arc".to_string(),
+            axis_start: [1.0, 1.0, 0.5],
+            axis_end: [4.0, 5.0, 0.5],
+            arc_angle,
+            layer_thicknesses: vec![0.2],
+            layer_materials: vec![None],
+            layer_priorities: vec![0],
+            height: 3.0,
+            reference_offset,
+            corners: Vec::new(),
+            tees: Vec::new(),
+            inclination: 0.0,
+        };
+        let snapshot = snapshot_with_wall(&wall);
+        let outputs = derive_project_outputs(&snapshot);
+
+        let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+
+        let mesh = mesh_for(&meshes, "wall-arc");
+        assert_valid_buffers(mesh);
+        // The triangles cut the arcs by up to the chord tolerance, inwards only.
+        assert_matches_kernel_within(mesh, &outputs, contract::CHORD_TOLERANCE, 1e-3);
+        assert_closed_and_outward(mesh);
+    }
+}
+
+#[test]
 fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
-    let wall = StraightWall {
-        thickness: 0.0,
+    let wall = WallBody {
+        layer_thicknesses: vec![0.0],
+        reference_offset: 0.0,
         ..second_wall("wall-flat")
     };
 
     let meshes = meshes_with_wall(&wall);
 
-    assert_only_wall_fails(&meshes, &wall, WallDimension::Thickness);
+    assert_only_wall_fails(&meshes, &wall, SolidDefect::Degenerate);
 }
 
 #[test]
 fn wall_axis_without_length_reports_an_error_and_other_walls_still_mesh() {
-    let wall = StraightWall {
+    let wall = WallBody {
         axis_end: [0.0, 3.0, 0.0],
+        arc_angle: 0.0,
         ..second_wall("wall-point")
     };
 
     let meshes = meshes_with_wall(&wall);
 
-    assert_only_wall_fails(&meshes, &wall, WallDimension::Axis);
+    assert_only_wall_fails(&meshes, &wall, SolidDefect::Degenerate);
 }
 
 #[test]
 fn wall_without_height_reports_an_error_and_other_walls_still_mesh() {
-    let wall = StraightWall {
+    let wall = WallBody {
         height: 0.0,
         ..second_wall("wall-low")
     };
 
     let meshes = meshes_with_wall(&wall);
 
-    assert_only_wall_fails(&meshes, &wall, WallDimension::Height);
+    assert_only_wall_fails(&meshes, &wall, SolidDefect::NotUpward);
 }
 
 #[test]
@@ -196,17 +272,22 @@ fn wall_with_inclined_axis_reports_an_error_and_other_walls_still_mesh() {
         [4.0, 3.0, 3.0],
         // Almost vertical: 2e-6 m in plan over 10 m.
         [2e-6, 3.0, 10.0],
-        // The smallest difference in height that counts.
-        [4.0, 3.0, OpenCascadeEngine::MIN_DIMENSION],
+        // A micrometre.
+        [4.0, 3.0, 1e-6],
     ] {
-        let wall = StraightWall {
+        let wall = WallBody {
             axis_end,
             ..second_wall("wall-inclined")
         };
 
         let meshes = meshes_with_wall(&wall);
 
-        assert_only_wall_fails(&meshes, &wall, WallDimension::Axis);
+        assert_only_error(
+            &meshes,
+            &GeometryError::InclinedWallAxis {
+                entity_id: wall.entity_id.clone(),
+            },
+        );
     }
 }
 
@@ -214,25 +295,26 @@ fn wall_with_inclined_axis_reports_an_error_and_other_walls_still_mesh() {
 fn wall_beyond_any_building_reports_an_error_and_other_walls_still_mesh() {
     for (wall, dimension) in [
         (
-            StraightWall {
+            WallBody {
                 axis_end: [1e101, 3.0, 0.0],
+                arc_angle: 0.0,
                 ..second_wall("wall-huge")
             },
-            WallDimension::Axis,
+            SolidDefect::OutOfRange,
         ),
         (
-            StraightWall {
-                thickness: 1e101,
+            WallBody {
+                layer_thicknesses: vec![1e101],
                 ..second_wall("wall-huge")
             },
-            WallDimension::Thickness,
+            SolidDefect::OutOfRange,
         ),
         (
-            StraightWall {
+            WallBody {
                 height: 1e101,
                 ..second_wall("wall-huge")
             },
-            WallDimension::Height,
+            SolidDefect::OutOfRange,
         ),
     ] {
         let meshes = meshes_with_wall(&wall);
@@ -241,39 +323,445 @@ fn wall_beyond_any_building_reports_an_error_and_other_walls_still_mesh() {
     }
 }
 
+#[test]
+fn wall_with_a_window_opening_is_a_closed_mesh_with_the_opening_subtracted() {
+    // A 4 × 0.24 × 2.8 wall minus a 1 m × 1.2 m opening through its whole thickness.
+    let wall = cuboid([0.0, -0.12, 0.0], [4.0, 0.12, 2.8]);
+    let opening = cuboid([1.5, -0.5, 0.9], [2.5, 0.5, 2.1]);
+
+    let mesh = OpenCascadeEngine
+        .tessellate(
+            &Solid::Difference(Box::new(wall), Box::new(opening)),
+            "wall-opening",
+        )
+        .expect("the wall with its opening should become a display mesh");
+
+    assert_eq!(mesh.entity_id, "wall-opening");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    let expected = (4.0 * 2.8 - 1.0 * 1.2) * 0.24;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be the wall's without the opening, {expected}"
+    );
+}
+
+#[test]
+fn overlapping_walls_unite_into_one_closed_mesh() {
+    // An L of two 0.24 m walls whose ends overlap in a 0.24 × 0.24 square.
+    let along_x = cuboid([0.0, 0.0, 0.0], [4.0, 0.24, 2.8]);
+    let along_y = cuboid([3.76, 0.0, 0.0], [4.0, 3.0, 2.8]);
+
+    let mesh = OpenCascadeEngine
+        .tessellate(
+            &Solid::Union(Box::new(along_x), Box::new(along_y)),
+            "wall-l",
+        )
+        .expect("the united walls should become a display mesh");
+
+    assert_closed_and_outward(&mesh);
+    let expected = (4.0 * 0.24 + 3.0 * 0.24 - 0.24 * 0.24) * 2.8;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should count the overlap once, {expected}"
+    );
+}
+
+#[test]
+fn layers_of_an_l_corner_with_an_arc_wall_are_closed_meshes_without_overlap() {
+    // A straight wall along x to (4, 0) and an arc wall on the quarter circle around (8, 0)
+    // from there to (8, 4), connected end to start, with layers of different priorities.
+    let straight = WallBody {
+        entity_id: "wall-straight".to_string(),
+        axis_start: [0.0, 0.0, 0.0],
+        axis_end: [4.0, 0.0, 0.0],
+        layer_thicknesses: vec![0.1, 0.1],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![100, 900],
+        height: 3.0,
+        ..second_wall("wall-straight")
+    };
+    let arc = WallBody {
+        entity_id: "wall-arc".to_string(),
+        axis_start: [4.0, 0.0, 0.0],
+        axis_end: [8.0, 4.0, 0.0],
+        arc_angle: 90.0,
+        layer_thicknesses: vec![0.08, 0.12],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![300, 700],
+        ..straight.clone()
+    };
+    let corner = |end, partner: &WallBody, partner_end| geometry::WallCorner {
+        end,
+        partner: partner.clone(),
+        partner_end,
+    };
+    let joined_straight = WallBody {
+        corners: vec![corner(
+            geometry::WallEnd::End,
+            &arc,
+            geometry::WallEnd::Start,
+        )],
+        ..straight.clone()
+    };
+    let joined_arc = WallBody {
+        corners: vec![corner(
+            geometry::WallEnd::Start,
+            &straight,
+            geometry::WallEnd::End,
+        )],
+        ..arc.clone()
+    };
+    // The same walls of one layer each meet on one mitre.
+    let one_layer = |wall: &WallBody| WallBody {
+        layer_thicknesses: vec![0.2],
+        layer_materials: vec![None],
+        layer_priorities: vec![500],
+        corners: wall
+            .corners
+            .iter()
+            .map(|corner| geometry::WallCorner {
+                partner: WallBody {
+                    layer_thicknesses: vec![0.2],
+                    layer_materials: vec![None],
+                    layer_priorities: vec![500],
+                    ..corner.partner.clone()
+                },
+                ..corner.clone()
+            })
+            .collect(),
+        ..wall.clone()
+    };
+    let volume = |walls: &[WallBody]| -> f64 {
+        walls
+            .iter()
+            .flat_map(|wall| {
+                wall.display_meshes(&OpenCascadeEngine)
+                    .expect("every layer should become a display mesh")
+            })
+            .map(|mesh| {
+                assert_closed_and_outward(&mesh);
+                signed_volume(&mesh)
+            })
+            .sum()
+    };
+
+    let layered = volume(&[joined_straight.clone(), joined_arc.clone()]);
+    let single = volume(&[one_layer(&joined_straight), one_layer(&joined_arc)]);
+
+    assert!(
+        (layered - single).abs() <= 1e-3 * single,
+        "the layers {layered} should fill the same corner as one layer each {single}"
+    );
+}
+
+#[test]
+fn bent_wall_is_a_closed_mesh_that_follows_its_arcs() {
+    // A quarter ring with outer radius 5 m: the mesh's corners on the curved faces lie on
+    // the arcs, and its volume misses the exact one by the chords only.
+    let (outer, inner, height) = (5.0, 4.76, 2.8);
+    let diagonal = std::f64::consts::FRAC_1_SQRT_2;
+    let solid = Solid::Extrude {
+        profile: Profile {
+            z: 0.0,
+            start: [outer, 0.0],
+            segments: vec![
+                Segment::Arc {
+                    through: [outer * diagonal, outer * diagonal],
+                    end: [0.0, outer],
+                },
+                Segment::Line { end: [0.0, inner] },
+                Segment::Arc {
+                    through: [inner * diagonal, inner * diagonal],
+                    end: [inner, 0.0],
+                },
+                Segment::Line { end: [outer, 0.0] },
+            ],
+        },
+        vector: [0.0, 0.0, height],
+    };
+
+    let mesh = OpenCascadeEngine
+        .tessellate(&solid, "wall-bent")
+        .expect("the bent wall should become a display mesh");
+
+    assert_closed_and_outward(&mesh);
+    for vertex in mesh.positions.chunks_exact(3) {
+        let radius = f64::from(vertex[0]).hypot(f64::from(vertex[1]));
+        let on_an_arc = [outer, inner]
+            .iter()
+            .any(|arc| (radius - arc).abs() <= COORDINATE_TOLERANCE);
+        assert!(
+            on_an_arc,
+            "vertex {vertex:?} should lie on one of the arcs, lies {radius} m from the centre"
+        );
+    }
+    let exact = std::f64::consts::FRAC_PI_4 * (outer * outer - inner * inner) * height;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - exact).abs() <= 1e-3 * exact,
+        "volume {volume} should miss the exact {exact} by the chords only"
+    );
+}
+
+#[test]
+fn profile_that_is_not_closed_is_reported_before_open_cascade() {
+    let mut profile = rectangle();
+    profile.segments.pop();
+
+    assert_invalid(extrusion(profile), SolidDefect::NotClosed);
+}
+
+#[test]
+fn profile_that_crosses_itself_is_reported_before_open_cascade() {
+    for (name, corners) in [
+        // A bow tie: the second and fourth side cross.
+        (
+            "bow tie",
+            vec![[0.0, 0.0], [4.0, 0.24], [4.0, 0.0], [0.0, 0.24]],
+        ),
+        // A corner touching the opposite side.
+        (
+            "touching corner",
+            vec![[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [2.0, 0.0], [0.0, 2.0]],
+        ),
+        // Two sides on top of each other, running back.
+        ("fold", vec![[0.0, 0.0], [4.0, 0.0], [2.0, 0.0]]),
+    ] {
+        let solid = extrusion(Profile::polygon(0.0, &corners));
+
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(SolidDefect::SelfIntersecting)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn arc_that_crosses_a_line_of_its_profile_is_reported_before_open_cascade() {
+    // A semicircle of radius 2 bulging upwards, closed by a line that cuts through it.
+    let solid = extrusion(Profile {
+        z: 0.0,
+        start: [2.0, 0.0],
+        segments: vec![
+            Segment::Arc {
+                through: [0.0, 2.0],
+                end: [-2.0, 0.0],
+            },
+            Segment::Line { end: [0.0, 3.0] },
+            Segment::Line { end: [2.0, 0.0] },
+        ],
+    });
+
+    assert_eq!(
+        OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+        Err(invalid(SolidDefect::SelfIntersecting))
+    );
+}
+
+#[test]
+fn degenerate_segments_are_reported_before_open_cascade() {
+    for (name, profile) in [
+        (
+            "no segment",
+            Profile {
+                z: 0.0,
+                start: [0.0, 0.0],
+                segments: Vec::new(),
+            },
+        ),
+        (
+            "segment shorter than the smallest dimension",
+            Profile::polygon(
+                0.0,
+                &[
+                    [0.0, 0.0],
+                    [4.0, 0.0],
+                    [4.0, 1e-7],
+                    [4.0, 0.24],
+                    [0.0, 0.24],
+                ],
+            ),
+        ),
+        (
+            "arc through three points on one line",
+            Profile {
+                z: 0.0,
+                start: [0.0, 0.0],
+                segments: vec![
+                    Segment::Arc {
+                        through: [2.0, 0.0],
+                        end: [4.0, 0.0],
+                    },
+                    Segment::Line { end: [4.0, 0.24] },
+                    Segment::Line { end: [0.0, 0.24] },
+                    Segment::Line { end: [0.0, 0.0] },
+                ],
+            },
+        ),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&extrusion(profile), "wall-invalid"),
+            Err(invalid(SolidDefect::Degenerate)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn extrusion_that_does_not_point_upwards_is_reported_before_open_cascade() {
+    for vector in [[0.0, 0.0, -2.8], [1.0, 0.0, 0.0], [0.0, 0.0, 1e-7]] {
+        let solid = Solid::Extrude {
+            profile: rectangle(),
+            vector,
+        };
+
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(SolidDefect::NotUpward)),
+            "{vector:?}"
+        );
+    }
+}
+
+#[test]
+fn coordinates_beyond_any_building_are_reported_before_open_cascade() {
+    for (name, solid) in [
+        (
+            "profile",
+            extrusion(Profile::polygon(
+                0.0,
+                &[[0.0, 0.0], [1e7, 0.0], [1e7, 0.24]],
+            )),
+        ),
+        (
+            "height of the profile",
+            extrusion(Profile {
+                z: f64::NAN,
+                ..rectangle()
+            }),
+        ),
+        (
+            "vector",
+            Solid::Extrude {
+                profile: rectangle(),
+                vector: [0.0, 0.0, 1e7],
+            },
+        ),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(SolidDefect::OutOfRange)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn invalid_operand_of_a_boolean_is_reported_before_open_cascade() {
+    let open = || {
+        let mut profile = rectangle();
+        profile.segments.pop();
+        Box::new(extrusion(profile))
+    };
+    let valid = || Box::new(extrusion(rectangle()));
+
+    for solid in [
+        Solid::Union(valid(), open()),
+        Solid::Difference(open(), valid()),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(SolidDefect::NotClosed))
+        );
+    }
+}
+
+/// Footprint of a 4 m × 0.24 m wall.
+fn rectangle() -> Profile {
+    Profile::polygon(0.0, &[[0.0, 0.0], [4.0, 0.0], [4.0, 0.24], [0.0, 0.24]])
+}
+
+/// The profile extruded 2.8 m straight up.
+fn extrusion(profile: Profile) -> Solid {
+    Solid::Extrude {
+        profile,
+        vector: [0.0, 0.0, 2.8],
+    }
+}
+
+/// Axis-parallel box from `min` to `max`.
+fn cuboid(min: [f64; 3], max: [f64; 3]) -> Solid {
+    Solid::Extrude {
+        profile: Profile::polygon(
+            min[2],
+            &[
+                [min[0], min[1]],
+                [max[0], min[1]],
+                [max[0], max[1]],
+                [min[0], max[1]],
+            ],
+        ),
+        vector: [0.0, 0.0, max[2] - min[2]],
+    }
+}
+
+fn invalid(defect: SolidDefect) -> GeometryError {
+    GeometryError::InvalidSolid {
+        entity_id: "wall-invalid".to_string(),
+        defect,
+    }
+}
+
+fn assert_invalid(solid: Solid, defect: SolidDefect) {
+    assert_eq!(
+        OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+        Err(invalid(defect))
+    );
+}
+
 /// A valid wall 3 m beside wall-001 with the same length, thickness and height; tests
 /// change single values.
-fn second_wall(entity_id: &str) -> StraightWall {
-    StraightWall {
+fn second_wall(entity_id: &str) -> WallBody {
+    WallBody {
         entity_id: entity_id.to_string(),
         axis_start: [0.0, 3.0, 0.0],
         axis_end: [4.0, 3.0, 0.0],
-        thickness: 0.24,
+        arc_angle: 0.0,
+        layer_thicknesses: vec![0.24],
+        layer_materials: vec![None],
+        layer_priorities: vec![0],
         height: 2.8,
-        reference_side: ReferenceSide::Center,
+        reference_offset: 0.12,
+        corners: Vec::new(),
+        tees: Vec::new(),
+        inclination: 0.0,
     }
 }
 
 /// Project Record of a straight wall with the wall's values.
-fn wall_record(wall: &StraightWall) -> Value {
+fn wall_record(wall: &WallBody) -> Value {
     json!({
         "id": wall.entity_id,
         "recordSchemaVersion": 1,
         "type": "wall",
         "role": "block",
+        "layerRef": "layer-001",
         "references": { "baseStorey": "storey-ground" },
         "placement": {
             "coordinateFrame": "project",
             "axis": [wall.axis_start, wall.axis_end],
+            "arcAngle": wall.arc_angle,
         },
         "parameters": {
             "height": wall.height,
-            "thickness": wall.thickness,
-            "referenceSide": match wall.reference_side {
-                ReferenceSide::Left => "left",
-                ReferenceSide::Right => "right",
-                ReferenceSide::Center => "center",
-            },
+            "thickness": wall.thickness(),
+            "referenceSide": "free",
+            "referenceOffset": wall.reference_offset,
+            "inclination": wall.inclination,
         },
     })
 }
@@ -281,16 +769,16 @@ fn wall_record(wall: &StraightWall) -> Value {
 /// Snapshot of a test project with wall-001 and the given wall. The kernel offers the
 /// wall as typed wall parameters with exactly its values, so it reaches the engine as
 /// given.
-fn snapshot_with_wall(wall: &StraightWall) -> ProjectSnapshot {
+fn snapshot_with_wall(wall: &WallBody) -> ProjectSnapshot {
     let fixture = ProjectFixture::new();
     fixture.write(
         &format!("objects/{}/object.json", wall.entity_id),
         wall_record(wall).to_string(),
     );
     let snapshot = load_project(fixture.path()).expect("test project should load");
-    let typed_walls: Vec<StraightWall> = derive_wall_parameters(&snapshot)
+    let typed_walls: Vec<WallBody> = derive_wall_parameters(&snapshot)
         .iter()
-        .map(StraightWall::from)
+        .map(WallBody::from)
         .collect();
     assert!(
         typed_walls.contains(wall),
@@ -301,21 +789,21 @@ fn snapshot_with_wall(wall: &StraightWall) -> ProjectSnapshot {
 }
 
 /// Display meshes of a test project with wall-001 and the given wall.
-fn meshes_with_wall(wall: &StraightWall) -> Vec<Result<DisplayMesh, GeometryError>> {
+fn meshes_with_wall(wall: &WallBody) -> Vec<Result<DisplayMesh, GeometryError>> {
     wall_meshes(&OpenCascadeEngine, &snapshot_with_wall(wall))
 }
 
-/// Only the given wall fails, as invalid in the given dimension.
+/// Only the given wall fails, its solid invalid for the given defect.
 fn assert_only_wall_fails(
     meshes: &[Result<DisplayMesh, GeometryError>],
-    wall: &StraightWall,
-    dimension: WallDimension,
+    wall: &WallBody,
+    defect: SolidDefect,
 ) {
     assert_only_error(
         meshes,
-        &GeometryError::InvalidWall {
+        &GeometryError::InvalidSolid {
             entity_id: wall.entity_id.clone(),
-            dimension,
+            defect,
         },
     );
 }
@@ -368,6 +856,17 @@ fn assert_valid_buffers(mesh: &DisplayMesh) {
 /// Bounding box and volume of the mesh match what the kernel derives for the same
 /// 3D Object.
 fn assert_matches_kernel(mesh: &DisplayMesh, outputs: &DerivedProjectOutputs) {
+    assert_matches_kernel_within(mesh, outputs, COORDINATE_TOLERANCE, VOLUME_TOLERANCE);
+}
+
+/// Like [`assert_matches_kernel`], with the deviations allowed: `coordinate_tolerance` in
+/// metres for the bounding box, `volume_tolerance` relative for the volume.
+fn assert_matches_kernel_within(
+    mesh: &DisplayMesh,
+    outputs: &DerivedProjectOutputs,
+    coordinate_tolerance: f64,
+    volume_tolerance: f64,
+) {
     let kernel_bounds = outputs
         .bounding_geometry()
         .iter()
@@ -380,7 +879,7 @@ fn assert_matches_kernel(mesh: &DisplayMesh, outputs: &DerivedProjectOutputs) {
             (mesh_corner - DVec3::from(*kernel_corner))
                 .abs()
                 .max_element()
-                <= COORDINATE_TOLERANCE,
+                <= coordinate_tolerance,
             "mesh bounds {min}..{max} should match kernel bounds {:?}..{:?}",
             kernel_bounds.min(),
             kernel_bounds.max()
@@ -395,7 +894,7 @@ fn assert_matches_kernel(mesh: &DisplayMesh, outputs: &DerivedProjectOutputs) {
         .expect("kernel should derive the wall's volume");
     let volume = signed_volume(mesh);
     assert!(
-        (volume - kernel_volume).abs() <= VOLUME_TOLERANCE * kernel_volume,
+        (volume - kernel_volume).abs() <= volume_tolerance * kernel_volume,
         "mesh volume {volume} should match kernel volume {kernel_volume}"
     );
 }

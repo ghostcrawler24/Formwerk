@@ -1,10 +1,16 @@
 import type {
   BackendClient,
+  CadAttributeEdit,
+  CadAttributeList,
   ChangeResult,
   CornerMove,
   ErrorMessage,
   ModelCommit,
   NewWall,
+  ObjectParameter,
+  ParameterDefinition,
+  ParameterSetting,
+  ProjectSettings,
   ProjectState,
   RecentProject,
   Result,
@@ -61,8 +67,43 @@ export class TauriBackendClient implements BackendClient {
     return commands.splitWall(wallSplit);
   }
 
-  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>> {
-    return commands.changeThickness(wallId, thickness);
+  parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    return commands.parameterList(tool);
+  }
+
+  objectParameters(entityIds: string[]): Promise<Result<ObjectParameter[], ErrorMessage>> {
+    return commands.objectParameters(entityIds);
+  }
+
+  changeObjectParameters(
+    entityIds: string[],
+    settings: ParameterSetting[],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeObjectParameters(entityIds, settings);
+  }
+
+  projectSettings(): Promise<Result<ProjectSettings, ErrorMessage>> {
+    return commands.projectSettings();
+  }
+
+  changeProjectSettings(settings: ParameterSetting[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeProjectSettings(settings);
+  }
+
+  toolPresets(tool: string): Promise<Result<ParameterSetting[], ErrorMessage>> {
+    return commands.toolPresets(tool);
+  }
+
+  saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>> {
+    return commands.saveToolPresets(tool, settings);
+  }
+
+  cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>> {
+    return commands.cadAttributes();
+  }
+
+  changeCadAttributes(edits: CadAttributeEdit[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeCadAttributes(edits);
   }
 
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {

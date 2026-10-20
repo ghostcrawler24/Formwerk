@@ -4,6 +4,7 @@
   "type": "slab",
   "role": "block",
   "name": "Direct Thickness Slab",
+  "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
   },

@@ -72,7 +72,7 @@ const SPLIT_TARGET = { x: 25, y: -75 };
 const SPLIT_CORNER: [number, number] = [0.5, 1.5];
 
 /** The Storey height of the Erdgeschoss in the popup, 0.5 m more than the 3 m it starts with. */
-const GROUND_HEIGHT = "3.500";
+const GROUND_HEIGHT = "3.50";
 const LIFT = 0.5;
 
 /** The hint text of the status bar when no tool and no selection has one. */
@@ -126,12 +126,12 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
   await step("„Neues Projekt“ creates the project with the floor plan of its Erdgeschoss", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
-    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Erdgeschoss"]);
+    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Erdgeschoss", "3D"]);
     await expectHistory({ undo: null, redo: null });
   });
 
   await step("the popup „Geschosse“ inserts „Obergeschoss“ above and „Untergeschoss“ below the Erdgeschoss, with a tab each", async () => {
-    await browser().$("button=Geschosse").click();
+    await openStoreys();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
     // The rows from the top: the one Storey is marked at first.
@@ -142,15 +142,15 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     await dialog.$("button=Darunter einfügen").click();
     await typeOver(rowField(dialog, 3, "Name"), "Untergeschoss");
     expect(await storeyRows(dialog)).toEqual([
-      ["Obergeschoss", "3.000", "3.000"],
-      ["Erdgeschoss", "0.000", "3.000"],
-      ["Untergeschoss", "-3.000", "3.000"],
+      ["Obergeschoss", "3.00", "3.00"],
+      ["Erdgeschoss", "0.00", "3.00"],
+      ["Untergeschoss", "-3.00", "3.00"],
     ]);
     await dialog.$("button=OK").click();
     await dialog.waitForExist({ reverse: true });
     await expect
       .poll(tabTitles, { timeout: WAIT_TIMEOUT_MS })
-      .toEqual(["Grundriss Untergeschoss", "Grundriss Erdgeschoss", "Grundriss Obergeschoss"]);
+      .toEqual(["Grundriss Untergeschoss", "Grundriss Erdgeschoss", "Grundriss Obergeschoss", "3D"]);
     await expectHistory({ undo: "Geschosse ändern", redo: null });
   });
 
@@ -215,7 +215,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
   });
 
   await step("the popup „Geschosse“ gives the Erdgeschoss a Storey height of 3.5 m: the Obergeschoss and its walls rise by 0.5 m", async () => {
-    await browser().$("button=Geschosse").click();
+    await openStoreys();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
     await typeOver(rowField(dialog, 2, "Geschosshöhe"), GROUND_HEIGHT);
@@ -324,12 +324,13 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
       "Grundriss Untergeschoss",
       "Grundriss Erdgeschoss",
       "Grundriss Obergeschoss",
+      "3D",
     ]);
     await expectHistory({ undo: null, redo: null });
   });
 
   await step("the popup „Geschosse“ shows the Storey height of the Erdgeschoss and the risen Obergeschoss", async () => {
-    await browser().$("button=Geschosse").click();
+    await openStoreys();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
     expect(await storeyRows(dialog)).toEqual(LIFTED_ROWS);
@@ -386,7 +387,8 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     expectAxisCloseTo(wallAxis(SPLIT_WALL), lifted(splitAxis!), 6);
     expectSplitConnections();
     expect(existsSync(wallFolder(LOWER_WALL))).toBe(false);
-    expect(readRecord<{ counters: unknown }>("id-counters.json").counters).toEqual({
+    // Since M3 a new project also counts the IDs of the standard set of CAD Attributes.
+    expect(readRecord<{ counters: object }>("id-counters.json").counters).toMatchObject({
       storey: 2,
       wall: 3,
     });
@@ -502,6 +504,12 @@ async function typeOver(field: ChainablePromiseElement, text: string): Promise<v
   expect(await field.getValue()).toBe(text);
 }
 
+/** Opens the popup „Geschosse“ from the menu „Projekt“ of the topbar. */
+async function openStoreys(): Promise<void> {
+  await browser().$("button=Projekt").click();
+  await browser().$('[role="menuitem"]=Geschosse').click();
+}
+
 /** Name, elevation and Storey height of each row of the popup „Geschosse“, from the top. */
 async function storeyRows(dialog: ChainablePromiseElement): Promise<string[][]> {
   return dialog
@@ -515,9 +523,9 @@ async function storeyRows(dialog: ChainablePromiseElement): Promise<string[][]> 
 
 /** The rows of the popup „Geschosse“ with a Storey height of 3.5 m for the Erdgeschoss. */
 const LIFTED_ROWS = [
-  ["Obergeschoss", "3.500", "3.000"],
-  ["Erdgeschoss", "0.000", GROUND_HEIGHT],
-  ["Untergeschoss", "-3.000", "3.000"],
+  ["Obergeschoss", "3.50", "3.00"],
+  ["Erdgeschoss", "0.00", GROUND_HEIGHT],
+  ["Untergeschoss", "-3.00", "3.00"],
 ];
 
 interface StoreysRecord {

@@ -18,6 +18,7 @@ fn corner_move(wall_id: &str, end: WallEnd, target: [f64; 2]) -> CornerMove {
         },
         target,
         connections: Vec::new(),
+        bodies: Vec::new(),
     }
 }
 

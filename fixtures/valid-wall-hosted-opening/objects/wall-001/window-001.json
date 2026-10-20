@@ -4,6 +4,7 @@
   "type": "window",
   "role": "subblock",
   "name": "Hosted Window",
+  "layerRef": "layer-001",
   "references": {
     "hostRef": "wall-001"
   },

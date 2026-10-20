@@ -378,6 +378,21 @@ body {
   cursor: crosshair;
 }
 
+/* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
+.three-d-view {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.three-d-modes {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  gap: 4px;
+}
+
 /* Topbar like the template's: logo, project name, the offered actions, and closing the
    project at the right end. */
 .topbar {
@@ -404,14 +419,57 @@ body {
   min-width: 0;
 }
 
-/* An action that is switched on, like the active tool of the template. */
-.btn[aria-pressed="true"] {
+/* The menus Projekt, Attribute, Einstellungen: a button with its list below it. */
+.topbar-menus {
+  display: flex;
+  gap: 6px;
+}
+
+.topbar-menu {
+  position: relative;
+}
+
+.topbar-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+}
+
+.topbar-menu-item {
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-m);
+}
+
+.topbar-menu-item:hover:not(:disabled) {
+  background: var(--panel2);
+}
+
+/* An action that is switched on, like the active tool of the template; also the chosen
+   button of a switch (role radio). */
+.btn[aria-pressed="true"],
+.btn[aria-checked="true"] {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
 }
 
-.btn[aria-pressed="true"]:hover:not(:disabled) {
+.btn[aria-pressed="true"]:hover:not(:disabled),
+.btn[aria-checked="true"]:hover:not(:disabled) {
   color: #fff;
 }
 
@@ -533,6 +591,136 @@ body {
    in the accent colour, like a pressed button. */
 .dialog:has(.storeys-form) {
   width: 400px;
+}
+
+/* The settings dialog: the parameter list, a group per fieldset, label beside field. */
+.dialog:has(.settings-form) {
+  width: 380px;
+}
+
+.parameter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.parameter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.parameter-group legend {
+  padding: 0 4px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.parameter-field {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.parameter-table {
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+
+.parameter-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.parameter-table th {
+  font-weight: normal;
+  text-align: left;
+  padding: 2px 4px;
+}
+
+.parameter-table td {
+  padding: 2px 4px;
+}
+
+.parameter-table .table-row-buttons {
+  white-space: nowrap;
+}
+
+.parameter-table > .btn {
+  justify-self: start;
+}
+
+.attribute-total {
+  margin: 8px 0 0;
+}
+
+.parameter-field .field-input[aria-invalid="true"] {
+  border-color: var(--err, #d9534f);
+}
+
+/* The attribute editor: the list of entries with search and buttons on the left, the
+   parameter list of the chosen entry on the right. The chosen entry is filled in the accent
+   colour, like a pressed button; how often an entry is used stands at its right. */
+.dialog:has(.attribute-form) {
+  width: 600px;
+}
+
+.attribute-editor {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+}
+
+.attribute-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.attribute-list {
+  height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font-size: 12px;
+}
+
+.attribute-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.attribute-item[aria-selected="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.attribute-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attribute-usages {
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.attribute-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .storeys-tools {

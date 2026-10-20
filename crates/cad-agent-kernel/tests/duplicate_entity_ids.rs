@@ -7,7 +7,7 @@ use project_fixture::ProjectFixture;
 #[test]
 fn duplicate_ids_exit_one_and_print_ordered_predecessors_with_entity_context() {
     let fixture = ProjectFixture::new();
-    let first = r#"{"id":"wall-001","recordSchemaVersion":1,"type":"column","role":"block","name":"First","references":{"baseStorey":"storey-ground"}}"#;
+    let first = r#"{"id":"wall-001","recordSchemaVersion":1,"type":"column","role":"block","name":"First","layerRef":"layer-001","references":{"baseStorey":"storey-ground"}}"#;
     fixture.write(
         "objects/wall-001/object.json",
         first.replace("First", "Last"),

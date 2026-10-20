@@ -133,7 +133,7 @@ export function useLayoutContract(): LayoutContract {
 
 /**
  * Offers `action` while the component is mounted; whatever shows the offered actions
- * ({@link useActions}) keeps it up to date when label, title, `pressed` or `disabled`
+ * ({@link useActions}) keeps it up to date when label, menu, title, `pressed` or `disabled`
  * change. Throws if another component offers an action with the same id.
  */
 export function useAction(action: Action): void {
@@ -141,13 +141,25 @@ export function useAction(action: Action): void {
   const owner = useId();
   // The latest `run`, so a new function on every render does not offer the action anew.
   const run = useRef(action.run);
+  const doubleRun = useRef(action.doubleRun);
   useLayoutEffect(() => {
     run.current = action.run;
+    doubleRun.current = action.doubleRun;
   });
-  const { id, label, title, pressed, disabled } = action;
+  const { id, label, menu, title, pressed, disabled } = action;
+  const hasDoubleRun = action.doubleRun !== undefined;
   useEffect(() => {
-    board.offerAction(owner, { id, label, title, pressed, disabled, run: () => run.current() });
-  }, [board, owner, id, label, title, pressed, disabled]);
+    board.offerAction(owner, {
+      id,
+      label,
+      menu,
+      title,
+      pressed,
+      disabled,
+      run: () => run.current(),
+      doubleRun: hasDoubleRun ? () => doubleRun.current?.() : undefined,
+    });
+  }, [board, owner, id, label, menu, title, pressed, disabled, hasDoubleRun]);
   useEffect(() => () => board.withdrawAction(owner, id), [board, owner, id]);
 }
 
