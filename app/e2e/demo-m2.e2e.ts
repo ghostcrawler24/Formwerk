@@ -126,7 +126,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
   await step("„Neues Projekt“ creates the project with the floor plan of its Erdgeschoss", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
-    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Erdgeschoss"]);
+    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Erdgeschoss", "3D"]);
     await expectHistory({ undo: null, redo: null });
   });
 
@@ -150,7 +150,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     await dialog.waitForExist({ reverse: true });
     await expect
       .poll(tabTitles, { timeout: WAIT_TIMEOUT_MS })
-      .toEqual(["Grundriss Untergeschoss", "Grundriss Erdgeschoss", "Grundriss Obergeschoss"]);
+      .toEqual(["Grundriss Untergeschoss", "Grundriss Erdgeschoss", "Grundriss Obergeschoss", "3D"]);
     await expectHistory({ undo: "Geschosse ändern", redo: null });
   });
 
@@ -324,6 +324,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
       "Grundriss Untergeschoss",
       "Grundriss Erdgeschoss",
       "Grundriss Obergeschoss",
+      "3D",
     ]);
     await expectHistory({ undo: null, redo: null });
   });
@@ -386,7 +387,8 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     expectAxisCloseTo(wallAxis(SPLIT_WALL), lifted(splitAxis!), 6);
     expectSplitConnections();
     expect(existsSync(wallFolder(LOWER_WALL))).toBe(false);
-    expect(readRecord<{ counters: unknown }>("id-counters.json").counters).toEqual({
+    // Since M3 a new project also counts the IDs of the standard set of CAD Attributes.
+    expect(readRecord<{ counters: object }>("id-counters.json").counters).toMatchObject({
       storey: 2,
       wall: 3,
     });
