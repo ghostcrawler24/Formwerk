@@ -219,8 +219,10 @@ fn a_new_wall_goes_on_the_layer_wand() {
             base_storey: "storey-ground".to_string(),
             start: [0.0, 0.0],
             end: [4.0, 0.0],
-            thickness: 0.24,
-            height: 2.8,
+            parameters: vec![
+                project_kernel::ParameterSetting::number("height", 2.8),
+                project_kernel::ParameterSetting::number("thickness", 0.24),
+            ],
             connections: Default::default(),
         }),
     )

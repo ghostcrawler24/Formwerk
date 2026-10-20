@@ -127,7 +127,11 @@ export interface BackendClient {
   /**
    * Creates a straight wall in the open project („Wand anlegen“) on the Storey
    * `wall.baseStorey`, with its axis from `wall.start` to `wall.end` (project coordinates
-   * in metres) and the given thickness and height. The Project Kernel validates it: a wall
+   * in metres) and the parameters `wall.parameters` of its Main Node, e.g. the
+   * Werkzeug-Voreinstellungen ({@link toolPresets}). A reference the project lacks falls
+   * back instead of blocking the wall (a Layer to the first Layer, an Assembly to the
+   * thickness 0.24 m without Building Material, a Building Material to none), and `notice`
+   * says so; a parameter whose condition does not hold is left out. The Project Kernel validates it: a wall
    * that would give the project a Validation Error is `blocked`, nothing is written, and
    * `message` holds the kernel's text for the user. Either way `state` is the state of the
    * project afterwards. An error means there is no open project or the project folder could
@@ -235,6 +239,24 @@ export interface BackendClient {
    * empty project name), or the project folder could not be read or written.
    */
   changeProjectSettings(settings: ParameterSetting[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * The Werkzeug-Voreinstellungen of the tool `tool` (e.g. `wall`), per user in the
+   * user-local folder, not in the project: a value for each parameter of its Main Node's
+   * list ({@link parameterList}), as saved, else the standard value (for the wall height
+   * 2.80 m, thickness 0.24 m, Reference Side centre, straight, on the Layer „Wand“). A
+   * reference the open project lacks is given as saved. An error without an open project or
+   * for a tool without a list.
+   */
+  toolPresets(tool: string): Promise<Result<ParameterSetting[], ErrorMessage>>;
+
+  /**
+   * Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the other values
+   * stay, and they outlast a restart. No change to the project and no Undo Step. An error
+   * for a tool without a list, an unknown key or a value of the wrong kind („invalid change:
+   * …“), or if the file could not be written.
+   */
+  saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>>;
 
   /**
    * The CAD Attributes of the open project for the attribute editors, one list per kind

@@ -133,6 +133,30 @@ pub struct ParameterSetting {
     pub value: Option<ParameterValue>,
 }
 
+impl ParameterSetting {
+    /// The parameter `key` with the number `value`, e.g. a thickness of 0.24 m.
+    pub fn number(key: &str, value: f64) -> Self {
+        Self {
+            key: key.to_string(),
+            value: Some(ParameterValue::Number(value)),
+        }
+    }
+}
+
+/// Whether `setting` is a parameter of the Main Node of the tool `tool` with a value of its
+/// kind, e.g. for the Werkzeug-Voreinstellungen, which are not written into a project. A
+/// tool without a parameter list, an unknown key or a value of the wrong kind is a
+/// [`ProjectKernelError::InvalidChange`].
+pub fn check_tool_setting(
+    tool: &str,
+    setting: &ParameterSetting,
+) -> Result<(), ProjectKernelError> {
+    let list = parameter_list(tool).ok_or_else(|| {
+        ProjectKernelError::invalid_change(format!("the tool {tool} has no parameter list"))
+    })?;
+    check_setting(&list, setting, &format!("a {tool}"))
+}
+
 /// Key of the wall's choice between direct thickness and Assembly. It is no field of the
 /// record: a wall with `parameters.assemblyRef` has `assembly`, every other `thickness`.
 const STRUCTURE: &str = "structure";
@@ -496,6 +520,51 @@ pub(crate) fn change_object_parameters(
     let mut records = edits.into_changed_records();
     records.retain(|record| record.before() != record.after());
     Ok(records)
+}
+
+/// „Wand anlegen“: writes `settings` into `json`, the record of the new wall `id`, in their
+/// order. The drawn axis is the reference line of the new wall, so the Reference Side, its
+/// layer boundary and its offset are written as they are, `center` without a side. A
+/// `baseOffset` raises the axis above the Base Storey. Each setting must be one of the wall's
+/// list with a value of its kind and apply with the values written, otherwise it is an
+/// invalid change.
+pub(crate) fn write_new_wall(
+    snapshot: &ProjectSnapshot,
+    json: &mut Value,
+    id: &str,
+    settings: &[ParameterSetting],
+) -> Result<(), ProjectKernelError> {
+    let list = wall_parameters();
+    for setting in settings {
+        check_setting(&list, setting, "a wall")?;
+    }
+    for setting in settings {
+        if REFERENCE_LINE.contains(&setting.key.as_str()) {
+            let value = setting.value.as_ref().map(|value| match value {
+                ParameterValue::Number(number) => json_number(*number),
+                ParameterValue::Text(text) => Value::String(text.clone()),
+                ParameterValue::Switch(switch) => Value::Bool(*switch),
+            });
+            if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
+                put(parameters, &setting.key, value);
+            }
+        } else {
+            write(json, setting, None);
+        }
+    }
+    if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut)
+        && !parameters.contains_key("referenceSide")
+    {
+        parameters.insert(
+            "referenceSide".to_string(),
+            Value::String(ReferenceSide::Center.key().to_string()),
+        );
+    }
+    let values = values_of(snapshot, &list, json);
+    for setting in settings {
+        check_condition(&list, &values, id, &setting.key)?;
+    }
+    Ok(())
 }
 
 /// The Reference Side of the wall `json` after `settings`, with the distance of its axis from

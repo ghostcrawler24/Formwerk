@@ -106,6 +106,11 @@ export interface Action {
   readonly disabled?: boolean;
   /** Does it. */
   readonly run: () => void;
+  /**
+   * What a double click on its button does, after the two clicks have run it twice, e.g.
+   * the Werkzeug-Voreinstellungen of a tool; nothing without.
+   */
+  readonly doubleRun?: () => void;
 }
 
 /**

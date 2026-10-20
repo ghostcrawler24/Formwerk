@@ -702,8 +702,10 @@ fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
         base_storey: "storey-ground".to_string(),
         start,
         end,
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            application_orchestrator::ParameterSetting::number("height", 2.8),
+            application_orchestrator::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: Default::default(),
     }
 }

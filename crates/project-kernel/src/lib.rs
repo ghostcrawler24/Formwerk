@@ -33,7 +33,7 @@ pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
     new_cad_attribute_values, objects_on_hidden_layers,
 };
-pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind};
+pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, wall_layer};
 pub use change_application::{
     ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
 };
@@ -51,7 +51,8 @@ pub use derivation::{
 };
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, object_parameters, parameter_list,
+    ParameterOption, ParameterSetting, ParameterValue, check_tool_setting, object_parameters,
+    parameter_list,
 };
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,

@@ -13,6 +13,7 @@ import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import {
   OBJECT_SETTINGS_DIALOG,
   ObjectSettingsDialog,
+  TOOL_PRESETS_DIALOG,
   type SettingsTarget,
 } from "./ObjectSettingsDialog";
 import { ProjectActions } from "./ProjectActions";
@@ -237,6 +238,18 @@ function workspaceRegistrations({
       title: "Einstellungen",
       place: "dialog",
       component: <ObjectSettingsDialog target={settingsTarget} onChanged={onChanged} />,
+    },
+    {
+      id: TOOL_PRESETS_DIALOG,
+      title: "Werkzeug-Voreinstellungen",
+      place: "dialog",
+      // The same dialog, for the presets of the tool instead of components.
+      component: (
+        <ObjectSettingsDialog
+          target={{ ...settingsTarget, entityIds: [] }}
+          onChanged={onChanged}
+        />
+      ),
     },
   ];
 }

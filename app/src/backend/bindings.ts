@@ -64,9 +64,11 @@ async projectState() : Promise<Result<ProjectState, ErrorMessage>> {
 }
 },
 /**
- * Creates a straight wall in the open project („Wand anlegen“): the Project Kernel
+ * Creates a straight wall with the parameters `wall.parameters` (e.g. the
+ * Werkzeug-Voreinstellungen) in the open project („Wand anlegen“): the Project Kernel
  * applies and validates the change and writes it unless it is blocked; the result holds
- * the state of the project afterwards. A blocked wall is a result with the kernel's
+ * the state of the project afterwards. A reference the project lacks falls back (Layer:
+ * the first; Assembly: thickness 0.24 m without Building Material), and `notice` says so. A blocked wall is a result with the kernel's
  * message, not an error; an error means there is no open project or the project folder
  * could not be read or written.
  */
@@ -208,6 +210,34 @@ async projectSettings() : Promise<Result<ProjectSettings, ErrorMessage>> {
 async changeProjectSettings(settings: ParameterSetting[]) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_project_settings", { settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Werkzeug-Voreinstellungen of the tool `tool` (e.g. `wall`), per user in the
+ * user-local folder: a value for each parameter of its Main Node's list, as saved, else the
+ * standard value. A reference the open project lacks is given as saved; „Wand anlegen“
+ * replaces it. An error without an open project or for a tool without a list.
+ */
+async toolPresets(tool: string) : Promise<Result<ParameterSetting[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("tool_presets", { tool }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the other values
+ * stay. No change to the project and no Undo Step. An error for a tool without a list, an
+ * unknown key or a value of the wrong kind („invalid change: …“), or if the file in the
+ * user-local folder could not be written.
+ */
+async saveToolPresets(tool: string, settings: ParameterSetting[]) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_tool_presets", { tool, settings }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -456,6 +486,11 @@ report: ProjectDiagnostic[];
  */
 message: string | null; 
 /**
+ * A short notice for the UI beside the result, e.g. that „Wand anlegen“ replaced a
+ * reference of the Werkzeug-Voreinstellungen the project lacks. Left out without one.
+ */
+notice?: string | null; 
+/**
  * State of the open project after the change, reloaded through the kernel; for a
  * blocked change the state before it.
  */
@@ -577,13 +612,10 @@ start: [number, number];
  */
 end: [number, number]; 
 /**
- * Thickness of the wall.
+ * The parameters of the wall's Main Node, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: height, Reference Side, thickness or Assembly, Layer.
  */
-thickness: number; 
-/**
- * Height of the wall above its Base Storey.
- */
-height: number; 
+parameters: ParameterSetting[]; 
 /**
  * The wall ends the new wall is connected to at its start and its end (Verknüpfung),
  * e.g. the end the wall tool snapped to; none if left out. The kernel writes each

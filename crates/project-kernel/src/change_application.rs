@@ -15,10 +15,9 @@ use crate::connection::{RecordEdits, WallConnections, WallEndRef};
 use crate::corner_join::join_corners;
 use crate::corner_move::{CornerMove, move_corner};
 use crate::deletion::delete_objects;
-use crate::derivation::ReferenceSide;
 use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
-use crate::object_parameters::{ParameterSetting, change_object_parameters};
+use crate::object_parameters::{ParameterSetting, change_object_parameters, write_new_wall};
 use crate::project_settings::change_project_settings;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::representation::block_record_path;
@@ -127,8 +126,13 @@ pub struct NewWall {
     pub start: [f64; 2],
     /// End point of the axis in plan, `[x, y]`.
     pub end: [f64; 2],
-    pub thickness: f64,
-    pub height: f64,
+    /// The parameters of the wall's Main Node, by the keys of its parameter list (see
+    /// [`crate::parameter_list`]), written in this order, e.g. `height` and `thickness`, or
+    /// `structure` `assembly` with `assemblyRef`. Without `referenceSide` the axis is the
+    /// centre line; without `layerRef` the wall goes on the Layer „Wand“, else on the first.
+    /// An unknown key, a value of the wrong kind or a parameter whose condition does not
+    /// hold is an invalid change; a value the project may not have is blocked.
+    pub parameters: Vec<ParameterSetting>,
     /// The wall ends the new wall is connected to at its start and at its end. The kernel
     /// writes each connection into both walls; an end that does not meet its partner in plan,
     /// or a partner that is no wall, is a Validation Error.
@@ -250,7 +254,7 @@ pub fn apply_change(
 ) -> Result<ChangeOutcome, ProjectKernelError> {
     let snapshot = load_project(project)?;
     let (new_entity_ids, changed_records) = match change {
-        ProjectChange::CreateWall(wall) => Ok(create_wall(&snapshot, wall)),
+        ProjectChange::CreateWall(wall) => create_wall(&snapshot, wall),
         ProjectChange::MoveObjects { entity_ids, offset } => {
             move_objects(&snapshot, entity_ids, *offset).map(|records| (Vec::new(), records))
         }
@@ -313,9 +317,13 @@ pub fn apply_change(
 /// is connected to, each with the connection back, and `id-counters.json` with the counter
 /// of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the wall for its
 /// missing Storey. Numbers that are not finite are written as `null`, which validation
-/// blocks as well. The wall goes on the Layer „Wand“, else on the first Layer; without any
-/// Layer it has no `layerRef`, and validation blocks it.
-fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<ChangedRecord>) {
+/// blocks as well. The parameters go into the record as [`NewWall::parameters`] says; without
+/// `layerRef` the wall goes on the Layer „Wand“, else on the first Layer, and without any
+/// Layer it has no `layerRef`, which validation blocks.
+fn create_wall(
+    snapshot: &ProjectSnapshot,
+    wall: &NewWall,
+) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
     let mut ids = IdAssignment::new(snapshot);
     let id = ids.next_id("wall");
     let z = snapshot
@@ -324,7 +332,7 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
     let [start_x, start_y] = wall.start;
     let [end_x, end_y] = wall.end;
 
-    let json = serde_json::to_value(WallRecordJson {
+    let mut json = serde_json::to_value(WallRecordJson {
         id: &id,
         record_schema_version: RECORD_SCHEMA_VERSION,
         record_type: "wall",
@@ -338,13 +346,10 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
             coordinate_frame: "project",
             axis: [[start_x, start_y, z], [end_x, end_y, z]],
         },
-        parameters: WallParametersJson {
-            height: wall.height,
-            thickness: wall.thickness,
-            reference_side: ReferenceSide::Center.key(),
-        },
+        parameters: serde_json::Map::new(),
     })
     .expect("the wall record struct serializes to JSON");
+    write_new_wall(snapshot, &mut json, &id, &wall.parameters)?;
     let mut edits = RecordEdits::new(snapshot);
     edits.add(&id, block_record_path(&id), json);
     for (end, partner) in wall.connections.iter() {
@@ -356,7 +361,7 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
     }
     let mut records = edits.into_changed_records();
     records.extend(ids.changed_record());
-    (vec![id], records)
+    Ok((vec![id], records))
 }
 
 #[derive(Serialize)]
@@ -372,7 +377,7 @@ struct WallRecordJson<'a> {
     layer_ref: Option<String>,
     references: WallReferencesJson<'a>,
     placement: WallPlacementJson,
-    parameters: WallParametersJson,
+    parameters: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Serialize)]
@@ -386,13 +391,4 @@ struct WallReferencesJson<'a> {
 struct WallPlacementJson {
     coordinate_frame: &'static str,
     axis: [[f64; 3]; 2],
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WallParametersJson {
-    height: f64,
-    thickness: f64,
-    /// Always `center` until the wall tool offers the other Reference Sides.
-    reference_side: &'static str,
 }

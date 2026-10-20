@@ -102,8 +102,10 @@ fn ground_storey_wall() -> NewWall {
         base_storey: "storey-ground".to_string(),
         start: [0.0, 0.0],
         end: [4.0, 0.0],
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            application_orchestrator::ParameterSetting::number("height", 2.8),
+            application_orchestrator::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: Default::default(),
     }
 }

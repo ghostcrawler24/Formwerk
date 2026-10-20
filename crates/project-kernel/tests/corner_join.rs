@@ -22,8 +22,10 @@ fn create_wall(start: [f64; 2], end: [f64; 2]) -> ProjectChange {
         base_storey: "storey-ground".to_string(),
         start,
         end,
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            project_kernel::ParameterSetting::number("height", 2.8),
+            project_kernel::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: WallConnections::default(),
     })
 }
@@ -290,8 +292,10 @@ fn a_moved_end_leaves_the_wall_it_was_connected_to_in_both_walls() {
         base_storey: "storey-ground".to_string(),
         start: [3.0, 0.0],
         end: [3.0, 2.0],
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            project_kernel::ParameterSetting::number("height", 2.8),
+            project_kernel::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: WallConnections::default(),
     };
     wall_003.connections.start.push(WallEndRef {

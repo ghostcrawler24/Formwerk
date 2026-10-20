@@ -38,8 +38,10 @@ fn create_wall(
         base_storey: "storey-ground".to_string(),
         start,
         end,
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            project_kernel::ParameterSetting::number("height", 2.8),
+            project_kernel::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: WallConnections {
             start: connections,
             end: Vec::new(),

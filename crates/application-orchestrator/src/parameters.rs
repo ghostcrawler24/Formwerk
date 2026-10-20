@@ -128,6 +128,25 @@ pub struct ParameterSetting {
     pub value: Option<ParameterValue>,
 }
 
+impl ParameterSetting {
+    /// The parameter `key` with the number `value`, e.g. a thickness of 0.24 m.
+    pub fn number(key: &str, value: f64) -> Self {
+        Self {
+            key: key.to_string(),
+            value: Some(ParameterValue::Number(value)),
+        }
+    }
+}
+
+impl From<ParameterSetting> for project_kernel::ParameterSetting {
+    fn from(setting: ParameterSetting) -> Self {
+        Self {
+            key: setting.key,
+            value: setting.value.map(Into::into),
+        }
+    }
+}
+
 /// The value of a parameter across the components asked for.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

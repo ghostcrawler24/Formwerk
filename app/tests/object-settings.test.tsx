@@ -197,8 +197,6 @@ test("Strg+T opens the settings of the selection; values that differ are empty a
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
-  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
-  expect(screen.queryByRole("dialog")).toBeNull();
 
   fireEvent.click(plan, ON_WALL_001);
   fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });

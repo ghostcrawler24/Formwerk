@@ -141,10 +141,13 @@ export function useAction(action: Action): void {
   const owner = useId();
   // The latest `run`, so a new function on every render does not offer the action anew.
   const run = useRef(action.run);
+  const doubleRun = useRef(action.doubleRun);
   useLayoutEffect(() => {
     run.current = action.run;
+    doubleRun.current = action.doubleRun;
   });
   const { id, label, menu, title, pressed, disabled } = action;
+  const hasDoubleRun = action.doubleRun !== undefined;
   useEffect(() => {
     board.offerAction(owner, {
       id,
@@ -154,8 +157,9 @@ export function useAction(action: Action): void {
       pressed,
       disabled,
       run: () => run.current(),
+      doubleRun: hasDoubleRun ? () => doubleRun.current?.() : undefined,
     });
-  }, [board, owner, id, label, menu, title, pressed, disabled]);
+  }, [board, owner, id, label, menu, title, pressed, disabled, hasDoubleRun]);
   useEffect(() => () => board.withdrawAction(owner, id), [board, owner, id]);
 }
 

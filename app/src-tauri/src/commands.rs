@@ -77,9 +77,11 @@ pub fn project_state(
         .map_err(ErrorMessage::from)
 }
 
-/// Creates a straight wall in the open project („Wand anlegen“): the Project Kernel
+/// Creates a straight wall with the parameters `wall.parameters` (e.g. the
+/// Werkzeug-Voreinstellungen) in the open project („Wand anlegen“): the Project Kernel
 /// applies and validates the change and writes it unless it is blocked; the result holds
-/// the state of the project afterwards. A blocked wall is a result with the kernel's
+/// the state of the project afterwards. A reference the project lacks falls back (Layer:
+/// the first; Assembly: thickness 0.24 m without Building Material), and `notice` says so. A blocked wall is a result with the kernel's
 /// message, not an error; an error means there is no open project or the project folder
 /// could not be read or written.
 #[tauri::command]
@@ -234,6 +236,37 @@ pub fn change_project_settings(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .change_project_settings(&settings)
+        .map_err(ErrorMessage::from)
+}
+
+/// The Werkzeug-Voreinstellungen of the tool `tool` (e.g. `wall`), per user in the
+/// user-local folder: a value for each parameter of its Main Node's list, as saved, else the
+/// standard value. A reference the open project lacks is given as saved; „Wand anlegen“
+/// replaces it. An error without an open project or for a tool without a list.
+#[tauri::command]
+#[specta::specta]
+pub fn tool_presets(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    tool: String,
+) -> Result<Vec<ParameterSetting>, ErrorMessage> {
+    lock(&orchestrator)
+        .tool_presets(&tool)
+        .map_err(ErrorMessage::from)
+}
+
+/// Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the other values
+/// stay. No change to the project and no Undo Step. An error for a tool without a list, an
+/// unknown key or a value of the wrong kind („invalid change: …“), or if the file in the
+/// user-local folder could not be written.
+#[tauri::command]
+#[specta::specta]
+pub fn save_tool_presets(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    tool: String,
+    settings: Vec<ParameterSetting>,
+) -> Result<(), ErrorMessage> {
+    lock(&orchestrator)
+        .save_tool_presets(&tool, &settings)
         .map_err(ErrorMessage::from)
 }
 

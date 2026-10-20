@@ -55,6 +55,11 @@ export interface MockBackendState {
    * `["user.email"]`; left out, the configuration names the author.
    */
   missingAuthorSettings?: string[];
+  /**
+   * The Werkzeug-Voreinstellungen saved in the user-local folder, per tool (`wall`) and
+   * parameter key; what is left out has its standard value.
+   */
+  toolPresets?: Record<string, Record<string, ParameterValue | null>>;
 }
 
 /**
@@ -301,6 +306,61 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
   ];
 })();
 
+/** The standard values of the Werkzeug-Voreinstellungen of the wall, as in the core. */
+const MOCK_WALL_PRESETS: MockWallParameters = {
+  height: 2.8,
+  referenceSide: "center",
+  arcAngle: 0,
+  inclination: 0,
+  baseOffset: 0,
+  structure: "thickness",
+  thickness: 0.24,
+  materialRef: null,
+  assemblyRef: null,
+  layerRef: MOCK_LAYERS[0].value,
+};
+
+/**
+ * The values of a new wall from `parameters`, like the core: a Layer, Assembly or Building
+ * Material the mock lacks falls back, and `notice` says so in the core's words.
+ */
+function newWallValues(parameters: readonly ParameterSetting[]): {
+  values: MockWallParameters;
+  notice: string | null;
+} {
+  const values: MockWallParameters = {};
+  for (const { key, value } of parameters) {
+    values[key] = value;
+  }
+  const notices: string[] = [];
+  const missing = (options: readonly { value: string }[], key: string) =>
+    typeof values[key] === "string" && !options.some(({ value }) => value === values[key]);
+  for (const { key } of parameters) {
+    if (key === "assemblyRef" && missing(MOCK_ASSEMBLIES, key)) {
+      notices.push(
+        `Den Aufbau „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand hat die Dicke 0,24 m ohne Baustoff.`,
+      );
+      Object.assign(values, {
+        structure: "thickness",
+        thickness: 0.24,
+        materialRef: null,
+        assemblyRef: null,
+      });
+    } else if (key === "layerRef" && missing(MOCK_LAYERS, key)) {
+      notices.push(
+        `Den Layer „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand liegt auf „${MOCK_LAYERS[0].label}“.`,
+      );
+      values.layerRef = MOCK_LAYERS[0].value;
+    } else if (key === "materialRef" && missing(MOCK_MATERIALS, key)) {
+      notices.push(
+        `Den Baustoff „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand hat keinen Baustoff.`,
+      );
+      values.materialRef = null;
+    }
+  }
+  return { values, notice: notices.length === 0 ? null : notices.join(" ") };
+}
+
 /** The parameter list of the Project Settings, as the kernel describes it. */
 const MOCK_PROJECT_SETTINGS_PARAMETERS: ParameterDefinition[] = (() => {
   const parameter = (
@@ -377,6 +437,8 @@ export class MockBackendClient implements BackendClient {
   readonly #folders: Map<string, MockFolder>;
   readonly #folderDialog: (title: string) => string | null;
   readonly #missingAuthorSettings: string[];
+  /** The saved Werkzeug-Voreinstellungen, per tool; they outlast closing the project. */
+  readonly #toolPresets: Map<string, Record<string, ParameterValue | null>>;
   /** The folder of the open project; `null` without one. */
   #openFolder: string | null = null;
   /** How many Model Commits the mock made, for their IDs. */
@@ -411,6 +473,9 @@ export class MockBackendClient implements BackendClient {
     this.#folders = new Map(Object.entries(state.folders ?? {}));
     this.#folderDialog = state.folderDialog ?? (() => null);
     this.#missingAuthorSettings = [...(state.missingAuthorSettings ?? [])];
+    this.#toolPresets = new Map(
+      Object.entries(state.toolPresets ?? {}).map(([tool, values]) => [tool, { ...values }]),
+    );
   }
 
   recentProjects(): Promise<RecentProject[]> {
@@ -468,6 +533,13 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve({ status: "ok", data: this.#state(open.project) });
   }
 
+  /**
+   * „Wand anlegen“ with the parameters `wall.parameters`, like the core: thickness or the
+   * thickness of the mock Assembly, height and Reference Side shape the mesh, the rest is
+   * kept as the wall's values. A Layer, Assembly or Building Material the mock lacks falls
+   * back (first Layer; thickness 0.24 without Building Material; none), with the core's
+   * notice.
+   */
   createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
@@ -475,6 +547,17 @@ export class MockBackendClient implements BackendClient {
     }
     const { folder, project } = open;
     const { wallNumber, wallId: entityId } = this.#nextWall(folder, project);
+    const { values, notice } = newWallValues(wall.parameters);
+    const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
+    const thickness =
+      values.structure === "assembly" && assembly !== undefined
+        ? assembly.thickness
+        : typeof values.thickness === "number"
+          ? values.thickness
+          : 0.24;
+    const height = typeof values.height === "number" ? values.height : 2.8;
+    const referenceOffset =
+      mockReferenceOffset(values, mockLayers(values, thickness)) ?? Math.round(thickness * 5e8) / 1e9;
     // The kernel's rules a wall from the wall tool can break, in its order and wording.
     const storey = project.storeys.find((candidate) => candidate.id === wall.baseStorey);
     const errors: string[] = [];
@@ -507,14 +590,14 @@ export class MockBackendClient implements BackendClient {
       entityId,
       { x: wall.start[0], y: wall.start[1] },
       { x: wall.end[0], y: wall.end[1] },
-      { thickness: wall.thickness, height: wall.height, elevation: storey.elevation },
+      { thickness, height, elevation: storey.elevation, referenceOffset },
     );
     const newWall: SceneWall = {
       entityId,
       axis,
       arcAngle: 0,
-      thickness: wall.thickness,
-      referenceOffset: wall.thickness / 2,
+      thickness,
+      referenceOffset,
       connections,
     };
     const changed: ProjectState = {
@@ -531,8 +614,17 @@ export class MockBackendClient implements BackendClient {
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
     this.#wallCounters.set(folder, wallNumber);
+    this.#parameters = new Map(this.#parameters).set(entityId, {
+      structure: values.structure ?? "thickness",
+      materialRef: values.materialRef ?? null,
+      assemblyRef: values.assemblyRef ?? null,
+      layerRef: values.layerRef ?? MOCK_LAYERS[0].value,
+      referenceSide: values.referenceSide ?? "center",
+      referenceLayerBoundary: values.referenceLayerBoundary ?? null,
+      referenceOffset: values.referenceSide === "free" ? (values.referenceOffset ?? null) : null,
+    });
     this.#record({ name: "Wand anlegen", before: project, after: changed });
-    return accepted(this.#state(changed));
+    return accepted(this.#state(changed), notice);
   }
 
   moveObjects(
@@ -1217,6 +1309,46 @@ export class MockBackendClient implements BackendClient {
       arcAngle: wall.arcAngle,
       thickness: given?.structure === "assembly" ? null : wall.thickness,
     };
+  }
+
+  /**
+   * The Werkzeug-Voreinstellungen of the wall, as saved in the mock, else the core's standard
+   * values (2.80 m high, 0.24 m thick, centre, straight, on `layer-001`).
+   */
+  toolPresets(tool: string): Promise<Result<ParameterSetting[], ErrorMessage>> {
+    if (this.#openProject() === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    if (tool !== "wall") {
+      return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
+    }
+    const saved = this.#toolPresets.get(tool) ?? {};
+    return Promise.resolve({
+      status: "ok",
+      data: MOCK_WALL_PARAMETERS.map(({ key }) => ({
+        key,
+        value: key in saved ? (saved[key] ?? null) : (MOCK_WALL_PRESETS[key] ?? null),
+      })),
+    });
+  }
+
+  /** Saves `settings` into the presets of `tool`; like the core, an unknown key is an error. */
+  saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>> {
+    if (tool !== "wall") {
+      return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
+    }
+    const unknown = settings.find(
+      (setting) => !MOCK_WALL_PARAMETERS.some(({ key }) => key === setting.key),
+    );
+    if (unknown !== undefined) {
+      return error(`invalid change: ${unknown.key} is no parameter of a wall`);
+    }
+    const saved = { ...this.#toolPresets.get(tool) };
+    for (const { key, value } of settings) {
+      saved[key] = value;
+    }
+    this.#toolPresets.set(tool, saved);
+    return Promise.resolve({ status: "ok", data: null });
   }
 
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {
@@ -2304,13 +2436,18 @@ function blocked(
 }
 
 /** The answer to an accepted change, after which the open project has the state `state`. */
-function accepted(state: ProjectState): Promise<Result<ChangeResult, ErrorMessage>> {
+function accepted(
+  state: ProjectState,
+  notice: string | null = null,
+): Promise<Result<ChangeResult, ErrorMessage>> {
   return Promise.resolve({
     status: "ok",
     data: {
       status: "accepted",
       report: structuredClone(state.diagnostics),
       message: null,
+      // Like the core, left out without one.
+      ...(notice === null ? {} : { notice }),
       state,
     },
   });

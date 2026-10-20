@@ -17,8 +17,10 @@ fn create_wall(base_storey: &str, start: [f64; 2], end: [f64; 2]) -> ProjectChan
         base_storey: base_storey.to_string(),
         start,
         end,
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            project_kernel::ParameterSetting::number("height", 2.8),
+            project_kernel::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: Default::default(),
     })
 }

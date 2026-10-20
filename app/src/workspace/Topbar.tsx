@@ -48,6 +48,7 @@ export function Topbar({
               aria-pressed={action.pressed}
               disabled={action.disabled}
               onClick={action.run}
+              onDoubleClick={action.doubleRun}
             >
               {action.label}
             </button>

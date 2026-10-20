@@ -50,6 +50,8 @@ pub enum OrchestratorError {
     NothingToRedo,
     /// The tool has no parameter list, so there are no settings to show.
     NoParameterList { tool: String },
+    /// The Werkzeug-Voreinstellungen could not be written to the user-local folder.
+    ToolPresetsNotSaved { message: String },
 }
 
 impl fmt::Display for OrchestratorError {
@@ -100,6 +102,10 @@ impl fmt::Display for OrchestratorError {
             Self::NoParameterList { tool } => {
                 write!(formatter, "Das Werkzeug „{tool}“ hat keine Einstellungen.")
             }
+            Self::ToolPresetsNotSaved { message } => write!(
+                formatter,
+                "Die Werkzeug-Voreinstellungen wurden nicht gespeichert: {message}"
+            ),
         }
     }
 }

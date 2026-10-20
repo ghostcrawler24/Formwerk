@@ -17,7 +17,9 @@ export type ChangeHandler = (result: Result<ChangeResult, ErrorMessage>) => Chan
 /**
  * The common end of every change to the open project: the project state afterwards goes to
  * `onChanged`, also when the core blocked the change; the core's message of a blocked
- * change and the message of an error of the backend go to `notify`.
+ * change, its notice beside an accepted one (e.g. a reference of the
+ * Werkzeug-Voreinstellungen that fell back) and the message of an error of the backend go
+ * to `notify`.
  */
 export function changeHandler(
   onChanged: (state: ProjectState) => void,
@@ -31,6 +33,8 @@ export function changeHandler(
     onChanged(result.data.state);
     if (result.data.status === "blocked" && result.data.message !== null) {
       notify(result.data.message);
+    } else if (result.data.notice != null) {
+      notify(result.data.notice);
     }
     return result.data.status;
   };

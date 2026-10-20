@@ -68,12 +68,19 @@ test("two clicks create a wall through the backend with the points rounded to mi
   fireEvent.click(plan, { clientX: 461.73, clientY: 274.99 });
   fireEvent.click(plan, { clientX: 600.04, clientY: 199.98 });
 
-  expect(createWall).toHaveBeenCalledExactlyOnceWith({
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall).toHaveBeenCalledWith({
     baseStorey: "storey-upper",
     start: [1.235, 0.5],
     end: [4.001, 2],
-    thickness: 0.24,
-    height: 2.8,
+    // The Werkzeug-Voreinstellungen, here their standard values.
+    parameters: expect.arrayContaining([
+      { key: "height", value: 2.8 },
+      { key: "referenceSide", value: "center" },
+      { key: "structure", value: "thickness" },
+      { key: "thickness", value: 0.24 },
+      { key: "layerRef", value: "layer-001" },
+    ]),
     connections: { start: [], end: [] },
   });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
@@ -163,7 +170,7 @@ test("the status bar shows the coordinates of the pointer in the length unit of 
   expect(statusbar).not.toHaveTextContent("0.24 m");
 
   fireEvent.click(await wallTool());
-  expect(statusbar).toHaveTextContent("Dicke 0.24 m · Höhe 2.80 m");
+  await waitFor(() => expect(statusbar).toHaveTextContent("Dicke 0.24 m · Höhe 2.80 m"));
 
   fireEvent.click(await wallTool());
   expect(statusbar).not.toHaveTextContent("0.24 m");
@@ -187,14 +194,14 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
   ]);
   fireEvent.click(plan, { clientX: 600, clientY: 150 });
 
-  expect(createWall).toHaveBeenLastCalledWith({
-    baseStorey: "storey-ground",
-    start: [4, 0],
-    end: [4, 3],
-    thickness: 0.24,
-    height: 2.8,
-    connections: { start: [{ wallId: "wall-001", end: "end" }], end: [] },
-  });
+  expect(createWall).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      baseStorey: "storey-ground",
+      start: [4, 0],
+      end: [4, 3],
+      connections: { start: [{ wallId: "wall-001", end: "end" }], end: [] },
+    }),
+  );
   // The scene of the backend has the connection in both walls.
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),

@@ -10,7 +10,11 @@ import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { actedHotspot, startHotspotAction, type HotspotActions } from "./HotspotActions";
 import { useMoveMode } from "./MoveMode";
-import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
+import {
+  OBJECT_SETTINGS_DIALOG,
+  TOOL_PRESETS_DIALOG,
+  type SettingsTarget,
+} from "./ObjectSettingsDialog";
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useSplitMode } from "./SplitMode";
@@ -72,6 +76,10 @@ export interface Tools {
  * on on another state. The hint text of the status bar shows the hint of the tool or the
  * action that is on, otherwise that of the selection.
  *
+ * A double click on „Wand“ switches the wall tool on and opens its Werkzeug-Voreinstellungen,
+ * like the action „Werkzeug-Voreinstellungen“ of the menu „Einstellungen“ and Strg+T without
+ * a selection; Strg+T with one opens the settings of the selection.
+ *
  * The action „Löschen“, Entf and Backspace delete the selection and cancel such an action
  * (see {@link useDeleteAction}, which hands its answer to `handleChange` as well). The
  * action „Ecken zusammenfügen“ joins two selected walls in their corner and cancels such an
@@ -123,6 +131,15 @@ export function useTools({
     contract.openDialog(OBJECT_SETTINGS_DIALOG);
   };
 
+  /**
+   * Opens the Werkzeug-Voreinstellungen of the wall, the only tool with presets in M3; once
+   * saved, the wall tool loads them anew.
+   */
+  const openPresets = () => {
+    onOpenSettings({ tool: "wall", entityIds: [], onPresetsSaved: wallTool.reloadPresets });
+    contract.openDialog(TOOL_PRESETS_DIALOG);
+  };
+
   /** Cancels a begun mode. Whether one was on. */
   const cancelEdit = () => modes.map((mode) => mode.cancel()).includes(true);
 
@@ -155,6 +172,21 @@ export function useTools({
     title: "Wand (W)",
     pressed: tool === "wall",
     run: () => switchTo(tool === "wall" ? "selection" : "wall"),
+    // After the two clicks, which switched it on and off again.
+    doubleRun: () => {
+      switchTo("wall");
+      openPresets();
+    },
+  });
+  useAction({
+    id: TOOL_PRESETS_DIALOG,
+    label: "Werkzeug-Voreinstellungen",
+    menu: "settings",
+    title: "Startwerte neuer Wände",
+    run: () => {
+      cancelEdit();
+      openPresets();
+    },
   });
 
   /**
@@ -178,9 +210,11 @@ export function useTools({
     W: () => switchTo("wall"),
     Escape: () => escapeSteps.some((step) => step()),
     "Ctrl+T": () => {
+      cancelEdit();
       if (selection.ids.size > 0) {
-        cancelEdit();
         openSettings([...selection.ids]);
+      } else {
+        openPresets();
       }
     },
   });

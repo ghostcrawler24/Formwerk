@@ -264,7 +264,7 @@ pub(crate) fn standard_set_records(
 
 /// ID of the Layer for new walls and for 3D Objects without one: the Layer named „Wand“,
 /// else the first Layer; `None` if the project has no Layer.
-pub(crate) fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
+pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
     let layers = || {
         snapshot
             .cad_attributes()

@@ -314,8 +314,10 @@ fn a_model_commit_keeps_rueckgaengig_and_wiederholen() {
         base_storey: "storey-ground".to_string(),
         start: [0.0, y],
         end: [4.0, y],
-        thickness: 0.24,
-        height: 2.8,
+        parameters: vec![
+            application_orchestrator::ParameterSetting::number("height", 2.8),
+            application_orchestrator::ParameterSetting::number("thickness", 0.24),
+        ],
         connections: Default::default(),
     };
     orchestrator.create_wall(&wall(0.0)).unwrap();
