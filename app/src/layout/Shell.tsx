@@ -4,22 +4,29 @@ import { registrationsById, type Place, type Registration } from "./contract";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 
 /**
- * The shell of M1: fulfils the layout contract with a fixed arrangement. Topbar at the
- * top, the left and the right panel beside the middle, the status bar at the bottom.
- * Several components at the same side place stand one below the other, each under its
- * title; every registration in `center` is a tab, and only the active tab is mounted. The
- * active tab is the first until another is chosen, and it stays active when tabs come or
- * go beside it; only when it goes itself, the first one is active. At most one dialog is
- * open, modally over everything.
+ * The shell of M4L (Minimal-Shell), which replaces the fixed shell of M1: fulfils the
+ * layout contract with topbar at the top, the left and the right panel beside the middle,
+ * the status bar at the bottom. Several components at the same side place stand one below
+ * the other, each under its title; every registration in `center` is a tab, and only the
+ * active tab is mounted. The active tab is the first until another is chosen, and it stays
+ * active when tabs come or go beside it; only when it goes itself, the first one is
+ * active. At most one dialog is open, modally over everything.
  *
- * Every registration is placed at its preferred place. Showing and hiding panels, closing
- * tabs, the tool bar and the info box come with M4L, which replaces this shell. Throws if
- * two registrations have the same id.
+ * Two toggles at the top right of the topbar (like VS Code) hide and show the left and the
+ * right panel. A hidden panel takes no space, but its components stay mounted and keep
+ * their state. A side panel without registrations takes no space either, and its toggle
+ * is greyed out. Which panels are shown lives only in memory (saving it per user comes
+ * with M4).
+ *
+ * Every registration is placed at its preferred place. Throws if two registrations have
+ * the same id.
  */
 export function Shell({ registrations }: { registrations: readonly Registration[] }) {
   const byId = useMemo(() => registrationsById(registrations), [registrations]);
   const [openDialogId, setOpenDialogId] = useState<string | null>(null);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [leftShown, setLeftShown] = useState(true);
+  const [rightShown, setRightShown] = useState(true);
 
   // The registrations as of the last render, for the methods of the layout contract.
   const current = useRef(byId);
@@ -60,20 +67,57 @@ export function Shell({ registrations }: { registrations: readonly Registration[
     setActiveTabId(activeTab.id);
   }
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
+  const left = at("left");
+  const right = at("right");
+  const leftVisible = leftShown && left.length > 0;
+  const rightVisible = rightShown && right.length > 0;
+  const shellClass = [
+    "shell",
+    leftVisible ? "" : "shell--no-left",
+    rightVisible ? "" : "shell--no-right",
+  ]
+    .filter((name) => name !== "")
+    .join(" ");
 
   return (
     <LayoutContractProvider navigation={navigation}>
-      <div className="shell">
+      <div className={shellClass}>
         <header className="shell-topbar">
           {at("topbar").map((registration) => (
             <BarItem key={registration.id} registration={registration} />
           ))}
+          <div className="shell-panel-toggles">
+            <PanelToggle
+              side="left"
+              label="Linkes Panel"
+              shown={leftVisible}
+              disabled={left.length === 0}
+              onToggle={() => setLeftShown((shown) => !shown)}
+            />
+            <PanelToggle
+              side="right"
+              label="Rechtes Panel"
+              shown={rightVisible}
+              disabled={right.length === 0}
+              onToggle={() => setRightShown((shown) => !shown)}
+            />
+          </div>
         </header>
-        <SidePanel className="shell-left" label="Linkes Panel" registrations={at("left")} />
+        <SidePanel
+          className="shell-left"
+          label="Linkes Panel"
+          registrations={left}
+          hidden={!leftVisible}
+        />
         <main className="shell-center">
           <Tabs tabs={tabs} active={activeTab} onSelect={setActiveTabId} />
         </main>
-        <SidePanel className="shell-right" label="Rechtes Panel" registrations={at("right")} />
+        <SidePanel
+          className="shell-right"
+          label="Rechtes Panel"
+          registrations={right}
+          hidden={!rightVisible}
+        />
         <footer className="shell-statusbar">
           {at("statusbar").map((registration) => (
             <BarItem key={registration.id} registration={registration} />
@@ -100,18 +144,67 @@ function BarItem({ registration }: { registration: Registration }) {
   );
 }
 
-/** A side panel: its components one below the other, each under its title. */
+/**
+ * A toggle at the top right that hides and shows a side panel; `aria-pressed` tells
+ * whether the panel is shown. The symbol is a window with the bar of that side filled
+ * while the panel is shown.
+ */
+function PanelToggle({
+  side,
+  label,
+  shown,
+  disabled,
+  onToggle,
+}: {
+  side: "left" | "right";
+  label: string;
+  shown: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  const barX = side === "left" ? 2.5 : 9.5;
+  return (
+    <button
+      type="button"
+      className="shell-panel-toggle"
+      aria-label={label}
+      title={`${label} ein-/ausblenden`}
+      aria-pressed={shown}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="1.5" y="2.5" width="13" height="11" fill="none" stroke="currentColor" />
+        <rect
+          x={barX}
+          y="2.5"
+          width="4"
+          height="11"
+          fill={shown ? "currentColor" : "none"}
+          stroke="currentColor"
+        />
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * A side panel: its components one below the other, each under its title. Hidden, it
+ * takes no space and is not shown to screen readers, but its components stay mounted.
+ */
 function SidePanel({
   className,
   label,
   registrations,
+  hidden,
 }: {
   className: string;
   label: string;
   registrations: readonly Registration[];
+  hidden: boolean;
 }) {
   return (
-    <aside className={`shell-side ${className}`} aria-label={label}>
+    <aside className={`shell-side ${className}`} aria-label={label} hidden={hidden}>
       {registrations.map((registration) => (
         <PanelSection key={registration.id} registration={registration} />
       ))}

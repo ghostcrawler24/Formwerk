@@ -5,8 +5,8 @@
  * its place. Whatever it wants of the shell goes through {@link useLayoutContract} and
  * {@link useAction}, which work the same at every place.
  *
- * The shell of M1 (`Shell.tsx`) fulfils the contract with a fixed arrangement; M4L and M4
- * replace the shell, not the contract and not the components. A shell checks the
+ * The shell of M4L (`Shell.tsx`, which replaced the fixed shell of M1) fulfils the
+ * contract; M4 replaces the shell, not the contract and not the components. A shell checks the
  * registrations with {@link registrationsById} and wraps what it renders in
  * `LayoutContractProvider`. See "Layout-Vertrag" in app/README.md.
  */

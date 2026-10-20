@@ -221,14 +221,68 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* Shell of M1: topbar 44px and status bar 26px like the template; the left and the right
-   panel beside the middle. Bars and panels touch the window edge or each other, so none
-   of them is rounded. */
+/* Shell of M4L: topbar 44px and status bar 26px like the template; the left and the right
+   panel beside the middle. A hidden or empty side panel takes no space: its column goes.
+   Bars, panels and the view touch the window edge or each other, so none of them is
+   rounded. */
 .shell {
   display: grid;
   grid-template-rows: 44px minmax(0, 1fr) 26px;
   grid-template-columns: 240px minmax(0, 1fr) 300px;
   height: 100%;
+}
+
+.shell.shell--no-left {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.shell.shell--no-right {
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+
+.shell.shell--no-left.shell--no-right {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The toggles of the side panels at the top right, like VS Code: a symbol each, in the
+   accent colour while the panel is shown, greyed out without anything to show. */
+.shell-panel-toggles {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  padding: 0 8px;
+}
+
+.shell-panel-toggle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.shell-panel-toggle:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.shell-panel-toggle[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.shell-panel-toggle:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.shell-panel-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .shell-topbar,
@@ -263,6 +317,11 @@ body {
   min-height: 0;
   background: var(--panel);
   overflow: hidden;
+}
+
+/* Hidden, a side panel stays mounted but takes no space. */
+.shell-side[hidden] {
+  display: none;
 }
 
 .shell-left {
