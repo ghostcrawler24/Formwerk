@@ -221,23 +221,12 @@ pub struct SceneWall {
     pub arc_angle: f64,
     /// Total thickness across the axis (metres).
     pub thickness: f64,
-    /// On which side of the body the axis lies.
-    pub reference_side: ReferenceSide,
+    /// Where the axis, the reference line, lies in the body: its distance from the left long
+    /// face across the axis (metres), from 0 to `thickness`, looking from the start to the
+    /// end point of the axis. The Project Kernel resolves every Reference Side to it.
+    pub reference_offset: f64,
     /// The wall ends each end of the axis is connected to (Verknüpfung).
     pub connections: WallConnections,
-}
-
-/// Where the axis of a wall lies on its body, looking from the start to the end point of
-/// the axis: on its left long edge, on its right one, or in the middle between them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum ReferenceSide {
-    /// The axis is the left long edge; the thickness grows to the right.
-    Left,
-    /// The axis is the right long edge; the thickness grows to the left.
-    Right,
-    /// The axis lies in the middle; half the thickness on each side.
-    Center,
 }
 
 /// One end of a wall's axis.
@@ -313,16 +302,6 @@ impl From<&WallConnections> for project_kernel::WallConnections {
     }
 }
 
-impl From<project_kernel::ReferenceSide> for ReferenceSide {
-    fn from(reference_side: project_kernel::ReferenceSide) -> Self {
-        match reference_side {
-            project_kernel::ReferenceSide::Left => Self::Left,
-            project_kernel::ReferenceSide::Right => Self::Right,
-            project_kernel::ReferenceSide::Center => Self::Center,
-        }
-    }
-}
-
 impl From<&WallParameters> for SceneWall {
     fn from(wall: &WallParameters) -> Self {
         let [[start_x, start_y, _], [end_x, end_y, _]] = wall.axis();
@@ -331,7 +310,7 @@ impl From<&WallParameters> for SceneWall {
             axis: [[start_x, start_y], [end_x, end_y]],
             arc_angle: wall.arc_angle(),
             thickness: wall.thickness(),
-            reference_side: wall.reference_side().into(),
+            reference_offset: wall.reference_offset(),
             connections: wall.connections().into(),
         }
     }

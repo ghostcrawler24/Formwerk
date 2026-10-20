@@ -736,23 +736,6 @@ name: string;
  */
 lastOpened: string }
 /**
- * Where the axis of a wall lies on its body, looking from the start to the end point of
- * the axis: on its left long edge, on its right one, or in the middle between them.
- */
-export type ReferenceSide = 
-/**
- * The axis is the left long edge; the thickness grows to the right.
- */
-"left" | 
-/**
- * The axis is the right long edge; the thickness grows to the left.
- */
-"right" | 
-/**
- * The axis lies in the middle; half the thickness on each side.
- */
-"center"
-/**
  * A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers
  * of the same Building Material, which show without a line between them.
  */
@@ -950,9 +933,11 @@ arcAngle: number;
  */
 thickness: number; 
 /**
- * On which side of the body the axis lies.
+ * Where the axis, the reference line, lies in the body: its distance from the left long
+ * face across the axis (metres), from 0 to `thickness`, looking from the start to the
+ * end point of the axis. The Project Kernel resolves every Reference Side to it.
  */
-referenceSide: ReferenceSide; 
+referenceOffset: number; 
 /**
  * The wall ends each end of the axis is connected to (Verknüpfung).
  */

@@ -43,12 +43,12 @@ function twoStoreys() {
   return {
     meshes: [
       {
-        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceSide: "right" }),
+        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceOffset: 0.12 }),
         layerIndex: 0,
         surfaceId: "surface-plaster",
       },
       {
-        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceSide: "left" }),
+        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceOffset: 0 }),
         layerIndex: 1,
         surfaceId: "surface-concrete",
       },
@@ -160,12 +160,12 @@ function texturedWall() {
   return {
     meshes: [
       {
-        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceSide: "right" }),
+        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceOffset: 0.12 }),
         layerIndex: 0,
         surfaceId: "surface-plaster",
       },
       {
-        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceSide: "left" }),
+        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceOffset: 0 }),
         layerIndex: 1,
         surfaceId: "surface-steel",
       },

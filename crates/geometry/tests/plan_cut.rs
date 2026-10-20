@@ -3,7 +3,7 @@
 //! layers of the same Building Material as one; a wall below the plane shows its outline,
 //! one above it nothing.
 
-use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, ReferenceSide, StraightWall};
+use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, StraightWall};
 
 /// A wall along x from 0 to 4 on z = 0.5, 2.8 high, its axis its left face (the layers lie
 /// below y = 0): plaster 0.25, concrete 0.5, plaster 0.125.
@@ -20,7 +20,7 @@ fn wall() -> StraightWall {
             Some("material-plaster".to_string()),
         ],
         height: 2.8,
-        reference_side: ReferenceSide::Left,
+        reference_offset: 0.0,
     }
 }
 
@@ -82,7 +82,7 @@ fn a_wall_without_building_material_is_one_polygon_without_material() {
     let wall = StraightWall {
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
-        reference_side: ReferenceSide::Center,
+        reference_offset: 0.12,
         ..wall()
     };
 

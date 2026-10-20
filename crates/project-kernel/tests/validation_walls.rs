@@ -235,7 +235,7 @@ fn every_other_reference_side_is_a_validation_error_also_the_old_centered() {
                 ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/object.json")),
                 Some("wall-001"),
-                "wall wall-001 parameters.referenceSide must be left, right or center",
+                "wall wall-001 parameters.referenceSide must be left, right, center, layer or free",
             )],
             "{case}"
         );

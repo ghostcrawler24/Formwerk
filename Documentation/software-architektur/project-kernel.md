@@ -110,7 +110,7 @@ flowchart LR
 | [`lib.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/lib.rs) | 45 | Öffentliche Schnittstelle: legt fest, was von außen nutzbar ist |
 | [`representation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/representation.rs) | 1.162 | Projektordner laden → `ProjectSnapshot` + `ProjectIndex` |
 | [`validation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/validation.rs) | 1.060 | Alle Prüfregeln → `ValidationReport` mit Fehlern und Warnungen |
-| [`derivation.rs`](../../crates/project-kernel/src/derivation.rs) | 913 | Hüllquader, Mengen, View-Infos, typisierte Wandparameter (samt Verknüpfungen), Cache-Schlüssel; `ReferenceSide` mit Lesen, Schreiben (`parse`, `key`) und der Lage der Längsseiten (`faces_across_axis`) |
+| [`derivation.rs`](../../crates/project-kernel/src/derivation.rs) | 913 | Hüllquader, Mengen, View-Infos, typisierte Wandparameter (samt Verknüpfungen), Cache-Schlüssel; `ReferenceSide` (auch `Layer` und `Free`) mit `key` und der Lage der Bezugslinie ab der linken Fläche (`offset_from_left_face`, `reference_offset`) |
 | [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) | 331 | Zwei Stände vergleichen → Change Entries |
 | [`numerical_interpretation.rs`](../../crates/project-kernel/src/numerical_interpretation.rs) | 67 | Gemeinsame Zahlenauswertung; Koordinaten, die der Kernel selbst ausrechnet, auf 1e-9 m runden; Zahl als JSON (`json_number`, nicht endlich: `null`) |
 | [`creation.rs`](../../crates/project-kernel/src/creation.rs) | 133 | Neues Projekt in einem leeren Ordner anlegen |

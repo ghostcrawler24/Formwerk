@@ -2,7 +2,7 @@
 //! passes the walls on to the Project Kernel, keeps the change as the Undo Step
 //! „Bezugsseite ändern“ and reloads the scenes.
 
-use application_orchestrator::{ChangeStatus, ProjectState, ReferenceSide, SceneWall};
+use application_orchestrator::{ChangeStatus, ProjectState, SceneWall};
 
 mod support;
 use support::{FakeEngine, UserDataFolder, orchestrator_with};
@@ -16,10 +16,7 @@ fn switched_walls_get_the_next_reference_side_in_the_scene_in_one_undo_step() {
     let opened = orchestrator.open_project(project.path()).unwrap();
     let built_on_opening = engine.built_walls();
     // wall-003 runs on the ground Storey from (4, 0) to (4, 3), without a Reference Side.
-    assert_eq!(
-        wall_of(&opened, "wall-003").reference_side,
-        ReferenceSide::Center
-    );
+    assert_eq!(wall_of(&opened, "wall-003").reference_offset, 0.12);
 
     let switched = orchestrator
         .switch_reference_sides(&["wall-003".to_string()])
@@ -33,7 +30,7 @@ fn switched_walls_get_the_next_reference_side_in_the_scene_in_one_undo_step() {
     );
     assert_eq!(switched.state.undo.as_deref(), Some("Bezugsseite ändern"));
     let wall = wall_of(&switched.state, "wall-003");
-    assert_eq!(wall.reference_side, ReferenceSide::Right);
+    assert_eq!(wall.reference_offset, 0.24);
     // Looking up along y, right is +x: the axis jumps half of 0.24 m to the right edge.
     assert_eq!(wall.axis, [[4.12, 0.0], [4.12, 3.0]]);
     assert_eq!(

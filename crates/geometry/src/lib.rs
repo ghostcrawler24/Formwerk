@@ -24,11 +24,11 @@ mod solid;
 
 pub use solid::{Profile, Segment, Solid, circle_through};
 
-/// A wall of one or more layers beside or around its axis, as its [`ReferenceSide`] gives,
-/// reaching `height` upwards from the axis, like the Project Kernel's bounding box. The axis
-/// runs straight between its two points, or on a circular arc for an `arc_angle` other than
-/// 0 (an arc wall). Only a horizontal axis (both end points at the same height) becomes
-/// display meshes.
+/// A wall of one or more layers beside or around its axis, which lies `reference_offset`
+/// from its left face, reaching `height` upwards from the axis, like the Project Kernel's
+/// bounding box. The axis runs straight between its two points, or on a circular arc for an
+/// `arc_angle` other than 0 (an arc wall). Only a horizontal axis (both end points at the
+/// same height) becomes display meshes.
 ///
 /// A wall of a project comes from the kernel's typed wall parameters:
 /// `StraightWall::from(&wall_parameters)`.
@@ -52,8 +52,10 @@ pub struct StraightWall {
     pub layer_materials: Vec<Option<String>>,
     /// Height above the axis (metres).
     pub height: f64,
-    /// To which side of the axis the thickness grows.
-    pub reference_side: ReferenceSide,
+    /// Where the axis, the reference line, lies in the wall: its distance from the left face
+    /// across the axis (metres), from 0 (axis on the left face) to the total thickness (axis
+    /// on the right face). The kernel resolves every Reference Side to this number.
+    pub reference_offset: f64,
 }
 
 impl StraightWall {
@@ -64,13 +66,13 @@ impl StraightWall {
 
     /// Distances of the wall's right and left long face from the axis in plan, measured
     /// across the axis towards its left (seen from the start to the end point):
-    /// `[-thickness, 0]` for [`ReferenceSide::Left`], `[0, thickness]` for
-    /// [`ReferenceSide::Right`] and `[-thickness / 2, thickness / 2]` for
-    /// [`ReferenceSide::Center`]. The footprint of every engine spans this range. The rule
-    /// is the Project Kernel's (`project_kernel::ReferenceSide::faces_across_axis`), so that
-    /// mesh and bounding box agree.
+    /// `[reference_offset - thickness, reference_offset]`. The footprint of every engine
+    /// spans this range.
     pub fn faces_across_axis(&self) -> [f64; 2] {
-        project_kernel::ReferenceSide::from(self.reference_side).faces_across_axis(self.thickness())
+        [
+            self.reference_offset - self.thickness(),
+            self.reference_offset,
+        ]
     }
 
     /// One solid per layer, in the order of the layers: the layer's strip of the footprint at
@@ -187,41 +189,8 @@ impl StraightWall {
     }
 }
 
-/// Which line of a [`StraightWall`] its axis is, seen from the axis' start to its end
-/// point; the counterpart of the Project Kernel's Reference Side without its types, mapped
-/// to and from it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReferenceSide {
-    /// The axis is the left long edge; the wall lies to the right of it.
-    Left,
-    /// The axis is the right long edge; the wall lies to the left of it.
-    Right,
-    /// The axis runs through the middle, half the thickness to either side.
-    Center,
-}
-
-impl From<project_kernel::ReferenceSide> for ReferenceSide {
-    fn from(reference_side: project_kernel::ReferenceSide) -> Self {
-        match reference_side {
-            project_kernel::ReferenceSide::Left => Self::Left,
-            project_kernel::ReferenceSide::Right => Self::Right,
-            project_kernel::ReferenceSide::Center => Self::Center,
-        }
-    }
-}
-
-impl From<ReferenceSide> for project_kernel::ReferenceSide {
-    fn from(reference_side: ReferenceSide) -> Self {
-        match reference_side {
-            ReferenceSide::Left => Self::Left,
-            ReferenceSide::Right => Self::Right,
-            ReferenceSide::Center => Self::Center,
-        }
-    }
-}
-
 /// The wall of the Project Kernel's typed wall parameters, with the same ID, axis, arc
-/// angle, layer thicknesses, height and Reference Side.
+/// angle, layer thicknesses, height and reference line.
 impl From<&WallParameters> for StraightWall {
     fn from(wall: &WallParameters) -> Self {
         let [axis_start, axis_end] = wall.axis();
@@ -241,7 +210,7 @@ impl From<&WallParameters> for StraightWall {
                 .map(|layer| layer.material().map(str::to_string))
                 .collect(),
             height: wall.height(),
-            reference_side: wall.reference_side().into(),
+            reference_offset: wall.reference_offset(),
         }
     }
 }

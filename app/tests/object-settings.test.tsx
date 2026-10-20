@@ -143,6 +143,56 @@ test("OK sends only what was changed as one change, one Undo Step, and closes th
   ).toHaveAttribute("title", "Rückgängig: Einstellungen ändern (Strg+Z)");
 });
 
+test("the layer boundary shows only with the Reference Side Schicht, the offset only with Frei, and the body stays where it is", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+  const side = within(dialog).getByRole("combobox", { name: "Bezugsseite" });
+  const boundary = () => within(dialog).queryByRole("textbox", { name: "Schichtgrenze" });
+  const offset = () => within(dialog).queryByRole("textbox", { name: "Abstand ab links (m)" });
+  expect([boundary(), offset()]).toEqual([null, null]);
+
+  fireEvent.change(side, { target: { value: "free" } });
+  expect(boundary()).toBeNull();
+  expect(offset()).toHaveValue("");
+
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Dicke oder Aufbau" }), {
+    target: { value: "assembly" },
+  });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Aufbau" }), {
+    target: { value: "assembly-001" },
+  });
+  fireEvent.change(side, { target: { value: "layer" } });
+  expect(offset()).toBeNull();
+  fireEvent.change(boundary() as HTMLElement, { target: { value: "1" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["wall-001"],
+    [
+      { key: "referenceSide", value: "layer" },
+      { key: "referenceLayerBoundary", value: 1 },
+      { key: "structure", value: "assembly" },
+      { key: "assemblyRef", value: "assembly-001" },
+    ],
+  );
+  // „Außenwand verputzt“ of the mock: 0.015 plaster, then 0.3 and 0.05. Its left face stays
+  // at y = 0.12, where the 0.24 m wall had it; the reference line is the boundary after the
+  // first layer, 0.015 below it.
+  expect(viewportContent(plan)?.referenceLines).toEqual([
+    {
+      entityId: "wall-001",
+      ends: [
+        { x: 0, y: 0.105 },
+        { x: 4, y: 0.105 },
+      ],
+    },
+  ]);
+});
+
 test("Strg+T opens the settings of the selection; values that differ are empty and stay unless changed", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeObjectParameters");

@@ -54,9 +54,9 @@ pub use project_settings::{
 };
 pub use recent_projects::RecentProject;
 pub use scene::{
-    AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, ReferenceSide,
-    SceneCutPolygon, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
+    AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
+    SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall,
+    StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;

@@ -58,8 +58,8 @@ fn a_split_wall_gives_both_walls_in_its_scene_only_they_go_to_the_engine_and_rue
         [wall_end("wall-001", WallEnd::End)]
     );
     assert_eq!(
-        (second.thickness, second.reference_side),
-        (first.thickness, first.reference_side)
+        (second.thickness, second.reference_offset),
+        (first.thickness, first.reference_offset)
     );
     let ground = &split.state.scenes[0];
     assert!(

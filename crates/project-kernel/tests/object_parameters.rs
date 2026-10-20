@@ -126,6 +126,8 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
         [
             ("height", ParameterGroup::Geometry),
             ("referenceSide", ParameterGroup::Geometry),
+            ("referenceLayerBoundary", ParameterGroup::Geometry),
+            ("referenceOffset", ParameterGroup::Geometry),
             ("arcAngle", ParameterGroup::Geometry),
             ("structure", ParameterGroup::Structure),
             ("thickness", ParameterGroup::Structure),
@@ -157,7 +159,39 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             ParameterOption::new("left", "Links"),
             ParameterOption::new("center", "Mitte"),
             ParameterOption::new("right", "Rechts"),
+            ParameterOption::new("layer", "Schicht"),
+            ParameterOption::new("free", "Frei"),
         ])
+    );
+    let only_with_side = |value: &str| {
+        Some(ParameterCondition {
+            key: "referenceSide".to_string(),
+            values: vec![text(value)],
+        })
+    };
+    let boundary = parameter("referenceLayerBoundary");
+    assert_eq!(
+        (&boundary.kind, boundary.min, &boundary.condition),
+        (
+            &ParameterKind::Integer,
+            Some(ParameterBound {
+                value: 1.0,
+                inclusive: true
+            }),
+            &only_with_side("layer")
+        )
+    );
+    let offset = parameter("referenceOffset");
+    assert_eq!(
+        (&offset.kind, offset.min, &offset.condition),
+        (
+            &ParameterKind::Length,
+            Some(ParameterBound {
+                value: 0.0,
+                inclusive: true
+            }),
+            &only_with_side("free")
+        )
     );
     assert_eq!(
         parameter("structure").kind,
@@ -232,6 +266,8 @@ fn the_values_of_a_wall_come_from_its_record() {
         [
             ("height".to_string(), Some(number(2.8))),
             ("referenceSide".to_string(), Some(text("left"))),
+            ("referenceLayerBoundary".to_string(), None),
+            ("referenceOffset".to_string(), None),
             ("arcAngle".to_string(), Some(number(0.0))),
             ("structure".to_string(), Some(text("thickness"))),
             ("thickness".to_string(), Some(number(0.24))),
@@ -242,12 +278,12 @@ fn the_values_of_a_wall_come_from_its_record() {
     );
     let wall_002 = values("wall-002");
     assert_eq!(
-        wall_002[3],
+        wall_002[5],
         ("structure".to_string(), Some(text("assembly")))
     );
-    assert_eq!(wall_002[4], ("thickness".to_string(), None));
+    assert_eq!(wall_002[6], ("thickness".to_string(), None));
     assert_eq!(
-        wall_002[6],
+        wall_002[8],
         (
             "assemblyRef".to_string(),
             Some(text("assembly-exterior-wall"))
@@ -341,6 +377,130 @@ fn a_new_reference_side_keeps_the_body_where_it_is() {
     );
     assert_eq!(json["parameters"]["referenceSide"], "center");
     assert_eq!(json["parameters"]["finish"], "plaster");
+}
+
+#[test]
+fn a_reference_line_on_a_layer_boundary_or_free_keeps_the_body_and_the_other_field_goes() {
+    let fixture = project_with_cad_attributes();
+    // An exterior wall of 0.015 + 0.2 + 0.015 along +x with its axis in the middle, so its
+    // left face lies at y = 0.115.
+    fixture.write(
+        WALL_001,
+        r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0.0,0.0,0.0],[4.0,0.0,0.0]]},"parameters":{"height":2.8,"assemblyRef":"assembly-exterior-wall"}}"#,
+    );
+    let wall = |fixture: &ProjectFixture| -> serde_json::Value {
+        serde_json::from_str(&read(fixture, WALL_001)).unwrap()
+    };
+
+    // On the boundary between plaster and concrete, 0.015 from the left face.
+    assert_accepted(
+        &apply_change(
+            fixture.path(),
+            &change(
+                &["wall-001"],
+                vec![
+                    set("referenceSide", text("layer")),
+                    set("referenceLayerBoundary", number(1.0)),
+                ],
+            ),
+        )
+        .unwrap(),
+    );
+    let json = wall(&fixture);
+    assert_eq!(
+        json["placement"]["axis"],
+        serde_json::json!([[0.0, 0.1, 0.0], [4.0, 0.1, 0.0]])
+    );
+    assert_eq!(json["parameters"]["referenceSide"], "layer");
+    assert_eq!(json["parameters"]["referenceLayerBoundary"], 1);
+
+    // Free, 0.065 from the left face; the boundary goes.
+    assert_accepted(
+        &apply_change(
+            fixture.path(),
+            &change(
+                &["wall-001"],
+                vec![
+                    set("referenceSide", text("free")),
+                    set("referenceOffset", number(0.065)),
+                ],
+            ),
+        )
+        .unwrap(),
+    );
+    let json = wall(&fixture);
+    assert_eq!(
+        json["placement"]["axis"],
+        serde_json::json!([[0.0, 0.05, 0.0], [4.0, 0.05, 0.0]])
+    );
+    assert_eq!(json["parameters"]["referenceOffset"], 0.065);
+    assert_eq!(json["parameters"].get("referenceLayerBoundary"), None);
+
+    // Only the offset changes: the reference line moves within the body.
+    assert_accepted(
+        &apply_change(
+            fixture.path(),
+            &change(&["wall-001"], vec![set("referenceOffset", number(0.115))]),
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        wall(&fixture)["placement"]["axis"],
+        serde_json::json!([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]])
+    );
+
+    // Back to the right face at y = 0.115 − 0.23; the offset goes.
+    assert_accepted(
+        &apply_change(
+            fixture.path(),
+            &change(&["wall-001"], vec![set("referenceSide", text("right"))]),
+        )
+        .unwrap(),
+    );
+    let json = wall(&fixture);
+    assert_eq!(
+        json["placement"]["axis"],
+        serde_json::json!([[0.0, -0.115, 0.0], [4.0, -0.115, 0.0]])
+    );
+    assert_eq!(json["parameters"].get("referenceOffset"), None);
+}
+
+#[test]
+fn a_layer_boundary_outside_the_wall_is_blocked_and_one_without_value_is_invalid() {
+    let fixture = project_with_cad_attributes();
+    fixture.write(
+        WALL_001,
+        r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0.0,0.0,0.0],[4.0,0.0,0.0]]},"parameters":{"height":2.8,"assemblyRef":"assembly-exterior-wall"}}"#,
+    );
+    let before = read(&fixture, WALL_001);
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change(
+            &["wall-001"],
+            vec![
+                set("referenceSide", text("layer")),
+                set("referenceLayerBoundary", number(3.0)),
+            ],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert_eq!(read(&fixture, WALL_001), before);
+
+    let error = apply_change(
+        fixture.path(),
+        &change(&["wall-001"], vec![set("referenceSide", text("layer"))]),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            project_kernel::ProjectKernelError::InvalidChange { .. }
+        ),
+        "{error:?}"
+    );
 }
 
 #[test]
@@ -578,7 +738,7 @@ fn what_the_parameter_list_does_not_allow_is_an_invalid_change() {
         (
             vec!["wall-001"],
             vec![set("referenceSide", text("outside"))],
-            "referenceSide takes one of left, center, right",
+            "referenceSide takes one of left, center, right, layer, free",
         ),
         (
             vec!["wall-001"],

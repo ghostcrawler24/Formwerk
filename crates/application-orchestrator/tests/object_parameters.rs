@@ -67,7 +67,7 @@ fn the_parameter_list_offers_the_cad_attributes_of_the_project() {
             .iter()
             .map(|option| option.value.as_str())
             .collect::<Vec<_>>(),
-        ["left", "center", "right"]
+        ["left", "center", "right", "layer", "free"]
     );
     let thickness = list
         .iter()

@@ -4,7 +4,7 @@
 
 use std::f64::consts::PI;
 
-use geometry::{CHORD_TOLERANCE, PlanCut, Profile, ReferenceSide, Segment, Solid, StraightWall};
+use geometry::{CHORD_TOLERANCE, PlanCut, Profile, Segment, Solid, StraightWall};
 
 /// A half circle bulging to the left (+y) from (0, 0) to (4, 0): radius 2 around (2, 0),
 /// 0.24 m thick around its axis, so between the radii 1.88 and 2.12.
@@ -17,7 +17,7 @@ fn half_circle_wall() -> StraightWall {
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
         height: 2.8,
-        reference_side: ReferenceSide::Center,
+        reference_offset: 0.12,
     }
 }
 

@@ -1,11 +1,11 @@
 /**
  * Walls in plan as plain numbers, for every part of the UI that hits, previews or fakes a
  * wall: the viewport (its hotspots), the modes of the floor plan (their previews) and the mock
- * of the backend (its meshes). Where the long faces of a wall lie follows the rule of the
- * Project Kernel (`ReferenceSide::faces_across_axis` in
- * `crates/project-kernel/src/derivation.rs`), so that the UI shows what the core builds;
- * change both together. It knows neither three.js nor `BackendClient`, so the viewport and the
- * mock can both use it; a `SceneWall` of `BackendClient` is a {@link PlanWall}.
+ * of the backend (its meshes). Where the long faces of a wall lie comes from the scene: its
+ * total thickness and where its reference line lies from its left face, which the Project
+ * Kernel resolves from the Reference Side; the UI does not repeat that rule. It knows neither
+ * three.js nor `BackendClient`, so the viewport and the mock can both use it; a `SceneWall` of
+ * `BackendClient` is a {@link PlanWall}.
  */
 
 /** A point in plan in project coordinates, in metres; x points right, y up. */
@@ -19,13 +19,6 @@ export type WallEnd = "start" | "end";
 
 /** Both ends of an axis, start first. */
 export const WALL_ENDS: readonly WallEnd[] = ["start", "end"];
-
-/**
- * Which line of a wall its axis is, looking from its start to its end point: `"left"`, the
- * left long edge, the body lies to its right; `"right"` the other way round; `"center"`, the
- * axis lies in the middle of the body.
- */
-export type ReferenceSide = "left" | "right" | "center";
 
 /** Start and end point of an axis as [x, y], in project coordinates (metres). */
 export type PlanAxis = readonly [readonly [number, number], readonly [number, number]];
@@ -43,7 +36,11 @@ export interface PlanWall {
   readonly arcAngle?: number;
   /** Total thickness across the axis, in metres. */
   readonly thickness: number;
-  readonly referenceSide: ReferenceSide;
+  /**
+   * Where the axis, the reference line, lies in the body: its distance from the left long face
+   * across the axis, from 0 to `thickness`, looking from its start to its end point (metres).
+   */
+  readonly referenceOffset: number;
 }
 
 /** The index of the point of `end` in an axis: 0 for the start, 1 for the end. */
@@ -57,19 +54,13 @@ export function axisPoint(axis: PlanAxis, end: WallEnd): readonly [number, numbe
 }
 
 /**
- * How far the right and the left long face of a wall of `thickness` lie from its axis,
- * measured across the axis towards its left, by its Reference Side: `[-thickness, 0]` for
- * `left`, `[0, thickness]` for `right`, `[-thickness / 2, thickness / 2]` for `center`.
+ * How far the right and the left long face of `wall` lie from its axis, measured across the
+ * axis towards its left: `[referenceOffset - thickness, referenceOffset]`.
  */
-export function facesAcrossAxis(referenceSide: ReferenceSide, thickness: number): [number, number] {
-  switch (referenceSide) {
-    case "left":
-      return [-thickness, 0];
-    case "right":
-      return [0, thickness];
-    case "center":
-      return [-thickness / 2, thickness / 2];
-  }
+export function facesAcrossAxis(
+  wall: Pick<PlanWall, "thickness" | "referenceOffset">,
+): [number, number] {
+  return [wall.referenceOffset - wall.thickness, wall.referenceOffset];
 }
 
 /** The length of `axis` in plan, in metres. */
@@ -121,7 +112,7 @@ export function leftOfAxis(axis: PlanAxis): PlanPoint {
  * chords no farther than {@link CHORD_TOLERANCE} from them.
  */
 export function footprint(wall: PlanWall): PlanPoint[] {
-  const [rightFace, leftFace] = facesAcrossAxis(wall.referenceSide, wall.thickness);
+  const [rightFace, leftFace] = facesAcrossAxis(wall);
   const arc = axisArc(wall);
   // Both faces at the same positions along the arc, those of the outer face, which needs
   // the most; so each corner on the right face has its partner on the left one.

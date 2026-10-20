@@ -95,8 +95,8 @@ pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutpu
 /// Typed wall parameters of every wall whose values are readable, in the order of the
 /// snapshot's 3D Objects (ADR 0004). Readable means: a `references.baseStorey`, an axis of
 /// exactly two points with three numbers each, a numeric `parameters.height`, layers (see
-/// [`WallParameters::layers`]), and a `parameters.referenceSide` that is missing or `left`,
-/// `right` or `center`. Validity is not required; a wall with Validation Errors keeps its
+/// [`WallParameters::layers`]), and a reference line inside the wall (see
+/// [`WallParameters::reference_offset`]). Validity is not required; a wall with Validation Errors keeps its
 /// parameters as long as they are readable, and every wall without them has a Validation
 /// Error.
 pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
@@ -112,6 +112,10 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 .and_then(|references| string_field(references, "baseStorey"))?;
 
             let layers = wall_layers(snapshot, json)?;
+            let reference_side = wall_reference_side(json)?;
+            let reference_offset = reference_side.offset_from_left_face(
+                &layers.iter().map(WallLayer::thickness).collect::<Vec<_>>(),
+            )?;
 
             Some(WallParameters {
                 entity_id: object.id().to_string(),
@@ -121,7 +125,8 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
                 layers,
                 height: wall_height(json)?,
-                reference_side: wall_reference_side(json)?,
+                reference_side,
+                reference_offset,
                 connections: wall_connections(json).unwrap_or_default(),
                 cut_contour_pen: json
                     .get("parameters")
@@ -155,6 +160,7 @@ pub struct WallParameters {
     layers: Vec<WallLayer>,
     height: f64,
     reference_side: ReferenceSide,
+    reference_offset: f64,
     connections: WallConnections,
     cut_contour_pen: u32,
     metadata: DerivedOutputMetadata,
@@ -204,10 +210,18 @@ impl WallParameters {
         self.height
     }
 
-    /// To which side of the axis the thickness grows; `center` for a wall without
-    /// `parameters.referenceSide`.
+    /// The Reference Side as the record names it; `center` for a wall without
+    /// `parameters.referenceSide`. Where the axis lies is [`Self::reference_offset`].
     pub fn reference_side(&self) -> ReferenceSide {
         self.reference_side
+    }
+
+    /// Where the axis, the reference line, lies in the wall: its distance from the left face
+    /// across the axis (metres), from 0 to [`Self::thickness`], seen from the axis' start to
+    /// its end point. The Reference Side is resolved here; the geometry and the scene use
+    /// only this number.
+    pub fn reference_offset(&self) -> f64 {
+        self.reference_offset
     }
 
     /// The wall ends each end of the axis is connected to (Verknüpfung); none if
@@ -349,9 +363,8 @@ impl Surface {
 }
 
 /// Reference Side of a wall (`parameters.referenceSide`): which line of the wall its axis
-/// is, and so to which side of the axis the thickness grows, seen from the axis' start to
-/// its end point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// is, seen from the axis' start to its end point.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ReferenceSide {
     /// `left`: the axis is the left long edge; the wall lies to the right of it.
     Left,
@@ -360,41 +373,54 @@ pub enum ReferenceSide {
     /// `center`, also when the wall has no `referenceSide`: the axis runs through the
     /// middle, half the thickness to either side.
     Center,
+    /// `layer` with `referenceLayerBoundary` `n`: the axis is the boundary between layer `n`
+    /// and `n + 1`, counted from the left face; only for a wall with Assembly, `n` from 1
+    /// to the number of layers − 1.
+    Layer(u32),
+    /// `free` with `referenceOffset`: the axis lies that far from the left face (metres),
+    /// from 0 to the total thickness.
+    Free(f64),
 }
 
 impl ReferenceSide {
-    /// The Reference Side the value `key` of `parameters.referenceSide` names: `left`,
-    /// `right` or `center`; `None` for any other value.
-    pub(crate) fn parse(key: &str) -> Option<Self> {
-        match key {
-            "left" => Some(ReferenceSide::Left),
-            "right" => Some(ReferenceSide::Right),
-            "center" => Some(ReferenceSide::Center),
-            _ => None,
-        }
-    }
-
-    /// Its value in `parameters.referenceSide`: `left`, `right` or `center`.
+    /// Its value in `parameters.referenceSide`: `left`, `right`, `center`, `layer` or `free`.
     pub(crate) fn key(self) -> &'static str {
         match self {
             ReferenceSide::Left => "left",
             ReferenceSide::Right => "right",
             ReferenceSide::Center => "center",
+            ReferenceSide::Layer(_) => "layer",
+            ReferenceSide::Free(_) => "free",
         }
     }
 
-    /// Distances of the wall's right and left long face from the axis for a wall of
-    /// `thickness`, measured across the axis towards its left: `[-thickness, 0]` for
-    /// `left`, `[0, thickness]` for `right`, `[-thickness / 2, thickness / 2]` for `center`.
-    /// The only place of this rule in Rust: bounding boxes, „Bezugsseite umschalten“ and the
-    /// footprint of `geometry::StraightWall` use it.
-    pub fn faces_across_axis(self, thickness: f64) -> [f64; 2] {
+    /// The distance of the axis from the left face for a wall of the layers with
+    /// `layer_thicknesses` (from the left face to the right one): 0 for `left`, the total
+    /// thickness for `right`, half of it for `center`, the thickness of the first `n` layers
+    /// for `layer` `n` and the offset for `free`, rounded to 1e-9 m. `None` for a boundary
+    /// or an offset outside the wall. The only place of this rule in Rust: typed wall
+    /// parameters, bounding boxes and the changes of the Reference Side use it.
+    pub fn offset_from_left_face(self, layer_thicknesses: &[f64]) -> Option<f64> {
+        let thickness = total_thickness(layer_thicknesses.iter().copied());
         match self {
-            ReferenceSide::Left => [-thickness, 0.0],
-            ReferenceSide::Right => [0.0, thickness],
-            ReferenceSide::Center => [-thickness / 2.0, thickness / 2.0],
+            ReferenceSide::Left => Some(0.0),
+            ReferenceSide::Right => Some(thickness),
+            ReferenceSide::Center => Some(round_coordinate(thickness / 2.0)),
+            ReferenceSide::Layer(boundary) => {
+                let boundary = usize::try_from(boundary).ok()?;
+                (boundary >= 1 && boundary < layer_thicknesses.len())
+                    .then(|| total_thickness(layer_thicknesses[..boundary].iter().copied()))
+            }
+            ReferenceSide::Free(offset) => (0.0..=thickness).contains(&offset).then_some(offset),
         }
     }
+}
+
+/// Distances of the right and the left long face of a wall from its axis, measured across
+/// the axis towards its left: `[offset - thickness, offset]` for a wall of `thickness` whose
+/// axis lies `offset` from its left face.
+pub fn faces_across_axis(thickness: f64, offset: f64) -> [f64; 2] {
+    [offset - thickness, offset]
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -651,8 +677,7 @@ fn derive_object_quantities(
 fn wall_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
     let [start, end] = wall_axis(json)?;
     let height = wall_height(json)?;
-    let thickness = object_thickness(snapshot, json)?;
-    let [right_face, left_face] = wall_reference_side(json)?.faces_across_axis(thickness);
+    let [right_face, left_face] = wall_faces(snapshot, json)?;
     if let Some(arc) = wall_axis_arc(json)? {
         // Both long faces are arcs; the ends are radial lines between them.
         let (right_min, right_max) = arc.bounds(right_face);
@@ -725,8 +750,7 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
     let host = snapshot.first_object(host_ref)?;
     let host_json = snapshot.record(host.record_path())?.json()?;
     let [start, end] = wall_axis(host_json)?;
-    let host_thickness = object_thickness(snapshot, host_json)?;
-    let [right_face, left_face] = wall_reference_side(host_json)?.faces_across_axis(host_thickness);
+    let [right_face, left_face] = wall_faces(snapshot, host_json)?;
     let opening = json.get("parameters")?.get("opening")?;
     let center_distance = number_field(opening, "centerDistanceAlongHost")?;
     let width = number_field(opening, "width")?;
@@ -887,9 +911,8 @@ fn add_wall_quantities(
         if let Some(thickness) = object_thickness(snapshot, json) {
             quantities.insert("thickness".to_string(), round_quantity(thickness));
             // An arc wall's footprint is a ring sector, larger outside the bend.
-            let footprint = match (wall_axis_arc(json).flatten(), wall_reference_side(json)) {
-                (Some(arc), Some(side)) => {
-                    let [right_face, left_face] = side.faces_across_axis(thickness);
+            let footprint = match (wall_axis_arc(json).flatten(), wall_faces(snapshot, json)) {
+                (Some(arc), Some([right_face, left_face])) => {
                     arc.area_between(right_face, left_face)
                 }
                 _ => length * thickness,
@@ -1040,6 +1063,20 @@ fn view_object_references(snapshot: &ProjectSnapshot, view_json: &Value) -> Vec<
     deduplicate_preserving_order(references)
 }
 
+/// [`faces_across_axis`] of the wall `json` by its layers and its Reference Side; `None`
+/// if they are unreadable or the reference line lies outside the wall.
+fn wall_faces(snapshot: &ProjectSnapshot, json: &Value) -> Option<[f64; 2]> {
+    let thicknesses = wall_layers(snapshot, json)?
+        .iter()
+        .map(WallLayer::thickness)
+        .collect::<Vec<_>>();
+    let offset = wall_reference_side(json)?.offset_from_left_face(&thicknesses)?;
+    Some(faces_across_axis(
+        total_thickness(thicknesses.iter().copied()),
+        offset,
+    ))
+}
+
 /// Total thickness of a wall or slab: `parameters.thickness`, or the sum of the layers'
 /// thicknesses of its Assembly (`parameters.assemblyRef`).
 fn object_thickness(snapshot: &ProjectSnapshot, json: &Value) -> Option<f64> {
@@ -1067,7 +1104,7 @@ fn total_thickness(thicknesses: impl IntoIterator<Item = f64>) -> f64 {
 /// The layers of a wall ([`WallParameters::layers`]); `None` if `parameters.thickness` is
 /// not a number and there is no `parameters.assemblyRef`, or if a referenced Assembly or
 /// Building Material is missing or unreadable.
-fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<WallLayer>> {
+pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<WallLayer>> {
     let parameters = json.get("parameters")?;
     if let Some(thickness) = number_field(parameters, "thickness") {
         let (material, surface, priority) = match string_field(parameters, "materialRef") {

@@ -987,7 +987,7 @@ export class Viewport {
     const walls: [number, string][] = [];
     for (const wall of this.#shownWalls()) {
       const { along, across, length } = alongAndAcross(wall, point);
-      const [right, left] = facesAcrossAxis(wall.referenceSide, wall.thickness);
+      const [right, left] = facesAcrossAxis(wall);
       // How far outside the right and the left long face; the face it lies outside of.
       const [outsideRight, outsideLeft] = [right - across, across - left];
       const outside = Math.max(outsideRight, outsideLeft);

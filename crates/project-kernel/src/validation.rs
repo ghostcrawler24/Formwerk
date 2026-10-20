@@ -11,10 +11,10 @@ use serde_json::Value;
 
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::connection::{WallEndRef, wall_connections};
+use crate::derivation::{WallLayer, wall_layers};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
     number_field, round_coordinate, wall_arc_angle, wall_axis, wall_axis_length, wall_height,
-    wall_reference_side,
 };
 use crate::project_settings::validate_project_settings;
 use crate::representation::{
@@ -470,7 +470,7 @@ fn validate_object_records(
         validate_generic_object_parameters(record, json, &asset_ids, diagnostics);
         validate_wall_slab_thickness(record, json, diagnostics);
         validate_wall_axis_and_height(record, json, diagnostics);
-        validate_wall_reference_side(record, json, diagnostics);
+        validate_wall_reference_side(record, json, snapshot, diagnostics);
         validate_wall_connections(record, json, snapshot, diagnostics);
     }
 }
@@ -957,22 +957,94 @@ fn validate_wall_axis_and_height(
     }
 }
 
-/// Requires a Reference Side the Geometry Engine knows: `left`, `right` or `center`, or
-/// none, which means `center`. The old name `centered` is an error like every other value;
-/// layer and free Reference Sides come with the assemblies in M3.
+/// Requires a Reference Side `left`, `right`, `center`, `layer` or `free`, or none, which
+/// means `center`; the old name `centered` is an error like every other value. `layer`
+/// needs an Assembly and a `referenceLayerBoundary` from 1 to its number of layers − 1,
+/// `free` a `referenceOffset` from 0 to the total thickness; each of the two fields only
+/// with its Reference Side. A wall whose layers are unreadable has its own Validation Error,
+/// so its boundary and offset are not checked against them.
 fn validate_wall_reference_side(
     record: &ProjectRecord,
     json: &Value,
+    snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "type") != Some("wall") || wall_reference_side(json).is_some() {
+    if string_field(json, "type") != Some("wall") {
         return;
     }
     let id = string_field(json, "id").unwrap_or("<unknown>");
-    diagnostics.push(ValidationDiagnostic::error(
-        Some(record.relative_path().to_path_buf()),
-        format!("wall {id} parameters.referenceSide must be left, right or center"),
-    ));
+    let mut error = |message: String| {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            message,
+        ));
+    };
+    let parameters = json.get("parameters");
+    let field = |key: &str| parameters.and_then(|parameters| parameters.get(key));
+    let side = match field("referenceSide") {
+        None => "center",
+        Some(Value::String(side))
+            if ["left", "right", "center", "layer", "free"].contains(&side.as_str()) =>
+        {
+            side.as_str()
+        }
+        Some(_) => {
+            error(format!(
+                "wall {id} parameters.referenceSide must be left, right, center, layer or free"
+            ));
+            return;
+        }
+    };
+    for (key, its_side) in [
+        ("referenceLayerBoundary", "layer"),
+        ("referenceOffset", "free"),
+    ] {
+        if field(key).is_some() && side != its_side {
+            error(format!(
+                "wall {id} parameters.{key} applies only with referenceSide {its_side}"
+            ));
+        }
+    }
+    let thicknesses = wall_layers(snapshot, json)
+        .map(|layers| layers.iter().map(WallLayer::thickness).collect::<Vec<_>>());
+    match side {
+        "layer" => {
+            if field("assemblyRef").is_none() {
+                error(format!(
+                    "wall {id} parameters.referenceSide layer needs an Assembly (parameters.assemblyRef)"
+                ));
+                return;
+            }
+            let Some(thicknesses) = thicknesses else {
+                return;
+            };
+            let boundary = field("referenceLayerBoundary").and_then(Value::as_f64);
+            let inside = boundary.is_some_and(|boundary| {
+                boundary.fract() == 0.0
+                    && boundary >= 1.0
+                    && boundary <= (thicknesses.len() - 1) as f64
+            });
+            if !inside {
+                error(format!(
+                    "wall {id} parameters.referenceLayerBoundary must be a whole number from 1 to {}, a boundary between two layers of its Assembly",
+                    thicknesses.len() - 1
+                ));
+            }
+        }
+        "free" => {
+            let Some(thicknesses) = thicknesses else {
+                return;
+            };
+            let thickness = round_coordinate(thicknesses.iter().sum());
+            let offset = field("referenceOffset").and_then(Value::as_f64);
+            if !offset.is_some_and(|offset| (0.0..=thickness).contains(&offset)) {
+                error(format!(
+                    "wall {id} parameters.referenceOffset must be a number from 0 to {thickness}, its total thickness"
+                ));
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Requires every connection of a wall (Verknüpfung) to stand in both walls and the

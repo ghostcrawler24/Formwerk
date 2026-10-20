@@ -1,6 +1,7 @@
 //! „Bezugsseite umschalten“ (`SwitchReferenceSides`): each wall named goes from `left` to
 //! `center` to `right` and back to `left`. Its body stays where it is: the axis jumps to the
-//! new reference line, by half the thickness or the whole of it across the axis.
+//! new reference line, by half the thickness or the whole of it across the axis. `layer` and
+//! `free` go to `left`.
 
 use project_kernel::{
     ChangeStatus, NewWall, ProjectChange, ProjectKernelError, WallConnections, WallEnd, WallEndRef,
@@ -302,5 +303,72 @@ fn switching_nothing_an_unknown_id_or_a_component_that_is_no_wall_is_an_invalid_
             "{wall_ids:?}: {error:?}"
         );
         assert_eq!(fixture.files(), files_before, "{wall_ids:?}");
+    }
+}
+
+#[test]
+fn a_wall_on_a_layer_boundary_or_free_goes_to_left_and_keeps_its_body() {
+    let fixture = ProjectFixture::empty_project();
+    for kind in [
+        "assemblies",
+        "building-materials",
+        "surfaces",
+        "hatch-patterns",
+        "pen-sets",
+    ] {
+        let path = format!("cad/{kind}.json");
+        let text = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../fixtures/valid-thickness-rules")
+                .join(&path),
+        )
+        .unwrap();
+        fixture.write(&path, text);
+    }
+    // Along +x, 0.015 + 0.2 + 0.015: on the first boundary the left face lies at y = 0.015;
+    // free 0.1 from the left face, at y = 1.1.
+    for (id, y, reference) in [
+        (
+            "wall-001",
+            0.0,
+            r#""referenceSide":"layer","referenceLayerBoundary":1"#,
+        ),
+        (
+            "wall-002",
+            1.0,
+            r#""referenceSide":"free","referenceOffset":0.1"#,
+        ),
+    ] {
+        fixture.write(
+            &format!("objects/{id}/object.json"),
+            format!(
+                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","axis":[[0.0,{y:.1},0.0],[4.0,{y:.1},0.0]]}},"parameters":{{"height":2.8,"assemblyRef":"assembly-exterior-wall",{reference}}}}}"#
+            ),
+        );
+    }
+    let bodies = [
+        bounding_box(&fixture, "wall-001"),
+        bounding_box(&fixture, "wall-002"),
+    ];
+
+    accept(&fixture, &switch_reference_sides(&["wall-001", "wall-002"]));
+
+    for (id, left_face, body) in [("wall-001", 0.015, bodies[0]), ("wall-002", 1.1, bodies[1])] {
+        let json: serde_json::Value =
+            serde_json::from_str(&read(&fixture, &format!("objects/{id}/object.json"))).unwrap();
+        assert_eq!(json["parameters"]["referenceSide"], "left", "{id}");
+        assert_eq!(
+            json["parameters"].get("referenceLayerBoundary"),
+            None,
+            "{id}"
+        );
+        assert_eq!(json["parameters"].get("referenceOffset"), None, "{id}");
+        // The axis is the left face now.
+        assert_eq!(
+            json["placement"]["axis"],
+            serde_json::json!([[0.0, left_face, 0.0], [4.0, left_face, 0.0]]),
+            "{id}"
+        );
+        assert_same_box(bounding_box(&fixture, id), body, id);
     }
 }

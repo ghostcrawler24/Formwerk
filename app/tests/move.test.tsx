@@ -162,7 +162,7 @@ function leftReferenceSideBackend(): MockBackendClient {
         entityId: "wall-001",
         start: { x: 0, y: 0.12 },
         end: { x: 4, y: 0.12 },
-        measures: { referenceSide: "left" },
+        measures: { referenceOffset: 0 },
       },
     ]),
   ];

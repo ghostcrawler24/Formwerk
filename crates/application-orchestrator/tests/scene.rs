@@ -5,8 +5,8 @@ use std::fs;
 
 use application_orchestrator::{
     ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind, ProjectState,
-    ReferenceSide, SceneCutPolygon, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
-    ScenePen, SceneSurface, SceneWall, WallConnections,
+    SceneCutPolygon, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
+    SceneSurface, SceneWall, WallConnections,
 };
 
 mod support;
@@ -43,7 +43,7 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
 }
 
 #[test]
-fn the_scene_of_a_storey_holds_axis_thickness_and_reference_side_of_each_of_its_walls() {
+fn the_scene_of_a_storey_holds_axis_thickness_and_reference_line_of_each_of_its_walls() {
     let user_data = UserDataFolder::new();
     let project = support::fixture_project("valid-two-storeys");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
@@ -58,7 +58,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_and_reference_side_of_each_of_its_
                 axis: [[0.0, 0.0], [4.0, 0.0]],
                 arc_angle: 0.0,
                 thickness: 0.24,
-                reference_side: ReferenceSide::Center,
+                reference_offset: 0.12,
                 connections: WallConnections::default(),
             },
             SceneWall {
@@ -66,11 +66,11 @@ fn the_scene_of_a_storey_holds_axis_thickness_and_reference_side_of_each_of_its_
                 axis: [[4.0, 0.0], [4.0, 3.0]],
                 arc_angle: 0.0,
                 thickness: 0.24,
-                reference_side: ReferenceSide::Center,
+                reference_offset: 0.12,
                 connections: WallConnections::default(),
             },
         ],
-        "the walls of the ground Storey in plan, without a reference side `center`"
+        "the walls of the ground Storey in plan, without a Reference Side in the middle"
     );
     assert_eq!(
         state.scenes[1]
@@ -185,7 +185,7 @@ fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it_and_the_scen
     assert_eq!(engine.built_walls(), ["wall-001", "wall-001"]);
     // The wall lies right of its axis, below y = 0.
     support::assert_footprint(engine.last_built_footprint(), [0.0, -0.24], [4.0, 0.0]);
-    assert_eq!(scene_reference_sides(&state), [ReferenceSide::Left]);
+    assert_eq!(scene_reference_offsets(&state), [0.0]);
 
     // And to right.
     project.write(
@@ -199,7 +199,7 @@ fn a_wall_whose_reference_side_alone_changes_is_built_again_with_it_and_the_scen
 
     assert_eq!(engine.built_walls(), ["wall-001", "wall-001", "wall-001"]);
     support::assert_footprint(engine.last_built_footprint(), [0.0, 0.0], [4.0, 0.24]);
-    assert_eq!(scene_reference_sides(&state), [ReferenceSide::Right]);
+    assert_eq!(scene_reference_offsets(&state), [0.24]);
 }
 
 #[test]
@@ -646,12 +646,13 @@ fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
     }
 }
 
-/// The Reference Side of each wall in the scene of the first Storey, in order.
-fn scene_reference_sides(state: &ProjectState) -> Vec<ReferenceSide> {
+/// Where the reference line lies in each wall in the scene of the first Storey, from its
+/// left face, in order.
+fn scene_reference_offsets(state: &ProjectState) -> Vec<f64> {
     state.scenes[0]
         .walls
         .iter()
-        .map(|wall| wall.reference_side)
+        .map(|wall| wall.reference_offset)
         .collect()
 }
 

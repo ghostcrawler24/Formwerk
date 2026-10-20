@@ -1,10 +1,11 @@
 //! Neutral wall code of `geometry` (ADR 0006), through its public interface: a straight
 //! wall becomes one extrusion per layer, each its strip of the footprint straight up by the
-//! wall's height, on the side of the axis its Reference Side gives.
+//! wall's height, its left face as far from the axis as its reference line lies.
 
-use geometry::{GeometryError, Profile, ReferenceSide, Solid, StraightWall};
+use geometry::{GeometryError, Profile, Solid, StraightWall};
 
-fn wall(reference_side: ReferenceSide) -> StraightWall {
+/// A wall of 0.24 along x from 0 to 4 whose axis lies `reference_offset` from its left face.
+fn wall(reference_offset: f64) -> StraightWall {
     StraightWall {
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
@@ -13,7 +14,7 @@ fn wall(reference_side: ReferenceSide) -> StraightWall {
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
         height: 2.8,
-        reference_side,
+        reference_offset,
     }
 }
 
@@ -28,18 +29,22 @@ fn strip(right: f64, left: f64) -> Solid {
 
 #[test]
 fn a_wall_of_one_layer_is_its_footprint_extruded_straight_up_by_its_height() {
-    for (reference_side, [right_face, left_face]) in [
-        (ReferenceSide::Center, [-0.12, 0.12]),
+    for (reference_offset, [right_face, left_face]) in [
+        // In the middle.
+        (0.12, [-0.12, 0.12]),
         // The axis is the left edge: the wall lies right of it, here below y = 0.
-        (ReferenceSide::Left, [-0.24, 0.0]),
-        (ReferenceSide::Right, [0.0, 0.24]),
+        (0.0, [-0.24, 0.0]),
+        // The axis is the right edge.
+        (0.24, [0.0, 0.24]),
+        // Anywhere in between, e.g. a free reference line.
+        (0.09, [-0.15, 0.09]),
     ] {
-        let solids = wall(reference_side).layer_solids();
+        let solids = wall(reference_offset).layer_solids();
 
         assert_eq!(
             solids,
             Ok(vec![strip(right_face, left_face)]),
-            "{reference_side:?}"
+            "{reference_offset}"
         );
     }
 }
@@ -48,7 +53,7 @@ fn a_wall_of_one_layer_is_its_footprint_extruded_straight_up_by_its_height() {
 fn the_layers_of_a_wall_lie_next_to_each_other_without_gap_from_its_left_face_to_its_right() {
     let wall = StraightWall {
         layer_thicknesses: vec![0.25, 0.5, 0.125],
-        ..wall(ReferenceSide::Left)
+        ..wall(0.0)
     };
 
     let solids = wall.layer_solids();
@@ -66,11 +71,30 @@ fn the_layers_of_a_wall_lie_next_to_each_other_without_gap_from_its_left_face_to
 }
 
 #[test]
+fn a_reference_line_on_a_layer_boundary_puts_the_layers_left_of_it_to_the_left_of_the_axis() {
+    // The boundary between the first and the second layer, 0.25 from the left face.
+    let wall = StraightWall {
+        layer_thicknesses: vec![0.25, 0.5, 0.125],
+        ..wall(0.25)
+    };
+
+    assert_eq!(wall.faces_across_axis(), [-0.625, 0.25]);
+    assert_eq!(
+        wall.layer_solids(),
+        Ok(vec![
+            strip(0.0, 0.25),
+            strip(-0.5, 0.0),
+            strip(-0.625, -0.5),
+        ])
+    );
+}
+
+#[test]
 fn a_wall_with_an_inclined_axis_has_no_solid() {
     let wall = StraightWall {
         axis_end: [4.0, 0.0, 0.6],
         arc_angle: 0.0,
-        ..wall(ReferenceSide::Center)
+        ..wall(0.12)
     };
 
     assert_eq!(

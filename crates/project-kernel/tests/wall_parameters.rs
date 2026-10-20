@@ -306,6 +306,201 @@ fn typed_parameters_carry_the_reference_side_and_an_unknown_one_is_not_readable(
 }
 
 #[test]
+fn typed_parameters_carry_the_reference_line_as_distance_from_the_left_face() {
+    // The Assembly of wall-assembly-001: 0.015 plaster, 0.2 concrete, 0.015 plaster.
+    let fixture = fixture_copy_with_walls();
+    for (id, reference) in [
+        ("wall-left", r#""referenceSide":"left""#),
+        ("wall-center", r#""referenceSide":"center""#),
+        ("wall-right", r#""referenceSide":"right""#),
+        (
+            "wall-layer-1",
+            r#""referenceSide":"layer","referenceLayerBoundary":1"#,
+        ),
+        (
+            "wall-layer-2",
+            r#""referenceSide":"layer","referenceLayerBoundary":2"#,
+        ),
+        (
+            "wall-free",
+            r#""referenceSide":"free","referenceOffset":0.1"#,
+        ),
+    ] {
+        write_wall(
+            &fixture,
+            id,
+            r#"{"baseStorey":"storey-ground"}"#,
+            "[[0,1,0],[4,1,0]]",
+            &format!(r#"{{"height":2.8,"assemblyRef":"assembly-exterior-wall",{reference}}}"#),
+        );
+    }
+    let snapshot = load_project(fixture.path()).expect("test project should load");
+    assert_eq!(
+        diagnostics_of(&snapshot, "wall-"),
+        Vec::<String>::new(),
+        "all reference lines are valid"
+    );
+
+    let walls = derive_wall_parameters(&snapshot);
+
+    let offsets = walls
+        .iter()
+        .filter(|wall| {
+            wall.entity_id() != "wall-direct-001" && wall.entity_id() != "wall-assembly-001"
+        })
+        .map(|wall| {
+            (
+                wall.entity_id(),
+                wall.reference_side(),
+                round(wall.reference_offset()),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        offsets,
+        [
+            ("wall-center", ReferenceSide::Center, 0.115),
+            ("wall-free", ReferenceSide::Free(0.1), 0.1),
+            ("wall-layer-1", ReferenceSide::Layer(1), 0.015),
+            ("wall-layer-2", ReferenceSide::Layer(2), 0.215),
+            ("wall-left", ReferenceSide::Left, 0.0),
+            ("wall-right", ReferenceSide::Right, 0.23),
+        ]
+    );
+    // The axis runs along x, so the left face lies at y = 1 + 0.015 and the right one
+    // 0.23 further towards −y.
+    assert_eq!(
+        bounding_box(&snapshot, "wall-layer-1"),
+        ([0.0, 0.785, 0.0], [4.0, 1.015, 2.8])
+    );
+}
+
+#[test]
+fn a_layer_boundary_or_free_offset_outside_the_wall_is_a_validation_error() {
+    let assembly = r#""height":2.8,"assemblyRef":"assembly-exterior-wall""#;
+    let direct = r#""height":2.8,"thickness":0.24"#;
+    let boundary_message = "wall {id} parameters.referenceLayerBoundary must be a whole number from 1 to 2, a boundary between two layers of its Assembly";
+    let offset_message =
+        "wall {id} parameters.referenceOffset must be a number from 0 to 0.23, its total thickness";
+    for (id, parameters, message) in [
+        (
+            "wall-boundary-missing",
+            format!(r#"{assembly},"referenceSide":"layer""#),
+            boundary_message,
+        ),
+        (
+            "wall-boundary-zero",
+            format!(r#"{assembly},"referenceSide":"layer","referenceLayerBoundary":0"#),
+            boundary_message,
+        ),
+        (
+            "wall-boundary-too-big",
+            format!(r#"{assembly},"referenceSide":"layer","referenceLayerBoundary":3"#),
+            boundary_message,
+        ),
+        (
+            "wall-boundary-fraction",
+            format!(r#"{assembly},"referenceSide":"layer","referenceLayerBoundary":1.5"#),
+            boundary_message,
+        ),
+        (
+            "wall-layer-direct",
+            format!(r#"{direct},"referenceSide":"layer","referenceLayerBoundary":1"#),
+            "wall {id} parameters.referenceSide layer needs an Assembly (parameters.assemblyRef)",
+        ),
+        (
+            "wall-offset-missing",
+            format!(r#"{assembly},"referenceSide":"free""#),
+            offset_message,
+        ),
+        (
+            "wall-offset-negative",
+            format!(r#"{assembly},"referenceSide":"free","referenceOffset":-0.01"#),
+            offset_message,
+        ),
+        (
+            "wall-offset-too-big",
+            format!(r#"{assembly},"referenceSide":"free","referenceOffset":0.24"#),
+            offset_message,
+        ),
+        (
+            "wall-stray-boundary",
+            format!(r#"{assembly},"referenceSide":"left","referenceLayerBoundary":1"#),
+            "wall {id} parameters.referenceLayerBoundary applies only with referenceSide layer",
+        ),
+        (
+            "wall-stray-offset",
+            format!(
+                r#"{assembly},"referenceSide":"layer","referenceLayerBoundary":1,"referenceOffset":0.1"#
+            ),
+            "wall {id} parameters.referenceOffset applies only with referenceSide free",
+        ),
+    ] {
+        let fixture = fixture_copy_with_walls();
+        write_wall(
+            &fixture,
+            id,
+            r#"{"baseStorey":"storey-ground"}"#,
+            "[[0,1,0],[4,1,0]]",
+            &format!("{{{parameters}}}"),
+        );
+        let snapshot = load_project(fixture.path()).expect("test project should load");
+
+        assert_eq!(
+            diagnostics_of(&snapshot, id),
+            [message.replace("{id}", id)],
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn a_layer_boundary_the_assembly_no_longer_has_is_a_validation_error() {
+    let fixture = fixture_copy_with_walls();
+    write_wall(
+        &fixture,
+        "wall-layer-2",
+        r#"{"baseStorey":"storey-ground"}"#,
+        "[[0,1,0],[4,1,0]]",
+        r#"{"height":2.8,"assemblyRef":"assembly-exterior-wall","referenceSide":"layer","referenceLayerBoundary":2}"#,
+    );
+    let assemblies = include_str!("../../../fixtures/valid-thickness-rules/cad/assemblies.json");
+    // The Assembly loses its last plaster layer: there is no boundary 2 any more.
+    fixture.write(
+        "cad/assemblies.json",
+        changed(
+            assemblies,
+            r#"{ "materialRef": "material-concrete", "thickness": 0.2, "core": true },
+        { "materialRef": "material-white-plaster", "thickness": 0.015, "core": false }"#,
+            r#"{ "materialRef": "material-concrete", "thickness": 0.2, "core": true }"#,
+        ),
+    );
+    let snapshot = load_project(fixture.path()).expect("test project should load");
+
+    assert_eq!(
+        diagnostics_of(&snapshot, "wall-layer-2"),
+        [
+            "wall wall-layer-2 parameters.referenceLayerBoundary must be a whole number from 1 to 1, a boundary between two layers of its Assembly"
+        ]
+    );
+}
+
+/// The messages of the Validation Errors of the 3D Objects whose ID starts with `prefix`.
+fn diagnostics_of(snapshot: &ProjectSnapshot, prefix: &str) -> Vec<String> {
+    validate_project(snapshot)
+        .diagnostics()
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.severity() == ValidationSeverity::Error
+                && diagnostic
+                    .project_entity_id()
+                    .is_some_and(|id| id.starts_with(prefix))
+        })
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect()
+}
+
+#[test]
 fn a_wall_with_direct_thickness_and_without_building_material_is_one_layer_without_one() {
     let fixture = ProjectFixture::empty_project();
     write_wall(

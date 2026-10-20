@@ -15,8 +15,8 @@ use serde_json::{Map, Value};
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::connection::RecordEdits;
-use crate::derivation::ReferenceSide;
-use crate::numerical_interpretation::json_number;
+use crate::derivation::{ReferenceSide, WallLayer, wall_layers};
+use crate::numerical_interpretation::{json_number, reference_side};
 use crate::reference_side_switch::move_reference_lines;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -130,6 +130,9 @@ pub struct ParameterSetting {
 /// record: a wall with `parameters.assemblyRef` has `assembly`, every other `thickness`.
 const STRUCTURE: &str = "structure";
 
+/// The keys that together give where the reference line lies.
+const REFERENCE_LINE: [&str; 3] = ["referenceSide", "referenceLayerBoundary", "referenceOffset"];
+
 /// Key of the wall's arc angle, which lives in `placement`, not in `parameters`: 0 for a
 /// straight wall, also without the field, which a value of 0 removes.
 const ARC_ANGLE: &str = "arcAngle";
@@ -149,12 +152,17 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
         value: 0.0,
         inclusive: false,
     });
-    let only_with = |value: &str| {
+    let only_with_value = |key: &str, value: &str| {
         Some(ParameterCondition {
-            key: STRUCTURE.to_string(),
+            key: key.to_string(),
             values: vec![ParameterValue::Text(value.to_string())],
         })
     };
+    let only_with = |value: &str| only_with_value(STRUCTURE, value);
+    let from_zero = Some(ParameterBound {
+        value: 0.0,
+        inclusive: true,
+    });
     let parameter = |key: &str, label: &str, group, kind| ParameterDefinition {
         key: key.to_string(),
         label: label.to_string(),
@@ -183,8 +191,33 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
                 ParameterOption::new("left", "Links"),
                 ParameterOption::new("center", "Mitte"),
                 ParameterOption::new("right", "Rechts"),
+                ParameterOption::new("layer", "Schicht"),
+                ParameterOption::new("free", "Frei"),
             ]),
         ),
+        ParameterDefinition {
+            min: Some(ParameterBound {
+                value: 1.0,
+                inclusive: true,
+            }),
+            condition: only_with_value("referenceSide", "layer"),
+            ..parameter(
+                "referenceLayerBoundary",
+                "Schichtgrenze",
+                ParameterGroup::Geometry,
+                ParameterKind::Integer,
+            )
+        },
+        ParameterDefinition {
+            min: from_zero,
+            condition: only_with_value("referenceSide", "free"),
+            ..parameter(
+                "referenceOffset",
+                "Abstand ab links",
+                ParameterGroup::Geometry,
+                ParameterKind::Length,
+            )
+        },
         ParameterDefinition {
             min: Some(ParameterBound {
                 value: -FULL_CIRCLE,
@@ -324,9 +357,12 @@ fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
 }
 
 /// „Einstellungen ändern“: the records of the components `entity_ids` with the parameters
-/// of `settings` set and every other field as it was. A new Reference Side keeps the body
-/// where it is, its axis moves across to the new reference line, as with „Bezugsseite
-/// umschalten“, and connections whose ends no longer meet dissolve. A thickness, or
+/// of `settings` set and every other field as it was. A new Reference Side, layer boundary
+/// or free offset keeps the body where it is, its axis moves across to the new reference
+/// line, as with „Bezugsseite umschalten“, and connections whose ends no longer meet
+/// dissolve; the boundary or offset of another Reference Side is removed. `layer` without a
+/// boundary and `free` without an offset are an invalid change; a boundary or offset outside
+/// the wall is written with the axis where it was, and validation blocks it. A thickness, or
 /// `structure` `thickness`, removes the Assembly; an Assembly, or `structure` `assembly`,
 /// removes thickness and Building Material.
 pub(crate) fn change_object_parameters(
@@ -347,15 +383,14 @@ pub(crate) fn change_object_parameters(
     }
 
     let mut edits = RecordEdits::new(snapshot);
-    let side = settings
+    if settings
         .iter()
-        .find(|setting| setting.key == "referenceSide")
-        .and_then(|setting| match &setting.value {
-            Some(ParameterValue::Text(side)) => ReferenceSide::parse(side),
-            _ => None,
-        });
-    if let Some(side) = side {
-        move_reference_lines(snapshot, &mut edits, entity_ids, |_| side)?;
+        .any(|setting| REFERENCE_LINE.contains(&setting.key.as_str()))
+    {
+        move_reference_lines(snapshot, &mut edits, entity_ids, |wall| {
+            let (_, json) = component(snapshot, wall.entity_id())?;
+            reference_line_after(snapshot, json, settings)
+        })?;
     }
     for id in entity_ids {
         let (list, _) = component(snapshot, id)?;
@@ -373,6 +408,50 @@ pub(crate) fn change_object_parameters(
     let mut records = edits.into_changed_records();
     records.retain(|record| record.before() != record.after());
     Ok(records)
+}
+
+/// The Reference Side of the wall `json` after `settings`, with the distance of its axis from
+/// the left face by the layers after `settings`; `None` for that distance if the boundary or
+/// offset lies outside the wall. `layer` without a boundary and `free` without an offset
+/// are an invalid change.
+fn reference_line_after(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+    settings: &[ParameterSetting],
+) -> Result<(ReferenceSide, Option<f64>), ProjectKernelError> {
+    let mut after = json.clone();
+    for setting in settings {
+        write(&mut after, setting);
+    }
+    let value = |key: &str| match settings.iter().find(|setting| setting.key == key) {
+        Some(setting) => setting.value.clone(),
+        None => value_of(key, json),
+    };
+    let side = match value("referenceSide") {
+        Some(ParameterValue::Text(side)) => side,
+        _ => ReferenceSide::Center.key().to_string(),
+    };
+    let number = |key: &str| match value(key) {
+        Some(ParameterValue::Number(number)) => Some(number),
+        _ => None,
+    };
+    let side = reference_side(
+        &side,
+        number("referenceLayerBoundary"),
+        number("referenceOffset"),
+    )
+    .ok_or_else(|| {
+        let needed = if side == "layer" {
+            "referenceSide layer needs a referenceLayerBoundary from 1"
+        } else {
+            "referenceSide free needs a referenceOffset"
+        };
+        ProjectKernelError::invalid_change(needed.to_string())
+    })?;
+    let offset = wall_layers(snapshot, &after).and_then(|layers| {
+        side.offset_from_left_face(&layers.iter().map(WallLayer::thickness).collect::<Vec<_>>())
+    });
+    Ok((side, offset))
 }
 
 /// Whether `setting` names a parameter of `list`, the list of `owner` (e.g. „a wall“), with
@@ -440,11 +519,11 @@ pub(crate) fn check_setting(
     }
 }
 
-/// Writes `setting` into the record `json`, a wall's. The Reference Side is written with
-/// its axis, by [`move_reference_lines`].
+/// Writes `setting` into the record `json`, a wall's. The Reference Side, its boundary and
+/// its offset are written with the axis, by [`move_reference_lines`].
 fn write(json: &mut Value, setting: &ParameterSetting) {
     let key = setting.key.as_str();
-    if key == "referenceSide" {
+    if REFERENCE_LINE.contains(&key) {
         return;
     }
     let value = setting.value.as_ref().map(|value| match value {

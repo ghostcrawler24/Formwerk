@@ -16,9 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use geometry::{
-    DisplayMesh, GeometryEngine, GeometryError, ReferenceSide, Solid, StraightWall, wall_meshes,
-};
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid, StraightWall, wall_meshes};
 use geometry_occt::{OpenCascadeEngine, StepTimings};
 use project_kernel::load_project;
 
@@ -154,7 +152,7 @@ fn generated_walls(count: u32) -> Vec<StraightWall> {
                 layer_thicknesses: vec![0.24],
                 layer_materials: vec![None],
                 height: 2.8,
-                reference_side: ReferenceSide::Center,
+                reference_offset: 0.12,
             }
         })
         .collect()

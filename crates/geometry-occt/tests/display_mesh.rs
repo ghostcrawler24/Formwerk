@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, GeometryEngine, GeometryError, Profile, ReferenceSide, Segment, Solid,
-    SolidDefect, StraightWall, contract, wall_meshes,
+    DisplayMesh, GeometryEngine, GeometryError, Profile, Segment, Solid, SolidDefect, StraightWall,
+    contract, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
@@ -113,7 +113,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         layer_thicknesses: vec![0.2],
         layer_materials: vec![None],
         height: 3.0,
-        reference_side: ReferenceSide::Center,
+        reference_offset: 0.1,
     };
     let snapshot = snapshot_with_wall(&wall);
     let outputs = derive_project_outputs(&snapshot);
@@ -133,7 +133,8 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
 
 #[test]
 fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
-    for reference_side in [ReferenceSide::Left, ReferenceSide::Right] {
+    // On the left face, on the right one, and free in between.
+    for reference_offset in [0.0, 0.2, 0.05] {
         let wall = StraightWall {
             entity_id: "wall-beside-axis".to_string(),
             axis_start: [1.0, 1.0, 0.5],
@@ -142,7 +143,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
             layer_thicknesses: vec![0.2],
             layer_materials: vec![None],
             height: 3.0,
-            reference_side,
+            reference_offset,
         };
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
@@ -159,11 +160,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
 #[test]
 fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
     // Bulging left and right, less and more than a half circle, beside and around the axis.
-    for (arc_angle, reference_side) in [
-        (90.0, ReferenceSide::Center),
-        (-120.0, ReferenceSide::Left),
-        (270.0, ReferenceSide::Right),
-    ] {
+    for (arc_angle, reference_offset) in [(90.0, 0.1), (-120.0, 0.0), (270.0, 0.2)] {
         let wall = StraightWall {
             entity_id: "wall-arc".to_string(),
             axis_start: [1.0, 1.0, 0.5],
@@ -172,7 +169,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
             layer_thicknesses: vec![0.2],
             layer_materials: vec![None],
             height: 3.0,
-            reference_side,
+            reference_offset,
         };
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
@@ -191,6 +188,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
 fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
     let wall = StraightWall {
         layer_thicknesses: vec![0.0],
+        reference_offset: 0.0,
         ..second_wall("wall-flat")
     };
 
@@ -607,7 +605,7 @@ fn second_wall(entity_id: &str) -> StraightWall {
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
         height: 2.8,
-        reference_side: ReferenceSide::Center,
+        reference_offset: 0.12,
     }
 }
 
@@ -628,11 +626,8 @@ fn wall_record(wall: &StraightWall) -> Value {
         "parameters": {
             "height": wall.height,
             "thickness": wall.thickness(),
-            "referenceSide": match wall.reference_side {
-                ReferenceSide::Left => "left",
-                ReferenceSide::Right => "right",
-                ReferenceSide::Center => "center",
-            },
+            "referenceSide": "free",
+            "referenceOffset": wall.reference_offset,
         },
     })
 }

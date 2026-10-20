@@ -83,13 +83,45 @@ pub(super) fn wall_height(json: &Value) -> Option<f64> {
 }
 
 /// `parameters.referenceSide` of a wall: [`ReferenceSide::Center`] when it is missing,
-/// `None` for every value other than `left`, `right` and `center`.
+/// `None` for every value other than `left`, `right`, `center`, `layer` and `free`, for
+/// `layer` without a whole `referenceLayerBoundary` from 0 and for `free` without a number
+/// `referenceOffset`. Whether the boundary or offset lies inside the wall is
+/// [`ReferenceSide::offset_from_left_face`]'s.
 pub(super) fn wall_reference_side(json: &Value) -> Option<ReferenceSide> {
-    let Some(value) = json
-        .get("parameters")
-        .and_then(|parameters| parameters.get("referenceSide"))
-    else {
+    let parameters = json.get("parameters");
+    let Some(value) = parameters.and_then(|parameters| parameters.get("referenceSide")) else {
         return Some(ReferenceSide::Center);
     };
-    ReferenceSide::parse(value.as_str()?)
+    let field = |key: &str| parameters.and_then(|parameters| number_field(parameters, key));
+    reference_side(
+        value.as_str()?,
+        field("referenceLayerBoundary"),
+        field("referenceOffset"),
+    )
+}
+
+/// The Reference Side `key` names, with `boundary` for `layer` and `offset` for `free`;
+/// `None` for another key, a boundary that is no whole number from 0 or a missing offset.
+pub(super) fn reference_side(
+    key: &str,
+    boundary: Option<f64>,
+    offset: Option<f64>,
+) -> Option<ReferenceSide> {
+    match key {
+        "left" => Some(ReferenceSide::Left),
+        "right" => Some(ReferenceSide::Right),
+        "center" => Some(ReferenceSide::Center),
+        "layer" => {
+            let boundary = boundary.filter(|boundary| {
+                boundary.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(boundary)
+            })?;
+            // A whole number in the range of u32, checked above.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            Some(ReferenceSide::Layer(boundary as u32))
+        }
+        "free" => offset
+            .filter(|offset| offset.is_finite())
+            .map(ReferenceSide::Free),
+        _ => None,
+    }
 }

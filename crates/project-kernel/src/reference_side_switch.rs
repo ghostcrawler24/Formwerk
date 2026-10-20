@@ -1,6 +1,6 @@
 //! „Bezugsseite umschalten“: each wall named goes to the next Reference Side, `left` to
-//! `center` to `right` and back to `left`. Its body stays where it is: the axis jumps across
-//! to the new reference line, by half the thickness or the whole of it, rounded to 1e-9 m;
+//! `center` to `right` and back to `left`; `layer` and `free` go to `left`. Its body stays
+//! where it is: the axis jumps across to the new reference line, rounded to 1e-9 m;
 //! z and everything else in the record stay as they were. Hosted windows and doors are
 //! placed along the axis, so they stay at their place in the body without a change to their
 //! records. A connection (Verknüpfung) of a switched wall stays only where its ends still
@@ -16,7 +16,9 @@ use crate::connection::RecordEdits;
 use crate::derivation::ReferenceSide;
 use crate::numerical_interpretation::{json_number, round_coordinate};
 use crate::validation::CONNECTION_TOLERANCE;
-use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot, derive_wall_parameters};
+use crate::{
+    ChangedRecord, ProjectKernelError, ProjectSnapshot, WallParameters, derive_wall_parameters,
+};
 
 /// The records of the walls `wall_ids` with the next Reference Side and the axis on its new
 /// reference line, a wall named twice switched once; after them those of the walls that lose
@@ -34,20 +36,31 @@ pub(crate) fn switch_reference_sides(
         ));
     }
     let mut edits = RecordEdits::new(snapshot);
-    move_reference_lines(snapshot, &mut edits, wall_ids, next_side)?;
+    move_reference_lines(snapshot, &mut edits, wall_ids, |wall| {
+        let next = next_side(wall.reference_side());
+        let thicknesses = wall
+            .layers()
+            .iter()
+            .map(|layer| layer.thickness())
+            .collect::<Vec<_>>();
+        Ok((next, next.offset_from_left_face(&thicknesses)))
+    })?;
     Ok(edits.into_changed_records())
 }
 
-/// Gives each wall of `wall_ids` the Reference Side `side_after` gives for its own and puts
-/// its axis on the new reference line, so that its body stays where it is; a wall named
-/// twice is moved once. Then dissolves, in both walls, each connection of a moved wall whose
+/// Gives each wall of `wall_ids` the Reference Side `side_after` gives for it, with its
+/// `referenceLayerBoundary` or `referenceOffset` and without the other, and puts its axis on
+/// the new reference line, so that its left face stays where it is; a wall named twice is
+/// moved once. `side_after` also gives the new distance of the axis from the left face;
+/// without one (a boundary or offset outside the wall) the axis stays and validation blocks
+/// the record. Then dissolves, in both walls, each connection of a moved wall whose
 /// ends no longer meet. The errors are those of [`switch_reference_sides`]. Shared by
 /// „Bezugsseite umschalten“ and „Einstellungen ändern“.
 pub(crate) fn move_reference_lines(
     snapshot: &ProjectSnapshot,
     edits: &mut RecordEdits<'_>,
     wall_ids: &[String],
-    side_after: impl Fn(ReferenceSide) -> ReferenceSide,
+    side_after: impl Fn(&WallParameters) -> Result<(ReferenceSide, Option<f64>), ProjectKernelError>,
 ) -> Result<(), ProjectKernelError> {
     let walls = derive_wall_parameters(snapshot);
     // The axes in plan after the change, of the switched walls and of the others.
@@ -81,11 +94,9 @@ pub(crate) fn move_reference_lines(
                 "wall {id} has an axis of length zero in plan and so no sides"
             )));
         }
-        let side = wall.reference_side();
-        let next = side_after(side);
-        // The right long face lies where it was: as far across the new axis as the old.
-        let shift = side.faces_across_axis(wall.thickness())[0]
-            - next.faces_across_axis(wall.thickness())[0];
+        let (next, offset) = side_after(wall)?;
+        // The left long face lies where it was: as far across the new axis as the old.
+        let shift = offset.map_or(0.0, |offset| wall.reference_offset() - offset);
         // The unit vector to the left of the axis at each end, looking from its start to its
         // end point; across the arc for an arc wall, which keeps its arc angle and so runs
         // on the concentric arc through the new end points.
@@ -123,6 +134,21 @@ pub(crate) fn move_reference_lines(
         if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
             // In its place, or added at the end.
             parameters.insert("referenceSide".into(), Value::from(next.key()));
+            match next {
+                ReferenceSide::Layer(boundary) => {
+                    parameters.insert("referenceLayerBoundary".into(), Value::from(boundary));
+                }
+                ReferenceSide::Free(offset) => {
+                    parameters.insert("referenceOffset".into(), json_number(offset));
+                }
+                _ => {}
+            }
+            if !matches!(next, ReferenceSide::Layer(_)) {
+                parameters.shift_remove("referenceLayerBoundary");
+            }
+            if !matches!(next, ReferenceSide::Free(_)) {
+                parameters.shift_remove("referenceOffset");
+            }
         }
         axes.insert(wall.entity_id(), new_axis);
         switched.push(wall.entity_id());
@@ -142,11 +168,14 @@ pub(crate) fn move_reference_lines(
     Ok(())
 }
 
-/// The Reference Side after `side`: `left`, `center`, `right`, then `left` again.
+/// The Reference Side after `side`: `left`, `center`, `right`, then `left` again; `left`
+/// after `layer` and `free`.
 fn next_side(side: ReferenceSide) -> ReferenceSide {
     match side {
         ReferenceSide::Left => ReferenceSide::Center,
         ReferenceSide::Center => ReferenceSide::Right,
-        ReferenceSide::Right => ReferenceSide::Left,
+        ReferenceSide::Right | ReferenceSide::Layer(_) | ReferenceSide::Free(_) => {
+            ReferenceSide::Left
+        }
     }
 }

@@ -305,7 +305,7 @@ function lCornerBackend(): MockBackendClient {
         entityId: "wall-002",
         start: { x: 4, y: 0 },
         end: { x: 4, y: 1 },
-        measures: { referenceSide: "right" },
+        measures: { referenceOffset: 0.24 },
       },
     ]),
   ];

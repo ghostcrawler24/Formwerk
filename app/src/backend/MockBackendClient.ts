@@ -16,7 +16,6 @@ import type {
   ProjectStorey,
   ProjectUnits,
   RecentProject,
-  ReferenceSide,
   Result,
   SceneMesh,
   SceneSurface,
@@ -32,7 +31,6 @@ import {
   axisLength,
   axisPoint,
   endIndex,
-  facesAcrossAxis,
   footprint,
   leftAtEnds,
   onLineOfAxis,
@@ -116,16 +114,25 @@ const MOCK_MATERIALS = [
   { value: "material-002", label: "Mauerwerk" },
 ];
 
-/** The Assemblies of the mock's projects, as options, with their total thickness. */
+/**
+ * The Assemblies of the mock's projects, as options, with their total thickness and the
+ * thicknesses of their layers from the left face.
+ */
 const MOCK_ASSEMBLIES = [
-  { value: "assembly-001", label: "Außenwand verputzt", thickness: 0.365 },
-  { value: "assembly-002", label: "Innenwand", thickness: 0.145 },
+  {
+    value: "assembly-001",
+    label: "Außenwand verputzt",
+    thickness: 0.365,
+    layers: [0.015, 0.3, 0.05],
+  },
+  { value: "assembly-002", label: "Innenwand", thickness: 0.145, layers: [0.015, 0.115, 0.015] },
 ];
 
 /** The parameter list of the wall, as the kernel describes it, with the mock's attributes. */
 const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
   const positive = { value: 0, inclusive: false };
   const onlyWith = (structure: string) => ({ key: "structure", values: [structure] });
+  const onlyWithSide = (side: string) => ({ key: "referenceSide", values: [side] });
   const parameter = (
     key: string,
     label: string,
@@ -152,7 +159,17 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
         { value: "left", label: "Links" },
         { value: "center", label: "Mitte" },
         { value: "right", label: "Rechts" },
+        { value: "layer", label: "Schicht" },
+        { value: "free", label: "Frei" },
       ],
+    }),
+    parameter("referenceLayerBoundary", "Schichtgrenze", "geometry", "integer", {
+      min: { value: 1, inclusive: true },
+      condition: onlyWithSide("layer"),
+    }),
+    parameter("referenceOffset", "Abstand ab links", "geometry", "length", {
+      min: { value: 0, inclusive: true },
+      condition: onlyWithSide("free"),
     }),
     parameter("arcAngle", "Bogenwinkel", "geometry", "angle", {
       min: { value: -360, inclusive: false },
@@ -395,7 +412,7 @@ export class MockBackendClient implements BackendClient {
       axis,
       arcAngle: 0,
       thickness: wall.thickness,
-      referenceSide: "center",
+      referenceOffset: wall.thickness / 2,
       connections,
     };
     const changed: ProjectState = {
@@ -750,6 +767,15 @@ export class MockBackendClient implements BackendClient {
     const errors: ProjectDiagnostic[] = [];
     for (const id of entityIds) {
       const values = after.get(id) ?? {};
+      const message = referenceLineError(id, values);
+      if (message !== null) {
+        errors.push({
+          severity: "error",
+          entityId: id,
+          recordPath: `objects/${id}/object.json`,
+          message,
+        });
+      }
       for (const key of ["height", "thickness"]) {
         const value = values[key];
         if (typeof value === "number" && !(value > 0)) {
@@ -771,18 +797,20 @@ export class MockBackendClient implements BackendClient {
       if (values === undefined || !entityIds.includes(wall.entityId)) {
         return wall;
       }
-      const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
-      const thickness =
-        values.structure === "assembly"
-          ? (assembly?.thickness ?? wall.thickness)
-          : typeof values.thickness === "number"
-            ? values.thickness
-            : wall.thickness;
-      const side = values.referenceSide as ReferenceSide;
-      // The body stays where it is: the axis moves with the old thickness.
-      const moved = side === wall.referenceSide ? wall : withReferenceSide(wall, side);
+      const layers = mockLayers(values, wall.thickness);
+      const thickness = layers.reduce((sum, layer) => sum + layer, 0);
+      const offset = mockReferenceOffset(values, layers) ?? wall.referenceOffset;
+      // A new reference line keeps the left face where it is; otherwise the axis stays.
+      const moved = settings.some(({ key }) => REFERENCE_LINE.includes(key))
+        ? withReferenceOffset(wall, offset)
+        : wall;
       const arcAngle = typeof values.arcAngle === "number" ? values.arcAngle : wall.arcAngle;
-      return { ...moved, thickness, arcAngle };
+      return {
+        ...moved,
+        thickness: Math.round(thickness * 1e9) / 1e9,
+        referenceOffset: offset,
+        arcAngle,
+      };
     };
     const changed: ProjectState = {
       ...project,
@@ -914,14 +942,17 @@ export class MockBackendClient implements BackendClient {
     const heights = (mesh?.positions ?? []).filter((_, index) => index % 3 === 2);
     const height = heights.length === 0 ? 2.8 : Math.max(...heights) - Math.min(...heights);
     const given = this.#parameters.get(wallId);
+    const side = sideOf(wall);
     return {
       structure: "thickness",
       materialRef: null,
       assemblyRef: null,
       layerRef: MOCK_LAYERS[0].value,
+      referenceSide: side,
+      referenceLayerBoundary: null,
+      referenceOffset: side === "free" ? wall.referenceOffset : null,
       ...given,
       height: Math.round(height * 1e9) / 1e9,
-      referenceSide: wall.referenceSide,
       arcAngle: wall.arcAngle,
       thickness: given?.structure === "assembly" ? null : wall.thickness,
     };
@@ -1208,11 +1239,21 @@ export class MockBackendClient implements BackendClient {
       return error(`invalid change: ${unknown} is no 3D Object of the project`);
     }
 
-    const switched = new Map(
-      walls
-        .filter((wall) => wallIds.includes(wall.entityId))
-        .map((wall) => [wall.entityId, nextReferenceSide(wall)]),
-    );
+    const parametersBefore = new Map(this.#parameters);
+    const parametersAfter = new Map(this.#parameters);
+    const switched = new Map<string, SceneWall>();
+    for (const wall of walls.filter(({ entityId }) => wallIds.includes(entityId))) {
+      const values = this.#wallParameters(project, wall.entityId) ?? {};
+      const next = withSettings(values, [
+        { key: "referenceSide", value: NEXT_SIDE[String(values.referenceSide)] ?? "left" },
+      ]);
+      parametersAfter.set(wall.entityId, next);
+      const offset = mockReferenceOffset(next, mockLayers(next, wall.thickness)) ?? 0;
+      switched.set(wall.entityId, {
+        ...withReferenceOffset(wall, offset),
+        referenceOffset: offset,
+      });
+    }
     const after = (wall: SceneWall) => switched.get(wall.entityId) ?? wall;
     // Where an end of a connection lies after the change.
     const pointOf = ({ wallId, end }: WallEndRef) => {
@@ -1236,8 +1277,14 @@ export class MockBackendClient implements BackendClient {
         }),
       })),
     };
+    this.#parameters = parametersAfter;
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    this.#record({ name: "Bezugsseite ändern", before: project, after: changed });
+    this.#record({
+      name: "Bezugsseite ändern",
+      before: project,
+      after: changed,
+      parameters: { before: parametersBefore, after: parametersAfter },
+    });
     return accepted(this.#state(changed));
   }
 
@@ -1347,24 +1394,94 @@ export class MockBackendClient implements BackendClient {
   }
 }
 
+/** The Reference Side after each, like the kernel's; `left` after `layer` and `free`. */
+const NEXT_SIDE: Record<string, string> = { left: "center", center: "right", right: "left" };
+
+/** The keys that together give where the reference line lies. */
+const REFERENCE_LINE = ["referenceSide", "referenceLayerBoundary", "referenceOffset"];
+
 /**
- * `wall` with the next Reference Side, `left` → `center` → `right` → `left`, and its axis on
- * the new reference line, so that its body stays where it is; coordinates rounded to 1e-9 m
- * like the kernel's.
+ * The mock's Reference Side of `wall` when no change gave it one: from where its reference
+ * line lies, `free` if not on a face or in the middle.
  */
-function nextReferenceSide(wall: SceneWall): SceneWall {
-  const next = ({ left: "center", center: "right", right: "left" } as const)[wall.referenceSide];
-  return withReferenceSide(wall, next);
+function sideOf(wall: SceneWall): string {
+  const near = (value: number) => Math.abs(wall.referenceOffset - value) <= 1e-9;
+  return near(0)
+    ? "left"
+    : near(wall.thickness)
+      ? "right"
+      : near(wall.thickness / 2)
+        ? "center"
+        : "free";
 }
 
 /**
- * `wall` with the Reference Side `next` and its axis on the new reference line, so that its
- * body stays where it is; coordinates rounded to 1e-9 m like the kernel's.
+ * The thicknesses of the layers of a wall with `values`, from its left face: those of its
+ * mock Assembly, or one layer of its thickness (`thickness` without one in `values`).
  */
-function withReferenceSide(wall: SceneWall, next: ReferenceSide): SceneWall {
-  // The right long face lies where it was: as far across the new axis as the old.
-  const rightFace = (side: ReferenceSide) => facesAcrossAxis(side, wall.thickness)[0];
-  const shift = rightFace(wall.referenceSide) - rightFace(next);
+function mockLayers(values: MockWallParameters, thickness: number): number[] {
+  const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
+  if (values.structure === "assembly" && assembly !== undefined) {
+    return assembly.layers;
+  }
+  return [typeof values.thickness === "number" ? values.thickness : thickness];
+}
+
+/**
+ * Where the reference line of a wall with `values` and `layers` lies, from its left face,
+ * like the kernel resolves it; `null` for a layer boundary or free offset outside the wall.
+ */
+function mockReferenceOffset(values: MockWallParameters, layers: number[]): number | null {
+  const round = (metres: number) => Math.round(metres * 1e9) / 1e9;
+  const thickness = round(layers.reduce((sum, layer) => sum + layer, 0));
+  switch (values.referenceSide) {
+    case "left":
+      return 0;
+    case "right":
+      return thickness;
+    case "layer": {
+      const boundary = values.referenceLayerBoundary;
+      return typeof boundary === "number" &&
+        Number.isInteger(boundary) &&
+        boundary >= 1 &&
+        boundary < layers.length
+        ? round(layers.slice(0, boundary).reduce((sum, layer) => sum + layer, 0))
+        : null;
+    }
+    case "free": {
+      const offset = values.referenceOffset;
+      return typeof offset === "number" && offset >= 0 && offset <= thickness ? offset : null;
+    }
+    default:
+      return round(thickness / 2);
+  }
+}
+
+/**
+ * The kernel's Validation Error of a wall `id` with `values` whose reference line lies
+ * outside it, in its wording; `null` if it lies inside.
+ */
+function referenceLineError(id: string, values: MockWallParameters): string | null {
+  if (values.referenceSide === "layer" && values.structure !== "assembly") {
+    return `wall ${id} parameters.referenceSide layer needs an Assembly (parameters.assemblyRef)`;
+  }
+  const layers = mockLayers(values, 0);
+  if (mockReferenceOffset(values, layers) !== null) {
+    return null;
+  }
+  if (values.referenceSide === "layer") {
+    return `wall ${id} parameters.referenceLayerBoundary must be a whole number from 1 to ${layers.length - 1}, a boundary between two layers of its Assembly`;
+  }
+  const thickness = Math.round(layers.reduce((sum, layer) => sum + layer, 0) * 1e9) / 1e9;
+  return `wall ${id} parameters.referenceOffset must be a number from 0 to ${thickness}, its total thickness`;
+}
+
+/**
+ * `wall` with its axis on the reference line `offset` from its left face, so that the left
+ * face stays where it is; coordinates rounded to 1e-9 m like the kernel's.
+ */
+function withReferenceOffset(wall: SceneWall, offset: number): SceneWall {
+  const shift = wall.referenceOffset - offset;
   // Across the axis at each end; radial on an arc, which keeps its angle.
   const [leftAtStart, leftAtEnd] = leftAtEnds(wall);
   const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
@@ -1374,7 +1491,7 @@ function withReferenceSide(wall: SceneWall, next: ReferenceSide): SceneWall {
   ];
   return {
     ...wall,
-    referenceSide: next,
+    referenceOffset: offset,
     axis: [moved(wall.axis[0], leftAtStart), moved(wall.axis[1], leftAtEnd)],
   };
 }
@@ -1436,8 +1553,11 @@ export interface MockWallMeasures {
   height?: number;
   /** Height of the axis, the elevation of its Storey; default 0. */
   elevation?: number;
-  /** On which side of the body the axis lies; default `center`, like the wall tool. */
-  referenceSide?: ReferenceSide;
+  /**
+   * Where the axis, the reference line, lies, from the left long face; default in the middle,
+   * like the wall tool.
+   */
+  referenceOffset?: number;
   /** Central angle of the arc of the axis in degrees, positive bulging left; default 0. */
   arcAngle?: number;
 }
@@ -1474,7 +1594,7 @@ export function mockSceneWall(
   entityId: string,
   start: { x: number; y: number },
   end: { x: number; y: number },
-  { thickness = 0.24, referenceSide = "center", arcAngle = 0 }: MockWallMeasures = {},
+  { thickness = 0.24, referenceOffset = thickness / 2, arcAngle = 0 }: MockWallMeasures = {},
 ): SceneWall {
   return {
     entityId,
@@ -1484,7 +1604,7 @@ export function mockSceneWall(
     ],
     arcAngle,
     thickness,
-    referenceSide,
+    referenceOffset,
     connections: { start: [], end: [] },
   };
 }
@@ -1502,7 +1622,7 @@ export function mockWallMesh(
     thickness = 0.24,
     height = 2.8,
     elevation = 0,
-    referenceSide = "center",
+    referenceOffset = thickness / 2,
     arcAngle = 0,
   }: MockWallMeasures = {},
 ): SceneMesh {
@@ -1515,7 +1635,7 @@ export function mockWallMesh(
     ],
     arcAngle,
     thickness,
-    referenceSide,
+    referenceOffset,
   });
   const pieces = outline.length / 2 - 1;
   const bottom = elevation;
@@ -1797,7 +1917,7 @@ function rebuiltMesh(mesh: SceneMesh, wall: SceneWall, height: number | null = n
     { x: endX, y: endY },
     {
       thickness: wall.thickness,
-      referenceSide: wall.referenceSide,
+      referenceOffset: wall.referenceOffset,
       arcAngle: wall.arcAngle,
       elevation,
       height: height ?? Math.max(...heights) - elevation,
@@ -1826,6 +1946,13 @@ function withSettings(
       next.thickness = null;
       next.materialRef = null;
     }
+  }
+  // The boundary and the offset only with their Reference Side.
+  if (next.referenceSide !== "layer") {
+    next.referenceLayerBoundary = null;
+  }
+  if (next.referenceSide !== "free") {
+    next.referenceOffset = null;
   }
   return next;
 }

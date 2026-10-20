@@ -30,7 +30,7 @@ function wall(entityId: string, start: [number, number], end: [number, number]):
     arcAngle: 0,
     connections: { start: [], end: [] },
     thickness: 0.24,
-    referenceSide: "center",
+    referenceOffset: 0.12,
   };
 }
 
