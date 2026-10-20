@@ -498,6 +498,33 @@ test("an elevation typed with a comma, as in German, counts like one with a poin
   ]);
 });
 
+test("an elevation and a height take a sum in the length unit and show its result once left; „3 / 0“ counts as no number", async () => {
+  const backend = backendWith(musterhaus({ upper: true }), { length: "cm", lengthDecimals: 1 });
+  const changeStoreys = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+  const height = heightField(row(dialog, "Obergeschoss"));
+
+  type(height, "3 / 0");
+
+  expect(height).toHaveAttribute("aria-invalid", "true");
+  expect(button(dialog, "OK")).toBeDisabled();
+
+  type(elevationField(row(dialog, "Obergeschoss")), "300 + 2 × 12,5");
+  type(height, "(300 − 24) / 2");
+
+  expect(rows(dialog)).toEqual([
+    ["Obergeschoss", "325.0", "138.0"],
+    ["Erdgeschoss", "0.0", "325.0"],
+  ]);
+  click(dialog, "OK");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3.25 },
+    { id: "storey-001", name: "Obergeschoss", elevation: 3.25, height: 1.38 },
+  ]);
+});
+
 test("„Löschen“ removes the marked row and marks the one below; with the last Storey it is greyed out", async () => {
   const backend = backendWith(musterhaus({ upper: true }));
   const changeStoreys = vi.spyOn(backend, "changeStoreys");

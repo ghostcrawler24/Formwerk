@@ -52,21 +52,121 @@ function fixed(value: number, decimals: number): string {
 
 /**
  * The length typed as `text` in the length unit of `units`, in metres (to 1e-9 m); `null`
- * if it is no number. A number is written with a point or, as in German, with a comma.
+ * if it is no number. A number is written with a point or, as in German, with a comma, and
+ * may be a sum in that unit, e.g. „2400 + 100“ in mm (see {@link parseNumber}).
  */
 export function parseLength(text: string, units: ProjectUnits): number | null {
   const number = parseNumber(text);
   return number === null ? null : Math.round((number / PER_METRE[units.length]) * 1e9) / 1e9 + 0;
 }
 
-/** The number typed as `text`, with a point or a comma; `null` if it is none. */
+/**
+ * The number typed as `text`, which may be a simple sum: numbers with a point or a comma,
+ * `+ - * /` (also `− × ÷`), brackets and signs, with point before line, e.g.
+ * „(5 − 0,24) / 2“; `null` if it is none (text, an incomplete sum, a division by 0).
+ */
 export function parseNumber(text: string): number | null {
-  const trimmed = text.trim();
-  if (trimmed === "") {
+  const tokens = tokensOf(text);
+  if (tokens === null || tokens.length === 0) {
     return null;
   }
-  const number = Number(trimmed.replace(",", "."));
-  return Number.isFinite(number) ? number : null;
+  const reader = { tokens, at: 0 };
+  const number = sum(reader);
+  if (number === null || reader.at !== tokens.length || !Number.isFinite(number)) {
+    return null;
+  }
+  // A sum to 1e-9, so that „0,1 + 0,2“ gives 0.3; a single number stays as typed.
+  return tokens.length === 1 ? number : Math.round(number * 1e9) / 1e9 + 0;
+}
+
+/** A piece of a typed sum: a number or one of `+ - * / ( )`. */
+type Token = number | "+" | "-" | "*" | "/" | "(" | ")";
+
+/** The tokens being read and where reading stands. */
+interface Reader {
+  tokens: readonly Token[];
+  at: number;
+}
+
+/** The operators as typed, with the signs of a German keyboard. */
+const OPERATORS: Readonly<Record<string, Token>> = {
+  "+": "+",
+  "-": "-",
+  "−": "-",
+  "*": "*",
+  "×": "*",
+  "/": "/",
+  "÷": "/",
+  "(": "(",
+  ")": ")",
+};
+
+/** `text` cut into tokens; `null` if it holds anything else, e.g. a letter. */
+function tokensOf(text: string): Token[] | null {
+  const tokens: Token[] = [];
+  const number = /^(\d+([.,]\d*)?|[.,]\d+)/;
+  let rest = text.trim();
+  while (rest !== "") {
+    const digits = number.exec(rest);
+    if (digits !== null) {
+      tokens.push(Number(digits[0].replace(",", ".")));
+      rest = rest.slice(digits[0].length);
+    } else if (rest[0] in OPERATORS) {
+      tokens.push(OPERATORS[rest[0]]);
+      rest = rest.slice(1);
+    } else {
+      return null;
+    }
+    rest = rest.trimStart();
+  }
+  return tokens;
+}
+
+/** Terms joined by `+` and `-`, from left to right. */
+function sum(reader: Reader): number | null {
+  let value = product(reader);
+  while (value !== null && (next(reader) === "+" || next(reader) === "-")) {
+    const operator = reader.tokens[reader.at++];
+    const term = product(reader);
+    value = term === null ? null : operator === "+" ? value + term : value - term;
+  }
+  return value;
+}
+
+/** Factors joined by `*` and `/`, from left to right; a division by 0 gives `null`. */
+function product(reader: Reader): number | null {
+  let value = factor(reader);
+  while (value !== null && (next(reader) === "*" || next(reader) === "/")) {
+    const operator = reader.tokens[reader.at++];
+    const divisor = factor(reader);
+    if (divisor === null || (operator === "/" && divisor === 0)) {
+      return null;
+    }
+    value = operator === "*" ? value * divisor : value / divisor;
+  }
+  return value;
+}
+
+/** A number, a signed factor or a sum in brackets. */
+function factor(reader: Reader): number | null {
+  const token = reader.tokens[reader.at++];
+  if (typeof token === "number") {
+    return token;
+  }
+  if (token === "+" || token === "-") {
+    const value = factor(reader);
+    return value === null ? null : token === "-" ? -value : value;
+  }
+  if (token === "(") {
+    const value = sum(reader);
+    return value !== null && reader.tokens[reader.at++] === ")" ? value : null;
+  }
+  return null;
+}
+
+/** The token reading stands at, `undefined` at the end. */
+function next(reader: Reader): Token | undefined {
+  return reader.tokens[reader.at];
 }
 
 const UnitsContext = createContext<ProjectUnits>(DEFAULT_UNITS);

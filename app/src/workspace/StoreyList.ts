@@ -140,7 +140,7 @@ export function settleHeight(list: StoreyList, key: string): StoreyList {
 /**
  * The elevation of `row` in metres, rounded to millimetres; `null` if its field holds no
  * number. A number is written with a point or, as in German, with a comma, e.g. `3`,
- * `-3.5`, `3,25` or `.25`.
+ * `-3.5`, `3,25` or `.25`, or as a sum such as `3 + 0,25` (see {@link parseLength}).
  */
 export function elevationOf(row: StoreyRow): number | null {
   return metresOf(row.elevationText, row.units);
@@ -309,10 +309,7 @@ function updateRow(
  * if it is no number.
  */
 function metresOf(text: string, units: ProjectUnits): number | null {
-  const trimmed = text.trim();
-  const metres = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)
-    ? parseLength(trimmed, units)
-    : null;
+  const metres = parseLength(text, units);
   return metres === null ? null : roundToMillimetres(metres);
 }
 

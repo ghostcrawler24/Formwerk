@@ -144,6 +144,29 @@ test("the wall tool names its start values from the presets in the units of the 
   );
 });
 
+test("a preset takes a sum in the length unit of the project; an incomplete one saves nothing", async () => {
+  const backend = musterhausBackend(undefined, "cm");
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  await openPlan(backend);
+  const wall = await wallTool();
+  fireEvent.click(wall);
+  await waitFor(() => expect(wall).toHaveAttribute("aria-pressed", "true"));
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  const dialog = await presetsDialog();
+  const thickness = within(dialog).getByRole("textbox", { name: "Dicke (cm)" });
+
+  fireEvent.change(thickness, { target: { value: "24 +" } });
+  expect(thickness).toHaveAttribute("aria-invalid", "true");
+  expect(within(dialog).getByRole("button", { name: "OK" })).toBeDisabled();
+  fireEvent.change(thickness, { target: { value: "17,5 + 2 × 1,5" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(saveToolPresets).toHaveBeenCalledExactlyOnceWith("wall", [
+    { key: "thickness", value: 0.205 },
+  ]);
+});
+
 test("a preset Assembly the project lacks still gives a wall, with the fallback as a short message", async () => {
   const backend = musterhausBackend({
     wall: { structure: "assembly", assemblyRef: "assembly-099" },
