@@ -4,7 +4,13 @@ import { expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
-import { useLayoutContract, type Place, type Registration } from "../src/layout/contract";
+import {
+  useAction,
+  useActions,
+  useLayoutContract,
+  type Place,
+  type Registration,
+} from "../src/layout/contract";
 import { Shell } from "../src/layout/Shell";
 
 function musterhausBackend(): MockBackendClient {
@@ -143,6 +149,75 @@ test("a side panel without registrations takes no space and its toggle is greyed
   expect(screen.queryByRole("complementary", { name: "Rechtes Panel" })).not.toBeInTheDocument();
   expect(within(topbar).getByRole("button", { name: "Rechtes Panel" })).toBeDisabled();
   expect(within(topbar).getByRole("button", { name: "Linkes Panel" })).toBeEnabled();
+});
+
+test("the tools „Auswahl“ and „Wand“ stand as symbols in the toolbar left of the middle, not in the topbar", async () => {
+  render(<App backend={musterhausBackend()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+
+  const toolbar = screen.getByRole("toolbar", { name: "Werkzeuge" });
+  expect(within(screen.getByRole("main")).getByRole("toolbar", { name: "Werkzeuge" })).toBe(toolbar);
+  const selection = await within(toolbar).findByRole("button", { name: "Auswahl" });
+  const wall = within(toolbar).getByRole("button", { name: "Wand" });
+  expect(selection).toHaveAttribute("title", "Auswahl (Q)");
+  expect(wall).toHaveAttribute("title", "Wand (W)");
+  // A symbol, not the label as text.
+  expect(wall).not.toHaveTextContent("Wand");
+  expect(wall.querySelector("svg")).not.toBeNull();
+  expect(selection).toHaveAttribute("aria-pressed", "true");
+  expect(wall).toHaveAttribute("aria-pressed", "false");
+  const topbar = screen.getByRole("banner");
+  expect(within(topbar).queryByRole("button", { name: "Wand" })).not.toBeInTheDocument();
+  expect(within(topbar).queryByRole("button", { name: "Auswahl" })).not.toBeInTheDocument();
+  // Commands stay in the topbar.
+  expect(within(topbar).getByRole("button", { name: "Rückgängig" })).toBeInTheDocument();
+
+  fireEvent.click(wall);
+  expect(wall).toHaveAttribute("aria-pressed", "true");
+  expect(selection).toHaveAttribute("aria-pressed", "false");
+
+  // A second click on „Wand“ leads back to „Auswahl“.
+  fireEvent.click(wall);
+  expect(wall).toHaveAttribute("aria-pressed", "false");
+  expect(selection).toHaveAttribute("aria-pressed", "true");
+});
+
+/** Offers a tool without a symbol and a command, as a later tool of M5 would. */
+function TestTools({ onTool }: { onTool: () => void }) {
+  useAction({ id: "test-tool", label: "Decke", title: "Decke (D)", group: "tool", pressed: true, run: onTool });
+  useAction({ id: "test-command", label: "Prüfen", run: () => {} });
+  const actions = useActions();
+  return (
+    <div>
+      {actions
+        .filter((action) => action.group !== "tool")
+        .map((action) => (
+          <button key={action.id} type="button" onClick={action.run}>
+            {action.label}
+          </button>
+        ))}
+    </div>
+  );
+}
+
+test("the toolbar shows every action of the group „tool“; one without a symbol shows its label", () => {
+  const onTool = vi.fn();
+  render(
+    <Shell
+      registrations={[{ id: "tools", title: "Werkzeuge", place: "topbar", component: <TestTools onTool={onTool} /> }]}
+    />,
+  );
+
+  const toolbar = screen.getByRole("toolbar", { name: "Werkzeuge" });
+  const tool = within(toolbar).getByRole("button", { name: "Decke" });
+  expect(tool).toHaveTextContent("Decke");
+  expect(tool).toHaveAttribute("title", "Decke (D)");
+  expect(tool).toHaveAttribute("aria-pressed", "true");
+  expect(within(toolbar).queryByRole("button", { name: "Prüfen" })).not.toBeInTheDocument();
+
+  fireEvent.click(tool);
+  expect(onTool).toHaveBeenCalledOnce();
 });
 
 function tabAt(name: string): Registration {

@@ -99,9 +99,25 @@ export interface Action {
   readonly pressed?: boolean;
   /** Whether it cannot be done right now. */
   readonly disabled?: boolean;
+  /**
+   * `tool` for a tool to switch on (in M4L the shell shows it in the toolbar left of the
+   * middle), `command` for anything else (in the topbar). Without it: `command`.
+   */
+  readonly group?: ActionGroup;
+  /**
+   * The key of a symbol from the shell's set ({@link ActionIcon}); the component gives no
+   * graphic. Without it, the shell shows the `label`.
+   */
+  readonly icon?: ActionIcon;
   /** Does it. */
   readonly run: () => void;
 }
+
+/** Where an {@link Action} belongs: a tool to switch on, or a command. */
+export type ActionGroup = "tool" | "command";
+
+/** The symbols the shell has for {@link Action.icon}. */
+export type ActionIcon = "select" | "wall";
 
 /**
  * A field a component offers the infobox with {@link useInfobox}: the most important

@@ -170,10 +170,19 @@ export function useAction(action: Action): void {
   useLayoutEffect(() => {
     run.current = action.run;
   });
-  const { id, label, title, pressed, disabled } = action;
+  const { id, label, title, pressed, disabled, group, icon } = action;
   useEffect(() => {
-    board.offerAction(owner, { id, label, title, pressed, disabled, run: () => run.current() });
-  }, [board, owner, id, label, title, pressed, disabled]);
+    board.offerAction(owner, {
+      id,
+      label,
+      title,
+      pressed,
+      disabled,
+      group,
+      icon,
+      run: () => run.current(),
+    });
+  }, [board, owner, id, label, title, pressed, disabled, group, icon]);
   useEffect(() => () => board.withdrawAction(owner, id), [board, owner, id]);
 }
 

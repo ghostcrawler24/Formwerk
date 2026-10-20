@@ -107,7 +107,7 @@ test("after a new wall in the Storey below, the plan above shows it pale", async
   await openMusterhaus(threeStoreysBackend());
 
   const ground = await showPlan("Grundriss Erdgeschoss");
-  fireEvent.click(await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" }));
+  fireEvent.click(await within(screen.getByRole("main")).findByRole("button", { name: "Wand" }));
   fireEvent.click(ground, { clientX: 100, clientY: 100 });
   fireEvent.click(ground, { clientX: 100, clientY: 500 });
   await waitFor(() =>

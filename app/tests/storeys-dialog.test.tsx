@@ -421,7 +421,7 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
 
   expect(calls()).toEqual([]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
-  expect(topbarButton("Wand")).toHaveAttribute("aria-pressed", "false");
+  expect(within(screen.getByRole("toolbar", { name: "Werkzeuge" })).getByRole("button", { name: "Wand" })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("an elevation that is no number marks its field and greys out OK and inserting until it is one again", async () => {

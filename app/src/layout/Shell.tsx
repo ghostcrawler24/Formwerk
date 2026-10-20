@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { registrationsById, type Place, type Registration } from "./contract";
+import { registrationsById, type ActionIcon, type Place, type Registration } from "./contract";
 import { Infobox } from "./Infobox";
-import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
+import { LayoutContractProvider, useActions, type ShellNavigation } from "./LayoutContractProvider";
 
 /**
  * The shell of M4L (Minimal-Shell), which replaces the fixed shell of M1: fulfils the
@@ -23,6 +23,9 @@ import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractPr
  * their state. A side panel without registrations takes no space either, and its toggle
  * is greyed out. Which panels are shown lives only in memory (saving it per user comes
  * with M4).
+ *
+ * The offered actions of the group `tool` stand as symbols in a toolbar at the left edge
+ * of the middle; the other actions are shown by whoever shows them in the topbar.
  *
  * The infobox (see `useInfobox`) sits in the topbar, after the registered components there.
  *
@@ -136,7 +139,10 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           hidden={!leftVisible}
         />
         <main className="shell-center">
-          <Tabs tabs={tabs} active={activeTab} onSelect={setActiveTabId} onClose={closeTab} />
+          <Toolbar />
+          <div className="shell-views">
+            <Tabs tabs={tabs} active={activeTab} onSelect={setActiveTabId} onClose={closeTab} />
+          </div>
         </main>
         <SidePanel
           className="shell-right"
@@ -177,6 +183,58 @@ function BarItem({ registration }: { registration: Registration }) {
     <div className="shell-bar-item" role="group" aria-label={registration.title}>
       {registration.component}
     </div>
+  );
+}
+
+/**
+ * The toolbar, upright at the left edge of the middle (so it stays when the left panel is
+ * hidden): every offered action of the group `tool` as a symbol button, with `title` as
+ * the tooltip, `label` as the accessible name and `pressed` as `aria-pressed`. A tool
+ * without a symbol shows its `label`. Without tools there is no toolbar.
+ */
+function Toolbar() {
+  const tools = useActions().filter((action) => action.group === "tool");
+  if (tools.length === 0) {
+    return null;
+  }
+  return (
+    <div className="shell-toolbar" role="toolbar" aria-label="Werkzeuge" aria-orientation="vertical">
+      {tools.map((tool) => (
+        <button
+          key={tool.id}
+          type="button"
+          className="shell-tool"
+          aria-label={tool.label}
+          title={tool.title}
+          aria-pressed={tool.pressed}
+          disabled={tool.disabled}
+          onClick={tool.run}
+        >
+          {tool.icon === undefined ? tool.label : <Icon name={tool.icon} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The shell's set of symbols for {@link ActionIcon}: simple line drawings of M4L, which M4
+ * exchanges for uniform line icons.
+ */
+function Icon({ name }: { name: ActionIcon }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor">
+      {name === "select" ? (
+        // An arrow pointer.
+        <path d="M4 2.5v12l3.2-3.2 2.3 5 2-0.9-2.3-5H13.5z" strokeLinejoin="round" />
+      ) : (
+        // A piece of wall in plan: two parallel lines, hatched between them.
+        <>
+          <rect x="2.5" y="6.5" width="13" height="5" />
+          <path d="M5 11.5l3-5M9 11.5l3-5M13 11.5l2.5-4.2" />
+        </>
+      )}
+    </svg>
   );
 }
 

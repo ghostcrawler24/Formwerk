@@ -142,7 +142,7 @@ test("a new project state after a change replaces the list and the counters", as
   expect(counters()).toBe("1 Fehler · 0 Warnungen");
 
   // A wall from (0, 0) to (4, 0) with the wall tool.
-  fireEvent.click(await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" }));
+  fireEvent.click(await within(screen.getByRole("main")).findByRole("button", { name: "Wand" }));
   fireEvent.click(plan, { clientX: 400, clientY: 300 });
   fireEvent.click(plan, { clientX: 600, clientY: 300 });
 

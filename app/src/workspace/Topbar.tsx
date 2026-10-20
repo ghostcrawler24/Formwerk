@@ -12,7 +12,8 @@ export function Topbar({
   projectName: string;
   onCloseProject: () => void;
 }) {
-  const actions = useActions();
+  // The tools stand in the shell's toolbar.
+  const actions = useActions().filter((action) => action.group !== "tool");
   return (
     <div className="topbar">
       <span className="logo">FORMWERK</span>

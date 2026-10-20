@@ -49,7 +49,7 @@ async function openPlan(backend: MockBackendClient, tab = "Grundriss Erdgeschoss
  * offers it, after the plan itself, so the button is waited for.
  */
 function wallTool(): Promise<HTMLElement> {
-  return within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  return within(screen.getByRole("main")).findByRole("button", { name: "Wand" });
 }
 
 test("two clicks create a wall through the backend with the points rounded to millimetres, the Storey of the tab and the start values; it appears at once", async () => {
