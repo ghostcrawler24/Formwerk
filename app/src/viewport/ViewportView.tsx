@@ -29,6 +29,8 @@ export interface ViewportViewProps {
   onPointer?: (pointer: ViewportPointer) => void;
   /** See {@link ViewportOptions.onDrag}. */
   onDrag?: (drag: ViewportDrag) => void;
+  /** Each new value shows the whole scene again (see {@link Viewport.showAll}). */
+  showAllSignal?: number;
 }
 
 /** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -51,10 +53,12 @@ export function ViewportView({
   onPick,
   onPointer,
   onDrag,
+  showAllSignal = 0,
 }: ViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<Viewport | null>(null);
   const showAll = useRef(false);
+  const shownAllSignal = useRef(showAllSignal);
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({ onPick, onPointer, onDrag });
   useLayoutEffect(() => {
@@ -87,6 +91,13 @@ export function ViewportView({
       viewport.current?.showAll();
     }
   }, [scene]);
+
+  useLayoutEffect(() => {
+    if (shownAllSignal.current !== showAllSignal) {
+      shownAllSignal.current = showAllSignal;
+      viewport.current?.showAll();
+    }
+  }, [showAllSignal]);
 
   useLayoutEffect(() => {
     viewport.current?.setPreview(preview);

@@ -5,7 +5,7 @@ type Letter =
   | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 
 /** A key that is no letter, by its name in `KeyboardEvent.key`. */
-type NamedKey = "Escape" | "Delete" | "Backspace";
+type NamedKey = "Escape" | "Delete" | "Backspace" | "Home";
 
 /**
  * A key, alone or with Ctrl, e.g. `"Q"`, `"Escape"`, `"Ctrl+Z"`, `"Ctrl+Shift+Z"`. Shift
@@ -58,7 +58,7 @@ function combinationOf(event: KeyboardEvent): string | null {
  * Whether keys typed at `target` belong to it and are no shortcuts: in an input field,
  * and in a dialog, which keeps the rest of the UI out of reach while it is open.
  */
-function leavesKeysAlone(target: EventTarget | null): boolean {
+export function leavesKeysAlone(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
   }

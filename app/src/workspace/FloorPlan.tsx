@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import type { ProjectStorey, StoreyScene } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
+import { useShortcuts } from "../shortcuts/useShortcuts";
 import { ViewportView, type ProjectPoint, type ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { pointToMillimetres } from "./Millimetres";
@@ -40,17 +41,29 @@ export function FloorPlan({
   };
   // The coordinates hold only while the plan is there.
   useEffect(() => () => contract.setStatus("coordinates", null), [contract]);
+  // „Alles zeigen“: the button at the plan and Pos1.
+  const [showAllSignal, setShowAllSignal] = useState(0);
+  const showAll = () => setShowAllSignal((signal) => signal + 1);
+  useShortcuts({ Home: showAll });
 
   return (
-    <ViewportView
-      label={floorPlanTitle(storey)}
-      scene={scene}
-      preview={tools.preview}
-      highlighted={tools.highlighted}
-      onPick={tools.onPick}
-      onPointer={followPointer}
-      onDrag={tools.onDrag}
-    />
+    <div className="floor-plan">
+      <ViewportView
+        label={floorPlanTitle(storey)}
+        scene={scene}
+        preview={tools.preview}
+        highlighted={tools.highlighted}
+        onPick={tools.onPick}
+        onPointer={followPointer}
+        onDrag={tools.onDrag}
+        showAllSignal={showAllSignal}
+      />
+      <div className="floor-plan-navigation">
+        <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
+          Alles zeigen
+        </button>
+      </div>
+    </div>
   );
 }
 

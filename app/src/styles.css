@@ -430,6 +430,21 @@ body {
   touch-action: none;
 }
 
+/* Floor plan: the viewport with the navigation („Alles zeigen“) over its top right corner. */
+.floor-plan {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.floor-plan-navigation {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+}
+
 .viewport-canvas {
   display: block;
   width: 100%;

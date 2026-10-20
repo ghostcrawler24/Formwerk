@@ -388,6 +388,71 @@ test("the pointer arrives in project coordinates with the scale of the view, als
   expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });
 });
 
+test("with Space held the pointer is the hand, and a drag with the primary button moves the view: no pick, no drag, no pointer", () => {
+  const onPick = vi.fn();
+  const onPointer = vi.fn();
+  const onDrag = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onPointer, onDrag });
+  viewport.setScene({ meshes: [wall001, wall002] });
+  const canvas = host.querySelector("canvas")!;
+  expect(canvas.style.cursor).toBe("");
+
+  fireEvent.keyDown(window, { key: " " });
+  expect(canvas.style.cursor).toBe("grab");
+
+  // From (2, 3) on wall-002, 100 px to the left and 50 px down.
+  press(host, 500, 150);
+  expect(canvas.style.cursor).toBe("grabbing");
+  moveHeld(host, 450, 175);
+  moveHeld(host, 400, 200);
+  release(host, 400, 200);
+  expect(canvas.style.cursor).toBe("grab");
+  fireEvent.keyUp(window, { key: " " });
+  expect(canvas.style.cursor).toBe("");
+
+  expect(onPick).not.toHaveBeenCalled();
+  expect(onDrag).not.toHaveBeenCalled();
+  expect(onPointer).not.toHaveBeenCalled();
+  // wall-002 went along with the plan: (2, 3) now lies at (400, 200).
+  fireEvent.click(host, { clientX: 400, clientY: 200 });
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-002");
+  expectPointer(onPointer.mock.lastCall?.[0], "click", { x: 2, y: 3 });
+});
+
+test("Space typed into an input field is no hand", () => {
+  const { host } = openViewport();
+  const input = document.createElement("input");
+  document.body.append(input);
+
+  fireEvent.keyDown(input, { key: " " });
+  expect(host.querySelector("canvas")!.style.cursor).toBe("");
+  input.remove();
+});
+
+test("the wheel with Ctrl, as the browser reports a pinch on the trackpad, zooms about the pointer like the wheel", () => {
+  const onPointer = vi.fn();
+  const { viewport, host } = openViewport({ onPointer });
+  viewport.setScene({ meshes: [wall001, wall002] });
+  const pointerAt = (clientX: number, clientY: number) => {
+    onPointer.mockClear();
+    fireEvent.pointerMove(host, { clientX, clientY, pointerId: 1 });
+    return onPointer.mock.calls[0][0];
+  };
+
+  const notCancelled = fireEvent.wheel(host, {
+    deltaY: -100,
+    ctrlKey: true,
+    clientX: 500,
+    clientY: 150,
+  });
+  // The browser does not zoom the page.
+  expect(notCancelled).toBe(false);
+  expectPointer(pointerAt(500, 150), "move", { x: 2, y: 3 });
+  const zoomedIn = pointerAt(600, 150);
+  expect(zoomedIn.pixelsPerMetre).toBeGreaterThan(50);
+  expect(zoomedIn.point.x).toBeCloseTo(2 + 100 / zoomedIn.pixelsPerMetre, 9);
+});
+
 /** The keys held during a pointer event. */
 type Keys = { shiftKey?: boolean };
 
