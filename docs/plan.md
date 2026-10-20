@@ -74,7 +74,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M1 | Walking Skeleton | P1 | Basis | Pascal | fertig | [#15](https://github.com/ghostcrawler24/Formwerk/issues/15) |
 | M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | fertig | [#36](https://github.com/ghostcrawler24/Formwerk/issues/36) |
 | M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | fertig | [#61](https://github.com/ghostcrawler24/Formwerk/issues/61) |
-| M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | Tickets | [#98](https://github.com/ghostcrawler24/Formwerk/issues/98) |
+| M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | in Arbeit | [#98](https://github.com/ghostcrawler24/Formwerk/issues/98) |
 | M4L | Minimal-Shell | M1 | UI | Pascal | offen | |
 | M4 | UI-Grundanordnung | M4L | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3 | Werkzeuge | Pascal | offen | |

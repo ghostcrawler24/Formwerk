@@ -492,11 +492,19 @@ body {
   text-overflow: ellipsis;
 }
 
+/* More buttons than fit (since M3.1 with „Messen“, „Fang“ and „Dünne Linien“) scroll
+   sideways instead of running under „Projekt schließen“; until the toolbar of M4L. */
 .topbar-actions {
   display: flex;
   flex: 1;
   gap: 6px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.topbar-actions > .btn {
+  flex-shrink: 0;
 }
 
 /* The menus Projekt, Attribute, Einstellungen: a button with its list below it. */
