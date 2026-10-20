@@ -123,7 +123,7 @@ fn a_straight_horizontal_wall_with_positive_height_stays_valid() {
         &fixture,
         "wall-diagonal-raised",
         "[[1,1,3],[4,5,3]]",
-        r#"{"height":0.5,"thickness":0.24}"#,
+        r#"{"height":0.5,"thickness":0.24,"baseOffset":3}"#,
     );
 
     let report = validate(&fixture);

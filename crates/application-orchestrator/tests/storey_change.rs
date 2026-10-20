@@ -162,6 +162,63 @@ fn a_storey_change_without_a_difference_is_no_undo_step_and_keeps_wiederholen() 
     assert_eq!(result.state.redo.as_deref(), Some("Geschosse ändern"));
 }
 
+#[test]
+fn a_wall_bound_to_a_top_storey_grows_with_its_new_elevation_and_only_it_is_built_again() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    // wall-001 on the ground storey reaches up to 0.2 m below the upper storey.
+    project.write(
+        "objects/wall-001/object.json",
+        r#"{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "layerRef": "layer-001",
+  "references": { "baseStorey": "storey-ground", "topStorey": "storey-upper" },
+  "placement": { "coordinateFrame": "project", "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] },
+  "parameters": { "thickness": 0.24, "topOffset": -0.2 }
+}
+"#,
+    );
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    let opened = orchestrator.open_project(project.path()).unwrap();
+    assert_eq!(opened.diagnostics, []);
+    assert_eq!(top_of(&opened, "wall-001"), Some(2.8));
+    let built_on_open = engine.built_walls().len();
+
+    // Only the elevation of the upper storey changes; its walls follow it.
+    let result = orchestrator
+        .change_storeys(&[
+            storey(Some("storey-ground"), "Ground Storey", 0.0, 3.5),
+            storey(Some("storey-upper"), "Upper Storey", 3.5, 3.0),
+        ])
+        .unwrap();
+
+    assert_accepted(&result);
+    assert_eq!(top_of(&result.state, "wall-001"), Some(3.3));
+    let mut rebuilt = engine.built_walls()[built_on_open..].to_vec();
+    rebuilt.sort();
+    assert_eq!(
+        rebuilt,
+        ["wall-001", "wall-002"],
+        "wall-003 on the ground storey without Top Storey stays"
+    );
+}
+
+/// The highest z of the meshes of the wall `entity_id`, rounded to 1e-6 m.
+fn top_of(state: &ProjectState, entity_id: &str) -> Option<f64> {
+    state
+        .scenes
+        .iter()
+        .flat_map(|scene| &scene.meshes)
+        .filter(|mesh| mesh.entity_id == entity_id)
+        .flat_map(|mesh| mesh.positions.chunks(3).map(|point| f64::from(point[2])))
+        .reduce(f64::max)
+        .map(|z| (z * 1e6).round() / 1e6)
+}
+
 fn assert_accepted(result: &ChangeResult) {
     assert_eq!(
         result.status,

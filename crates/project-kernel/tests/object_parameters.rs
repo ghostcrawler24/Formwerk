@@ -129,6 +129,9 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             ("referenceLayerBoundary", ParameterGroup::Geometry),
             ("referenceOffset", ParameterGroup::Geometry),
             ("arcAngle", ParameterGroup::Geometry),
+            ("baseOffset", ParameterGroup::Storeys),
+            ("topStorey", ParameterGroup::Storeys),
+            ("topOffset", ParameterGroup::Storeys),
             ("structure", ParameterGroup::Structure),
             ("thickness", ParameterGroup::Structure),
             ("materialRef", ParameterGroup::Structure),
@@ -148,9 +151,15 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             inclusive: false
         })
     );
+    assert_eq!((height.max, height.optional), (None, false));
     assert_eq!(
-        (height.max, height.optional, &height.condition),
-        (None, false, &None)
+        height.condition,
+        Some(ParameterCondition {
+            key: "topStorey".to_string(),
+            values: vec![None],
+            negated: false,
+        }),
+        "only without Top Storey"
     );
 
     assert_eq!(
@@ -166,7 +175,8 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
     let only_with_side = |value: &str| {
         Some(ParameterCondition {
             key: "referenceSide".to_string(),
-            values: vec![text(value)],
+            values: vec![Some(text(value))],
+            negated: false,
         })
     };
     let boundary = parameter("referenceLayerBoundary");
@@ -207,7 +217,8 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
     let only_with = |value: &str| {
         Some(ParameterCondition {
             key: "structure".to_string(),
-            values: vec![text(value)],
+            values: vec![Some(text(value))],
+            negated: false,
         })
     };
     assert_eq!(thickness.condition, only_with("thickness"));
@@ -269,6 +280,9 @@ fn the_values_of_a_wall_come_from_its_record() {
             ("referenceLayerBoundary".to_string(), None),
             ("referenceOffset".to_string(), None),
             ("arcAngle".to_string(), Some(number(0.0))),
+            ("baseOffset".to_string(), Some(number(0.0))),
+            ("topStorey".to_string(), None),
+            ("topOffset".to_string(), None),
             ("structure".to_string(), Some(text("thickness"))),
             ("thickness".to_string(), Some(number(0.24))),
             ("materialRef".to_string(), None),
@@ -278,12 +292,12 @@ fn the_values_of_a_wall_come_from_its_record() {
     );
     let wall_002 = values("wall-002");
     assert_eq!(
-        wall_002[5],
+        wall_002[8],
         ("structure".to_string(), Some(text("assembly")))
     );
-    assert_eq!(wall_002[6], ("thickness".to_string(), None));
+    assert_eq!(wall_002[9], ("thickness".to_string(), None));
     assert_eq!(
-        wall_002[8],
+        wall_002[11],
         (
             "assemblyRef".to_string(),
             Some(text("assembly-exterior-wall"))

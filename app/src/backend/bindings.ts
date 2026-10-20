@@ -548,9 +548,10 @@ export type ParameterBound = { value: number;
  */
 inclusive: boolean }
 /**
- * When a field applies: while the parameter `key` has one of `values`.
+ * When a field applies: while the parameter `key` has one of `values` (`null` for none),
+ * or with `negated` while it has none of them.
  */
-export type ParameterCondition = { key: string; values: ParameterValue[] }
+export type ParameterCondition = { key: string; values: (ParameterValue | null)[]; negated: boolean }
 /**
  * One parameter of a Main Node, from which the UI builds its field.
  */

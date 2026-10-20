@@ -14,7 +14,8 @@ use crate::connection::{WallEndRef, wall_connections};
 use crate::derivation::{WallLayer, wall_layers};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
-    number_field, round_coordinate, wall_arc_angle, wall_axis, wall_axis_length, wall_height,
+    number_field, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
+    wall_axis_length, wall_base_offset, wall_top_storey,
 };
 use crate::project_settings::validate_project_settings;
 use crate::representation::{
@@ -25,6 +26,10 @@ use crate::{Asset, Object3d, ProjectRecord, ProjectSnapshot, Storey};
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
 /// How far a Storey height may be from the distance to the next Storey, in metres.
 const STOREY_HEIGHT_TOLERANCE: f64 = 1e-9;
+
+/// How far the z of a wall's axis may be from the elevation of its Base Storey plus its
+/// `parameters.baseOffset`, in metres.
+const WALL_BASE_TOLERANCE: f64 = 1e-9;
 /// Project Records every Formwerk project has, in the order their absence is reported.
 pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
 const MVP_OBJECT_TYPES: &[&str] = &[
@@ -469,7 +474,7 @@ fn validate_object_records(
         validate_hosted_opening_placement(record, json, snapshot, diagnostics);
         validate_generic_object_parameters(record, json, &asset_ids, diagnostics);
         validate_wall_slab_thickness(record, json, diagnostics);
-        validate_wall_axis_and_height(record, json, diagnostics);
+        validate_wall_axis_and_height(record, json, snapshot, diagnostics);
         validate_wall_reference_side(record, json, snapshot, diagnostics);
         validate_wall_connections(record, json, snapshot, diagnostics);
     }
@@ -765,7 +770,7 @@ fn validate_hosted_opening_placement(
     // Error of the host wall itself (`validate_wall_axis_and_height`), so the check is never
     // skipped silently.
 
-    let Some(wall_height) = host_json.and_then(wall_height) else {
+    let Some(wall_height) = host_json.and_then(|host| resolved_wall_height(snapshot, host)) else {
         return;
     };
     let vertical_offset_field = match object_type {
@@ -890,68 +895,115 @@ fn validate_wall_slab_thickness(
 }
 
 /// Requires the wall shape the Geometry Engine builds: a horizontal axis of two points with
-/// a length in plan, an arc angle (`placement.arcAngle`, optional) with a magnitude less than
-/// 360 degrees and a positive height. Sloped axes are errors; minimum and maximum dimensions
-/// are checked by the engine only.
+/// a length in plan and an arc angle (`placement.arcAngle`, optional) with a magnitude less
+/// than 360 degrees. Sloped axes are errors; minimum and maximum dimensions are checked by
+/// the engine only. The axis lies at the elevation of the Base Storey plus
+/// `parameters.baseOffset` (missing = 0) within 1e-9 m. The height is, with a Top Storey
+/// Reference, one resolved from it (`parameters.topOffset`, missing = 0) and greater than
+/// zero, without `parameters.height`; otherwise `parameters.height` greater than zero.
 fn validate_wall_axis_and_height(
     record: &ProjectRecord,
     json: &Value,
+    snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
     if string_field(json, "type") != Some("wall") {
         return;
     }
     let id = string_field(json, "id").unwrap_or("<unknown>");
+    let error = |message: String| {
+        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+    };
+    let storey_elevation = |storey_id: &str| {
+        snapshot
+            .storeys()
+            .iter()
+            .find(|storey| storey.id() == storey_id)
+            .map(Storey::elevation)
+    };
+    let parameters = json.get("parameters");
+    let finite_number = |key: &str| {
+        parameters
+            .and_then(|parameters| parameters.get(key))
+            .is_none_or(|value| value.as_f64().is_some_and(f64::is_finite))
+    };
 
-    match wall_axis(json).filter(|axis| axis.iter().flatten().all(|value| value.is_finite())) {
-        None => diagnostics.push(ValidationDiagnostic::error(
-            Some(record.relative_path().to_path_buf()),
-            format!(
-                "wall {id} placement.axis must contain exactly two points with three finite numbers each"
-            ),
-        )),
+    let axis = wall_axis(json).filter(|axis| axis.iter().flatten().all(|value| value.is_finite()));
+    match axis {
+        None => diagnostics.push(error(format!(
+            "wall {id} placement.axis must contain exactly two points with three finite numbers each"
+        ))),
         Some([[start_x, start_y, start_z], [end_x, end_y, end_z]]) => {
             if (end_x - start_x).hypot(end_y - start_y) <= 0.0 {
-                diagnostics.push(ValidationDiagnostic::error(
-                    Some(record.relative_path().to_path_buf()),
-                    format!("wall {id} placement.axis must have a length greater than zero in plan"),
-                ));
+                diagnostics.push(error(format!(
+                    "wall {id} placement.axis must have a length greater than zero in plan"
+                )));
             }
             if start_z != end_z {
-                diagnostics.push(ValidationDiagnostic::error(
-                    Some(record.relative_path().to_path_buf()),
-                    format!("wall {id} placement.axis endpoints must have the same z coordinate"),
-                ));
+                diagnostics.push(error(format!(
+                    "wall {id} placement.axis endpoints must have the same z coordinate"
+                )));
             }
         }
     }
 
     if wall_arc_angle(json).is_none() {
-        diagnostics.push(ValidationDiagnostic::error(
-            Some(record.relative_path().to_path_buf()),
-            format!(
-                "wall {id} placement.arcAngle must be a number of degrees greater than -360 and less than 360"
-            ),
-        ));
+        diagnostics.push(error(format!(
+            "wall {id} placement.arcAngle must be a number of degrees greater than -360 and less than 360"
+        )));
     }
 
-    match json
-        .get("parameters")
-        .and_then(|parameters| parameters.get("height"))
-    {
-        None => diagnostics.push(ValidationDiagnostic::error(
-            Some(record.relative_path().to_path_buf()),
-            format!("wall {id} must declare parameters.height"),
-        )),
+    if !finite_number("baseOffset") {
+        diagnostics.push(error(format!(
+            "wall {id} parameters.baseOffset must be a finite number"
+        )));
+    } else if let (Some([[_, _, z], _]), Some(base_storey), Some(base_offset)) = (
+        axis,
+        json.get("references")
+            .and_then(|references| string_field(references, "baseStorey")),
+        wall_base_offset(json),
+    ) {
+        if let Some(elevation) = storey_elevation(base_storey) {
+            let expected = round_coordinate(elevation + base_offset);
+            if (z - expected).abs() > WALL_BASE_TOLERANCE {
+                diagnostics.push(error(format!(
+                    "wall {id} placement.axis must lie at z {expected}, the elevation {elevation} of its Base Storey {base_storey} plus parameters.baseOffset {base_offset}"
+                )));
+            }
+        }
+    }
+
+    if let Some(top_storey) = wall_top_storey(json) {
+        if parameters.is_some_and(|parameters| parameters.get("height").is_some()) {
+            diagnostics.push(error(format!(
+                "wall {id} must not declare parameters.height with references.topStorey"
+            )));
+        }
+        if !finite_number("topOffset") {
+            diagnostics.push(error(format!(
+                "wall {id} parameters.topOffset must be a finite number"
+            )));
+        } else if storey_elevation(top_storey).is_some()
+            && axis.is_some()
+            && resolved_wall_height(snapshot, json).is_none_or(|height| height <= 0.0)
+        {
+            diagnostics.push(error(format!(
+                "wall {id} height from its Top Storey {top_storey} must be greater than zero"
+            )));
+        }
+        return;
+    }
+
+    match parameters.and_then(|parameters| parameters.get("height")) {
+        None => diagnostics.push(error(format!("wall {id} must declare parameters.height"))),
         Some(height)
             if height
                 .as_f64()
                 .is_none_or(|height| !height.is_finite() || height <= 0.0) =>
         {
-            diagnostics.push(ValidationDiagnostic::error(
-                Some(record.relative_path().to_path_buf()),
-                format!("wall {id} parameters.height must be greater than zero"),
-            ));
+            diagnostics.push(error(format!(
+                "wall {id} parameters.height must be greater than zero"
+            )));
         }
         Some(_) => {}
     }

@@ -16,7 +16,10 @@ use serde_json::{Map, Value};
 use crate::cad_attributes::CadAttributeKind;
 use crate::connection::RecordEdits;
 use crate::derivation::{ReferenceSide, WallLayer, wall_layers};
-use crate::numerical_interpretation::{json_number, reference_side};
+use crate::numerical_interpretation::{
+    json_number, reference_side, resolved_wall_height, round_coordinate, wall_base_offset,
+    wall_top_storey,
+};
 use crate::reference_side_switch::move_reference_lines;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -86,11 +89,13 @@ pub struct ParameterBound {
     pub inclusive: bool,
 }
 
-/// When a parameter applies: while the parameter `key` has one of `values`.
+/// When a parameter applies: while the parameter `key` has one of `values` (`None` for
+/// none), or with `negated` while it has none of them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParameterCondition {
     pub key: String,
-    pub values: Vec<ParameterValue>,
+    pub values: Vec<Option<ParameterValue>>,
+    pub negated: bool,
 }
 
 /// One parameter of a Main Node.
@@ -133,6 +138,15 @@ const STRUCTURE: &str = "structure";
 /// The keys that together give where the reference line lies.
 const REFERENCE_LINE: [&str; 3] = ["referenceSide", "referenceLayerBoundary", "referenceOffset"];
 
+/// Key of the offset of the wall's underside from its Base Storey, `parameters.baseOffset`.
+const BASE_OFFSET: &str = "baseOffset";
+
+/// Key of the wall's Top Storey Reference. It lives in `references`, not `parameters`.
+const TOP_STOREY: &str = "topStorey";
+
+/// Key of the offset of the wall's top from its Top Storey, `parameters.topOffset`.
+const TOP_OFFSET: &str = "topOffset";
+
 /// Key of the wall's arc angle, which lives in `placement`, not in `parameters`: 0 for a
 /// straight wall, also without the field, which a value of 0 removes.
 const ARC_ANGLE: &str = "arcAngle";
@@ -155,7 +169,16 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
     let only_with_value = |key: &str, value: &str| {
         Some(ParameterCondition {
             key: key.to_string(),
-            values: vec![ParameterValue::Text(value.to_string())],
+            values: vec![Some(ParameterValue::Text(value.to_string()))],
+            negated: false,
+        })
+    };
+    // Without a Top Storey the wall has a height of its own, with one an offset at the top.
+    let unbound = |negated| {
+        Some(ParameterCondition {
+            key: TOP_STOREY.to_string(),
+            values: vec![None],
+            negated,
         })
     };
     let only_with = |value: &str| only_with_value(STRUCTURE, value);
@@ -176,6 +199,7 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
     vec![
         ParameterDefinition {
             min: positive,
+            condition: unbound(false),
             ..parameter(
                 "height",
                 "Höhe",
@@ -235,6 +259,32 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
             )
         },
         parameter(
+            BASE_OFFSET,
+            "Versatz",
+            ParameterGroup::Storeys,
+            ParameterKind::Length,
+        ),
+        ParameterDefinition {
+            optional: true,
+            ..parameter(
+                TOP_STOREY,
+                "Oberes Geschoss",
+                ParameterGroup::Storeys,
+                ParameterKind::Storey,
+            )
+        },
+        // None is 0, as in the record.
+        ParameterDefinition {
+            optional: true,
+            condition: unbound(true),
+            ..parameter(
+                TOP_OFFSET,
+                "Versatz oben",
+                ParameterGroup::Storeys,
+                ParameterKind::Length,
+            )
+        },
+        parameter(
             STRUCTURE,
             "Dicke oder Aufbau",
             ParameterGroup::Structure,
@@ -289,7 +339,7 @@ pub fn object_parameters(
     entity_id: &str,
 ) -> Result<Vec<ParameterSetting>, ProjectKernelError> {
     let (list, json) = component(snapshot, entity_id)?;
-    Ok(values_of(&list, json))
+    Ok(values_of(snapshot, &list, json))
 }
 
 /// The parameter list of the component `entity_id` and its record.
@@ -312,20 +362,38 @@ fn component<'s>(
     Ok((list, json))
 }
 
-fn values_of(list: &[ParameterDefinition], json: &Value) -> Vec<ParameterSetting> {
+fn values_of(
+    snapshot: &ProjectSnapshot,
+    list: &[ParameterDefinition],
+    json: &Value,
+) -> Vec<ParameterSetting> {
     list.iter()
         .map(|parameter| ParameterSetting {
             key: parameter.key.clone(),
-            value: value_of(&parameter.key, json),
+            value: value_of(snapshot, &parameter.key, json),
         })
         .collect()
 }
 
-/// The value of the wall parameter `key` in the record `json`.
-fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
+/// The value of the wall parameter `key` in the record `json`. A missing `baseOffset` is 0,
+/// and so is a missing `topOffset` of a wall with Top Storey; the height of such a wall is
+/// the one resolved from its Top Storey.
+fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<ParameterValue> {
     let parameters = json.get("parameters");
     let field = |key: &str| parameters.and_then(|parameters| parameters.get(key));
+    let top_storey = wall_top_storey(json);
     let value = match key {
+        "height" if top_storey.is_some() => {
+            return resolved_wall_height(snapshot, json).map(ParameterValue::Number);
+        }
+        BASE_OFFSET | TOP_OFFSET
+            if field(key).is_none() && (key == BASE_OFFSET || top_storey.is_some()) =>
+        {
+            return Some(ParameterValue::Number(0.0));
+        }
+        TOP_STOREY => {
+            return top_storey.map(|storey| ParameterValue::Text(storey.to_string()));
+        }
         STRUCTURE => {
             let structure = if field("assemblyRef").is_some() {
                 "assembly"
@@ -393,14 +461,15 @@ pub(crate) fn change_object_parameters(
         })?;
     }
     for id in entity_ids {
-        let (list, _) = component(snapshot, id)?;
+        let (list, before) = component(snapshot, id)?;
+        let height = resolved_wall_height(snapshot, before);
         let json = edits
             .object_mut(id)
             .expect("a component with a readable record can be edited");
         for setting in settings {
-            write(json, setting);
+            write(json, setting, height);
         }
-        let values = values_of(&list, json);
+        let values = values_of(snapshot, &list, json);
         for setting in settings {
             check_condition(&list, &values, id, &setting.key)?;
         }
@@ -421,11 +490,11 @@ fn reference_line_after(
 ) -> Result<(ReferenceSide, Option<f64>), ProjectKernelError> {
     let mut after = json.clone();
     for setting in settings {
-        write(&mut after, setting);
+        write(&mut after, setting, None);
     }
     let value = |key: &str| match settings.iter().find(|setting| setting.key == key) {
         Some(setting) => setting.value.clone(),
-        None => value_of(key, json),
+        None => value_of(snapshot, key, json),
     };
     let side = match value("referenceSide") {
         Some(ParameterValue::Text(side)) => side,
@@ -519,12 +588,22 @@ pub(crate) fn check_setting(
     }
 }
 
-/// Writes `setting` into the record `json`, a wall's. The Reference Side, its boundary and
-/// its offset are written with the axis, by [`move_reference_lines`].
-fn write(json: &mut Value, setting: &ParameterSetting) {
+/// Writes `setting` into the record `json`, a wall's whose height before the change was
+/// `height`. The Reference Side is written with its axis, by [`move_reference_lines`]. A
+/// new `baseOffset` moves the z of the axis by its difference to the old one. A Top Storey
+/// removes the height and adds a `topOffset` of 0 where there is none; none removes the
+/// `topOffset` and gives a wall without height the one it had.
+fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
     let key = setting.key.as_str();
     if REFERENCE_LINE.contains(&key) {
         return;
+    }
+    if key == BASE_OFFSET {
+        if let (Some(ParameterValue::Number(offset)), Some(before)) =
+            (&setting.value, wall_base_offset(json))
+        {
+            move_axis_up(json, offset - before);
+        }
     }
     let value = setting.value.as_ref().map(|value| match value {
         ParameterValue::Number(number) => json_number(*number),
@@ -536,6 +615,27 @@ fn write(json: &mut Value, setting: &ParameterSetting) {
     };
     if key == "layerRef" {
         put(object, key, value);
+        return;
+    }
+    if key == TOP_STOREY {
+        let bound = value.is_some();
+        if let Some(references) = object.get_mut("references").and_then(Value::as_object_mut) {
+            put(references, key, value);
+        }
+        let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) else {
+            return;
+        };
+        if bound {
+            parameters.shift_remove("height");
+            if !parameters.contains_key(TOP_OFFSET) {
+                parameters.insert(TOP_OFFSET.to_string(), Value::from(0.0));
+            }
+        } else {
+            parameters.shift_remove(TOP_OFFSET);
+            if let (false, Some(height)) = (parameters.contains_key("height"), height) {
+                parameters.insert("height".to_string(), json_number(height));
+            }
+        }
         return;
     }
     if key == ARC_ANGLE {
@@ -575,6 +675,22 @@ fn write(json: &mut Value, setting: &ParameterSetting) {
     }
 }
 
+/// Moves every point of the axis of the wall `json` up by `difference`, rounded to 1e-9 m.
+fn move_axis_up(json: &mut Value, difference: f64) {
+    let Some(axis) = json
+        .get_mut("placement")
+        .and_then(|placement| placement.get_mut("axis"))
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for z in axis.iter_mut().filter_map(|point| point.get_mut(2)) {
+        if let Some(before) = z.as_f64() {
+            *z = json_number(round_coordinate(before + difference));
+        }
+    }
+}
+
 /// Sets `key` of `object` to `value` in its place, or at the end; `None` removes it.
 fn put(object: &mut Map<String, Value>, key: &str, value: Option<Value>) {
     match value {
@@ -605,8 +721,8 @@ fn check_condition(
     let value = values
         .iter()
         .find(|setting| setting.key == condition.key)
-        .and_then(|setting| setting.value.as_ref());
-    if value.is_some_and(|value| condition.values.contains(value)) {
+        .and_then(|setting| setting.value.clone());
+    if condition.values.contains(&value) != condition.negated {
         return Ok(());
     }
     let shown = match value {

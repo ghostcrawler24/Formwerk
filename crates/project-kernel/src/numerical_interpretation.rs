@@ -1,5 +1,6 @@
 use serde_json::{Number, Value};
 
+use crate::ProjectSnapshot;
 use crate::axis_arc::AxisArc;
 use crate::derivation::ReferenceSide;
 
@@ -80,6 +81,45 @@ pub(super) fn json_number(value: f64) -> Value {
 pub(super) fn wall_height(json: &Value) -> Option<f64> {
     json.get("parameters")
         .and_then(|parameters| number_field(parameters, "height"))
+}
+
+/// `references.topStorey` of a wall, if it has one.
+pub(super) fn wall_top_storey(json: &Value) -> Option<&str> {
+    json.get("references")?.get("topStorey")?.as_str()
+}
+
+/// The height of the wall `json`: with a Top Storey Reference the elevation of that Storey
+/// plus `parameters.topOffset` (missing = 0) minus the z of the axis, rounded to 1e-9 m;
+/// otherwise `parameters.height`. `None` if a value it needs is missing or no number.
+pub(super) fn resolved_wall_height(snapshot: &ProjectSnapshot, json: &Value) -> Option<f64> {
+    let Some(top_storey) = wall_top_storey(json) else {
+        return wall_height(json);
+    };
+    let elevation = snapshot
+        .storeys()
+        .iter()
+        .find(|storey| storey.id() == top_storey)?
+        .elevation();
+    let top_offset = match json
+        .get("parameters")
+        .and_then(|parameters| parameters.get("topOffset"))
+    {
+        None => 0.0,
+        Some(offset) => offset.as_f64()?,
+    };
+    let [[_, _, z], _] = wall_axis(json)?;
+    Some(round_coordinate(elevation + top_offset - z))
+}
+
+/// `parameters.baseOffset` of a wall: 0 when it is missing, `None` if it is no number.
+pub(super) fn wall_base_offset(json: &Value) -> Option<f64> {
+    match json
+        .get("parameters")
+        .and_then(|parameters| parameters.get("baseOffset"))
+    {
+        None => Some(0.0),
+        Some(offset) => offset.as_f64(),
+    }
 }
 
 /// `parameters.referenceSide` of a wall: [`ReferenceSide::Center`] when it is missing,

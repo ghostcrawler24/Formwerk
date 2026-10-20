@@ -5,8 +5,8 @@ use serde_json::Value;
 use crate::cad_attributes::CadAttributeKind;
 use crate::connection::{WallConnections, wall_connections};
 use crate::numerical_interpretation::{
-    number_field, point3, round_coordinate, wall_arc_angle, wall_axis, wall_axis_arc,
-    wall_axis_length, wall_height, wall_reference_side,
+    number_field, point3, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
+    wall_axis_arc, wall_axis_length, wall_reference_side, wall_top_storey,
 };
 use crate::representation::{
     CadAttribute, EntityKind, Object3d, ProjectRecord, ProjectSnapshot,
@@ -14,7 +14,7 @@ use crate::representation::{
     view_object_reference_groups,
 };
 
-const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v3";
+const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v4";
 
 pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutputs {
     let mut bounding_geometry = Vec::new();
@@ -94,9 +94,11 @@ pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutpu
 
 /// Typed wall parameters of every wall whose values are readable, in the order of the
 /// snapshot's 3D Objects (ADR 0004). Readable means: a `references.baseStorey`, an axis of
-/// exactly two points with three numbers each, a numeric `parameters.height`, layers (see
-/// [`WallParameters::layers`]), and a reference line inside the wall (see
-/// [`WallParameters::reference_offset`]). Validity is not required; a wall with Validation Errors keeps its
+/// exactly two points with three numbers each, a height (a numeric `parameters.height`, or
+/// with `references.topStorey` an existing Storey and a missing or numeric
+/// `parameters.topOffset`), layers (see [`WallParameters::layers`]), and a reference line
+/// inside the wall (see [`WallParameters::reference_offset`]). Validity is not required; a
+/// wall with Validation Errors keeps its
 /// parameters as long as they are readable, and every wall without them has a Validation
 /// Error.
 pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
@@ -124,7 +126,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 arc_angle: wall_arc_angle(json)?,
                 thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
                 layers,
-                height: wall_height(json)?,
+                height: resolved_wall_height(snapshot, json)?,
                 reference_side,
                 reference_offset,
                 connections: wall_connections(json).unwrap_or_default(),
@@ -137,7 +139,12 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::WallParameters,
-                    &format!("{}{}", record.text(), cad_derivation_input(snapshot, json)),
+                    &format!(
+                        "{}{}{}",
+                        record.text(),
+                        cad_derivation_input(snapshot, json),
+                        storey_derivation_input(snapshot, json)
+                    ),
                 ),
             })
         })
@@ -147,9 +154,9 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
 /// Parameters of a straight wall as the kernel interprets its Project Record and the
 /// CAD Attributes it references, also for its bounding box and quantities. The geometry
 /// builds the wall from them without reading Project Records. `metadata().cache_key()` is
-/// the wall's ID plus the hash of its Project Record's text and of the entries of its
-/// Assembly, Building Materials and their Surfaces: it changes whenever one of them
-/// changes, and only then.
+/// the wall's ID plus the hash of its Project Record's text, of the entries of its
+/// Assembly, Building Materials and their Surfaces, and of the ID and elevation of its Base
+/// and Top Storey: it changes whenever one of them changes, and only then.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WallParameters {
     entity_id: String,
@@ -205,7 +212,9 @@ impl WallParameters {
         &self.layers
     }
 
-    /// Height above the axis (metres).
+    /// Height above the axis (metres): `parameters.height`, or with a Top Storey Reference
+    /// the elevation of that Storey plus `parameters.topOffset` (missing = 0) minus the z of
+    /// the axis, rounded to 1e-9 m.
     pub fn height(&self) -> f64 {
         self.height
     }
@@ -676,7 +685,7 @@ fn derive_object_quantities(
 
 fn wall_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
     let [start, end] = wall_axis(json)?;
-    let height = wall_height(json)?;
+    let height = resolved_wall_height(snapshot, json)?;
     let [right_face, left_face] = wall_faces(snapshot, json)?;
     if let Some(arc) = wall_axis_arc(json)? {
         // Both long faces are arcs; the ends are radial lines between them.
@@ -904,7 +913,7 @@ fn add_wall_quantities(
     };
     quantities.insert("length".to_string(), round_quantity(length));
 
-    if let Some(height) = wall_height(json) {
+    if let Some(height) = resolved_wall_height(snapshot, json) {
         quantities.insert("height".to_string(), round_quantity(height));
         quantities.insert("grossSideArea".to_string(), round_quantity(length * height));
 
@@ -998,6 +1007,9 @@ fn object_derivation_input(snapshot: &ProjectSnapshot, object: &Object3d) -> Str
         input.push_str(record.text());
         if let Some(json) = record.json() {
             input.push_str(&cad_derivation_input(snapshot, json));
+            if object.object_type() == "wall" {
+                input.push_str(&storey_derivation_input(snapshot, json));
+            }
         }
     }
 
@@ -1173,6 +1185,29 @@ fn cad_attribute<'a>(
         .cad_attributes()
         .iter()
         .find(|entry| entry.kind() == kind && entry.id() == id)
+}
+
+/// The Base and Top Storey of the wall `json` with their elevations, as text for its
+/// derivation input: its z and height follow them. Missing Storeys are left out.
+fn storey_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
+    let base_storey = json
+        .get("references")
+        .and_then(|references| string_field(references, "baseStorey"));
+    [("base", base_storey), ("top", wall_top_storey(json))]
+        .into_iter()
+        .filter_map(|(role, id)| {
+            let storey = snapshot
+                .storeys()
+                .iter()
+                .find(|storey| Some(storey.id()) == id)?;
+            Some(format!(
+                "
+# {role} storey {} elevation {}",
+                storey.id(),
+                storey.elevation()
+            ))
+        })
+        .collect()
 }
 
 /// The entries of the Assembly, the Building Materials and their Surfaces the 3D Object

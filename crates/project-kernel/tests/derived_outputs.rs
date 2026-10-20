@@ -1006,13 +1006,13 @@ fn assert_metadata(
     assert_eq!(metadata.output_kind(), output_kind);
     assert_eq!(
         metadata.generator_version(),
-        "project-kernel-derived-outputs-v3"
+        "project-kernel-derived-outputs-v4"
     );
     assert_eq!(metadata.input_hash(), input_hash);
     assert_eq!(
         metadata.cache_key(),
         format!(
-            "{entity_id}:{}:project-kernel-derived-outputs-v3:{}",
+            "{entity_id}:{}:project-kernel-derived-outputs-v4:{}",
             cache_label, input_hash
         )
     );

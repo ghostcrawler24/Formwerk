@@ -131,8 +131,18 @@ const MOCK_ASSEMBLIES = [
 /** The parameter list of the wall, as the kernel describes it, with the mock's attributes. */
 const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
   const positive = { value: 0, inclusive: false };
-  const onlyWith = (structure: string) => ({ key: "structure", values: [structure] });
-  const onlyWithSide = (side: string) => ({ key: "referenceSide", values: [side] });
+  const onlyWith = (structure: string) => ({
+    key: "structure",
+    values: [structure],
+    negated: false,
+  });
+  // Without a Top Storey the wall has a height of its own, with one an offset at the top.
+  const unbound = (negated: boolean) => ({ key: "topStorey", values: [null], negated });
+  const onlyWithSide = (side: string) => ({
+    key: "referenceSide",
+    values: [side],
+    negated: false,
+  });
   const parameter = (
     key: string,
     label: string,
@@ -153,7 +163,10 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
     ...more,
   });
   return [
-    parameter("height", "Höhe", "geometry", "length", { min: positive }),
+    parameter("height", "Höhe", "geometry", "length", {
+      min: positive,
+      condition: unbound(false),
+    }),
     parameter("referenceSide", "Bezugsseite", "geometry", "choice", {
       options: [
         { value: "left", label: "Links" },
@@ -174,6 +187,13 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("arcAngle", "Bogenwinkel", "geometry", "angle", {
       min: { value: -360, inclusive: false },
       max: { value: 360, inclusive: false },
+    }),
+    parameter("baseOffset", "Versatz", "storeys", "length"),
+    // The options are the Storeys of the open project (see `parameterList`).
+    parameter("topStorey", "Oberes Geschoss", "storeys", "storey", { optional: true }),
+    parameter("topOffset", "Versatz oben", "storeys", "length", {
+      optional: true,
+      condition: unbound(true),
     }),
     parameter("structure", "Dicke oder Aufbau", "structure", "choice", {
       options: [
@@ -687,17 +707,22 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * The parameter list of the wall like the kernel's, with the CAD Attributes of the mock
-   * ({@link MOCK_LAYERS}, {@link MOCK_MATERIALS}, {@link MOCK_ASSEMBLIES}) as options; an
-   * error for another tool, like the core.
+   * ({@link MOCK_LAYERS}, {@link MOCK_MATERIALS}, {@link MOCK_ASSEMBLIES}) and the Storeys
+   * of the open project as options; an error for another tool, like the core.
    */
   parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
-    if (this.#openProject() === null) {
+    const open = this.#openProject();
+    if (open === null) {
       return error(NO_OPEN_PROJECT);
     }
     if (tool !== "wall") {
       return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
     }
-    return Promise.resolve({ status: "ok", data: structuredClone(MOCK_WALL_PARAMETERS) });
+    const storeys = open.project.storeys.map(({ id, name }) => ({ value: id, label: name }));
+    const list = structuredClone(MOCK_WALL_PARAMETERS).map((parameter) =>
+      parameter.kind === "storey" ? { ...parameter, options: storeys } : parameter,
+    );
+    return Promise.resolve({ status: "ok", data: list });
   }
 
   /**
@@ -945,6 +970,9 @@ export class MockBackendClient implements BackendClient {
     const side = sideOf(wall);
     return {
       structure: "thickness",
+      baseOffset: 0,
+      topStorey: null,
+      topOffset: null,
       materialRef: null,
       assemblyRef: null,
       layerRef: MOCK_LAYERS[0].value,
@@ -1945,6 +1973,10 @@ function withSettings(
       next.structure = "assembly";
       next.thickness = null;
       next.materialRef = null;
+    }
+    // Like the kernel: a Top Storey brings an offset at the top of 0, none takes it away.
+    if (key === "topStorey") {
+      next.topOffset = value === null ? null : (next.topOffset ?? 0);
     }
   }
   // The boundary and the offset only with their Reference Side.

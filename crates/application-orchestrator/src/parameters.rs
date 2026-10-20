@@ -98,12 +98,14 @@ pub struct ParameterBound {
     pub inclusive: bool,
 }
 
-/// When a field applies: while the parameter `key` has one of `values`.
+/// When a field applies: while the parameter `key` has one of `values` (`null` for none),
+/// or with `negated` while it has none of them.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ParameterCondition {
     pub key: String,
-    pub values: Vec<ParameterValue>,
+    pub values: Vec<Option<ParameterValue>>,
+    pub negated: bool,
 }
 
 /// The value of a parameter: a number (lengths in metres, angles in degrees), a text
@@ -294,7 +296,12 @@ pub(crate) fn definition(
         max: parameter.max.map(Into::into),
         condition: parameter.condition.map(|condition| ParameterCondition {
             key: condition.key,
-            values: condition.values.into_iter().map(Into::into).collect(),
+            values: condition
+                .values
+                .into_iter()
+                .map(|value| value.map(Into::into))
+                .collect(),
+            negated: condition.negated,
         }),
     }
 }

@@ -119,8 +119,10 @@ function ParameterField({
       />
     );
   } else {
-    // An empty entry for none, for „verschieden“, or while nothing is chosen.
-    const empty = varied ? VARIED : parameter.optional ? "–" : text === "" ? "" : null;
+    // An empty entry for none („keines“ for a Storey), for „verschieden“, or while nothing is
+    // chosen.
+    const none = parameter.kind === "storey" ? "keines" : "–";
+    const empty = varied ? VARIED : parameter.optional ? none : text === "" ? "" : null;
     field = (
       <select
         className="field-input"

@@ -92,7 +92,7 @@ test("a double click on a wall opens its settings in groups, with only the field
     within(dialog)
       .getAllByRole("group")
       .map((group) => group.querySelector("legend")?.textContent),
-  ).toEqual(["Geometrie", "Aufbau", "Darstellung"]);
+  ).toEqual(["Geometrie", "Geschosse", "Aufbau", "Darstellung"]);
   expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");
   expect(within(dialog).getByRole("textbox", { name: "Dicke (m)" })).toHaveValue("0.24");
   expect(within(dialog).getByRole("combobox", { name: "Bezugsseite" })).toHaveValue("center");
@@ -268,6 +268,59 @@ test("a height outside its bounds greys out OK, and a blocked change keeps the d
   expect(screen.getByRole("dialog", { name: "Einstellungen" })).toBeInTheDocument();
 });
 
+test("with an upper Storey chosen the height gives way to the offset at the top, and „keines“ brings it back", async () => {
+  const project = musterhaus();
+  project.storeys = [
+    ...project.storeys,
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+
+  const storeys = within(dialog).getByRole("group", { name: "Geschosse" });
+  expect(within(storeys).getByRole("textbox", { name: "Versatz (m)" })).toHaveValue("0.00");
+  const topStorey = within(storeys).getByRole("combobox", { name: "Oberes Geschoss" });
+  expect(topStorey).toHaveValue("");
+  expect(
+    within(topStorey)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["keines", "Erdgeschoss", "Obergeschoss"]);
+  expect(within(storeys).queryByRole("textbox", { name: "Versatz oben (m)" })).toBeNull();
+
+  fireEvent.change(topStorey, { target: { value: "storey-upper" } });
+
+  expect(within(dialog).queryByRole("textbox", { name: "Höhe (m)" })).toBeNull();
+  const topOffset = within(storeys).getByRole("textbox", { name: "Versatz oben (m)" });
+  fireEvent.change(topOffset, { target: { value: "-0,2" } });
+  fireEvent.change(within(storeys).getByRole("textbox", { name: "Versatz (m)" }), {
+    target: { value: "-0.3" },
+  });
+
+  fireEvent.change(topStorey, { target: { value: "" } });
+  expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");
+  expect(within(storeys).queryByRole("textbox", { name: "Versatz oben (m)" })).toBeNull();
+  fireEvent.change(topStorey, { target: { value: "storey-upper" } });
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["wall-001"],
+    [
+      { key: "baseOffset", value: -0.3 },
+      { key: "topStorey", value: "storey-upper" },
+      { key: "topOffset", value: -0.2 },
+    ],
+  );
+});
+
 test("in 3D a double click on a wall selects it and opens its settings", async () => {
   const project = mockProject(FOLDER, "Musterhaus");
   project.scenes = [
@@ -322,7 +375,7 @@ test("the parameter list marks a field without a valid number and leaves out fie
       optional: false,
       min: { value: 1, inclusive: true },
       max: null,
-      condition: { key: "mode", values: ["b"] },
+      condition: { key: "mode", values: ["b"], negated: false },
     },
   ];
   const onEdit = vi.fn();
