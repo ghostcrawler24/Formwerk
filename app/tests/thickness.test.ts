@@ -5,8 +5,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
 /**
- * „Dicke ändern“ has no place in the floor plan (Nachtrag 2 of the spec #36); the settings
- * dialog of M3 will call it. Until then this test keeps the mock of `changeThickness` from
+ * Keeps the mock of `changeThickness`, which the infobox calls (see infobox.test.tsx), from
  * drifting away from the kernel.
  */
 test("the mock gives a wall a new thickness with its mesh as one Undo Step and blocks a thickness of zero like the kernel", async () => {

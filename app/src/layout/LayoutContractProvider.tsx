@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
-import type { Action, LayoutContract, Status, StatusField } from "./contract";
+import type { Action, InfoboxField, LayoutContract, Status, StatusField } from "./contract";
 
 /**
  * What a shell decides by itself: which dialog is open and which tab is shown. The rest of
@@ -21,8 +21,8 @@ import type { Action, LayoutContract, Status, StatusField } from "./contract";
 export type ShellNavigation = Pick<LayoutContract, "openDialog" | "closeDialog" | "openTab">;
 
 /**
- * What components write for others to show: the fields of the status bar and the offered
- * actions. Kept outside React state, so that writing, e.g. the coordinates on every move
+ * What components write for others to show: the fields of the status bar, the offered
+ * actions and the fields of the infobox. Kept outside React state, so that writing, e.g. the coordinates on every move
  * of the pointer, renders only the components that show it.
  */
 class LayoutContractBoard {
@@ -30,6 +30,9 @@ class LayoutContractBoard {
   /** By id, in the order they were first offered, with the component that offers each. */
   readonly #actions = new Map<string, { owner: string; action: Action }>();
   #actionList: readonly Action[] = [];
+  /** By component, in the order they were first offered. */
+  readonly #infobox = new Map<string, readonly InfoboxField[]>();
+  #infoboxList: readonly InfoboxField[] = [];
   readonly #listeners = new Set<() => void>();
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -40,6 +43,8 @@ class LayoutContractBoard {
   readonly status = (): Status => this.#status;
 
   readonly actions = (): readonly Action[] => this.#actionList;
+
+  readonly infobox = (): readonly InfoboxField[] => this.#infoboxList;
 
   setStatus(field: StatusField, text: string | null): void {
     if (this.#status[field] === text) {
@@ -64,6 +69,27 @@ class LayoutContractBoard {
       this.#actions.delete(id);
       this.#actionsChanged();
     }
+  }
+
+  /** Offers `fields` for `owner` in the infobox, replacing what `owner` offered before. */
+  offerInfobox(owner: string, fields: readonly InfoboxField[]): void {
+    if (fields.length === 0) {
+      this.withdrawInfobox(owner);
+      return;
+    }
+    this.#infobox.set(owner, fields);
+    this.#infoboxChanged();
+  }
+
+  withdrawInfobox(owner: string): void {
+    if (this.#infobox.delete(owner)) {
+      this.#infoboxChanged();
+    }
+  }
+
+  #infoboxChanged(): void {
+    this.#infoboxList = [...this.#infobox.values()].flat();
+    this.#changed();
   }
 
   #actionsChanged(): void {
@@ -161,4 +187,58 @@ export function useActions(): readonly Action[] {
 export function useStatus(): Status {
   const { board } = useLayoutContractContext();
   return useSyncExternalStore(board.subscribe, board.status);
+}
+
+/**
+ * Offers `fields` to the infobox while the component is mounted, in this order; whatever
+ * shows the infobox ({@link useInfoboxFields}) keeps them up to date when kind, label or
+ * value change. Offering no fields takes back what was offered. The latest `onCommit` and
+ * `onNext` of every render count.
+ */
+export function useInfobox(fields: readonly InfoboxField[]): void {
+  const { board } = useLayoutContractContext();
+  const owner = useId();
+  const latest = useRef(fields);
+  useLayoutEffect(() => {
+    latest.current = fields;
+  });
+  // What is shown of the fields; their functions come from `latest`.
+  const shown = JSON.stringify(
+    fields.map(({ kind, id, label, value }) => ({ kind, id, label, value })),
+  );
+  useEffect(() => {
+    const now = (id: string) => latest.current.find((field) => field.id === id);
+    board.offerInfobox(
+      owner,
+      latest.current.map((field): InfoboxField =>
+        field.kind === "length"
+          ? {
+              ...field,
+              onCommit: (metres) => {
+                const current = now(field.id);
+                return current?.kind === "length" ? current.onCommit(metres) : undefined;
+              },
+            }
+          : {
+              ...field,
+              onNext: () => {
+                const current = now(field.id);
+                if (current?.kind === "cycle") {
+                  current.onNext();
+                }
+              },
+            },
+      ),
+    );
+  }, [board, owner, shown]);
+  useEffect(() => () => board.withdrawInfobox(owner), [board, owner]);
+}
+
+/**
+ * The fields offered to the infobox, in the order they were first offered: for the
+ * component that shows them.
+ */
+export function useInfoboxFields(): readonly InfoboxField[] {
+  const { board } = useLayoutContractContext();
+  return useSyncExternalStore(board.subscribe, board.infobox);
 }

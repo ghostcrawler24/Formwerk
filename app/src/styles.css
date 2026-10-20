@@ -244,6 +244,52 @@ body {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* The infobox in the topbar: label, field and unit side by side, the metres in mono type
+   like the coordinates of the status bar; an invalid field gets the border of
+   `.field-input[aria-invalid]`. Empty, it takes no space. */
+.infobox {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+  padding: 0 8px;
+}
+
+.infobox:empty {
+  display: none;
+}
+
+.infobox-field {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.infobox-label {
+  color: var(--dim);
+}
+
+.infobox .infobox-metres {
+  width: 72px;
+  padding: 2px 6px;
+  font-family: var(--mono);
+  text-align: right;
+}
+
+.infobox-value {
+  min-width: 40px;
+}
+
+.infobox-next {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel2);
+  color: var(--text);
+  cursor: pointer;
+}
+
 /* The toggles of the side panels at the top right, like VS Code: a symbol each, in the
    accent colour while the panel is shown, greyed out without anything to show. */
 .shell-panel-toggles {

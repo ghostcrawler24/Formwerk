@@ -2,8 +2,8 @@
  * The layout contract (Layout-Vertrag): how a component of the UI gets onto the screen
  * without knowing where. A component is registered with an id, a title and the place it
  * would like to be at; the shell arranges what is registered. The component is never told
- * its place. Whatever it wants of the shell goes through {@link useLayoutContract} and
- * {@link useAction}, which work the same at every place.
+ * its place. Whatever it wants of the shell goes through {@link useLayoutContract},
+ * {@link useAction} and {@link useInfobox}, which work the same at every place.
  *
  * The shell of M4L (`Shell.tsx`, which replaced the fixed shell of M1) fulfils the
  * contract; M4 replaces the shell, not the contract and not the components. A shell checks the
@@ -13,7 +13,14 @@
 
 import type { ReactElement } from "react";
 
-export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutContractProvider";
+export {
+  useAction,
+  useActions,
+  useInfobox,
+  useInfoboxFields,
+  useLayoutContract,
+  useStatus,
+} from "./LayoutContractProvider";
 
 /**
  * The places of the layout: the bar at the top, the panels on the left and on the right,
@@ -94,6 +101,46 @@ export interface Action {
   readonly disabled?: boolean;
   /** Does it. */
   readonly run: () => void;
+}
+
+/**
+ * A field a component offers the infobox with {@link useInfobox}: the most important
+ * parameters of the selected component, changeable without a dialog. The shell of M4L shows
+ * the infobox in the topbar.
+ */
+export type InfoboxField = InfoboxLengthField | InfoboxCycleField;
+
+/**
+ * A length in metres, shown with three decimals and typed with a point or a comma. Enter or
+ * leaving the field commits a number greater than 0, rounded to millimetres, to `onCommit`;
+ * anything else marks the field and commits nothing. Escape drops what was typed.
+ */
+export interface InfoboxLengthField {
+  readonly kind: "length";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Dicke“. */
+  readonly label: string;
+  /** The value of the project, in metres. */
+  readonly value: number;
+  /**
+   * Changes the value to `metres`. The field keeps showing what was typed until the promise
+   * settles, then the value of the project.
+   */
+  readonly onCommit: (metres: number) => void | Promise<void>;
+}
+
+/** A value with a button that switches it to the next one, e.g. the Reference Side. */
+export interface InfoboxCycleField {
+  readonly kind: "cycle";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Bezugsseite“. */
+  readonly label: string;
+  /** The value of the project as shown, e.g. „Mitte“. */
+  readonly value: string;
+  /** Switches to the next value. */
+  readonly onNext: () => void;
 }
 
 /**

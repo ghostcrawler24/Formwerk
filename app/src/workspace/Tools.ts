@@ -13,6 +13,7 @@ import { useMoveMode } from "./MoveMode";
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useSplitMode } from "./SplitMode";
+import { useWallInfobox } from "./WallInfobox";
 import { useWallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
@@ -74,6 +75,8 @@ export interface Tools {
  * action „Ecken zusammenfügen“ joins two selected walls in their corner and cancels such an
  * action as well (see {@link useJoinCornersAction}); the action „Bezugsseite“ switches the
  * Reference Side of the selected walls, after the same (see {@link useReferenceSideAction}).
+ * With exactly one wall selected, the infobox shows its thickness and Reference Side (see
+ * {@link useWallInfobox}).
  */
 export function useTools({
   storeyId,
@@ -169,7 +172,19 @@ export function useTools({
   });
   useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
   useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
-  useReferenceSideAction({ selection, walls: scene.walls, onSwitch: cancelEdit, handleChange });
+  const switchReferenceSide = useReferenceSideAction({
+    selection,
+    walls: scene.walls,
+    onSwitch: cancelEdit,
+    handleChange,
+  });
+  useWallInfobox({
+    selection,
+    walls: scene.walls,
+    onChange: cancelEdit,
+    switchReferenceSide,
+    handleChange,
+  });
 
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {

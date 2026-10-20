@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { registrationsById, type Place, type Registration } from "./contract";
+import { Infobox } from "./Infobox";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 
 /**
@@ -22,6 +23,8 @@ import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractPr
  * their state. A side panel without registrations takes no space either, and its toggle
  * is greyed out. Which panels are shown lives only in memory (saving it per user comes
  * with M4).
+ *
+ * The infobox (see `useInfobox`) sits in the topbar, after the registered components there.
  *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
@@ -108,6 +111,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           {at("topbar").map((registration) => (
             <BarItem key={registration.id} registration={registration} />
           ))}
+          <Infobox />
           <div className="shell-panel-toggles">
             <PanelToggle
               side="left"
