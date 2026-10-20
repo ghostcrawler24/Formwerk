@@ -1,5 +1,7 @@
 import type {
   BackendClient,
+  CadAttributeEdit,
+  CadAttributeList,
   ChangeResult,
   CornerMove,
   ErrorMessage,
@@ -86,6 +88,14 @@ export class TauriBackendClient implements BackendClient {
 
   changeProjectSettings(settings: ParameterSetting[]): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.changeProjectSettings(settings);
+  }
+
+  cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>> {
+    return commands.cadAttributes();
+  }
+
+  changeCadAttributes(edits: CadAttributeEdit[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeCadAttributes(edits);
   }
 
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {

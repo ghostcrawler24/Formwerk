@@ -6,6 +6,7 @@ import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
+import { ATTRIBUTE_EDITORS, AttributeEditor } from "./AttributeEditor";
 import { changeHandler, type ChangeHandler } from "./Changes";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
@@ -223,6 +224,14 @@ function workspaceRegistrations({
       place: "dialog",
       component: <ProjectSettingsDialog onChanged={onChanged} />,
     },
+    ...ATTRIBUTE_EDITORS.map(
+      ({ kind, id, label }): Registration => ({
+        id,
+        title: label,
+        place: "dialog",
+        component: <AttributeEditor kind={kind} dialogId={id} onChanged={onChanged} />,
+      }),
+    ),
     {
       id: OBJECT_SETTINGS_DIALOG,
       title: "Einstellungen",

@@ -3,6 +3,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 mod axis_arc;
+mod cad_attribute_change;
 mod cad_attributes;
 mod cad_validation;
 mod change_application;
@@ -28,6 +29,10 @@ mod wall_split;
 mod writing;
 
 pub use axis_arc::AxisArc;
+pub use cad_attribute_change::{
+    CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
+    new_cad_attribute_values, objects_on_hidden_layers,
+};
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind};
 pub use change_application::{
     ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,

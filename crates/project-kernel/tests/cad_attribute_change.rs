@@ -1,0 +1,287 @@
+//! „Attribute ändern“ (`ChangeCadAttributes`): creating, changing and deleting entries of
+//! the CAD Attributes under `cad/` in one change, the parameter list of a kind, and how
+//! often each entry is used, at Seam A (ADR 0001).
+
+use project_kernel::{
+    CadAttributeEdit, CadAttributeKind, ChangeStatus, ParameterKind, ParameterSetting,
+    ParameterValue, ProjectChange, ProjectKernelError, apply_change, cad_attribute_parameter_list,
+    cad_attribute_usages, cad_attribute_values, load_project,
+};
+
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+use project_fixture::ProjectFixture;
+
+fn read(fixture: &ProjectFixture, path: &str) -> String {
+    std::fs::read_to_string(fixture.path().join(path)).unwrap()
+}
+
+fn set(key: &str, value: ParameterValue) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value: Some(value),
+    }
+}
+
+fn name(name: &str) -> ParameterSetting {
+    set("name", ParameterValue::Text(name.to_string()))
+}
+
+fn visible(visible: bool) -> ParameterSetting {
+    set("visible", ParameterValue::Switch(visible))
+}
+
+fn change(edits: Vec<CadAttributeEdit>) -> ProjectChange {
+    ProjectChange::ChangeCadAttributes(edits)
+}
+
+#[test]
+fn a_layer_has_a_name_and_is_visible_or_not() {
+    let list = cad_attribute_parameter_list(CadAttributeKind::Layer);
+
+    let keys: Vec<(&str, &ParameterKind)> = list
+        .iter()
+        .map(|parameter| (parameter.key.as_str(), &parameter.kind))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("name", &ParameterKind::Text),
+            ("visible", &ParameterKind::Switch)
+        ]
+    );
+}
+
+#[test]
+fn a_new_layer_gets_the_next_id_and_goes_to_the_end_of_its_file() {
+    let fixture = ProjectFixture::new();
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change(vec![CadAttributeEdit::Create {
+            kind: CadAttributeKind::Layer,
+            settings: vec![name("Möbel"), visible(false)],
+        }]),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    assert_eq!(outcome.new_entity_ids(), ["layer-002"]);
+    assert_eq!(
+        read(&fixture, "cad/layers.json"),
+        r#"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "layer-001",
+      "name": "Wand",
+      "visible": true
+    },
+    {
+      "id": "layer-002",
+      "name": "Möbel",
+      "visible": false
+    }
+  ]
+}
+"#
+    );
+    assert!(read(&fixture, "id-counters.json").contains(r#""layer": 2"#));
+}
+
+#[test]
+fn creating_changing_and_deleting_in_one_change_writes_each_file_once() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "cad/layers.json",
+        r#"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    { "id": "layer-001", "name": "Wand", "visible": true, "remark": "kept" },
+    { "id": "layer-007", "name": "Alt", "visible": true }
+  ]
+}
+"#,
+    );
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change(vec![
+            CadAttributeEdit::Change {
+                id: "layer-001".to_string(),
+                settings: vec![name("Wände"), visible(false)],
+            },
+            CadAttributeEdit::Delete {
+                id: "layer-007".to_string(),
+            },
+            CadAttributeEdit::Create {
+                kind: CadAttributeKind::Layer,
+                settings: vec![name("Neu"), visible(true)],
+            },
+        ]),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    // IDs never come back: the deleted layer-007 is above the counter.
+    assert_eq!(outcome.new_entity_ids(), ["layer-008"]);
+    let paths: Vec<String> = outcome
+        .changed_records()
+        .iter()
+        .map(|record| record.path().to_string_lossy().replace('\\', "/"))
+        .collect();
+    assert_eq!(paths, ["cad/layers.json", "id-counters.json"]);
+    assert_eq!(
+        read(&fixture, "cad/layers.json"),
+        r#"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "layer-001",
+      "name": "Wände",
+      "visible": false,
+      "remark": "kept"
+    },
+    {
+      "id": "layer-008",
+      "name": "Neu",
+      "visible": true
+    }
+  ]
+}
+"#
+    );
+}
+
+#[test]
+fn deleting_a_layer_in_use_is_blocked_and_leaves_the_files() {
+    let fixture = ProjectFixture::new();
+    let before = read(&fixture, "cad/layers.json");
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change(vec![CadAttributeEdit::Delete {
+            id: "layer-001".to_string(),
+        }]),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert!(
+        outcome
+            .report()
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.message()
+                == "3D Object wall-001 layerRef references missing Layer layer-001"),
+        "{:?}",
+        outcome.report().diagnostics()
+    );
+    assert_eq!(read(&fixture, "cad/layers.json"), before);
+}
+
+#[test]
+fn a_layer_without_a_name_is_blocked() {
+    let fixture = ProjectFixture::new();
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change(vec![CadAttributeEdit::Create {
+            kind: CadAttributeKind::Layer,
+            settings: vec![visible(true)],
+        }]),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+}
+
+#[test]
+fn unknown_ids_keys_and_values_of_the_wrong_kind_are_invalid_changes() {
+    let fixture = ProjectFixture::new();
+    for (edit, expected) in [
+        (
+            CadAttributeEdit::Change {
+                id: "layer-099".to_string(),
+                settings: vec![name("X")],
+            },
+            "layer-099 is no CAD Attribute of the project",
+        ),
+        (
+            CadAttributeEdit::Delete {
+                id: "wall-001".to_string(),
+            },
+            "wall-001 is no CAD Attribute of the project",
+        ),
+        (
+            CadAttributeEdit::Create {
+                kind: CadAttributeKind::Layer,
+                settings: vec![name("X"), set("colour", ParameterValue::Number(1.0))],
+            },
+            "colour is no parameter of a Layer",
+        ),
+        (
+            CadAttributeEdit::Change {
+                id: "layer-001".to_string(),
+                settings: vec![set("visible", ParameterValue::Number(1.0))],
+            },
+            "visible takes on or off",
+        ),
+    ] {
+        let error = apply_change(fixture.path(), &change(vec![edit])).unwrap_err();
+
+        match error {
+            ProjectKernelError::InvalidChange { reason } => assert_eq!(reason, expected),
+            other => panic!("expected an invalid change, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn undo_gives_every_file_its_text_back() {
+    let fixture = ProjectFixture::new();
+    let before = read(&fixture, "cad/layers.json");
+    let outcome = apply_change(
+        fixture.path(),
+        &change(vec![CadAttributeEdit::Change {
+            id: "layer-001".to_string(),
+            settings: vec![visible(false)],
+        }]),
+    )
+    .unwrap();
+
+    apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+
+    assert_eq!(read(&fixture, "cad/layers.json"), before);
+}
+
+#[test]
+fn the_values_of_an_entry_follow_its_parameter_list() {
+    let fixture = ProjectFixture::new();
+    let snapshot = load_project(fixture.path()).unwrap();
+    let layer = &snapshot.cad_attributes()[0];
+
+    assert_eq!(cad_attribute_values(layer), [name("Wand"), visible(true)]);
+}
+
+#[test]
+fn usages_count_the_components_and_entries_that_reference_an_entry() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "cad/layers.json",
+        r#"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    { "id": "layer-001", "name": "Wand", "visible": true },
+    { "id": "layer-002", "name": "Leer", "visible": true }
+  ]
+}
+"#,
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+
+    let usages = cad_attribute_usages(&snapshot);
+
+    assert_eq!(usages.get("layer-001"), Some(&1));
+    assert_eq!(usages.get("layer-002"), None);
+}

@@ -7,8 +7,9 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
-    ChangeResult, CornerMove, ErrorMessage, ModelCommit, NewWall, ObjectParameter, Orchestrator,
-    ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState, RecentProject, WallSplit,
+    CadAttributeEdit, CadAttributeList, ChangeResult, CornerMove, ErrorMessage, ModelCommit,
+    NewWall, ObjectParameter, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
+    ProjectState, RecentProject, WallSplit,
 };
 use tauri::{State, Window};
 
@@ -233,6 +234,38 @@ pub fn change_project_settings(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .change_project_settings(&settings)
+        .map_err(ErrorMessage::from)
+}
+
+/// The CAD Attributes of the open project for the attribute editors, one list per kind
+/// (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly): the parameter list
+/// of an entry, the values a new entry starts with, and each entry with its values and how
+/// many components and other entries use it. An error without an open project.
+#[tauri::command]
+#[specta::specta]
+pub fn cad_attributes(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+) -> Result<Vec<CadAttributeList>, ErrorMessage> {
+    lock(&orchestrator)
+        .cad_attributes()
+        .map_err(ErrorMessage::from)
+}
+
+/// „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
+/// open project as `edits` say, all in one change, the Undo Step „Attribute ändern“. A new
+/// entry gets its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a
+/// Layer a wall is on) is a result with its message („Die Attribute wurden nicht geändert:
+/// …“), not an error; an error means there is no open project, the kernel refuses the
+/// change as invalid (an unknown ID or key, a value of the wrong kind), or the project
+/// folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_cad_attributes(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    edits: Vec<CadAttributeEdit>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .change_cad_attributes(&edits)
         .map_err(ErrorMessage::from)
 }
 

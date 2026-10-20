@@ -28,6 +28,7 @@ export const PARAMETER_GROUPS: readonly {
   { group: "projectInfo", label: "Projektinfo" },
   { group: "units", label: "Einheiten" },
   { group: "elevation", label: "Höhenbezug" },
+  { group: "general", label: "Allgemein" },
 ];
 
 /** Shown in an empty field whose components have different values. */

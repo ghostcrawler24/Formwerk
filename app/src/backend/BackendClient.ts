@@ -1,6 +1,9 @@
 import type {
   AllStoreysScene,
+  CadAttributeEdit,
+  CadAttributeEntry,
   CadAttributeKind,
+  CadAttributeList,
   ChangeResult,
   ChangeStatus,
   CornerMove,
@@ -38,7 +41,10 @@ import type {
 
 export type {
   AllStoreysScene,
+  CadAttributeEdit,
+  CadAttributeEntry,
   CadAttributeKind,
+  CadAttributeList,
   ChangeResult,
   ChangeStatus,
   CornerMove,
@@ -229,6 +235,27 @@ export interface BackendClient {
    * empty project name), or the project folder could not be read or written.
    */
   changeProjectSettings(settings: ParameterSetting[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * The CAD Attributes of the open project for the attribute editors, one list per kind
+   * (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly): the parameter
+   * list of an entry, the values a new entry starts with (`newValues`), and each entry with
+   * its values and `usages`, how many components and other entries use it. An error without
+   * an open project.
+   */
+  cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>>;
+
+  /**
+   * „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
+   * open project as `edits` say, all in one change, the Undo Step „Attribute ändern“; a new
+   * entry gets its ID from the core. A change that would give the project a Validation
+   * Error (e.g. deleting a Layer a wall is on) is `blocked`, nothing is written, and
+   * `message` reads „Die Attribute wurden nicht geändert: …“. An error means there is no
+   * open project, the kernel refuses the change as invalid („invalid change: …“: an unknown
+   * ID or key, a value of the wrong kind), or the project folder could not be read or
+   * written.
+   */
+  changeCadAttributes(edits: CadAttributeEdit[]): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
    * Rückgängig: takes back the latest change of the open project, its Undo Step, which

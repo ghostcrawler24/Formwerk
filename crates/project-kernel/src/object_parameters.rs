@@ -40,6 +40,8 @@ pub enum ParameterGroup {
     Units,
     /// „Höhenbezug“, of the Project Settings.
     Elevation,
+    /// „Allgemein“, of a CAD Attribute entry.
+    General,
 }
 
 /// What a parameter holds and so which field the dialog shows for it.

@@ -214,6 +214,37 @@ async changeProjectSettings(settings: ParameterSetting[]) : Promise<Result<Chang
 }
 },
 /**
+ * The CAD Attributes of the open project for the attribute editors, one list per kind
+ * (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly): the parameter list
+ * of an entry, the values a new entry starts with, and each entry with its values and how
+ * many components and other entries use it. An error without an open project.
+ */
+async cadAttributes() : Promise<Result<CadAttributeList[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("cad_attributes") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
+ * open project as `edits` say, all in one change, the Undo Step „Attribute ändern“. A new
+ * entry gets its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a
+ * Layer a wall is on) is a result with its message („Die Attribute wurden nicht geändert:
+ * …“), not an error; an error means there is no open project, the kernel refuses the
+ * change as invalid (an unknown ID or key, a value of the wrong kind), or the project
+ * folder could not be read or written.
+ */
+async changeCadAttributes(edits: CadAttributeEdit[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_cad_attributes", { edits }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Rückgängig: takes back the latest change of the open project, its Undo Step (named in
  * `ProjectState.undo`), through the Project Kernel, which restores the files the change
  * changed and validates the result like every change. A blocked Rückgängig keeps its step
@@ -358,9 +389,53 @@ export type AngleUnit = "deg"
  */
 export type AreaUnit = "m2"
 /**
+ * One edit of „Attribute ändern“, as the UI sends it.
+ */
+export type CadAttributeEdit = 
+/**
+ * A new entry of `kind` with the values of `settings`; the kernel gives it its ID.
+ */
+{ action: "create"; kind: CadAttributeKind; settings: ParameterSetting[] } | 
+/**
+ * The entry `id` gets the values of `settings`.
+ */
+{ action: "change"; id: string; settings: ParameterSetting[] } | 
+/**
+ * The entry `id` is deleted.
+ */
+{ action: "delete"; id: string }
+/**
+ * One entry of a CAD Attribute.
+ */
+export type CadAttributeEntry = { id: string; name: string; 
+/**
+ * The value of each parameter of its kind's list (never `varied`).
+ */
+values: ObjectParameter[]; 
+/**
+ * How many components and other entries use it; it cannot be deleted while above 0.
+ */
+usages: number }
+/**
  * Kind of a CAD Attribute, one per file under `cad/`.
  */
 export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly"
+/**
+ * The entries of one kind of CAD Attribute, for its editor.
+ */
+export type CadAttributeList = { kind: CadAttributeKind; 
+/**
+ * The parameter list of an entry of the kind, e.g. name and „Sichtbar“ of a Layer.
+ */
+parameters: ParameterDefinition[]; 
+/**
+ * The values a new entry starts with, e.g. „Neuer Layer“, shown.
+ */
+newValues: ObjectParameter[]; 
+/**
+ * The entries, in the order of their file.
+ */
+entries: CadAttributeEntry[] }
 /**
  * Result of a change to the open project.
  */
@@ -599,9 +674,10 @@ max: ParameterBound | null;
 condition: ParameterCondition | null }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
- * and for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“.
+ * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, and „Allgemein“ for
+ * a CAD Attribute entry.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on

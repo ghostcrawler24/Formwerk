@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::cad_attribute_change::{CadAttributeEdit, change_cad_attributes};
 use crate::cad_attributes::{complete_cad_attributes, wall_layer};
 use crate::connection::{RecordEdits, WallConnections, WallEndRef};
 use crate::corner_join::join_corners;
@@ -85,6 +86,13 @@ pub enum ProjectChange {
     /// wrong kind or an option the list does not have, and an empty project name are an
     /// invalid change.
     ChangeProjectSettings(Vec<ParameterSetting>),
+    /// „Attribute ändern“: the edits, in their order, of entries of the CAD Attributes under
+    /// `cad/`, of any kinds, as one change over every file it touches (see
+    /// [`crate::cad_attribute_parameter_list`]). A new entry gets the next ID of its kind,
+    /// in [`ChangeOutcome::new_entity_ids`]. Deleting an entry that is still used is
+    /// blocked by the reference that no longer resolves. An unknown ID, an unknown key and
+    /// a value of the wrong kind are an invalid change.
+    ChangeCadAttributes(Vec<CadAttributeEdit>),
     /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
     /// plan, are lengthened or shortened up to the intersection of their axes, each at its
     /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall,
@@ -261,6 +269,7 @@ pub fn apply_change(
         ProjectChange::ChangeProjectSettings(settings) => {
             change_project_settings(&snapshot, settings).map(|records| (Vec::new(), records))
         }
+        ProjectChange::ChangeCadAttributes(edits) => change_cad_attributes(&snapshot, edits),
         ProjectChange::JoinCorners(wall_ids) => {
             join_corners(&snapshot, wall_ids).map(|records| (Vec::new(), records))
         }

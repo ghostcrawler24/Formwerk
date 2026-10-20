@@ -1,0 +1,327 @@
+import { useEffect, useState, type FormEvent } from "react";
+
+import type {
+  CadAttributeEdit,
+  CadAttributeKind,
+  CadAttributeList,
+  ObjectParameter,
+  ProjectState,
+  ProjectUnits,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { useAction, useLayoutContract } from "../layout/contract";
+import { changeHandler } from "./Changes";
+import { changedSettings, initialForm, type ParameterForm } from "./ParameterForm";
+import { ParameterList } from "./ParameterList";
+import { useUnits } from "./Units";
+
+/**
+ * The kinds of CAD Attribute that have an editor, each with its entry in the menu
+ * „Attribute“, the id of its dialog with the layout contract and of its action, and the
+ * title of the dialog.
+ */
+export const ATTRIBUTE_EDITORS: readonly {
+  readonly kind: CadAttributeKind;
+  readonly id: string;
+  readonly label: string;
+  readonly title: string;
+}[] = [
+  {
+    kind: "layer",
+    id: "attributes-layer",
+    label: "Layer",
+    title: "Layer anlegen, umbenennen, ein- und ausblenden",
+  },
+];
+
+/**
+ * Offers an entry of the menu „Attribute“ per kind of {@link ATTRIBUTE_EDITORS} while the
+ * calling component is mounted: it opens the editor of that kind.
+ */
+export function useAttributeActions(): void {
+  const contract = useLayoutContract();
+  for (const editor of ATTRIBUTE_EDITORS) {
+    // ATTRIBUTE_EDITORS is constant, so the hooks are always called in the same order.
+    useAction({
+      id: editor.id,
+      label: editor.label,
+      menu: "attributes",
+      title: editor.title,
+      run: () => contract.openDialog(editor.id),
+    });
+  }
+}
+
+/**
+ * One entry as the editor holds it until OK: an entry of the project (`id`) or a new one
+ * (`id` `null`), the values it had when the editor opened and what its fields hold now.
+ */
+interface Draft {
+  /** Tells the drafts apart, new ones included. */
+  readonly key: string;
+  readonly id: string | null;
+  readonly values: readonly ObjectParameter[];
+  readonly form: ParameterForm;
+  readonly usages: number;
+}
+
+/**
+ * The building block „Attribut-Editor“, the same for every kind of CAD Attribute (see
+ * {@link ATTRIBUTE_EDITORS}): on the left the list of the entries of `kind` with a search
+ * field, „Neu“, „Duplizieren“ and „Löschen“, on the right the building block
+ * „Parameterliste“ for the chosen entry, below OK and „Abbrechen“. Each entry shows how many
+ * components and other entries use it; while that is more than none, „Löschen“ is greyed
+ * out.
+ *
+ * Everything stays in the editor until OK, which sends every new, changed and deleted entry
+ * as one `changeCadAttributes`, the Undo Step „Attribute ändern“; without a change it only
+ * closes. Accepted, the editor closes and the new project state goes to `onChanged`;
+ * blocked or an error, it stays open and shows the core's message. While a field holds no
+ * valid value, OK is greyed out. „Abbrechen“ and Escape throw everything away. It is
+ * mounted only while it is open, so it loads anew every time.
+ */
+export function AttributeEditor({
+  kind,
+  dialogId,
+  onChanged,
+}: {
+  kind: CadAttributeKind;
+  dialogId: string;
+  onChanged: (state: ProjectState) => void;
+}) {
+  const backend = useBackend();
+  const contract = useLayoutContract();
+  const units = useUnits();
+  const [list, setList] = useState<CadAttributeList | null>(null);
+  const [drafts, setDrafts] = useState<readonly Draft[]>([]);
+  const [deleted, setDeleted] = useState<readonly string[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [newCount, setNewCount] = useState(0);
+  // Why the core did not change the attributes, until the next try.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const close = () => contract.closeDialog(dialogId);
+
+  useEffect(() => {
+    let current = true;
+    void backend.cadAttributes().then((attributes) => {
+      if (!current) {
+        return;
+      }
+      if (attributes.status === "error") {
+        setRefusal(attributes.error.message);
+        return;
+      }
+      const loaded = attributes.data.find((candidate) => candidate.kind === kind) ?? null;
+      setList(loaded);
+      if (loaded !== null) {
+        setDrafts(
+          loaded.entries.map((entry) => ({
+            key: entry.id,
+            id: entry.id,
+            values: entry.values,
+            form: initialForm(loaded.parameters, entry.values, units),
+            usages: entry.usages,
+          })),
+        );
+        setSelected(loaded.entries[0]?.id ?? null);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, kind, units]);
+
+  const parameters = list?.parameters ?? [];
+  const edits = list === null ? null : editsOf(kind, list, drafts, deleted, units);
+  const chosen = drafts.find((draft) => draft.key === selected) ?? null;
+  const needle = search.trim().toLowerCase();
+  const shown = drafts.filter((draft) => nameOf(draft).toLowerCase().includes(needle));
+
+  /** Adds a new entry with `form` after the others and chooses it. */
+  function add(form: ParameterForm) {
+    const key = `new-${newCount + 1}`;
+    setNewCount((count) => count + 1);
+    setDrafts((current) => [...current, { key, id: null, values: [], form, usages: 0 }]);
+    setSelected(key);
+  }
+
+  function remove(draft: Draft) {
+    if (draft.usages > 0) {
+      return;
+    }
+    if (draft.id !== null) {
+      setDeleted((current) => [...current, draft.id as string]);
+    }
+    const index = drafts.indexOf(draft);
+    const rest = drafts.filter((other) => other !== draft);
+    setDrafts(rest);
+    setSelected(rest[Math.min(index, rest.length - 1)]?.key ?? null);
+  }
+
+  async function confirm(event: FormEvent) {
+    event.preventDefault();
+    if (busy || edits === null) {
+      return;
+    }
+    if (edits.length === 0) {
+      close();
+      return;
+    }
+    setBusy(true);
+    setRefusal(null);
+    try {
+      // The core's message stays in the editor, not in a toast.
+      const handleChange = changeHandler(onChanged, setRefusal);
+      if (handleChange(await backend.changeCadAttributes(edits)) === "accepted") {
+        close();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="dialog-form attribute-form" onSubmit={(event) => void confirm(event)}>
+      <div className="attribute-editor">
+        <div className="attribute-entries">
+          <input
+            className="field-input"
+            type="search"
+            aria-label="Suchen"
+            placeholder="Suchen"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <ul className="attribute-list" role="listbox" aria-label="Einträge">
+            {shown.map((draft) => (
+              <li
+                key={draft.key}
+                role="option"
+                aria-selected={draft.key === selected}
+                className="attribute-item"
+                onClick={() => setSelected(draft.key)}
+              >
+                <span className="attribute-name">{nameOf(draft)}</span>
+                {draft.usages > 0 ? (
+                  <span
+                    className="attribute-usages"
+                    title={`Verwendet von ${draft.usages} Bauteilen oder Attributen`}
+                  >
+                    {draft.usages}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <div className="attribute-buttons">
+            <button
+              type="button"
+              className="btn"
+              disabled={list === null}
+              onClick={() => {
+                if (list !== null) {
+                  add(initialForm(list.parameters, list.newValues, units));
+                }
+              }}
+            >
+              Neu
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={chosen === null}
+              onClick={() => {
+                if (chosen !== null) {
+                  add({ ...chosen.form, name: `${nameOf(chosen)} Kopie` });
+                }
+              }}
+            >
+              Duplizieren
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={chosen === null || chosen.usages > 0}
+              title={
+                chosen !== null && chosen.usages > 0
+                  ? `Wird von ${chosen.usages} Bauteilen oder Attributen verwendet`
+                  : undefined
+              }
+              onClick={() => {
+                if (chosen !== null) {
+                  remove(chosen);
+                }
+              }}
+            >
+              Löschen
+            </button>
+          </div>
+        </div>
+        <div className="attribute-settings">
+          {chosen === null ? null : (
+            <ParameterList
+              parameters={parameters}
+              values={chosen.values}
+              form={chosen.form}
+              onEdit={(key, text) =>
+                setDrafts((current) =>
+                  current.map((draft) =>
+                    draft === chosen ? { ...draft, form: { ...draft.form, [key]: text } } : draft,
+                  ),
+                )
+              }
+            />
+          )}
+        </div>
+      </div>
+      {refusal === null ? null : (
+        <p className="dialog-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
+      <div className="dialog-buttons">
+        <button type="submit" className="btn primary" disabled={busy || edits === null}>
+          OK
+        </button>
+        <button type="button" className="btn" onClick={close}>
+          Abbrechen
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** The name a draft shows in the list: what its field „Name“ holds. */
+function nameOf(draft: Draft): string {
+  return draft.form.name ?? "";
+}
+
+/**
+ * What OK sends: a change per entry of the project with a changed field, in the order of
+ * the list, then each new entry with all its fields, then each deleted entry; `null` while a
+ * field of any entry holds no valid value.
+ */
+function editsOf(
+  kind: CadAttributeKind,
+  list: CadAttributeList,
+  drafts: readonly Draft[],
+  deleted: readonly string[],
+  units: ProjectUnits,
+): CadAttributeEdit[] | null {
+  const changes: CadAttributeEdit[] = [];
+  const creates: CadAttributeEdit[] = [];
+  for (const draft of drafts) {
+    const settings = changedSettings(list.parameters, draft.values, draft.form, units);
+    if (settings === null) {
+      return null;
+    }
+    if (draft.id === null) {
+      creates.push({ action: "create", kind, settings });
+    } else if (settings.length > 0) {
+      changes.push({ action: "change", id: draft.id, settings });
+    }
+  }
+  return [...changes, ...creates, ...deleted.map((id): CadAttributeEdit => ({ action: "delete", id }))];
+}

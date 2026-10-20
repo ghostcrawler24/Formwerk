@@ -39,7 +39,8 @@ pub struct ParameterDefinition {
 }
 
 /// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
-/// and for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“.
+/// for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, and „Allgemein“ for
+/// a CAD Attribute entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterGroup {
@@ -50,6 +51,7 @@ pub enum ParameterGroup {
     ProjectInfo,
     Units,
     Elevation,
+    General,
 }
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
@@ -70,7 +72,7 @@ pub enum ParameterKind {
 }
 
 /// Kind of a CAD Attribute, one per file under `cad/`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum CadAttributeKind {
     Layer,
@@ -287,6 +289,7 @@ pub(crate) fn definition(
             project_kernel::ParameterGroup::ProjectInfo => ParameterGroup::ProjectInfo,
             project_kernel::ParameterGroup::Units => ParameterGroup::Units,
             project_kernel::ParameterGroup::Elevation => ParameterGroup::Elevation,
+            project_kernel::ParameterGroup::General => ParameterGroup::General,
         },
         kind,
         attribute_kind,

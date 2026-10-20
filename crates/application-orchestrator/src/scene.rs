@@ -5,6 +5,7 @@
 //! reference side, connections). For the floor plan it holds the walls' cut at the cut
 //! plane, with the tables of the Hatch Patterns and pens it is drawn with. For the 3D
 //! view, the scene of all Storeys holds the meshes of every Storey together.
+//! Components on a hidden Layer are left out of every scene.
 //!
 //! Only changed walls are built again (ADR 0004): the meshes stay in memory under the
 //! kernel's cache key of the wall, and only a wall with a key the orchestrator does not
@@ -15,7 +16,7 @@ use std::collections::{HashMap, HashSet};
 use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, StraightWall};
 use project_kernel::{
     ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_pens,
-    derive_surfaces, derive_wall_parameters,
+    derive_surfaces, derive_wall_parameters, objects_on_hidden_layers,
 };
 use serde::{Deserialize, Serialize};
 
@@ -385,7 +386,7 @@ pub(crate) struct WallMeshes {
 
 impl WallMeshes {
     /// The scenes and geometry hints of `snapshot`. Only walls whose Base Storey is a
-    /// Storey of the project are built, and only those with a new cache key go to the
+    /// Storey of the project and whose Layer is shown are built, and only those with a new cache key go to the
     /// engine; a rejection is kept like a mesh until the wall changes. Walls that no
     /// longer exist or have changed leave the memory.
     pub(crate) fn scenes(
@@ -394,6 +395,7 @@ impl WallMeshes {
         snapshot: &ProjectSnapshot,
     ) -> ProjectScenes {
         let storeys = snapshot.storeys();
+        let hidden = objects_on_hidden_layers(snapshot);
         let walls: Vec<WallParameters> = derive_wall_parameters(snapshot)
             .into_iter()
             .filter(|wall| {
@@ -401,6 +403,7 @@ impl WallMeshes {
                     .iter()
                     .any(|storey| storey.id() == wall.base_storey())
             })
+            .filter(|wall| !hidden.contains(wall.entity_id()))
             .collect();
 
         let current_keys: HashSet<&str> = walls.iter().map(cache_key).collect();

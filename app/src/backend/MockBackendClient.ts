@@ -1,6 +1,9 @@
 import type {
   AllStoreysScene,
   BackendClient,
+  CadAttributeEdit,
+  CadAttributeKind,
+  CadAttributeList,
   ChangeResult,
   CornerMove,
   ErrorMessage,
@@ -87,7 +90,18 @@ interface MockUndoStep {
   parameters?: { before: Map<string, MockWallParameters>; after: Map<string, MockWallParameters> };
   /** For „Projekt-Einstellungen ändern“: the project info the mock keeps, before and after. */
   projectInfo?: { before: MockProjectInfo; after: MockProjectInfo };
+  /** For „Attribute ändern“: the CAD Attributes the mock keeps, before and after. */
+  attributes?: { before: MockAttributes; after: MockAttributes };
 }
+
+/** An entry of a CAD Attribute in the mock: its ID and its values by parameter key. */
+interface MockAttributeEntry {
+  readonly id: string;
+  readonly values: Readonly<Record<string, ParameterValue | null>>;
+}
+
+/** The CAD Attributes of the open project in the mock, by kind. */
+type MockAttributes = Readonly<Record<CadAttributeKind, readonly MockAttributeEntry[]>>;
 
 /**
  * The Project Settings the project state does not hold (name and units it does), by key of
@@ -127,6 +141,66 @@ const MOCK_ASSEMBLIES = [
   },
   { value: "assembly-002", label: "Innenwand", thickness: 0.145, layers: [0.015, 0.115, 0.015] },
 ];
+
+/** Each kind of CAD Attribute with its ID prefix and its label in the kernel's messages. */
+const MOCK_ATTRIBUTE_KINDS: readonly { kind: CadAttributeKind; prefix: string; label: string }[] =
+  [
+    { kind: "layer", prefix: "layer", label: "Layer" },
+    { kind: "penSet", prefix: "pen-set", label: "Pen Set" },
+    { kind: "hatchPattern", prefix: "hatch", label: "Hatch Pattern" },
+    { kind: "surface", prefix: "surface", label: "Surface" },
+    { kind: "buildingMaterial", prefix: "material", label: "Building Material" },
+    { kind: "assembly", prefix: "assembly", label: "Assembly" },
+  ];
+
+/**
+ * The parameter list of an entry of `kind`, as the kernel describes it: a name, and for a
+ * Layer whether it is shown.
+ */
+function mockAttributeParameters(kind: CadAttributeKind): ParameterDefinition[] {
+  const parameter = (
+    key: string,
+    label: string,
+    parameterKind: ParameterDefinition["kind"],
+  ): ParameterDefinition => ({
+    key,
+    label,
+    group: "general",
+    kind: parameterKind,
+    attributeKind: null,
+    options: [],
+    optional: false,
+    min: null,
+    max: null,
+    condition: null,
+  });
+  const list = [parameter("name", "Name", "text")];
+  if (kind === "layer") {
+    list.push(parameter("visible", "Sichtbar", "switch"));
+  }
+  return list;
+}
+
+/** The values a new entry of `kind` starts with, like the kernel's. */
+function mockNewAttributeValues(kind: CadAttributeKind): Record<string, ParameterValue | null> {
+  return kind === "layer" ? { name: "Neuer Layer", visible: true } : { name: "Neu" };
+}
+
+/** The CAD Attributes of a project the mock was given: its Layers, materials, Assemblies. */
+const MOCK_ATTRIBUTES: MockAttributes = {
+  layer: MOCK_LAYERS.map(({ value, label }) => ({
+    id: value,
+    values: { name: label, visible: true },
+  })),
+  penSet: [],
+  hatchPattern: [],
+  surface: [],
+  buildingMaterial: MOCK_MATERIALS.map(({ value, label }) => ({
+    id: value,
+    values: { name: label },
+  })),
+  assembly: MOCK_ASSEMBLIES.map(({ value, label }) => ({ id: value, values: { name: label } })),
+};
 
 /** The parameter list of the wall, as the kernel describes it, with the mock's attributes. */
 const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
@@ -327,6 +401,10 @@ export class MockBackendClient implements BackendClient {
   #parameters = new Map<string, MockWallParameters>();
   /** The project info of the open project, given by „Projekt-Einstellungen ändern“. */
   #projectInfo: MockProjectInfo = NO_PROJECT_INFO;
+  /** The CAD Attributes of the open project, given by „Attribute ändern“. */
+  #attributes: MockAttributes = MOCK_ATTRIBUTES;
+  /** The highest number given out per ID prefix of a CAD Attribute, like `id-counters.json`. */
+  readonly #attributeCounters = new Map<string, number>();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -955,6 +1033,156 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
+   * The CAD Attributes of the open project, one list per kind like the core's: the mock's
+   * Layers, Building Materials and Assemblies (and what „Attribute ändern“ made of them),
+   * each with how many walls of the scenes use it.
+   */
+  cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const usages = this.#attributeUsages(open.project);
+    const shown = (
+      values: Readonly<Record<string, ParameterValue | null>>,
+      kind: CadAttributeKind,
+    ): ObjectParameter[] =>
+      mockAttributeParameters(kind).map(({ key }) => ({
+        key,
+        value: values[key] ?? null,
+        varied: false,
+      }));
+    return Promise.resolve({
+      status: "ok",
+      data: MOCK_ATTRIBUTE_KINDS.map(({ kind }) => ({
+        kind,
+        parameters: mockAttributeParameters(kind),
+        newValues: shown(mockNewAttributeValues(kind), kind),
+        entries: this.#attributes[kind].map((entry) => ({
+          id: entry.id,
+          name: String(entry.values.name ?? ""),
+          values: shown(entry.values, kind),
+          usages: usages.get(entry.id)?.length ?? 0,
+        })),
+      })),
+    });
+  }
+
+  /**
+   * „Attribute ändern“, one Undo Step: the edits in their order on the mock's CAD
+   * Attributes; a new entry gets the next ID of its kind, never given out again. Like the
+   * kernel, deleting an entry a wall uses is blocked with its text, and an unknown ID or key
+   * is an error. The scenes stay as they are.
+   */
+  changeCadAttributes(edits: CadAttributeEdit[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const before = this.#attributes;
+    const after: Record<CadAttributeKind, MockAttributeEntry[]> = {
+      layer: [...before.layer],
+      penSet: [...before.penSet],
+      hatchPattern: [...before.hatchPattern],
+      surface: [...before.surface],
+      buildingMaterial: [...before.buildingMaterial],
+      assembly: [...before.assembly],
+    };
+    const counters = new Map(this.#attributeCounters);
+    const kindOf = (id: string) =>
+      MOCK_ATTRIBUTE_KINDS.find(({ kind }) => before[kind].some((entry) => entry.id === id));
+    const unknownKey = (kind: CadAttributeKind, settings: ParameterSetting[]) => {
+      const keys = mockAttributeParameters(kind).map(({ key }) => key);
+      const label = MOCK_ATTRIBUTE_KINDS.find((entry) => entry.kind === kind)?.label ?? kind;
+      const unknown = settings.find(({ key }) => !keys.includes(key));
+      return unknown === undefined
+        ? null
+        : `invalid change: ${unknown.key} is no parameter of a ${label}`;
+    };
+    const withSettings = (
+      values: MockAttributeEntry["values"],
+      settings: ParameterSetting[],
+    ): MockAttributeEntry["values"] => ({
+      ...values,
+      ...Object.fromEntries(settings.map(({ key, value }) => [key, value])),
+    });
+    const deleted: string[] = [];
+    for (const edit of edits) {
+      if (edit.action === "create") {
+        const invalid = unknownKey(edit.kind, edit.settings);
+        if (invalid !== null) {
+          return error(invalid);
+        }
+        const prefix = MOCK_ATTRIBUTE_KINDS.find(({ kind }) => kind === edit.kind)?.prefix ?? "";
+        const ids = Object.values(after).flatMap((entries) => entries.map((entry) => entry.id));
+        const number = highestNumber(ids, prefix, counters.get(prefix) ?? 0) + 1;
+        counters.set(prefix, number);
+        after[edit.kind].push({
+          id: `${prefix}-${String(number).padStart(3, "0")}`,
+          values: withSettings({}, edit.settings),
+        });
+        continue;
+      }
+      const found = kindOf(edit.id);
+      if (found === undefined) {
+        return error(`invalid change: ${edit.id} is no CAD Attribute of the project`);
+      }
+      if (edit.action === "change") {
+        const invalid = unknownKey(found.kind, edit.settings);
+        if (invalid !== null) {
+          return error(invalid);
+        }
+        after[found.kind] = after[found.kind].map((entry) =>
+          entry.id === edit.id
+            ? { id: entry.id, values: withSettings(entry.values, edit.settings) }
+            : entry,
+        );
+      } else {
+        after[found.kind] = after[found.kind].filter((entry) => entry.id !== edit.id);
+        deleted.push(edit.id);
+      }
+    }
+
+    const usages = this.#attributeUsages(project);
+    const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
+      (usages.get(id) ?? []).map((wallId) => ({
+        severity: "error" as const,
+        entityId: wallId,
+        recordPath: `objects/${wallId}/object.json`,
+        message: `3D Object ${wallId} layerRef references missing Layer ${id}`,
+      })),
+    );
+    if (errors.length > 0) {
+      return blocked(this.#state(project), "Die Attribute wurden nicht geändert", errors);
+    }
+    for (const [prefix, number] of counters) {
+      this.#attributeCounters.set(prefix, number);
+    }
+    this.#attributes = after;
+    this.#folders.set(folder, { project, workingChanges: true });
+    this.#record({
+      name: "Attribute ändern",
+      before: project,
+      after: project,
+      attributes: { before, after },
+    });
+    return accepted(this.#state(project));
+  }
+
+  /** The walls of the scenes of `project` on each Layer, by its ID. */
+  #attributeUsages(project: ProjectState): Map<string, string[]> {
+    const usages = new Map<string, string[]>();
+    for (const wall of project.scenes.flatMap((scene) => scene.walls)) {
+      const layer = this.#wallParameters(project, wall.entityId)?.layerRef;
+      if (typeof layer === "string") {
+        usages.set(layer, [...(usages.get(layer) ?? []), wall.entityId]);
+      }
+    }
+    return usages;
+  }
+
+  /**
    * The parameter values of the wall `wallId` of `project`: thickness, Reference Side and
    * height from its scene data and mesh, the rest from {@link #parameters}; `null` if the
    * scenes have no such wall.
@@ -1358,6 +1586,9 @@ export class MockBackendClient implements BackendClient {
     if (step.projectInfo !== undefined) {
       this.#projectInfo = direction === "undo" ? step.projectInfo.before : step.projectInfo.after;
     }
+    if (step.attributes !== undefined) {
+      this.#attributes = direction === "undo" ? step.attributes.before : step.attributes.after;
+    }
     if (step.parameters !== undefined) {
       this.#parameters = new Map(
         direction === "undo" ? step.parameters.before : step.parameters.after,
@@ -1412,6 +1643,7 @@ export class MockBackendClient implements BackendClient {
     this.#openFolder = project.folder;
     this.#parameters = new Map();
     this.#projectInfo = NO_PROJECT_INFO;
+    this.#attributes = MOCK_ATTRIBUTES;
     this.#undoSteps = [];
     this.#redoSteps = [];
     const entry: RecentProject = {

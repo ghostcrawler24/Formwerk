@@ -631,6 +631,66 @@ body {
   border-color: var(--err, #d9534f);
 }
 
+/* The attribute editor: the list of entries with search and buttons on the left, the
+   parameter list of the chosen entry on the right. The chosen entry is filled in the accent
+   colour, like a pressed button; how often an entry is used stands at its right. */
+.dialog:has(.attribute-form) {
+  width: 600px;
+}
+
+.attribute-editor {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+}
+
+.attribute-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.attribute-list {
+  height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font-size: 12px;
+}
+
+.attribute-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.attribute-item[aria-selected="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.attribute-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attribute-usages {
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.attribute-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .storeys-tools {
   display: flex;
   gap: 8px;
