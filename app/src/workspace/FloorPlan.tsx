@@ -1,8 +1,13 @@
 import { useEffect } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
-import { useLayoutContract } from "../layout/contract";
-import { ViewportView, type ProjectPoint, type ViewportPointer } from "../viewport";
+import { useAction, useLayoutContract } from "../layout/contract";
+import {
+  ViewportView,
+  type ProjectPoint,
+  type ViewportLineWeight,
+  type ViewportPointer,
+} from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { useTools } from "./Tools";
@@ -21,7 +26,10 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
  * project coordinates, in the length unit of the project. A double click on a wall or Strg+T with a
- * selection hands the walls to `onOpenSettings` and opens the settings dialog.
+ * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
+ * lines in `lineWeight`; the switch „Dünne Linien“ hands the other one to
+ * `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
+ * keeps it while the tab is not shown and nothing goes to the backend.
  */
 export function FloorPlan({
   storey,
@@ -29,12 +37,16 @@ export function FloorPlan({
   cancelInputSignal,
   handleChange,
   onOpenSettings,
+  lineWeight,
+  onLineWeightChange,
 }: {
   storey: ProjectStorey;
   scene: StoreyScene;
   cancelInputSignal: number;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
+  lineWeight: ViewportLineWeight;
+  onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
 }) {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -44,6 +56,14 @@ export function FloorPlan({
     cancelInputSignal,
     handleChange,
     onOpenSettings,
+  });
+  // After the tools, so that it stands behind them in the topbar.
+  useAction({
+    id: "thin-lines",
+    label: "Dünne Linien",
+    title: "Dünne Linien: alle Linien 1 px statt der Stiftbreite",
+    pressed: lineWeight === "thin",
+    run: () => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin"),
   });
   const followPointer = (pointer: ViewportPointer) => {
     contract.setStatus("coordinates", formatCoordinates(pointer.point, units));
@@ -58,6 +78,7 @@ export function FloorPlan({
       scene={scene}
       preview={tools.preview}
       highlighted={tools.highlighted}
+      lineWeight={lineWeight}
       onPick={tools.onPick}
       onDoublePick={tools.onDoublePick}
       onPointer={followPointer}

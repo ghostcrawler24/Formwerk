@@ -24,6 +24,7 @@ export {
   type ViewportContent,
   type ViewportCutPolygon,
   type ViewportHatchPattern,
+  type ViewportLineWeight,
   type ViewportOutline,
   type ViewportPen,
   type ViewportPlanArea,

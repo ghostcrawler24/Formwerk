@@ -168,6 +168,12 @@ export interface ViewportPlanArea {
   readonly segments: number;
 }
 
+/**
+ * How the floor plan draws its outlines: `"pen"` in the width of their pens, `"thin"` all
+ * 1 px wide on the screen. Fills and hatches stay as they are either way.
+ */
+export type ViewportLineWeight = "pen" | "thin";
+
 /** An outline as the floor plan draws it, for tests ({@link ViewportContent}). */
 export interface ViewportPlanLine {
   readonly entityId: string;
@@ -340,6 +346,8 @@ export interface ViewportReferenceLine {
 
 /** What a viewport shows, as plain data, e.g. for tests, which run without WebGL. */
 export interface ViewportContent {
+  /** The scale of the view, in px per metre. */
+  readonly pixelsPerMetre: number;
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
   /**
@@ -449,6 +457,8 @@ export class Viewport {
   #planScale = 0;
   /** What the plan draws, as plain data. */
   #planContent: ViewportContent["plan"] = null;
+  /** How the plan draws its outlines, see {@link setLineWeight}. */
+  #lineWeight: ViewportLineWeight = "pen";
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -610,6 +620,19 @@ export class Viewport {
   }
 
   /**
+   * Draws the outlines of the floor plan's cut in the width of their pens (`"pen"`, the
+   * default) or all 1 px wide (`"thin"`); fills and hatches stay. It holds for later scenes
+   * too and changes nothing but the picture.
+   */
+  setLineWeight(lineWeight: ViewportLineWeight): void {
+    if (lineWeight === this.#lineWeight) {
+      return;
+    }
+    this.#lineWeight = lineWeight;
+    this.#drawPlan();
+  }
+
+  /**
    * Moves and zooms the view so that it shows the whole scene, in the middle. An empty
    * scene leaves the view as it is; before the element has a size, it waits for one.
    */
@@ -643,6 +666,7 @@ export class Viewport {
   /** What the viewport shows, as plain data. */
   content(): ViewportContent {
     return {
+      pixelsPerMetre: this.#pixelsPerMetre,
       objectIds: this.#objects.children.map((object) => object.name),
       preview: this.#preview.map((shape) =>
         shape.kind === "outlines"
@@ -1201,7 +1225,7 @@ export class Viewport {
       const pick = planPart(new Mesh(shapeOf(outline.points), this.#pickMaterial), "pick", 0.5);
       this.#fills.push(pick);
       const color = colourOf(outline.pen);
-      const width = widthOf(outline.pen);
+      const width = this.#lineWeight === "thin" ? 1 / pixelsPerMetre : widthOf(outline.pen);
       const stroke = strokeOf(edges(outline.points), width);
       // The outline as thin lines, not drawn: what the preview moves.
       const hairline = new LineSegments(

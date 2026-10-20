@@ -5,6 +5,7 @@ import {
   type PreviewShape,
   type ViewportDrag,
   type ViewportHotspot,
+  type ViewportLineWeight,
   type ViewportPointer,
   type ViewportScene,
 } from "./Viewport";
@@ -19,6 +20,8 @@ export interface ViewportViewProps {
   preview?: readonly PreviewShape[];
   /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
   highlighted?: ReadonlySet<string>;
+  /** See {@link Viewport.setLineWeight}; without it, the pens' widths. */
+  lineWeight?: ViewportLineWeight;
   /** See {@link ViewportOptions.onPick}. */
   onPick?: (
     entityId: string | null,
@@ -40,9 +43,9 @@ const NO_PREVIEW: readonly PreviewShape[] = [];
 
 /**
  * The {@link Viewport} as a React component: fills its parent, shows `scene`, `preview`
- * and the components in `highlighted` highlighted, and reports clicks, drags and the
- * pointer. When it is mounted it shows the whole scene; a later scene keeps the view as it
- * is, so a new wall does not move the plan. It draws where the browser has WebGL 2 and
+ * and the components in `highlighted` highlighted, the plan's outlines in `lineWeight`,
+ * and reports clicks, drags and the pointer. When it is mounted it shows the whole scene; a
+ * later scene keeps the view as it is, so a new wall does not move the plan. It draws where the browser has WebGL 2 and
  * otherwise only reports.
  */
 export function ViewportView({
@@ -50,6 +53,7 @@ export function ViewportView({
   scene,
   preview = NO_PREVIEW,
   highlighted = NOTHING_HIGHLIGHTED,
+  lineWeight = "pen",
   onPick,
   onDoublePick,
   onPointer,
@@ -83,6 +87,11 @@ export function ViewportView({
       viewport.current = null;
     };
   }, []);
+
+  // Before the scene, so that a new viewport draws its first plan in this weight.
+  useLayoutEffect(() => {
+    viewport.current?.setLineWeight(lineWeight);
+  }, [lineWeight]);
 
   useLayoutEffect(() => {
     viewport.current?.setScene(scene);

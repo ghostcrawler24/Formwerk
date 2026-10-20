@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { ProjectDiagnostic, ProjectState, StoreyScene } from "../backend/BackendClient";
-import type { ModelDisplayMode } from "../viewport";
+import type { ModelDisplayMode, ViewportLineWeight } from "../viewport";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
@@ -54,6 +54,16 @@ export function Workspace({
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
   // The display mode of the tab 3D, kept here while the tab is not shown; not in the project.
   const [threeDMode, setThreeDMode] = useState<ModelDisplayMode>("shaded");
+  // The line weight of each floor plan by Storey ID, kept here while its tab is not shown;
+  // not in the project. Without an entry, the pens' widths.
+  const [lineWeights, setLineWeights] = useState<ReadonlyMap<string, ViewportLineWeight>>(
+    () => new Map(),
+  );
+  const setLineWeight = useCallback(
+    (storeyId: string, lineWeight: ViewportLineWeight) =>
+      setLineWeights((weights) => new Map(weights).set(storeyId, lineWeight)),
+    [],
+  );
   // The tab of the floor plan shown last, for Tab in 3D.
   const lastFloorPlan = useRef<string | null>(null);
   const viewSwitch = useMemo(
@@ -82,6 +92,8 @@ export function Workspace({
         viewSwitch,
         threeDMode,
         setThreeDMode,
+        lineWeights,
+        setLineWeight,
         settingsTarget,
         openSettings: setSettingsTarget,
       }),
@@ -95,6 +107,8 @@ export function Workspace({
       cancelInput,
       viewSwitch,
       threeDMode,
+      lineWeights,
+      setLineWeight,
       settingsTarget,
     ],
   );
@@ -113,7 +127,8 @@ export function Workspace({
  * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
  * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
  * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
- * of the tab 3D, which it changes with `setThreeDMode`.
+ * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
+ * each floor plan by Storey ID, which it changes with `setLineWeight`.
  */
 function workspaceRegistrations({
   project,
@@ -126,6 +141,8 @@ function workspaceRegistrations({
   viewSwitch,
   threeDMode,
   setThreeDMode,
+  lineWeights,
+  setLineWeight,
   settingsTarget,
   openSettings,
 }: {
@@ -139,6 +156,8 @@ function workspaceRegistrations({
   viewSwitch: ViewSwitch;
   threeDMode: ModelDisplayMode;
   setThreeDMode: (mode: ModelDisplayMode) => void;
+  lineWeights: ReadonlyMap<string, ViewportLineWeight>;
+  setLineWeight: (storeyId: string, lineWeight: ViewportLineWeight) => void;
   settingsTarget: SettingsTarget;
   openSettings: (target: SettingsTarget) => void;
 }): Registration[] {
@@ -172,6 +191,8 @@ function workspaceRegistrations({
               cancelInputSignal={cancelInputSignal}
               handleChange={handleChange}
               onOpenSettings={openSettings}
+              lineWeight={lineWeights.get(storey.id) ?? "pen"}
+              onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
             />
           </FloorPlanTab>
         ),
