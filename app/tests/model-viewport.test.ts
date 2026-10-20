@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { mockWallMesh } from "../src/backend/MockBackendClient";
 import {
+  boxMappingUvs,
   MODEL_DEFAULT_COLOR,
   ModelViewport,
   modelViewportContent,
@@ -150,4 +151,144 @@ test("the highlighted IDs are in its data, as far as it shows them, also after a
   expect(modelViewportContent(host)?.highlightedIds).toEqual([]);
   viewport.setHighlighted(new Set(["wall-001"]));
   expect(modelViewportContent(host)?.highlightedIds).toEqual(["wall-001"]);
+});
+
+/** Wall-001 of two layers: Putz with the supplied texture „putz“, and half transparent metal. */
+function texturedWall() {
+  const start = { x: 0, y: 0 };
+  const end = { x: 4, y: 0 };
+  return {
+    meshes: [
+      {
+        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceSide: "right" }),
+        layerIndex: 0,
+        surfaceId: "surface-plaster",
+      },
+      {
+        ...mockWallMesh("wall-001", start, end, { thickness: 0.12, referenceSide: "left" }),
+        layerIndex: 1,
+        surfaceId: "surface-steel",
+      },
+    ],
+    surfaces: [
+      {
+        id: "surface-plaster",
+        color: "#f5f5f0",
+        texture: "builtin:putz",
+        textureSize: [0.5, 0.25] as [number, number],
+        roughness: 0.8,
+        metalness: 0,
+        transparency: 0,
+      },
+      {
+        id: "surface-steel",
+        color: "#8a8f96",
+        texture: null,
+        textureSize: [1, 1] as [number, number],
+        roughness: 0.3,
+        metalness: 1,
+        transparency: 0.5,
+      },
+    ],
+  };
+}
+
+test("the 3D view starts simply shaded, without shadows and without the material of the Surfaces", () => {
+  const { viewport, host } = openViewport();
+
+  viewport.setScene(texturedWall());
+
+  const content = modelViewportContent(host)!;
+  expect(content.displayMode).toBe("shaded");
+  expect(content.shadows).toBe(false);
+  expect(content.layers.map((layer) => layer.material)).toEqual([undefined, undefined]);
+});
+
+test("fully rendered, each layer gets the PBR material of its Surface with texture, roughness, metalness and transparency, and casts shadows", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene(texturedWall());
+
+  viewport.setDisplayMode("rendered");
+
+  const content = modelViewportContent(host)!;
+  expect(content.displayMode).toBe("rendered");
+  expect(content.shadows).toBe(true);
+  expect(content.layers).toEqual([
+    {
+      entityId: "wall-001",
+      layerIndex: 0,
+      color: "#f5f5f0",
+      material: {
+        texture: "putz",
+        textureSize: [0.5, 0.25],
+        roughness: 0.8,
+        metalness: 0,
+        opacity: 1,
+      },
+    },
+    {
+      entityId: "wall-001",
+      layerIndex: 1,
+      color: "#8a8f96",
+      material: { texture: null, textureSize: [1, 1], roughness: 0.3, metalness: 1, opacity: 0.5 },
+    },
+  ]);
+
+  viewport.setDisplayMode("shaded");
+  expect(modelViewportContent(host)!.layers.map((layer) => layer.material)).toEqual([
+    undefined,
+    undefined,
+  ]);
+  expect(modelViewportContent(host)!.shadows).toBe(false);
+});
+
+test("the display mode stays for a new scene, and a Surface without material values renders matt and opaque without texture", () => {
+  const { viewport, host } = openViewport();
+  viewport.setDisplayMode("rendered");
+
+  viewport.setScene(twoStoreys());
+
+  expect(modelViewportContent(host)!.layers[2]).toEqual({
+    entityId: "wall-002",
+    layerIndex: 0,
+    color: MODEL_DEFAULT_COLOR,
+    material: { texture: null, textureSize: [1, 1], roughness: 1, metalness: 0, opacity: 1 },
+  });
+});
+
+test("a supplied texture the view does not know renders without texture", () => {
+  const { viewport, host } = openViewport();
+  const scene = texturedWall();
+  scene.surfaces[0] = { ...scene.surfaces[0]!, texture: "builtin:marmor" };
+  viewport.setScene(scene);
+  viewport.setDisplayMode("rendered");
+
+  expect(modelViewportContent(host)!.layers[0]!.material?.texture).toBeNull();
+});
+
+test("box mapping projects each vertex along the main axis of its normal, in repetitions of the texture size", () => {
+  // A vertex on a face looking up, one looking along -x and one along +y, at (1, 0.5, 2).
+  const positions = [1, 0.5, 2, 1, 0.5, 2, 1, 0.5, 2];
+  const normals = [0, 0, 1, -1, 0, 0, 0.2, 0.9, 0.1];
+
+  const uvs = boxMappingUvs(positions, normals, [0.5, 0.25]);
+
+  // Up: x and y; along x: y and z; along y: x and z; each divided by width and height.
+  expect(Array.from(uvs)).toEqual([2, 2, 1, 8, 2, 8]);
+});
+
+test("each supplied texture the Project Kernel knows renders with its picture", () => {
+  const names = ["beton", "ziegel", "putz", "holz", "daemmung", "metall"];
+  const { viewport, host } = openViewport();
+  const wall = mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 });
+  viewport.setScene({
+    meshes: names.map((name, layerIndex) => ({ ...wall, layerIndex, surfaceId: name })),
+    surfaces: names.map((name) => ({ id: name, color: "#ffffff", texture: `builtin:${name}` })),
+  });
+
+  viewport.setDisplayMode("rendered");
+
+  expect(modelViewportContent(host)!.layers.map((layer) => layer.material?.texture)).toEqual(
+    names,
+  );
 });

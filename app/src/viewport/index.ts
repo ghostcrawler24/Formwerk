@@ -4,8 +4,8 @@
  * preview, the IDs to highlight, and back the ID of a clicked component with the hotspots
  * under the pointer (end points and reference lines of walls, bodies), the pointer in
  * project coordinates and drags with the components they touch. Beside the floor plan
- * ({@link Viewport}) it has the 3D view ({@link ModelViewport}), perspective and simply
- * shaded, which reports clicks and double clicks on components. See "Viewport" in
+ * ({@link Viewport}) it has the 3D view ({@link ModelViewport}), perspective, simply shaded
+ * or fully rendered, which reports clicks and double clicks on components. See "Viewport" in
  * app/README.md.
  */
 
@@ -38,10 +38,14 @@ export {
   type ViewportWall,
 } from "./Viewport";
 export { ViewportView, type ViewportViewProps } from "./ViewportView";
+export { BUILTIN_TEXTURE_NAMES } from "./BuiltinTextures";
 export {
+  boxMappingUvs,
   MODEL_DEFAULT_COLOR,
   ModelViewport,
   modelViewportContent,
+  type ModelDisplayMode,
+  type ModelMaterialContent,
   type ModelMesh,
   type ModelScene,
   type ModelSurface,

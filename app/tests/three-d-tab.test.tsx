@@ -33,8 +33,8 @@ function musterhausBackend(): MockBackendClient {
       id: "surface-plaster",
       name: "Putz",
       color: "#f5f5f0",
-      texture: null,
-      textureSize: [1, 1],
+      texture: "builtin:putz",
+      textureSize: [0.5, 0.5],
       roughness: 0.8,
       metalness: 0,
       transparency: 0,
@@ -121,4 +121,58 @@ test("in 3D a click selects a wall, shown highlighted with its ID in the hint te
   fireEvent.click(view, { clientX: 5, clientY: 5 });
   expect(modelViewportContent(view)?.highlightedIds).toEqual([]);
   expect(statusbar).toHaveTextContent("Bereit.");
+});
+
+/** Opens the tab 3D by its action and gives its view. */
+async function openThreeD(): Promise<HTMLElement> {
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
+  return screen.findByRole("img", { name: "3D" });
+}
+
+test("the tab 3D switches between simply shaded and fully rendered with the material of the Surfaces, for as long as the project is open, without telling the backend", async () => {
+  const backend = musterhausBackend();
+  await openMusterhaus(backend);
+  const called = Object.getOwnPropertyNames(Object.getPrototypeOf(backend))
+    .filter((name) => name !== "constructor")
+    .map((name) => vi.spyOn(backend, name as keyof MockBackendClient));
+  let view = await openThreeD();
+  const mode = screen.getByRole("radiogroup", { name: "Darstellungsart" });
+  expect(within(mode).getByRole("radio", { name: "Einfach schattiert" })).toBeChecked();
+  expect(modelViewportContent(view)?.displayMode).toBe("shaded");
+
+  fireEvent.click(within(mode).getByRole("radio", { name: "Voll gerendert" }));
+
+  expect(within(mode).getByRole("radio", { name: "Voll gerendert" })).toBeChecked();
+  expect(modelViewportContent(view)?.displayMode).toBe("rendered");
+  expect(modelViewportContent(view)?.shadows).toBe(true);
+  expect(modelViewportContent(view)?.layers[1]?.material).toEqual({
+    texture: "putz",
+    textureSize: [0.5, 0.5],
+    roughness: 0.8,
+    metalness: 0,
+    opacity: 1,
+  });
+
+  // Away to the floor plan and back: the tab keeps its display mode.
+  fireEvent.keyDown(document.body, { key: "Tab" });
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  fireEvent.keyDown(document.body, { key: "Tab" });
+  view = await screen.findByRole("img", { name: "3D" });
+  expect(modelViewportContent(view)?.displayMode).toBe("rendered");
+  expect(
+    within(screen.getByRole("radiogroup", { name: "Darstellungsart" })).getByRole("radio", {
+      name: "Voll gerendert",
+    }),
+  ).toBeChecked();
+  for (const spy of called) {
+    expect(spy).not.toHaveBeenCalled();
+  }
+
+  // The project does not keep it: opened again, 3D is simply shaded.
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Projekt schließen" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  view = await openThreeD();
+  expect(modelViewportContent(view)?.displayMode).toBe("shaded");
 });

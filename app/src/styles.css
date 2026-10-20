@@ -378,6 +378,21 @@ body {
   cursor: crosshair;
 }
 
+/* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
+.three-d-view {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.three-d-modes {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  gap: 4px;
+}
+
 /* Topbar like the template's: logo, project name, the offered actions, and closing the
    project at the right end. */
 .topbar {
@@ -404,14 +419,17 @@ body {
   min-width: 0;
 }
 
-/* An action that is switched on, like the active tool of the template. */
-.btn[aria-pressed="true"] {
+/* An action that is switched on, like the active tool of the template; also the chosen
+   button of a switch (role radio). */
+.btn[aria-pressed="true"],
+.btn[aria-checked="true"] {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
 }
 
-.btn[aria-pressed="true"]:hover:not(:disabled) {
+.btn[aria-pressed="true"]:hover:not(:disabled),
+.btn[aria-checked="true"]:hover:not(:disabled) {
   color: #fff;
 }
 

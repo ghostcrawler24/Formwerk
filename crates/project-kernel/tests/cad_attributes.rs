@@ -5,8 +5,8 @@
 use std::path::Path;
 
 use project_kernel::{
-    CadAttributeKind, ChangeStatus, EntityKind, ProjectChange, ValidationSeverity, apply_change,
-    create_project, load_project, validate_project,
+    BUILTIN_TEXTURES, CadAttributeKind, ChangeStatus, EntityKind, ProjectChange,
+    ValidationSeverity, apply_change, create_project, load_project, validate_project,
 };
 use serde_json::Value;
 
@@ -489,6 +489,30 @@ fn every_entry_is_checked_for_the_format_of_its_kind() {
             "Assembly assembly-001 layer 2 thickness must be a number greater than zero",
             "Assembly assembly-001 layer 3 core must be true or false",
             "Assembly assembly-002 layers must contain at least one layer",
+        ]
+    );
+}
+
+#[test]
+fn a_surface_may_name_only_a_supplied_texture_the_kernel_knows() {
+    assert_eq!(
+        BUILTIN_TEXTURES,
+        ["beton", "ziegel", "putz", "holz", "daemmung", "metall"]
+    );
+    let fixture = new_project();
+    edit(&fixture, "cad/surfaces.json", |json| {
+        let surfaces = json["entries"].as_array_mut().unwrap();
+        surfaces[0]["texture"] = "builtin:beton".into();
+        surfaces[1]["texture"] = "builtin:ziegel".into();
+        surfaces[2]["texture"] = "builtin:marmor".into();
+        surfaces[3]["texture"] = "builtin:".into();
+    });
+
+    assert_eq!(
+        error_messages(&fixture),
+        [
+            "Surface surface-003 texture builtin:marmor is no supplied texture (beton, ziegel, putz, holz, daemmung, metall)",
+            "Surface surface-004 texture must be null or builtin:<name>",
         ]
     );
 }

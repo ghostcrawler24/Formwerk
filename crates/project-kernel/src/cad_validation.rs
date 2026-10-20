@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::representation::{cad_entries, string_field};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
-use crate::{CadAttributeKind, ProjectRecord, ProjectSnapshot};
+use crate::{BUILTIN_TEXTURES, CadAttributeKind, ProjectRecord, ProjectSnapshot};
 
 /// Checks every CAD Attribute file of `snapshot`.
 pub(crate) fn validate_cad_records(
@@ -331,15 +331,22 @@ impl EntryCheck<'_> {
 
     fn surface(&mut self, entry: &Value) {
         self.color(entry, "color", "");
-        let texture_valid = match entry.get("texture") {
-            Some(Value::Null) => true,
-            Some(Value::String(texture)) => texture
-                .strip_prefix("builtin:")
-                .is_some_and(|name| !name.is_empty()),
-            _ => false,
-        };
-        if !texture_valid {
-            self.error("texture must be null or builtin:<name>");
+        match entry.get("texture") {
+            Some(Value::Null) => {}
+            Some(Value::String(texture))
+                if texture
+                    .strip_prefix("builtin:")
+                    .is_some_and(|name| !name.is_empty()) =>
+            {
+                let name = &texture["builtin:".len()..];
+                if !BUILTIN_TEXTURES.contains(&name) {
+                    self.error(format_args!(
+                        "texture {texture} is no supplied texture ({})",
+                        BUILTIN_TEXTURES.join(", ")
+                    ));
+                }
+            }
+            _ => self.error("texture must be null or builtin:<name>"),
         }
         let size_valid = entry
             .get("textureSize")

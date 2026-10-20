@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { ProjectDiagnostic, ProjectState, StoreyScene } from "../backend/BackendClient";
+import type { ModelDisplayMode } from "../viewport";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
@@ -46,6 +47,8 @@ export function Workspace({
   // The components the settings dialog shows, set before it opens.
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>(NO_SETTINGS_TARGET);
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
+  // The display mode of the tab 3D, kept here while the tab is not shown; not in the project.
+  const [threeDMode, setThreeDMode] = useState<ModelDisplayMode>("shaded");
   // The tab of the floor plan shown last, for Tab in 3D.
   const lastFloorPlan = useRef<string | null>(null);
   const viewSwitch = useMemo(
@@ -72,6 +75,8 @@ export function Workspace({
         cancelInputSignal,
         cancelInput,
         viewSwitch,
+        threeDMode,
+        setThreeDMode,
         settingsTarget,
         openSettings: setSettingsTarget,
       }),
@@ -84,6 +89,7 @@ export function Workspace({
       cancelInputSignal,
       cancelInput,
       viewSwitch,
+      threeDMode,
       settingsTarget,
     ],
   );
@@ -101,7 +107,8 @@ export function Workspace({
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
  * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
- * the floor plan shown last, to which Tab in 3D goes back.
+ * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
+ * of the tab 3D, which it changes with `setThreeDMode`.
  */
 function workspaceRegistrations({
   project,
@@ -112,6 +119,8 @@ function workspaceRegistrations({
   cancelInputSignal,
   cancelInput,
   viewSwitch,
+  threeDMode,
+  setThreeDMode,
   settingsTarget,
   openSettings,
 }: {
@@ -123,6 +132,8 @@ function workspaceRegistrations({
   cancelInputSignal: number;
   cancelInput: () => void;
   viewSwitch: ViewSwitch;
+  threeDMode: ModelDisplayMode;
+  setThreeDMode: (mode: ModelDisplayMode) => void;
   settingsTarget: SettingsTarget;
   openSettings: (target: SettingsTarget) => void;
 }): Registration[] {
@@ -169,6 +180,8 @@ function workspaceRegistrations({
         <ThreeDView
           scene={project.allStoreysScene}
           lastFloorPlan={viewSwitch.lastFloorPlan}
+          displayMode={threeDMode}
+          onDisplayModeChange={setThreeDMode}
           onOpenSettings={openSettings}
         />
       ),

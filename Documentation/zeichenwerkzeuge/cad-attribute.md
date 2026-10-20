@@ -25,6 +25,7 @@ Der Project Kernel prüft die Dateien bei jedem Laden und vor jeder Änderung; j
 - **Format:** `recordSchemaVersion` 1, ein Array `entries`, jeder Eintrag mit `id`, `name` und den Feldern seiner Art wie oben.
 - **Doppelte IDs** über alle Dateien und alle anderen Project Entities (`Project Entity ID … is already used by …`).
 - **Verweise** müssen auf einen Eintrag der richtigen Art zeigen: `cutHatchRef` (Schraffur-Muster), `surfaceRef` (Oberfläche), `materialRef` jeder Aufbau-Schicht (Baustoff), am Bauteil `layerRef` (Layer), `parameters.materialRef` (Baustoff) und `parameters.assemblyRef` (Aufbau), z. B. `wall wall-001 parameters.assemblyRef references missing Assembly assembly-009`. Ein Eintrag, der noch verwendet wird, lässt sich deshalb nicht löschen.
+- **Mitgelieferte Texturen:** `texture` einer Oberfläche nennt einen Namen, den der Kernel kennt: `beton`, `ziegel`, `putz`, `holz`, `daemmung` oder `metall` (`Surface surface-003 texture builtin:marmor is no supplied texture (beton, ziegel, putz, holz, daemmung, metall)`, seit [#78](https://github.com/ghostcrawler24/Formwerk/issues/78)).
 - **Stiftnummern** (`foregroundPen`, `backgroundPen`, `cutForegroundPen`, `cutBackgroundPen`, am Bauteil `parameters.cutContourPen`) müssen im Stiftset stehen, in M3 im ersten Stiftset der Datei (`… cutForegroundPen 42 is missing in Pen Set pen-set-001`).
 
 ### Standardsatz

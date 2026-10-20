@@ -1,7 +1,11 @@
 /**
  * The 3D view of the viewport: shows the display meshes of the whole model perspectively,
- * simply shaded (einfach schattiert): each layer in the colour of its Surface, lit by a
- * soft light from all around and one from the camera. Like the floor plan ({@link Viewport})
+ * in one of two display modes (Darstellungsarten). Simply shaded (einfach schattiert),
+ * each layer has the colour of its Surface, lit by a soft light from all around and one
+ * from the camera. Fully rendered (voll gerendert), each layer has the PBR material of its
+ * Surface: the supplied texture by box mapping in the texture size, tinted by the colour,
+ * with roughness, metalness and transparency, lit by the sun, which casts shadows on the
+ * model and on the ground below it. Like the floor plan ({@link Viewport})
  * it is part of the viewport module, the only one that uses three.js, and it talks to the
  * rest of the UI in plain data.
  *
@@ -13,9 +17,11 @@
  */
 
 import {
+  ACESFilmicToneMapping,
   Box3,
   BufferGeometry,
   Color,
+  DataTexture,
   DirectionalLight,
   EdgesGeometry,
   Float32BufferAttribute,
@@ -25,16 +31,29 @@ import {
   LineSegments,
   Mesh,
   MeshLambertMaterial,
+  MeshStandardMaterial,
+  PCFSoftShadowMap,
   PerspectiveCamera,
+  PlaneGeometry,
+  RepeatWrapping,
+  RGBAFormat,
+  ShadowMaterial,
+  SRGBColorSpace,
   Raycaster,
   Scene,
   Sphere,
+  type Texture,
   Uint32BufferAttribute,
   Vector2,
   Vector3,
   type WebGLRenderer,
 } from "three";
 
+import {
+  BUILTIN_TEXTURE_PIXELS,
+  builtinTextureName,
+  builtinTexturePixels,
+} from "./BuiltinTextures";
 import { createRenderer, type ViewportMesh } from "./Viewport";
 
 /**
@@ -48,11 +67,43 @@ export interface ModelMesh extends ViewportMesh {
   readonly surfaceId?: string | null;
 }
 
-/** A Surface as the 3D view needs it when simply shaded: its colour. */
+/**
+ * A Surface as the 3D view needs it: its colour, and for the display mode „rendered“ its
+ * material. A `SceneSurface` of `BackendClient` is one. A value left out renders matt,
+ * opaque, not metallic and without texture.
+ */
 export interface ModelSurface {
   readonly id: string;
   /** Colour as `#rrggbb`. */
   readonly color: string;
+  /** Supplied texture as `builtin:<name>`; `null`: none. */
+  readonly texture?: string | null;
+  /** Width and height one repetition of the texture covers, in metres; left out: 1 × 1. */
+  readonly textureSize?: readonly [number, number];
+  /** Roughness 0–1; left out: 1. */
+  readonly roughness?: number;
+  /** Metalness 0–1; left out: 0. */
+  readonly metalness?: number;
+  /** Transparency from 0 (opaque) to 1; left out: 0. */
+  readonly transparency?: number;
+}
+
+/**
+ * How the 3D view draws: `"shaded"` simply shaded in the colour of the Surfaces,
+ * `"rendered"` fully rendered with the PBR material of the Surfaces, light and shadows.
+ */
+export type ModelDisplayMode = "shaded" | "rendered";
+
+/** The PBR material of a layer when fully rendered, as plain data. */
+export interface ModelMaterialContent {
+  /** Name of the supplied texture it shows; `null`: none (also for an unknown name). */
+  readonly texture: string | null;
+  /** Width and height one repetition of the texture covers, in metres. */
+  readonly textureSize: readonly [number, number];
+  readonly roughness: number;
+  readonly metalness: number;
+  /** 1 − transparency. */
+  readonly opacity: number;
 }
 
 /**
@@ -80,6 +131,10 @@ export interface ModelViewportOptions {
 export interface ModelViewportContent {
   /** How the camera projects: always perspectively. */
   readonly projection: "perspective";
+  /** The display mode, see {@link ModelViewport.setDisplayMode}. */
+  readonly displayMode: ModelDisplayMode;
+  /** Whether the model casts shadows: only when fully rendered. */
+  readonly shadows: boolean;
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
   /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
@@ -89,6 +144,8 @@ export interface ModelViewportContent {
     readonly entityId: string;
     readonly layerIndex: number;
     readonly color: string;
+    /** Its PBR material when fully rendered; left out when simply shaded. */
+    readonly material?: ModelMaterialContent;
   }[];
   /** Where the camera stands and the point it looks at, in project coordinates (metres). */
   readonly camera: {
@@ -149,10 +206,23 @@ export class ModelViewport {
   readonly #raycaster = new Raycaster();
   /** One group per component, named by its ID. */
   readonly #objects = new Group();
-  /** The shaded meshes, which a click can hit, with the layer and the colour of each. */
-  #fills: { mesh: Mesh; layerIndex: number; color: string }[] = [];
-  /** One material per colour of a Surface. */
+  /** The shaded meshes, which a click can hit, with the layer and the Surface of each. */
+  #fills: { mesh: Mesh; layerIndex: number; surface: ResolvedSurface }[] = [];
+  /** The edges of the meshes, drawn only when simply shaded. */
+  #edges: LineSegments[] = [];
+  /** One material per colour of a Surface, when simply shaded. */
   readonly #materials = new Map<string, MeshLambertMaterial>();
+  /** One PBR material per Surface, when fully rendered. */
+  readonly #pbrMaterials = new Map<ResolvedSurface, MeshStandardMaterial>();
+  /** The pictures of the supplied textures, by name, made when first needed. */
+  readonly #textures = new Map<string, Texture>();
+  #displayMode: ModelDisplayMode = "shaded";
+  readonly #hemisphere = new HemisphereLight(0xffffff, 0x8a8a8a, 2);
+  readonly #headlight = new DirectionalLight(0xffffff, 1.2);
+  /** The sun of the rendered view, from the south-west and high up; casts the shadows. */
+  readonly #sun = new DirectionalLight(0xffffff, 2.5);
+  /** The ground below the model, which only shows the shadows on it. */
+  readonly #ground = new Mesh(new PlaneGeometry(1, 1), new ShadowMaterial({ opacity: 0.25 }));
   readonly #highlightMaterial: MeshLambertMaterial;
   readonly #edgeMaterial: LineBasicMaterial;
   #highlighted: ReadonlySet<string> = new Set();
@@ -201,13 +271,24 @@ export class ModelViewport {
       opacity: 0.35,
     });
 
-    // Simply shaded: soft light from the sky and the ground, and one from the camera.
-    this.#scene.add(new HemisphereLight(0xffffff, 0x8a8a8a, 2));
-    const headlight = new DirectionalLight(0xffffff, 1.2);
-    headlight.position.set(-0.5, 1, 1);
-    this.#camera.add(headlight);
+    if (this.#renderer !== null) {
+      this.#renderer.shadowMap.type = PCFSoftShadowMap;
+      this.#renderer.toneMapping = ACESFilmicToneMapping;
+    }
+
+    // Soft light from the sky and the ground, and one from the camera; fully rendered, the
+    // sun takes over most of the light.
+    this.#headlight.position.set(-0.5, 1, 1);
+    this.#camera.add(this.#headlight);
     this.#camera.up.set(0, 0, 1);
-    this.#scene.add(this.#camera, this.#objects);
+    this.#sun.castShadow = true;
+    this.#sun.shadow.mapSize.set(2048, 2048);
+    this.#sun.shadow.bias = -0.0005;
+    this.#sun.shadow.normalBias = 0.02;
+    this.#ground.receiveShadow = true;
+    this.#scene.add(this.#hemisphere, this.#camera, this.#objects, this.#sun, this.#sun.target);
+    this.#scene.add(this.#ground);
+    this.#applyLights();
 
     this.#listen();
     this.#resizeObserver =
@@ -223,15 +304,26 @@ export class ModelViewport {
    */
   setScene(scene: ModelScene): void {
     this.#clearObjects();
-    const colours = new Map(scene.surfaces.map((surface) => [surface.id, surface.color]));
+    const surfaces = new Map(
+      scene.surfaces.map((surface) => [surface.id, resolveSurface(surface)] as const),
+    );
     const byId = new Map<string, Group>();
     for (const mesh of scene.meshes) {
       const geometry = new BufferGeometry();
       geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
       geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
       geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-      const color = colours.get(mesh.surfaceId ?? "") ?? MODEL_DEFAULT_COLOR;
+      const surface = surfaces.get(mesh.surfaceId ?? "") ?? DEFAULT_SURFACE;
+      geometry.setAttribute(
+        "uv",
+        new Float32BufferAttribute(
+          boxMappingUvs(mesh.positions, mesh.normals, surface.textureSize),
+          2,
+        ),
+      );
       const fill = new Mesh(geometry);
+      fill.castShadow = true;
+      fill.receiveShadow = true;
       const edges = new LineSegments(new EdgesGeometry(geometry), this.#edgeMaterial);
 
       let object = byId.get(mesh.entityId);
@@ -242,10 +334,26 @@ export class ModelViewport {
         this.#objects.add(object);
       }
       object.add(fill, edges);
-      this.#fills.push({ mesh: fill, layerIndex: mesh.layerIndex ?? 0, color });
+      this.#fills.push({ mesh: fill, layerIndex: mesh.layerIndex ?? 0, surface });
+      this.#edges.push(edges);
     }
     this.#applyMaterials();
+    this.#applyLights();
     this.#scene.updateMatrixWorld();
+    this.#requestRender();
+  }
+
+  /**
+   * Draws in the display mode `mode` from now on, also later scenes; the camera stays.
+   * The view starts simply shaded.
+   */
+  setDisplayMode(mode: ModelDisplayMode): void {
+    if (mode === this.#displayMode) {
+      return;
+    }
+    this.#displayMode = mode;
+    this.#applyMaterials();
+    this.#applyLights();
     this.#requestRender();
   }
 
@@ -284,16 +392,30 @@ export class ModelViewport {
 
   content(): ModelViewportContent {
     const vector = (value: Vector3) => [value.x, value.y, value.z] as const;
+    const rendered = this.#displayMode === "rendered";
     return {
       projection: "perspective",
+      displayMode: this.#displayMode,
+      shadows: rendered,
       objectIds: this.#objects.children.map((object) => object.name),
       highlightedIds: this.#objects.children
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
-      layers: this.#fills.map(({ mesh, layerIndex, color }) => ({
+      layers: this.#fills.map(({ mesh, layerIndex, surface }) => ({
         entityId: mesh.parent?.name ?? "",
         layerIndex,
-        color,
+        color: surface.color,
+        ...(rendered
+          ? {
+              material: {
+                texture: surface.texture,
+                textureSize: surface.textureSize,
+                roughness: surface.roughness,
+                metalness: surface.metalness,
+                opacity: 1 - surface.transparency,
+              },
+            }
+          : {}),
       })),
       camera: { position: vector(this.#camera.position), target: vector(this.#target) },
     };
@@ -308,6 +430,13 @@ export class ModelViewport {
     this.#clearObjects();
     this.#highlightMaterial.dispose();
     this.#edgeMaterial.dispose();
+    for (const texture of this.#textures.values()) {
+      texture.dispose();
+    }
+    this.#textures.clear();
+    this.#ground.geometry.dispose();
+    this.#ground.material.dispose();
+    this.#sun.shadow.dispose();
     this.#renderer?.dispose();
     this.#canvas.remove();
   }
@@ -507,13 +636,103 @@ export class ModelViewport {
     });
   }
 
-  /** Gives every mesh the material of its colour, or of the highlight. */
+  /**
+   * Gives every mesh the material of its Surface in the display mode, or of the highlight,
+   * and shows the edges only when simply shaded.
+   */
   #applyMaterials(): void {
-    for (const { mesh, color } of this.#fills) {
+    const rendered = this.#displayMode === "rendered";
+    for (const { mesh, surface } of this.#fills) {
       mesh.material = this.#highlighted.has(mesh.parent?.name ?? "")
         ? this.#highlightMaterial
-        : this.#material(color);
+        : rendered
+          ? this.#pbrMaterial(surface)
+          : this.#material(surface.color);
     }
+    for (const edges of this.#edges) {
+      edges.visible = !rendered;
+    }
+  }
+
+  /**
+   * Sets the lights and shadows of the display mode: fully rendered, the sun shines from
+   * the south-west and high up on the whole scene, and the ground just below it catches its
+   * shadows; simply shaded, neither of them.
+   */
+  #applyLights(): void {
+    const rendered = this.#displayMode === "rendered";
+    if (this.#renderer !== null && this.#renderer.shadowMap.enabled !== rendered) {
+      this.#renderer.shadowMap.enabled = rendered;
+      // The materials compile anew with or without shadows.
+      for (const material of this.#pbrMaterials.values()) {
+        material.needsUpdate = true;
+      }
+    }
+    this.#hemisphere.intensity = rendered ? 0.8 : 2;
+    this.#headlight.intensity = rendered ? 0.3 : 1.2;
+    this.#sun.visible = rendered;
+    this.#ground.visible = false;
+    const box = new Box3().setFromObject(this.#objects);
+    if (!rendered || box.isEmpty()) {
+      return;
+    }
+    const sphere = box.getBoundingSphere(new Sphere());
+    const radius = Math.max(sphere.radius, 1);
+    const shadow = this.#sun.shadow.camera;
+    this.#sun.target.position.copy(sphere.center);
+    this.#sun.position.copy(sphere.center).addScaledVector(SUN_DIRECTION, radius * 2);
+    shadow.left = -radius;
+    shadow.right = radius;
+    shadow.top = radius;
+    shadow.bottom = -radius;
+    shadow.near = radius * 0.5;
+    shadow.far = radius * 4;
+    shadow.updateProjectionMatrix();
+    this.#ground.position.set(sphere.center.x, sphere.center.y, box.min.z - 0.001);
+    this.#ground.scale.set(radius * 6, radius * 6, 1);
+    this.#ground.visible = true;
+    this.#scene.updateMatrixWorld();
+  }
+
+  /** The PBR material of `surface`, made once per Surface of the scene. */
+  #pbrMaterial(surface: ResolvedSurface): MeshStandardMaterial {
+    let material = this.#pbrMaterials.get(surface);
+    if (material === undefined) {
+      const transparent = surface.transparency > 0;
+      material = new MeshStandardMaterial({
+        color: new Color(surface.color),
+        map: surface.texture === null ? null : this.#texture(surface.texture),
+        roughness: surface.roughness,
+        metalness: surface.metalness,
+        transparent,
+        opacity: 1 - surface.transparency,
+        // What lies behind a transparent layer stays visible.
+        depthWrite: !transparent,
+      });
+      this.#pbrMaterials.set(surface, material);
+    }
+    return material;
+  }
+
+  /** The picture of the supplied texture `name`, repeated across the faces. */
+  #texture(name: string): Texture {
+    let texture = this.#textures.get(name);
+    if (texture === undefined) {
+      const data = new DataTexture(
+        builtinTexturePixels(name) ?? null,
+        BUILTIN_TEXTURE_PIXELS,
+        BUILTIN_TEXTURE_PIXELS,
+        RGBAFormat,
+      );
+      data.wrapS = RepeatWrapping;
+      data.wrapT = RepeatWrapping;
+      data.colorSpace = SRGBColorSpace;
+      data.generateMipmaps = true;
+      data.needsUpdate = true;
+      texture = data;
+      this.#textures.set(name, texture);
+    }
+    return texture;
   }
 
   #material(color: string): MeshLambertMaterial {
@@ -535,11 +754,72 @@ export class ModelViewport {
     }
     this.#objects.clear();
     this.#fills = [];
+    this.#edges = [];
     for (const material of this.#materials.values()) {
       material.dispose();
     }
     this.#materials.clear();
+    for (const material of this.#pbrMaterials.values()) {
+      material.dispose();
+    }
+    this.#pbrMaterials.clear();
   }
+}
+
+/** A Surface with every value filled in and the texture as the name of a known picture. */
+interface ResolvedSurface {
+  readonly color: string;
+  readonly texture: string | null;
+  readonly textureSize: readonly [number, number];
+  readonly roughness: number;
+  readonly metalness: number;
+  readonly transparency: number;
+}
+
+/** Where the sun stands, seen from the model: south-west and high up. */
+const SUN_DIRECTION = new Vector3(-0.6, -0.8, 1.6).normalize();
+
+function resolveSurface(surface: ModelSurface): ResolvedSurface {
+  return {
+    color: surface.color,
+    texture: builtinTextureName(surface.texture),
+    textureSize: surface.textureSize ?? [1, 1],
+    roughness: surface.roughness ?? 1,
+    metalness: surface.metalness ?? 0,
+    transparency: surface.transparency ?? 0,
+  };
+}
+
+/** The Surface of a layer that names none. */
+const DEFAULT_SURFACE: ResolvedSurface = resolveSurface({ id: "", color: MODEL_DEFAULT_COLOR });
+
+/**
+ * Texture coordinates by box mapping: each vertex is projected along the main axis of its
+ * normal onto the plane of the other two (x and y for a face looking up or down, y and z
+ * along x, x and z along y) and divided by the width and height of `textureSize` (metres),
+ * so that one repetition of the texture covers that much of the face. Two numbers per
+ * vertex of `positions` and `normals` (three each).
+ */
+export function boxMappingUvs(
+  positions: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  textureSize: readonly [number, number],
+): Float32Array {
+  const [width, height] = textureSize;
+  const count = Math.floor(positions.length / 3);
+  const uvs = new Float32Array(count * 2);
+  for (let vertex = 0; vertex < count; vertex += 1) {
+    const x = positions[vertex * 3] ?? 0;
+    const y = positions[vertex * 3 + 1] ?? 0;
+    const z = positions[vertex * 3 + 2] ?? 0;
+    const nx = Math.abs(normals[vertex * 3] ?? 0);
+    const ny = Math.abs(normals[vertex * 3 + 1] ?? 0);
+    const nz = Math.abs(normals[vertex * 3 + 2] ?? 0);
+    const [u, v] = nz >= nx && nz >= ny ? [x, y] : nx >= ny ? [y, z] : [x, z];
+    uvs[vertex * 2] = u / width;
+    uvs[vertex * 2 + 1] = v / height;
+  }
+  return uvs;
 }
 
 function clampDistance(distance: number): number {

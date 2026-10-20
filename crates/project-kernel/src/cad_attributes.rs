@@ -14,6 +14,10 @@ use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectSnapshot};
 
+/// The names of the supplied textures a Surface may name as `builtin:<name>`. The UI
+/// brings one picture for each; a Surface naming another is a Validation Error.
+pub const BUILTIN_TEXTURES: [&str; 6] = ["beton", "ziegel", "putz", "holz", "daemmung", "metall"];
+
 /// Kind of a CAD Attribute, one per file under `cad/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CadAttributeKind {

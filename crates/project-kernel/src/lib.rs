@@ -25,7 +25,7 @@ mod validation;
 mod wall_split;
 mod writing;
 
-pub use cad_attributes::CadAttributeKind;
+pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind};
 pub use change_application::{
     ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
 };
