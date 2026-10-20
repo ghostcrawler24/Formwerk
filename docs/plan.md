@@ -60,7 +60,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 - **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
 - **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
 - **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
-- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M17`, `M4L`, `P1`, `P2`.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M17`, `M3.1`, `M4L`, `P1`, `P2`.
 - **Layout-Vertrag:** Jede UI-Komponente (Panel, Dialog, Popup) meldet sich nur über den Layout-Vertrag aus M1 an und kennt ihren Platz im Layout nicht. So lässt sich M4L durch M4 ersetzen, ohne die Komponenten anzufassen.
 
 ## Übersicht
@@ -74,6 +74,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M1 | Walking Skeleton | P1 | Basis | Pascal | fertig | [#15](https://github.com/ghostcrawler24/Formwerk/issues/15) |
 | M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | fertig | [#36](https://github.com/ghostcrawler24/Formwerk/issues/36) |
 | M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | offen | |
+| M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | offen | |
 | M4L | Minimal-Shell | M1 | UI | Pascal | offen | |
 | M4 | UI-Grundanordnung | M4L | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3 | Werkzeuge | Pascal | offen | |
@@ -98,6 +99,7 @@ flowchart LR
     M1["M1 Walking Skeleton"]
     M2["M2 Bearbeiten und Storeys"]
     M3["M3 Wand und CAD-Attribute"]
+    M31["M3.1 Zeichenhilfen und Messen"]
     M4L["M4L Minimal-Shell"]
     M4["M4 UI-Grundanordnung"]
     M5["M5 Decke, Fenster, Tür"]
@@ -118,6 +120,7 @@ flowchart LR
     M1 --> M2 & M4L
     M4L --> M4
     M2 --> M3 & M13
+    M3 --> M31
     M3 --> M5 --> M6 & M7 & P2
     P2 & M4L --> M8 --> M9
     M3 & M4L --> M10 & M11
@@ -171,15 +174,24 @@ flowchart LR
 - **Ziel:** Die Wand ist so einstellbar wie in ArchiCAD und erscheint korrekt in Grundriss und 3D.
 - **Vorher entscheiden:** wie `GeometryEngine` wächst, bevor Mehrschicht-, Bogen- und schräge Wand dazukommen: eine Methode pro Bauteil oder allgemeine Operationen (Extrusion, Boolean, Triangulierung …) mit der Bauteil-Logik in neutralem Code davor. Davon hängt ab, wie viel eine andere Engine später nachbauen muss ([ADR 0003](adr/0003-trait-und-umsetzung-in-getrennten-crates.md#consequences)).
 - **Umfang:** Alle Wand-Parameter (Reference Side inkl. Schicht und frei, Bogen, Neigung, Versatz, Connection, Anschlüsse, Base/Top Storey Reference); [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog) als Main Node, **automatisch aus den Parametern erzeugte Parameterliste**, modal; Werkzeug-Voreinstellungen pro Nutzer; Building Materials, Aufbau, Hatch Patterns, Stifte, Layer, Surfaces, je als einfacher modaler [Attribut-Editor](../Documentation/ui/ui-README.md#einstellungen), geöffnet über die Menüs *Projekt*, *Attribute* und *Einstellungen* in der Topbar; Projekt-Einstellungen (Einheiten, Projektinfo, Bezugshöhe); 3D-View mit den [Darstellungsarten](../Documentation/software-architektur/rendering-export.md#darstellungsarten-der-3d-view) einfach schattiert und voll gerendert.
+- **Nicht drin (kommt mit M3.1):** Zeichenhilfen (Live-Anzeige, sichtbarer Fang, Winkel-Einrasten, Rechnen im Feld), Linienstärken-Schalter und Messen.
 - **Kernel anpassen:** Wandachse nicht mehr nur gerade (heute genau 2 Punkte, sonst wird die Prüfung „Öffnung passt in die Wand“ still übersprungen); Reference Side mit `center` (Testdaten nutzen noch `centered`); Versatz bei Base/Top Storey Reference; Connection; `layerRef` als Pflicht prüfen (alle Fixtures nachziehen); `cad/` als Project Records indizieren und Verweise wie `assemblyRef` auflösen, Gesamtdicke aus dem Aufbau statt pauschal 0,25; Projekt-Einstellungen in `project.json`; Eingabe des Cache-Keys um CAD Attributes und Storeys erweitern.
 - **Fertig, wenn:** Eine mehrschichtige Wand mit Bezugsseite „Schicht“ wird über den Einstellungsdialog angelegt, eine Ecke per Connection gebildet, und Grundriss (Schnittschraffur) und 3D zeigen sie richtig.
 - **Doku:** [Wand](../Documentation/zeichenwerkzeuge/wand.md), [Verknüpfung](../Documentation/zeichenwerkzeuge/zeichenwerkzeuge-README.md#verknüpfung), [CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md), [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog), [Bauteil-Datei](../Documentation/text-basiertes-speichern/bauteil-datei.md)
+
+### M3.1 – Zeichenhilfen und Messen
+
+- **Ziel:** Ergänzung zu M3: Der Grundriss gibt beim Zeichnen Rückmeldung, und man kann nachmessen. Trennt die Verbesserungen aus dem Durchgang nach M2 von M3, damit M3 ohne sie umgesetzt werden kann.
+- **Umfang** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): Live-Anzeige von Länge und Winkel mit Eingabefeld beim Zeichnen; sichtbarer Fang mit Symbol, Hinweistext und Schalter; Winkel-Einrasten (0°/90°/180°/270° und parallel/rechtwinklig zu vorhandenen Wänden, Alt hebt auf) beim Zeichnen, Verschieben und Ecke verschieben; Rechnen im Feld („3,2 + 0,3“), auch im Einstellungsdialog aus M3; Schalter dünn/echte Linienstärke; Werkzeug *Messen* (temporäre Maßlinie, kein Undo-Schritt, Umwandlung in Bemaßung erst mit M13).
+- **Nicht drin:** Zeichnen und Auswählen im 3D (eigenes Vorhaben, erst Wände auf der Grundebene des aktiven Storeys).
+- **Fertig, wenn:** Beim Ziehen einer Wand zeigen Zeiger und Statusleiste Länge und Winkel, ein getippter Wert „3,2 + 0,3“ setzt die Länge auf 3,5 m, die Richtung rastet auf 90° und parallel zu einer bestehenden Wand ein (Alt hebt es auf), und Messen zeigt zwischen zwei Wandenden Abstand, Winkel und Δx/Δy, ohne dass ein Undo-Schritt entsteht.
+- **Doku:** [Verbesserungen nach M2](../Documentation/ui/ui-README.md#verbesserungen-nach-m2), [Wand](../Documentation/zeichenwerkzeuge/wand.md)
 
 ### M4L – Minimal-Shell
 
 - **Ziel:** Eine vereinfachte Grundanordnung, die den Layout-Vertrag erfüllt, damit M8, M10 und M11 ihre Panels einhängen können, ohne auf M4 zu warten.
 - **Wann:** Direkt nach M3.
-- **Umfang:** Feste Grundanordnung (Topbar minimal, linkes Panel, Mitte mit Tabs, rechtes Panel, Statusleiste); Seitenpanels ein- und ausblenden; eine View pro Tab; Werkzeugleiste fest links; [Infobox](../Documentation/ui/ui-README.md#infobox) fest in der Topbar; Gestaltungsregeln und Eckradien.
+- **Umfang:** Feste Grundanordnung (Topbar minimal, linkes Panel, Mitte mit Tabs, rechtes Panel, Statusleiste); Seitenpanels ein- und ausblenden; eine View pro Tab; Werkzeugleiste fest links; [Infobox](../Documentation/ui/ui-README.md#infobox) fest in der Topbar; Gestaltungsregeln und Eckradien. **Bedienung des Grundrisses** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): Panels ein- und ausblenden als erstes Ticket; Werkzeugleiste mit Symbolen und Tooltips mit Kurzbefehl („Wand (W)“); Infobox mit Dicke, Höhe und Bezugsseite, änderbar; Rechtsklick-Menü am Bauteil (Löschen, Bezugsseite, Eigenschaften); Rückgängig-Verlauf als Ausklappliste (nur lokal, nicht Git); Storey-Wechsler am Rand mit blassem Geschoss darunter; Navigation (Alles zeigen, Leertaste + Ziehen, Zoom-Anzeige, mitzoomendes Raster).
 - **Pragmatisch:** Alles muss funktionieren, aber nicht visuell ansprechend sein. Dialoge sind Parameterlisten ohne visuelle Darstellung; die Gestaltung kommt mit M4.
 - **Nicht drin (bleibt für M4):** Snapping und Andock-Zonen, Anordnung pro Nutzer speichern, Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten.
 - **Fertig, wenn:** Ein Test-Panel lässt sich links und rechts einhängen, Tabs öffnen und schließen sich, und beide Seitenpanels lassen sich ein- und ausblenden; Storey-Popup (M2) und Einstellungsdialog (M3) laufen darin unverändert.
@@ -188,7 +200,8 @@ flowchart LR
 ### M4 – UI-Grundanordnung
 
 - **Ziel:** Die Oberfläche hat ihre volle Grundanordnung und lässt sich per Snapping umstellen. Baut auf M4L auf und ersetzt es; der Layout-Vertrag bleibt, sodass alle Panels unverändert weiterlaufen.
-- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist.
+- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist. **Gestaltung** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): reduziertes Farbkonzept (Weiß und Schwarzgrau, Orange nur als Akzent), Linien statt Kästen mit 1 px, eigene Schrift und festes 4-px-Raster, einheitliche Linien-Icons für die Werkzeugleiste.
+- **Vorher entscheiden:** ob es eine Befehlsleiste (Strg+K) gibt; die UI-Doku schließt sie bisher aus.
 - **Nicht drin:** Flow Mode und Topbar-Design (werden überarbeitet).
 - **Fertig, wenn:** Das rechte Panel per Ziehen nach links docken, App neu starten, die Anordnung ist erhalten; „Grundanordnung“ stellt sie wieder her; Git-Panel, KI-Chat und Node View laufen ohne Änderung weiter; Doppelklick auf eine Wand öffnet das visuelle Popup mit 2D- und 3D-Vorschau, und Einschalten des Sockels blendet seinen Abschnitt ein.
 - **Doku:** [UI](../Documentation/ui/ui-README.md), [`Documentation/Refernez/formwerk-ui.html`](../Documentation/Refernez/formwerk-ui.html)

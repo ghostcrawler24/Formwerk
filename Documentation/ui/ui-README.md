@@ -313,6 +313,47 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem D
 
 Tastenkürzel für Treppe, Dach, Objekt, Freiform und die 2D-Werkzeuge werden beim Bauen festgelegt. Die Stütze (bisher **C**) ist nicht im MVP.
 
+## Verbesserungen nach M2
+
+**Stand:** Vorgeschlagen am 20.10.2026 aus dem Durchgang durch den Grundriss nach M2, noch nicht beschlossen im Einzelnen und nicht gebaut. Jeder Punkt ist einem Meilenstein im [Plan](../../docs/plan.md) zugeordnet; dort steht er in der Zeile *Umfang*. Wo ein Punkt einem Beschluss weiter oben widerspricht, ist das vermerkt.
+
+### M3.1: Zeichnen mit Rückmeldung
+
+- **Live-Anzeige beim Zeichnen:** Während man eine Wand zieht, zeigen Zeiger oder Statusleiste **Länge und Winkel** der Wand (heute nur x/y). Dazu ein **Feld zum Eintippen** von Länge (und Winkel); Enter übernimmt den Wert.
+- **Rechnen im Feld:** Zahlenfelder nehmen einfache Ausdrücke an („3,2 + 0,3“), im Eingabefeld beim Zeichnen ebenso wie im [Einstellungsdialog](#einstellungsdialog) und im Storey-Popup. Das Ergebnis wird wie bisher auf Millimeter gerundet.
+- **Sichtbarer Fang:** Der Fang auf Wandenden (10 px) bekommt eine **Markierung am Zeiger** mit Symbol und Hinweistext („Endpunkt“, „Mitte“, „Schnittpunkt“). Ein **Schalter in der Leiste** schaltet den Fang ein und aus (Arbeitsumgebung, siehe [Einstellungen](#einstellungen)).
+- **Winkel-Einrasten:** Beim Zeichnen, [Verschieben](#bearbeiten-auswählen-verschieben-löschen-undoredo) und Ecke verschieben rastet die Richtung auf 0°, 90°, 180° und 270° ein, wenn der Zeiger innerhalb von etwa 5° liegt. Zieht man weiter weg, löst sich der Fang, und die Wand folgt frei dem Zeiger. Solange er aktiv ist, erscheinen eine **Hilfslinie** und ein Hinweis („90°“). Der Winkel bezieht sich auf die Achsen des Plans **und auf vorhandene Wände**, eine neue Wand rastet also auch parallel oder rechtwinklig zu einer bestehenden ein. **Alt gedrückt halten** hebt den Fang zeitweise auf.
+- **Linienstärken umschalten:** Ein Schalter wechselt im Grundriss zwischen **dünn** (einheitliche dünne Linien, übersichtlich beim Zeichnen) und **echter Stärke** (Wanddicke und Stifte, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)), wie in ArchiCAD. Gehört zur Darstellung der View, nicht zum Bauteil.
+- **Im 3D arbeiten** ist **nicht** Teil von M3. Die 3D-View zeigt nur an. Zeichnen und Auswählen im 3D braucht Mausposition auf eine Zeichenebene projiziert, 3D-Fangpunkte, Treffer auf Flächen, Kanten und Ecken sowie Hilfsebenen für Verschieben und Ecke ziehen; das ist ein eigenes Vorhaben. Als erster Schritt danach: Wände auf der Grundebene des aktiven Storeys zeichnen und auswählen.
+
+### M3.1: Messen
+
+**Messen** (Taste **M**) ist ein Werkzeug für die Anzeige und kein Annotation Object. Es kommt mit M3, weil Dicke, Höhe und Fläche der Wand erst dort vollständig sind.
+
+- **Messpunkte:** Man klickt zwei beliebige Punkte und bekommt **Abstand, Winkel sowie die Differenz in x und y**. Die Punkte rasten auf Wandenden, Kanten, Bezugslinien, Mitten und Schnittpunkten ein.
+- **Bezug wählbar:** gemessen wird an der Bezugslinie, der Innen- oder Außenkante oder der Mitte (bei Wänden gibt es dafür schon die Bezugsseite links, Mitte, rechts). Der Plan zeigt, an welchem Bezug der Wert hängt.
+- **Direkt am Bauteil:** Ein Klick auf eine Wand zeigt Länge, Dicke, Höhe, Fläche und Lage; ein Klick auf zwei Wände Abstand und Winkel zwischen ihnen.
+- **Anzeige:** Das Maß erscheint als **temporäre Maßlinie** mit Wert im Plan und in der Statusleiste. Es gehört nicht zum Projekt, wird nicht gespeichert und ist **kein Undo-Schritt**. Ein Klick auf den Wert kopiert ihn.
+- **Mehrere Messungen** bleiben stehen, bis Escape sie verwirft. Ein Schalter überführt eine Messung in eine echte, gespeicherte **Bemaßung** ([2D-Annotationen](../zeichenwerkzeuge/2d-annotationen.md)); erst diese Bemaßung gehört zu M13, die Messung selbst nicht.
+
+### M4L: Bedienung des Grundrisses
+
+- **Panels ein- und ausblenden zuerst:** Das linke Panel ist in M1 leer und nimmt 240 px weg. Der Schalter für beide Seitenpanels (oben rechts, wie in VS Code, siehe [Grundanordnung](#grundanordnung)) ist das **erste Ticket** von M4L.
+- **Werkzeugleiste mit Symbolen:** Auswahl, Wand und die folgenden Werkzeuge stehen in einer eigenen Leiste mit **Symbolen und Tooltips**, die den Kurzbefehl nennen („Wand (W)“), statt als Textknöpfe in der Topbar. Aktionen wie Löschen, Bezugsseite und Ecken zusammenfügen bleiben Aktionen der Topbar oder wandern ins Kontextmenü.
+- **Infobox:** Dicke, Höhe und Bezugsseite des ausgewählten Bauteils stehen in der [Infobox](#infobox) und sind dort änderbar (heute zeigt die Statusleiste nur die ID).
+- **Rechtsklick-Menü am Bauteil:** *Löschen*, *Bezugsseite* und *Eigenschaften* (öffnet den Einstellungsdialog). Dieselben Aktionen wie in der Topbar, nur an der Stelle, wo man arbeitet.
+- **Rückgängig-Verlauf als Liste:** Ein kleines Ausklappmenü am Rückgängig-Knopf zeigt die bis zu 100 benannten Schritte (siehe [Wie lange der Verlauf hält](#bearbeiten-auswählen-verschieben-löschen-undoredo)) und springt zu einem davon. Der Verlauf bleibt **rein lokal** im Speicher und hat mit Git nichts zu tun.
+- **Storey-Wechsler im Plan:** Eine kleine Liste am Rand des Grundrisses wechselt das Geschoss, zusätzlich zu den Tabs. Das **Geschoss darunter** erscheint in blasser Farbe („Durchscheinen“), damit man nicht blind über dem Erdgeschoss zeichnet.
+- **Navigation:** *Alles zeigen* als Knopf und Taste (heute nur beim Öffnen). Verschieben der Ansicht zusätzlich mit **Leertaste + Ziehen** und per Trackpad (heute nur mittlere Maustaste). Dazu eine **Maßstabs- oder Zoom-Anzeige** und ein **Raster, das mitzoomt**.
+
+### M4: Gestaltung und Befehlsleiste
+
+- **Reduziertes Farbkonzept:** Weiß und tiefes Schwarzgrau als Basis, Orange nur als Akzent für Auswahl und Aktives. Das ersetzt die Regel, die Palette erst am Ende festzulegen (siehe [Gestaltung](#gestaltung-was-vermeiden)), sobald es beschlossen ist.
+- **Linien statt Kästen:** eine einzige Linienstärke von 1 px und weniger Flächenfarben; Trennung durch Linien statt durch graue Kästen.
+- **Schrift und Raster:** eine eigene, klare Schrift statt Segoe UI (nicht Inter) und gleichmäßige Abstände auf einem festen 4-px-Raster.
+- **Icons:** kleine, einheitliche Linien-Icons für die Werkzeugleiste aus M4L.
+- **Befehlsleiste (Strg+K) zum Finden von Werkzeugen und Aktionen:** **offene Entscheidung.** Die Seite [Einstellungen](#einstellungen) schließt eine Befehlspalette bisher aus. Wird die Topbar mit jedem Werkzeug voller, wäre sie der Ersatz für lange Knopfreihen. Wird sie gebaut, ändert sich dort der Satz „Eine Befehlspalette … nicht vorgesehen“.
+
 ## Schnittstelle zum Backend
 
 Das Template ist **nur für das Aussehen** maßgeblich. Die Schnittstelle zwischen UI und Kern ist `BackendClient` (siehe [Modularität](../software-architektur/software-architektur-README.md#modularität)), gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27); im Code: [`app/README.md`](../../app/README.md#backendclient)). Die folgenden Objekte beschreiben nur, wie das Template selbst verdrahtet ist.
