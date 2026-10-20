@@ -2,7 +2,12 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import {
+  MockBackendClient,
+  mockProject,
+  mockStoreyScene,
+  type MockWall,
+} from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -33,6 +38,22 @@ function musterhausBackend(): MockBackendClient {
       },
     ],
     folders: { [FOLDER]: { project: mockProject(FOLDER, "Musterhaus") } },
+  });
+}
+
+/** The mock with the walls `walls` on the Erdgeschoss of Musterhaus. */
+function wallsBackend(walls: readonly MockWall[]): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [mockStoreyScene("storey-ground", walls)];
+  return new MockBackendClient({
+    recentProjects: [
+      {
+        folder: FOLDER,
+        name: "Musterhaus",
+        lastOpened: "2026-10-18T09:30:00Z",
+      },
+    ],
+    folders: { [FOLDER]: { project } },
   });
 }
 
@@ -79,8 +100,8 @@ function dimensions(plan: HTMLElement): PreviewShape[] {
 /** The field of the status bar with the values of the measurement. */
 function measurement(): HTMLElement {
   const field = within(screen.getByRole("contentinfo"))
-    .getByText(/Δx/)
-    .closest(".statusbar-measurement");
+    .getAllByRole("button")[0]
+    ?.closest(".statusbar-measurement");
   if (!(field instanceof HTMLElement)) {
     throw new Error("no measurement in the status bar");
   }
@@ -237,4 +258,68 @@ test("switching to „Wand“ removes the measurements", async () => {
   fireEvent.keyDown(document.body, { key: "m" });
   await waitFor(async () => expect(await action("Messen")).toHaveAttribute("aria-pressed", "true"));
   expect(dimensions(plan)).toEqual([]);
+});
+
+test("a click with „Messen“ on the body of a wall, beside every snap point, shows its length, thickness, height, area and place, and changes nothing", async () => {
+  const backend = wallsBackend([
+    {
+      entityId: "wall-001",
+      start: { x: 0, y: 0 },
+      end: { x: 4, y: 0 },
+      measures: { thickness: 0.24, height: 2.8 },
+    },
+  ]);
+  const plan = await openPlan(backend);
+  const spies = changes(backend);
+  // The plan shows the footprint from (0, −0.12) to (4, 0.12) around (2, 0).
+  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  // On the body at (1, 0.1): farther from the reference line than the snap radius.
+  fireEvent.click(plan, { clientX: 400 + scale * (1 - 2), clientY: 300 - scale * 0.1 });
+
+  const text =
+    "Länge 4.00 m · Dicke 0.24 m · Höhe 2.80 m · Fläche 11.20 m² · Anfang 0.00, 0.00 · Ende 4.00, 0.00";
+  await waitFor(() =>
+    expect(dimensions(plan)).toEqual([
+      { kind: "dimension", start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, text },
+    ]),
+  );
+  expect(measurement()).toHaveTextContent(text);
+  for (const spy of spies) {
+    expect(spy).not.toHaveBeenCalled();
+  }
+  expect(await action("Rückgängig")).toBeDisabled();
+});
+
+test("a click with „Messen“ on the body of an arc wall shows the length along the arc", async () => {
+  // A half circle bulging to +y from (0, 0) to (4, 0), radius 2 around (2, 0): 2π m long.
+  const backend = wallsBackend([
+    {
+      entityId: "wall-001",
+      start: { x: 0, y: 0 },
+      end: { x: 4, y: 0 },
+      measures: { thickness: 0.5, height: 2.5, arcAngle: 180 },
+    },
+  ]);
+  const plan = await openPlan(backend);
+  // The plan shows the footprint from (−0.25, 0) to (4.25, 2.25) around (2, 1.125).
+  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  // On the body 0.2 m outside the arc, at 30° from +x around the centre.
+  const x = 2 + 2.2 * Math.cos(Math.PI / 6);
+  const y = 2.2 * Math.sin(Math.PI / 6);
+  fireEvent.click(plan, { clientX: 400 + scale * (x - 2), clientY: 300 - scale * (y - 1.125) });
+
+  await waitFor(() =>
+    expect(dimensions(plan)).toEqual([
+      {
+        kind: "dimension",
+        start: { x: 0, y: 0 },
+        end: { x: 4, y: 0 },
+        text: "Länge 6.28 m · Dicke 0.50 m · Höhe 2.50 m · Fläche 15.71 m² · Anfang 0.00, 0.00 · Ende 4.00, 0.00",
+      },
+    ]),
+  );
 });

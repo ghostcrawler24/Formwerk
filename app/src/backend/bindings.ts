@@ -1052,6 +1052,12 @@ arcAngle: number;
  */
 thickness: number; 
 /**
+ * Resolved height above the axis (metres): the wall's own height, or, with a top bound
+ * to a Storey, the elevation of that Storey plus the top offset minus the height of the
+ * axis, as the Project Kernel derives it.
+ */
+height: number; 
+/**
  * Where the axis, the reference line, lies in the body: its distance from the left long
  * face across the axis (metres), from 0 to `thickness`, looking from the start to the
  * end point of the axis. The Project Kernel resolves every Reference Side to it.

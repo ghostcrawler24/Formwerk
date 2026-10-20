@@ -293,6 +293,10 @@ export function useTools({
     },
     // While a mode is on, its clicks are its points; a click on the selection starts one.
     onPick: (entityId, pointer, hotspots) => {
+      if (tool === "measure") {
+        measureTool.onPick(entityId, pointer);
+        return;
+      }
       if (tool !== "selection" || editing !== undefined) {
         return;
       }

@@ -33,6 +33,16 @@ export function lengthText(metres: number, units: ProjectUnits): string {
   return fixed(metres * PER_METRE[units.length], units.lengthDecimals);
 }
 
+/** The symbol of the area unit of `units`, e.g. „m²“. */
+export function areaSymbol(units: ProjectUnits): string {
+  return { m2: "m²" }[units.area];
+}
+
+/** `squareMetres` with the decimals of the area unit of `units`, without the symbol. */
+export function areaText(squareMetres: number, units: ProjectUnits): string {
+  return fixed(squareMetres, units.areaDecimals);
+}
+
 /** `degrees` with the decimals of the angle unit of `units`, without the symbol. */
 export function angleText(degrees: number, units: ProjectUnits): string {
   return fixed(degrees, units.angleDecimals);

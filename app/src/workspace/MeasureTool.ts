@@ -3,13 +3,19 @@ import { useEffect, useMemo, useState } from "react";
 import type { ProjectUnits, SceneWall } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
+import { wallLength } from "../plan/WallPlan";
 import { drawingAid } from "./DrawingAid";
-import { angleText, lengthSymbol, lengthText, useUnits } from "./Units";
+import { angleText, areaSymbol, areaText, lengthSymbol, lengthText, useUnits } from "./Units";
 
-/** A measurement between two points (Messung), which the tool shows until it drops it. */
+/**
+ * A measurement (Messung), which the tool shows until it drops it: between two points, or of
+ * a wall, from the start to the end of its axis.
+ */
 export interface Measurement {
   readonly start: ProjectPoint;
   readonly end: ProjectPoint;
+  /** The wall measured, for a measurement of a wall; left out between two points. */
+  readonly wall?: SceneWall;
 }
 
 /** What the measure tool gives the tools of the floor plan. */
@@ -21,8 +27,13 @@ export interface MeasureTool {
   readonly preview: readonly PreviewShape[];
   /** While the tool is on, what the hint text says: the next step. */
   readonly hint: string | null;
-  /** Hands the tool the pointer of the viewport, in project coordinates. */
+  /** Hands the tool the pointer of the viewport, in project coordinates; its moves only. */
   readonly onPointer: (pointer: ViewportPointer) => void;
+  /**
+   * Hands the tool a click of the viewport: the ID of the component whose body it hits,
+   * `null` beside every one, and the click.
+   */
+  readonly onPick: (entityId: string | null, pointer: ViewportPointer) => void;
   /** Drops the first point of the begun measurement. Whether there was one. */
   readonly cancel: () => boolean;
   /** Drops the standing measurements. Whether there were any. */
@@ -32,7 +43,10 @@ export interface MeasureTool {
 /**
  * The measure tool (Messen) of the floor plan, outside the viewport: while `active`, two
  * clicks make a measurement from the first point to the second, both set by the drawing aid
- * among `walls` (see {@link drawingAid}). Its states: ready → first point (the preview shows
+ * among `walls` (see {@link drawingAid}). A click on the body of a wall, which snaps to no
+ * point, measures the wall instead: its length (along the arc for an arc wall), thickness,
+ * height, area (length × height, without openings until M5) and place (see
+ * {@link measurementText}). Its states: ready → first point (the preview shows
  * the dimension line to the pointer) → the measurement stands → ready for the next one. The
  * measurements stay until {@link MeasureTool.clear} or until the tool is switched off. Each
  * dimension line has the text of {@link measurementText}, in the units of the project; the
@@ -88,12 +102,25 @@ export function useMeasureTool({
       return;
     }
     const aid = drawingAid({ pointer: event, walls, snapping });
-    const { point } = aid.point;
     setAidPreview(aid.preview);
-    if (event.kind === "move") {
-      if (first !== null) {
-        setPointer(point);
-      }
+    if (event.kind === "move" && first !== null) {
+      setPointer(aid.point.point);
+    }
+  };
+
+  const onPick = (entityId: string | null, event: ViewportPointer) => {
+    if (!active) {
+      return;
+    }
+    const aid = drawingAid({ pointer: event, walls, snapping });
+    const { point } = aid.point;
+    const wall = walls.find((candidate) => candidate.entityId === entityId);
+    if (first === null && aid.snap === null && wall !== undefined) {
+      const [[startX, startY], [endX, endY]] = wall.axis;
+      setMeasurements((standing) => [
+        ...standing,
+        { start: { x: startX, y: startY }, end: { x: endX, y: endY }, wall },
+      ]);
       return;
     }
     if (first === null) {
@@ -142,15 +169,22 @@ export function useMeasureTool({
     ],
     [shown, aidPreview, units],
   );
-  return { preview, hint, onPointer, cancel, clear };
+  return { preview, hint, onPointer, onPick, cancel, clear };
 }
 
 /**
- * The values of `measurement` in `units`, apart by „ · “: the distance with the symbol of
+ * The values of `measurement` in `units`, apart by „ · “. Of a wall: its length along the
+ * reference line, thickness and height with the symbol of the length unit, its area, length
+ * × height, with that of the area unit, and its place, the start and end of its axis, e.g.
+ * „Länge 4.00 m · Dicke 0.24 m · Höhe 2.80 m · Fläche 11.20 m² · Anfang 0.00, 0.00 · Ende
+ * 4.00, 0.00“. Between two points: the distance with the symbol of
  * the length unit, the angle of the direction from start to end, counter-clockwise from +x
  * in [0°, 360°), and Δx and Δy from start to end, e.g. „5.00 m · 53.1° · Δx 3.00 · Δy 4.00“.
  */
 export function measurementText(measurement: Measurement, units: ProjectUnits): string {
+  if (measurement.wall !== undefined) {
+    return wallText(measurement.wall, units);
+  }
   const dx = measurement.end.x - measurement.start.x;
   const dy = measurement.end.y - measurement.start.y;
   const degrees = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
@@ -161,5 +195,21 @@ export function measurementText(measurement: Measurement, units: ProjectUnits): 
     `${angleText(angle, units)}°`,
     `Δx ${lengthText(dx, units)}`,
     `Δy ${lengthText(dy, units)}`,
+  ].join(" · ");
+}
+
+/** The values of the measurement of `wall` in `units` (see {@link measurementText}). */
+function wallText(wall: SceneWall, units: ProjectUnits): string {
+  const length = wallLength(wall);
+  const metres = (value: number) => `${lengthText(value, units)} ${lengthSymbol(units)}`;
+  const place = ([x, y]: readonly [number, number]) =>
+    `${lengthText(x, units)}, ${lengthText(y, units)}`;
+  return [
+    `Länge ${metres(length)}`,
+    `Dicke ${metres(wall.thickness)}`,
+    `Höhe ${metres(wall.height)}`,
+    `Fläche ${areaText(length * wall.height, units)} ${areaSymbol(units)}`,
+    `Anfang ${place(wall.axis[0])}`,
+    `Ende ${place(wall.axis[1])}`,
   ].join(" · ");
 }

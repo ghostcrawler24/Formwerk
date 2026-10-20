@@ -167,6 +167,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                 axis: [[0.0, 0.0], [4.0, 0.0]],
                 arc_angle: 0.0,
                 thickness: 0.24,
+                height: 2.8,
                 reference_offset: 0.12,
                 connections: WallConnections {
                     start: Vec::new(),
@@ -179,6 +180,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                 axis: [[4.0, 0.0], [4.0, 3.0]],
                 arc_angle: 0.0,
                 thickness: 0.24,
+                height: 2.8,
                 reference_offset: 0.12,
                 connections: WallConnections {
                     start: vec![end_of("wall-001", WallEnd::End)],
