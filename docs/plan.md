@@ -75,7 +75,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | fertig | [#36](https://github.com/ghostcrawler24/Formwerk/issues/36) |
 | M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | offen | |
 | M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | offen | |
-| M4L | Minimal-Shell | M1 | UI | Pascal | offen | |
+| M4L | Minimal-Shell | M1 | UI | Pascal | Tickets | [#81](https://github.com/ghostcrawler24/Formwerk/issues/81) |
 | M4 | UI-Grundanordnung | M4L | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3 | Werkzeuge | Pascal | offen | |
 | M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
