@@ -1,4 +1,4 @@
-import type { ObjectParameter, ParameterDefinition } from "../backend/BackendClient";
+import type { ObjectParameter, ParameterDefinition, ProjectUnits } from "../backend/BackendClient";
 import {
   PARAMETER_GROUPS,
   VARIED,
@@ -8,13 +8,16 @@ import {
   isNumeric,
   type ParameterForm,
 } from "./ParameterForm";
+import { useUnits } from "./Units";
 
 /**
  * The building block „Parameterliste“: a form built from a parameter list alone, without
  * code of its own per tool. Each group with a field that applies is a fieldset with its
- * heading (Geometrie, Geschosse, Aufbau, Darstellung); a field whose condition does not hold
- * with the fields as they are is left out. Numbers are text fields (lengths in m, angles in
- * °), choices, CAD Attributes and Storeys lists to choose from, a switch a checkbox. A field
+ * heading (Geometrie, Geschosse, Aufbau, Darstellung; Projektinfo, Einheiten, Höhenbezug); a
+ * field whose condition does not hold with the fields as they are is left out. Numbers are
+ * text fields (lengths in the length unit of the project, see {@link useUnits}, angles in
+ * °, with its decimals), texts text fields, choices, CAD Attributes and Storeys lists to
+ * choose from, a switch a checkbox. A field
  * whose components have different `values` starts empty with „verschieden“; one that holds
  * no valid value (no number, outside the bounds, nothing chosen) is marked. What the fields
  * hold is `form`, kept by the caller; each entry goes to `onEdit` with the key and the new
@@ -31,11 +34,13 @@ export function ParameterList({
   form: ParameterForm;
   onEdit: (key: string, text: string) => void;
 }) {
+  const units = useUnits();
   return (
     <div className="parameter-list">
       {PARAMETER_GROUPS.map(({ group, label }) => {
         const shown = parameters.filter(
-          (parameter) => parameter.group === group && applies(parameter, parameters, form),
+          (parameter) =>
+            parameter.group === group && applies(parameter, parameters, form, units),
         );
         if (shown.length === 0) {
           return null;
@@ -49,7 +54,8 @@ export function ParameterList({
                 parameter={parameter}
                 varied={values.find((value) => value.key === parameter.key)?.varied ?? false}
                 text={form[parameter.key] ?? ""}
-                invalid={isInvalid(parameter, values, form)}
+                units={units}
+                invalid={isInvalid(parameter, values, form, units)}
                 onEdit={(text) => onEdit(parameter.key, text)}
               />
             ))}
@@ -65,18 +71,32 @@ function ParameterField({
   parameter,
   varied,
   text,
+  units,
   invalid,
   onEdit,
 }: {
   parameter: ParameterDefinition;
   varied: boolean;
   text: string;
+  units: ProjectUnits;
   invalid: boolean;
   onEdit: (text: string) => void;
 }) {
-  const label = fieldLabel(parameter);
+  const label = fieldLabel(parameter, units);
   let field;
-  if (isNumeric(parameter)) {
+  if (parameter.kind === "text") {
+    field = (
+      <input
+        className="field-input"
+        type="text"
+        aria-label={label}
+        aria-invalid={invalid}
+        placeholder={varied ? VARIED : undefined}
+        value={text}
+        onChange={(event) => onEdit(event.target.value)}
+      />
+    );
+  } else if (isNumeric(parameter)) {
     field = (
       <input
         className="field-input"

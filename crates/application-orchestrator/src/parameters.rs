@@ -4,7 +4,7 @@
 //! and Storeys as options of the fields that reference them, merges the values of several
 //! components, and applies the change on the path of `changes.rs`.
 
-use project_kernel::ProjectChange;
+use project_kernel::{ProjectChange, ProjectSnapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::changes::ChangeResult;
@@ -38,7 +38,8 @@ pub struct ParameterDefinition {
     pub condition: Option<ParameterCondition>,
 }
 
-/// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“.
+/// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
+/// and for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterGroup {
@@ -46,11 +47,14 @@ pub enum ParameterGroup {
     Storeys,
     Structure,
     Display,
+    ProjectInfo,
+    Units,
+    Elevation,
 }
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
-/// number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, or on
-/// and off.
+/// number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
+/// and off, or a free text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterKind {
@@ -62,6 +66,7 @@ pub enum ParameterKind {
     CadAttribute,
     Storey,
     Switch,
+    Text,
 }
 
 /// Kind of a CAD Attribute, one per file under `cad/`.
@@ -147,73 +152,7 @@ impl Orchestrator {
         })?;
         Ok(list
             .into_iter()
-            .map(|parameter| {
-                let (kind, attribute_kind, options) = match parameter.kind {
-                    project_kernel::ParameterKind::Length => (ParameterKind::Length, None, vec![]),
-                    project_kernel::ParameterKind::Angle => (ParameterKind::Angle, None, vec![]),
-                    project_kernel::ParameterKind::Number => (ParameterKind::Number, None, vec![]),
-                    project_kernel::ParameterKind::Integer => {
-                        (ParameterKind::Integer, None, vec![])
-                    }
-                    project_kernel::ParameterKind::Switch => (ParameterKind::Switch, None, vec![]),
-                    project_kernel::ParameterKind::Choice(options) => (
-                        ParameterKind::Choice,
-                        None,
-                        options
-                            .into_iter()
-                            .map(|option| ParameterOption {
-                                value: option.value,
-                                label: option.label,
-                            })
-                            .collect(),
-                    ),
-                    project_kernel::ParameterKind::CadAttribute(kind) => (
-                        ParameterKind::CadAttribute,
-                        Some(CadAttributeKind::from(kind)),
-                        snapshot
-                            .cad_attributes()
-                            .iter()
-                            .filter(|entry| entry.kind() == kind)
-                            .map(|entry| ParameterOption {
-                                value: entry.id().to_string(),
-                                label: entry.name().to_string(),
-                            })
-                            .collect(),
-                    ),
-                    project_kernel::ParameterKind::Storey => (
-                        ParameterKind::Storey,
-                        None,
-                        snapshot
-                            .storeys()
-                            .iter()
-                            .map(|storey| ParameterOption {
-                                value: storey.id().to_string(),
-                                label: storey.name().to_string(),
-                            })
-                            .collect(),
-                    ),
-                };
-                ParameterDefinition {
-                    key: parameter.key,
-                    label: parameter.label,
-                    group: match parameter.group {
-                        project_kernel::ParameterGroup::Geometry => ParameterGroup::Geometry,
-                        project_kernel::ParameterGroup::Storeys => ParameterGroup::Storeys,
-                        project_kernel::ParameterGroup::Structure => ParameterGroup::Structure,
-                        project_kernel::ParameterGroup::Display => ParameterGroup::Display,
-                    },
-                    kind,
-                    attribute_kind,
-                    options,
-                    optional: parameter.optional,
-                    min: parameter.min.map(Into::into),
-                    max: parameter.max.map(Into::into),
-                    condition: parameter.condition.map(|condition| ParameterCondition {
-                        key: condition.key,
-                        values: condition.values.into_iter().map(Into::into).collect(),
-                    }),
-                }
-            })
+            .map(|parameter| definition(snapshot, parameter))
             .collect())
     }
 
@@ -282,6 +221,81 @@ impl Orchestrator {
             "Einstellungen ändern",
             "Die Einstellungen wurden nicht geändert",
         )
+    }
+}
+
+/// `parameter` of the kernel as the UI gets it, with the CAD Attributes and Storeys of
+/// `snapshot` as the options of the fields that reference them.
+pub(crate) fn definition(
+    snapshot: &ProjectSnapshot,
+    parameter: project_kernel::ParameterDefinition,
+) -> ParameterDefinition {
+    let (kind, attribute_kind, options) = match parameter.kind {
+        project_kernel::ParameterKind::Length => (ParameterKind::Length, None, vec![]),
+        project_kernel::ParameterKind::Angle => (ParameterKind::Angle, None, vec![]),
+        project_kernel::ParameterKind::Number => (ParameterKind::Number, None, vec![]),
+        project_kernel::ParameterKind::Integer => (ParameterKind::Integer, None, vec![]),
+        project_kernel::ParameterKind::Switch => (ParameterKind::Switch, None, vec![]),
+        project_kernel::ParameterKind::Text => (ParameterKind::Text, None, vec![]),
+        project_kernel::ParameterKind::Choice(options) => (
+            ParameterKind::Choice,
+            None,
+            options
+                .into_iter()
+                .map(|option| ParameterOption {
+                    value: option.value,
+                    label: option.label,
+                })
+                .collect(),
+        ),
+        project_kernel::ParameterKind::CadAttribute(kind) => (
+            ParameterKind::CadAttribute,
+            Some(CadAttributeKind::from(kind)),
+            snapshot
+                .cad_attributes()
+                .iter()
+                .filter(|entry| entry.kind() == kind)
+                .map(|entry| ParameterOption {
+                    value: entry.id().to_string(),
+                    label: entry.name().to_string(),
+                })
+                .collect(),
+        ),
+        project_kernel::ParameterKind::Storey => (
+            ParameterKind::Storey,
+            None,
+            snapshot
+                .storeys()
+                .iter()
+                .map(|storey| ParameterOption {
+                    value: storey.id().to_string(),
+                    label: storey.name().to_string(),
+                })
+                .collect(),
+        ),
+    };
+    ParameterDefinition {
+        key: parameter.key,
+        label: parameter.label,
+        group: match parameter.group {
+            project_kernel::ParameterGroup::Geometry => ParameterGroup::Geometry,
+            project_kernel::ParameterGroup::Storeys => ParameterGroup::Storeys,
+            project_kernel::ParameterGroup::Structure => ParameterGroup::Structure,
+            project_kernel::ParameterGroup::Display => ParameterGroup::Display,
+            project_kernel::ParameterGroup::ProjectInfo => ParameterGroup::ProjectInfo,
+            project_kernel::ParameterGroup::Units => ParameterGroup::Units,
+            project_kernel::ParameterGroup::Elevation => ParameterGroup::Elevation,
+        },
+        kind,
+        attribute_kind,
+        options,
+        optional: parameter.optional,
+        min: parameter.min.map(Into::into),
+        max: parameter.max.map(Into::into),
+        condition: parameter.condition.map(|condition| ParameterCondition {
+            key: condition.key,
+            values: condition.values.into_iter().map(Into::into).collect(),
+        }),
     }
 }
 

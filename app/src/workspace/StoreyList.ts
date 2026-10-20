@@ -1,5 +1,6 @@
-import type { ProjectStorey, StoreyEntry } from "../backend/BackendClient";
+import type { ProjectStorey, ProjectUnits, StoreyEntry } from "../backend/BackendClient";
 import { roundToMillimetres } from "./Millimetres";
+import { DEFAULT_UNITS, lengthText, parseLength } from "./Units";
 
 /** Storey height of a new Storey below the lowest one, which has no Storey below, in m. */
 const STOREY_HEIGHT = 3;
@@ -18,15 +19,17 @@ export interface StoreyRow {
   readonly id: string | null;
   readonly name: string;
   /**
-   * The elevation in metres as its field shows it, e.g. `"3.000"`; while it is typed it
-   * may be no number. See {@link elevationOf}.
+   * The elevation as its field shows it, in the length unit of `units`, e.g. `"3.00"` in m;
+   * while it is typed it may be no number. See {@link elevationOf}.
    */
   readonly elevationText: string;
   /**
-   * The Storey height in metres as its field shows it, e.g. `"3.000"`; while it is typed it
-   * may be no number. See {@link heightOf}.
+   * The Storey height as its field shows it, like the elevation; while it is typed it may be
+   * no number. See {@link heightOf}.
    */
   readonly heightText: string;
+  /** The units of the project, in which the fields show and take lengths. */
+  readonly units: ProjectUnits;
 }
 
 /**
@@ -46,15 +49,22 @@ export interface StoreyList {
   readonly inserted: number;
 }
 
-/** The list of `storeys` (in ascending order) as the popup opens: the top row is marked. */
-export function storeyList(storeys: readonly ProjectStorey[]): StoreyList {
+/**
+ * The list of `storeys` (in ascending order) as the popup opens, with lengths in `units`:
+ * the top row is marked.
+ */
+export function storeyList(
+  storeys: readonly ProjectStorey[],
+  units: ProjectUnits = DEFAULT_UNITS,
+): StoreyList {
   const rows = storeys.map(
     (storey): StoreyRow => ({
       key: `storey:${storey.id}`,
       id: storey.id,
       name: storey.name,
-      elevationText: formatMetres(storey.elevation),
-      heightText: formatMetres(storey.height),
+      elevationText: formatMetres(storey.elevation, units),
+      heightText: formatMetres(storey.height, units),
+      units,
     }),
   );
   return { rows, marked: rows.at(-1)?.key ?? "", inserted: 0 };
@@ -86,20 +96,23 @@ export function typeElevation(list: StoreyList, key: string, text: string): Stor
   const below = rows[index - 1];
   const belowElevation = below === undefined ? null : elevationOf(below);
   if (belowElevation !== null) {
-    rows[index - 1] = { ...below, heightText: formatMetres(elevation - belowElevation) };
+    rows[index - 1] = {
+      ...below,
+      heightText: formatMetres(elevation - belowElevation, below.units),
+    };
   }
   return { ...typed, rows: stackAbove(rows, index) };
 }
 
 /**
- * `list` with the field „Höhenlage“ of the row `key` showing its elevation with three
- * decimals, as it goes to the core, e.g. `"3.246"` for `"3.2456"`; left as it is if it is
- * no number. For when the user leaves the field.
+ * `list` with the field „Höhenlage“ of the row `key` showing its elevation with the decimals
+ * of the length unit, e.g. `"3.25"` for `"3.2456"` in m (to the core it goes rounded to
+ * millimetres, 3.246); left as it is if it is no number. For when the user leaves the field.
  */
 export function settleElevation(list: StoreyList, key: string): StoreyList {
   return updateRow(list, key, (row) => {
     const elevation = elevationOf(row);
-    return elevation === null ? row : { ...row, elevationText: formatMetres(elevation) };
+    return elevation === null ? row : { ...row, elevationText: formatMetres(elevation, row.units) };
   });
 }
 
@@ -120,7 +133,7 @@ export function typeHeight(list: StoreyList, key: string, text: string): StoreyL
 export function settleHeight(list: StoreyList, key: string): StoreyList {
   return updateRow(list, key, (row) => {
     const height = heightOf(row);
-    return height === null ? row : { ...row, heightText: formatMetres(height) };
+    return height === null ? row : { ...row, heightText: formatMetres(height, row.units) };
   });
 }
 
@@ -130,7 +143,7 @@ export function settleHeight(list: StoreyList, key: string): StoreyList {
  * `-3.5`, `3,25` or `.25`.
  */
 export function elevationOf(row: StoreyRow): number | null {
-  return metresOf(row.elevationText);
+  return metresOf(row.elevationText, row.units);
 }
 
 /**
@@ -138,7 +151,7 @@ export function elevationOf(row: StoreyRow): number | null {
  * no number (written like an elevation) or one that is not greater than 0.
  */
 export function heightOf(row: StoreyRow): number | null {
-  const height = metresOf(row.heightText);
+  const height = metresOf(row.heightText, row.units);
   return height !== null && height > 0 ? height : null;
 }
 
@@ -176,7 +189,7 @@ export function insertBelow(list: StoreyList): StoreyList {
   const moved = list.rows.slice(0, index).map(
     (other, at): StoreyRow => ({
       ...other,
-      elevationText: formatMetres(entries[at].elevation - height),
+      elevationText: formatMetres(entries[at].elevation - height, other.units),
     }),
   );
   const rows = [...moved, row, ...list.rows.slice(index)];
@@ -200,7 +213,10 @@ export function deleteRow(list: StoreyList): StoreyList {
     const belowElevation = elevationOf(below);
     const aboveElevation = elevationOf(above);
     if (belowElevation !== null && aboveElevation !== null) {
-      rows[index - 1] = { ...below, heightText: formatMetres(aboveElevation - belowElevation) };
+      rows[index - 1] = {
+        ...below,
+        heightText: formatMetres(aboveElevation - belowElevation, below.units),
+      };
     }
   }
   return { ...list, rows, marked: rows[Math.max(index - 1, 0)].key };
@@ -249,12 +265,14 @@ export function changesStoreys(
 
 /** A new row „Neues Geschoss“ of `list` at `elevation` with the height `height`. */
 function newRow(list: StoreyList, elevation: number, height: number): StoreyRow {
+  const units = list.rows[0]?.units ?? DEFAULT_UNITS;
   return {
     key: `new:${list.inserted + 1}`,
     id: null,
     name: NEW_STOREY_NAME,
-    elevationText: formatMetres(elevation),
-    heightText: formatMetres(height),
+    elevationText: formatMetres(elevation, units),
+    heightText: formatMetres(height, units),
+    units,
   };
 }
 
@@ -272,7 +290,7 @@ function stackAbove(rows: readonly StoreyRow[], index: number): StoreyRow[] {
       return [...rows];
     }
     elevation = roundToMillimetres(elevation + height);
-    stacked[at] = { ...rows[at], elevationText: formatMetres(elevation) };
+    stacked[at] = { ...rows[at], elevationText: formatMetres(elevation, rows[at].units) };
   }
   return stacked;
 }
@@ -286,15 +304,22 @@ function updateRow(
   return { ...list, rows: list.rows.map((row) => (row.key === key ? update(row) : row)) };
 }
 
-/** The metres in `text`, rounded to millimetres; `null` if it is no number. */
-function metresOf(text: string): number | null {
+/**
+ * The metres in `text`, typed in the length unit of `units`, rounded to millimetres; `null`
+ * if it is no number.
+ */
+function metresOf(text: string, units: ProjectUnits): number | null {
   const trimmed = text.trim();
-  return /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)
-    ? roundToMillimetres(Number(trimmed.replace(",", ".")))
+  const metres = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)
+    ? parseLength(trimmed, units)
     : null;
+  return metres === null ? null : roundToMillimetres(metres);
 }
 
-/** `metres` as a field of the popup shows it, rounded to millimetres with three decimals. */
-function formatMetres(metres: number): string {
-  return roundToMillimetres(metres).toFixed(3);
+/**
+ * `metres` as a field of the popup shows it: rounded to millimetres, in the length unit of
+ * `units` with its decimals.
+ */
+function formatMetres(metres: number, units: ProjectUnits): string {
+  return lengthText(roundToMillimetres(metres), units);
 }

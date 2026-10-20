@@ -15,10 +15,12 @@ import {
   type SettingsTarget,
 } from "./ObjectSettingsDialog";
 import { ProjectActions } from "./ProjectActions";
+import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
+import { UnitsProvider } from "./Units";
 import { ValidationPanel } from "./ValidationPanel";
 
 /**
@@ -27,7 +29,8 @@ import { ValidationPanel } from "./ValidationPanel";
  * hands the answer of the backend to one {@link ChangeHandler}: the new state goes to
  * `onChanged`, the message of a blocked change or an error appears as a toast, like other
  * short messages of the components (the confirmation of a Model Commit). „Projekt
- * schließen“ closes the project in the backend and then hands on to `onClosed`. Each
+ * schließen“ closes the project in the backend and then hands on to `onClosed`. Every
+ * component gets the units of the Project Settings through `UnitsProvider`. Each
  * Rückgängig and Wiederholen gives a new `cancelInputSignal`, so that the floor plan drops
  * an input it has begun.
  */
@@ -94,10 +97,10 @@ export function Workspace({
     ],
   );
   return (
-    <>
+    <UnitsProvider units={project.units}>
       <Shell registrations={registrations} />
       {toast}
-    </>
+    </UnitsProvider>
   );
 }
 
@@ -213,6 +216,12 @@ function workspaceRegistrations({
       title: "Geschosse",
       place: "dialog",
       component: <StoreysDialog storeys={project.storeys} onChanged={onChanged} />,
+    },
+    {
+      id: PROJECT_SETTINGS_DIALOG,
+      title: "Projekt-Einstellungen",
+      place: "dialog",
+      component: <ProjectSettingsDialog onChanged={onChanged} />,
     },
     {
       id: OBJECT_SETTINGS_DIALOG,

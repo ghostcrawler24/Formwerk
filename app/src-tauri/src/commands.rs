@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
     ChangeResult, CornerMove, ErrorMessage, ModelCommit, NewWall, ObjectParameter, Orchestrator,
-    ParameterDefinition, ParameterSetting, ProjectState, RecentProject, WallSplit,
+    ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState, RecentProject, WallSplit,
 };
 use tauri::{State, Window};
 
@@ -202,6 +202,37 @@ pub fn change_object_parameters(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .change_object_parameters(&entity_ids, &settings)
+        .map_err(ErrorMessage::from)
+}
+
+/// The Project Settings of the open project for the dialog „Projekt-Einstellungen“: the
+/// parameter list (project name, project info, units, reference elevation) with the value
+/// of each parameter. An error without an open project.
+#[tauri::command]
+#[specta::specta]
+pub fn project_settings(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+) -> Result<ProjectSettings, ErrorMessage> {
+    lock(&orchestrator)
+        .project_settings()
+        .map_err(ErrorMessage::from)
+}
+
+/// „Projekt-Einstellungen ändern“: gives `project.json` of the open project the values of
+/// `settings` and nothing else, in one change, the Undo Step „Projekt-Einstellungen ändern“.
+/// No component changes, whatever the units. A change the Project Kernel blocks (e.g. 9
+/// decimals) is a result with its message („Die Projekt-Einstellungen wurden nicht geändert:
+/// …“), not an error; an error means there is no open project, the kernel refuses the change
+/// as invalid (an unknown key, a value of the wrong kind, an empty project name), or the
+/// project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_project_settings(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    settings: Vec<ParameterSetting>,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .change_project_settings(&settings)
         .map_err(ErrorMessage::from)
 }
 

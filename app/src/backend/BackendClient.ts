@@ -19,8 +19,10 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
+  ProjectSettings,
   ProjectState,
   ProjectStorey,
+  ProjectUnits,
   RecentProject,
   ReferenceSide,
   Result,
@@ -56,8 +58,10 @@ export type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
+  ProjectSettings,
   ProjectState,
   ProjectStorey,
+  ProjectUnits,
   RecentProject,
   ReferenceSide,
   Result,
@@ -207,6 +211,26 @@ export interface BackendClient {
     entityIds: string[],
     settings: ParameterSetting[],
   ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * The Project Settings of the open project for the dialog „Projekt-Einstellungen“: the
+   * parameter list (project name, project info, units, reference elevation; keys are the
+   * paths below `settings` in `project.json`, e.g. `units.length`, and `name`) with the value
+   * of each parameter, missing ones as their defaults. An error without an open project.
+   */
+  projectSettings(): Promise<Result<ProjectSettings, ErrorMessage>>;
+
+  /**
+   * „Projekt-Einstellungen ändern“: gives `project.json` of the open project the values of
+   * `settings` and nothing else, in one change, the Undo Step „Projekt-Einstellungen
+   * ändern“. No component changes, whatever the units; `state.units` holds the new ones. A
+   * value the project may not have (e.g. 9 decimals) is `blocked`, nothing is written, and
+   * `message` reads „Die Projekt-Einstellungen wurden nicht geändert: …“. An error means
+   * there is no open project, the kernel refuses the change as invalid („invalid change:
+   * …“: an unknown key, a value of the wrong kind or an option the list does not have, an
+   * empty project name), or the project folder could not be read or written.
+   */
+  changeProjectSettings(settings: ParameterSetting[]): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
    * Rückgängig: takes back the latest change of the open project, its Undo Step, which

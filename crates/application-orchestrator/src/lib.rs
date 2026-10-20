@@ -12,7 +12,8 @@
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
-//! (parameter lists and „Einstellungen ändern“, on the same path) and
+//! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
+//! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path) and
 //! `model_commit.rs` (the Model Commit). `scene.rs` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory; `history.rs` keeps the Undo Steps of the open project.
@@ -34,6 +35,7 @@ mod error;
 mod history;
 mod model_commit;
 mod parameters;
+mod project_settings;
 mod projects;
 mod recent_projects;
 mod scene;
@@ -46,6 +48,9 @@ pub use model_commit::ModelCommit;
 pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue,
+};
+pub use project_settings::{
+    AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
 pub use recent_projects::RecentProject;
 pub use scene::{

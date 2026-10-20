@@ -18,6 +18,7 @@ use crate::derivation::ReferenceSide;
 use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
 use crate::object_parameters::{ParameterSetting, change_object_parameters};
+use crate::project_settings::change_project_settings;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::representation::block_record_path;
 use crate::restoration::{restore_records, undo_and_redo};
@@ -77,6 +78,13 @@ pub enum ProjectChange {
         entity_ids: Vec<String>,
         settings: Vec<ParameterSetting>,
     },
+    /// „Projekt-Einstellungen ändern“: `project.json` gets the values of these parameters of
+    /// the Project Settings (see [`crate::project_settings_parameter_list`]) and keeps every
+    /// other field. No component record changes, whatever the units. A value the project
+    /// may not have (e.g. 9 decimals) is a Validation Error; an unknown key, a value of the
+    /// wrong kind or an option the list does not have, and an empty project name are an
+    /// invalid change.
+    ChangeProjectSettings(Vec<ParameterSetting>),
     /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
     /// plan, are lengthened or shortened up to the intersection of their axes, each at its
     /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall,
@@ -250,6 +258,9 @@ pub fn apply_change(
             settings,
         } => change_object_parameters(&snapshot, entity_ids, settings)
             .map(|records| (Vec::new(), records)),
+        ProjectChange::ChangeProjectSettings(settings) => {
+            change_project_settings(&snapshot, settings).map(|records| (Vec::new(), records))
+        }
         ProjectChange::JoinCorners(wall_ids) => {
             join_corners(&snapshot, wall_ids).map(|records| (Vec::new(), records))
         }

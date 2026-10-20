@@ -128,7 +128,7 @@ test("the arc angle is set in the settings dialog and the wall in the plan bends
   fireEvent.dblClick(plan, onWall);
   const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
   const arc = await within(dialog).findByRole("textbox", { name: "Bogenwinkel (°)" });
-  expect(arc).toHaveValue("0");
+  expect(arc).toHaveValue("0.0");
 
   fireEvent.change(arc, { target: { value: "90" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));

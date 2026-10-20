@@ -6,6 +6,7 @@ import { useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
 import { changedSettings, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
+import { useUnits } from "./Units";
 
 /** The id of the settings dialog with the layout contract. */
 export const OBJECT_SETTINGS_DIALOG = "object-settings";
@@ -48,6 +49,7 @@ export function ObjectSettingsDialog({
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
+  const units = useUnits();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [form, setForm] = useState<ParameterForm>({});
   // Why the core did not change the settings, until the next try.
@@ -70,15 +72,16 @@ export function ObjectSettingsDialog({
         setRefusal(values.error.message);
       } else {
         setLoaded({ parameters: parameters.data, values: values.data });
-        setForm(initialForm(parameters.data, values.data));
+        setForm(initialForm(parameters.data, values.data, units));
       }
     });
     return () => {
       current = false;
     };
-  }, [backend, target]);
+  }, [backend, target, units]);
 
-  const settings = loaded === null ? null : changedSettings(loaded.parameters, loaded.values, form);
+  const settings =
+    loaded === null ? null : changedSettings(loaded.parameters, loaded.values, form, units);
 
   async function confirm(event: FormEvent) {
     event.preventDefault();

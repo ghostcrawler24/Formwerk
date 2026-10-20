@@ -184,6 +184,36 @@ async changeObjectParameters(entityIds: string[], settings: ParameterSetting[]) 
 }
 },
 /**
+ * The Project Settings of the open project for the dialog „Projekt-Einstellungen“: the
+ * parameter list (project name, project info, units, reference elevation) with the value
+ * of each parameter. An error without an open project.
+ */
+async projectSettings() : Promise<Result<ProjectSettings, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("project_settings") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Projekt-Einstellungen ändern“: gives `project.json` of the open project the values of
+ * `settings` and nothing else, in one change, the Undo Step „Projekt-Einstellungen ändern“.
+ * No component changes, whatever the units. A change the Project Kernel blocks (e.g. 9
+ * decimals) is a result with its message („Die Projekt-Einstellungen wurden nicht geändert:
+ * …“), not an error; an error means there is no open project, the kernel refuses the change
+ * as invalid (an unknown key, a value of the wrong kind, an empty project name), or the
+ * project folder could not be read or written.
+ */
+async changeProjectSettings(settings: ParameterSetting[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_project_settings", { settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Rückgängig: takes back the latest change of the open project, its Undo Step (named in
  * `ProjectState.undo`), through the Project Kernel, which restores the files the change
  * changed and validates the result like every change. A blocked Rückgängig keeps its step
@@ -320,6 +350,14 @@ meshes: SceneMesh[];
  */
 surfaces: SceneSurface[] }
 /**
+ * The unit of angles: degrees.
+ */
+export type AngleUnit = "deg"
+/**
+ * The unit of areas: square metres.
+ */
+export type AreaUnit = "m2"
+/**
  * Kind of a CAD Attribute, one per file under `cad/`.
  */
 export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly"
@@ -435,6 +473,10 @@ export type HatchScale =
  * Metres in the model: the pattern has its true size.
  */
 "model"
+/**
+ * The unit of lengths: metres, centimetres or millimetres.
+ */
+export type LengthUnit = "m" | "cm" | "mm"
 /**
  * A Model Commit that was made.
  */
@@ -555,15 +597,16 @@ max: ParameterBound | null;
  */
 condition: ParameterCondition | null }
 /**
- * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“.
+ * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
+ * and for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
- * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, or on
- * and off.
+ * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
+ * and off, or a free text.
  */
-export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch"
+export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text"
 /**
  * Something to choose: the value stored and its label.
  */
@@ -598,6 +641,11 @@ recordPath: string | null;
  */
 message: string }
 /**
+ * The Project Settings for the dialog: the parameter list and the value of each of its
+ * parameters (never `varied`).
+ */
+export type ProjectSettings = { parameters: ParameterDefinition[]; values: ObjectParameter[] }
+/**
  * State of the open project after every operation.
  */
 export type ProjectState = { 
@@ -609,6 +657,11 @@ folder: string;
  * Project name from `project.json`; empty if the kernel cannot read one.
  */
 name: string; 
+/**
+ * The units of the Project Settings, in which the UI shows and takes lengths and
+ * angles; the defaults where `project.json` has none.
+ */
+units: ProjectUnits; 
 /**
  * The project's Storeys in the order of `storeys.json`.
  */
@@ -660,6 +713,11 @@ elevation: number;
  * Storey, 3.0 for the top one.
  */
 height: number }
+/**
+ * The units lengths, areas, volumes and angles are entered and shown in, each with its
+ * decimals. Stored is always m, m², m³ and degrees.
+ */
+export type ProjectUnits = { length: LengthUnit; lengthDecimals: number; area: AreaUnit; areaDecimals: number; volume: VolumeUnit; volumeDecimals: number; angle: AngleUnit; angleDecimals: number }
 /**
  * A recently used project.
  */
@@ -968,6 +1026,10 @@ hatchPatterns: SceneHatchPattern[];
  * The pens the cut polygons and outlines name that the Pen Set has, by number.
  */
 pens: ScenePen[] }
+/**
+ * The unit of volumes: cubic metres.
+ */
+export type VolumeUnit = "m3"
 /**
  * Per end of a wall's axis, the wall ends it is connected to; an end without connection
  * has an empty list.

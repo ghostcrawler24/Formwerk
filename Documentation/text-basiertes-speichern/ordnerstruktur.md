@@ -2,7 +2,8 @@
 
 ```text
 projekt/                                = Git-Repository
-├── project.json                        Manifest: ID, Schema-Version, Typ, Name      Gebaut
+├── project.json                        Manifest: ID, Schema-Version, Typ, Name,     Gebaut
+│                                       Projekt-Einstellungen (settings)
 ├── storeys.json                        Geschosse mit Höhenlage und Geschosshöhe     Gebaut
 ├── id-counters.json                    höchste je vergebene Nummer pro ID-Präfix    Gebaut
 ├── objects/
@@ -47,7 +48,7 @@ projekt/                                = Git-Repository
 
 Ein neues Projekt entsteht in einem **leeren Ordner**. Liegt darin schon irgendetwas, auch nur ein versteckter Ordner wie `.git/`, legt der Project Kernel nichts an und meldet einen Fehler, damit sich ein Projekt nie mit fremden Dateien vermischt. Sonst schreibt er `project.json` und `storeys.json` wie unten, seit M3 ([#63](https://github.com/ghostcrawler24/Formwerk/issues/63)) dazu den [Standardsatz der CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md#standardsatz) in die sechs Dateien unter `cad/` und `id-counters.json` mit den Zählern ihrer IDs:
 
-- **`project.json`:** `id` = `project-` + Ordnername in Kleinbuchstaben, Umlaute vorher umschrieben (ä → ae, ö → oe, ü → ue, ß → ss), alles außer a–z und 0–9 zu einem `-` zusammengefasst, ohne `-` am Anfang und Ende; `recordSchemaVersion` 1; `type` `formwerkProject`; `name` = Ordnername.
+- **`project.json`:** `id` = `project-` + Ordnername in Kleinbuchstaben, Umlaute vorher umschrieben (ä → ae, ö → oe, ü → ue, ß → ss), alles außer a–z und 0–9 zu einem `-` zusammengefasst, ohne `-` am Anfang und Ende; `recordSchemaVersion` 1; `type` `formwerkProject`; `name` = Ordnername. Die [Projekt-Einstellungen](../ui/ui-README.md#einstellungen) stehen seit M3 ([#73](https://github.com/ghostcrawler24/Formwerk/issues/73)) optional unter `settings`: `units` (`length`: `m`, `cm` oder `mm`, `area`: `m2`, `volume`: `m3`, `angle`: `deg`, dazu `lengthDecimals`, `areaDecimals`, `volumeDecimals`, `angleDecimals` als ganze Zahl 0–6), `projectInfo` (`address`, `client`) und `referenceElevation` (Bezugshöhe ±0.00 in m über Meer). Ein neues Projekt schreibt kein `settings`; fehlende Felder nehmen die Standards an (m, m², m³ mit 2 Stellen, Grad mit 1, Bezugshöhe 0), unbekannte Werte sind ein Validation Error.
 - **`storeys.json`:** `recordSchemaVersion` 1, `type` `storeyCollection` und ein Storey `storey-ground` „Erdgeschoss“ auf Höhenlage 0.0 mit der Geschosshöhe 3.0.
 
 Aus dem Ordner `Haus Müller` wird so:

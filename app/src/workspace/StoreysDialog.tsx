@@ -22,19 +22,22 @@ import {
   typeHeight,
   type StoreyRow,
 } from "./StoreyList";
+import { lengthSymbol, useUnits } from "./Units";
 
 /** The id of the popup „Geschosse“ with the layout contract, and of its action. */
 export const STOREYS_DIALOG = "storeys";
 
 /**
- * Offers „Geschosse“ as an action while the calling component is mounted: it opens the
- * popup registered as {@link STOREYS_DIALOG}. It belongs to the project, not to a tab.
+ * Offers „Geschosse“ as an action of the menu „Projekt“ while the calling component is
+ * mounted: it opens the popup registered as {@link STOREYS_DIALOG}. It belongs to the
+ * project, not to a tab.
  */
 export function useStoreysAction(): void {
   const contract = useLayoutContract();
   useAction({
     id: STOREYS_DIALOG,
     label: "Geschosse",
+    menu: "project",
     title: "Die Geschosse des Projekts verwalten",
     run: () => contract.openDialog(STOREYS_DIALOG),
   });
@@ -72,7 +75,8 @@ export function StoreysDialog({
   const contract = useLayoutContract();
   // The Storeys as the popup opened, to tell whether OK changes anything.
   const [opened] = useState(storeys);
-  const [list, setList] = useState(() => storeyList(storeys));
+  const units = useUnits();
+  const [list, setList] = useState(() => storeyList(storeys, units));
   // Why the core did not change the Storeys, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
   // While the core changes the Storeys.
@@ -135,8 +139,8 @@ export function StoreysDialog({
         <thead>
           <tr>
             <th scope="col">Name</th>
-            <th scope="col">Höhenlage (m)</th>
-            <th scope="col">Geschosshöhe (m)</th>
+            <th scope="col">Höhenlage ({lengthSymbol(units)})</th>
+            <th scope="col">Geschosshöhe ({lengthSymbol(units)})</th>
           </tr>
         </thead>
         <tbody>

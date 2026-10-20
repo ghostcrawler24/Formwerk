@@ -133,7 +133,7 @@ export function useLayoutContract(): LayoutContract {
 
 /**
  * Offers `action` while the component is mounted; whatever shows the offered actions
- * ({@link useActions}) keeps it up to date when label, title, `pressed` or `disabled`
+ * ({@link useActions}) keeps it up to date when label, menu, title, `pressed` or `disabled`
  * change. Throws if another component offers an action with the same id.
  */
 export function useAction(action: Action): void {
@@ -144,10 +144,18 @@ export function useAction(action: Action): void {
   useLayoutEffect(() => {
     run.current = action.run;
   });
-  const { id, label, title, pressed, disabled } = action;
+  const { id, label, menu, title, pressed, disabled } = action;
   useEffect(() => {
-    board.offerAction(owner, { id, label, title, pressed, disabled, run: () => run.current() });
-  }, [board, owner, id, label, title, pressed, disabled]);
+    board.offerAction(owner, {
+      id,
+      label,
+      menu,
+      title,
+      pressed,
+      disabled,
+      run: () => run.current(),
+    });
+  }, [board, owner, id, label, menu, title, pressed, disabled]);
   useEffect(() => () => board.withdrawAction(owner, id), [board, owner, id]);
 }
 

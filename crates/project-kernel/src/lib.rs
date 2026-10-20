@@ -18,6 +18,7 @@ mod moving;
 mod numerical_interpretation;
 mod object_parameters;
 mod plan_attributes;
+mod project_settings;
 mod reference_side_switch;
 mod representation;
 mod restoration;
@@ -50,6 +51,10 @@ pub use object_parameters::{
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,
     derive_hatch_patterns, derive_pens,
+};
+pub use project_settings::{
+    AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit, project_settings,
+    project_settings_parameter_list,
 };
 pub use representation::{
     AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,

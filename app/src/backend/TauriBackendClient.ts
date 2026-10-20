@@ -8,6 +8,7 @@ import type {
   ObjectParameter,
   ParameterDefinition,
   ParameterSetting,
+  ProjectSettings,
   ProjectState,
   RecentProject,
   Result,
@@ -77,6 +78,14 @@ export class TauriBackendClient implements BackendClient {
     settings: ParameterSetting[],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.changeObjectParameters(entityIds, settings);
+  }
+
+  projectSettings(): Promise<Result<ProjectSettings, ErrorMessage>> {
+    return commands.projectSettings();
+  }
+
+  changeProjectSettings(settings: ParameterSetting[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeProjectSettings(settings);
   }
 
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {

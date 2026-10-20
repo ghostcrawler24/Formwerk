@@ -1,12 +1,12 @@
 import { useEffect } from "react";
 
-import type { ProjectStorey, StoreyScene } from "../backend/BackendClient";
+import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import { ViewportView, type ProjectPoint, type ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import { pointToMillimetres } from "./Millimetres";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { useTools } from "./Tools";
+import { lengthSymbol, lengthText, useUnits } from "./Units";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
 export function floorPlanTitle(storey: ProjectStorey): string {
@@ -20,7 +20,7 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
- * project coordinates (metres, to the millimetre). A double click on a wall or Strg+T with a
+ * project coordinates, in the length unit of the project. A double click on a wall or Strg+T with a
  * selection hands the walls to `onOpenSettings` and opens the settings dialog.
  */
 export function FloorPlan({
@@ -37,6 +37,7 @@ export function FloorPlan({
   onOpenSettings: (target: SettingsTarget) => void;
 }) {
   const contract = useLayoutContract();
+  const units = useUnits();
   const tools = useTools({
     storeyId: storey.id,
     scene,
@@ -45,7 +46,7 @@ export function FloorPlan({
     onOpenSettings,
   });
   const followPointer = (pointer: ViewportPointer) => {
-    contract.setStatus("coordinates", formatCoordinates(pointer.point));
+    contract.setStatus("coordinates", formatCoordinates(pointer.point, units));
     tools.onPointer(pointer);
   };
   // The coordinates hold only while the plan is there.
@@ -65,8 +66,11 @@ export function FloorPlan({
   );
 }
 
-/** `point` for the status bar, in metres to the millimetre, e.g. „x 1.235 m · y -0.500 m“. */
-function formatCoordinates(point: ProjectPoint): string {
-  const { x, y } = pointToMillimetres(point);
-  return `x ${x.toFixed(3)} m · y ${y.toFixed(3)} m`;
+/**
+ * `point` for the status bar, in the length unit of `units` with its decimals, e.g.
+ * „x 1.23 m · y -0.50 m“ for (1.2346, −0.5002) in m with two decimals.
+ */
+function formatCoordinates({ x, y }: ProjectPoint, units: ProjectUnits): string {
+  const unit = lengthSymbol(units);
+  return `x ${lengthText(x, units)} ${unit} · y ${lengthText(y, units)} ${unit}`;
 }

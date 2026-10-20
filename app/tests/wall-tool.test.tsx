@@ -153,13 +153,13 @@ test("a wall the kernel blocks shows the kernel's message as a toast and does no
   expect(viewportContent(plan)?.objectIds).toEqual([]);
 });
 
-test("the status bar shows the coordinates of the pointer in metres and, while the wall tool is on, its start values", async () => {
+test("the status bar shows the coordinates of the pointer in the length unit of the project and, while the wall tool is on, its start values", async () => {
   const plan = await openPlan(musterhausBackend());
   const statusbar = screen.getByRole("contentinfo");
 
   // At (1.2346, −0.5002).
   fireEvent.pointerMove(plan, { clientX: 461.73, clientY: 325.01, pointerId: 1 });
-  expect(statusbar).toHaveTextContent("x 1.235 m · y -0.500 m");
+  expect(statusbar).toHaveTextContent("x 1.23 m · y -0.50 m");
   expect(statusbar).not.toHaveTextContent("0.24 m");
 
   fireEvent.click(await wallTool());

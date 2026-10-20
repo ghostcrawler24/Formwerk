@@ -93,8 +93,8 @@ test("a double click on a wall opens its settings in groups, with only the field
       .getAllByRole("group")
       .map((group) => group.querySelector("legend")?.textContent),
   ).toEqual(["Geometrie", "Aufbau", "Darstellung"]);
-  expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.800");
-  expect(within(dialog).getByRole("textbox", { name: "Dicke (m)" })).toHaveValue("0.240");
+  expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");
+  expect(within(dialog).getByRole("textbox", { name: "Dicke (m)" })).toHaveValue("0.24");
   expect(within(dialog).getByRole("combobox", { name: "Bezugsseite" })).toHaveValue("center");
   expect(within(dialog).getByRole("combobox", { name: "Layer" })).toHaveValue("layer-001");
   expect(within(dialog).queryByRole("combobox", { name: "Aufbau" })).toBeNull();

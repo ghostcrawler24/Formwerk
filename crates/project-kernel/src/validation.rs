@@ -16,6 +16,7 @@ use crate::numerical_interpretation::{
     number_field, round_coordinate, wall_arc_angle, wall_axis, wall_axis_length, wall_height,
     wall_reference_side,
 };
+use crate::project_settings::validate_project_settings;
 use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
 };
@@ -255,6 +256,7 @@ fn validate_project_record(
         "project.json must identify the project record as formwerkProject",
         diagnostics,
     );
+    validate_project_settings(record, json, diagnostics);
 }
 
 fn validate_storey_record(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {

@@ -11,8 +11,10 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
+  ProjectSettings,
   ProjectState,
   ProjectStorey,
+  ProjectUnits,
   RecentProject,
   ReferenceSide,
   Result,
@@ -85,7 +87,22 @@ interface MockUndoStep {
   after: ProjectState;
   /** For „Einstellungen ändern“: the parameter values the mock keeps, before and after. */
   parameters?: { before: Map<string, MockWallParameters>; after: Map<string, MockWallParameters> };
+  /** For „Projekt-Einstellungen ändern“: the project info the mock keeps, before and after. */
+  projectInfo?: { before: MockProjectInfo; after: MockProjectInfo };
 }
+
+/**
+ * The Project Settings the project state does not hold (name and units it does), by key of
+ * {@link MOCK_PROJECT_SETTINGS_PARAMETERS}.
+ */
+type MockProjectInfo = Readonly<Record<string, ParameterValue | null>>;
+
+/** The project info of a project the mock was given: no address, no client, ±0.00 at 0 m. */
+const NO_PROJECT_INFO: MockProjectInfo = {
+  "projectInfo.address": null,
+  "projectInfo.client": null,
+  referenceElevation: 0,
+};
 
 /** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
 type MockWallParameters = Record<string, ParameterValue | null>;
@@ -169,6 +186,72 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
   ];
 })();
 
+/** The parameter list of the Project Settings, as the kernel describes it. */
+const MOCK_PROJECT_SETTINGS_PARAMETERS: ParameterDefinition[] = (() => {
+  const parameter = (
+    key: string,
+    label: string,
+    group: ParameterDefinition["group"],
+    kind: ParameterDefinition["kind"],
+    more: Partial<ParameterDefinition> = {},
+  ): ParameterDefinition => ({
+    key,
+    label,
+    group,
+    kind,
+    attributeKind: null,
+    options: [],
+    optional: false,
+    min: null,
+    max: null,
+    condition: null,
+    ...more,
+  });
+  const decimals = (key: string) =>
+    parameter(key, "Nachkommastellen", "units", "integer", {
+      min: { value: 0, inclusive: true },
+      max: { value: 6, inclusive: true },
+    });
+  return [
+    parameter("name", "Projektname", "projectInfo", "text"),
+    parameter("projectInfo.address", "Adresse", "projectInfo", "text", { optional: true }),
+    parameter("projectInfo.client", "Bauherr", "projectInfo", "text", { optional: true }),
+    parameter("units.length", "Länge", "units", "choice", {
+      options: [
+        { value: "m", label: "m" },
+        { value: "cm", label: "cm" },
+        { value: "mm", label: "mm" },
+      ],
+    }),
+    decimals("units.lengthDecimals"),
+    parameter("units.area", "Fläche", "units", "choice", {
+      options: [{ value: "m2", label: "m²" }],
+    }),
+    decimals("units.areaDecimals"),
+    parameter("units.volume", "Volumen", "units", "choice", {
+      options: [{ value: "m3", label: "m³" }],
+    }),
+    decimals("units.volumeDecimals"),
+    parameter("units.angle", "Winkel", "units", "choice", {
+      options: [{ value: "deg", label: "Grad" }],
+    }),
+    decimals("units.angleDecimals"),
+    parameter("referenceElevation", "Bezugshöhe ±0.00 über Meer", "elevation", "length"),
+  ];
+})();
+
+/** The units of a project whose `project.json` names none, as the core sends them. */
+export const MOCK_DEFAULT_UNITS: ProjectUnits = {
+  length: "m",
+  lengthDecimals: 2,
+  area: "m2",
+  areaDecimals: 2,
+  volume: "m3",
+  volumeDecimals: 2,
+  angle: "deg",
+  angleDecimals: 1,
+};
+
 /**
  * {@link BackendClient} without Rust, for UI tests and for the UI in the browser
  * (`npm run dev`). It keeps its data in memory and answers like the core would, with the
@@ -201,6 +284,8 @@ export class MockBackendClient implements BackendClient {
    * besides those the scenes hold (see {@link #wallParameters}).
    */
   #parameters = new Map<string, MockWallParameters>();
+  /** The project info of the open project, given by „Projekt-Einstellungen ändern“. */
+  #projectInfo: MockProjectInfo = NO_PROJECT_INFO;
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -726,6 +811,93 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
+   * The Project Settings of the open project: name and units from its state, the project
+   * info from what „Projekt-Einstellungen ändern“ gave it, at first none.
+   */
+  projectSettings(): Promise<Result<ProjectSettings, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const values = projectSettingValues(open.project, this.#projectInfo);
+    return Promise.resolve({
+      status: "ok",
+      data: {
+        parameters: structuredClone(MOCK_PROJECT_SETTINGS_PARAMETERS),
+        values: MOCK_PROJECT_SETTINGS_PARAMETERS.map(({ key }) => ({
+          key,
+          value: values[key] ?? null,
+          varied: false,
+        })),
+      },
+    });
+  }
+
+  /**
+   * „Projekt-Einstellungen ändern“, one Undo Step: name and units go into the project
+   * state, the rest into the mock's project info. Like the kernel, decimals that are no
+   * whole number from 0 to 6 are blocked, and an unknown key or an empty name is an error.
+   */
+  changeProjectSettings(settings: ParameterSetting[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    for (const setting of settings) {
+      if (!MOCK_PROJECT_SETTINGS_PARAMETERS.some(({ key }) => key === setting.key)) {
+        return error(`invalid change: ${setting.key} is no parameter of the Project Settings`);
+      }
+      if (setting.key === "name" && setting.value === null) {
+        return error("invalid change: name cannot be empty");
+      }
+    }
+    const wholeFromZeroToSix = (value: ParameterValue | null) =>
+      typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6;
+    const errors: ProjectDiagnostic[] = settings.flatMap(({ key, value }) =>
+      key.endsWith("Decimals") && !wholeFromZeroToSix(value)
+        ? [
+            {
+              severity: "error" as const,
+              entityId: null,
+              recordPath: "project.json",
+              message: `settings.${key} must be a whole number from 0 to 6`,
+            },
+          ]
+        : [],
+    );
+    if (errors.length > 0) {
+      return blocked(
+        this.#state(project),
+        "Die Projekt-Einstellungen wurden nicht geändert",
+        errors,
+      );
+    }
+
+    const before = this.#projectInfo;
+    const after: Record<string, ParameterValue | null> = { ...before };
+    let changed: ProjectState = { ...project, units: { ...project.units } };
+    for (const { key, value } of settings) {
+      if (key === "name") {
+        changed = { ...changed, name: String(value) };
+      } else if (key.startsWith("units.")) {
+        changed = { ...changed, units: { ...changed.units, [key.slice("units.".length)]: value } };
+      } else {
+        after[key] = value;
+      }
+    }
+    this.#projectInfo = after;
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#record({
+      name: "Projekt-Einstellungen ändern",
+      before: project,
+      after: changed,
+      projectInfo: { before, after },
+    });
+    return accepted(this.#state(changed));
+  }
+
+  /**
    * The parameter values of the wall `wallId` of `project`: thickness, Reference Side and
    * height from its scene data and mesh, the rest from {@link #parameters}; `null` if the
    * scenes have no such wall.
@@ -1103,6 +1275,9 @@ export class MockBackendClient implements BackendClient {
     }
     to.push(step);
     const project = direction === "undo" ? step.before : step.after;
+    if (step.projectInfo !== undefined) {
+      this.#projectInfo = direction === "undo" ? step.projectInfo.before : step.projectInfo.after;
+    }
     if (step.parameters !== undefined) {
       this.#parameters = new Map(
         direction === "undo" ? step.parameters.before : step.parameters.after,
@@ -1156,6 +1331,7 @@ export class MockBackendClient implements BackendClient {
   #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
     this.#openFolder = project.folder;
     this.#parameters = new Map();
+    this.#projectInfo = NO_PROJECT_INFO;
     this.#undoSteps = [];
     this.#redoSteps = [];
     const entry: RecentProject = {
@@ -1211,6 +1387,7 @@ export function mockProject(folder: string, name: string): ProjectState {
   return {
     folder,
     name,
+    units: { ...MOCK_DEFAULT_UNITS },
     storeys: [{ id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 }],
     diagnostics: [],
     geometryHints: [],
@@ -1219,6 +1396,18 @@ export function mockProject(folder: string, name: string): ProjectState {
     undo: null,
     redo: null,
   };
+}
+
+/** The value of each Project Setting of `project` with the project info `info`, by key. */
+function projectSettingValues(
+  project: ProjectState,
+  info: MockProjectInfo,
+): Record<string, ParameterValue | null> {
+  const values: Record<string, ParameterValue | null> = { ...info, name: project.name };
+  for (const [key, value] of Object.entries(project.units)) {
+    values[`units.${key}`] = value;
+  }
+  return values;
 }
 
 /**

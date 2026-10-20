@@ -62,11 +62,17 @@ function threeStoreys(): ProjectState {
   };
 }
 
-/** The mock with `project` among the recently used projects. */
-function backendWith(project: ProjectState): MockBackendClient {
+/**
+ * The mock with `project` among the recently used projects. Its lengths are shown in m with
+ * three decimals, unless `units` says otherwise.
+ */
+function backendWith(
+  project: ProjectState,
+  units: Partial<ProjectState["units"]> = { lengthDecimals: 3 },
+): MockBackendClient {
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-    folders: { [FOLDER]: { project } },
+    folders: { [FOLDER]: { project: { ...project, units: { ...project.units, ...units } } } },
   });
 }
 
@@ -76,16 +82,17 @@ async function openStoreys(backend: MockBackendClient): Promise<HTMLElement> {
   return openStoreysAgain();
 }
 
-/** Opens Musterhaus from the start screen, as far as the topbar with „Geschosse“. */
+/** Opens Musterhaus from the start screen, as far as the topbar with the menu „Projekt“. */
 async function openMusterhaus(backend: MockBackendClient): Promise<void> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  await within(await screen.findByRole("banner")).findByRole("button", { name: "Geschosse" });
+  await within(await screen.findByRole("banner")).findByRole("button", { name: "Projekt" });
 }
 
-/** Opens the popup „Geschosse“ of the open project from the topbar. */
+/** Opens the popup „Geschosse“ of the open project from the menu „Projekt“ of the topbar. */
 function openStoreysAgain(): HTMLElement {
-  fireEvent.click(topbarButton("Geschosse"));
+  fireEvent.click(topbarButton("Projekt"));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Geschosse" }));
   return screen.getByRole("dialog", { name: "Geschosse" });
 }
 
@@ -193,6 +200,27 @@ test("the popup lists the Storeys with the highest on top and elevations in metr
   fireEvent.click(row(dialog, "Erdgeschoss"));
 
   expect(marked(dialog)).toBe("Erdgeschoss");
+});
+
+test("the popup shows and takes elevations and heights in the length unit of the project", async () => {
+  const backend = backendWith(musterhaus({ upper: true }), { length: "cm", lengthDecimals: 1 });
+  const change = vi.spyOn(backend, "changeStoreys");
+  const dialog = await openStoreys(backend);
+
+  expect(within(dialog).getByRole("columnheader", { name: "Höhenlage (cm)" })).toBeInTheDocument();
+  expect(rows(dialog)).toEqual([
+    ["Obergeschoss", "300.0", "300.0"],
+    ["Erdgeschoss", "0.0", "300.0"],
+  ]);
+
+  type(elevationField(row(dialog, "Obergeschoss")), "320");
+  click(dialog, "OK");
+
+  await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+  expect(change.mock.calls[0][0].map((entry) => [entry.elevation, entry.height])).toEqual([
+    [0, 3.2],
+    [3.2, 3],
+  ]);
 });
 
 test("„Darüber einfügen“ over the top Storey puts „Neues Geschoss“ 3.00 m higher and marks it", async () => {

@@ -84,6 +84,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::parameter_list,
         commands::object_parameters,
         commands::change_object_parameters,
+        commands::project_settings,
+        commands::change_project_settings,
         commands::undo,
         commands::redo,
         commands::delete_objects,

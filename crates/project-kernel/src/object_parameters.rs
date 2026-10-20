@@ -31,6 +31,12 @@ pub enum ParameterGroup {
     Structure,
     /// „Darstellung“.
     Display,
+    /// „Projektinfo“, of the Project Settings.
+    ProjectInfo,
+    /// „Einheiten“, of the Project Settings.
+    Units,
+    /// „Höhenbezug“, of the Project Settings.
+    Elevation,
 }
 
 /// What a parameter holds and so which field the dialog shows for it.
@@ -52,6 +58,8 @@ pub enum ParameterKind {
     Storey,
     /// On or off.
     Switch,
+    /// A free text, e.g. the address of the project.
+    Text,
 }
 
 /// One option of a [`ParameterKind::Choice`]: the value in the record and its label.
@@ -334,7 +342,7 @@ pub(crate) fn change_object_parameters(
     for id in entity_ids {
         let (list, _) = component(snapshot, id)?;
         for setting in settings {
-            check_setting(&list, setting)?;
+            check_setting(&list, setting, "a wall")?;
         }
     }
 
@@ -367,15 +375,17 @@ pub(crate) fn change_object_parameters(
     Ok(records)
 }
 
-/// Whether `setting` names a parameter of `list` with a value of its kind.
-fn check_setting(
+/// Whether `setting` names a parameter of `list`, the list of `owner` (e.g. „a wall“), with
+/// a value of its kind.
+pub(crate) fn check_setting(
     list: &[ParameterDefinition],
     setting: &ParameterSetting,
+    owner: &str,
 ) -> Result<(), ProjectKernelError> {
     let key = &setting.key;
     let Some(parameter) = list.iter().find(|parameter| &parameter.key == key) else {
         return Err(ProjectKernelError::invalid_change(format!(
-            "{key} is no parameter of a wall"
+            "{key} is no parameter of {owner}"
         )));
     };
     let Some(value) = &setting.value else {
@@ -406,7 +416,10 @@ fn check_setting(
             }
             true
         }
-        (ParameterKind::CadAttribute(_) | ParameterKind::Storey, ParameterValue::Text(_)) => true,
+        (
+            ParameterKind::CadAttribute(_) | ParameterKind::Storey | ParameterKind::Text,
+            ParameterValue::Text(_),
+        ) => true,
         (ParameterKind::Switch, ParameterValue::Switch(_)) => true,
         _ => false,
     };
