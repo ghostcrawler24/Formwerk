@@ -1,0 +1,308 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ParameterDefinition, ProjectState } from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { modelViewportContent, viewportContent } from "../src/viewport";
+import { ParameterList } from "../src/workspace/ParameterList";
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * Musterhaus with wall-001 on y = 0, 0.24 m thick, and wall-002 on y = 3, 0.30 m thick,
+ * each 4 m along x, the axis in the middle. The plan shows them at y ≈ 522 px and 78 px.
+ */
+function musterhaus(): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      {
+        entityId: "wall-002",
+        start: { x: 0, y: 3 },
+        end: { x: 4, y: 3 },
+        measures: { thickness: 0.3 },
+      },
+    ]),
+  ];
+  return project;
+}
+
+const ON_WALL_001 = { clientX: 400, clientY: 522 };
+const ON_WALL_002 = { clientX: 400, clientY: 78 };
+
+function musterhausBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [
+      {
+        folder: FOLDER,
+        name: "Musterhaus",
+        lastOpened: "2026-10-18T09:30:00Z",
+      },
+    ],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+}
+
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", {
+    name: "Grundriss Erdgeschoss",
+  });
+  await within(screen.getByRole("banner")).findByRole("button", {
+    name: "Wand",
+  });
+  return plan;
+}
+
+/** Double-clicks `at` in `plan`, like the browser: two clicks, then the double click. */
+function doubleClick(plan: HTMLElement, at: { clientX: number; clientY: number }): void {
+  fireEvent.click(plan, at);
+  fireEvent.click(plan, at);
+  fireEvent.dblClick(plan, at);
+}
+
+/** The settings dialog, once its fields are there. */
+async function settingsDialog(): Promise<HTMLElement> {
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  await within(dialog).findByRole("textbox", { name: "Höhe (m)" });
+  return dialog;
+}
+
+test("a double click on a wall opens its settings in groups, with only the fields that apply", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+
+  doubleClick(plan, ON_WALL_001);
+
+  const dialog = await settingsDialog();
+  expect(
+    within(dialog)
+      .getAllByRole("group")
+      .map((group) => group.querySelector("legend")?.textContent),
+  ).toEqual(["Geometrie", "Aufbau", "Darstellung"]);
+  expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.800");
+  expect(within(dialog).getByRole("textbox", { name: "Dicke (m)" })).toHaveValue("0.240");
+  expect(within(dialog).getByRole("combobox", { name: "Bezugsseite" })).toHaveValue("center");
+  expect(within(dialog).getByRole("combobox", { name: "Layer" })).toHaveValue("layer-001");
+  expect(within(dialog).queryByRole("combobox", { name: "Aufbau" })).toBeNull();
+  // The click before the double click started no move of the wall.
+  expect(viewportContent(plan)?.preview).toEqual([]);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Dicke oder Aufbau" }), {
+    target: { value: "assembly" },
+  });
+
+  expect(within(dialog).queryByRole("textbox", { name: "Dicke (m)" })).toBeNull();
+  expect(within(dialog).queryByRole("combobox", { name: "Baustoff" })).toBeNull();
+  expect(within(dialog).getByRole("combobox", { name: "Aufbau" })).toHaveValue("");
+  expect(within(dialog).getByRole("button", { name: "OK" })).toBeDisabled();
+});
+
+test("OK sends only what was changed as one change, one Undo Step, and closes the dialog", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Dicke (m)" }), {
+    target: { value: "0,365" },
+  });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Bezugsseite" }), {
+    target: { value: "left" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledOnce();
+  expect(change).toHaveBeenCalledWith(
+    ["wall-001"],
+    [
+      { key: "referenceSide", value: "left" },
+      { key: "thickness", value: 0.365 },
+    ],
+  );
+  expect(
+    within(screen.getByRole("banner")).getByRole("button", {
+      name: "Rückgängig",
+    }),
+  ).toHaveAttribute("title", "Rückgängig: Einstellungen ändern (Strg+Z)");
+});
+
+test("Strg+T opens the settings of the selection; values that differ are empty and stay unless changed", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+
+  const dialog = await settingsDialog();
+  const thickness = within(dialog).getByRole("textbox", { name: "Dicke (m)" });
+  expect(thickness).toHaveValue("");
+  expect(thickness).toHaveAttribute("placeholder", "verschieden");
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Höhe (m)" }), {
+    target: { value: "3" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(["wall-001", "wall-002"], [{ key: "height", value: 3 }]);
+});
+
+test("Abbrechen and OK without a change send nothing, and shortcuts do not act while the dialog is open", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  let dialog = await settingsDialog();
+
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  fireEvent.keyDown(document.body, { key: "w" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(deleteObjects).not.toHaveBeenCalled();
+  expect(within(screen.getByRole("banner")).getByRole("button", { name: "Wand" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  doubleClick(plan, ON_WALL_001);
+  dialog = await settingsDialog();
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).not.toHaveBeenCalled();
+});
+
+test("a height outside its bounds greys out OK, and a blocked change keeps the dialog open with the core's message", async () => {
+  const backend = musterhausBackend();
+  // The core blocks the change as if it got a height of zero.
+  const change = backend.changeObjectParameters.bind(backend);
+  vi.spyOn(backend, "changeObjectParameters").mockImplementationOnce((entityIds) =>
+    change(entityIds, [{ key: "height", value: 0 }]),
+  );
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+  const height = within(dialog).getByRole("textbox", { name: "Höhe (m)" });
+
+  fireEvent.change(height, { target: { value: "0" } });
+  expect(height).toHaveAttribute("aria-invalid", "true");
+  expect(within(dialog).getByRole("button", { name: "OK" })).toBeDisabled();
+  fireEvent.change(height, { target: { value: "3" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Die Einstellungen wurden nicht geändert: wall wall-001 parameters.height must be greater than zero.",
+  );
+  expect(screen.getByRole("dialog", { name: "Einstellungen" })).toBeInTheDocument();
+});
+
+test("in 3D a double click on a wall selects it and opens its settings", async () => {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const objectParameters = vi.spyOn(backend, "objectParameters");
+  await openPlan(backend);
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
+  const view = await screen.findByRole("img", { name: "3D" });
+  // The camera looks at the middle of the wall.
+  const onWall = { clientX: 400, clientY: 300 };
+
+  fireEvent.click(view, onWall);
+  fireEvent.click(view, onWall);
+  fireEvent.dblClick(view, onWall);
+
+  await settingsDialog();
+  expect(objectParameters).toHaveBeenCalledWith(["wall-001"]);
+  expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-001"]);
+});
+
+test("the parameter list marks a field without a valid number and leaves out fields whose condition does not hold", () => {
+  const parameters: ParameterDefinition[] = [
+    {
+      key: "mode",
+      label: "Art",
+      group: "geometry",
+      kind: "choice",
+      attributeKind: null,
+      options: [
+        { value: "a", label: "A" },
+        { value: "b", label: "B" },
+      ],
+      optional: false,
+      min: null,
+      max: null,
+      condition: null,
+    },
+    {
+      key: "count",
+      label: "Anzahl",
+      group: "geometry",
+      kind: "integer",
+      attributeKind: null,
+      options: [],
+      optional: false,
+      min: { value: 1, inclusive: true },
+      max: null,
+      condition: { key: "mode", values: ["b"] },
+    },
+  ];
+  const onEdit = vi.fn();
+
+  const { rerender } = render(
+    <ParameterList
+      parameters={parameters}
+      values={[
+        { key: "mode", value: "a", varied: false },
+        { key: "count", value: 2, varied: false },
+      ]}
+      form={{ mode: "a", count: "2" }}
+      onEdit={onEdit}
+    />,
+  );
+  expect(screen.queryByRole("textbox", { name: "Anzahl" })).toBeNull();
+
+  rerender(
+    <ParameterList
+      parameters={parameters}
+      values={[
+        { key: "mode", value: "a", varied: false },
+        { key: "count", value: 2, varied: false },
+      ]}
+      form={{ mode: "b", count: "2,5" }}
+      onEdit={onEdit}
+    />,
+  );
+  const count = screen.getByRole("textbox", { name: "Anzahl" });
+  expect(count).toHaveAttribute("aria-invalid", "true");
+  fireEvent.change(count, { target: { value: "3" } });
+  expect(onEdit).toHaveBeenCalledWith("count", "3");
+});

@@ -15,11 +15,11 @@ mod derivation;
 mod id_counters;
 mod moving;
 mod numerical_interpretation;
+mod object_parameters;
 mod reference_side_switch;
 mod representation;
 mod restoration;
 mod storey_change;
-mod thickness_change;
 mod validation;
 mod wall_split;
 mod writing;
@@ -39,6 +39,10 @@ pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
     GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
     WallLayer, WallParameters, derive_project_outputs, derive_surfaces, derive_wall_parameters,
+};
+pub use object_parameters::{
+    ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
+    ParameterOption, ParameterSetting, ParameterValue, object_parameters, parameter_list,
 };
 pub use representation::{
     AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,

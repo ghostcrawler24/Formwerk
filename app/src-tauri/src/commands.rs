@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
-    ChangeResult, CornerMove, ErrorMessage, ModelCommit, NewWall, Orchestrator, ProjectState,
-    RecentProject, WallSplit,
+    ChangeResult, CornerMove, ErrorMessage, ModelCommit, NewWall, ObjectParameter, Orchestrator,
+    ParameterDefinition, ParameterSetting, ProjectState, RecentProject, WallSplit,
 };
 use tauri::{State, Window};
 
@@ -155,22 +155,53 @@ pub fn split_wall(
         .map_err(ErrorMessage::from)
 }
 
-/// Gives the wall `wall_id` of the open project the total thickness `thickness`, in metres
-/// („Dicke ändern“, the Undo Step of that name): the Project Kernel writes it, its axis, the
-/// reference line, stays, and only that wall goes to the Geometry Engine again; the result
-/// holds the state of the project afterwards. A thickness of zero or less is blocked, a
-/// result with the kernel's message („Die Dicke wurde nicht geändert: …“), not an error; an
-/// error means there is no open project, `wall_id` names no wall, or the project folder could
-/// not be read or written.
+/// The parameter list of the Main Node of the tool `tool` (e.g. `wall`): per parameter its
+/// key, label, group, kind, bounds and the condition under which its field applies, with
+/// the CAD Attributes and Storeys of the open project as the options of the fields that
+/// reference them. The settings dialog is built from it. An error without an open project
+/// or for a tool without a list.
 #[tauri::command]
 #[specta::specta]
-pub fn change_thickness(
+pub fn parameter_list(
     orchestrator: State<'_, Mutex<Orchestrator>>,
-    wall_id: String,
-    thickness: f64,
+    tool: String,
+) -> Result<Vec<ParameterDefinition>, ErrorMessage> {
+    lock(&orchestrator)
+        .parameter_list(&tool)
+        .map_err(ErrorMessage::from)
+}
+
+/// The values of the components `entity_ids` of the open project, per parameter: the value
+/// they all have, or `varied` („verschieden“) where they differ. An error without an open
+/// project, for an ID that is no 3D Object or a component without a parameter list.
+#[tauri::command]
+#[specta::specta]
+pub fn object_parameters(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+) -> Result<Vec<ObjectParameter>, ErrorMessage> {
+    lock(&orchestrator)
+        .object_parameters(&entity_ids)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Einstellungen ändern“: gives the components `entity_ids` of the open project the values
+/// of `settings` and nothing else, in one change, the Undo Step „Einstellungen ändern“. A new
+/// Reference Side keeps the body where it is; a thickness or an Assembly replaces the other.
+/// A change the Project Kernel blocks (e.g. a thickness of zero) is a result with its message
+/// („Die Einstellungen wurden nicht geändert: …“), not an error; an error means there is no
+/// open project, the kernel refuses the change as invalid (no ID, an unknown one, an unknown
+/// key, a value of the wrong kind, a field whose condition does not hold), or the project
+/// folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn change_object_parameters(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+    settings: Vec<ParameterSetting>,
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
-        .change_thickness(&wall_id, thickness)
+        .change_object_parameters(&entity_ids, &settings)
         .map_err(ErrorMessage::from)
 }
 

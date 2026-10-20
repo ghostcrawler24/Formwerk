@@ -138,17 +138,46 @@ async splitWall(wallSplit: WallSplit) : Promise<Result<ChangeResult, ErrorMessag
 }
 },
 /**
- * Gives the wall `wall_id` of the open project the total thickness `thickness`, in metres
- * („Dicke ändern“, the Undo Step of that name): the Project Kernel writes it, its axis, the
- * reference line, stays, and only that wall goes to the Geometry Engine again; the result
- * holds the state of the project afterwards. A thickness of zero or less is blocked, a
- * result with the kernel's message („Die Dicke wurde nicht geändert: …“), not an error; an
- * error means there is no open project, `wall_id` names no wall, or the project folder could
- * not be read or written.
+ * The parameter list of the Main Node of the tool `tool` (e.g. `wall`): per parameter its
+ * key, label, group, kind, bounds and the condition under which its field applies, with
+ * the CAD Attributes and Storeys of the open project as the options of the fields that
+ * reference them. The settings dialog is built from it. An error without an open project
+ * or for a tool without a list.
  */
-async changeThickness(wallId: string, thickness: number) : Promise<Result<ChangeResult, ErrorMessage>> {
+async parameterList(tool: string) : Promise<Result<ParameterDefinition[], ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("change_thickness", { wallId, thickness }) };
+    return { status: "ok", data: await TAURI_INVOKE("parameter_list", { tool }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The values of the components `entity_ids` of the open project, per parameter: the value
+ * they all have, or `varied` („verschieden“) where they differ. An error without an open
+ * project, for an ID that is no 3D Object or a component without a parameter list.
+ */
+async objectParameters(entityIds: string[]) : Promise<Result<ObjectParameter[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("object_parameters", { entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Einstellungen ändern“: gives the components `entity_ids` of the open project the values
+ * of `settings` and nothing else, in one change, the Undo Step „Einstellungen ändern“. A new
+ * Reference Side keeps the body where it is; a thickness or an Assembly replaces the other.
+ * A change the Project Kernel blocks (e.g. a thickness of zero) is a result with its message
+ * („Die Einstellungen wurden nicht geändert: …“), not an error; an error means there is no
+ * open project, the kernel refuses the change as invalid (no ID, an unknown one, an unknown
+ * key, a value of the wrong kind, a field whose condition does not hold), or the project
+ * folder could not be read or written.
+ */
+async changeObjectParameters(entityIds: string[], settings: ParameterSetting[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_object_parameters", { entityIds, settings }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -291,6 +320,10 @@ meshes: SceneMesh[];
  */
 surfaces: SceneSurface[] }
 /**
+ * Kind of a CAD Attribute, one per file under `cad/`.
+ */
+export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly"
+/**
  * Result of a change to the open project.
  */
 export type ChangeResult = { 
@@ -416,6 +449,98 @@ height: number;
  * connection into both walls.
  */
 connections?: WallConnections }
+/**
+ * The value of a parameter across the components asked for.
+ */
+export type ObjectParameter = { key: string; 
+/**
+ * The value all of them have; `null` if they have none, or if it is varied.
+ */
+value: ParameterValue | null; 
+/**
+ * Whether the components have different values („verschieden“).
+ */
+varied: boolean }
+/**
+ * A lower or upper bound of a number.
+ */
+export type ParameterBound = { value: number; 
+/**
+ * Whether the bound itself is allowed.
+ */
+inclusive: boolean }
+/**
+ * When a field applies: while the parameter `key` has one of `values`.
+ */
+export type ParameterCondition = { key: string; values: ParameterValue[] }
+/**
+ * One parameter of a Main Node, from which the UI builds its field.
+ */
+export type ParameterDefinition = { 
+/**
+ * Name of the value, as in the record, e.g. `thickness`.
+ */
+key: string; 
+/**
+ * Label of the field, e.g. „Dicke“.
+ */
+label: string; 
+/**
+ * The group the field is shown in.
+ */
+group: ParameterGroup; 
+/**
+ * What the parameter holds, and so which field it gets.
+ */
+kind: ParameterKind; 
+/**
+ * For [`ParameterKind::CadAttribute`], the kind of CAD Attribute it references.
+ */
+attributeKind: CadAttributeKind | null; 
+/**
+ * What can be chosen: the options of a choice, the entries of the CAD Attribute kind
+ * (ID and name) or the Storeys of the project; none for the other kinds.
+ */
+options: ParameterOption[]; 
+/**
+ * Whether the parameter may have no value, e.g. a wall without Building Material.
+ */
+optional: boolean; 
+/**
+ * Lower bound of a number.
+ */
+min: ParameterBound | null; 
+/**
+ * Upper bound of a number.
+ */
+max: ParameterBound | null; 
+/**
+ * When the field applies; always without one.
+ */
+condition: ParameterCondition | null }
+/**
+ * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“.
+ */
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display"
+/**
+ * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
+ * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, or on
+ * and off.
+ */
+export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch"
+/**
+ * Something to choose: the value stored and its label.
+ */
+export type ParameterOption = { value: string; label: string }
+/**
+ * A parameter to set, with its new value; `null` for none, e.g. no Building Material.
+ */
+export type ParameterSetting = { key: string; value: ParameterValue | null }
+/**
+ * The value of a parameter: a number (lengths in metres, angles in degrees), a text
+ * (choices and IDs) or a switch.
+ */
+export type ParameterValue = number | string | boolean
 /**
  * A Validation Error or Warning of the Project Kernel.
  */

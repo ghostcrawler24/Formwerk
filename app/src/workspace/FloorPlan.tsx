@@ -5,6 +5,7 @@ import { useLayoutContract } from "../layout/contract";
 import { ViewportView, type ProjectPoint, type ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { pointToMillimetres } from "./Millimetres";
+import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { useTools } from "./Tools";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
@@ -19,21 +20,30 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
- * project coordinates (metres, to the millimetre).
+ * project coordinates (metres, to the millimetre). A double click on a wall or Strg+T with a
+ * selection hands the walls to `onOpenSettings` and opens the settings dialog.
  */
 export function FloorPlan({
   storey,
   scene,
   cancelInputSignal,
   handleChange,
+  onOpenSettings,
 }: {
   storey: ProjectStorey;
   scene: StoreyScene;
   cancelInputSignal: number;
   handleChange: ChangeHandler;
+  onOpenSettings: (target: SettingsTarget) => void;
 }) {
   const contract = useLayoutContract();
-  const tools = useTools({ storeyId: storey.id, scene, cancelInputSignal, handleChange });
+  const tools = useTools({
+    storeyId: storey.id,
+    scene,
+    cancelInputSignal,
+    handleChange,
+    onOpenSettings,
+  });
   const followPointer = (pointer: ViewportPointer) => {
     contract.setStatus("coordinates", formatCoordinates(pointer.point));
     tools.onPointer(pointer);
@@ -48,6 +58,7 @@ export function FloorPlan({
       preview={tools.preview}
       highlighted={tools.highlighted}
       onPick={tools.onPick}
+      onDoublePick={tools.onDoublePick}
       onPointer={followPointer}
       onDrag={tools.onDrag}
     />

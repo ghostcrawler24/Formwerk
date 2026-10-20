@@ -146,11 +146,32 @@ Das Ergebnis nennt die Wand, die neue Wand, die Partner, deren Verknüpfung übe
 
 In der App wählt man die Wand aus und klickt auf ihre Bezugslinie zwischen den Enden, in einem schmalen Streifen von ±3 px um die angezeigte Linie: bei Bezugsseite links und rechts liegt sie auf der Kante, bei Mitte im Körper; daneben ist der Körper, und ein Klick dort verschiebt (siehe [Wand verschieben](#wand-verschieben)), an den Enden (6 px) beginnt *Ecke verschieben*. Der Klick setzt dort den neuen Punkt, auf die Linie projiziert und auf Millimeter ab dem Anfangspunkt gerundet. Der nächste Klick ist seine neue Lage, auf Millimeter gerundet und wie bei *Ecke verschieben* innerhalb von 10 px auf ein Wandende eingerastet; dazwischen zeigt die Vorschau die beiden geknickten Hälften mit Dicke und Bezugsseite. Erst wenn der Ablauf vollständig ist und dabei eine neue Ecke entsteht, wird geteilt: Ein Ziel auf der Geraden der alten Linie, also im Streifen von ±3 px um sie auf dem Bildschirm, auch jenseits der Enden (etwa ein Klick zurück auf den neuen Punkt, dessen Millimeter bei einer schrägen Wand knapp neben der Linie liegen), **Escape**, Rückgängig und ein Tabwechsel ändern nichts und legen keinen Undo-Schritt an; die Auswahl bleibt.
 
-## Dicke ändern
+## Einstellungen ändern
 
-**Stand:** Kernel und Orchestrator seit M2 ([#53](https://github.com/ghostcrawler24/Formwerk/issues/53)). *Kante versetzen* im Grundriss entfällt seit [#58](https://github.com/ghostcrawler24/Formwerk/issues/58) (Nachtrag 2 der Spec, [#36](https://github.com/ghostcrawler24/Formwerk/issues/36)): Ein Klick auf eine Längskante einer ausgewählten Wand verschiebt sie wie ein Klick auf ihren Körper (siehe [Wand verschieben](#wand-verschieben)). Die Dicke ändert man später über die Einstellungen oder Nodes (M3); dafür bleiben die Änderung „Dicke ändern“ und `BackendClient.changeThickness`, die Oberfläche ruft sie bis dahin nicht auf.
+**Stand:** seit M3 ([#65](https://github.com/ghostcrawler24/Formwerk/issues/65)); „Dicke ändern“ (`ChangeThickness`, M2, [#53](https://github.com/ghostcrawler24/Formwerk/issues/53)) geht darin auf. *Kante versetzen* im Grundriss entfällt seit [#58](https://github.com/ghostcrawler24/Formwerk/issues/58): Ein Klick auf eine Längskante einer ausgewählten Wand verschiebt sie wie ein Klick auf ihren Körper (siehe [Wand verschieben](#wand-verschieben)). Die Dicke ändert man im [Einstellungsdialog](../ui/ui-README.md#einstellungsdialog).
 
-Die Dicke ändert der Project Kernel mit der Änderung **„Dicke ändern“** (`ChangeThickness`): Eingabe sind die ID einer Wand und die neue Gesamtdicke in Metern. Der Kernel schreibt nur `parameters.thickness` der Wand um; Achse, Bezugsseite, Verknüpfungen, unbekannte Felder und ihre Reihenfolge bleiben, die Dateien gehosteter Fenster und Türen auch. Eine Dicke ≤ 0 (oder keine endliche Zahl) ist ein Validation Error wie bisher („wall wall-001 parameters.thickness must be greater than zero“), die Änderung ist blockiert, und keine Datei ändert sich. Eine unbekannte ID und ein Bauteil, das keine Wand ist, sind eine ungültige Änderung („invalid change: wall-009 is no 3D Object of the project“, „… is no wall“). Im offenen Projekt (`change_thickness`) ist sie der Undo-Schritt „Dicke ändern“, nur diese Wand geht neu an die Geometrie-Engine, und blockiert meldet sie „Die Dicke wurde nicht geändert: …“.
+**Parameterliste der Wand** (`parameter_list("wall")`, in dieser Reihenfolge; Längen in m):
+
+| Schlüssel | Beschriftung | Gruppe | Art | Grenzen, Bedingung | im Record |
+| --- | --- | --- | --- | --- | --- |
+| `height` | Höhe | Geometrie | Länge | > 0 | `parameters.height` |
+| `referenceSide` | Bezugsseite | Geometrie | Auswahl `left` (Links), `center` (Mitte), `right` (Rechts) | | `parameters.referenceSide`, fehlt = `center` |
+| `structure` | Dicke oder Aufbau | Aufbau | Auswahl `thickness` (Dicke), `assembly` (Aufbau) | | kein Feld: `assembly`, wenn `parameters.assemblyRef` da ist |
+| `thickness` | Dicke | Aufbau | Länge | > 0; nur bei `structure` = `thickness` | `parameters.thickness` |
+| `materialRef` | Baustoff | Aufbau | Verweis auf einen Baustoff, darf leer sein | nur bei `structure` = `thickness` | `parameters.materialRef` |
+| `assemblyRef` | Aufbau | Aufbau | Verweis auf einen Aufbau | nur bei `structure` = `assembly` | `parameters.assemblyRef` |
+| `layerRef` | Layer | Darstellung | Verweis auf einen Layer | | `layerRef` (oben im Record) |
+
+Die Gruppe Geschosse ist in diesem Ticket noch leer; Schicht- und freie Bezugsseite, Versatz, Top Storey, Bogen und Neigung kommen mit ihren Tickets dazu. `object_parameters(id)` liest die Werte einer Wand nach derselben Liste (fehlt ein Feld, ist der Wert leer).
+
+Die Änderung **„Einstellungen ändern“** (`ChangeObjectParameters`) nimmt die IDs von Bauteilen (mindestens eins) und Paare aus Schlüssel und Wert (`null` = leer). Der Kernel setzt nur die genannten Parameter bei allen genannten Bauteilen; unbekannte Felder und ihre Reihenfolge bleiben, die Dateien gehosteter Fenster und Türen auch.
+
+- **Bezugsseite:** Der Körper bleibt liegen; die Achse rückt quer auf die neue Bezugslinie, gerechnet mit der Dicke vor der Änderung, wie bei *Bezugsseite umschalten*, und Verknüpfungen, deren Enden danach nicht mehr zusammenfallen, lösen sich. Eine neue Dicke dagegen lässt die Achse liegen.
+- **Dicke oder Aufbau:** `thickness` oder `structure` = `thickness` entfernt `parameters.assemblyRef`; `assemblyRef` oder `structure` = `assembly` entfernt `parameters.thickness` und `parameters.materialRef`. `structure` allein ohne die passende Dicke bzw. den Aufbau blockiert über die Prüfung „genau eins von `thickness` und `assemblyRef`“.
+- **Blockiert** (Validation Error, keine Datei ändert sich): was die Liste erlaubt, das Projekt aber nicht, etwa eine Dicke oder Höhe ≤ 0 („wall wall-001 parameters.thickness must be greater than zero“) oder ein Layer, Baustoff oder Aufbau, den es nicht gibt.
+- **Ungültige Änderung** (`InvalidChange`, nichts wird geprüft oder geschrieben): keine ID, eine unbekannte ID, ein Bauteil ohne Parameterliste, ein unbekannter Schlüssel („colour is no parameter of a wall“), ein Wert der falschen Art („height takes a number“), eine Auswahl außerhalb der Optionen („referenceSide takes one of left, center, right“), ein leerer Wert für ein Pflichtfeld („layerRef cannot be empty“) und ein Parameter, dessen Bedingung danach nicht gilt („materialRef does not apply to wall-002 with structure assembly“).
+
+Rückgängig stellt alle Dateien byte-genau her. Im offenen Projekt (`change_object_parameters`) ist die Änderung ein Undo-Schritt „Einstellungen ändern“, nur die geänderten Wände gehen neu an die Geometrie-Engine, und blockiert meldet sie „Die Einstellungen wurden nicht geändert: …“.
 
 ## Wand löschen
 

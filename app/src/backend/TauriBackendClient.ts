@@ -5,6 +5,9 @@ import type {
   ErrorMessage,
   ModelCommit,
   NewWall,
+  ObjectParameter,
+  ParameterDefinition,
+  ParameterSetting,
   ProjectState,
   RecentProject,
   Result,
@@ -61,8 +64,19 @@ export class TauriBackendClient implements BackendClient {
     return commands.splitWall(wallSplit);
   }
 
-  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>> {
-    return commands.changeThickness(wallId, thickness);
+  parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    return commands.parameterList(tool);
+  }
+
+  objectParameters(entityIds: string[]): Promise<Result<ObjectParameter[], ErrorMessage>> {
+    return commands.objectParameters(entityIds);
+  }
+
+  changeObjectParameters(
+    entityIds: string[],
+    settings: ParameterSetting[],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeObjectParameters(entityIds, settings);
   }
 
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {

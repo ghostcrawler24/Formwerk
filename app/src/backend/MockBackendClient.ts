@@ -6,6 +6,10 @@ import type {
   ErrorMessage,
   ModelCommit,
   NewWall,
+  ObjectParameter,
+  ParameterDefinition,
+  ParameterSetting,
+  ParameterValue,
   ProjectDiagnostic,
   ProjectState,
   ProjectStorey,
@@ -78,7 +82,87 @@ interface MockUndoStep {
   name: string;
   before: ProjectState;
   after: ProjectState;
+  /** For „Einstellungen ändern“: the parameter values the mock keeps, before and after. */
+  parameters?: { before: Map<string, MockWallParameters>; after: Map<string, MockWallParameters> };
 }
+
+/** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
+type MockWallParameters = Record<string, ParameterValue | null>;
+
+/** The Layers of the mock's projects, as options. */
+const MOCK_LAYERS = [{ value: "layer-001", label: "Wand" }];
+
+/** The Building Materials of the mock's projects, as options. */
+const MOCK_MATERIALS = [
+  { value: "material-001", label: "Beton" },
+  { value: "material-002", label: "Mauerwerk" },
+];
+
+/** The Assemblies of the mock's projects, as options, with their total thickness. */
+const MOCK_ASSEMBLIES = [
+  { value: "assembly-001", label: "Außenwand verputzt", thickness: 0.365 },
+  { value: "assembly-002", label: "Innenwand", thickness: 0.145 },
+];
+
+/** The parameter list of the wall, as the kernel describes it, with the mock's attributes. */
+const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
+  const positive = { value: 0, inclusive: false };
+  const onlyWith = (structure: string) => ({ key: "structure", values: [structure] });
+  const parameter = (
+    key: string,
+    label: string,
+    group: ParameterDefinition["group"],
+    kind: ParameterDefinition["kind"],
+    more: Partial<ParameterDefinition> = {},
+  ): ParameterDefinition => ({
+    key,
+    label,
+    group,
+    kind,
+    attributeKind: null,
+    options: [],
+    optional: false,
+    min: null,
+    max: null,
+    condition: null,
+    ...more,
+  });
+  return [
+    parameter("height", "Höhe", "geometry", "length", { min: positive }),
+    parameter("referenceSide", "Bezugsseite", "geometry", "choice", {
+      options: [
+        { value: "left", label: "Links" },
+        { value: "center", label: "Mitte" },
+        { value: "right", label: "Rechts" },
+      ],
+    }),
+    parameter("structure", "Dicke oder Aufbau", "structure", "choice", {
+      options: [
+        { value: "thickness", label: "Dicke" },
+        { value: "assembly", label: "Aufbau" },
+      ],
+    }),
+    parameter("thickness", "Dicke", "structure", "length", {
+      min: positive,
+      condition: onlyWith("thickness"),
+    }),
+    parameter("materialRef", "Baustoff", "structure", "cadAttribute", {
+      attributeKind: "buildingMaterial",
+      options: MOCK_MATERIALS,
+      optional: true,
+      condition: onlyWith("thickness"),
+    }),
+    parameter("assemblyRef", "Aufbau", "structure", "cadAttribute", {
+      attributeKind: "assembly",
+      options: MOCK_ASSEMBLIES.map(({ value, label }) => ({ value, label })),
+      condition: onlyWith("assembly"),
+    }),
+    parameter("layerRef", "Layer", "display", "cadAttribute", {
+      attributeKind: "layer",
+      options: MOCK_LAYERS,
+    }),
+  ];
+})();
 
 /**
  * {@link BackendClient} without Rust, for UI tests and for the UI in the browser
@@ -107,6 +191,11 @@ export class MockBackendClient implements BackendClient {
   readonly #wallCounters = new Map<string, number>();
   /** The highest Storey number given out per folder, like `id-counters.json`. */
   readonly #storeyCounters = new Map<string, number>();
+  /**
+   * The parameter values given to the walls of the open project by „Einstellungen ändern“,
+   * besides those the scenes hold (see {@link #wallParameters}).
+   */
+  #parameters = new Map<string, MockWallParameters>();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -489,53 +578,173 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * Gives the wall `wallId` of the scenes the thickness `thickness`: its scene data and its
-   * mesh, built again around the same axis with the height and elevation of the old one.
-   * Like the kernel, a thickness of zero or less (or not finite) is blocked.
+   * The parameter list of the wall like the kernel's, with the CAD Attributes of the mock
+   * ({@link MOCK_LAYERS}, {@link MOCK_MATERIALS}, {@link MOCK_ASSEMBLIES}) as options; an
+   * error for another tool, like the core.
    */
-  changeThickness(wallId: string, thickness: number): Promise<Result<ChangeResult, ErrorMessage>> {
+  parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    if (this.#openProject() === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    if (tool !== "wall") {
+      return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
+    }
+    return Promise.resolve({ status: "ok", data: structuredClone(MOCK_WALL_PARAMETERS) });
+  }
+
+  /**
+   * The values of the walls `entityIds`, merged like the core: thickness, Reference Side and
+   * height from their scene data and mesh, the rest from what the mock was given, at first
+   * a wall with direct thickness, without Building Material, on `layer-001`.
+   */
+  objectParameters(entityIds: string[]): Promise<Result<ObjectParameter[], ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const walls: MockWallParameters[] = [];
+    for (const id of entityIds) {
+      const values = this.#wallParameters(open.project, id);
+      if (values === null) {
+        return error(`invalid change: ${id} is no 3D Object of the project`);
+      }
+      walls.push(values);
+    }
+    if (walls.length === 0) {
+      return Promise.resolve({ status: "ok", data: [] });
+    }
+    const merged = MOCK_WALL_PARAMETERS.map(({ key }): ObjectParameter => {
+      const values = walls.map((wall) => wall[key] ?? null);
+      const varied = values.some((value) => value !== values[0]);
+      return { key, value: varied ? null : (values[0] ?? null), varied };
+    });
+    return Promise.resolve({ status: "ok", data: merged });
+  }
+
+  /**
+   * „Einstellungen ändern“ of the walls `entityIds`, one Undo Step: a new thickness or
+   * Assembly (with the thickness of the mock Assembly) rebuilds the mesh around the same
+   * axis, a new height with the same elevation, a new Reference Side moves the axis so that
+   * the body stays. Like the kernel, a thickness or height of zero or less is blocked, and
+   * an unknown key or ID is an error.
+   */
+  changeObjectParameters(
+    entityIds: string[],
+    settings: ParameterSetting[],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
       return error(NO_OPEN_PROJECT);
     }
     const { folder, project } = open;
-    const wall = project.scenes.flatMap((scene) => scene.walls).find((w) => w.entityId === wallId);
-    if (wall === undefined) {
-      return error(
-        entityIdsOf(project).includes(wallId)
-          ? `invalid change: ${wallId} is no wall`
-          : `invalid change: ${wallId} is no 3D Object of the project`,
-      );
+    if (entityIds.length === 0) {
+      return error("invalid change: changing the settings needs at least one component");
     }
-    if (!(thickness > 0)) {
-      return blocked(this.#state(project), "Die Dicke wurde nicht geändert", [
-        {
-          severity: "error",
-          entityId: wallId,
-          recordPath: `objects/${wallId}/object.json`,
-          message: `wall ${wallId} parameters.thickness must be greater than zero`,
-        },
-      ]);
+    const unknownKey = settings.find(
+      (setting) => !MOCK_WALL_PARAMETERS.some((parameter) => parameter.key === setting.key),
+    );
+    if (unknownKey !== undefined) {
+      return error(`invalid change: ${unknownKey.key} is no parameter of a wall`);
+    }
+    const before = new Map(this.#parameters);
+    const after = new Map(this.#parameters);
+    for (const id of entityIds) {
+      const values = this.#wallParameters(project, id);
+      if (values === null) {
+        return error(`invalid change: ${id} is no 3D Object of the project`);
+      }
+      after.set(id, withSettings(values, settings));
     }
 
+    const errors: ProjectDiagnostic[] = [];
+    for (const id of entityIds) {
+      const values = after.get(id) ?? {};
+      for (const key of ["height", "thickness"]) {
+        const value = values[key];
+        if (typeof value === "number" && !(value > 0)) {
+          errors.push({
+            severity: "error",
+            entityId: id,
+            recordPath: `objects/${id}/object.json`,
+            message: `wall ${id} parameters.${key} must be greater than zero`,
+          });
+        }
+      }
+    }
+    if (errors.length > 0) {
+      return blocked(this.#state(project), "Die Einstellungen wurden nicht geändert", errors);
+    }
+
+    const changedWall = (wall: SceneWall): SceneWall => {
+      const values = after.get(wall.entityId);
+      if (values === undefined || !entityIds.includes(wall.entityId)) {
+        return wall;
+      }
+      const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
+      const thickness =
+        values.structure === "assembly"
+          ? (assembly?.thickness ?? wall.thickness)
+          : typeof values.thickness === "number"
+            ? values.thickness
+            : wall.thickness;
+      const side = values.referenceSide as ReferenceSide;
+      // The body stays where it is: the axis moves with the old thickness.
+      const moved = side === wall.referenceSide ? wall : withReferenceSide(wall, side);
+      return { ...moved, thickness };
+    };
     const changed: ProjectState = {
       ...project,
       scenes: project.scenes.map((scene) => ({
         ...scene,
-        walls: scene.walls.map((other) =>
-          other.entityId === wallId ? { ...other, thickness } : other,
-        ),
+        walls: scene.walls.map(changedWall),
         meshes: scene.meshes.map((mesh) => {
-          if (mesh.entityId !== wallId) {
+          const wall = scene.walls.find((candidate) => candidate.entityId === mesh.entityId);
+          if (wall === undefined || !entityIds.includes(mesh.entityId)) {
             return mesh;
           }
-          return rebuiltMesh(mesh, { ...wall, thickness });
+          const height = after.get(mesh.entityId)?.height;
+          return rebuiltMesh(mesh, changedWall(wall), typeof height === "number" ? height : null);
         }),
       })),
     };
+    this.#parameters = after;
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    this.#record({ name: "Dicke ändern", before: project, after: changed });
+    this.#record({
+      name: "Einstellungen ändern",
+      before: project,
+      after: changed,
+      parameters: { before, after },
+    });
     return accepted(this.#state(changed));
+  }
+
+  /**
+   * The parameter values of the wall `wallId` of `project`: thickness, Reference Side and
+   * height from its scene data and mesh, the rest from {@link #parameters}; `null` if the
+   * scenes have no such wall.
+   */
+  #wallParameters(project: ProjectState, wallId: string): MockWallParameters | null {
+    const scene = project.scenes.find((candidate) =>
+      candidate.walls.some((wall) => wall.entityId === wallId),
+    );
+    const wall = scene?.walls.find((candidate) => candidate.entityId === wallId);
+    if (scene === undefined || wall === undefined) {
+      return null;
+    }
+    const mesh = scene.meshes.find((candidate) => candidate.entityId === wallId);
+    const heights = (mesh?.positions ?? []).filter((_, index) => index % 3 === 2);
+    const height = heights.length === 0 ? 2.8 : Math.max(...heights) - Math.min(...heights);
+    const given = this.#parameters.get(wallId);
+    return {
+      structure: "thickness",
+      materialRef: null,
+      assemblyRef: null,
+      layerRef: MOCK_LAYERS[0].value,
+      ...given,
+      height: Math.round(height * 1e9) / 1e9,
+      referenceSide: wall.referenceSide,
+      thickness: given?.structure === "assembly" ? null : wall.thickness,
+    };
   }
 
   undo(): Promise<Result<ChangeResult, ErrorMessage>> {
@@ -885,6 +1094,11 @@ export class MockBackendClient implements BackendClient {
     }
     to.push(step);
     const project = direction === "undo" ? step.before : step.after;
+    if (step.parameters !== undefined) {
+      this.#parameters = new Map(
+        direction === "undo" ? step.parameters.before : step.parameters.after,
+      );
+    }
     this.#folders.set(folder, { project, workingChanges: true });
     return accepted(this.#state(project));
   }
@@ -930,6 +1144,7 @@ export class MockBackendClient implements BackendClient {
    */
   #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
     this.#openFolder = project.folder;
+    this.#parameters = new Map();
     this.#undoSteps = [];
     this.#redoSteps = [];
     const entry: RecentProject = {
@@ -952,6 +1167,14 @@ export class MockBackendClient implements BackendClient {
  */
 function nextReferenceSide(wall: SceneWall): SceneWall {
   const next = ({ left: "center", center: "right", right: "left" } as const)[wall.referenceSide];
+  return withReferenceSide(wall, next);
+}
+
+/**
+ * `wall` with the Reference Side `next` and its axis on the new reference line, so that its
+ * body stays where it is; coordinates rounded to 1e-9 m like the kernel's.
+ */
+function withReferenceSide(wall: SceneWall, next: ReferenceSide): SceneWall {
   // The right long face lies where it was: as far across the new axis as the old.
   const rightFace = (side: ReferenceSide) => facesAcrossAxis(side, wall.thickness)[0];
   const shift = rightFace(wall.referenceSide) - rightFace(next);
@@ -1280,9 +1503,9 @@ function withoutConnections(
 
 /**
  * The display mesh of `wall` (see {@link mockWallMesh}), with the height and elevation of
- * `mesh`, e.g. the mesh of the wall before a change.
+ * `mesh`, e.g. the mesh of the wall before a change, or with the new `height`.
  */
-function rebuiltMesh(mesh: SceneMesh, wall: SceneWall): SceneMesh {
+function rebuiltMesh(mesh: SceneMesh, wall: SceneWall, height: number | null = null): SceneMesh {
   const heights = mesh.positions.filter((_, index) => index % 3 === 2);
   const elevation = Math.min(...heights);
   const [[startX, startY], [endX, endY]] = wall.axis;
@@ -1294,9 +1517,34 @@ function rebuiltMesh(mesh: SceneMesh, wall: SceneWall): SceneMesh {
       thickness: wall.thickness,
       referenceSide: wall.referenceSide,
       elevation,
-      height: Math.max(...heights) - elevation,
+      height: height ?? Math.max(...heights) - elevation,
     },
   );
+}
+
+/**
+ * The parameter values `values` of a wall with `settings`, like the kernel: a thickness, or
+ * `structure` `thickness`, drops the Assembly; an Assembly, or `structure` `assembly`, drops
+ * thickness and Building Material.
+ */
+function withSettings(
+  values: MockWallParameters,
+  settings: readonly ParameterSetting[],
+): MockWallParameters {
+  const next = { ...values };
+  for (const { key, value } of settings) {
+    next[key] = value;
+    if (key === "thickness" || (key === "structure" && value === "thickness")) {
+      next.structure = "thickness";
+      next.assemblyRef = null;
+    }
+    if (key === "assemblyRef" || (key === "structure" && value === "assembly")) {
+      next.structure = "assembly";
+      next.thickness = null;
+      next.materialRef = null;
+    }
+  }
+  return next;
 }
 
 /** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */

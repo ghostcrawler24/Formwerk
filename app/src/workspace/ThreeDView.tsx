@@ -4,6 +4,7 @@ import type { AllStoreysScene } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import { ModelViewportView } from "../viewport";
+import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 
 /** The id of the tab 3D in the layout contract. */
@@ -17,18 +18,33 @@ export const THREE_D_TITLE = "3D";
  * them in `scene`. A click selects like the tool „Auswahl“ in the floor plan (Shift adds or
  * takes out), shown highlighted and in the hint text; selecting calls no backend. Editing
  * (moving and the like) happens only in the floor plan, so it offers no tool. Tab switches
- * to the floor plan shown last, the tab with the id `lastFloorPlan()`.
+ * to the floor plan shown last, the tab with the id `lastFloorPlan()`. A double click on a
+ * wall, or Strg+T with a selection, hands the walls to `onOpenSettings` and opens the
+ * settings dialog: the whole selection if the wall is in it, otherwise the wall alone, which
+ * it selects.
  */
 export function ThreeDView({
   scene,
   lastFloorPlan,
+  onOpenSettings,
 }: {
   scene: AllStoreysScene;
   lastFloorPlan: () => string | null;
+  onOpenSettings: (target: SettingsTarget) => void;
 }) {
   const contract = useLayoutContract();
   const selection = useSelection(scene);
+  /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
+  const openSettings = (entityIds: readonly string[]) => {
+    onOpenSettings({ tool: "wall", entityIds });
+    contract.openDialog(OBJECT_SETTINGS_DIALOG);
+  };
   useShortcuts({
+    "Ctrl+T": () => {
+      if (selection.ids.size > 0) {
+        openSettings([...selection.ids]);
+      }
+    },
     Tab: () => {
       const floorPlan = lastFloorPlan();
       if (floorPlan !== null) {
@@ -48,6 +64,14 @@ export function ThreeDView({
       scene={scene}
       highlighted={selection.ids}
       onPick={(entityId, { shift }) => selection.click(entityId, shift)}
+      onOpen={(entityId) => {
+        if (selection.ids.has(entityId)) {
+          openSettings([...selection.ids]);
+        } else {
+          selection.click(entityId, false);
+          openSettings([entityId]);
+        }
+      }}
     />
   );
 }

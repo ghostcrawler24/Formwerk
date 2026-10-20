@@ -11,7 +11,8 @@
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen),
-//! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`) and
+//! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
+//! (parameter lists and „Einstellungen ändern“, on the same path) and
 //! `model_commit.rs` (the Model Commit). `scene.rs` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory; `history.rs` keeps the Undo Steps of the open project.
@@ -32,6 +33,7 @@ mod changes;
 mod error;
 mod history;
 mod model_commit;
+mod parameters;
 mod projects;
 mod recent_projects;
 mod scene;
@@ -41,6 +43,10 @@ mod storey_change;
 pub use changes::{ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit};
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
+pub use parameters::{
+    CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
+    ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue,
+};
 pub use recent_projects::RecentProject;
 pub use scene::{
     AllStoreysScene, GeometryHint, ReferenceSide, SceneMesh, SceneSurface, SceneWall, StoreyScene,

@@ -25,6 +25,8 @@ export interface ViewportViewProps {
     pointer: ViewportPointer,
     hotspots: readonly ViewportHotspot[],
   ) => void;
+  /** See {@link ViewportOptions.onDoublePick}. */
+  onDoublePick?: (entityId: string | null) => void;
   /** See {@link ViewportOptions.onPointer}. */
   onPointer?: (pointer: ViewportPointer) => void;
   /** See {@link ViewportOptions.onDrag}. */
@@ -49,6 +51,7 @@ export function ViewportView({
   preview = NO_PREVIEW,
   highlighted = NOTHING_HIGHLIGHTED,
   onPick,
+  onDoublePick,
   onPointer,
   onDrag,
 }: ViewportViewProps) {
@@ -56,9 +59,9 @@ export function ViewportView({
   const viewport = useRef<Viewport | null>(null);
   const showAll = useRef(false);
   // The latest handlers, so that new functions on every render reach the same viewport.
-  const handlers = useRef({ onPick, onPointer, onDrag });
+  const handlers = useRef({ onPick, onDoublePick, onPointer, onDrag });
   useLayoutEffect(() => {
-    handlers.current = { onPick, onPointer, onDrag };
+    handlers.current = { onPick, onDoublePick, onPointer, onDrag };
   });
 
   useLayoutEffect(() => {
@@ -69,6 +72,7 @@ export function ViewportView({
     const created = new Viewport(element, {
       onPick: (entityId, pointer, hotspots) =>
         handlers.current.onPick?.(entityId, pointer, hotspots),
+      onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),
       onPointer: (pointer) => handlers.current.onPointer?.(pointer),
       onDrag: (drag) => handlers.current.onDrag?.(drag),
     });

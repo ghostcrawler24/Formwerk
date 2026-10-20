@@ -17,11 +17,11 @@ use crate::deletion::delete_objects;
 use crate::derivation::ReferenceSide;
 use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
+use crate::object_parameters::{ParameterSetting, change_object_parameters};
 use crate::reference_side_switch::switch_reference_sides;
 use crate::representation::block_record_path;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
-use crate::thickness_change::change_thickness;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::wall_split::{WallSplit, split_wall};
 use crate::writing::write_changed_records;
@@ -64,12 +64,19 @@ pub enum ProjectChange {
     /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
     /// in one of them through `references.hostRef`, at any depth.
     DeleteObjects(Vec<String>),
-    /// „Dicke ändern“: the wall `wall_id` gets the total thickness `thickness`, in metres;
-    /// its axis, the reference line, stays, and so do the Subblocks it hosts. A thickness of
-    /// zero or less is a Validation Error; an unknown ID or a component that is no wall is an
-    /// invalid change. The UI changes the thickness only through the settings dialog of M3
-    /// (or Nodes), not in the floor plan.
-    ChangeThickness { wall_id: String, thickness: f64 },
+    /// „Einstellungen ändern“: the components `entity_ids` (at least one) get the values of
+    /// `settings` for those parameters of their Main Node's parameter list (see
+    /// [`crate::parameter_list`]) and keep every other field, unknown ones and their order
+    /// included. A new Reference Side keeps the body where it is: the axis moves across to
+    /// the new reference line, as with „Bezugsseite umschalten“. A thickness or an Assembly
+    /// replaces the other; a new thickness keeps the axis, and so the Subblocks stay. A value
+    /// the project may not have (e.g. a thickness of zero) is a Validation Error; an unknown
+    /// ID, a component without a parameter list, an unknown key, a value of the wrong kind
+    /// and a parameter whose condition does not hold afterwards are an invalid change.
+    ChangeObjectParameters {
+        entity_ids: Vec<String>,
+        settings: Vec<ParameterSetting>,
+    },
     /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
     /// plan, are lengthened or shortened up to the intersection of their axes, each at its
     /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall
@@ -238,9 +245,11 @@ pub fn apply_change(
         ProjectChange::DeleteObjects(ids) => {
             delete_objects(&snapshot, ids).map(|records| (Vec::new(), records))
         }
-        ProjectChange::ChangeThickness { wall_id, thickness } => {
-            change_thickness(&snapshot, wall_id, *thickness).map(|records| (Vec::new(), records))
-        }
+        ProjectChange::ChangeObjectParameters {
+            entity_ids,
+            settings,
+        } => change_object_parameters(&snapshot, entity_ids, settings)
+            .map(|records| (Vec::new(), records)),
         ProjectChange::JoinCorners(wall_ids) => {
             join_corners(&snapshot, wall_ids).map(|records| (Vec::new(), records))
         }

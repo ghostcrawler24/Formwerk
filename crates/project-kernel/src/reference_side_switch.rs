@@ -32,8 +32,23 @@ pub(crate) fn switch_reference_sides(
             "switching the Reference Side needs at least one wall".to_string(),
         ));
     }
-    let walls = derive_wall_parameters(snapshot);
     let mut edits = RecordEdits::new(snapshot);
+    move_reference_lines(snapshot, &mut edits, wall_ids, next_side)?;
+    Ok(edits.into_changed_records())
+}
+
+/// Gives each wall of `wall_ids` the Reference Side `side_after` gives for its own and puts
+/// its axis on the new reference line, so that its body stays where it is; a wall named
+/// twice is moved once. Then dissolves, in both walls, each connection of a moved wall whose
+/// ends no longer meet. The errors are those of [`switch_reference_sides`]. Shared by
+/// „Bezugsseite umschalten“ and „Einstellungen ändern“.
+pub(crate) fn move_reference_lines(
+    snapshot: &ProjectSnapshot,
+    edits: &mut RecordEdits<'_>,
+    wall_ids: &[String],
+    side_after: impl Fn(ReferenceSide) -> ReferenceSide,
+) -> Result<(), ProjectKernelError> {
+    let walls = derive_wall_parameters(snapshot);
     // The axes in plan after the change, of the switched walls and of the others.
     let mut axes = walls
         .iter()
@@ -66,7 +81,7 @@ pub(crate) fn switch_reference_sides(
             )));
         }
         let side = wall.reference_side();
-        let next = next_side(side);
+        let next = side_after(side);
         // The right long face lies where it was: as far across the new axis as the old.
         let shift = side.faces_across_axis(wall.thickness())[0]
             - next.faces_across_axis(wall.thickness())[0];
@@ -116,7 +131,7 @@ pub(crate) fn switch_reference_sides(
             });
         !meets
     });
-    Ok(edits.into_changed_records())
+    Ok(())
 }
 
 /// The Reference Side after `side`: `left`, `center`, `right`, then `left` again.

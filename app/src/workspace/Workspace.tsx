@@ -8,6 +8,11 @@ import { useToast } from "../toast/useToast";
 import { changeHandler, type ChangeHandler } from "./Changes";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
+import {
+  OBJECT_SETTINGS_DIALOG,
+  ObjectSettingsDialog,
+  type SettingsTarget,
+} from "./ObjectSettingsDialog";
 import { ProjectActions } from "./ProjectActions";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
@@ -38,6 +43,8 @@ export function Workspace({
   const { toast, showToast } = useToast();
   const [cancelInputSignal, setCancelInputSignal] = useState(0);
   const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
+  // The components the settings dialog shows, set before it opens.
+  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>(NO_SETTINGS_TARGET);
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
   // The tab of the floor plan shown last, for Tab in 3D.
   const lastFloorPlan = useRef<string | null>(null);
@@ -65,6 +72,8 @@ export function Workspace({
         cancelInputSignal,
         cancelInput,
         viewSwitch,
+        settingsTarget,
+        openSettings: setSettingsTarget,
       }),
     [
       project,
@@ -75,6 +84,7 @@ export function Workspace({
       cancelInputSignal,
       cancelInput,
       viewSwitch,
+      settingsTarget,
     ],
   );
   return (
@@ -102,6 +112,8 @@ function workspaceRegistrations({
   cancelInputSignal,
   cancelInput,
   viewSwitch,
+  settingsTarget,
+  openSettings,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -111,6 +123,8 @@ function workspaceRegistrations({
   cancelInputSignal: number;
   cancelInput: () => void;
   viewSwitch: ViewSwitch;
+  settingsTarget: SettingsTarget;
+  openSettings: (target: SettingsTarget) => void;
 }): Registration[] {
   return [
     {
@@ -141,6 +155,7 @@ function workspaceRegistrations({
               scene={sceneOf(project, storey.id)}
               cancelInputSignal={cancelInputSignal}
               handleChange={handleChange}
+              onOpenSettings={openSettings}
             />
           </FloorPlanTab>
         ),
@@ -151,7 +166,11 @@ function workspaceRegistrations({
       title: THREE_D_TITLE,
       place: "center",
       component: (
-        <ThreeDView scene={project.allStoreysScene} lastFloorPlan={viewSwitch.lastFloorPlan} />
+        <ThreeDView
+          scene={project.allStoreysScene}
+          lastFloorPlan={viewSwitch.lastFloorPlan}
+          onOpenSettings={openSettings}
+        />
       ),
     },
     {
@@ -182,8 +201,17 @@ function workspaceRegistrations({
       place: "dialog",
       component: <StoreysDialog storeys={project.storeys} onChanged={onChanged} />,
     },
+    {
+      id: OBJECT_SETTINGS_DIALOG,
+      title: "Einstellungen",
+      place: "dialog",
+      component: <ObjectSettingsDialog target={settingsTarget} onChanged={onChanged} />,
+    },
   ];
 }
+
+/** What the settings dialog shows before a component asks for it: nothing. */
+const NO_SETTINGS_TARGET: SettingsTarget = { tool: "wall", entityIds: [] };
 
 /** Which floor plan was shown last: each floor plan tells it when shown, 3D asks it. */
 interface ViewSwitch {

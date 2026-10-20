@@ -1,0 +1,491 @@
+//! The parameter list of a Main Node and „Einstellungen ändern“ (`ChangeObjectParameters`).
+//!
+//! The kernel knows what is valid, so it describes the parameters of each tool as data: key,
+//! label, group, kind, bounds and the condition under which a field applies. The settings
+//! dialog of the UI is built from this list alone. The same list says where each value
+//! lives in the record, so reading the values of a component and „Einstellungen ändern“
+//! follow it too. In M3 the wall is the one tool with a list.
+//!
+//! A value the list allows but the project may not have (a thickness of zero, a Layer that
+//! does not exist) is written, and validation blocks it; what the list does not allow (an
+//! unknown key, a value of the wrong kind, a field whose condition does not hold) is an
+//! invalid change.
+
+use serde_json::{Map, Value};
+
+use crate::cad_attributes::CadAttributeKind;
+use crate::connection::RecordEdits;
+use crate::derivation::ReferenceSide;
+use crate::numerical_interpretation::json_number;
+use crate::reference_side_switch::move_reference_lines;
+use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
+
+/// The group a parameter is shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParameterGroup {
+    /// „Geometrie“.
+    Geometry,
+    /// „Geschosse“.
+    Storeys,
+    /// „Aufbau“.
+    Structure,
+    /// „Darstellung“.
+    Display,
+}
+
+/// What a parameter holds and so which field the dialog shows for it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ParameterKind {
+    /// A length in metres, a number.
+    Length,
+    /// An angle in degrees, a number.
+    Angle,
+    /// A number without unit.
+    Number,
+    /// A whole number.
+    Integer,
+    /// One of the options, by its value, a text.
+    Choice(Vec<ParameterOption>),
+    /// The ID of a CAD Attribute entry of that kind, a text.
+    CadAttribute(CadAttributeKind),
+    /// The ID of a Storey, a text.
+    Storey,
+    /// On or off.
+    Switch,
+}
+
+/// One option of a [`ParameterKind::Choice`]: the value in the record and its label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParameterOption {
+    pub value: String,
+    pub label: String,
+}
+
+impl ParameterOption {
+    pub fn new(value: &str, label: &str) -> Self {
+        Self {
+            value: value.to_string(),
+            label: label.to_string(),
+        }
+    }
+}
+
+/// A lower or upper bound of a number.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParameterBound {
+    pub value: f64,
+    /// Whether the bound itself is allowed.
+    pub inclusive: bool,
+}
+
+/// When a parameter applies: while the parameter `key` has one of `values`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParameterCondition {
+    pub key: String,
+    pub values: Vec<ParameterValue>,
+}
+
+/// One parameter of a Main Node.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParameterDefinition {
+    /// Name of the value, as in the record where it is stored, e.g. `thickness`.
+    pub key: String,
+    /// Label of the field, e.g. „Dicke“.
+    pub label: String,
+    pub group: ParameterGroup,
+    pub kind: ParameterKind,
+    /// Whether the parameter may have no value, e.g. a wall without Building Material.
+    pub optional: bool,
+    pub min: Option<ParameterBound>,
+    pub max: Option<ParameterBound>,
+    /// When the parameter applies; always without one.
+    pub condition: Option<ParameterCondition>,
+}
+
+/// The value of a parameter: a number for lengths, angles and numbers, a text for choices
+/// and references, a switch.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ParameterValue {
+    Number(f64),
+    Text(String),
+    Switch(bool),
+}
+
+/// A parameter with its value, `None` for none: the value of a component, or one to set.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParameterSetting {
+    pub key: String,
+    pub value: Option<ParameterValue>,
+}
+
+/// Key of the wall's choice between direct thickness and Assembly. It is no field of the
+/// record: a wall with `parameters.assemblyRef` has `assembly`, every other `thickness`.
+const STRUCTURE: &str = "structure";
+
+/// The parameter list of the Main Node of the tool `tool`, by the type of its components,
+/// e.g. `wall`; `None` for a tool without one.
+pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
+    (tool == "wall").then(wall_parameters)
+}
+
+/// The parameters of the wall, in the order of the dialog.
+fn wall_parameters() -> Vec<ParameterDefinition> {
+    let positive = Some(ParameterBound {
+        value: 0.0,
+        inclusive: false,
+    });
+    let only_with = |value: &str| {
+        Some(ParameterCondition {
+            key: STRUCTURE.to_string(),
+            values: vec![ParameterValue::Text(value.to_string())],
+        })
+    };
+    let parameter = |key: &str, label: &str, group, kind| ParameterDefinition {
+        key: key.to_string(),
+        label: label.to_string(),
+        group,
+        kind,
+        optional: false,
+        min: None,
+        max: None,
+        condition: None,
+    };
+    vec![
+        ParameterDefinition {
+            min: positive,
+            ..parameter(
+                "height",
+                "Höhe",
+                ParameterGroup::Geometry,
+                ParameterKind::Length,
+            )
+        },
+        parameter(
+            "referenceSide",
+            "Bezugsseite",
+            ParameterGroup::Geometry,
+            ParameterKind::Choice(vec![
+                ParameterOption::new("left", "Links"),
+                ParameterOption::new("center", "Mitte"),
+                ParameterOption::new("right", "Rechts"),
+            ]),
+        ),
+        parameter(
+            STRUCTURE,
+            "Dicke oder Aufbau",
+            ParameterGroup::Structure,
+            ParameterKind::Choice(vec![
+                ParameterOption::new("thickness", "Dicke"),
+                ParameterOption::new("assembly", "Aufbau"),
+            ]),
+        ),
+        ParameterDefinition {
+            min: positive,
+            condition: only_with("thickness"),
+            ..parameter(
+                "thickness",
+                "Dicke",
+                ParameterGroup::Structure,
+                ParameterKind::Length,
+            )
+        },
+        ParameterDefinition {
+            optional: true,
+            condition: only_with("thickness"),
+            ..parameter(
+                "materialRef",
+                "Baustoff",
+                ParameterGroup::Structure,
+                ParameterKind::CadAttribute(CadAttributeKind::BuildingMaterial),
+            )
+        },
+        ParameterDefinition {
+            condition: only_with("assembly"),
+            ..parameter(
+                "assemblyRef",
+                "Aufbau",
+                ParameterGroup::Structure,
+                ParameterKind::CadAttribute(CadAttributeKind::Assembly),
+            )
+        },
+        parameter(
+            "layerRef",
+            "Layer",
+            ParameterGroup::Display,
+            ParameterKind::CadAttribute(CadAttributeKind::Layer),
+        ),
+    ]
+}
+
+/// The values of the component `entity_id` for each parameter of its list, in its order;
+/// `None` where the record has none. An ID that is no 3D Object, or whose component has no
+/// parameter list or no readable record, is a [`ProjectKernelError::InvalidChange`].
+pub fn object_parameters(
+    snapshot: &ProjectSnapshot,
+    entity_id: &str,
+) -> Result<Vec<ParameterSetting>, ProjectKernelError> {
+    let (list, json) = component(snapshot, entity_id)?;
+    Ok(values_of(&list, json))
+}
+
+/// The parameter list of the component `entity_id` and its record.
+fn component<'s>(
+    snapshot: &'s ProjectSnapshot,
+    entity_id: &str,
+) -> Result<(Vec<ParameterDefinition>, &'s Value), ProjectKernelError> {
+    let object = snapshot.first_object(entity_id).ok_or_else(|| {
+        ProjectKernelError::invalid_change(format!("{entity_id} is no 3D Object of the project"))
+    })?;
+    let list = parameter_list(object.object_type()).ok_or_else(|| {
+        ProjectKernelError::invalid_change(format!("{entity_id} has no parameter list"))
+    })?;
+    let json = snapshot
+        .record(object.record_path())
+        .and_then(|record| record.json())
+        .ok_or_else(|| {
+            ProjectKernelError::invalid_change(format!("{entity_id} has no readable record"))
+        })?;
+    Ok((list, json))
+}
+
+fn values_of(list: &[ParameterDefinition], json: &Value) -> Vec<ParameterSetting> {
+    list.iter()
+        .map(|parameter| ParameterSetting {
+            key: parameter.key.clone(),
+            value: value_of(&parameter.key, json),
+        })
+        .collect()
+}
+
+/// The value of the wall parameter `key` in the record `json`.
+fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
+    let parameters = json.get("parameters");
+    let field = |key: &str| parameters.and_then(|parameters| parameters.get(key));
+    let value = match key {
+        STRUCTURE => {
+            let structure = if field("assemblyRef").is_some() {
+                "assembly"
+            } else {
+                "thickness"
+            };
+            return Some(ParameterValue::Text(structure.to_string()));
+        }
+        "referenceSide" if field(key).is_none() => {
+            return Some(ParameterValue::Text(
+                ReferenceSide::Center.key().to_string(),
+            ));
+        }
+        "layerRef" => json.get(key),
+        _ => field(key),
+    }?;
+    match value {
+        Value::Number(number) => number.as_f64().map(ParameterValue::Number),
+        Value::String(text) => Some(ParameterValue::Text(text.clone())),
+        Value::Bool(switch) => Some(ParameterValue::Switch(*switch)),
+        _ => None,
+    }
+}
+
+/// „Einstellungen ändern“: the records of the components `entity_ids` with the parameters
+/// of `settings` set and every other field as it was. A new Reference Side keeps the body
+/// where it is, its axis moves across to the new reference line, as with „Bezugsseite
+/// umschalten“, and connections whose ends no longer meet dissolve. A thickness, or
+/// `structure` `thickness`, removes the Assembly; an Assembly, or `structure` `assembly`,
+/// removes thickness and Building Material.
+pub(crate) fn change_object_parameters(
+    snapshot: &ProjectSnapshot,
+    entity_ids: &[String],
+    settings: &[ParameterSetting],
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+    if entity_ids.is_empty() {
+        return Err(ProjectKernelError::invalid_change(
+            "changing the settings needs at least one component".to_string(),
+        ));
+    }
+    for id in entity_ids {
+        let (list, _) = component(snapshot, id)?;
+        for setting in settings {
+            check_setting(&list, setting)?;
+        }
+    }
+
+    let mut edits = RecordEdits::new(snapshot);
+    let side = settings
+        .iter()
+        .find(|setting| setting.key == "referenceSide")
+        .and_then(|setting| match &setting.value {
+            Some(ParameterValue::Text(side)) => ReferenceSide::parse(side),
+            _ => None,
+        });
+    if let Some(side) = side {
+        move_reference_lines(snapshot, &mut edits, entity_ids, |_| side)?;
+    }
+    for id in entity_ids {
+        let (list, _) = component(snapshot, id)?;
+        let json = edits
+            .object_mut(id)
+            .expect("a component with a readable record can be edited");
+        for setting in settings {
+            write(json, setting);
+        }
+        let values = values_of(&list, json);
+        for setting in settings {
+            check_condition(&list, &values, id, &setting.key)?;
+        }
+    }
+    let mut records = edits.into_changed_records();
+    records.retain(|record| record.before() != record.after());
+    Ok(records)
+}
+
+/// Whether `setting` names a parameter of `list` with a value of its kind.
+fn check_setting(
+    list: &[ParameterDefinition],
+    setting: &ParameterSetting,
+) -> Result<(), ProjectKernelError> {
+    let key = &setting.key;
+    let Some(parameter) = list.iter().find(|parameter| &parameter.key == key) else {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "{key} is no parameter of a wall"
+        )));
+    };
+    let Some(value) = &setting.value else {
+        return if parameter.optional {
+            Ok(())
+        } else {
+            Err(ProjectKernelError::invalid_change(format!(
+                "{key} cannot be empty"
+            )))
+        };
+    };
+    let fits = match (&parameter.kind, value) {
+        (
+            ParameterKind::Length | ParameterKind::Angle | ParameterKind::Number,
+            ParameterValue::Number(_),
+        ) => true,
+        (ParameterKind::Integer, ParameterValue::Number(number)) => number.fract() == 0.0,
+        (ParameterKind::Choice(options), ParameterValue::Text(text)) => {
+            if !options.iter().any(|option| &option.value == text) {
+                let values = options
+                    .iter()
+                    .map(|option| option.value.as_str())
+                    .collect::<Vec<_>>();
+                return Err(ProjectKernelError::invalid_change(format!(
+                    "{key} takes one of {}",
+                    values.join(", ")
+                )));
+            }
+            true
+        }
+        (ParameterKind::CadAttribute(_) | ParameterKind::Storey, ParameterValue::Text(_)) => true,
+        (ParameterKind::Switch, ParameterValue::Switch(_)) => true,
+        _ => false,
+    };
+    if fits {
+        Ok(())
+    } else {
+        let expected = match parameter.kind {
+            ParameterKind::Length
+            | ParameterKind::Angle
+            | ParameterKind::Number
+            | ParameterKind::Integer => "a number",
+            ParameterKind::Switch => "on or off",
+            _ => "a text",
+        };
+        Err(ProjectKernelError::invalid_change(format!(
+            "{key} takes {expected}"
+        )))
+    }
+}
+
+/// Writes `setting` into the record `json`, a wall's. The Reference Side is written with
+/// its axis, by [`move_reference_lines`].
+fn write(json: &mut Value, setting: &ParameterSetting) {
+    let key = setting.key.as_str();
+    if key == "referenceSide" {
+        return;
+    }
+    let value = setting.value.as_ref().map(|value| match value {
+        ParameterValue::Number(number) => json_number(*number),
+        ParameterValue::Text(text) => Value::String(text.clone()),
+        ParameterValue::Switch(switch) => Value::Bool(*switch),
+    });
+    let Some(object) = json.as_object_mut() else {
+        return;
+    };
+    if key == "layerRef" {
+        put(object, key, value);
+        return;
+    }
+    let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let structure = match key {
+        STRUCTURE => match &setting.value {
+            Some(ParameterValue::Text(structure)) => structure.as_str(),
+            _ => return,
+        },
+        "thickness" => "thickness",
+        "assemblyRef" => "assembly",
+        _ => "",
+    };
+    match structure {
+        "thickness" => {
+            parameters.shift_remove("assemblyRef");
+        }
+        "assembly" => {
+            parameters.shift_remove("thickness");
+            parameters.shift_remove("materialRef");
+        }
+        _ => {}
+    }
+    if key != STRUCTURE {
+        put(parameters, key, value);
+    }
+}
+
+/// Sets `key` of `object` to `value` in its place, or at the end; `None` removes it.
+fn put(object: &mut Map<String, Value>, key: &str, value: Option<Value>) {
+    match value {
+        Some(value) => {
+            object.insert(key.to_string(), value);
+        }
+        None => {
+            object.shift_remove(key);
+        }
+    }
+}
+
+/// Whether the parameter `key` applies to the component `id` with the `values` after the
+/// change; an invalid change if not.
+fn check_condition(
+    list: &[ParameterDefinition],
+    values: &[ParameterSetting],
+    id: &str,
+    key: &str,
+) -> Result<(), ProjectKernelError> {
+    let Some(condition) = list
+        .iter()
+        .find(|parameter| parameter.key == key)
+        .and_then(|parameter| parameter.condition.as_ref())
+    else {
+        return Ok(());
+    };
+    let value = values
+        .iter()
+        .find(|setting| setting.key == condition.key)
+        .and_then(|setting| setting.value.as_ref());
+    if value.is_some_and(|value| condition.values.contains(value)) {
+        return Ok(());
+    }
+    let shown = match value {
+        Some(ParameterValue::Text(text)) => text.clone(),
+        Some(ParameterValue::Number(number)) => number.to_string(),
+        Some(ParameterValue::Switch(switch)) => switch.to_string(),
+        None => "none".to_string(),
+    };
+    Err(ProjectKernelError::invalid_change(format!(
+        "{key} does not apply to {id} with {} {shown}",
+        condition.key
+    )))
+}

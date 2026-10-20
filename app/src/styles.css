@@ -535,6 +535,44 @@ body {
   width: 400px;
 }
 
+/* The settings dialog: the parameter list, a group per fieldset, label beside field. */
+.dialog:has(.settings-form) {
+  width: 380px;
+}
+
+.parameter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.parameter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.parameter-group legend {
+  padding: 0 4px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.parameter-field {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.parameter-field .field-input[aria-invalid="true"] {
+  border-color: var(--err, #d9534f);
+}
+
 .storeys-tools {
   display: flex;
   gap: 8px;

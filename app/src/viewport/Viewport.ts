@@ -206,6 +206,11 @@ export interface ViewportOptions {
     hotspots: readonly ViewportHotspot[],
   ) => void;
   /**
+   * A double click with the primary button, after the two clicks it consists of: the ID of
+   * the component whose body it hits, as for `onPick`, `null` beside every component.
+   */
+  readonly onDoublePick?: (entityId: string | null) => void;
+  /**
    * The pointer moved or clicked; not while the middle button moves the view. During a
    * drag it moves, but there is no click.
    */
@@ -629,6 +634,18 @@ export class Viewport {
             ...this.#referenceLinesAt(point),
             ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
           ]);
+        }
+      },
+      options,
+    );
+    host.addEventListener(
+      "dblclick",
+      (event) => {
+        const point = event.button === 0 ? this.#toProject(event) : null;
+        if (point !== null) {
+          const meshes = this.#pick(event);
+          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
+          this.#options.onDoublePick?.(bodies[0] ?? null);
         }
       },
       options,

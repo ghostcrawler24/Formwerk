@@ -48,6 +48,8 @@ pub enum OrchestratorError {
     NothingToUndo,
     /// Wiederholen without an Undo Step to apply again.
     NothingToRedo,
+    /// The tool has no parameter list, so there are no settings to show.
+    NoParameterList { tool: String },
 }
 
 impl fmt::Display for OrchestratorError {
@@ -95,6 +97,9 @@ impl fmt::Display for OrchestratorError {
             ),
             Self::NothingToUndo => formatter.write_str("Es gibt nichts rückgängig zu machen."),
             Self::NothingToRedo => formatter.write_str("Es gibt nichts zu wiederholen."),
+            Self::NoParameterList { tool } => {
+                write!(formatter, "Das Werkzeug „{tool}“ hat keine Einstellungen.")
+            }
         }
     }
 }

@@ -10,6 +10,7 @@ import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { actedHotspot, startHotspotAction, type HotspotActions } from "./HotspotActions";
 import { useMoveMode } from "./MoveMode";
+import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useSplitMode } from "./SplitMode";
@@ -41,6 +42,8 @@ export interface Tools {
   ) => void;
   /** Hands the tools a drag of the viewport. */
   readonly onDrag: (drag: ViewportDrag) => void;
+  /** Hands the tools the ID of a double-clicked component, `null` beside every one. */
+  readonly onDoublePick: (entityId: string | null) => void;
 }
 
 /**
@@ -80,11 +83,13 @@ export function useTools({
   scene,
   cancelInputSignal,
   handleChange,
+  onOpenSettings,
 }: {
   storeyId: string;
   scene: SelectableScene & { readonly walls: readonly SceneWall[] };
   cancelInputSignal: number;
   handleChange: ChangeHandler;
+  onOpenSettings: (target: SettingsTarget) => void;
 }): Tools {
   const contract = useLayoutContract();
   const [tool, setTool] = useState<Tool>("selection");
@@ -110,6 +115,12 @@ export function useTools({
     endpoint: (_point, hotspot) => corner.start(hotspot),
     referenceLine: (_point, hotspot) => split.start(hotspot),
     body: (point) => move.start(point),
+  };
+
+  /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
+  const openSettings = (entityIds: readonly string[]) => {
+    onOpenSettings({ tool: "wall", entityIds });
+    contract.openDialog(OBJECT_SETTINGS_DIALOG);
   };
 
   /** Cancels a begun mode. Whether one was on. */
@@ -166,6 +177,12 @@ export function useTools({
     Q: () => switchTo("selection"),
     W: () => switchTo("wall"),
     Escape: () => escapeSteps.some((step) => step()),
+    "Ctrl+T": () => {
+      if (selection.ids.size > 0) {
+        cancelEdit();
+        openSettings([...selection.ids]);
+      }
+    },
   });
   useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
   useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
@@ -203,6 +220,20 @@ export function useTools({
         selection.click(entityId, pointer.shift);
       } else {
         startHotspotAction(hotspotActions, pointer.point, hotspot);
+      }
+    },
+    // The two clicks before may have started a mode on the selection; the double click
+    // replaces it with the settings of the component, together with the selection it is in.
+    onDoublePick: (entityId) => {
+      if (tool !== "selection" || entityId === null) {
+        return;
+      }
+      cancelEdit();
+      if (selection.ids.has(entityId)) {
+        openSettings([...selection.ids]);
+      } else {
+        selection.click(entityId, false);
+        openSettings([entityId]);
       }
     },
     // While a mode is on, a drag selects nothing.
