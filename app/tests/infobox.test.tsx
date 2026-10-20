@@ -204,3 +204,63 @@ test("the button of „Bezugsseite“ switches the selected wall in one change a
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
   expect(await within(infobox()).findByText("Mitte")).toBeInTheDocument();
 });
+
+/** The field „Höhe“ of the infobox, once it is there. */
+async function heightField(): Promise<HTMLInputElement> {
+  return (await within(infobox()).findByRole("textbox", { name: "Höhe" })) as HTMLInputElement;
+}
+
+test("the infobox shows the height of the one selected wall; a new one goes to the core rounded, as „Höhe ändern“, and Rückgängig shows the old one", async () => {
+  const backend = musterhausBackend();
+  const changeHeight = vi.spyOn(backend, "changeHeight");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  const field = await heightField();
+  expect(field).toHaveValue("2.800");
+
+  fireEvent.change(field, { target: { value: "2,5004" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.blur(field);
+
+  await waitFor(() => expect(field).toHaveValue("2.500"));
+  expect(changeHeight).toHaveBeenCalledOnce();
+  expect(changeHeight).toHaveBeenCalledWith("wall-001", 2.5);
+  await waitFor(() =>
+    expect(action("Rückgängig")).toHaveAttribute("title", "Rückgängig: Höhe ändern (Strg+Z)"),
+  );
+
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await waitFor(() => expect(field).toHaveValue("2.800"));
+
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  await waitFor(() => expect(within(infobox()).queryByRole("textbox", { name: "Höhe" })).toBeNull());
+});
+
+test("the height field marks no number, takes Escape back and shows a blocked height as a toast", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const before = await backend.projectState();
+  if (before.status !== "ok") {
+    throw new Error(before.error.message);
+  }
+  const message = "Die Höhe wurde nicht geändert: wall wall-001 parameters.height is too large";
+  const changeHeight = vi.spyOn(backend, "changeHeight").mockResolvedValueOnce({
+    status: "ok",
+    data: { status: "blocked", report: [], message, state: before.data },
+  });
+  fireEvent.click(plan, ON_WALL_001);
+  const field = await heightField();
+
+  fireEvent.change(field, { target: { value: "0" } });
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(changeHeight).not.toHaveBeenCalled();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(field).toHaveValue("2.800");
+  expect(field).toHaveAttribute("aria-invalid", "false");
+
+  fireEvent.change(field, { target: { value: "99" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  await waitFor(() => expect(field).toHaveValue("2.800"));
+});

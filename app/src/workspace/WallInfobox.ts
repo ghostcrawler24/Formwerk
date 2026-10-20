@@ -14,7 +14,8 @@ const REFERENCE_SIDE_NAMES: Readonly<Record<ReferenceSide, string>> = {
 /**
  * The infobox of a view while the calling component is mounted: with exactly one component
  * selected and that one a wall of `walls`, its thickness („Dicke“, a change „Dicke ändern“
- * through `changeThickness`) and its Reference Side („Bezugsseite“, switched on with
+ * through `changeThickness`), its height („Höhe“, a change „Höhe ändern“ through
+ * `changeHeight`) and its Reference Side („Bezugsseite“, switched on with
  * `switchReferenceSide`, the run of the action „Bezugsseite“); otherwise nothing. Before a
  * change it calls `onChange`, so an input begun on the selection stops; the answer of the
  * backend goes to `handleChange`.
@@ -47,6 +48,16 @@ export function useWallInfobox({
             onCommit: async (thickness) => {
               onChange();
               handleChange(await backend.changeThickness(wall.entityId, thickness));
+            },
+          },
+          {
+            kind: "length",
+            id: "height",
+            label: "Höhe",
+            value: wall.height,
+            onCommit: async (height) => {
+              onChange();
+              handleChange(await backend.changeHeight(wall.entityId, height));
             },
           },
           {

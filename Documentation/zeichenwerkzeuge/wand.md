@@ -154,7 +154,7 @@ Die Dicke ändert der Project Kernel mit der Änderung **„Dicke ändern“** (
 
 ## Höhe ändern
 
-**Stand:** Backend seit M4L ([#83](https://github.com/ghostcrawler24/Formwerk/issues/83)), durch alle Schichten wie *Dicke ändern*; die Infobox ruft sie später auf.
+**Stand:** Backend seit M4L ([#83](https://github.com/ghostcrawler24/Formwerk/issues/83)), durch alle Schichten wie *Dicke ändern*; die Infobox ruft sie mit dem Feld *Höhe* auf ([#91](https://github.com/ghostcrawler24/Formwerk/issues/91)).
 
 Die Höhe ändert der Project Kernel mit der Änderung **„Höhe ändern“** (`ChangeHeight`): Eingabe sind die ID einer Wand und die neue Höhe in Metern. Der Kernel schreibt nur `parameters.height` der Wand um; alles andere im Record bleibt. Eine Höhe ≤ 0 (oder keine endliche Zahl) ist ein Validation Error („wall wall-001 parameters.height must be greater than zero“), die Änderung ist blockiert, und keine Datei ändert sich. Eine unbekannte ID und ein Bauteil, das keine Wand ist, sind eine ungültige Änderung wie bei *Dicke ändern*. Im offenen Projekt (`change_height`, Tauri-Befehl `change_height`, `BackendClient.changeHeight(wallId, height)`) ist sie der Undo-Schritt „Höhe ändern“; Rückgängig stellt die alte Höhe wieder her, und blockiert meldet sie „Die Höhe wurde nicht geändert: …“. Die Wand im Grundriss (`SceneWall`) trägt ihre Höhe (`height`), damit die Infobox sie zeigen kann.
 
