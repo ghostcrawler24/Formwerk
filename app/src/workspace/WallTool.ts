@@ -45,7 +45,9 @@ interface Presets {
  * first point too, and the new wall is connected there to that end
  * and the ends already connected to it (Verknüpfung). Within the snap radius of the
  * reference line of a wall, between its ends, the point lies exactly on the line, and the
- * new wall is connected there to the body of that wall (T). Every wall gets the Storey
+ * new wall is connected there to the body of that wall (T). Beside both, the direction from
+ * the first point snaps onto the axes of the plan, with a guide line, unless Alt is held
+ * (Winkel-Einrasten, see {@link drawingAid}). Every wall gets the Storey
  * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
  * whenever it is switched on and with {@link WallTool.reloadPresets}; its hint names their
  * thickness or Assembly and height in the units of the project. The answer of the backend
@@ -104,6 +106,8 @@ export function useWallTool({
   const cancel = () => {
     setFirst(null);
     setPointer(null);
+    // Without a first point, the angle snap does not show.
+    setAidPreview((shapes) => shapes.filter((shape) => shape.kind !== "guideLine"));
     return drawing;
   };
 
@@ -158,9 +162,11 @@ export function useWallTool({
       setPointer(point.point);
       return;
     }
-    // Ready for the next wall at once, while the backend creates this one.
+    // Ready for the next wall at once, while the backend creates this one: without a first
+    // point, the angle snap does not show.
     setFirst(null);
     setPointer(null);
+    setAidPreview(drawingAid({ pointer: event, walls, snapping }).preview);
     void createWall(first, point);
   };
 

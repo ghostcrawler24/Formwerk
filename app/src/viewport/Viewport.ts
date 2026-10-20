@@ -15,7 +15,7 @@
  * with its end points as handles. A drag with the primary button it reports as a rectangle and,
  * once released, with the components the rectangle touches. Over the scene it shows the
  * preview of a tool: lines, rectangles, closed outlines, the outlines of components at an
- * offset and snap markers with their hint text.
+ * offset, snap markers with their hint text and guide lines with theirs.
  */
 
 import {
@@ -272,6 +272,18 @@ export interface PreviewSnapMarker {
 }
 
 /**
+ * A guide line (Hilfslinie): the line without end through `point` along `direction`, a unit
+ * vector, drawn across the whole view at every zoom, and beside `point` the hint text
+ * `text`, e.g. „90°“ for a direction snapped to the axis of the plan upwards.
+ */
+export interface PreviewGuideLine {
+  readonly kind: "guideLine";
+  readonly point: ProjectPoint;
+  readonly direction: ProjectPoint;
+  readonly text: string;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -280,7 +292,8 @@ export type PreviewShape =
   | PreviewRectangle
   | PreviewPolygon
   | PreviewOutlines
-  | PreviewSnapMarker;
+  | PreviewSnapMarker
+  | PreviewGuideLine;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -289,6 +302,8 @@ export interface ViewportPointer {
   readonly point: ProjectPoint;
   /** Whether Shift was held. */
   readonly shift: boolean;
+  /** Whether Alt was held, e.g. to lift the angle snap of a tool. */
+  readonly alt: boolean;
   /**
    * The scale of the view at that moment, in px per metre, e.g. for a tool that snaps to
    * points within a radius on the screen.
@@ -476,6 +491,8 @@ export class Viewport {
   /** One line per shape of the preview, for outlines a group of them. */
   readonly #previewShapes = new Group();
   readonly #previewMaterial: LineBasicMaterial;
+  /** Guide lines: the colour of the preview, paler, so the line being drawn stands out. */
+  readonly #guideMaterial: LineBasicMaterial;
   #preview: readonly PreviewShape[] = [];
   /** The hint texts of the snap markers of the preview, as elements over the canvas. */
   #labels: HTMLElement[] = [];
@@ -559,6 +576,12 @@ export class Viewport {
     });
     this.#previewMaterial = new LineBasicMaterial({
       color: colour("--accent", "#0a84ff"),
+      depthTest: false,
+    });
+    this.#guideMaterial = new LineBasicMaterial({
+      color: colour("--accent", "#0a84ff"),
+      transparent: true,
+      opacity: 0.45,
       depthTest: false,
     });
     this.#pickMaterial = planMaterial("#000000", 0);
@@ -725,6 +748,7 @@ export class Viewport {
     this.#highlightOutlineMaterial.dispose();
     this.#clearPreview();
     this.#previewMaterial.dispose();
+    this.#guideMaterial.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();
@@ -795,6 +819,7 @@ export class Viewport {
             kind: "move",
             point,
             shift: event.shiftKey,
+            alt: event.altKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           });
           this.#followPress(event, point);
@@ -836,6 +861,7 @@ export class Viewport {
             kind: "click",
             point,
             shift: event.shiftKey,
+            alt: event.altKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
@@ -1117,8 +1143,11 @@ export class Viewport {
     camera.updateMatrixWorld();
     if (this.#plan !== null && this.#planScale !== this.#pixelsPerMetre) {
       this.#drawPlan();
-    } else if (this.#preview.some((shape) => shape.kind === "snapMarker")) {
-      // Snap markers keep their size and their text its place on the screen.
+    } else if (
+      this.#preview.some((shape) => shape.kind === "snapMarker" || shape.kind === "guideLine")
+    ) {
+      // Snap markers keep their size, guide lines span the view, and texts keep their place
+      // on the screen.
       this.#drawPreview();
     }
     this.#requestRender();
@@ -1308,6 +1337,10 @@ export class Viewport {
         this.#drawSnapMarker(shape);
         continue;
       }
+      if (shape.kind === "guideLine") {
+        this.#drawGuideLine(shape);
+        continue;
+      }
       const geometry = new BufferGeometry().setFromPoints(
         previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
       );
@@ -1329,11 +1362,36 @@ export class Viewport {
     const geometry = new BufferGeometry().setFromPoints(segments.flat());
     this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
 
+    this.#drawLabel(marker.text, marker.point);
+  }
+
+  /**
+   * Draws the guide line `guide` at the current zoom: through its point along its direction
+   * past every edge of the view, and its hint text beside its point.
+   */
+  #drawGuideLine(guide: PreviewGuideLine): void {
+    const { point, direction } = guide;
+    // Farther from the point than any corner of the view.
+    const reach =
+      Math.hypot(this.#width, this.#height) / this.#pixelsPerMetre +
+      Math.hypot(point.x - this.#centre.x, point.y - this.#centre.y);
+    const geometry = new BufferGeometry().setFromPoints([
+      new Vector3(point.x - direction.x * reach, point.y - direction.y * reach, 0),
+      new Vector3(point.x + direction.x * reach, point.y + direction.y * reach, 0),
+    ]);
+    this.#previewShapes.add(overScene(new Line(geometry, this.#guideMaterial)));
+    this.#drawLabel(guide.text, point);
+  }
+
+  /** Draws the hint text `text` right of and below `point`, as an element over the canvas. */
+  #drawLabel(text: string, point: ProjectPoint): void {
     const label = document.createElement("div");
     label.className = "viewport-snap-label";
-    label.textContent = marker.text;
-    // Right of and below the symbol, in px from the top left corner of the element.
+    label.textContent = text;
+    // Right of and below the symbol of a snap marker, in px from the top left corner of the
+    // element.
     const offset = SNAP_MARKER_PIXELS / 2 + 4;
+    const { x, y } = point;
     label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre + offset}px`;
     label.style.top = `${this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre + offset}px`;
     this.#host.append(label);

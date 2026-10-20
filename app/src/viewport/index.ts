@@ -15,6 +15,7 @@ export {
   REFERENCE_LINE_PIXELS,
   Viewport,
   viewportContent,
+  type PreviewGuideLine,
   type PreviewLine,
   type PreviewOutlines,
   type PreviewPolygon,

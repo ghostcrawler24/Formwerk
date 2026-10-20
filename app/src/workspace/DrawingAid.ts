@@ -8,7 +8,7 @@ import {
   wallLength,
 } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
-import { pointToMillimetres } from "./Millimetres";
+import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
 
 /*
  * The drawing aid (Zeichenhilfe): the snap (Fang) for every tool that sets points; the angle
@@ -202,6 +202,65 @@ function lineCrossing(a: SceneWall, b: SceneWall): [number, number] | null {
   return [ax + share * adx, ay + share * ady];
 }
 
+/**
+ * How far, in degrees, the direction from the point a tool goes out from to the pointer may
+ * lie beside a direction of the angle snap (Winkel-Einrasten) for it to snap onto it.
+ */
+export const ANGLE_SNAP_DEGREES = 5;
+
+/**
+ * The directions of the angle snap along the axes of the plan, counterclockwise from +x:
+ * 0°, 90°, 180° and 270°, each with its hint text.
+ */
+const PLAN_AXES: readonly AngleSnap[] = [0, 90, 180, 270].map((degrees) => ({
+  direction: {
+    x: Math.round(Math.cos((degrees * Math.PI) / 180)) + 0,
+    y: Math.round(Math.sin((degrees * Math.PI) / 180)) + 0,
+  },
+  text: `${degrees}°`,
+}));
+
+/** A direction the angle snap (Winkel-Einrasten) snapped onto. */
+export interface AngleSnap {
+  /** The direction, a unit vector, from the point the tool goes out from. */
+  readonly direction: ProjectPoint;
+  /** The hint text beside the guide line, e.g. „90°“. */
+  readonly text: string;
+}
+
+/**
+ * The angle snap (Winkel-Einrasten): the direction of {@link PLAN_AXES} that the direction
+ * from `origin` to `pointer` lies within {@link ANGLE_SNAP_DEGREES} of, and the pointer
+ * projected onto it, its distance from `origin` rounded to millimetres; `null` beside every
+ * one, and for the pointer on `origin`.
+ */
+function snapToAngle(
+  pointer: ProjectPoint,
+  origin: ProjectPoint,
+): { angle: AngleSnap; point: ProjectPoint } | null {
+  const dx = pointer.x - origin.x;
+  const dy = pointer.y - origin.y;
+  if (dx === 0 && dy === 0) {
+    return null;
+  }
+  const tolerance = Math.cos((ANGLE_SNAP_DEGREES * Math.PI) / 180);
+  const length = Math.hypot(dx, dy);
+  for (const angle of PLAN_AXES) {
+    const along = dx * angle.direction.x + dy * angle.direction.y;
+    if (along / length >= tolerance) {
+      const distance = roundToMillimetres(along);
+      return {
+        angle,
+        point: {
+          x: origin.x + angle.direction.x * distance + 0,
+          y: origin.y + angle.direction.y * distance + 0,
+        },
+      };
+    }
+  }
+  return null;
+}
+
 /** The hint text of the snap marker of each kind of snap (Fangart). */
 export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   endpoint: "Endpunkt",
@@ -237,7 +296,15 @@ export interface DrawingAid {
   readonly point: ConnectedPoint;
   /** The kind of the snap (Fangart); `null` for a free point, rounded to millimetres. */
   readonly snap: SnapKind | null;
-  /** The shapes the preview of the tool shows besides its own: the snap marker, if any. */
+  /**
+   * The direction the angle snap (Winkel-Einrasten) snapped onto from the point the tool
+   * goes out from; `null` if it did not snap.
+   */
+  readonly angle: AngleSnap | null;
+  /**
+   * The shapes the preview of the tool shows besides its own: the snap marker or the guide
+   * line of the angle snap, if any.
+   */
   readonly preview: readonly PreviewShape[];
 }
 
@@ -251,6 +318,13 @@ export interface DrawingAid {
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
  * its hint text ({@link SNAP_TEXTS}). With the snap off (`snapping` false), it is always
  * the pointer to the millimetre.
+ *
+ * Beside every snap, with a point to go out from (`origin`), the snap on and without Alt
+ * held, the direction from there to the pointer snaps onto 0°, 90°, 180° or 270° within
+ * {@link ANGLE_SNAP_DEGREES} (see {@link snapToAngle}): the point lies on that direction at
+ * the distance of the pointer, to the millimetre, and the preview shows a guide line through
+ * it along the direction, with the angle as its hint text, e.g. „90°“. Alt lifts only the
+ * angle snap, not the snap to points.
  */
 export function drawingAid(input: DrawingAidInput): DrawingAid {
   const { pointer, walls, snapping = true } = input;
@@ -267,13 +341,28 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
       return {
         point,
         snap,
+        angle: null,
         preview: [{ kind: "snapMarker", snap, point: point.point, text: SNAP_TEXTS[snap] }],
       };
     }
   }
+  const angled =
+    input.origin === undefined || pointer.alt || !snapping
+      ? null
+      : snapToAngle(pointer.point, input.origin);
+  if (angled !== null) {
+    const { angle, point } = angled;
+    return {
+      point: { point, connections: [] },
+      snap: null,
+      angle,
+      preview: [{ kind: "guideLine", point, direction: angle.direction, text: angle.text }],
+    };
+  }
   return {
     point: { point: pointToMillimetres(pointer.point), connections: [] },
     snap: null,
+    angle: null,
     preview: [],
   };
 }
