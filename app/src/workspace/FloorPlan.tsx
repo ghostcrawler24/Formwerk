@@ -7,6 +7,7 @@ import { ViewportView, type ProjectPoint, type ViewportPointer } from "../viewpo
 import type { ChangeHandler } from "./Changes";
 import { ContextMenu } from "./ContextMenu";
 import { pointToMillimetres } from "./Millimetres";
+import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
@@ -24,16 +25,19 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
  * project coordinates (metres, to the millimetre) and the scale of the plan („1:n“). A
  * right click on a component opens the context menu of the tools at the pointer (see
- * {@link useTools}); it closes when the plan goes, e.g. with another tab.
+ * {@link useTools}); it closes when the plan goes, e.g. with another tab. At its edge the
+ * {@link StoreySwitcher} lists the `storeys` of the project.
  */
 export function FloorPlan({
   storey,
+  storeys,
   scene,
   sceneBelow,
   cancelInputSignal,
   handleChange,
 }: {
   storey: ProjectStorey;
+  storeys: readonly ProjectStorey[];
   scene: StoreyScene;
   /** The scene of the Storey below, shown pale under `scene`; `null` for the lowest. */
   sceneBelow: StoreyScene | null;
@@ -95,6 +99,7 @@ export function FloorPlan({
           Alles zeigen
         </button>
       </div>
+      <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {menu !== null && (
         <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
       )}

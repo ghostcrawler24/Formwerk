@@ -1,0 +1,38 @@
+import type { ProjectStorey } from "../backend/BackendClient";
+import { useLayoutContract } from "../layout/contract";
+
+/** Id of the registration of the floor plan of the Storey `storeyId`, its tab. */
+export function floorPlanId(storeyId: string): string {
+  return `floor-plan:${storeyId}`;
+}
+
+/**
+ * The Storey switcher at the edge of a floor plan: the Storeys of the project, the highest
+ * on top, the one of the plan (`currentId`) marked. A click opens the tab of the floor plan
+ * of that Storey through the layout contract and makes it active, also a closed one.
+ */
+export function StoreySwitcher({
+  storeys,
+  currentId,
+}: {
+  storeys: readonly ProjectStorey[];
+  currentId: string;
+}) {
+  const { openTab } = useLayoutContract();
+  const highestFirst = [...storeys].sort((a, b) => b.elevation - a.elevation);
+  return (
+    <nav className="storey-switcher" aria-label="Geschosse">
+      {highestFirst.map((storey) => (
+        <button
+          key={storey.id}
+          type="button"
+          className="storey-switcher-item"
+          aria-current={storey.id === currentId ? "true" : undefined}
+          onClick={() => openTab(floorPlanId(storey.id))}
+        >
+          {storey.name}
+        </button>
+      ))}
+    </nav>
+  );
+}

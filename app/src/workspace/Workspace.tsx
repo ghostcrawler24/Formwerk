@@ -16,6 +16,7 @@ import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import { ProjectActions } from "./ProjectActions";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
+import { floorPlanId } from "./StoreySwitcher";
 import { Topbar } from "./Topbar";
 import { ValidationPanel } from "./ValidationPanel";
 
@@ -111,12 +112,13 @@ function workspaceRegistrations({
     },
     ...project.storeys.map(
       (storey): Registration => ({
-        id: `floor-plan:${storey.id}`,
+        id: floorPlanId(storey.id),
         title: floorPlanTitle(storey),
         place: "center",
         component: (
           <FloorPlan
             storey={storey}
+            storeys={project.storeys}
             scene={sceneOf(project, storey.id)}
             sceneBelow={sceneBelow(project, storey)}
             cancelInputSignal={cancelInputSignal}
