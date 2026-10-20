@@ -64,11 +64,12 @@ export interface LayoutContract {
 }
 
 /**
- * The fields of the status bar: the coordinates of the pointer, the hint text, the
- * counters (e.g. "1 Fehler · 0 Warnungen") and the values of a measurement, apart by " · "
+ * The fields of the status bar: the coordinates of the pointer, the Live-Anzeige (length
+ * and angle of the wall being drawn, e.g. "3.50 m · 90.0°"), the hint text, the counters
+ * (e.g. "1 Fehler · 0 Warnungen") and the values of a measurement, apart by " · "
  * (e.g. "5.00 m · 53.1° · Δx 3.00 · Δy 4.00"), each of which the status bar copies on a click.
  */
-export type StatusField = "coordinates" | "hint" | "counters" | "measurement";
+export type StatusField = "coordinates" | "live" | "hint" | "counters" | "measurement";
 
 /** What is written into the status bar, by field; `null` where nothing is written. */
 export type Status = Readonly<Record<StatusField, string | null>>;

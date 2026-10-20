@@ -405,6 +405,20 @@ body {
   pointer-events: none;
 }
 
+/* The label at the pointer, e.g. length and angle of the wall being drawn; placed like the
+   hint text of a snap marker. */
+.viewport-pointer-label {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--panel);
+  pointer-events: none;
+}
+
 /* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
 .three-d-view {
   position: relative;
@@ -537,6 +551,12 @@ body {
 
 .statusbar-value:hover {
   text-decoration: underline;
+}
+
+.statusbar-live {
+  flex: none;
+  min-width: 120px;
+  color: var(--text);
 }
 
 .statusbar-hint {

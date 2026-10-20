@@ -15,8 +15,8 @@
  * with its end points as handles. A drag with the primary button it reports as a rectangle and,
  * once released, with the components the rectangle touches. Over the scene it shows the
  * preview of a tool: lines, rectangles, closed outlines, the outlines of components at an
- * offset, snap markers with their hint text, guide lines with theirs and dimension lines
- * with their text.
+ * offset, snap markers with their hint text, guide lines with theirs, dimension lines
+ * with their text and labels at the pointer.
  */
 
 import {
@@ -297,6 +297,17 @@ export interface PreviewDimension {
 }
 
 /**
+ * A label at the pointer (Etikett am Zeiger): the text `text` beside `point`, the same size
+ * on the screen at every zoom, e.g. length and angle of the wall being drawn, „3.50 m ·
+ * 90.0°“.
+ */
+export interface PreviewLabel {
+  readonly kind: "label";
+  readonly point: ProjectPoint;
+  readonly text: string;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -307,7 +318,8 @@ export type PreviewShape =
   | PreviewOutlines
   | PreviewSnapMarker
   | PreviewGuideLine
-  | PreviewDimension;
+  | PreviewDimension
+  | PreviewLabel;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -1165,7 +1177,10 @@ export class Viewport {
     } else if (
       this.#preview.some(
         (shape) =>
-          shape.kind === "snapMarker" || shape.kind === "guideLine" || shape.kind === "dimension",
+          shape.kind === "snapMarker" ||
+          shape.kind === "guideLine" ||
+          shape.kind === "dimension" ||
+          shape.kind === "label",
       )
     ) {
       // Snap markers and ticks keep their size, guide lines span the view, and texts keep
@@ -1367,6 +1382,12 @@ export class Viewport {
         this.#drawDimension(shape);
         continue;
       }
+      if (shape.kind === "label") {
+        // Right of and above the point, clear of the hint text of a snap marker below it.
+        const offset = SNAP_MARKER_PIXELS / 2 + 4;
+        this.#addLabel("viewport-pointer-label", shape.text, shape.point, offset, -offset - 16);
+        continue;
+      }
       const geometry = new BufferGeometry().setFromPoints(
         previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
       );
@@ -1388,7 +1409,9 @@ export class Viewport {
     const geometry = new BufferGeometry().setFromPoints(segments.flat());
     this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
 
-    this.#drawLabel(marker.text, marker.point);
+    // Right of and below the symbol.
+    const offset = SNAP_MARKER_PIXELS / 2 + 4;
+    this.#addLabel("viewport-snap-label", marker.text, marker.point, offset, offset);
   }
 
   /**
@@ -1406,20 +1429,22 @@ export class Viewport {
       new Vector3(point.x + direction.x * reach, point.y + direction.y * reach, 0),
     ]);
     this.#previewShapes.add(overScene(new Line(geometry, this.#guideMaterial)));
-    this.#drawLabel(guide.text, point);
+    const offset = SNAP_MARKER_PIXELS / 2 + 4;
+    this.#addLabel("viewport-snap-label", guide.text, point, offset, offset);
   }
 
-  /** Draws the hint text `text` right of and below `point`, as an element over the canvas. */
-  #drawLabel(text: string, point: ProjectPoint): void {
+  /**
+   * Puts the text `text` as an element of the class `className` over the canvas, its top
+   * left corner `left` and `top` px on the screen from `point`.
+   */
+  #addLabel(className: string, text: string, point: ProjectPoint, left: number, top: number): void {
     const label = document.createElement("div");
-    label.className = "viewport-snap-label";
+    label.className = className;
     label.textContent = text;
-    // Right of and below the symbol of a snap marker, in px from the top left corner of the
-    // element.
-    const offset = SNAP_MARKER_PIXELS / 2 + 4;
+    // In px from the top left corner of the element.
     const { x, y } = point;
-    label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre + offset}px`;
-    label.style.top = `${this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre + offset}px`;
+    label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre + left}px`;
+    label.style.top = `${this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre + top}px`;
     this.#host.append(label);
     this.#labels.push(label);
   }

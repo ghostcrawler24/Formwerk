@@ -6,9 +6,10 @@ import { useStatus } from "../layout/contract";
 const VALUE_SEPARATOR = " · ";
 
 /**
- * The status bar: the coordinates of the pointer, the values of a measurement, the hint text
- * and the counters, as other components write them through the layout contract. A field
- * nobody writes shows what the status bar shows by itself: the placeholders of the template,
+ * The status bar: the coordinates of the pointer, length and angle of what is being drawn
+ * (Live-Anzeige, empty otherwise), the values of a measurement, the hint text and the
+ * counters, as other components write them through the layout contract. A field nobody
+ * writes shows what the status bar shows by itself: the placeholders of the template,
  * „x — · y —“ and „Bereit.“, no measurement, and for the counters `counters`, the Validation
  * Errors and Warnings of the open project. Each value of a measurement is a button that
  * copies its number to the clipboard (see {@link copyValue}).
@@ -18,6 +19,9 @@ export function Statusbar({ counters }: { counters: string }) {
   return (
     <div className="statusbar">
       <span className="statusbar-coordinates">{status.coordinates ?? "x — · y —"}</span>
+      <span className="statusbar-live" aria-label="Länge und Winkel">
+        {status.live ?? ""}
+      </span>
       {status.measurement !== null && (
         <span className="statusbar-measurement">
           {status.measurement.split(VALUE_SEPARATOR).map((value, index) => (

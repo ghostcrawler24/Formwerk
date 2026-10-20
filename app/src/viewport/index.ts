@@ -16,6 +16,7 @@ export {
   Viewport,
   viewportContent,
   type PreviewGuideLine,
+  type PreviewLabel,
   type PreviewLine,
   type PreviewOutlines,
   type PreviewDimension,

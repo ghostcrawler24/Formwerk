@@ -17,6 +17,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The preview of `plan` without the labels at the pointer, which `live-display.test.tsx` tests. */
+function withoutLabels(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind !== "label");
+}
+
 /** The mock with the empty project Musterhaus: its plan shows the origin in the middle at 50 px per metre. */
 function emptyBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -112,7 +117,7 @@ test("with the pointer within 10 px of a wall end, the plan shows the snap marke
   // After a first point at (4, 3), 8 px below the start (0, 0): the line and the marker end there.
   fireEvent.click(plan, { clientX: 600, clientY: 150 });
   fireEvent.pointerMove(plan, { clientX: 400, clientY: 308, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual([
+  expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 4, y: 3 }, end: { x: 0, y: 0 } },
     {
       kind: "snapMarker",
@@ -126,7 +131,7 @@ test("with the pointer within 10 px of a wall end, the plan shows the snap marke
   fireEvent.keyDown(document.body, { key: "Escape" });
   fireEvent.keyDown(document.body, { key: "Escape" });
   fireEvent.pointerMove(plan, { clientX: 606, clientY: 295, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual([]);
+  expect(withoutLabels(plan)).toEqual([]);
 });
 
 test("with the pointer within 10 px of the reference line between the ends, the plan shows the snap marker „Auf Bezugslinie“ on the line", async () => {
@@ -210,7 +215,7 @@ test("with the pointer near the middle of a wall, the point lies exactly on the 
   // From (2, 3) to 3 px right of and 4 px below the middle (2, 0) of wall-001.
   fireEvent.click(plan, { clientX: 500, clientY: 150 });
   fireEvent.pointerMove(plan, { clientX: 503, clientY: 304, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual([
+  expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 2, y: 3 }, end: { x: 2, y: 0 } },
     { kind: "snapMarker", snap: "midpoint", point: { x: 2, y: 0 }, text: "Mitte" },
   ]);

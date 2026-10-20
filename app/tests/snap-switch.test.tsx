@@ -17,6 +17,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The preview of `plan` without the labels at the pointer (see `live-display.test.tsx`). */
+function withoutLabels(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind !== "label");
+}
+
 /**
  * The mock with the empty project Musterhaus and a second Storey: its plan shows the origin
  * in the middle at 50 px per metre, the point (x, y) at (400 + 50x, 300 − 50y) px.
@@ -91,7 +96,7 @@ test("with „Fang“ off, a wall drawn from beside a wall end starts at the poi
   expect(markers(plan)).toEqual([]);
   fireEvent.click(plan, { clientX: 606, clientY: 295 });
   fireEvent.pointerMove(plan, { clientX: 600, clientY: 150, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual([
+  expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 4.12, y: 0.1 }, end: { x: 4, y: 3 } },
   ]);
   fireEvent.click(plan, { clientX: 600, clientY: 150 });

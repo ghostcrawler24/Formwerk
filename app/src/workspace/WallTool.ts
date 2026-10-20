@@ -19,6 +19,11 @@ export interface WallTool {
   readonly preview: readonly PreviewShape[];
   /** While the tool is on, what the hint text says: the start values and the next step. */
   readonly hint: string | null;
+  /**
+   * While a wall is being drawn, its length and angle up to the pointer as text for the
+   * status bar (Live-Anzeige), e.g. „3.50 m · 90.0°“; `null` otherwise.
+   */
+  readonly live: string | null;
   /** Hands the tool the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Drops the first point of the wall being drawn. Whether there was one. */
@@ -43,11 +48,13 @@ interface Presets {
  * snap radius of an end of one of `walls` (see {@link drawingAid}): then the point is
  * exactly that end, the preview shows it with the snap marker of the drawing aid, before the
  * first point too, and the new wall is connected there to that end
- * and the ends already connected to it (Verknüpfung). Within the snap radius of the
- * reference line of a wall, between its ends, the point lies exactly on the line, and the
- * new wall is connected there to the body of that wall (T). Beside both, the direction from
- * the first point snaps onto the axes of the plan, with a guide line, unless Alt is held
- * (Winkel-Einrasten, see {@link drawingAid}). Every wall gets the Storey
+ * and the ends already connected to it (Verknüpfung). While a wall is being drawn, the
+ * drawing aid gives its length and angle up to the point set (Live-Anzeige), as a label at
+ * that point in the preview and as {@link WallTool.live} for the status bar. Within the
+ * snap radius of the reference line of a wall, between its ends, the point lies exactly on
+ * the line, and the new wall is connected there to the body of that wall (T). Beside both,
+ * the direction from the first point snaps onto the axes of the plan, with a guide line,
+ * unless Alt is held (Winkel-Einrasten, see {@link drawingAid}). Every wall gets the Storey
  * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
  * whenever it is switched on and with {@link WallTool.reloadPresets}; its hint names their
  * thickness or Assembly and height in the units of the project. The answer of the backend
@@ -74,8 +81,9 @@ export function useWallTool({
   // The first point of the wall being drawn, and the pointer since.
   const [first, setFirst] = useState<ConnectedPoint | null>(null);
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
-  // The shapes of the drawing aid at the pointer, e.g. the snap marker.
+  // The shapes of the drawing aid at the pointer, e.g. the snap marker, and its live display.
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
+  const [live, setLive] = useState<string | null>(null);
   const drawing = first !== null;
   const [reloads, setReloads] = useState(0);
   const [presets, setPresets] = useState<Presets | null>(null);
@@ -148,9 +156,10 @@ export function useWallTool({
     if (!active) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, origin: first?.point, snapping });
+    const aid = drawingAid({ pointer: event, walls, origin: first?.point, snapping, units });
     const { point } = aid;
     setAidPreview(aid.preview);
+    setLive(aid.live?.text ?? null);
     if (event.kind === "move") {
       if (drawing) {
         setPointer(point.point);
@@ -175,13 +184,15 @@ export function useWallTool({
       ...(first === null || pointer === null
         ? []
         : [{ kind: "line", start: first.point, end: pointer } as const]),
-      ...aidPreview,
+      // Length and angle only while a wall is being drawn.
+      ...aidPreview.filter((shape) => drawing || shape.kind !== "label"),
     ],
-    [first, pointer, aidPreview],
+    [first, pointer, aidPreview, drawing],
   );
   return {
     preview,
     hint,
+    live: drawing && active ? live : null,
     onPointer,
     cancel,
     reloadPresets: () => setReloads((count) => count + 1),

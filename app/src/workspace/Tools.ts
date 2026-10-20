@@ -269,6 +269,13 @@ export function useTools({
     return () => contract.setStatus("hint", null);
   }, [contract, hint]);
 
+  // The Live-Anzeige of the wall being drawn; empty otherwise.
+  const live = tool === "wall" ? wallTool.live : null;
+  useEffect(() => {
+    contract.setStatus("live", live);
+    return () => contract.setStatus("live", null);
+  }, [contract, live]);
+
   return {
     highlighted: selection.ids,
     preview:

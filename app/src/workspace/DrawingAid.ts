@@ -1,4 +1,4 @@
-import type { SceneWall, WallEnd, WallEndRef } from "../backend/BackendClient";
+import type { ProjectUnits, SceneWall, WallEnd, WallEndRef } from "../backend/BackendClient";
 import {
   WALL_ENDS,
   alongAndAcross,
@@ -9,6 +9,7 @@ import {
 } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
+import { angleText, lengthSymbol, lengthText } from "./Units";
 
 /*
  * The drawing aid (Zeichenhilfe): the snap (Fang) for every tool that sets points; the angle
@@ -288,6 +289,22 @@ export interface DrawingAidInput {
    * is the pointer to the millimetre, connected to nothing, without a snap marker.
    */
   readonly snapping?: boolean;
+  /**
+   * The units of the project, in which the live display (Live-Anzeige) writes length and
+   * angle from `origin`; without them, or without `origin`, there is none.
+   */
+  readonly units?: ProjectUnits;
+}
+
+/**
+ * The live display (Live-Anzeige) of the drawing aid: from the origin to the point set, its
+ * length in metres and its angle, counter-clockwise from +x in [0°, 360°), and both as text
+ * in the units of the project, e.g. „3.50 m · 90.0°“.
+ */
+export interface LiveValues {
+  readonly length: number;
+  readonly angle: number;
+  readonly text: string;
 }
 
 /** What the drawing aid gives a tool for a pointer. */
@@ -303,9 +320,30 @@ export interface DrawingAid {
   readonly angle: AngleSnap | null;
   /**
    * The shapes the preview of the tool shows besides its own: the snap marker or the guide
-   * line of the angle snap, if any.
+   * line of the angle snap, if any, and with {@link live} the label at the point with its
+   * text (`kind: "label"`).
    */
   readonly preview: readonly PreviewShape[];
+  /** Length and angle from the origin to the point set; `null` without origin or units. */
+  readonly live: LiveValues | null;
+}
+
+/**
+ * Length and angle from `origin` to `point` in `units`: the angle counter-clockwise from +x
+ * in [0°, 360°), 0° for no length, and one that is written as 360° is written as 0°.
+ */
+function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUnits): LiveValues {
+  const dx = point.x - origin.x;
+  const dy = point.y - origin.y;
+  const length = Math.hypot(dx, dy);
+  const angle = length === 0 ? 0 : ((((Math.atan2(dy, dx) * 180) / Math.PI) % 360) + 360) % 360;
+  const written = angleText(angle, units);
+  const angleWritten = Number(written) >= 360 ? angleText(0, units) : written;
+  return {
+    length,
+    angle,
+    text: `${lengthText(length, units)} ${lengthSymbol(units)} · ${angleWritten}°`,
+  };
 }
 
 /**
@@ -325,8 +363,26 @@ export interface DrawingAid {
  * the distance of the pointer, to the millimetre, and the preview shows a guide line through
  * it along the direction, with the angle as its hint text, e.g. „90°“. Alt lifts only the
  * angle snap, not the snap to points.
+ *
+ * With an origin and units, the drawing aid also gives length and angle from the origin to
+ * the point set ({@link DrawingAid.live}) and shows them in a label at that point.
  */
 export function drawingAid(input: DrawingAidInput): DrawingAid {
+  const aid = snappedAid(input);
+  const { origin, units } = input;
+  if (origin === undefined || units === undefined) {
+    return aid;
+  }
+  const live = liveValues(origin, aid.point.point, units);
+  return {
+    ...aid,
+    preview: [...aid.preview, { kind: "label", point: aid.point.point, text: live.text }],
+    live,
+  };
+}
+
+/** The point the pointer of `input` sets and its snap marker, without the live display. */
+function snappedAid(input: DrawingAidInput): DrawingAid {
   const { pointer, walls, snapping = true } = input;
   const snapped: [SnapKind, ConnectedPoint | null][] = snapping
     ? [
@@ -343,6 +399,7 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
         snap,
         angle: null,
         preview: [{ kind: "snapMarker", snap, point: point.point, text: SNAP_TEXTS[snap] }],
+        live: null,
       };
     }
   }
@@ -357,6 +414,7 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
       snap: null,
       angle,
       preview: [{ kind: "guideLine", point, direction: angle.direction, text: angle.text }],
+      live: null,
     };
   }
   return {
@@ -364,5 +422,6 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
     snap: null,
     angle: null,
     preview: [],
+    live: null,
   };
 }
