@@ -61,7 +61,7 @@ function combinationOf(event: KeyboardEvent): string | null {
  * Whether keys typed at `target` belong to it and are no shortcuts: in an input field,
  * and while a dialog is open, which keeps the rest of the UI out of reach.
  */
-function leavesKeysAlone(target: EventTarget | null): boolean {
+export function leavesKeysAlone(target: EventTarget | null): boolean {
   if (document.querySelector("dialog[open]") !== null) {
     return true;
   }

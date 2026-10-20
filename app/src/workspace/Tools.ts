@@ -19,7 +19,7 @@ import {
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useSplitMode } from "./SplitMode";
-import { useWallTool } from "./WallTool";
+import { useWallTool, type PointerField } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
 type Tool = "selection" | "wall" | "measure";
@@ -35,6 +35,8 @@ export interface Tools {
    * end of a corner move or the two halves of a wall being split.
    */
   readonly preview: readonly PreviewShape[];
+  /** The Eingabefeld am Zeiger of the wall being drawn, if open (see {@link useWallTool}). */
+  readonly pointerField: PointerField | null;
   /** Hands the tools the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /**
@@ -284,6 +286,7 @@ export function useTools({
         : tool === "measure"
           ? measureTool.preview
           : (editing?.preview ?? selection.preview),
+    pointerField: tool === "wall" ? wallTool.field : null,
     onPointer: (pointer) => {
       wallTool.onPointer(pointer);
       measureTool.onPointer(pointer);
