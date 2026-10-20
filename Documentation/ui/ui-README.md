@@ -113,7 +113,7 @@ Der *Layout Contract* (Layout-Vertrag) trennt die Komponenten der Oberfläche vo
 - **Plätze:** Topbar, linkes Panel, Mitte (Tabs), rechtes Panel, Statusleiste, dazu der modale Dialog über allem.
 - **Anmeldung:** Jede Komponente meldet sich mit eindeutiger id, Titel und **bevorzugtem** Platz an; eine doppelte id ist ein Fehler. Wo sie wirklich steht, entscheidet die Shell, und die Komponente erfährt es nie.
 - **Was eine Komponente darf**, an jedem Platz gleich: Dialoge per id öffnen und schließen, Tabs per id öffnen, Aktionen anbieten (z. B. ein Werkzeug, in M1 als Knopf in der Topbar) und in die Statusleiste schreiben (Koordinaten, Hinweistext, Zähler).
-- **Shell in M1:** jede Komponente an ihrem bevorzugten Platz; mehrere an einem Seitenplatz stehen untereinander, jede in der Mitte ist ein Tab, höchstens ein Dialog ist offen. Panels ein- und ausblenden, Tabs schließen, Werkzeugleiste und Infobox kommen mit M4L.
+- **Shell in M4L** (ersetzt die feste Shell aus M1): jede Komponente an ihrem bevorzugten Platz; mehrere an einem Seitenplatz stehen untereinander, jede in der Mitte ist ein Tab, höchstens ein Dialog ist offen. Zwei Schalter oben rechts in der Topbar (wie VS Code) blenden das linke und das rechte Panel aus und wieder ein; gedrückt heißt sichtbar (`aria-pressed`). Ein ausgeblendetes Panel nimmt keinen Platz ein, seine Komponenten bleiben eingehängt und behalten ihren Zustand. Ein Seitenpanel ohne Anmeldung nimmt keinen Platz ein, sein Schalter ist ausgegraut. Der Zustand lebt nur im Speicher; Speichern pro Nutzer kommt mit M4.
 
 Für Entwickler beschreibt [`app/README.md`](../../app/README.md#layout-vertrag) die Schnittstelle im Code.
 
