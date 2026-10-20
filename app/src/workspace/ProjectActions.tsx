@@ -1,3 +1,4 @@
+import { useAction } from "../layout/contract";
 import { useAttributeActions } from "./AttributeEditor";
 import type { ChangeHandler } from "./Changes";
 import { useHistoryActions } from "./History";
@@ -12,18 +13,23 @@ import { useThreeDAction } from "./ThreeDView";
  * and „Wiederholen“ with the names of the next Undo Steps `undo` and `redo` (see
  * {@link useHistoryActions}, which gets `onHistoryStep` and `handleChange`), „Model Commit“,
  * „Projekt-Einstellungen“ and „Geschosse“ (both of the menu „Projekt“), the attribute
- * editors (menu „Attribute“) and „3D“. It shows nothing itself.
+ * editors (menu „Attribute“), „3D“ and the switch „Fang“, pressed while `snapping` is on,
+ * which hands the other state to `onSnappingChange`. It shows nothing itself.
  */
 export function ProjectActions({
   undo,
   redo,
   onHistoryStep,
   handleChange,
+  snapping,
+  onSnappingChange,
 }: {
   undo: string | null;
   redo: string | null;
   onHistoryStep: () => void;
   handleChange: ChangeHandler;
+  snapping: boolean;
+  onSnappingChange: (snapping: boolean) => void;
 }): null {
   useHistoryActions({ undo, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction();
@@ -31,5 +37,12 @@ export function ProjectActions({
   useStoreysAction();
   useAttributeActions();
   useThreeDAction();
+  useAction({
+    id: "snapping",
+    label: "Fang",
+    title: "Fang: Punkte rasten an Wandenden und Bezugslinien ein",
+    pressed: snapping,
+    run: () => onSnappingChange(!snapping),
+  });
   return null;
 }

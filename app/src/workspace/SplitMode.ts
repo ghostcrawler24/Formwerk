@@ -55,9 +55,12 @@ interface NewPoint {
  */
 export function useSplitMode({
   walls,
+  snapping,
   handleChange,
 }: {
   walls: readonly SceneWall[];
+  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
+  snapping: boolean;
   handleChange: ChangeHandler;
 }): SplitMode {
   const backend = useBackend();
@@ -103,7 +106,7 @@ export function useSplitMode({
     if (point === null) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls });
+    const aid = drawingAid({ pointer: event, walls, snapping });
     const to = aid.point;
     if (event.kind === "move") {
       setTarget(to);

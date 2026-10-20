@@ -1,0 +1,157 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { viewportContent, type PreviewShape } from "../src/viewport";
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * The mock with the empty project Musterhaus and a second Storey: its plan shows the origin
+ * in the middle at 50 px per metre, the point (x, y) at (400 + 50x, 300 − 50y) px.
+ */
+function emptyBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 });
+  project.scenes.push(mockStoreyScene("storey-upper", []));
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+/** Queries within the topbar. */
+function topbar() {
+  return within(screen.getByRole("banner"));
+}
+
+/** The switch „Fang“ in the topbar. */
+function snapSwitch(): HTMLElement {
+  return topbar().getByRole("button", { name: "Fang" });
+}
+
+/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await topbar().findByRole("button", { name: "Wand" });
+  return plan;
+}
+
+/** The snap markers among the preview of `plan`. */
+function markers(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "snapMarker");
+}
+
+/** Every method of the backend called after this, in order. */
+function watchBackend(backend: MockBackendClient): () => string[] {
+  const names = Object.getOwnPropertyNames(MockBackendClient.prototype).filter(
+    (name) => name !== "constructor",
+  ) as (keyof MockBackendClient)[];
+  const spies = names.map((name) => ({ name, spy: vi.spyOn(backend, name) }));
+  return () =>
+    spies
+      .flatMap(({ name, spy }) => spy.mock.invocationCallOrder.map((order) => ({ name, order })))
+      .sort((a, b) => a.order - b.order)
+      .map(({ name }) => name);
+}
+
+test("with „Fang“ off, a wall drawn from beside a wall end starts at the pointer to the millimetre, connected to nothing and without a snap marker; on again, it snaps as before", async () => {
+  const backend = emptyBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  expect(snapSwitch()).toHaveAttribute("aria-pressed", "true");
+  // wall-001 from (0, 0) to (4, 0).
+  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+
+  const called = watchBackend(backend);
+  const before = called();
+  fireEvent.click(snapSwitch());
+  expect(snapSwitch()).toHaveAttribute("aria-pressed", "false");
+  // Neither a Working Change nor a step of Rückgängig: the backend hears nothing.
+  expect(called()).toEqual(before);
+
+  // 6 px right of and 5 px above the end (4, 0): no marker, the point stays at the pointer.
+  fireEvent.pointerMove(plan, { clientX: 606, clientY: 295, pointerId: 1 });
+  expect(markers(plan)).toEqual([]);
+  fireEvent.click(plan, { clientX: 606, clientY: 295 });
+  fireEvent.pointerMove(plan, { clientX: 600, clientY: 150, pointerId: 1 });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "line", start: { x: 4.12, y: 0.1 }, end: { x: 4, y: 3 } },
+  ]);
+  fireEvent.click(plan, { clientX: 600, clientY: 150 });
+  expect(createWall).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      start: [4.12, 0.1],
+      end: [4, 3],
+      connections: { start: [], end: [] },
+    }),
+  );
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+
+  fireEvent.click(snapSwitch());
+  expect(snapSwitch()).toHaveAttribute("aria-pressed", "true");
+  // 6 px right of and 5 px above the start (0, 0) of wall-001 (the end (4, 0) now has
+  // wall-002 beside it).
+  fireEvent.pointerMove(plan, { clientX: 406, clientY: 295, pointerId: 1 });
+  expect(markers(plan)).toEqual([
+    { kind: "snapMarker", snap: "endpoint", point: { x: 0, y: 0 }, text: "Endpunkt" },
+  ]);
+  fireEvent.click(plan, { clientX: 406, clientY: 295 });
+  fireEvent.click(plan, { clientX: 400, clientY: 150 });
+  expect(createWall).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      start: [0, 0],
+      end: [0, 3],
+      connections: { start: [{ wallId: "wall-001", end: "start" }], end: [] },
+    }),
+  );
+});
+
+test("„Fang“ holds for the session across every tab: off stays off in 3D and in the plan of the other Storey", async () => {
+  const backend = emptyBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  await openPlan(backend);
+  fireEvent.click(snapSwitch());
+
+  fireEvent.click(topbar().getByRole("button", { name: "3D" }));
+  await screen.findByRole("img", { name: "3D" });
+  expect(snapSwitch()).toHaveAttribute("aria-pressed", "false");
+
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
+  await topbar().findByRole("button", { name: "Wand" });
+  expect(snapSwitch()).toHaveAttribute("aria-pressed", "false");
+
+  // Off there too: a wall from (0, 0) to (4, 0), then one from beside its end.
+  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(upper, { clientX: 400, clientY: 300 });
+  fireEvent.click(upper, { clientX: 600, clientY: 300 });
+  await waitFor(() => expect(viewportContent(upper)?.objectIds).toEqual(["wall-001"]));
+  fireEvent.click(upper, { clientX: 606, clientY: 295 });
+  fireEvent.click(upper, { clientX: 600, clientY: 150 });
+  expect(createWall).toHaveBeenLastCalledWith(
+    expect.objectContaining({ start: [4.12, 0.1], connections: { start: [], end: [] } }),
+  );
+
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  expect(snapSwitch()).toHaveAttribute("aria-pressed", "false");
+});

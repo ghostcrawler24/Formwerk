@@ -64,6 +64,8 @@ export function Workspace({
       setLineWeights((weights) => new Map(weights).set(storeyId, lineWeight)),
     [],
   );
+  // The switch „Fang“, for every tab and the session; not in the project, nor stored.
+  const [snapping, setSnapping] = useState(true);
   // The tab of the floor plan shown last, for Tab in 3D.
   const lastFloorPlan = useRef<string | null>(null);
   const viewSwitch = useMemo(
@@ -94,6 +96,8 @@ export function Workspace({
         setThreeDMode,
         lineWeights,
         setLineWeight,
+        snapping,
+        setSnapping,
         settingsTarget,
         openSettings: setSettingsTarget,
       }),
@@ -109,6 +113,7 @@ export function Workspace({
       threeDMode,
       lineWeights,
       setLineWeight,
+      snapping,
       settingsTarget,
     ],
   );
@@ -128,7 +133,8 @@ export function Workspace({
  * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
  * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
- * each floor plan by Storey ID, which it changes with `setLineWeight`.
+ * each floor plan by Storey ID, which it changes with `setLineWeight`; `snapping` the switch
+ * „Fang“ of all floor plans, which the topbar changes with `setSnapping`.
  */
 function workspaceRegistrations({
   project,
@@ -143,6 +149,8 @@ function workspaceRegistrations({
   setThreeDMode,
   lineWeights,
   setLineWeight,
+  snapping,
+  setSnapping,
   settingsTarget,
   openSettings,
 }: {
@@ -158,6 +166,8 @@ function workspaceRegistrations({
   setThreeDMode: (mode: ModelDisplayMode) => void;
   lineWeights: ReadonlyMap<string, ViewportLineWeight>;
   setLineWeight: (storeyId: string, lineWeight: ViewportLineWeight) => void;
+  snapping: boolean;
+  setSnapping: (snapping: boolean) => void;
   settingsTarget: SettingsTarget;
   openSettings: (target: SettingsTarget) => void;
 }): Registration[] {
@@ -173,6 +183,8 @@ function workspaceRegistrations({
             redo={project.redo}
             onHistoryStep={cancelInput}
             handleChange={handleChange}
+            snapping={snapping}
+            onSnappingChange={setSnapping}
           />
           <Topbar projectName={project.name} onCloseProject={closeProject} />
         </>
@@ -189,6 +201,7 @@ function workspaceRegistrations({
               storey={storey}
               scene={sceneOf(project, storey.id)}
               cancelInputSignal={cancelInputSignal}
+              snapping={snapping}
               handleChange={handleChange}
               onOpenSettings={openSettings}
               lineWeight={lineWeights.get(storey.id) ?? "pen"}

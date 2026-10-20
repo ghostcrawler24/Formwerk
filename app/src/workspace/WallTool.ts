@@ -56,12 +56,15 @@ export function useWallTool({
   active,
   storeyId,
   walls,
+  snapping,
   handleChange,
 }: {
   active: boolean;
   storeyId: string;
   /** The walls of the Storey, whose ends the points snap to. */
   walls: readonly SceneWall[];
+  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
+  snapping: boolean;
   handleChange: ChangeHandler;
 }): WallTool {
   const backend = useBackend();
@@ -141,7 +144,7 @@ export function useWallTool({
     if (!active) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, origin: first?.point });
+    const aid = drawingAid({ pointer: event, walls, origin: first?.point, snapping });
     const { point } = aid;
     setAidPreview(aid.preview);
     if (event.kind === "move") {

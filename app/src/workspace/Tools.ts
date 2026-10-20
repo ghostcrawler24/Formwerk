@@ -91,12 +91,15 @@ export function useTools({
   storeyId,
   scene,
   cancelInputSignal,
+  snapping,
   handleChange,
   onOpenSettings,
 }: {
   storeyId: string;
   scene: SelectableScene & { readonly walls: readonly SceneWall[] };
   cancelInputSignal: number;
+  /** Whether the snap is on (Schalter „Fang“) for the wall tool and the modes of „Auswahl“. */
+  snapping: boolean;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
 }): Tools {
@@ -107,11 +110,12 @@ export function useTools({
     active: tool === "wall",
     storeyId,
     walls: scene.walls,
+    snapping,
     handleChange,
   });
   const move = useMoveMode({ selection: selection.ids, handleChange });
-  const corner = useCornerMode({ walls: scene.walls, handleChange });
-  const split = useSplitMode({ walls: scene.walls, handleChange });
+  const corner = useCornerMode({ walls: scene.walls, snapping, handleChange });
+  const split = useSplitMode({ walls: scene.walls, snapping, handleChange });
   /**
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.

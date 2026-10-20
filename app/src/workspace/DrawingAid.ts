@@ -123,6 +123,11 @@ export interface DrawingAidInput {
    * the wall being drawn, the end of the wall that stays, the base point of a move.
    */
   readonly origin?: ProjectPoint;
+  /**
+   * Whether the snap is on (Schalter „Fang“); left out, it is. Off, nothing snaps: the point
+   * is the pointer to the millimetre, connected to nothing, without a snap marker.
+   */
+  readonly snapping?: boolean;
 }
 
 /** What the drawing aid gives a tool for a pointer. */
@@ -141,14 +146,17 @@ export interface DrawingAid {
  * {@link snapToWallEnd}), a point on a reference line it snaps to (see
  * {@link snapToReferenceLine}), or else the pointer to the millimetre, connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
- * its hint text ({@link SNAP_TEXTS}).
+ * its hint text ({@link SNAP_TEXTS}). With the snap off (`snapping` false), it is always
+ * the pointer to the millimetre.
  */
 export function drawingAid(input: DrawingAidInput): DrawingAid {
-  const { pointer, walls } = input;
-  const snapped: [SnapKind, ConnectedPoint | null][] = [
-    ["endpoint", snapToWallEnd(pointer, walls)],
-    ["referenceLine", snapToReferenceLine(pointer, walls)],
-  ];
+  const { pointer, walls, snapping = true } = input;
+  const snapped: [SnapKind, ConnectedPoint | null][] = snapping
+    ? [
+        ["endpoint", snapToWallEnd(pointer, walls)],
+        ["referenceLine", snapToReferenceLine(pointer, walls)],
+      ]
+    : [];
   for (const [snap, point] of snapped) {
     if (point !== null) {
       return {

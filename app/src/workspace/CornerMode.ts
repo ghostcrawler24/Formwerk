@@ -53,9 +53,12 @@ interface MovingEnd {
  */
 export function useCornerMode({
   walls,
+  snapping,
   handleChange,
 }: {
   walls: readonly SceneWall[];
+  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
+  snapping: boolean;
   handleChange: ChangeHandler;
 }): CornerMode {
   const backend = useBackend();
@@ -102,7 +105,7 @@ export function useCornerMode({
     const [first] = corner;
     // The other end of the wall clicked stays.
     const fixed = pointOf(first.wall, first.end === "start" ? "end" : "start");
-    const aid = drawingAid({ pointer: event, walls, origin: fixed });
+    const aid = drawingAid({ pointer: event, walls, origin: fixed, snapping });
     const snapped = aid.point;
     // The ends of the corner itself go along; it is not connected to them anew.
     const isMoving = (end: WallEndRef) =>
