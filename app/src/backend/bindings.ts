@@ -882,6 +882,12 @@ entityId: string;
  */
 axis: [([number, number]), ([number, number])]; 
 /**
+ * Central angle of the arc the axis runs on between its two points, in degrees:
+ * positive bulges to the left, seen from the start to the end point, negative to the
+ * right; 0 for a straight wall.
+ */
+arcAngle: number; 
+/**
  * Total thickness across the axis (metres).
  */
 thickness: number; 

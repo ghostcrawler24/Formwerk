@@ -56,8 +56,8 @@ pub enum ProjectChange {
     /// target to the old end. Both are connected at the target, the connections of the old
     /// end go over to the new wall, and at the target both are connected to the wall ends
     /// the change names. Windows and doors whose centre lies beyond the new point go into
-    /// the new wall. An ID that is no wall, a distance not between the ends and a target on
-    /// the line of the axis (no new corner) are an invalid change; an opening that no
+    /// the new wall. An ID that is no wall, an arc wall (comes later), a distance not between
+    /// the ends and a target on the line of the axis (no new corner) are an invalid change; an opening that no
     /// longer fits into its half or a wall end to connect to that does not lie at the
     /// target is blocked.
     SplitWall(WallSplit),
@@ -79,8 +79,8 @@ pub enum ProjectChange {
     },
     /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
     /// plan, are lengthened or shortened up to the intersection of their axes, each at its
-    /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall
-    /// and parallel axes are an invalid change.
+    /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall,
+    /// an arc wall (comes later) and parallel axes are an invalid change.
     JoinCorners(Vec<String>),
     /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without
     /// ID is a new Storey, a Storey missing from the list is deleted; the 3D Objects on a

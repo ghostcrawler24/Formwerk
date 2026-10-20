@@ -122,6 +122,13 @@ pub struct ParameterSetting {
 /// record: a wall with `parameters.assemblyRef` has `assembly`, every other `thickness`.
 const STRUCTURE: &str = "structure";
 
+/// Key of the wall's arc angle, which lives in `placement`, not in `parameters`: 0 for a
+/// straight wall, also without the field, which a value of 0 removes.
+const ARC_ANGLE: &str = "arcAngle";
+
+/// The magnitude of an arc angle stays below a full circle (degrees).
+const FULL_CIRCLE: f64 = 360.0;
+
 /// The parameter list of the Main Node of the tool `tool`, by the type of its components,
 /// e.g. `wall`; `None` for a tool without one.
 pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
@@ -170,6 +177,22 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
                 ParameterOption::new("right", "Rechts"),
             ]),
         ),
+        ParameterDefinition {
+            min: Some(ParameterBound {
+                value: -FULL_CIRCLE,
+                inclusive: false,
+            }),
+            max: Some(ParameterBound {
+                value: FULL_CIRCLE,
+                inclusive: false,
+            }),
+            ..parameter(
+                ARC_ANGLE,
+                "Bogenwinkel",
+                ParameterGroup::Geometry,
+                ParameterKind::Angle,
+            )
+        },
         parameter(
             STRUCTURE,
             "Dicke oder Aufbau",
@@ -276,6 +299,12 @@ fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
             ));
         }
         "layerRef" => json.get(key),
+        ARC_ANGLE => {
+            return match json.pointer("/placement/arcAngle") {
+                None => Some(ParameterValue::Number(0.0)),
+                Some(value) => value.as_f64().map(ParameterValue::Number),
+            };
+        }
         _ => field(key),
     }?;
     match value {
@@ -415,6 +444,16 @@ fn write(json: &mut Value, setting: &ParameterSetting) {
     };
     if key == "layerRef" {
         put(object, key, value);
+        return;
+    }
+    if key == ARC_ANGLE {
+        let straight = setting
+            .value
+            .as_ref()
+            .is_none_or(|value| *value == ParameterValue::Number(0.0));
+        if let Some(placement) = object.get_mut("placement").and_then(Value::as_object_mut) {
+            put(placement, key, value.filter(|_| !straight));
+        }
         return;
     }
     let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) else {

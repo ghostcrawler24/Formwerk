@@ -48,10 +48,12 @@ import {
 
 import {
   WALL_ENDS,
-  axisLength,
+  alongAndAcross,
+  axisArc,
   axisPoint,
   facesAcrossAxis,
-  leftOfAxis,
+  pointBeside,
+  referenceLinePoints,
   type PlanWall,
   type WallEnd,
 } from "../plan/WallPlan";
@@ -329,6 +331,11 @@ export interface ViewportReferenceLine {
   readonly entityId: string;
   /** Start and end point of the axis, in project coordinates (metres). */
   readonly ends: readonly [ProjectPoint, ProjectPoint];
+  /**
+   * For an arc wall, the line drawn along the arc from the start to the end point, split into
+   * chords no farther than 1 mm from it; none for a straight wall.
+   */
+  readonly points?: readonly ProjectPoint[];
 }
 
 /** What a viewport shows, as plain data, e.g. for tests, which run without WebGL. */
@@ -959,15 +966,10 @@ export class Viewport {
     for (const wall of this.#shownWalls()) {
       const { along, across, length } = alongAndAcross(wall, point);
       if (along > 0 && along < length && Math.abs(across) <= strip) {
-        const [[startX, startY], [endX, endY]] = wall.axis;
-        const share = along / length;
+        const [x, y] = pointBeside(wall, along, 0);
         lines.push([
           Math.abs(across),
-          {
-            kind: "referenceLine",
-            entityId: wall.entityId,
-            point: { x: startX + share * (endX - startX), y: startY + share * (endY - startY) },
-          },
+          { kind: "referenceLine", entityId: wall.entityId, point: { x, y } },
         ]);
       }
     }
@@ -1255,30 +1257,35 @@ export class Viewport {
   #referenceLines(): ViewportReferenceLine[] {
     return this.#shownWalls()
       .filter((wall) => this.#highlighted.has(wall.entityId))
-      .map((wall) => {
+      .map((wall): ViewportReferenceLine => {
         const [start, end] = wall.axis.map(([x, y]) => ({ x, y }));
-        return { entityId: wall.entityId, ends: [start, end] };
+        return axisArc(wall) === null
+          ? { entityId: wall.entityId, ends: [start, end] }
+          : { entityId: wall.entityId, ends: [start, end], points: referenceLinePoints(wall) };
       });
   }
 
   /** Draws the reference lines of the highlighted walls, with their handles, over the scene. */
   #drawReferenceLines(): void {
     this.#clearReferenceLines();
-    for (const { ends } of this.#referenceLines()) {
-      const geometry = new BufferGeometry().setFromPoints(
-        ends.map((point) => new Vector3(point.x, point.y, 0)),
-      );
+    for (const { ends, points } of this.#referenceLines()) {
+      const toVectors = (line: readonly ProjectPoint[]) =>
+        line.map((point) => new Vector3(point.x, point.y, 0));
+      const handles = new BufferGeometry().setFromPoints(toVectors(ends));
+      // On an arc the line runs through its points; the handles stay at the ends.
+      const line =
+        points === undefined ? handles : new BufferGeometry().setFromPoints(toVectors(points));
       this.#referenceShapes.add(
-        overScene(new Line(geometry, this.#previewMaterial)),
-        overScene(new Points(geometry, this.#handleMaterial)),
+        overScene(new Line(line, this.#previewMaterial)),
+        overScene(new Points(handles, this.#handleMaterial)),
       );
     }
   }
 
   #clearReferenceLines(): void {
-    // Line and handles share their geometry.
+    // Line and handles share their geometry, but on an arc; disposing twice does no harm.
     for (const shape of this.#referenceShapes.children) {
-      if (shape instanceof Line) {
+      if (shape instanceof Line || shape instanceof Points) {
         shape.geometry.dispose();
       }
     }
@@ -1299,23 +1306,6 @@ export class Viewport {
     }
     this.#previewShapes.clear();
   }
-}
-
-/**
- * Where `point` lies from `wall` in plan: how far along its axis from its start (`along`),
- * how far across it towards its left (`across`, as `facesAcrossAxis` measures), and the
- * length of the axis. For an axis of length zero, `along` is 0.
- */
-function alongAndAcross(
-  wall: PlanWall,
-  point: ProjectPoint,
-): { along: number; across: number; length: number } {
-  const [[startX, startY], [endX, endY]] = wall.axis;
-  const length = axisLength(wall.axis);
-  const left = leftOfAxis(wall.axis);
-  const [dx, dy] = [point.x - startX, point.y - startY];
-  const along = length === 0 ? 0 : (dx * (endX - startX) + dy * (endY - startY)) / length;
-  return { along, across: dx * left.x + dy * left.y, length };
 }
 
 /**

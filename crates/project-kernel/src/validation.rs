@@ -13,7 +13,8 @@ use crate::cad_validation::{validate_cad_records, validate_object_cad_references
 use crate::connection::{WallEndRef, wall_connections};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
-    number_field, round_coordinate, wall_axis, wall_axis_length, wall_height, wall_reference_side,
+    number_field, round_coordinate, wall_arc_angle, wall_axis, wall_axis_length, wall_height,
+    wall_reference_side,
 };
 use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
@@ -758,6 +759,9 @@ fn validate_hosted_opening_placement(
             ));
         }
     }
+    // Without a length, the host's axis or arc angle is unreadable, which is a Validation
+    // Error of the host wall itself (`validate_wall_axis_and_height`), so the check is never
+    // skipped silently.
 
     let Some(wall_height) = host_json.and_then(wall_height) else {
         return;
@@ -883,9 +887,10 @@ fn validate_wall_slab_thickness(
     }
 }
 
-/// Requires the wall shape the Geometry Engine builds: a straight, horizontal axis with a
-/// length in plan and a positive height. Arcs and sloped axes stay errors until M3 defines
-/// them; minimum and maximum dimensions are checked by the engine only.
+/// Requires the wall shape the Geometry Engine builds: a horizontal axis of two points with
+/// a length in plan, an arc angle (`placement.arcAngle`, optional) with a magnitude less than
+/// 360 degrees and a positive height. Sloped axes are errors; minimum and maximum dimensions
+/// are checked by the engine only.
 fn validate_wall_axis_and_height(
     record: &ProjectRecord,
     json: &Value,
@@ -917,6 +922,15 @@ fn validate_wall_axis_and_height(
                 ));
             }
         }
+    }
+
+    if wall_arc_angle(json).is_none() {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "wall {id} placement.arcAngle must be a number of degrees greater than -360 and less than 360"
+            ),
+        ));
     }
 
     match json

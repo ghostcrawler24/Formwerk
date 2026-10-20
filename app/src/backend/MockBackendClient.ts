@@ -32,8 +32,9 @@ import {
   endIndex,
   facesAcrossAxis,
   footprint,
-  leftOfAxis,
+  leftAtEnds,
   onLineOfAxis,
+  type PlanPoint,
 } from "../plan/WallPlan";
 
 /** What the mock starts with; whatever is left out starts empty. */
@@ -135,6 +136,10 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
         { value: "center", label: "Mitte" },
         { value: "right", label: "Rechts" },
       ],
+    }),
+    parameter("arcAngle", "Bogenwinkel", "geometry", "angle", {
+      min: { value: -360, inclusive: false },
+      max: { value: 360, inclusive: false },
     }),
     parameter("structure", "Dicke oder Aufbau", "structure", "choice", {
       options: [
@@ -303,6 +308,7 @@ export class MockBackendClient implements BackendClient {
     const newWall: SceneWall = {
       entityId,
       axis,
+      arcAngle: 0,
       thickness: wall.thickness,
       referenceSide: "center",
       connections,
@@ -690,7 +696,8 @@ export class MockBackendClient implements BackendClient {
       const side = values.referenceSide as ReferenceSide;
       // The body stays where it is: the axis moves with the old thickness.
       const moved = side === wall.referenceSide ? wall : withReferenceSide(wall, side);
-      return { ...moved, thickness };
+      const arcAngle = typeof values.arcAngle === "number" ? values.arcAngle : wall.arcAngle;
+      return { ...moved, thickness, arcAngle };
     };
     const changed: ProjectState = {
       ...project,
@@ -743,6 +750,7 @@ export class MockBackendClient implements BackendClient {
       ...given,
       height: Math.round(height * 1e9) / 1e9,
       referenceSide: wall.referenceSide,
+      arcAngle: wall.arcAngle,
       thickness: given?.structure === "assembly" ? null : wall.thickness,
     };
   }
@@ -1181,13 +1189,18 @@ function withReferenceSide(wall: SceneWall, next: ReferenceSide): SceneWall {
   // The right long face lies where it was: as far across the new axis as the old.
   const rightFace = (side: ReferenceSide) => facesAcrossAxis(side, wall.thickness)[0];
   const shift = rightFace(wall.referenceSide) - rightFace(next);
-  const left = leftOfAxis(wall.axis);
+  // Across the axis at each end; radial on an arc, which keeps its angle.
+  const [leftAtStart, leftAtEnd] = leftAtEnds(wall);
   const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
-  const moved = ([x, y]: readonly [number, number]): [number, number] => [
+  const moved = ([x, y]: readonly [number, number], left: PlanPoint): [number, number] => [
     round(x + left.x * shift),
     round(y + left.y * shift),
   ];
-  return { ...wall, referenceSide: next, axis: [moved(wall.axis[0]), moved(wall.axis[1])] };
+  return {
+    ...wall,
+    referenceSide: next,
+    axis: [moved(wall.axis[0], leftAtStart), moved(wall.axis[1], leftAtEnd)],
+  };
 }
 
 /**
@@ -1236,6 +1249,8 @@ export interface MockWallMeasures {
   elevation?: number;
   /** On which side of the body the axis lies; default `center`, like the wall tool. */
   referenceSide?: ReferenceSide;
+  /** Central angle of the arc of the axis in degrees, positive bulging left; default 0. */
+  arcAngle?: number;
 }
 
 /** A straight wall of a scene of the mock, from `start` to `end`, without connections. */
@@ -1270,7 +1285,7 @@ export function mockSceneWall(
   entityId: string,
   start: { x: number; y: number },
   end: { x: number; y: number },
-  { thickness = 0.24, referenceSide = "center" }: MockWallMeasures = {},
+  { thickness = 0.24, referenceSide = "center", arcAngle = 0 }: MockWallMeasures = {},
 ): SceneWall {
   return {
     entityId,
@@ -1278,6 +1293,7 @@ export function mockSceneWall(
       [start.x, start.y],
       [end.x, end.y],
     ],
+    arcAngle,
     thickness,
     referenceSide,
     connections: { start: [], end: [] },
@@ -1298,23 +1314,24 @@ export function mockWallMesh(
     height = 2.8,
     elevation = 0,
     referenceSide = "center",
+    arcAngle = 0,
   }: MockWallMeasures = {},
 ): SceneMesh {
-  // The footprint, counter-clockwise seen from above.
+  // The footprint, counter-clockwise seen from above: the right long face from the start to
+  // the end, then the left one back; on an arc both as polylines of the same number of corners.
   const outline = footprint({
     axis: [
       [start.x, start.y],
       [end.x, end.y],
     ],
+    arcAngle,
     thickness,
     referenceSide,
   });
+  const pieces = outline.length / 2 - 1;
   const bottom = elevation;
   const top = elevation + height;
-  const at = (corner: number, z: number): [number, number, number] => {
-    const point = outline[corner % 4];
-    return [point.x, point.y, z];
-  };
+  const corner = (point: PlanPoint, z: number): [number, number, number] => [point.x, point.y, z];
 
   const mesh: SceneMesh = {
     entityId,
@@ -1332,17 +1349,31 @@ export function mockWallMesh(
     }
     mesh.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
   };
-  face([at(0, top), at(1, top), at(2, top), at(3, top)], [0, 0, 1]);
-  face([at(0, bottom), at(3, bottom), at(2, bottom), at(1, bottom)], [0, 0, -1]);
-  for (let corner = 0; corner < 4; corner++) {
-    const from = outline[corner];
-    const to = outline[(corner + 1) % 4];
-    const side = Math.hypot(to.x - from.x, to.y - from.y);
+  // Top and bottom as one quadrilateral per piece between the long faces, each convex.
+  for (let piece = 0; piece < pieces; piece++) {
+    const quad = [
+      outline[piece],
+      outline[piece + 1],
+      outline[outline.length - 2 - piece],
+      outline[outline.length - 1 - piece],
+    ];
     face(
-      [at(corner, bottom), at(corner + 1, bottom), at(corner + 1, top), at(corner, top)],
-      [(to.y - from.y) / side, -(to.x - from.x) / side, 0],
+      quad.map((point) => corner(point, top)),
+      [0, 0, 1],
+    );
+    face(
+      [quad[0], quad[3], quad[2], quad[1]].map((point) => corner(point, bottom)),
+      [0, 0, -1],
     );
   }
+  outline.forEach((from, index) => {
+    const to = outline[(index + 1) % outline.length];
+    const side = Math.hypot(to.x - from.x, to.y - from.y);
+    face(
+      [corner(from, bottom), corner(to, bottom), corner(to, top), corner(from, top)],
+      [(to.y - from.y) / side, -(to.x - from.x) / side, 0],
+    );
+  });
   return mesh;
 }
 
@@ -1578,6 +1609,7 @@ function rebuiltMesh(mesh: SceneMesh, wall: SceneWall, height: number | null = n
     {
       thickness: wall.thickness,
       referenceSide: wall.referenceSide,
+      arcAngle: wall.arcAngle,
       elevation,
       height: height ?? Math.max(...heights) - elevation,
     },

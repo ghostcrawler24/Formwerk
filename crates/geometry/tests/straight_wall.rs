@@ -9,6 +9,7 @@ fn wall(reference_side: ReferenceSide) -> StraightWall {
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],
+        arc_angle: 0.0,
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
         height: 2.8,
@@ -68,6 +69,7 @@ fn the_layers_of_a_wall_lie_next_to_each_other_without_gap_from_its_left_face_to
 fn a_wall_with_an_inclined_axis_has_no_solid() {
     let wall = StraightWall {
         axis_end: [4.0, 0.0, 0.6],
+        arc_angle: 0.0,
         ..wall(ReferenceSide::Center)
     };
 

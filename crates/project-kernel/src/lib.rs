@@ -2,6 +2,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+mod axis_arc;
 mod cad_attributes;
 mod cad_validation;
 mod change_application;
@@ -25,6 +26,7 @@ mod validation;
 mod wall_split;
 mod writing;
 
+pub use axis_arc::AxisArc;
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind};
 pub use change_application::{
     ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,

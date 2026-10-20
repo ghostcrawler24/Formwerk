@@ -12,6 +12,7 @@ fn wall() -> StraightWall {
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],
+        arc_angle: 0.0,
         layer_thicknesses: vec![0.25, 0.5, 0.125],
         layer_materials: vec![
             Some("material-plaster".to_string()),
@@ -113,6 +114,7 @@ fn a_wall_below_the_plane_shows_its_outline_and_one_above_it_nothing() {
 fn a_wall_with_an_inclined_axis_has_no_plan_cut() {
     let wall = StraightWall {
         axis_end: [4.0, 0.0, 0.6],
+        arc_angle: 0.0,
         ..wall()
     };
 

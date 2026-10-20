@@ -1,5 +1,6 @@
 use serde_json::{Number, Value};
 
+use crate::axis_arc::AxisArc;
 use crate::derivation::ReferenceSide;
 
 pub(super) fn number_field(json: &Value, field_name: &str) -> Option<f64> {
@@ -30,10 +31,37 @@ pub(super) fn wall_axis(json: &Value) -> Option<[[f64; 3]; 2]> {
     Some([point3(start)?, point3(end)?])
 }
 
+/// Length of a wall's axis, its reference line: of the arc for an arc wall, else of the
+/// straight line between its points; `None` if the axis or the arc angle is unreadable.
 pub(super) fn wall_axis_length(json: &Value) -> Option<f64> {
     let [[start_x, start_y, start_z], [end_x, end_y, end_z]] = wall_axis(json)?;
+    if let Some(arc) = wall_axis_arc(json)? {
+        return Some(arc.length());
+    }
 
     Some(((end_x - start_x).powi(2) + (end_y - start_y).powi(2) + (end_z - start_z).powi(2)).sqrt())
+}
+
+/// `placement.arcAngle` of a wall in degrees: 0 when it is missing, `None` for a value
+/// that is no finite number with a magnitude less than 360.
+pub(super) fn wall_arc_angle(json: &Value) -> Option<f64> {
+    let Some(value) = json
+        .get("placement")
+        .and_then(|placement| placement.get("arcAngle"))
+    else {
+        return Some(0.0);
+    };
+    value
+        .as_f64()
+        .filter(|angle| angle.is_finite() && angle.abs() < 360.0)
+}
+
+/// The arc of a wall's axis in plan: `Some(None)` for a straight wall (no arc angle, or 0,
+/// or an axis of length zero), `None` if the axis or the arc angle is unreadable.
+pub(super) fn wall_axis_arc(json: &Value) -> Option<Option<AxisArc>> {
+    let [[start_x, start_y, _], [end_x, end_y, _]] = wall_axis(json)?;
+    let arc_angle = wall_arc_angle(json)?;
+    Some(AxisArc::new([start_x, start_y], [end_x, end_y], arc_angle))
 }
 
 /// `metres` rounded to 1e-9 m, without −0. For coordinates the kernel computes itself, such

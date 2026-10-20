@@ -164,6 +164,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
             SceneWall {
                 entity_id: "wall-001".to_string(),
                 axis: [[0.0, 0.0], [4.0, 0.0]],
+                arc_angle: 0.0,
                 thickness: 0.24,
                 reference_side: ReferenceSide::Center,
                 connections: WallConnections {
@@ -174,6 +175,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
             SceneWall {
                 entity_id: "wall-002".to_string(),
                 axis: [[4.0, 0.0], [4.0, 3.0]],
+                arc_angle: 0.0,
                 thickness: 0.24,
                 reference_side: ReferenceSide::Center,
                 connections: WallConnections {

@@ -56,6 +56,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_and_reference_side_of_each_of_its_
             SceneWall {
                 entity_id: "wall-001".to_string(),
                 axis: [[0.0, 0.0], [4.0, 0.0]],
+                arc_angle: 0.0,
                 thickness: 0.24,
                 reference_side: ReferenceSide::Center,
                 connections: WallConnections::default(),
@@ -63,6 +64,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_and_reference_side_of_each_of_its_
             SceneWall {
                 entity_id: "wall-003".to_string(),
                 axis: [[4.0, 0.0], [4.0, 3.0]],
+                arc_angle: 0.0,
                 thickness: 0.24,
                 reference_side: ReferenceSide::Center,
                 connections: WallConnections::default(),
@@ -589,6 +591,47 @@ fn the_scene_of_all_storeys_holds_one_mesh_per_layer_and_the_table_of_the_surfac
         ],
         "the Surfaces the meshes use, each once, in the order of first use"
     );
+}
+
+#[test]
+fn an_arc_wall_carries_its_arc_angle_and_its_plan_outline_follows_the_arc() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    let path = project.path().join("objects/wall-001/object.json");
+    let record = fs::read_to_string(&path).unwrap();
+    fs::write(
+        &path,
+        record.replace(
+            r#""coordinateFrame": "project","#,
+            r#""coordinateFrame": "project", "arcAngle": 90,"#,
+        ),
+    )
+    .unwrap();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.diagnostics, []);
+    let wall = &state.scenes[0].walls[0];
+    assert_eq!(
+        (wall.entity_id.as_str(), wall.arc_angle),
+        ("wall-001", 90.0)
+    );
+    let outline = state.scenes[0]
+        .outlines
+        .iter()
+        .find(|outline| outline.entity_id == "wall-001")
+        .expect("the cut plane cuts wall-001");
+    // A quarter circle of radius 2√2 around (2, −2) bulging to +y: the left face is 0.12
+    // outside it, its apex 2√2 − 2 + 0.12 above the axis; the arcs are split into chords
+    // no farther than 1 mm from them.
+    assert!(outline.points.len() > 20, "{:?}", outline.points);
+    let top = outline
+        .points
+        .iter()
+        .map(|point| point[1])
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!((top - (8f64.sqrt() - 2.0 + 0.12)).abs() <= 0.001, "{top}");
 }
 
 /// A wall on the ground Storey of a new project with the wall tool's start values.

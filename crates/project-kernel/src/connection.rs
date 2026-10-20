@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
-use crate::numerical_interpretation::{json_number, wall_axis};
+use crate::numerical_interpretation::{json_number, wall_arc_angle, wall_axis};
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -281,6 +281,22 @@ impl<'a> RecordEdits<'a> {
                 self.edit_connections(&partner, |partners| partners.retain(|other| *other != own));
             }
         }
+    }
+
+    /// A [`ProjectKernelError::InvalidChange`] „`what` comes later for arc walls“ if the
+    /// wall `wall_id` runs on an arc (`placement.arcAngle` other than 0); `what` names the
+    /// edit, e.g. „splitting wall-001“.
+    pub(crate) fn refuse_arc(&self, wall_id: &str, what: &str) -> Result<(), ProjectKernelError> {
+        let arc = self
+            .wall_json(wall_id)
+            .and_then(wall_arc_angle)
+            .is_none_or(|angle| angle != 0.0);
+        if arc && self.wall_json(wall_id).is_some() {
+            return Err(ProjectKernelError::invalid_change(format!(
+                "{what} comes later for arc walls"
+            )));
+        }
+        Ok(())
     }
 
     /// The axis in plan of the wall `wall_id` as edited so far, `[[x, y]; 2]`. One that is

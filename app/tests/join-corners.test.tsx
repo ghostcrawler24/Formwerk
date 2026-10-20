@@ -27,6 +27,7 @@ function wall(entityId: string, start: [number, number], end: [number, number]):
   return {
     entityId,
     axis: [start, end],
+    arcAngle: 0,
     connections: { start: [], end: [] },
     thickness: 0.24,
     referenceSide: "center",

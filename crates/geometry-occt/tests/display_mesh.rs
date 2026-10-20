@@ -109,6 +109,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         entity_id: "wall-oblique".to_string(),
         axis_start: [1.0, 1.0, 0.5],
         axis_end: [4.0, 5.0, 0.5],
+        arc_angle: 0.0,
         layer_thicknesses: vec![0.2],
         layer_materials: vec![None],
         height: 3.0,
@@ -137,6 +138,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
             entity_id: "wall-beside-axis".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
+            arc_angle: 0.0,
             layer_thicknesses: vec![0.2],
             layer_materials: vec![None],
             height: 3.0,
@@ -150,6 +152,37 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
         let mesh = mesh_for(&meshes, "wall-beside-axis");
         assert_valid_buffers(mesh);
         assert_matches_kernel(mesh, &outputs);
+        assert_closed_and_outward(mesh);
+    }
+}
+
+#[test]
+fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
+    // Bulging left and right, less and more than a half circle, beside and around the axis.
+    for (arc_angle, reference_side) in [
+        (90.0, ReferenceSide::Center),
+        (-120.0, ReferenceSide::Left),
+        (270.0, ReferenceSide::Right),
+    ] {
+        let wall = StraightWall {
+            entity_id: "wall-arc".to_string(),
+            axis_start: [1.0, 1.0, 0.5],
+            axis_end: [4.0, 5.0, 0.5],
+            arc_angle,
+            layer_thicknesses: vec![0.2],
+            layer_materials: vec![None],
+            height: 3.0,
+            reference_side,
+        };
+        let snapshot = snapshot_with_wall(&wall);
+        let outputs = derive_project_outputs(&snapshot);
+
+        let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+
+        let mesh = mesh_for(&meshes, "wall-arc");
+        assert_valid_buffers(mesh);
+        // The triangles cut the arcs by up to the chord tolerance, inwards only.
+        assert_matches_kernel_within(mesh, &outputs, contract::CHORD_TOLERANCE, 1e-3);
         assert_closed_and_outward(mesh);
     }
 }
@@ -170,6 +203,7 @@ fn wall_without_thickness_reports_an_error_and_other_walls_still_mesh() {
 fn wall_axis_without_length_reports_an_error_and_other_walls_still_mesh() {
     let wall = StraightWall {
         axis_end: [0.0, 3.0, 0.0],
+        arc_angle: 0.0,
         ..second_wall("wall-point")
     };
 
@@ -224,6 +258,7 @@ fn wall_beyond_any_building_reports_an_error_and_other_walls_still_mesh() {
         (
             StraightWall {
                 axis_end: [1e101, 3.0, 0.0],
+                arc_angle: 0.0,
                 ..second_wall("wall-huge")
             },
             SolidDefect::OutOfRange,
@@ -568,6 +603,7 @@ fn second_wall(entity_id: &str) -> StraightWall {
         entity_id: entity_id.to_string(),
         axis_start: [0.0, 3.0, 0.0],
         axis_end: [4.0, 3.0, 0.0],
+        arc_angle: 0.0,
         layer_thicknesses: vec![0.24],
         layer_materials: vec![None],
         height: 2.8,
@@ -587,6 +623,7 @@ fn wall_record(wall: &StraightWall) -> Value {
         "placement": {
             "coordinateFrame": "project",
             "axis": [wall.axis_start, wall.axis_end],
+            "arcAngle": wall.arc_angle,
         },
         "parameters": {
             "height": wall.height,
@@ -690,6 +727,17 @@ fn assert_valid_buffers(mesh: &DisplayMesh) {
 /// Bounding box and volume of the mesh match what the kernel derives for the same
 /// 3D Object.
 fn assert_matches_kernel(mesh: &DisplayMesh, outputs: &DerivedProjectOutputs) {
+    assert_matches_kernel_within(mesh, outputs, COORDINATE_TOLERANCE, VOLUME_TOLERANCE);
+}
+
+/// Like [`assert_matches_kernel`], with the deviations allowed: `coordinate_tolerance` in
+/// metres for the bounding box, `volume_tolerance` relative for the volume.
+fn assert_matches_kernel_within(
+    mesh: &DisplayMesh,
+    outputs: &DerivedProjectOutputs,
+    coordinate_tolerance: f64,
+    volume_tolerance: f64,
+) {
     let kernel_bounds = outputs
         .bounding_geometry()
         .iter()
@@ -702,7 +750,7 @@ fn assert_matches_kernel(mesh: &DisplayMesh, outputs: &DerivedProjectOutputs) {
             (mesh_corner - DVec3::from(*kernel_corner))
                 .abs()
                 .max_element()
-                <= COORDINATE_TOLERANCE,
+                <= coordinate_tolerance,
             "mesh bounds {min}..{max} should match kernel bounds {:?}..{:?}",
             kernel_bounds.min(),
             kernel_bounds.max()
@@ -717,7 +765,7 @@ fn assert_matches_kernel(mesh: &DisplayMesh, outputs: &DerivedProjectOutputs) {
         .expect("kernel should derive the wall's volume");
     let volume = signed_volume(mesh);
     assert!(
-        (volume - kernel_volume).abs() <= VOLUME_TOLERANCE * kernel_volume,
+        (volume - kernel_volume).abs() <= volume_tolerance * kernel_volume,
         "mesh volume {volume} should match kernel volume {kernel_volume}"
     );
 }

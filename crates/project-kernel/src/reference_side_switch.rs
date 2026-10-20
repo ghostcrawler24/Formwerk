@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::axis_arc::AxisArc;
 use crate::connection::RecordEdits;
 use crate::derivation::ReferenceSide;
 use crate::numerical_interpretation::{json_number, round_coordinate};
@@ -85,8 +86,14 @@ pub(crate) fn move_reference_lines(
         // The right long face lies where it was: as far across the new axis as the old.
         let shift = side.faces_across_axis(wall.thickness())[0]
             - next.faces_across_axis(wall.thickness())[0];
-        // The unit vector to the left of the axis, looking from its start to its end point.
-        let left = [-(end_y - start_y) / length, (end_x - start_x) / length];
+        // The unit vector to the left of the axis at each end, looking from its start to its
+        // end point; across the arc for an arc wall, which keeps its arc angle and so runs
+        // on the concentric arc through the new end points.
+        let chord_left = [-(end_y - start_y) / length, (end_x - start_x) / length];
+        let lefts = match AxisArc::new([start_x, start_y], [end_x, end_y], wall.arc_angle()) {
+            Some(arc) => [arc.left_at(0.0), arc.left_at(arc.length())],
+            None => [chord_left; 2],
+        };
 
         let json = edits
             .object_mut(id)
@@ -96,10 +103,11 @@ pub(crate) fn move_reference_lines(
             .pointer_mut("/placement/axis")
             .and_then(Value::as_array_mut)
         {
-            for (point, new_point) in axis
+            for ((point, new_point), left) in axis
                 .iter_mut()
                 .filter_map(Value::as_array_mut)
                 .zip(&mut new_axis)
+                .zip(lefts)
             {
                 // x and y; z stays.
                 for ((coordinate, across), new_coordinate) in

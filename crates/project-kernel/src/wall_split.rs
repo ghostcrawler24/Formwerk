@@ -66,6 +66,7 @@ pub(crate) fn split_wall(
     } = split;
     let mut edits = RecordEdits::new(snapshot);
     let [[start_x, start_y], [end_x, end_y]] = edits.plan_axis(wall_id)?;
+    edits.refuse_arc(wall_id, &format!("splitting {wall_id}"))?;
     let length = (end_x - start_x).hypot(end_y - start_y);
     if !(*distance > 0.0 && *distance < length) {
         return Err(ProjectKernelError::invalid_change(format!(

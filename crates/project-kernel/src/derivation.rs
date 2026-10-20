@@ -5,8 +5,8 @@ use serde_json::Value;
 use crate::cad_attributes::CadAttributeKind;
 use crate::connection::{WallConnections, wall_connections};
 use crate::numerical_interpretation::{
-    number_field, point3, round_coordinate, wall_axis, wall_axis_length, wall_height,
-    wall_reference_side,
+    number_field, point3, round_coordinate, wall_arc_angle, wall_axis, wall_axis_arc,
+    wall_axis_length, wall_height, wall_reference_side,
 };
 use crate::representation::{
     CadAttribute, EntityKind, Object3d, ProjectRecord, ProjectSnapshot,
@@ -117,6 +117,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 entity_id: object.id().to_string(),
                 base_storey: base_storey.to_string(),
                 axis: wall_axis(json)?,
+                arc_angle: wall_arc_angle(json)?,
                 thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
                 layers,
                 height: wall_height(json)?,
@@ -149,6 +150,7 @@ pub struct WallParameters {
     entity_id: String,
     base_storey: String,
     axis: [[f64; 3]; 2],
+    arc_angle: f64,
     thickness: f64,
     layers: Vec<WallLayer>,
     height: f64,
@@ -174,6 +176,14 @@ impl WallParameters {
     /// Start and end point of the axis in project coordinates (metres).
     pub fn axis(&self) -> [[f64; 3]; 2] {
         self.axis
+    }
+
+    /// Central angle of the arc the axis runs on between its two points, in degrees
+    /// (`placement.arcAngle`): positive bulges to the left, seen from the start to the end
+    /// point, negative to the right; 0 for a straight wall, also without the field. Its
+    /// magnitude is less than 360. See [`crate::AxisArc`].
+    pub fn arc_angle(&self) -> f64 {
+        self.arc_angle
     }
 
     /// Total thickness across the axis (metres): the sum of its layers' thicknesses.
@@ -643,6 +653,24 @@ fn wall_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<Boundin
     let height = wall_height(json)?;
     let thickness = object_thickness(snapshot, json)?;
     let [right_face, left_face] = wall_reference_side(json)?.faces_across_axis(thickness);
+    if let Some(arc) = wall_axis_arc(json)? {
+        // Both long faces are arcs; the ends are radial lines between them.
+        let (right_min, right_max) = arc.bounds(right_face);
+        let (left_min, left_max) = arc.bounds(left_face);
+        let z = start[2];
+        return Some(BoundingBox {
+            min: [
+                right_min[0].min(left_min[0]),
+                right_min[1].min(left_min[1]),
+                z,
+            ],
+            max: [
+                right_max[0].max(left_max[0]),
+                right_max[1].max(left_max[1]),
+                z + height,
+            ],
+        });
+    }
     let direction = normalized_vector(start, end)?;
     let normal = [-direction[1], direction[0], 0.0];
     let points = [
@@ -705,6 +733,25 @@ fn hosted_opening_bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Opti
     let height = number_field(opening, "height")?;
     let vertical_offset = number_field(json.get("parameters")?, "sillHeight")
         .or_else(|| number_field(json.get("parameters")?, "thresholdHeight"))?;
+    if let Some(arc) = wall_axis_arc(host_json)? {
+        // The opening follows the arc between its two ends along it.
+        let [from, to] = [center_distance - width / 2.0, center_distance + width / 2.0];
+        let (right_min, right_max) = arc.bounds_between(from, to, right_face);
+        let (left_min, left_max) = arc.bounds_between(from, to, left_face);
+        let z = start[2] + vertical_offset;
+        return Some(BoundingBox {
+            min: [
+                right_min[0].min(left_min[0]),
+                right_min[1].min(left_min[1]),
+                z,
+            ],
+            max: [
+                right_max[0].max(left_max[0]),
+                right_max[1].max(left_max[1]),
+                z + height,
+            ],
+        });
+    }
     let direction = normalized_vector(start, end)?;
     let normal = [-direction[1], direction[0], 0.0];
     let center = [
@@ -839,10 +886,15 @@ fn add_wall_quantities(
 
         if let Some(thickness) = object_thickness(snapshot, json) {
             quantities.insert("thickness".to_string(), round_quantity(thickness));
-            quantities.insert(
-                "volume".to_string(),
-                round_quantity(length * height * thickness),
-            );
+            // An arc wall's footprint is a ring sector, larger outside the bend.
+            let footprint = match (wall_axis_arc(json).flatten(), wall_reference_side(json)) {
+                (Some(arc), Some(side)) => {
+                    let [right_face, left_face] = side.faces_across_axis(thickness);
+                    arc.area_between(right_face, left_face)
+                }
+                _ => length * thickness,
+            };
+            quantities.insert("volume".to_string(), round_quantity(footprint * height));
         }
     }
 }

@@ -37,6 +37,9 @@ pub(crate) fn join_corners(
     }
     let mut edits = RecordEdits::new(snapshot);
     let axes = [edits.plan_axis(first)?, edits.plan_axis(second)?];
+    for wall_id in [first, second] {
+        edits.refuse_arc(wall_id, &format!("joining the corner of {wall_id}"))?;
+    }
     let Some(corner) = intersection(axes[0], axes[1]) else {
         return Err(ProjectKernelError::invalid_change(format!(
             "the axes of {first} and {second} are parallel and have no corner"

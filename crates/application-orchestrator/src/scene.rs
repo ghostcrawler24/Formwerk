@@ -215,6 +215,10 @@ pub struct SceneWall {
     pub entity_id: String,
     /// Start and end point of the axis, the reference line, in plan, `[x, y]` in metres.
     pub axis: [[f64; 2]; 2],
+    /// Central angle of the arc the axis runs on between its two points, in degrees:
+    /// positive bulges to the left, seen from the start to the end point, negative to the
+    /// right; 0 for a straight wall.
+    pub arc_angle: f64,
     /// Total thickness across the axis (metres).
     pub thickness: f64,
     /// On which side of the body the axis lies.
@@ -325,6 +329,7 @@ impl From<&WallParameters> for SceneWall {
         Self {
             entity_id: wall.entity_id().to_string(),
             axis: [[start_x, start_y], [end_x, end_y]],
+            arc_angle: wall.arc_angle(),
             thickness: wall.thickness(),
             reference_side: wall.reference_side().into(),
             connections: wall.connections().into(),

@@ -16,7 +16,7 @@
 use std::error::Error;
 use std::fmt;
 
-use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
+use project_kernel::{AxisArc, ProjectSnapshot, WallParameters, derive_wall_parameters};
 
 mod buffer_geometry;
 pub mod contract;
@@ -24,10 +24,11 @@ mod solid;
 
 pub use solid::{Profile, Segment, Solid, circle_through};
 
-/// A straight wall of one or more layers beside or around its axis, as its
-/// [`ReferenceSide`] gives, reaching `height` upwards from the axis, like the Project
-/// Kernel's bounding box. Only a horizontal axis (both end points at the same height)
-/// becomes display meshes.
+/// A wall of one or more layers beside or around its axis, as its [`ReferenceSide`] gives,
+/// reaching `height` upwards from the axis, like the Project Kernel's bounding box. The axis
+/// runs straight between its two points, or on a circular arc for an `arc_angle` other than
+/// 0 (an arc wall). Only a horizontal axis (both end points at the same height) becomes
+/// display meshes.
 ///
 /// A wall of a project comes from the kernel's typed wall parameters:
 /// `StraightWall::from(&wall_parameters)`.
@@ -39,6 +40,10 @@ pub struct StraightWall {
     pub axis_start: [f64; 3],
     /// End point of the axis in project coordinates (metres).
     pub axis_end: [f64; 3],
+    /// Central angle of the arc the axis runs on, in degrees: positive bulges to the left,
+    /// seen from the start to the end point, negative to the right; 0 for a straight wall
+    /// (see `project_kernel::AxisArc`).
+    pub arc_angle: f64,
     /// Thickness of each layer across the axis (metres), from the left face to the right
     /// one, seen from the start to the end point; a wall with direct thickness has one.
     pub layer_thicknesses: Vec<f64>,
@@ -72,8 +77,9 @@ impl StraightWall {
     /// axis height, extruded straight up by the wall's height. The strips lie next to each
     /// other without gap, from the left face given by [`StraightWall::faces_across_axis`]
     /// to the right one. Each footprint runs counter-clockwise seen from above: right of
-    /// the start, right of the end, left of the end, left of the start. An inclined axis
-    /// has no solid.
+    /// the start, right of the end, left of the end, left of the start. On an arc wall the
+    /// long faces are exact arcs, concentric with the axis, and the ends radial lines. An
+    /// inclined axis has no solid.
     pub fn layer_solids(&self) -> Result<Vec<Solid>, GeometryError> {
         let footprint = self.footprint()?;
         let mut layer_left = footprint.left_face;
@@ -161,6 +167,7 @@ impl StraightWall {
         Ok(Footprint {
             start: [start_x, start_y],
             end: [end_x, end_y],
+            arc: AxisArc::new([start_x, start_y], [end_x, end_y], self.arc_angle),
             z,
             left,
             left_face,
@@ -213,8 +220,8 @@ impl From<ReferenceSide> for project_kernel::ReferenceSide {
     }
 }
 
-/// The wall of the Project Kernel's typed wall parameters, with the same ID, axis,
-/// layer thicknesses, height and Reference Side.
+/// The wall of the Project Kernel's typed wall parameters, with the same ID, axis, arc
+/// angle, layer thicknesses, height and Reference Side.
 impl From<&WallParameters> for StraightWall {
     fn from(wall: &WallParameters) -> Self {
         let [axis_start, axis_end] = wall.axis();
@@ -222,6 +229,7 @@ impl From<&WallParameters> for StraightWall {
             entity_id: wall.entity_id().to_string(),
             axis_start,
             axis_end,
+            arc_angle: wall.arc_angle(),
             layer_thicknesses: wall
                 .layers()
                 .iter()
@@ -238,11 +246,12 @@ impl From<&WallParameters> for StraightWall {
     }
 }
 
-/// The footprint of a straight wall in plan: its axis at height `z`, the unit vector `left`
-/// across it and where its left face lies across it.
+/// The footprint of a wall in plan: its axis at height `z`, its arc for an arc wall, the unit
+/// vector `left` across the straight axis and where its left face lies across it.
 struct Footprint {
     start: [f64; 2],
     end: [f64; 2],
+    arc: Option<AxisArc>,
     z: f64,
     left: [f64; 2],
     left_face: f64,
@@ -250,8 +259,31 @@ struct Footprint {
 
 impl Footprint {
     /// The strip between `right` and `left` across the axis, counter-clockwise seen from
-    /// above: right of the start, right of the end, left of the end, left of the start.
+    /// above: right of the start, right of the end, left of the end, left of the start; on
+    /// an arc along the arcs `right` and `left` beside it, each through its middle.
     fn strip(&self, right: f64, left: f64) -> Profile {
+        if let Some(arc) = &self.arc {
+            let (length, middle) = (arc.length(), arc.length() / 2.0);
+            let start = arc.point(0.0, right);
+            return Profile {
+                z: self.z,
+                start,
+                segments: vec![
+                    Segment::Arc {
+                        through: arc.point(middle, right),
+                        end: arc.point(length, right),
+                    },
+                    Segment::Line {
+                        end: arc.point(length, left),
+                    },
+                    Segment::Arc {
+                        through: arc.point(middle, left),
+                        end: arc.point(0.0, left),
+                    },
+                    Segment::Line { end: start },
+                ],
+            };
+        }
         let beside =
             |[x, y]: [f64; 2], across: f64| [x + self.left[0] * across, y + self.left[1] * across];
         Profile::polygon(
