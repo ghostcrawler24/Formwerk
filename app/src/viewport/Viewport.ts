@@ -207,9 +207,9 @@ export interface ViewportScene {
 /**
  * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
  * mesh, its long edges included, beside every mesh also within {@link EDGE_PIXELS} outside
- * a long edge of a wall that is not its reference line); an end point of the axis of a wall (`"endpoint"`, `end`
- * `"start"` or `"end"`); the reference line of a wall between its ends (`"referenceLine"`,
- * with `point`, the click projected onto the line).
+ * a long edge of a wall that is not its reference line); an end point of the axis of a wall
+ * (`"endpoint"`, `end` `"start"` or `"end"`); the reference line of a wall between its ends
+ * (`"referenceLine"`, with `point`, the click projected onto the line).
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
@@ -447,8 +447,23 @@ export interface ViewportContent {
 const HANDLE_PIXELS = 7;
 /** Size of the symbol of a snap marker, in px on the screen. */
 const SNAP_MARKER_PIXELS = 10;
+/**
+ * How far a text in the preview stands from its point, in px on the screen, right of it and
+ * below or above it: clear of the symbol of a snap marker.
+ */
+const LABEL_OFFSET_PIXELS = SNAP_MARKER_PIXELS / 2 + 4;
 /** Length of the tick across each end of a dimension line, in px on the screen. */
 const DIMENSION_TICK_PIXELS = 10;
+/**
+ * The kinds of preview shape drawn anew at every zoom: snap markers and ticks keep their
+ * size, guide lines span the view, and texts keep their place on the screen.
+ */
+const SCREEN_BOUND_PREVIEW: ReadonlySet<PreviewShape["kind"]> = new Set([
+  "snapMarker",
+  "guideLine",
+  "dimension",
+  "label",
+]);
 /** A press of the primary button that moves farther than this, in px, is a drag. */
 const DRAG_PIXELS = 4;
 /** A click as close as this to an end point of an axis, in px on the screen, hits it. */
@@ -1177,17 +1192,7 @@ export class Viewport {
     camera.updateMatrixWorld();
     if (this.#plan !== null && this.#planScale !== this.#pixelsPerMetre) {
       this.#drawPlan();
-    } else if (
-      this.#preview.some(
-        (shape) =>
-          shape.kind === "snapMarker" ||
-          shape.kind === "guideLine" ||
-          shape.kind === "dimension" ||
-          shape.kind === "label",
-      )
-    ) {
-      // Snap markers and ticks keep their size, guide lines span the view, and texts keep
-      // their place on the screen.
+    } else if (this.#preview.some((shape) => SCREEN_BOUND_PREVIEW.has(shape.kind))) {
       this.#drawPreview();
     }
     this.#requestRender();
@@ -1387,8 +1392,13 @@ export class Viewport {
       }
       if (shape.kind === "label") {
         // Right of and above the point, clear of the hint text of a snap marker below it.
-        const offset = SNAP_MARKER_PIXELS / 2 + 4;
-        this.#addLabel("viewport-pointer-label", shape.text, shape.point, offset, -offset - 16);
+        this.#addLabel(
+          "viewport-pointer-label",
+          shape.text,
+          shape.point,
+          LABEL_OFFSET_PIXELS,
+          -LABEL_OFFSET_PIXELS - 16,
+        );
         continue;
       }
       const geometry = new BufferGeometry().setFromPoints(
@@ -1413,8 +1423,13 @@ export class Viewport {
     this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
 
     // Right of and below the symbol.
-    const offset = SNAP_MARKER_PIXELS / 2 + 4;
-    this.#addLabel("viewport-snap-label", marker.text, marker.point, offset, offset);
+    this.#addLabel(
+      "viewport-snap-label",
+      marker.text,
+      marker.point,
+      LABEL_OFFSET_PIXELS,
+      LABEL_OFFSET_PIXELS,
+    );
   }
 
   /**
@@ -1432,8 +1447,13 @@ export class Viewport {
       new Vector3(point.x + direction.x * reach, point.y + direction.y * reach, 0),
     ]);
     this.#previewShapes.add(overScene(new Line(geometry, this.#guideMaterial)));
-    const offset = SNAP_MARKER_PIXELS / 2 + 4;
-    this.#addLabel("viewport-snap-label", guide.text, point, offset, offset);
+    this.#addLabel(
+      "viewport-snap-label",
+      guide.text,
+      point,
+      LABEL_OFFSET_PIXELS,
+      LABEL_OFFSET_PIXELS,
+    );
   }
 
   /**
@@ -1478,19 +1498,16 @@ export class Viewport {
     ]);
     this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
 
-    const label = document.createElement("div");
-    label.className = "viewport-dimension-label";
-    label.textContent =
+    // At the middle of the line.
+    this.#addLabel(
+      "viewport-dimension-label",
       dimension.reference === undefined
         ? dimension.text
-        : `${dimension.reference} · ${dimension.text}`;
-    // The middle of the line, in px from the top left corner of the element.
-    const x = (start.x + end.x) / 2;
-    const y = (start.y + end.y) / 2;
-    label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre}px`;
-    label.style.top = `${this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre}px`;
-    this.#host.append(label);
-    this.#labels.push(label);
+        : `${dimension.reference} · ${dimension.text}`,
+      { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 },
+      0,
+      0,
+    );
   }
 
   /** The reference lines of the highlighted walls that have a display mesh. */

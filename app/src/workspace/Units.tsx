@@ -33,6 +33,14 @@ export function lengthText(metres: number, units: ProjectUnits): string {
   return fixed(metres * PER_METRE[units.length], units.lengthDecimals);
 }
 
+/**
+ * `metres` in the length unit of `units` with its decimals and its symbol, e.g. „3.50 m“
+ * (see {@link lengthText}).
+ */
+export function lengthWithSymbol(metres: number, units: ProjectUnits): string {
+  return `${lengthText(metres, units)} ${lengthSymbol(units)}`;
+}
+
 /** The symbol of the area unit of `units`, e.g. „m²“. */
 export function areaSymbol(units: ProjectUnits): string {
   return { m2: "m²" }[units.area];
@@ -46,6 +54,24 @@ export function areaText(squareMetres: number, units: ProjectUnits): string {
 /** `degrees` with the decimals of the angle unit of `units`, without the symbol. */
 export function angleText(degrees: number, units: ProjectUnits): string {
   return fixed(degrees, units.angleDecimals);
+}
+
+/**
+ * The direction (`dx`, `dy`) in degrees, counter-clockwise from +x in [0°, 360°); 0° for no
+ * direction.
+ */
+export function directionDegrees(dx: number, dy: number): number {
+  return dx === 0 && dy === 0 ? 0 : ((((Math.atan2(dy, dx) * 180) / Math.PI) % 360) + 360) % 360;
+}
+
+/**
+ * The direction `degrees`, in [0°, 360°), with the decimals of the angle unit of `units`,
+ * without the symbol; one just below 360° that is written as 360 is written as 0, the start
+ * of the circle.
+ */
+export function directionText(degrees: number, units: ProjectUnits): string {
+  const written = angleText(degrees, units);
+  return Number(written) >= 360 ? angleText(0, units) : written;
 }
 
 /**

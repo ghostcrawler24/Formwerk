@@ -260,6 +260,33 @@ test("switching to „Wand“ removes the measurements", async () => {
   expect(dimensions(plan)).toEqual([]);
 });
 
+test("switching to another Storey removes the measurements, also when coming back", async () => {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 });
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const plan = await openPlan(backend);
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(3, 4));
+  await waitFor(() => expect(measurement()).toHaveTextContent(FIVE_METRES));
+
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
+  await action("Messen");
+  expect(dimensions(upper)).toEqual([]);
+  expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  const ground = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await action("Messen");
+  expect(dimensions(ground)).toEqual([]);
+  expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
+});
+
 test("a click with „Messen“ on the body of a wall, beside every snap point, shows its length, thickness, height, area and place, and changes nothing", async () => {
   const backend = wallsBackend([
     {

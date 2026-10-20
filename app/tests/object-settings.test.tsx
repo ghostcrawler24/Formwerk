@@ -135,11 +135,12 @@ test("OK sends only what was changed as one change, one Undo Step, and closes th
       { key: "thickness", value: 0.365 },
     ],
   );
-  expect(
-    within(screen.getByRole("banner")).getByRole("button", {
-      name: "Rückgängig",
-    }),
-  ).toHaveAttribute("title", "Rückgängig: Einstellungen ändern (Strg+Z)");
+  // The action offers its new title in an effect after the dialog has closed.
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+    ).toHaveAttribute("title", "Rückgängig: Einstellungen ändern (Strg+Z)"),
+  );
 });
 
 test("the layer boundary shows only with the Reference Side Schicht, the offset only with Frei, and the body stays where it is", async () => {
@@ -478,6 +479,31 @@ test("a sum is read in the length unit of the project: „2400 + 100“ in mm gi
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(change).toHaveBeenCalledExactlyOnceWith(["wall-001"], [{ key: "height", value: 2.5 }]);
+});
+
+test("a length sum is rounded to millimetres, an angle sum is not: „1/3“ sends 0.333 m and 1/3°", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Dicke (m)" }), {
+    target: { value: "1/3" },
+  });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Neigung (°)" }), {
+    target: { value: "1/3" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledExactlyOnceWith(
+    ["wall-001"],
+    expect.arrayContaining([
+      { key: "thickness", value: 0.333 },
+      { key: "inclination", value: 0.333333333 },
+    ]),
+  );
 });
 
 test("a sum takes brackets, point before line, signs and both decimal signs", async () => {

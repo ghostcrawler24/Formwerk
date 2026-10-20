@@ -11,8 +11,17 @@ import {
   pointBeside,
   wallLength,
 } from "../plan/WallPlan";
-import { drawingAid } from "./DrawingAid";
-import { angleText, areaSymbol, areaText, lengthSymbol, lengthText, useUnits } from "./Units";
+import { drawingAid, lineCrossing } from "./DrawingAid";
+import {
+  angleText,
+  areaSymbol,
+  areaText,
+  directionDegrees,
+  directionText,
+  lengthText,
+  lengthWithSymbol,
+  useUnits,
+} from "./Units";
 
 /**
  * The reference (Bezug) a click on a wall is measured at: its reference line
@@ -39,26 +48,31 @@ export const MEASURE_REFERENCES: readonly {
 ];
 
 /**
- * A measurement (Messung), which the tool shows until it drops it: between two points, of a
- * wall along the line of its reference, or between two walls.
+ * A measurement (Messung), which the tool shows until it drops it, by `kind`: between two
+ * points (`"points"`), of a wall along the line of its reference (`"wall"`), or between two
+ * walls (`"between"`). Each has the ends of its dimension line, `start` and `end`.
  */
-export interface Measurement {
-  readonly start: ProjectPoint;
-  readonly end: ProjectPoint;
-  /** The wall measured, for a measurement of a wall; left out otherwise. */
-  readonly wall?: SceneWall;
-  /**
-   * Between two walls: the two, the perpendicular distance of their references if they are
-   * parallel (else `null`), and the angle between them in degrees, in [0°, 90°].
-   */
-  readonly between?: {
-    readonly walls: readonly [SceneWall, SceneWall];
-    readonly distance: number | null;
-    readonly angle: number;
-  };
-  /** The reference of a measurement of walls; left out between two points. */
-  readonly reference?: MeasureReference;
-}
+export type Measurement =
+  | { readonly kind: "points"; readonly start: ProjectPoint; readonly end: ProjectPoint }
+  | {
+      readonly kind: "wall";
+      readonly start: ProjectPoint;
+      readonly end: ProjectPoint;
+      /** The wall measured. */
+      readonly wall: SceneWall;
+      readonly reference: MeasureReference;
+    }
+  | {
+      readonly kind: "between";
+      readonly start: ProjectPoint;
+      readonly end: ProjectPoint;
+      readonly walls: readonly [SceneWall, SceneWall];
+      /** The perpendicular distance of their references if they are parallel, else `null`. */
+      readonly distance: number | null;
+      /** The angle between them in degrees, in [0°, 90°]. */
+      readonly angle: number;
+      readonly reference: MeasureReference;
+    };
 
 /** What the measure tool gives the tools of the floor plan. */
 export interface MeasureTool {
@@ -138,9 +152,7 @@ export function useMeasureTool({
     title: "Bezug der Messung an Wänden: Bezugslinie, Innenkante, Außenkante oder Mitte",
     disabled: !active,
     run: () =>
-      setReference(
-        MEASURE_REFERENCES[(referenceIndex + 1) % MEASURE_REFERENCES.length].reference,
-      ),
+      setReference(MEASURE_REFERENCES[(referenceIndex + 1) % MEASURE_REFERENCES.length].reference),
   });
 
   const cancel = () => {
@@ -185,10 +197,7 @@ export function useMeasureTool({
     const wall = walls.find((candidate) => candidate.entityId === entityId);
     if (first === null && aid.snap === null && wall !== undefined) {
       if (lastWall !== null && lastWall.entityId !== wall.entityId) {
-        setMeasurements((standing) => [
-          ...standing,
-          betweenWalls(lastWall, wall, reference),
-        ]);
+        setMeasurements((standing) => [...standing, betweenWalls(lastWall, wall, reference)]);
         setLastWall(null);
         return;
       }
@@ -202,7 +211,7 @@ export function useMeasureTool({
       setPointer(point);
       return;
     }
-    setMeasurements((standing) => [...standing, { start: first, end: point }]);
+    setMeasurements((standing) => [...standing, { kind: "points", start: first, end: point }]);
     setFirst(null);
     setPointer(null);
   };
@@ -212,7 +221,7 @@ export function useMeasureTool({
     (): readonly Measurement[] =>
       first === null || pointer === null
         ? measurements
-        : [...measurements, { start: first, end: pointer }],
+        : [...measurements, { kind: "points", start: first, end: pointer }],
     [measurements, first, pointer],
   );
 
@@ -238,7 +247,7 @@ export function useMeasureTool({
         start: measurement.start,
         end: measurement.end,
         text: measurementText(measurement, units),
-        ...(measurement.reference === undefined
+        ...(measurement.kind === "points"
           ? {}
           : { reference: referenceAbbreviation(measurement.reference) }),
       })),
@@ -260,33 +269,32 @@ export function useMeasureTool({
  * in [0°, 360°), and Δx and Δy from start to end, e.g. „5.00 m · 53.1° · Δx 3.00 · Δy 4.00“.
  */
 export function measurementText(measurement: Measurement, units: ProjectUnits): string {
-  if (measurement.wall !== undefined) {
-    return wallText(measurement.wall, measurement.reference ?? "referenceLine", units);
+  switch (measurement.kind) {
+    case "wall":
+      return wallText(measurement.wall, measurement.reference, units);
+    case "between": {
+      const { distance, angle } = measurement;
+      const angleValue = `Winkel ${angleText(angle, units)}°`;
+      return distance === null
+        ? angleValue
+        : `Abstand ${lengthWithSymbol(distance, units)} · ${angleValue}`;
+    }
+    case "points": {
+      const dx = measurement.end.x - measurement.start.x;
+      const dy = measurement.end.y - measurement.start.y;
+      return [
+        lengthWithSymbol(Math.hypot(dx, dy), units),
+        `${directionText(directionDegrees(dx, dy), units)}°`,
+        `Δx ${lengthText(dx, units)}`,
+        `Δy ${lengthText(dy, units)}`,
+      ].join(" · ");
+    }
   }
-  if (measurement.between !== undefined) {
-    const { distance, angle } = measurement.between;
-    const angleValue = `Winkel ${angleText(angle, units)}°`;
-    return distance === null
-      ? angleValue
-      : `Abstand ${lengthText(distance, units)} ${lengthSymbol(units)} · ${angleValue}`;
-  }
-  const dx = measurement.end.x - measurement.start.x;
-  const dy = measurement.end.y - measurement.start.y;
-  const degrees = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
-  // Just below 360° rounds to the start of the circle.
-  const angle = Number(angleText(degrees, units)) >= 360 ? 0 : degrees;
-  return [
-    `${lengthText(Math.hypot(dx, dy), units)} ${lengthSymbol(units)}`,
-    `${angleText(angle, units)}°`,
-    `Δx ${lengthText(dx, units)}`,
-    `Δy ${lengthText(dy, units)}`,
-  ].join(" · ");
 }
 
 /** The abbreviation of `reference` at the dimension line (see {@link MEASURE_REFERENCES}). */
 function referenceAbbreviation(reference: MeasureReference): string {
-  return MEASURE_REFERENCES.find((candidate) => candidate.reference === reference)!
-    .abbreviation;
+  return MEASURE_REFERENCES.find((candidate) => candidate.reference === reference)!.abbreviation;
 }
 
 /**
@@ -324,15 +332,18 @@ function ofWall(wall: SceneWall, reference: MeasureReference): Measurement {
   const across = acrossOfWall(wall, reference);
   const [[startX, startY], [endX, endY]] = wall.axis;
   if (across === 0) {
-    return { start: { x: startX, y: startY }, end: { x: endX, y: endY }, wall, reference };
+    return {
+      kind: "wall",
+      start: { x: startX, y: startY },
+      end: { x: endX, y: endY },
+      wall,
+      reference,
+    };
   }
   const [x, y] = pointBeside(wall, 0, across);
   const [toX, toY] = pointBeside(wall, wallLength(wall), across);
-  return { start: { x, y }, end: { x: toX, y: toY }, wall, reference };
+  return { kind: "wall", start: { x, y }, end: { x: toX, y: toY }, wall, reference };
 }
-
-/** Parallel within a sine of 1e-9 between the axes, as the drawing aid. */
-const PARALLEL_SINE = 1e-9;
 
 /**
  * The measurement between `a` and `b` at `reference`, both by the chord of their axis: for
@@ -343,15 +354,19 @@ const PARALLEL_SINE = 1e-9;
 function betweenWalls(a: SceneWall, b: SceneWall, reference: MeasureReference): Measurement {
   const across = leftOfAxis(a.axis);
   const acrossB = leftOfAxis(b.axis);
-  const sine = across.x * acrossB.y - across.y * acrossB.x;
-  const cosine = Math.abs(across.x * acrossB.x + across.y * acrossB.y);
-  if (Math.abs(sine) > PARALLEL_SINE) {
+  // The chords cross unless they are parallel, as the drawing aid decides.
+  const crossing = lineCrossing(a.axis, b.axis);
+  if (crossing !== null) {
+    const cosine = Math.abs(across.x * acrossB.x + across.y * acrossB.y);
     const angle = (Math.acos(Math.min(1, cosine)) * 180) / Math.PI;
-    const crossing = chordCrossing(a, b);
+    const point = { x: crossing[0] + 0, y: crossing[1] + 0 };
     return {
-      start: crossing,
-      end: crossing,
-      between: { walls: [a, b], distance: null, angle },
+      kind: "between",
+      start: point,
+      end: point,
+      walls: [a, b],
+      distance: null,
+      angle,
       reference,
     };
   }
@@ -385,21 +400,14 @@ function betweenWalls(a: SceneWall, b: SceneWall, reference: MeasureReference): 
     return { x: middle.x + across.x * toLine + 0, y: middle.y + across.y * toLine + 0 };
   };
   return {
+    kind: "between",
     start: onLine(lineA),
     end: onLine(lineB),
-    between: { walls: [a, b], distance: Math.abs(lineB - lineA), angle: 0 },
+    walls: [a, b],
+    distance: Math.abs(lineB - lineA),
+    angle: 0,
     reference,
   };
-}
-
-/** Where the lines through the chords of the axes of `a` and `b`, not parallel, cross. */
-function chordCrossing(a: SceneWall, b: SceneWall): ProjectPoint {
-  const [[ax, ay], [aEndX, aEndY]] = a.axis;
-  const [[bx, by], [bEndX, bEndY]] = b.axis;
-  const [adx, ady] = [aEndX - ax, aEndY - ay];
-  const [bdx, bdy] = [bEndX - bx, bEndY - by];
-  const share = ((bx - ax) * bdy - (by - ay) * bdx) / (adx * bdy - ady * bdx);
-  return { x: ax + share * adx + 0, y: ay + share * ady + 0 };
 }
 
 /**
@@ -408,7 +416,7 @@ function chordCrossing(a: SceneWall, b: SceneWall): ProjectPoint {
  */
 function wallText(wall: SceneWall, reference: MeasureReference, units: ProjectUnits): string {
   const length = lengthAcross(wall, acrossOfWall(wall, reference));
-  const metres = (value: number) => `${lengthText(value, units)} ${lengthSymbol(units)}`;
+  const metres = (value: number) => lengthWithSymbol(value, units);
   const place = ([x, y]: readonly [number, number]) =>
     `${lengthText(x, units)}, ${lengthText(y, units)}`;
   return [

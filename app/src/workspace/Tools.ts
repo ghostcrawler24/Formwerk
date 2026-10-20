@@ -59,32 +59,33 @@ export interface Tools {
 }
 
 /**
- * The tools of the floor plan of the Storey `storeyId`, which shows `scene`: the tool
- * model and the selection, outside the viewport, so that another view (the 3D view of M3)
- * can take them over. „Auswahl“ is on until another tool is chosen; with it a click or a
- * rectangle selects (see {@link useSelection}). Like in ArchiCAD, a click without Shift on a
- * selected component starts the action of the hotspot it hits directly, without a Pet
+ * The tools of the floor plan of the Storey `storeyId`, which shows `scene`: the tool model
+ * and the selection, outside the viewport, so that another view (the 3D view of M3) can
+ * take them over. „Auswahl“ is on until another tool is chosen; with it a click or a
+ * rectangle selects (see {@link useSelection}). Like in ArchiCAD, a click without Shift on
+ * a selected component starts the action of the hotspot it hits directly, without a Pet
  * Palette (see {@link actedHotspot}): on the body, any long edge included, the mode
  * „Verschieben“ from that click, whose next click is the target point (see
  * {@link useMoveMode}); on an end point of a wall's axis the mode „Ecke verschieben“, whose
  * next click is the new end (see {@link useCornerMode}); on the reference line of a wall
  * between its ends a new point there, whose next click is its new place, which splits the
- * wall (see {@link useSplitMode}). With „Wand“ two clicks make a wall
- * (see {@link useWallTool}); switching it on clears the selection. With „Messen“ two clicks
- * make a measurement, which stays until Escape or until another tool is chosen (see
- * {@link useMeasureTool}); the selection stays. The answers of the backend
- * to their changes go to `handleChange`.
+ * wall (see {@link useSplitMode}). With „Wand“ two clicks make a wall (see
+ * {@link useWallTool}); switching it on clears the selection. With „Messen“ two clicks make
+ * a measurement, which stays until Escape or until another tool is chosen (see
+ * {@link useMeasureTool}); the selection stays. The answers of the backend to their changes
+ * go to `handleChange`.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
  * „Auswahl“, „Wand“ and „Messen“ (once more on either goes back to „Auswahl“) and listen to
- * the keys (see {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, M to „Messen“. Choosing a tool, „Auswahl“
- * included, cancels a begun action (a move, „Ecke verschieben“ or „Wand teilen“), which is
- * a mode of „Auswahl“; the selection stays. Escape takes back one step, the first in its order that
- * does something: the first point of a measurement, then the standing measurements, then
- * such an action, then the first point of a wall, then „Wand“ or „Messen“ back to
- * „Auswahl“, then the selection. Each new value of `cancelInputSignal` (with each Rückgängig
- * and Wiederholen) cancels such an action and drops the first point of a wall, so none goes
- * on on another state, and drops the first point of a measurement. The hint text of the status bar shows the hint of the tool or the
+ * the keys (see {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, M to „Messen“.
+ * Choosing a tool, „Auswahl“ included, cancels a begun action (a move, „Ecke verschieben“
+ * or „Wand teilen“), which is a mode of „Auswahl“; the selection stays. Escape takes back
+ * one step, the first in its order that does something: the first point of a measurement,
+ * then the standing measurements, then such an action, then the first point of a wall, then
+ * „Wand“ or „Messen“ back to „Auswahl“, then the selection. Each new value of
+ * `cancelInputSignal` (with each Rückgängig and Wiederholen) cancels such an action and
+ * drops the first point of a wall, so none goes on on another state, and drops the first
+ * point of a measurement. The hint text of the status bar shows the hint of the tool or the
  * action that is on, otherwise that of the selection.
  *
  * A double click on „Wand“ switches the wall tool on and opens its Werkzeug-Voreinstellungen,

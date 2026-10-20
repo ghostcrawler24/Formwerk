@@ -48,10 +48,12 @@ const WALL_END = { x: 100, y: 0 };
 
 /**
  * The move grabs the body 4 px below the axis, beside the ±3 px of its reference line (a
- * click there would split the wall), and goes 100 px up, 2 m in y.
+ * click there would split the wall). Since #107 the drawing aid sets the reference point,
+ * which snaps onto the reference line (10 px), so the target 100 px above the axis moves the
+ * wall 2 m up in y.
  */
 const BODY_POINT = { x: 0, y: 4 };
-const MOVE_TARGET = { x: 0, y: -96 };
+const MOVE_TARGET = { x: 0, y: -100 };
 const MOVE_OFFSET = { x: 0, y: 2 };
 
 /**

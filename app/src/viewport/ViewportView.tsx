@@ -42,11 +42,11 @@ const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
 const NO_PREVIEW: readonly PreviewShape[] = [];
 
 /**
- * The {@link Viewport} as a React component: fills its parent, shows `scene`, `preview`
- * and the components in `highlighted` highlighted, the plan's outlines in `lineWeight`,
- * and reports clicks, drags and the pointer. When it is mounted it shows the whole scene; a
- * later scene keeps the view as it is, so a new wall does not move the plan. It draws where the browser has WebGL 2 and
- * otherwise only reports.
+ * The {@link Viewport} as a React component: fills its parent, shows `scene`, `preview` and
+ * the components in `highlighted` highlighted, the plan's outlines in `lineWeight`, and
+ * reports clicks, drags and the pointer. When it is mounted it shows the whole scene; a
+ * later scene keeps the view as it is, so a new wall does not move the plan. It draws where
+ * the browser has WebGL 2 and otherwise only reports.
  */
 export function ViewportView({
   label,

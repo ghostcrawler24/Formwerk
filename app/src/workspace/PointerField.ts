@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { SceneWall } from "../backend/BackendClient";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import type { ProjectPoint } from "../viewport";
-import { drawingAid, SNAP_PIXELS, type DrawingAid } from "./DrawingAid";
+import { drawingAid, type DrawingAid } from "./DrawingAid";
 import { parseLength, parseNumber, useUnits } from "./Units";
 
 /**
@@ -118,12 +118,24 @@ export function usePointerField({
     return () => window.removeEventListener("keydown", listener);
   }, [opens]);
 
+  // The typed values: the length in metres and the angle, `undefined` for none; `null` for
+  // no number.
+  const values = useMemo(
+    () =>
+      field === null
+        ? null
+        : {
+            length: parseLength(field.length, units),
+            angle: field.angle.trim() === "" ? undefined : parseNumber(field.angle),
+          },
+    [field, units],
+  );
+
   const typed = useMemo((): DrawingAid | null => {
-    if (field === null || origin === null) {
+    if (values === null || origin === null) {
       return null;
     }
-    const length = parseLength(field.length, units);
-    const typedAngle = field.angle.trim() === "" ? undefined : parseNumber(field.angle);
+    const { length, angle: typedAngle } = values;
     if (length === null || length === 0 || typedAngle === null) {
       return null;
     }
@@ -139,19 +151,15 @@ export function usePointerField({
     };
     // Like a click at the point, without the angle snap, which would move it.
     return drawingAid({
-      pointer: {
-        kind: "click",
-        point: end,
-        shift: false,
-        alt: true,
-        pixelsPerMetre: SNAP_PIXELS / TYPED_SNAP_METRES,
-      },
+      pointer: { point: end },
       walls,
       origin,
       snapping,
+      snapRadius: TYPED_SNAP_METRES,
+      angleSnap: false,
       units,
     });
-  }, [field, origin, pointer, walls, snapping, units]);
+  }, [values, origin, pointer, walls, snapping, units]);
 
   const close = () => setField(null);
   const pointerField: PointerField | null =
@@ -169,12 +177,11 @@ export function usePointerField({
               onEnter(typed);
               return;
             }
-            const length = parseLength(field.length, units);
             setField({
               ...field,
               invalid: {
-                length: length === null || length === 0,
-                angle: field.angle.trim() !== "" && parseNumber(field.angle) === null,
+                length: values?.length === null || values?.length === 0,
+                angle: values?.angle === null,
               },
             });
           },

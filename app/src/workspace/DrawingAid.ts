@@ -1,4 +1,4 @@
-import type { ProjectUnits, SceneWall, WallEnd, WallEndRef } from "../backend/BackendClient";
+import type { ProjectUnits, SceneWall, WallEndRef } from "../backend/BackendClient";
 import {
   WALL_ENDS,
   alongAndAcross,
@@ -7,15 +7,18 @@ import {
   facesAcrossAxis,
   pointBeside,
   wallLength,
+  type PlanAxis,
 } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
-import { angleText, lengthSymbol, lengthText } from "./Units";
+import { directionDegrees, directionText, lengthWithSymbol } from "./Units";
 
 /*
- * The drawing aid (Zeichenhilfe): the snap (Fang) for every tool that sets points; the angle
- * snap and the live display of M3.1 join it here. The wall tool, „Ecke verschieben“ and
- * „Wand teilen“ call {@link drawingAid} only.
+ * The drawing aid (Zeichenhilfe) of M3.1, one for every tool that sets points: the snap
+ * (Fang) onto wall ends, middles, crossings, reference lines and, for „Messen“, long edges;
+ * the angle snap (Winkel-Einrasten) and the live display (Live-Anzeige) from the point a
+ * tool goes out from. The wall tool, „Verschieben“, „Ecke verschieben“, „Wand teilen“,
+ * „Messen“ and the Eingabefeld am Zeiger (`PointerField.ts`) call {@link drawingAid} only.
  */
 
 /**
@@ -40,26 +43,48 @@ export interface ConnectedPoint {
 }
 
 /**
- * The wall end of `walls` nearest to `pointer` within {@link SNAP_PIXELS} on the screen, at
- * the scale of the view: the end exactly, connected to that end and the ends already
- * connected to it; `null` if there is none. Of two ends equally near, the first in the order
- * of `walls` (start before end) wins.
+ * Of `candidates`, the one nearest to the point snapped to, by `distanceOf` (`null` for one
+ * that does not count), within `radius` (Fangradius); `null` if there is none. Of two equally
+ * near, the first wins.
  */
-function snapToWallEnd(
-  pointer: ViewportPointer,
-  walls: readonly SceneWall[],
-): ConnectedPoint | null {
-  const radius = SNAP_PIXELS / pointer.pixelsPerMetre;
-  let nearest: { wall: SceneWall; end: WallEnd; distance: number } | null = null;
-  for (const wall of walls) {
-    for (const end of WALL_ENDS) {
-      const [x, y] = axisPoint(wall.axis, end);
-      const distance = Math.hypot(x - pointer.point.x, y - pointer.point.y);
-      if (distance <= radius && (nearest === null || distance < nearest.distance)) {
-        nearest = { wall, end, distance };
-      }
+function nearestWithin<T>(
+  candidates: Iterable<T>,
+  radius: number,
+  distanceOf: (candidate: T) => number | null,
+): T | null {
+  let nearest: { candidate: T; distance: number } | null = null;
+  for (const candidate of candidates) {
+    const distance = distanceOf(candidate);
+    if (
+      distance !== null &&
+      distance <= radius &&
+      (nearest === null || distance < nearest.distance)
+    ) {
+      nearest = { candidate, distance };
     }
   }
+  return nearest?.candidate ?? null;
+}
+
+/** The distance from `point` to (`x`, `y`). */
+function distanceTo(point: ProjectPoint, [x, y]: readonly [number, number]): number {
+  return Math.hypot(x - point.x, y - point.y);
+}
+
+/**
+ * The wall end of `walls` nearest to `point` within `radius`: the end exactly, connected to
+ * that end and the ends already connected to it; `null` if there is none. Of two ends
+ * equally near, the first in the order of `walls` (start before end) wins.
+ */
+function snapToWallEnd(
+  point: ProjectPoint,
+  radius: number,
+  walls: readonly SceneWall[],
+): ConnectedPoint | null {
+  const ends = walls.flatMap((wall) => WALL_ENDS.map((end) => ({ wall, end })));
+  const nearest = nearestWithin(ends, radius, ({ wall, end }) =>
+    distanceTo(point, axisPoint(wall.axis, end)),
+  );
   if (nearest === null) {
     return null;
   }
@@ -78,156 +103,134 @@ function snapToWallEnd(
 }
 
 /**
- * The point on the reference line of one of `walls` nearest to `pointer`, strictly between
- * its ends and within {@link SNAP_PIXELS} on the screen, at the scale of the view, on the
- * straight axis or on the arc, connected there to the body of that wall (T); `null` if there
- * is none. Of two lines equally near, the first in the order of `walls` wins.
- */
-function snapToReferenceLine(
-  pointer: ViewportPointer,
-  walls: readonly SceneWall[],
-): ConnectedPoint | null {
-  const radius = SNAP_PIXELS / pointer.pixelsPerMetre;
-  let nearest: { wall: SceneWall; along: number; distance: number } | null = null;
-  for (const wall of walls) {
-    const { along, across, length } = alongAndAcross(wall, pointer.point);
-    const distance = Math.abs(across);
-    if (
-      along > 0 &&
-      along < length &&
-      distance <= radius &&
-      (nearest === null || distance < nearest.distance)
-    ) {
-      nearest = { wall, along, distance };
-    }
-  }
-  if (nearest === null) {
-    return null;
-  }
-  const [x, y] = pointBeside(nearest.wall, nearest.along, 0);
-  return {
-    point: { x: toNanometres(x), y: toNanometres(y) },
-    connections: [],
-    bodies: [nearest.wall.entityId],
-  };
-}
-
-/**
- * The point on a long edge (Kante) of one of `walls` nearest to `pointer`, which lies outside
- * the body of that wall, strictly between its ends and within {@link SNAP_PIXELS} of the edge
- * on the screen, at the scale of the view, on the straight face or on the arc. It connects
- * nothing: only „Messen“ snaps onto edges. Inside the body nothing snaps onto an edge, so a
- * click there still hits the wall. `null` if there is none; of two edges equally near, the
- * first in the order of `walls` wins.
- */
-function snapToEdge(pointer: ViewportPointer, walls: readonly SceneWall[]): ConnectedPoint | null {
-  const radius = SNAP_PIXELS / pointer.pixelsPerMetre;
-  let nearest: { wall: SceneWall; along: number; face: number; distance: number } | null = null;
-  for (const wall of walls) {
-    const { along, across, length } = alongAndAcross(wall, pointer.point);
-    const [right, left] = facesAcrossAxis(wall);
-    if (!(along > 0 && along < length) || (across > right && across < left)) {
-      continue;
-    }
-    const face = across <= right ? right : left;
-    const distance = Math.abs(across - face);
-    if (distance <= radius && (nearest === null || distance < nearest.distance)) {
-      nearest = { wall, along, face, distance };
-    }
-  }
-  if (nearest === null) {
-    return null;
-  }
-  const [x, y] = pointBeside(nearest.wall, nearest.along, nearest.face);
-  return { point: { x: toNanometres(x), y: toNanometres(y) }, connections: [] };
-}
-
-/**
- * `metres` to 1e-9 m like the kernel, which keeps a point on a line within its tolerance;
- * `+ 0` turns −0 into 0.
- */
-function toNanometres(metres: number): number {
-  return Math.round(metres * 1e9) / 1e9 + 0;
-}
-
-/**
- * The middle of the reference line of one of `walls` nearest to `pointer`, within
- * {@link SNAP_PIXELS} on the screen, at the scale of the view: of the straight axis or of the
- * arc. It lies on the reference line, so a wall ending there is connected to the body of
- * that wall (T). `null` if there is none; of two middles equally near, the first in the
+ * The point on the reference line of one of `walls` nearest to `point`, strictly between its
+ * ends and within `radius`, on the straight axis or on the arc, connected there to the body
+ * of that wall (T); `null` if there is none. Of two lines equally near, the first in the
  * order of `walls` wins.
  */
-function snapToMidpoint(
-  pointer: ViewportPointer,
+function snapToReferenceLine(
+  point: ProjectPoint,
+  radius: number,
   walls: readonly SceneWall[],
 ): ConnectedPoint | null {
-  const radius = SNAP_PIXELS / pointer.pixelsPerMetre;
-  let nearest: { wall: SceneWall; x: number; y: number; distance: number } | null = null;
-  for (const wall of walls) {
-    const length = wallLength(wall);
-    if (!(length > 0)) {
-      continue;
-    }
-    const [x, y] = pointBeside(wall, length / 2, 0);
-    const distance = Math.hypot(x - pointer.point.x, y - pointer.point.y);
-    if (distance <= radius && (nearest === null || distance < nearest.distance)) {
-      nearest = { wall, x, y, distance };
-    }
-  }
+  const lines = walls.map((wall) => ({ wall, ...alongAndAcross(wall, point) }));
+  const nearest = nearestWithin(lines, radius, ({ along, across, length }) =>
+    along > 0 && along < length ? Math.abs(across) : null,
+  );
   if (nearest === null) {
     return null;
   }
   return {
-    point: { x: toNanometres(nearest.x), y: toNanometres(nearest.y) },
+    point: toNanometres(pointBeside(nearest.wall, nearest.along, 0)),
     connections: [],
     bodies: [nearest.wall.entityId],
   };
 }
 
 /**
- * The point nearest to `pointer`, within {@link SNAP_PIXELS} on the screen, at the scale of
- * the view, where the reference lines of two straight walls of `walls` cross, both extended
- * beyond their ends, even where the walls do not touch. It connects nothing. `null` if there
- * is none; parallel lines do not cross, arcs are left out.
+ * The point on a long edge (Kante) of one of `walls` nearest to `point`, which lies outside
+ * the body of that wall, strictly between its ends and within `radius` of the edge, on the
+ * straight face or on the arc. It connects nothing: only „Messen“ snaps onto edges. Inside
+ * the body nothing snaps onto an edge, so a click there still hits the wall. `null` if there
+ * is none; of two edges equally near, the first in the order of `walls` wins.
  */
-function snapToIntersection(
-  pointer: ViewportPointer,
+function snapToEdge(
+  point: ProjectPoint,
+  radius: number,
   walls: readonly SceneWall[],
 ): ConnectedPoint | null {
-  const radius = SNAP_PIXELS / pointer.pixelsPerMetre;
-  const lines = walls.filter((wall) => axisArc(wall) === null && wallLength(wall) > 0);
-  let nearest: { x: number; y: number; distance: number } | null = null;
-  for (let first = 0; first < lines.length; first++) {
-    for (let second = first + 1; second < lines.length; second++) {
-      const crossing = lineCrossing(lines[first], lines[second]);
-      if (crossing === null) {
-        continue;
-      }
-      const [x, y] = crossing;
-      const distance = Math.hypot(x - pointer.point.x, y - pointer.point.y);
-      if (distance <= radius && (nearest === null || distance < nearest.distance)) {
-        nearest = { x, y, distance };
-      }
+  const edges = walls.flatMap((wall) => {
+    const { along, across, length } = alongAndAcross(wall, point);
+    const [right, left] = facesAcrossAxis(wall);
+    if (!(along > 0 && along < length) || (across > right && across < left)) {
+      return [];
     }
-  }
+    return [{ wall, along, across, face: across <= right ? right : left }];
+  });
+  const nearest = nearestWithin(edges, radius, ({ across, face }) => Math.abs(across - face));
   if (nearest === null) {
     return null;
   }
-  return { point: { x: toNanometres(nearest.x), y: toNanometres(nearest.y) }, connections: [] };
+  return {
+    point: toNanometres(pointBeside(nearest.wall, nearest.along, nearest.face)),
+    connections: [],
+  };
 }
 
 /**
- * Where the straight axes of `a` and `b`, extended without end, cross, as [x, y]; `null` for
- * parallel axes.
+ * (`x`, `y`) to 1e-9 m like the kernel, which keeps a point on a line within its tolerance;
+ * `+ 0` turns −0 into 0.
  */
-function lineCrossing(a: SceneWall, b: SceneWall): [number, number] | null {
-  const [[ax, ay], [aEndX, aEndY]] = a.axis;
-  const [[bx, by], [bEndX, bEndY]] = b.axis;
+function toNanometres([x, y]: readonly [number, number]): ProjectPoint {
+  return { x: Math.round(x * 1e9) / 1e9 + 0, y: Math.round(y * 1e9) / 1e9 + 0 };
+}
+
+/**
+ * The middle of the reference line of one of `walls` nearest to `point`, within `radius`: of
+ * the straight axis or of the arc. It lies on the reference line, so a wall ending there is
+ * connected to the body of that wall (T). `null` if there is none; of two middles equally
+ * near, the first in the order of `walls` wins.
+ */
+function snapToMidpoint(
+  point: ProjectPoint,
+  radius: number,
+  walls: readonly SceneWall[],
+): ConnectedPoint | null {
+  const middles = walls.flatMap((wall) => {
+    const length = wallLength(wall);
+    return length > 0 ? [{ wall, middle: pointBeside(wall, length / 2, 0) }] : [];
+  });
+  const nearest = nearestWithin(middles, radius, ({ middle }) => distanceTo(point, middle));
+  if (nearest === null) {
+    return null;
+  }
+  return {
+    point: toNanometres(nearest.middle),
+    connections: [],
+    bodies: [nearest.wall.entityId],
+  };
+}
+
+/**
+ * The point nearest to `point`, within `radius`, where the reference lines of two straight
+ * walls of `walls` cross, both extended beyond their ends, even where the walls do not touch.
+ * It connects nothing. `null` if there is none; parallel lines do not cross, arcs are left
+ * out.
+ */
+function snapToIntersection(
+  point: ProjectPoint,
+  radius: number,
+  walls: readonly SceneWall[],
+): ConnectedPoint | null {
+  const lines = walls.filter((wall) => axisArc(wall) === null && wallLength(wall) > 0);
+  const crossings = lines.flatMap((wall, first) =>
+    lines.slice(first + 1).flatMap((other) => {
+      const crossing = lineCrossing(wall.axis, other.axis);
+      return crossing === null ? [] : [crossing];
+    }),
+  );
+  const nearest = nearestWithin(crossings, radius, (crossing) => distanceTo(point, crossing));
+  return nearest === null ? null : { point: toNanometres(nearest), connections: [] };
+}
+
+/**
+ * Parallel within this sine of the angle between two lines, for the intersection snap and
+ * for „Messen“ between two walls.
+ */
+export const PARALLEL_SINE = 1e-9;
+
+/**
+ * Where the straight lines through the points of `a` and of `b`, e.g. the axes of two walls,
+ * extended without end, cross, as [x, y]; `null` for lines parallel within
+ * {@link PARALLEL_SINE}.
+ */
+export function lineCrossing(a: PlanAxis, b: PlanAxis): [number, number] | null {
+  const [[ax, ay], [aEndX, aEndY]] = a;
+  const [[bx, by], [bEndX, bEndY]] = b;
   const [adx, ady] = [aEndX - ax, aEndY - ay];
   const [bdx, bdy] = [bEndX - bx, bEndY - by];
   const cross = adx * bdy - ady * bdx;
-  // Parallel within a sine of 1e-9 between the axes.
-  if (Math.abs(cross) <= 1e-9 * Math.hypot(adx, ady) * Math.hypot(bdx, bdy)) {
+  if (Math.abs(cross) <= PARALLEL_SINE * Math.hypot(adx, ady) * Math.hypot(bdx, bdy)) {
     return null;
   }
   const share = ((bx - ax) * bdy - (by - ay) * bdx) / cross;
@@ -343,10 +346,14 @@ export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   edge: "Kante",
 };
 
-/** What a tool hands the drawing aid (Zeichenhilfe) for each pointer. */
+/**
+ * What a tool hands the drawing aid (Zeichenhilfe) for each pointer: the pointer of the
+ * viewport, or a point typed in (see `usePointerField`), which has no scale and no Alt.
+ */
 export interface DrawingAidInput {
-  /** The pointer of the viewport, moved or clicked, in project coordinates. */
-  readonly pointer: ViewportPointer;
+  /** The pointer of the viewport, moved or clicked, or a point typed in, in project coordinates. */
+  readonly pointer: Pick<ViewportPointer, "point"> &
+    Partial<Pick<ViewportPointer, "alt" | "pixelsPerMetre">>;
   /**
    * The walls of the Storey, to whose ends, middles, crossings and reference lines the
    * pointer snaps.
@@ -362,6 +369,17 @@ export interface DrawingAidInput {
    * is the pointer to the millimetre, connected to nothing, without a snap marker.
    */
   readonly snapping?: boolean;
+  /**
+   * How near, in metres, the pointer must lie to a point or a line for it to snap there
+   * (Fangradius); left out, {@link SNAP_PIXELS} on the screen at the scale of the pointer,
+   * none without one.
+   */
+  readonly snapRadius?: number;
+  /**
+   * Whether the direction from `origin` may snap (Winkel-Einrasten, see {@link snapToAngle});
+   * left out, it may, unless Alt is held. A point typed in keeps its direction.
+   */
+  readonly angleSnap?: boolean;
   /**
    * Whether the pointer also snaps onto the long edges of the walls (see {@link snapToEdge}),
    * after the reference lines; left out, it does not. Only „Messen“ asks for it.
@@ -414,13 +432,11 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
   const dx = point.x - origin.x;
   const dy = point.y - origin.y;
   const length = Math.hypot(dx, dy);
-  const angle = length === 0 ? 0 : ((((Math.atan2(dy, dx) * 180) / Math.PI) % 360) + 360) % 360;
-  const written = angleText(angle, units);
-  const angleWritten = Number(written) >= 360 ? angleText(0, units) : written;
+  const angle = directionDegrees(dx, dy);
   return {
     length,
     angle,
-    text: `${lengthText(length, units)} ${lengthSymbol(units)} · ${angleWritten}°`,
+    text: `${lengthWithSymbol(length, units)} · ${directionText(angle, units)}°`,
   };
 }
 
@@ -463,13 +479,16 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
 /** The point the pointer of `input` sets and its snap marker, without the live display. */
 function snappedAid(input: DrawingAidInput): DrawingAid {
   const { pointer, walls, snapping = true } = input;
+  const { point: at, pixelsPerMetre } = pointer;
+  const radius =
+    input.snapRadius ?? (pixelsPerMetre === undefined ? 0 : SNAP_PIXELS / pixelsPerMetre);
   const snapped: [SnapKind, ConnectedPoint | null][] = snapping
     ? [
-        ["endpoint", snapToWallEnd(pointer, walls)],
-        ["midpoint", snapToMidpoint(pointer, walls)],
-        ["intersection", snapToIntersection(pointer, walls)],
-        ["referenceLine", snapToReferenceLine(pointer, walls)],
-        ["edge", input.edges === true ? snapToEdge(pointer, walls) : null],
+        ["endpoint", snapToWallEnd(at, radius, walls)],
+        ["midpoint", snapToMidpoint(at, radius, walls)],
+        ["intersection", snapToIntersection(at, radius, walls)],
+        ["referenceLine", snapToReferenceLine(at, radius, walls)],
+        ["edge", input.edges === true ? snapToEdge(at, radius, walls) : null],
       ]
     : [];
   for (const [snap, point] of snapped) {
@@ -484,9 +503,9 @@ function snappedAid(input: DrawingAidInput): DrawingAid {
     }
   }
   const angled =
-    input.origin === undefined || pointer.alt || !snapping
+    input.origin === undefined || input.angleSnap === false || pointer.alt === true || !snapping
       ? null
-      : snapToAngle(pointer.point, input.origin, walls);
+      : snapToAngle(at, input.origin, walls);
   if (angled !== null) {
     const { angle, point } = angled;
     return {
@@ -498,7 +517,7 @@ function snappedAid(input: DrawingAidInput): DrawingAid {
     };
   }
   return {
-    point: { point: pointToMillimetres(pointer.point), connections: [] },
+    point: { point: pointToMillimetres(at), connections: [] },
     snap: null,
     angle: null,
     preview: [],
