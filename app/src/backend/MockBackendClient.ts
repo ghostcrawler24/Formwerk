@@ -1,4 +1,5 @@
 import type {
+  AllStoreysScene,
   BackendClient,
   ChangeResult,
   CornerMove,
@@ -12,6 +13,7 @@ import type {
   ReferenceSide,
   Result,
   SceneMesh,
+  SceneSurface,
   SceneWall,
   StoreyEntry,
   StoreyScene,
@@ -910,11 +912,13 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * A copy of `project`, the state of the open project, with the names of its next Undo
-   * Steps, for an answer.
+   * Steps and the scene of all Storeys made from its Storeys' scenes, for an answer.
    */
   #state(project: ProjectState): ProjectState {
+    const copy = structuredClone(project);
     return {
-      ...structuredClone(project),
+      ...copy,
+      allStoreysScene: mockAllStoreysScene(copy.scenes),
       undo: this.#undoSteps.at(-1)?.name ?? null,
       redo: this.#redoSteps.at(-1)?.name ?? null,
     };
@@ -972,9 +976,28 @@ export function mockProject(folder: string, name: string): ProjectState {
     diagnostics: [],
     geometryHints: [],
     scenes: [mockStoreyScene("storey-ground")],
+    allStoreysScene: { meshes: [], surfaces: [] },
     undo: null,
     redo: null,
   };
+}
+
+/**
+ * The scene of all Storeys with the scenes `scenes`, as the core sends it: their meshes one
+ * Storey after the other, and the Surfaces they use, each once, in the order of first use.
+ * The mock answers every call with it (the core orders the meshes by the project's 3D
+ * Objects instead).
+ */
+export function mockAllStoreysScene(scenes: readonly StoreyScene[]): AllStoreysScene {
+  const surfaces = new Map<string, SceneSurface>();
+  for (const surface of scenes.flatMap((scene) => scene.surfaces)) {
+    if (!surfaces.has(surface.id)) {
+      surfaces.set(surface.id, surface);
+    }
+  }
+  const meshes = scenes.flatMap((scene) => scene.meshes);
+  const used = [...new Set(meshes.flatMap((mesh) => mesh.surfaceId ?? []))];
+  return { meshes, surfaces: used.flatMap((id) => surfaces.get(id) ?? []) };
 }
 
 /** The measures of a wall for {@link mockWallMesh}, in metres. */

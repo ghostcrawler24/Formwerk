@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { ProjectDiagnostic, ProjectState, StoreyScene } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -11,6 +11,7 @@ import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import { ProjectActions } from "./ProjectActions";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
+import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
 import { ValidationPanel } from "./ValidationPanel";
 
@@ -38,6 +39,17 @@ export function Workspace({
   const [cancelInputSignal, setCancelInputSignal] = useState(0);
   const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
+  // The tab of the floor plan shown last, for Tab in 3D.
+  const lastFloorPlan = useRef<string | null>(null);
+  const viewSwitch = useMemo(
+    (): ViewSwitch => ({
+      floorPlanShown: (id) => {
+        lastFloorPlan.current = id;
+      },
+      lastFloorPlan: () => lastFloorPlan.current,
+    }),
+    [],
+  );
   const closeProject = useCallback(async () => {
     await backend.closeProject();
     onClosed();
@@ -52,8 +64,18 @@ export function Workspace({
         showToast,
         cancelInputSignal,
         cancelInput,
+        viewSwitch,
       }),
-    [project, onChanged, handleChange, closeProject, showToast, cancelInputSignal, cancelInput],
+    [
+      project,
+      onChanged,
+      handleChange,
+      closeProject,
+      showToast,
+      cancelInputSignal,
+      cancelInput,
+      viewSwitch,
+    ],
   );
   return (
     <>
@@ -68,7 +90,8 @@ export function Workspace({
  * dialog gets its entry here; it gets what it needs of the project as props,
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
- * floor plans to drop a begun input; `cancelInput` gives the next one.
+ * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
+ * the floor plan shown last, to which Tab in 3D goes back.
  */
 function workspaceRegistrations({
   project,
@@ -78,6 +101,7 @@ function workspaceRegistrations({
   showToast,
   cancelInputSignal,
   cancelInput,
+  viewSwitch,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -86,6 +110,7 @@ function workspaceRegistrations({
   showToast: (message: string) => void;
   cancelInputSignal: number;
   cancelInput: () => void;
+  viewSwitch: ViewSwitch;
 }): Registration[] {
   return [
     {
@@ -110,15 +135,25 @@ function workspaceRegistrations({
         title: floorPlanTitle(storey),
         place: "center",
         component: (
-          <FloorPlan
-            storey={storey}
-            scene={sceneOf(project, storey.id)}
-            cancelInputSignal={cancelInputSignal}
-            handleChange={handleChange}
-          />
+          <FloorPlanTab id={`floor-plan:${storey.id}`} onShown={viewSwitch.floorPlanShown}>
+            <FloorPlan
+              storey={storey}
+              scene={sceneOf(project, storey.id)}
+              cancelInputSignal={cancelInputSignal}
+              handleChange={handleChange}
+            />
+          </FloorPlanTab>
         ),
       }),
     ),
+    {
+      id: THREE_D_VIEW,
+      title: THREE_D_TITLE,
+      place: "center",
+      component: (
+        <ThreeDView scene={project.allStoreysScene} lastFloorPlan={viewSwitch.lastFloorPlan} />
+      ),
+    },
     {
       id: "validation",
       title: "Prüfung",
@@ -148,6 +183,12 @@ function workspaceRegistrations({
       component: <StoreysDialog storeys={project.storeys} onChanged={onChanged} />,
     },
   ];
+}
+
+/** Which floor plan was shown last: each floor plan tells it when shown, 3D asks it. */
+interface ViewSwitch {
+  floorPlanShown: (id: string) => void;
+  lastFloorPlan: () => string | null;
 }
 
 /**

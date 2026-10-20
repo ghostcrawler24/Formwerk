@@ -5,7 +5,7 @@ type Letter =
   | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 
 /** A key that is no letter, by its name in `KeyboardEvent.key`. */
-type NamedKey = "Escape" | "Delete" | "Backspace";
+type NamedKey = "Escape" | "Delete" | "Backspace" | "Tab";
 
 /**
  * A key, alone or with Ctrl, e.g. `"Q"`, `"Escape"`, `"Ctrl+Z"`, `"Ctrl+Shift+Z"`. Shift
@@ -20,7 +20,8 @@ export type Shortcuts = Readonly<Partial<Record<KeyCombination, () => void>>>;
  * Listens to the keys while the calling component is mounted and runs what `shortcuts`
  * names for the key combination pressed; the latest `shortcuts` of every render counts.
  * Keys typed into an input field or in a dialog are left alone, as are those with Alt or
- * Meta; a key with Ctrl counts only where the combination names Ctrl.
+ * Meta; a key with Ctrl counts only where the combination names Ctrl. A key it runs
+ * something for does nothing else, e.g. Tab moves no focus.
  */
 export function useShortcuts(shortcuts: Shortcuts): void {
   const latest = useRef(shortcuts);
@@ -33,8 +34,10 @@ export function useShortcuts(shortcuts: Shortcuts): void {
         return;
       }
       const combination = combinationOf(event);
-      if (combination !== null) {
-        latest.current[combination as KeyCombination]?.();
+      const run = combination === null ? undefined : latest.current[combination as KeyCombination];
+      if (run !== undefined) {
+        event.preventDefault();
+        run();
       }
     };
     window.addEventListener("keydown", listener);

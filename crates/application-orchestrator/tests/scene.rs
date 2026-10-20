@@ -342,6 +342,72 @@ fn after_a_change_of_a_building_material_only_the_walls_with_it_go_to_the_engine
     );
 }
 
+#[test]
+fn the_scene_of_all_storeys_holds_the_meshes_of_every_storey_at_their_elevation() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let scene = &state.all_storeys_scene;
+    assert_eq!(
+        scene
+            .meshes
+            .iter()
+            .map(|mesh| mesh.entity_id.as_str())
+            .collect::<Vec<_>>(),
+        ["wall-001", "wall-002", "wall-003"],
+        "the walls of both Storeys, in the order of the project's 3D Objects"
+    );
+    assert_eq!(
+        scene.meshes[1].positions[2], 3.0,
+        "wall-002 stands on the upper Storey, 3 m up"
+    );
+    assert_eq!(scene.meshes[0], state.scenes[0].meshes[0]);
+    assert_eq!(scene.surfaces, []);
+}
+
+#[test]
+fn the_scene_of_all_storeys_holds_one_mesh_per_layer_and_the_table_of_the_surfaces() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let scene = &state.all_storeys_scene;
+    assert_eq!(
+        scene
+            .meshes
+            .iter()
+            .map(|mesh| (
+                mesh.entity_id.as_str(),
+                mesh.layer_index,
+                mesh.surface_id.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("wall-assembly-001", 0, Some("surface-plaster")),
+            ("wall-assembly-001", 1, Some("surface-concrete")),
+            ("wall-assembly-001", 2, Some("surface-plaster")),
+            ("wall-direct-001", 0, Some("surface-plaster")),
+        ]
+    );
+    assert_eq!(
+        scene
+            .surfaces
+            .iter()
+            .map(|surface| (surface.id.as_str(), surface.color.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("surface-plaster", "#f5f5f0"),
+            ("surface-concrete", "#a6a6a6")
+        ],
+        "the Surfaces the meshes use, each once, in the order of first use"
+    );
+}
+
 /// A wall on the ground Storey of a new project with the wall tool's start values.
 fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
     NewWall {

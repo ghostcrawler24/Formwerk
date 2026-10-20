@@ -295,7 +295,7 @@ Im Template liegen statt der beiden Balken Glas-Overlays: oben rechts Logo und A
 
 Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem Dialog liegt. Buchstaben und Entf/Backspace gelten nur ohne Strg, Alt und Meta; Strg+Z und Strg+Shift+Z sind eigene Kürzel.
 
-**Stand:** Gebaut in M1 **W** und **Escape**, in M2 **Q** und die Reihenfolge von Escape ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)) sowie **Strg+Z** und **Strg+Shift+Z** ([#40](https://github.com/ghostcrawler24/Formwerk/issues/40)) und **Entf**/**Backspace** ([#41](https://github.com/ghostcrawler24/Formwerk/issues/41)), alle über einen gemeinsamen Baustein in der UI. In einem Eingabefeld bleibt Strg+Z das Rückgängig des Feldes. Die übrigen Kürzel sind beschlossen, aber nicht gebaut. **G** für Verschieben ([#42](https://github.com/ghostcrawler24/Formwerk/issues/42)) ist mit dem Nachtrag vom 19.10.2026 entfallen; Verschieben geht über die [Pet Palette](#pet-palette) ([#50](https://github.com/ghostcrawler24/Formwerk/issues/50)).
+**Stand:** Gebaut in M1 **W** und **Escape**, in M2 **Q** und die Reihenfolge von Escape ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)) sowie **Strg+Z** und **Strg+Shift+Z** ([#40](https://github.com/ghostcrawler24/Formwerk/issues/40)) und **Entf**/**Backspace** ([#41](https://github.com/ghostcrawler24/Formwerk/issues/41)), in M3 **Tab** ([#77](https://github.com/ghostcrawler24/Formwerk/issues/77)), alle über einen gemeinsamen Baustein in der UI. Eine Taste, die ein Kürzel auslöst, tut sonst nichts; Tab bewegt dann also nicht den Fokus. In einem Eingabefeld bleibt Strg+Z das Rückgängig des Feldes. Die übrigen Kürzel sind beschlossen, aber nicht gebaut. **G** für Verschieben ([#42](https://github.com/ghostcrawler24/Formwerk/issues/42)) ist mit dem Nachtrag vom 19.10.2026 entfallen; Verschieben geht über die [Pet Palette](#pet-palette) ([#50](https://github.com/ghostcrawler24/Formwerk/issues/50)).
 
 | Taste | Aktion | Objekttyp |
 | --- | --- | --- |
@@ -306,7 +306,7 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem D
 | **N** | [Fenster](../zeichenwerkzeuge/fenster-tuer.md) | `window` |
 | **D** | [Tür](../zeichenwerkzeuge/fenster-tuer.md) | `door` |
 | **M** | Messen | – |
-| **Tab** | 3D ↔ Grundriss | – |
+| **Tab** | Wechselt zwischen dem Tab *3D* und dem zuletzt angezeigten Grundriss (öffnet *3D* auch, wenn es noch nicht angezeigt war) | – |
 | **Strg+Z** | Rückgängig | – |
 | **Strg+Shift+Z** | Wiederholen | – |
 | **Entf** / **Backspace** | Auswahl löschen | – |

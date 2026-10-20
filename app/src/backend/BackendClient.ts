@@ -1,4 +1,5 @@
 import type {
+  AllStoreysScene,
   ChangeResult,
   ChangeStatus,
   CornerMove,
@@ -14,6 +15,7 @@ import type {
   ReferenceSide,
   Result,
   SceneMesh,
+  SceneSurface,
   SceneWall,
   StoreyEntry,
   StoreyScene,
@@ -24,6 +26,7 @@ import type {
 } from "./bindings";
 
 export type {
+  AllStoreysScene,
   ChangeResult,
   ChangeStatus,
   CornerMove,
@@ -39,6 +42,7 @@ export type {
   ReferenceSide,
   Result,
   SceneMesh,
+  SceneSurface,
   SceneWall,
   StoreyEntry,
   StoreyScene,

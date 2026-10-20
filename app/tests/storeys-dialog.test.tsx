@@ -164,9 +164,12 @@ function click(dialog: HTMLElement, name: string): void {
   fireEvent.click(button(dialog, name));
 }
 
-/** The titles of the tabs, in their order. */
+/** The titles of the tabs of the floor plans, in their order; the tab 3D is left out. */
 function tabs(): string[] {
-  return screen.getAllByRole("tab").map((tab) => tab.textContent ?? "");
+  return screen
+    .getAllByRole("tab")
+    .map((tab) => tab.textContent ?? "")
+    .filter((title) => title !== "3D");
 }
 
 test("the popup lists the Storeys with the highest on top and elevations in metres with three decimals; the top row is marked, a click marks another", async () => {

@@ -276,6 +276,21 @@ async switchReferenceSides(wallIds: string[]) : Promise<Result<ChangeResult, Err
 /** user-defined types **/
 
 /**
+ * The scene of all Storeys for the 3D view: the display meshes of every wall whose Base
+ * Storey is a Storey of the project, each at its height, and the Surfaces they use.
+ */
+export type AllStoreysScene = { 
+/**
+ * One display mesh per layer of each wall, in the order of the project's 3D Objects
+ * and then of the layers; the meshes of the Storeys' scenes, of all of them together. A
+ * wall the engine rejects is missing here and stands in the geometry hints instead.
+ */
+meshes: SceneMesh[]; 
+/**
+ * The Surfaces the meshes name, each once, in the order of their first mesh.
+ */
+surfaces: SceneSurface[] }
+/**
  * Result of a change to the open project.
  */
 export type ChangeResult = { 
@@ -449,6 +464,10 @@ geometryHints: GeometryHint[];
  * The scene of each Storey, in the order of `storeys`.
  */
 scenes: StoreyScene[]; 
+/**
+ * The scene of all Storeys together, for the 3D view.
+ */
+allStoreysScene: AllStoreysScene; 
 /**
  * Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
  * if there is none.

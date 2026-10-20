@@ -1041,7 +1041,7 @@ function previewPoints(shape: PreviewLine | PreviewRectangle | PreviewPolygon): 
 }
 
 /** The renderer `choice` asks for; without a choice WebGL 2 where the browser has it. */
-function createRenderer(
+export function createRenderer(
   canvas: HTMLCanvasElement,
   choice: ViewportOptions["renderer"],
 ): WebGLRenderer | null {

@@ -12,9 +12,9 @@
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`) and
-//! `model_commit.rs` (the Model Commit). `scene.rs` builds the scene of each Storey
-//! whenever a project is loaded, with the display meshes in memory; `history.rs` keeps the
-//! Undo Steps of the open project.
+//! `model_commit.rs` (the Model Commit). `scene.rs` builds the scene of each Storey and
+//! of all Storeys together whenever a project is loaded, with the display meshes in
+//! memory; `history.rs` keeps the Undo Steps of the open project.
 //!
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
@@ -43,8 +43,8 @@ pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use recent_projects::RecentProject;
 pub use scene::{
-    GeometryHint, ReferenceSide, SceneMesh, SceneSurface, SceneWall, StoreyScene, WallConnections,
-    WallEnd, WallEndRef,
+    AllStoreysScene, GeometryHint, ReferenceSide, SceneMesh, SceneSurface, SceneWall, StoreyScene,
+    WallConnections, WallEnd, WallEndRef,
 };
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;
