@@ -1,4 +1,4 @@
-import type { ProjectPoint, ViewportHotspot } from "../viewport";
+import type { ViewportHotspot, ViewportPointer } from "../viewport";
 
 /** The hotspots of the kind `Kind`, e.g. `HotspotOf<"endpoint">`. */
 export type HotspotOf<Kind extends ViewportHotspot["kind"]> = Extract<
@@ -8,7 +8,7 @@ export type HotspotOf<Kind extends ViewportHotspot["kind"]> = Extract<
 
 /**
  * How the action on each kind of hotspot of a selected component starts, from the click
- * `point` on the hotspot: on an end point of a wall's axis „Ecke verschieben“, on its
+ * `pointer` on the hotspot: on an end point of a wall's axis „Ecke verschieben“, on its
  * reference line between the ends a new point there („Wand teilen“), on its body
  * „Verschieben“. Like in ArchiCAD, the body moves and the end points and the reference line
  * manipulate; there is no Pet Palette, a click starts the action directly. This one table,
@@ -18,19 +18,19 @@ export type HotspotOf<Kind extends ViewportHotspot["kind"]> = Extract<
  */
 export type HotspotActions = {
   readonly [Kind in ViewportHotspot["kind"]]: (
-    point: ProjectPoint,
+    pointer: ViewportPointer,
     hotspot: HotspotOf<Kind>,
   ) => void;
 };
 
-/** Starts the action of `actions` on `hotspot`, from the click `point`. */
+/** Starts the action of `actions` on `hotspot`, from the click `pointer`. */
 export function startHotspotAction<Kind extends ViewportHotspot["kind"]>(
   actions: HotspotActions,
-  point: ProjectPoint,
+  pointer: ViewportPointer,
   hotspot: HotspotOf<Kind>,
 ): void {
   const start: HotspotActions[Kind] = actions[hotspot.kind];
-  start(point, hotspot);
+  start(pointer, hotspot);
 }
 
 /**

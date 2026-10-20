@@ -185,7 +185,9 @@ test("a connected corner takes the connected wall along in the preview, and a ta
   expect(preview.filter((shape) => shape.kind === "snapMarker")).toEqual([
     { kind: "snapMarker", snap: "endpoint", point: { x: 3, y: 1 }, text: "Endpunkt" },
   ]);
-  const axes = preview.filter((shape) => shape.kind !== "snapMarker").map((shape) => {
+  // Without the shapes of the drawing aid: snap marker and label (#107).
+  const aid: string[] = ["snapMarker", "label"];
+  const axes = preview.filter((shape) => !aid.includes(shape.kind)).map((shape) => {
     if (shape.kind !== "polygon") {
       throw new Error(`the preview is no outline: ${JSON.stringify(shape)}`);
     }

@@ -19,7 +19,8 @@ import {
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useSplitMode } from "./SplitMode";
-import { useWallTool, type PointerField } from "./WallTool";
+import type { PointerField } from "./PointerField";
+import { useWallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
 type Tool = "selection" | "wall" | "measure";
@@ -35,7 +36,10 @@ export interface Tools {
    * end of a corner move or the two halves of a wall being split.
    */
   readonly preview: readonly PreviewShape[];
-  /** The Eingabefeld am Zeiger of the wall being drawn, if open (see {@link useWallTool}). */
+  /**
+   * The Eingabefeld am Zeiger of the wall being drawn, of a move or of a corner move, if open
+   * (see {@link useWallTool}, {@link useMoveMode}, {@link useCornerMode}).
+   */
   readonly pointerField: PointerField | null;
   /** Hands the tools the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
@@ -128,7 +132,12 @@ export function useTools({
     walls: scene.walls,
     snapping,
   });
-  const move = useMoveMode({ selection: selection.ids, handleChange });
+  const move = useMoveMode({
+    selection: selection.ids,
+    walls: scene.walls,
+    snapping,
+    handleChange,
+  });
   const corner = useCornerMode({ walls: scene.walls, snapping, handleChange });
   const split = useSplitMode({ walls: scene.walls, snapping, handleChange });
   /**
@@ -140,9 +149,9 @@ export function useTools({
 
   /** How the action on each kind of hotspot starts, from the click on it. */
   const hotspotActions: HotspotActions = {
-    endpoint: (_point, hotspot) => corner.start(hotspot),
-    referenceLine: (_point, hotspot) => split.start(hotspot),
-    body: (point) => move.start(point),
+    endpoint: (_pointer, hotspot) => corner.start(hotspot),
+    referenceLine: (_pointer, hotspot) => split.start(hotspot),
+    body: (pointer) => move.start(pointer),
   };
 
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
@@ -271,8 +280,8 @@ export function useTools({
     return () => contract.setStatus("hint", null);
   }, [contract, hint]);
 
-  // The Live-Anzeige of the wall being drawn; empty otherwise.
-  const live = tool === "wall" ? wallTool.live : null;
+  // The Live-Anzeige of the wall being drawn, of a move or of a corner move; empty otherwise.
+  const live = tool === "wall" ? wallTool.live : (move.live ?? corner.live);
   useEffect(() => {
     contract.setStatus("live", live);
     return () => contract.setStatus("live", null);
@@ -286,7 +295,7 @@ export function useTools({
         : tool === "measure"
           ? measureTool.preview
           : (editing?.preview ?? selection.preview),
-    pointerField: tool === "wall" ? wallTool.field : null,
+    pointerField: tool === "wall" ? wallTool.field : (move.field ?? corner.field),
     onPointer: (pointer) => {
       wallTool.onPointer(pointer);
       measureTool.onPointer(pointer);
@@ -307,7 +316,7 @@ export function useTools({
       if (hotspot === null) {
         selection.click(entityId, pointer.shift);
       } else {
-        startHotspotAction(hotspotActions, pointer.point, hotspot);
+        startHotspotAction(hotspotActions, pointer, hotspot);
       }
     },
     // The two clicks before may have started a mode on the selection; the double click

@@ -8,11 +8,13 @@ import type {
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import { drawingAid, SNAP_PIXELS, type ConnectedPoint, type DrawingAid } from "./DrawingAid";
-import { lengthSymbol, lengthText, parseLength, parseNumber, useUnits } from "./Units";
+import { drawingAid, type ConnectedPoint } from "./DrawingAid";
+import { usePointerField, type PointerField } from "./PointerField";
+import { lengthSymbol, lengthText, useUnits } from "./Units";
+
+export type { PointerField } from "./PointerField";
 
 /** What the wall tool gives the tools of the floor plan. */
 export interface WallTool {
@@ -37,44 +39,6 @@ export interface WallTool {
   /** Loads the Werkzeug-Voreinstellungen anew, e.g. after they were saved. */
   readonly reloadPresets: () => void;
 }
-
-/**
- * The Eingabefeld am Zeiger of the wall being drawn: its texts for length and angle, which
- * of both has the focus and which is marked invalid, and what its keys do.
- */
-export interface PointerField {
-  /**
-   * The length as typed, in the length unit of the project; it may be a sum (see
-   * {@link parseLength}).
-   */
-  readonly length: string;
-  /** The angle as typed, in degrees counter-clockwise from +x; empty: the pointer's direction. */
-  readonly angle: string;
-  /** Which of both fields has the focus. */
-  readonly focus: "length" | "angle";
-  /** Which of both fields Enter found invalid, until it is changed. */
-  readonly invalid: { readonly length: boolean; readonly angle: boolean };
-  readonly onLengthChange: (text: string) => void;
-  readonly onAngleChange: (text: string) => void;
-  /** Tab: the focus to the other field. */
-  readonly onTab: () => void;
-  /** Enter: creates the wall like a click, or marks what is invalid and creates nothing. */
-  readonly onEnter: () => void;
-  /** Escape: closes the field; the wall hangs on at the pointer. */
-  readonly onEscape: () => void;
-}
-
-/** The state of the Eingabefeld am Zeiger, without what its keys do. */
-type FieldState = Pick<PointerField, "length" | "angle" | "focus" | "invalid">;
-
-/** The keys that open the Eingabefeld am Zeiger while a wall is being drawn. */
-const OPENING_KEY = /^[0-9(\-−]$/;
-
-/**
- * How near a typed end point must lie to a wall end, the middle or the reference line of a
- * wall for it to snap there (Verknüpfung), in metres: the typed values stay exact.
- */
-const TYPED_SNAP_METRES = 0.001;
 
 /** The presets of the wall and the parameter list, which names their Assemblies. */
 interface Presets {
@@ -111,9 +75,10 @@ interface Presets {
  * goes to the angle. The end point lies at the typed length from the first point, in the
  * typed angle or, without one, in the direction of the pointer; the preview and the
  * Live-Anzeige show it at once. Lying on a wall end (or the middle or the reference line of a
- * wall) within {@link TYPED_SNAP_METRES}, it snaps there like a click. Enter creates the wall
- * like a click, unless a value is no number or the length is 0: then that field is marked
- * and nothing is created. Escape closes the field only, and the wall hangs on at the pointer.
+ * wall) within 1 mm, it snaps there like a click (see {@link usePointerField}). Enter creates
+ * the wall like a click, unless a value is no number or the length is 0: then that field is
+ * marked and nothing is created. Escape closes the field only, and the wall hangs on at the
+ * pointer.
  */
 export function useWallTool({
   active,
@@ -138,7 +103,6 @@ export function useWallTool({
   // The shapes of the drawing aid at the pointer, e.g. the snap marker, and its live display.
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const [live, setLive] = useState<string | null>(null);
-  const [field, setField] = useState<FieldState | null>(null);
   // The last pointer, for the drawing aid once a typed wall is created.
   const lastPointer = useRef<ViewportPointer | null>(null);
   const drawing = first !== null;
@@ -171,7 +135,7 @@ export function useWallTool({
   const cancel = () => {
     setFirst(null);
     setPointer(null);
-    setField(null);
+    typing.close();
     // Without a first point, the angle snap does not show.
     setAidPreview((shapes) => shapes.filter((shape) => shape.kind !== "guideLine"));
     return drawing;
@@ -184,72 +148,19 @@ export function useWallTool({
     }
   }, [active]);
 
-  // Typing opens the field while a wall is being drawn and none is open.
-  const opens = active && drawing && field === null;
-  useEffect(() => {
-    if (!opens) {
-      return;
-    }
-    const listener = (event: KeyboardEvent) => {
-      if (
-        event.ctrlKey ||
-        event.altKey ||
-        event.metaKey ||
-        !OPENING_KEY.test(event.key) ||
-        leavesKeysAlone(event.target)
-      ) {
-        return;
+  // The Eingabefeld am Zeiger; Enter creates the wall like a click at the typed end point.
+  const typing = usePointerField({
+    origin: active && first !== null ? first.point : null,
+    pointer,
+    walls,
+    snapping,
+    onEnter: (typed) => {
+      if (first !== null) {
+        finish(first, typed.point);
       }
-      // The key is the start of the length, not typed a second time into the field.
-      event.preventDefault();
-      setField({
-        length: event.key,
-        angle: "",
-        focus: "length",
-        invalid: { length: false, angle: false },
-      });
-    };
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, [opens]);
-
-  // The end point the typed values set, with the drawing aid at it, or `null` if they set
-  // none: no length, a length of 0 or no number as angle.
-  const typed = useMemo((): DrawingAid | null => {
-    if (field === null || first === null) {
-      return null;
-    }
-    const length = parseLength(field.length, units);
-    const typedAngle = field.angle.trim() === "" ? undefined : parseNumber(field.angle);
-    if (length === null || length === 0 || typedAngle === null) {
-      return null;
-    }
-    const origin = first.point;
-    const radians =
-      typedAngle === undefined
-        ? pointer === null || (pointer.x === origin.x && pointer.y === origin.y)
-          ? 0
-          : Math.atan2(pointer.y - origin.y, pointer.x - origin.x)
-        : (typedAngle * Math.PI) / 180;
-    const end = {
-      x: origin.x + length * Math.cos(radians),
-      y: origin.y + length * Math.sin(radians),
-    };
-    // Like a click at the end point, without the angle snap, which would move it.
-    return drawingAid({
-      pointer: {
-        kind: "click",
-        point: end,
-        shift: false,
-        alt: true,
-        pixelsPerMetre: SNAP_PIXELS / TYPED_SNAP_METRES,
-      },
-      walls,
-      origin,
-      snapping,
-      units,
-    });
-  }, [field, first, pointer, walls, snapping, units]);
+    },
+  });
+  const { typed, field } = typing;
 
   const startValues = presets === null ? "Wand" : `Wand: ${startValuesText(presets, units)}`;
   const hint = !active
@@ -309,38 +220,11 @@ export function useWallTool({
   const finish = (start: ConnectedPoint, end: ConnectedPoint) => {
     setFirst(null);
     setPointer(null);
-    setField(null);
+    typing.close();
     const last = lastPointer.current;
     setAidPreview(last === null ? [] : drawingAid({ pointer: last, walls, snapping }).preview);
     void createWall(start, end);
   };
-
-  const pointerField: PointerField | null =
-    field === null || !active || first === null
-      ? null
-      : {
-          ...field,
-          onLengthChange: (text) =>
-            setField({ ...field, length: text, invalid: { ...field.invalid, length: false } }),
-          onAngleChange: (text) =>
-            setField({ ...field, angle: text, invalid: { ...field.invalid, angle: false } }),
-          onTab: () => setField({ ...field, focus: field.focus === "length" ? "angle" : "length" }),
-          onEnter: () => {
-            if (typed !== null) {
-              finish(first, typed.point);
-              return;
-            }
-            const length = parseLength(field.length, units);
-            setField({
-              ...field,
-              invalid: {
-                length: length === null || length === 0,
-                angle: field.angle.trim() !== "" && parseNumber(field.angle) === null,
-              },
-            });
-          },
-          onEscape: () => setField(null),
-        };
 
   // The end point the typed values set stands for the pointer in the preview.
   const end = typed?.point.point ?? pointer;
@@ -359,7 +243,7 @@ export function useWallTool({
     preview,
     hint,
     live: drawing && active ? (typed?.live?.text ?? live) : null,
-    field: pointerField,
+    field,
     onPointer,
     cancel,
     reloadPresets: () => setReloads((count) => count + 1),
