@@ -36,6 +36,8 @@ pub struct ParameterDefinition {
     pub max: Option<ParameterBound>,
     /// When the field applies; always without one.
     pub condition: Option<ParameterCondition>,
+    /// For [`ParameterKind::Table`], the columns of a row; none for the other kinds.
+    pub columns: Vec<ParameterDefinition>,
 }
 
 /// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
@@ -56,7 +58,7 @@ pub enum ParameterGroup {
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
 /// number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
-/// and off, or a free text.
+/// and off, a free text, a colour `#rrggbb`, or a table of rows with a value per column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterKind {
@@ -69,6 +71,8 @@ pub enum ParameterKind {
     Storey,
     Switch,
     Text,
+    Color,
+    Table,
 }
 
 /// Kind of a CAD Attribute, one per file under `cad/`.
@@ -111,13 +115,15 @@ pub struct ParameterCondition {
 }
 
 /// The value of a parameter: a number (lengths in metres, angles in degrees), a text
-/// (choices and IDs) or a switch.
+/// (choices, IDs and colours), a switch, or the rows of a table, each with a setting per
+/// column.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(untagged)]
 pub enum ParameterValue {
     Number(f64),
     Text(String),
     Switch(bool),
+    Rows(Vec<Vec<ParameterSetting>>),
 }
 
 /// A parameter to set, with its new value; `null` for none, e.g. no Building Material.
@@ -253,6 +259,7 @@ pub(crate) fn definition(
     snapshot: &ProjectSnapshot,
     parameter: project_kernel::ParameterDefinition,
 ) -> ParameterDefinition {
+    let mut columns = Vec::new();
     let (kind, attribute_kind, options) = match parameter.kind {
         project_kernel::ParameterKind::Length => (ParameterKind::Length, None, vec![]),
         project_kernel::ParameterKind::Angle => (ParameterKind::Angle, None, vec![]),
@@ -260,6 +267,14 @@ pub(crate) fn definition(
         project_kernel::ParameterKind::Integer => (ParameterKind::Integer, None, vec![]),
         project_kernel::ParameterKind::Switch => (ParameterKind::Switch, None, vec![]),
         project_kernel::ParameterKind::Text => (ParameterKind::Text, None, vec![]),
+        project_kernel::ParameterKind::Color => (ParameterKind::Color, None, vec![]),
+        project_kernel::ParameterKind::Table(cells) => {
+            columns = cells
+                .into_iter()
+                .map(|column| definition(snapshot, column))
+                .collect();
+            (ParameterKind::Table, None, vec![])
+        }
         project_kernel::ParameterKind::Choice(options) => (
             ParameterKind::Choice,
             None,
@@ -325,6 +340,7 @@ pub(crate) fn definition(
                 .collect(),
             negated: condition.negated,
         }),
+        columns,
     }
 }
 
@@ -356,6 +372,18 @@ impl From<project_kernel::ParameterValue> for ParameterValue {
             project_kernel::ParameterValue::Number(number) => Self::Number(number),
             project_kernel::ParameterValue::Text(text) => Self::Text(text),
             project_kernel::ParameterValue::Switch(switch) => Self::Switch(switch),
+            project_kernel::ParameterValue::Rows(rows) => Self::Rows(
+                rows.into_iter()
+                    .map(|row| {
+                        row.into_iter()
+                            .map(|cell| ParameterSetting {
+                                key: cell.key,
+                                value: cell.value.map(Into::into),
+                            })
+                            .collect()
+                    })
+                    .collect(),
+            ),
         }
     }
 }
@@ -366,6 +394,18 @@ impl From<ParameterValue> for project_kernel::ParameterValue {
             ParameterValue::Number(number) => Self::Number(number),
             ParameterValue::Text(text) => Self::Text(text),
             ParameterValue::Switch(switch) => Self::Switch(switch),
+            ParameterValue::Rows(rows) => Self::Rows(
+                rows.into_iter()
+                    .map(|row| {
+                        row.into_iter()
+                            .map(|cell| project_kernel::ParameterSetting {
+                                key: cell.key,
+                                value: cell.value.map(Into::into),
+                            })
+                            .collect()
+                    })
+                    .collect(),
+            ),
         }
     }
 }

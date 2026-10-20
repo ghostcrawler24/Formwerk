@@ -5,15 +5,16 @@ import type {
   CadAttributeKind,
   CadAttributeList,
   ObjectParameter,
+  ParameterDefinition,
   ProjectState,
   ProjectUnits,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
-import { changedSettings, initialForm, type ParameterForm } from "./ParameterForm";
+import { changedSettings, fieldValue, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
-import { useUnits } from "./Units";
+import { lengthSymbol, lengthText, useUnits } from "./Units";
 
 /**
  * The kinds of CAD Attribute that have an editor, each with its entry in the menu
@@ -31,6 +32,36 @@ export const ATTRIBUTE_EDITORS: readonly {
     id: "attributes-layer",
     label: "Layer",
     title: "Layer anlegen, umbenennen, ein- und ausblenden",
+  },
+  {
+    kind: "penSet",
+    id: "attributes-pen-set",
+    label: "Stifte",
+    title: "Stifte mit Nummer, Farbe und Dicke bearbeiten",
+  },
+  {
+    kind: "hatchPattern",
+    id: "attributes-hatch-pattern",
+    label: "Schraffur-Muster",
+    title: "Schraffur-Muster als Vollfläche oder aus Linienscharen bearbeiten",
+  },
+  {
+    kind: "buildingMaterial",
+    id: "attributes-building-material",
+    label: "Baustoffe",
+    title: "Baustoffe mit Schnittschraffur, Stiften, Oberfläche und Priorität bearbeiten",
+  },
+  {
+    kind: "surface",
+    id: "attributes-surface",
+    label: "Oberflächen",
+    title: "Oberflächen mit Farbe, Textur, Rauheit, Metall und Transparenz bearbeiten",
+  },
+  {
+    kind: "assembly",
+    id: "attributes-assembly",
+    label: "Aufbauten",
+    title: "Aufbauten aus Schichten zusammenstellen",
   },
 ];
 
@@ -274,6 +305,9 @@ export function AttributeEditor({
               }
             />
           )}
+          {chosen === null || kind !== "assembly" ? null : (
+            <p className="attribute-total">{totalThickness(parameters, chosen.form, units)}</p>
+          )}
         </div>
       </div>
       {refusal === null ? null : (
@@ -291,6 +325,29 @@ export function AttributeEditor({
       </div>
     </form>
   );
+}
+
+/**
+ * „Gesamtdicke: …“ of the Assembly whose fields hold `form`: the sum of the thicknesses of
+ * its layers, in the length unit of `units`; „–“ while a layer holds no valid value.
+ */
+function totalThickness(
+  parameters: readonly ParameterDefinition[],
+  form: ParameterForm,
+  units: ProjectUnits,
+): string {
+  const layers = parameters.find((parameter) => parameter.key === "layers");
+  const rows = layers === undefined ? undefined : fieldValue(layers, form, units);
+  if (!Array.isArray(rows)) {
+    return "Gesamtdicke: –";
+  }
+  const sum = rows.reduce((total, row) => {
+    const thickness = row.find((cell) => cell.key === "thickness")?.value;
+    return total + (typeof thickness === "number" ? thickness : 0);
+  }, 0);
+  // Rounded to a nanometre, so that 0.015 + 0.3 + 0.05 shows as 0.365 does.
+  const rounded = Math.round(sum * 1e9) / 1e9;
+  return `Gesamtdicke: ${lengthText(rounded, units)} ${lengthSymbol(units)}`;
 }
 
 /** The name a draft shows in the list: what its field „Name“ holds. */

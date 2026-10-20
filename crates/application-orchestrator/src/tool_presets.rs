@@ -306,5 +306,7 @@ fn json_value(value: Option<&ParameterValue>) -> Value {
         }
         Some(ParameterValue::Text(text)) => Value::String(text.clone()),
         Some(ParameterValue::Switch(switch)) => Value::Bool(*switch),
+        // No tool has a table yet; the rows are written as the UI sends them.
+        Some(rows @ ParameterValue::Rows(_)) => serde_json::to_value(rows).unwrap_or(Value::Null),
     }
 }

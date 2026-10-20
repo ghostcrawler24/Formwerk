@@ -703,7 +703,11 @@ max: ParameterBound | null;
 /**
  * When the field applies; always without one.
  */
-condition: ParameterCondition | null }
+condition: ParameterCondition | null; 
+/**
+ * For [`ParameterKind::Table`], the columns of a row; none for the other kinds.
+ */
+columns: ParameterDefinition[] }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, and „Allgemein“ for
@@ -713,9 +717,9 @@ export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | 
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
- * and off, or a free text.
+ * and off, a free text, a colour `#rrggbb`, or a table of rows with a value per column.
  */
-export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text"
+export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table"
 /**
  * Something to choose: the value stored and its label.
  */
@@ -726,9 +730,10 @@ export type ParameterOption = { value: string; label: string }
 export type ParameterSetting = { key: string; value: ParameterValue | null }
 /**
  * The value of a parameter: a number (lengths in metres, angles in degrees), a text
- * (choices and IDs) or a switch.
+ * (choices, IDs and colours), a switch, or the rows of a table, each with a setting per
+ * column.
  */
-export type ParameterValue = number | string | boolean
+export type ParameterValue = number | string | boolean | ParameterSetting[][]
 /**
  * A Validation Error or Warning of the Project Kernel.
  */

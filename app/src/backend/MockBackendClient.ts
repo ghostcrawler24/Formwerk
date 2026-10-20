@@ -159,14 +159,18 @@ const MOCK_ATTRIBUTE_KINDS: readonly { kind: CadAttributeKind; prefix: string; l
   ];
 
 /**
- * The parameter list of an entry of `kind`, as the kernel describes it: a name, and for a
- * Layer whether it is shown.
+ * The parameter list of an entry of `kind`, as the kernel describes it, with the entries of
+ * `attributes` as the options of the fields that reference them.
  */
-function mockAttributeParameters(kind: CadAttributeKind): ParameterDefinition[] {
+function mockAttributeParameters(
+  kind: CadAttributeKind,
+  attributes: MockAttributes = MOCK_ATTRIBUTES,
+): ParameterDefinition[] {
   const parameter = (
     key: string,
     label: string,
     parameterKind: ParameterDefinition["kind"],
+    more: Partial<ParameterDefinition> = {},
   ): ParameterDefinition => ({
     key,
     label,
@@ -178,34 +182,308 @@ function mockAttributeParameters(kind: CadAttributeKind): ParameterDefinition[] 
     min: null,
     max: null,
     condition: null,
+    columns: [],
+    ...more,
   });
-  const list = [parameter("name", "Name", "text")];
-  if (kind === "layer") {
-    list.push(parameter("visible", "Sichtbar", "switch"));
+  const within = (low: number, high: number) => ({
+    min: { value: low, inclusive: true },
+    max: { value: high, inclusive: true },
+  });
+  const positive = { min: { value: 0, inclusive: false } };
+  const pen = (key: string, label: string, optional: boolean) =>
+    parameter(key, label, "integer", { optional, ...within(1, 255) });
+  const reference = (key: string, label: string, attributeKind: CadAttributeKind) =>
+    parameter(key, label, "cadAttribute", {
+      attributeKind,
+      options: attributes[attributeKind].map((entry) => ({
+        value: entry.id,
+        label: String(entry.values.name ?? ""),
+      })),
+    });
+  const name = parameter("name", "Name", "text");
+  switch (kind) {
+    case "layer":
+      return [name, parameter("visible", "Sichtbar", "switch")];
+    case "penSet":
+      return [
+        name,
+        parameter("pens", "Stifte", "table", {
+          columns: [
+            parameter("number", "Nummer", "integer", within(1, 255)),
+            parameter("color", "Farbe", "color"),
+            parameter("width", "Dicke (mm)", "number", positive),
+          ],
+        }),
+      ];
+    case "hatchPattern":
+      return [
+        name,
+        parameter("kind", "Art", "choice", {
+          options: [
+            { value: "solid", label: "Vollfläche" },
+            { value: "lines", label: "Linienscharen" },
+          ],
+        }),
+        parameter("lines", "Linienscharen", "table", {
+          optional: true,
+          condition: { key: "kind", values: ["lines"], negated: false },
+          columns: [
+            parameter("angle", "Winkel", "angle"),
+            parameter("spacing", "Abstand", "number", positive),
+            parameter("offset", "Versatz", "number"),
+          ],
+        }),
+        parameter("scale", "Gebunden an", "choice", {
+          options: [
+            { value: "paper", label: "Papier (mm)" },
+            { value: "model", label: "Modell (m)" },
+          ],
+        }),
+        pen("foregroundPen", "Vordergrundstift", false),
+        pen("backgroundPen", "Hintergrundstift", true),
+        parameter("opacity", "Deckkraft (%)", "integer", within(0, 100)),
+      ];
+    case "surface":
+      return [
+        name,
+        parameter("color", "Farbe", "color"),
+        parameter("texture", "Textur", "choice", {
+          optional: true,
+          options: [
+            ["beton", "Beton"],
+            ["ziegel", "Ziegel"],
+            ["putz", "Putz"],
+            ["holz", "Holz"],
+            ["daemmung", "Dämmung"],
+            ["metall", "Metall"],
+          ].map(([value, label]) => ({ value: `builtin:${value}`, label })),
+        }),
+        parameter("textureSize.0", "Texturbreite", "length", positive),
+        parameter("textureSize.1", "Texturhöhe", "length", positive),
+        parameter("roughness", "Rauheit", "number", within(0, 1)),
+        parameter("metalness", "Metall", "number", within(0, 1)),
+        parameter("transparency", "Transparenz", "number", within(0, 1)),
+      ];
+    case "buildingMaterial": {
+      const physical = (key: string, label: string) =>
+        parameter(key, label, "number", { optional: true, min: { value: 0, inclusive: true } });
+      return [
+        name,
+        reference("cutHatchRef", "Schnittschraffur", "hatchPattern"),
+        pen("cutForegroundPen", "Vordergrundstift", false),
+        pen("cutBackgroundPen", "Hintergrundstift", true),
+        reference("surfaceRef", "Oberfläche", "surface"),
+        parameter("priority", "Verschneidungspriorität", "integer", within(0, 999)),
+        physical("physical.conductivity", "Wärmeleitfähigkeit (W/mK)"),
+        physical("physical.density", "Rohdichte (kg/m³)"),
+        physical("physical.heatCapacity", "Wärmekapazität (J/kgK)"),
+      ];
+    }
+    case "assembly":
+      return [
+        name,
+        parameter("layers", "Schichten", "table", {
+          columns: [
+            reference("materialRef", "Baustoff", "buildingMaterial"),
+            parameter("thickness", "Dicke", "length", positive),
+            parameter("core", "Kern", "switch"),
+          ],
+        }),
+      ];
   }
-  return list;
+}
+
+/** A row of a table value: the settings of its cells, by column key. */
+function mockRow(cells: Record<string, ParameterValue | null>): ParameterSetting[] {
+  return Object.entries(cells).map(([key, value]) => ({ key, value }));
 }
 
 /** The values a new entry of `kind` starts with, like the kernel's. */
-function mockNewAttributeValues(kind: CadAttributeKind): Record<string, ParameterValue | null> {
-  return kind === "layer" ? { name: "Neuer Layer", visible: true } : { name: "Neu" };
+function mockNewAttributeValues(
+  kind: CadAttributeKind,
+  attributes: MockAttributes,
+): Record<string, ParameterValue | null> {
+  const first = (of: CadAttributeKind) => attributes[of][0]?.id ?? null;
+  switch (kind) {
+    case "layer":
+      return { name: "Neuer Layer", visible: true };
+    case "penSet":
+      return { name: "Neues Stiftset", pens: [mockRow({ number: 1, color: "#000000", width: 0.25 })] };
+    case "hatchPattern":
+      return {
+        name: "Neues Muster",
+        kind: "solid",
+        lines: null,
+        scale: "paper",
+        foregroundPen: 1,
+        backgroundPen: null,
+        opacity: 100,
+      };
+    case "surface":
+      return {
+        name: "Neue Oberfläche",
+        color: "#cccccc",
+        texture: null,
+        "textureSize.0": 1,
+        "textureSize.1": 1,
+        roughness: 0.5,
+        metalness: 0,
+        transparency: 0,
+      };
+    case "buildingMaterial":
+      return {
+        name: "Neuer Baustoff",
+        cutHatchRef: first("hatchPattern"),
+        cutForegroundPen: 1,
+        cutBackgroundPen: null,
+        surfaceRef: first("surface"),
+        priority: 500,
+      };
+    case "assembly": {
+      const material = first("buildingMaterial");
+      return {
+        name: "Neuer Aufbau",
+        layers:
+          material === null ? [] : [mockRow({ materialRef: material, thickness: 0.2, core: true })],
+      };
+    }
+  }
 }
 
-/** The CAD Attributes of a project the mock was given: its Layers, materials, Assemblies. */
+/**
+ * The CAD Attributes of a project the mock was given: its Layers, a Pen Set „Standard“, two
+ * Hatch Patterns, two Surfaces, its materials and its Assemblies.
+ */
 const MOCK_ATTRIBUTES: MockAttributes = {
   layer: MOCK_LAYERS.map(({ value, label }) => ({
     id: value,
     values: { name: label, visible: true },
   })),
-  penSet: [],
-  hatchPattern: [],
-  surface: [],
-  buildingMaterial: MOCK_MATERIALS.map(({ value, label }) => ({
-    id: value,
-    values: { name: label },
+  penSet: [
+    {
+      id: "pen-set-001",
+      values: {
+        name: "Standard",
+        pens: [
+          mockRow({ number: 1, color: "#000000", width: 0.13 }),
+          mockRow({ number: 2, color: "#000000", width: 0.25 }),
+          mockRow({ number: 9, color: "#ffffff", width: 0.1 }),
+        ],
+      },
+    },
+  ],
+  hatchPattern: [
+    {
+      id: "hatch-001",
+      values: {
+        name: "Vollfläche schwarz",
+        kind: "solid",
+        lines: null,
+        scale: "paper",
+        foregroundPen: 1,
+        backgroundPen: null,
+        opacity: 100,
+      },
+    },
+    {
+      id: "hatch-002",
+      values: {
+        name: "Schraffur 45°",
+        kind: "lines",
+        lines: [mockRow({ angle: 45, spacing: 2, offset: 0 })],
+        scale: "paper",
+        foregroundPen: 1,
+        backgroundPen: 9,
+        opacity: 100,
+      },
+    },
+  ],
+  surface: [
+    ["surface-001", "Beton", "#a6a6a6"],
+    ["surface-002", "Mauerwerk", "#b5651d"],
+  ].map(([id, name, color]) => ({
+    id,
+    values: {
+      name,
+      color,
+      texture: null,
+      "textureSize.0": 1,
+      "textureSize.1": 1,
+      roughness: 0.9,
+      metalness: 0,
+      transparency: 0,
+    },
   })),
-  assembly: MOCK_ASSEMBLIES.map(({ value, label }) => ({ id: value, values: { name: label } })),
+  buildingMaterial: MOCK_MATERIALS.map(({ value, label }, index) => ({
+    id: value,
+    values: {
+      name: label,
+      cutHatchRef: "hatch-002",
+      cutForegroundPen: 1,
+      cutBackgroundPen: 9,
+      surfaceRef: index === 0 ? "surface-001" : "surface-002",
+      priority: index === 0 ? 900 : 800,
+    },
+  })),
+  assembly: MOCK_ASSEMBLIES.map(({ value, label, layers }) => ({
+    id: value,
+    values: {
+      name: label,
+      // The thickest layer is the core, of the second material; the others of the first.
+      layers: layers.map((thickness) => {
+        const core = thickness === Math.max(...layers);
+        return mockRow({
+          materialRef: core ? "material-002" : "material-001",
+          thickness,
+          core,
+        });
+      }),
+    },
+  })),
 };
+
+/**
+ * The errors with which the kernel's validation blocks `attributes`: a priority outside 0 to
+ * 999, an Assembly without a layer, a pen number used twice.
+ */
+function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
+  const errors: ProjectDiagnostic[] = [];
+  const error = (kind: CadAttributeKind, entityId: string, message: string) =>
+    errors.push({
+      severity: "error",
+      entityId,
+      recordPath: `cad/${kind}.json`,
+      message,
+    });
+  for (const entry of attributes.buildingMaterial) {
+    const priority = entry.values.priority;
+    if (typeof priority !== "number" || priority < 0 || priority > 999) {
+      error(
+        "buildingMaterial",
+        entry.id,
+        `Building Material ${entry.id} priority must be an integer from 0 to 999`,
+      );
+    }
+  }
+  for (const entry of attributes.assembly) {
+    const layers = entry.values.layers;
+    if (!Array.isArray(layers) || layers.length === 0) {
+      error("assembly", entry.id, `Assembly ${entry.id} layers must contain at least one layer`);
+    }
+  }
+  for (const entry of attributes.penSet) {
+    const pens = Array.isArray(entry.values.pens) ? entry.values.pens : [];
+    const seen = new Set<unknown>();
+    for (const pen of pens) {
+      const number = pen.find((cell) => cell.key === "number")?.value;
+      if (seen.has(number)) {
+        error("penSet", entry.id, `Pen Set ${entry.id} pen number ${String(number)} is used twice`);
+      }
+      seen.add(number);
+    }
+  }
+  return errors;
+}
 
 /** The parameter list of the wall, as the kernel describes it, with the mock's attributes. */
 const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
@@ -239,6 +517,7 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
     min: null,
     max: null,
     condition: null,
+    columns: [],
     ...more,
   });
   return [
@@ -380,6 +659,7 @@ const MOCK_PROJECT_SETTINGS_PARAMETERS: ParameterDefinition[] = (() => {
     min: null,
     max: null,
     condition: null,
+    columns: [],
     ...more,
   });
   const decimals = (key: string) =>
@@ -1139,7 +1419,7 @@ export class MockBackendClient implements BackendClient {
       values: Readonly<Record<string, ParameterValue | null>>,
       kind: CadAttributeKind,
     ): ObjectParameter[] =>
-      mockAttributeParameters(kind).map(({ key }) => ({
+      mockAttributeParameters(kind, this.#attributes).map(({ key }) => ({
         key,
         value: values[key] ?? null,
         varied: false,
@@ -1148,8 +1428,8 @@ export class MockBackendClient implements BackendClient {
       status: "ok",
       data: MOCK_ATTRIBUTE_KINDS.map(({ kind }) => ({
         kind,
-        parameters: mockAttributeParameters(kind),
-        newValues: shown(mockNewAttributeValues(kind), kind),
+        parameters: mockAttributeParameters(kind, this.#attributes),
+        newValues: shown(mockNewAttributeValues(kind, this.#attributes), kind),
         entries: this.#attributes[kind].map((entry) => ({
           id: entry.id,
           name: String(entry.values.name ?? ""),
@@ -1245,6 +1525,7 @@ export class MockBackendClient implements BackendClient {
         message: `3D Object ${wallId} layerRef references missing Layer ${id}`,
       })),
     );
+    errors.push(...mockAttributeErrors(after));
     if (errors.length > 0) {
       return blocked(this.#state(project), "Die Attribute wurden nicht geändert", errors);
     }

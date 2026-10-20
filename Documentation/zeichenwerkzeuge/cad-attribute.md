@@ -1,6 +1,6 @@
 # Einstellungen (CAD-Attribute)
 
-**Stand:** Dateien, Prüfungen und Standardsatz gebaut in M3 ([#63](https://github.com/ghostcrawler24/Formwerk/issues/63)); Editoren und Darstellung folgen in M3
+**Stand:** Dateien, Prüfungen und Standardsatz gebaut in M3 ([#63](https://github.com/ghostcrawler24/Formwerk/issues/63)), Editoren in M3 ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74), [#75](https://github.com/ghostcrawler24/Formwerk/issues/75))
 
 - **Was:** Layer, Baustoffe, Oberflächen, Schraffur-Muster, Aufbauten (mehrschichtige Bauteile), Node-Vorlagen, Stifte, Profile, Einheiten.
 - **Gespeichert** gruppiert pro Art in `cad/`, je Datei `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Jeder Eintrag ist eine Project Entity mit eigener ID und steht mit ID, Art und Pfad im Project Index; die Bauteile verweisen darauf (`layerRef`, `materialRef`, `assemblyRef`). Neue IDs vergibt der Kernel über `id-counters.json` (siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden)).
@@ -42,6 +42,26 @@ Ein neues Projekt bekommt den Standardsatz, die IDs in dieser Reihenfolge über 
 „Wand anlegen“ setzt `layerRef` auf den Layer „Wand“, gibt es keinen solchen, auf den ersten Layer.
 
 **Projekte aus M1 und M2** haben kein `cad/` und kein `layerRef`. Beim Öffnen ergänzt der Application Orchestrator sie über die Kernel-Änderung „CAD-Attribute ergänzen“ (`CompleteCadAttributes`): Fehlen alle sechs Dateien, schreibt sie den Standardsatz, und jedes 3D Object ohne `layerRef` bekommt den Layer „Wand“ (sonst den ersten Layer), neben `references`; alle anderen Felder bleiben samt Reihenfolge. Das ist kein Undo-Schritt und erscheint als Working Changes bis zum nächsten Model Commit. Ein Projekt, das beides schon hat, bleibt unverändert.
+
+### Attribut-Editoren
+
+Das Menü *Attribute* hat je einen Editor für Layer, Stifte, Schraffur-Muster, Baustoffe, Oberflächen und Aufbauten ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74), [#75](https://github.com/ghostcrawler24/Formwerk/issues/75)). Links stehen die Einträge mit Suche, Neu, Duplizieren und Löschen (ausgegraut mit Zähler, solange ein Bauteil oder Attribut den Eintrag nutzt), rechts die Parameterliste des Eintrags, unten OK und Abbrechen. OK schickt alle Änderungen als eine Änderung „Attribute ändern“ (`ChangeCadAttributes`), einen Undo-Schritt.
+
+Die Parameterliste jeder Art beschreibt der Kernel (`cad_attribute_parameter_list`). Ihre Schlüssel sind die Felder oben; ein Feld in einem Objekt oder Array hat den Pfad mit Punkten (`physical.density`, `textureSize.0`). Listen von Zeilen sind Tabellen mit einer Spalte je Feld, im Editor mit Zeile hinzufügen, entfernen und nach oben oder unten verschieben:
+
+| Art | Felder im Editor |
+| --- | --- |
+| Layer | Name, Sichtbar |
+| Stifte | Name, Tabelle *Stifte* (Nummer, Farbe, Dicke in mm) |
+| Schraffur-Muster | Name, Art (Vollfläche, Linienscharen), Tabelle *Linienscharen* (Winkel, Abstand, Versatz; nur bei Linienscharen), Gebunden an (Papier, Modell), Vorder- und Hintergrundstift (leer = transparent), Deckkraft in % |
+| Oberflächen | Name, Farbe, Textur (leer oder eine mitgelieferte), Texturbreite und -höhe, Rauheit, Metall, Transparenz |
+| Baustoffe | Name, Schnittschraffur, Vorder- und Hintergrundstift, Oberfläche, Verschneidungspriorität, optional Wärmeleitfähigkeit, Rohdichte, Wärmekapazität |
+| Aufbauten | Name, Tabelle *Schichten* (Baustoff, Dicke, Kern) von links nach rechts; darunter die berechnete Gesamtdicke |
+
+- Leere Felder: Ein Hintergrundstift oder eine Textur ohne Wert wird als `null` geschrieben, ein leerer physikalischer Wert fällt weg. Ein Muster, das Vollfläche wird, verliert seine Linienscharen.
+- Ein neuer Eintrag beginnt gültig, z. B. ein Baustoff mit dem ersten Muster und der ersten Oberfläche des Projekts, ein Aufbau mit einer Schicht aus dem ersten Baustoff.
+- Werte außerhalb der Grenzen graut der Editor aus (OK ist gesperrt). Was die Prüfungen oben verbieten (Priorität außerhalb 0–999, Aufbau ohne Schicht, doppelte Stiftnummer, verwendeter Eintrag gelöscht), blockiert der Kernel; der Editor bleibt offen und zeigt dessen Meldung, z. B. `Die Attribute wurden nicht geändert: Pen Set pen-set-001 pen number 1 is used twice`.
+- Grundriss und 3D folgen sofort: Ändert sich ein Baustoff, Aufbau oder eine Oberfläche, gehen nur die Wände, die sie nutzen, wieder an die Geometry Engine (ihr Cache-Key enthält diese Einträge). Stifte und Schraffur-Muster ändern nur den Grundriss, ohne Engine.
 
 ## Layer, Stifte, Schraffuren und Baustoffe nach ArchiCAD-Art
 

@@ -627,6 +627,38 @@ body {
   gap: 8px;
 }
 
+.parameter-table {
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+
+.parameter-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.parameter-table th {
+  font-weight: normal;
+  text-align: left;
+  padding: 2px 4px;
+}
+
+.parameter-table td {
+  padding: 2px 4px;
+}
+
+.parameter-table .table-row-buttons {
+  white-space: nowrap;
+}
+
+.parameter-table > .btn {
+  justify-self: start;
+}
+
+.attribute-total {
+  margin: 8px 0 0;
+}
+
 .parameter-field .field-input[aria-invalid="true"] {
   border-color: var(--err, #d9534f);
 }

@@ -81,7 +81,7 @@ impl Orchestrator {
                     .into_iter()
                     .map(|parameter| definition(snapshot, parameter))
                     .collect(),
-                new_values: shown(project_kernel::new_cad_attribute_values(kind)),
+                new_values: shown(project_kernel::new_cad_attribute_values(snapshot, kind)),
                 entries: snapshot
                     .cad_attributes()
                     .iter()

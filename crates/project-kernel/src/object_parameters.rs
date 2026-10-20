@@ -65,6 +65,11 @@ pub enum ParameterKind {
     Switch,
     /// A free text, e.g. the address of the project.
     Text,
+    /// A colour `#rrggbb`, a text.
+    Color,
+    /// A list of rows, each with a value per column, e.g. the pens of a Pen Set or the
+    /// layers of an Assembly, in their order; its value is [`ParameterValue::Rows`].
+    Table(Vec<ParameterDefinition>),
 }
 
 /// One option of a [`ParameterKind::Choice`]: the value in the record and its label.
@@ -117,13 +122,14 @@ pub struct ParameterDefinition {
     pub condition: Option<ParameterCondition>,
 }
 
-/// The value of a parameter: a number for lengths, angles and numbers, a text for choices
-/// and references, a switch.
+/// The value of a parameter: a number for lengths, angles and numbers, a text for choices,
+/// references and colours, a switch, the rows of a table with a setting per column.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParameterValue {
     Number(f64),
     Text(String),
     Switch(bool),
+    Rows(Vec<Vec<ParameterSetting>>),
 }
 
 /// A parameter with its value, `None` for none: the value of a component, or one to set.
@@ -540,11 +546,10 @@ pub(crate) fn write_new_wall(
     }
     for setting in settings {
         if REFERENCE_LINE.contains(&setting.key.as_str()) {
-            let value = setting.value.as_ref().map(|value| match value {
-                ParameterValue::Number(number) => json_number(*number),
-                ParameterValue::Text(text) => Value::String(text.clone()),
-                ParameterValue::Switch(switch) => Value::Bool(*switch),
-            });
+            let value = setting
+                .value
+                .as_ref()
+                .map(|value| json_value(value, &ParameterKind::Number));
             if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
                 put(parameters, &setting.key, value);
             }
@@ -653,10 +658,21 @@ pub(crate) fn check_setting(
             true
         }
         (
-            ParameterKind::CadAttribute(_) | ParameterKind::Storey | ParameterKind::Text,
+            ParameterKind::CadAttribute(_)
+            | ParameterKind::Storey
+            | ParameterKind::Text
+            | ParameterKind::Color,
             ParameterValue::Text(_),
         ) => true,
         (ParameterKind::Switch, ParameterValue::Switch(_)) => true,
+        (ParameterKind::Table(columns), ParameterValue::Rows(rows)) => {
+            for row in rows {
+                for cell in row {
+                    check_setting(columns, cell, &format!("{key} of {owner}"))?;
+                }
+            }
+            true
+        }
         _ => false,
     };
     if fits {
@@ -668,11 +684,51 @@ pub(crate) fn check_setting(
             | ParameterKind::Number
             | ParameterKind::Integer => "a number",
             ParameterKind::Switch => "on or off",
+            ParameterKind::Table(_) => "a list of rows",
             _ => "a text",
         };
         Err(ProjectKernelError::invalid_change(format!(
             "{key} takes {expected}"
         )))
+    }
+}
+
+/// `value` as JSON, for a parameter of `kind`: a whole number without decimals, the rows of
+/// a table as objects with the fields of their columns in the order of the columns, a
+/// column without value left out.
+pub(crate) fn json_value(value: &ParameterValue, kind: &ParameterKind) -> Value {
+    match value {
+        // `check_setting` made sure a whole number is one.
+        ParameterValue::Number(number) if *kind == ParameterKind::Integer => {
+            Value::from(*number as i64)
+        }
+        ParameterValue::Number(number) => json_number(*number),
+        ParameterValue::Text(text) => Value::String(text.clone()),
+        ParameterValue::Switch(switch) => Value::Bool(*switch),
+        ParameterValue::Rows(rows) => {
+            let columns = match kind {
+                ParameterKind::Table(columns) => columns.as_slice(),
+                _ => &[],
+            };
+            Value::Array(
+                rows.iter()
+                    .map(|row| {
+                        let mut object = Map::new();
+                        for cell in row {
+                            let Some(value) = &cell.value else {
+                                continue;
+                            };
+                            let kind = columns
+                                .iter()
+                                .find(|column| column.key == cell.key)
+                                .map_or(&ParameterKind::Number, |column| &column.kind);
+                            object.insert(cell.key.clone(), json_value(value, kind));
+                        }
+                        Value::Object(object)
+                    })
+                    .collect(),
+            )
+        }
     }
 }
 
@@ -693,11 +749,10 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
             move_axis_up(json, offset - before);
         }
     }
-    let value = setting.value.as_ref().map(|value| match value {
-        ParameterValue::Number(number) => json_number(*number),
-        ParameterValue::Text(text) => Value::String(text.clone()),
-        ParameterValue::Switch(switch) => Value::Bool(*switch),
-    });
+    let value = setting
+        .value
+        .as_ref()
+        .map(|value| json_value(value, &ParameterKind::Number));
     let Some(object) = json.as_object_mut() else {
         return;
     };
@@ -817,6 +872,7 @@ fn check_condition(
         Some(ParameterValue::Text(text)) => text.clone(),
         Some(ParameterValue::Number(number)) => number.to_string(),
         Some(ParameterValue::Switch(switch)) => switch.to_string(),
+        Some(ParameterValue::Rows(rows)) => format!("{} rows", rows.len()),
         None => "none".to_string(),
     };
     Err(ProjectKernelError::invalid_change(format!(

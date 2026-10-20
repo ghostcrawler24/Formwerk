@@ -10,11 +10,70 @@ import { angleText, lengthSymbol, lengthText, parseLength, parseNumber } from ".
 
 /**
  * What the fields of a parameter list hold, by key: the text of a number field (a length in
- * the length unit of the project, an angle in its angle unit), the text of a text field, the
- * value of a choice (`""` for none), `"true"` or `"false"` of a switch; `""` where the
- * components have different values and nothing was entered.
+ * the length unit of the project, an angle in its angle unit), the text of a text or colour
+ * field, the value of a choice (`""` for none), `"true"` or `"false"` of a switch, the rows
+ * of a table as JSON (see {@link TableRow}); `""` where the components have different values
+ * and nothing was entered.
  */
 export type ParameterForm = Readonly<Record<string, string>>;
+
+/**
+ * A row of a table field: what the field of each column holds, by key, like a
+ * {@link ParameterForm}, and the values the row had when the dialog opened (`null` for a new
+ * row). A cell that still shows its value as it was keeps it, even if it is shown rounded.
+ */
+export interface TableRow {
+  readonly cells: Readonly<Record<string, string>>;
+  readonly original: readonly ParameterSetting[] | null;
+}
+
+/** The rows of the table field text `typed`; `null` if it holds none. */
+export function tableRows(typed: string): TableRow[] | null {
+  try {
+    const rows: unknown = JSON.parse(typed);
+    return Array.isArray(rows) ? (rows as TableRow[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The text of a table field with `rows`. */
+export function tableText(rows: readonly TableRow[]): string {
+  return JSON.stringify(rows);
+}
+
+/**
+ * A new row of a table with `columns`: the first option of a choice, a switch off, the
+ * other cells empty.
+ */
+export function newRow(columns: readonly ParameterDefinition[]): TableRow {
+  return {
+    cells: Object.fromEntries(
+      columns.map((column) => [
+        column.key,
+        column.kind === "switch" ? "false" : (column.options[0]?.value ?? ""),
+      ]),
+    ),
+    original: null,
+  };
+}
+
+/**
+ * The value of the cell of `column` in `row`: the value it had if it still shows it, else
+ * like {@link fieldValue}.
+ */
+export function cellValue(
+  column: ParameterDefinition,
+  row: TableRow,
+  units: ProjectUnits,
+): ParameterValue | null | undefined {
+  const typed = row.cells[column.key] ?? "";
+  const original = row.original?.find((cell) => cell.key === column.key);
+  if (original !== undefined && typed === text(column, original.value, units)) {
+    return original.value;
+  }
+  return valueOfText(column, typed, units);
+}
 
 /** The groups in the order of the dialog, with their headings. */
 export const PARAMETER_GROUPS: readonly {
@@ -90,7 +149,29 @@ function valueOfText(
   units: ProjectUnits,
 ): ParameterValue | null | undefined {
   const entered = typed.trim();
+  if (parameter.kind === "table") {
+    const rows = tableRows(entered);
+    if (rows === null) {
+      return undefined;
+    }
+    const values: ParameterSetting[][] = [];
+    for (const row of rows) {
+      const cells: ParameterSetting[] = [];
+      for (const column of parameter.columns) {
+        const value = cellValue(column, row, units);
+        if (value === undefined) {
+          return undefined;
+        }
+        cells.push({ key: column.key, value });
+      }
+      values.push(cells);
+    }
+    return values;
+  }
   if (isNumeric(parameter)) {
+    if (entered === "" && parameter.optional) {
+      return null;
+    }
     const number =
       parameter.kind === "length" ? parseLength(entered, units) : parseNumber(entered);
     if (number === null || (parameter.kind === "integer" && !Number.isInteger(number))) {
@@ -177,11 +258,16 @@ export function changedSettings(
     }
     const before = valueOf(values, parameter.key);
     const shown = valueOfText(parameter, initial[parameter.key] ?? "", units);
-    if (before === undefined || before.varied || shown !== value) {
+    if (before === undefined || before.varied || !sameValue(shown, value)) {
       settings.push({ key: parameter.key, value });
     }
   }
   return settings;
+}
+
+/** Whether `a` and `b` are the same value, the rows of a table cell by cell. */
+function sameValue(a: ParameterValue | null | undefined, b: ParameterValue | null): boolean {
+  return a === b || (Array.isArray(a) && Array.isArray(b) && JSON.stringify(a) === JSON.stringify(b));
 }
 
 function valueOf(values: readonly ObjectParameter[], key: string): ObjectParameter | undefined {
@@ -194,6 +280,20 @@ function text(
   value: ParameterValue | null,
   units: ProjectUnits,
 ): string {
+  if (parameter.kind === "table") {
+    const rows = Array.isArray(value) ? value : [];
+    return tableText(
+      rows.map((row) => ({
+        cells: Object.fromEntries(
+          parameter.columns.map((column) => [
+            column.key,
+            text(column, row.find((cell) => cell.key === column.key)?.value ?? null, units),
+          ]),
+        ),
+        original: row,
+      })),
+    );
+  }
   if (value === null) {
     return "";
   }

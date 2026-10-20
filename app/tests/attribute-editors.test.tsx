@@ -1,0 +1,183 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ProjectState } from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function musterhaus(): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  ];
+  return project;
+}
+
+function musterhausBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+}
+
+/** Opens Musterhaus and the menu „Attribute“. */
+async function openAttributesMenu(backend: MockBackendClient): Promise<void> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  const banner = screen.getByRole("banner");
+  fireEvent.click(await within(banner).findByRole("button", { name: "Attribute" }));
+}
+
+/** Opens the editor `name` of the menu „Attribute“; the editor once `first` is listed. */
+async function openEditor(
+  backend: MockBackendClient,
+  name: string,
+  first: RegExp,
+): Promise<HTMLElement> {
+  await openAttributesMenu(backend);
+  fireEvent.click(screen.getByRole("menuitem", { name }));
+  const dialog = await screen.findByRole("dialog", { name });
+  await within(within(dialog).getByRole("listbox", { name: "Einträge" })).findByRole("option", {
+    name: first,
+  });
+  return dialog;
+}
+
+test("the menu Attribute has an editor for each of the six kinds", async () => {
+  await openAttributesMenu(musterhausBackend());
+
+  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    "Layer",
+    "Stifte",
+    "Schraffur-Muster",
+    "Baustoffe",
+    "Oberflächen",
+    "Aufbauten",
+  ]);
+});
+
+test("the layers of an assembly can be reordered, changed and added, with the total thickness", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const dialog = await openEditor(backend, "Aufbauten", /Außenwand verputzt/);
+
+  expect(within(dialog).getByText("Gesamtdicke: 0.37 m")).toBeInTheDocument();
+  const layers = within(dialog).getByRole("table", { name: "Schichten" });
+  expect(within(layers).getAllByRole("row")).toHaveLength(4);
+  expect(within(layers).getByRole("textbox", { name: "Dicke (m) in Zeile 2" })).toHaveValue("0.30");
+
+  fireEvent.click(within(layers).getByRole("button", { name: "Zeile 1 nach unten" }));
+  fireEvent.change(within(layers).getByRole("textbox", { name: "Dicke (m) in Zeile 3" }), {
+    target: { value: "0.1" },
+  });
+  expect(within(dialog).getByText("Gesamtdicke: 0.42 m")).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Zeile hinzufügen" }));
+  fireEvent.change(within(layers).getByRole("textbox", { name: "Dicke (m) in Zeile 4" }), {
+    target: { value: "0.01" },
+  });
+  fireEvent.click(within(layers).getByRole("checkbox", { name: "Kern in Zeile 4" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Aufbauten" })).toBeNull());
+  const row = (material: string, thickness: number, core: boolean) => [
+    { key: "materialRef", value: material },
+    { key: "thickness", value: thickness },
+    { key: "core", value: core },
+  ];
+  expect(change).toHaveBeenCalledWith([
+    {
+      action: "change",
+      id: "assembly-001",
+      settings: [
+        {
+          key: "layers",
+          value: [
+            row("material-002", 0.3, true),
+            row("material-001", 0.015, false),
+            row("material-001", 0.1, false),
+            row("material-001", 0.01, true),
+          ],
+        },
+      ],
+    },
+  ]);
+});
+
+test("a pen number used twice is blocked with the core's message and the editor stays open", async () => {
+  const backend = musterhausBackend();
+  const dialog = await openEditor(backend, "Stifte", /Standard/);
+  const pens = within(dialog).getByRole("table", { name: "Stifte" });
+  expect(within(pens).getByRole("textbox", { name: "Dicke (mm) in Zeile 1" })).toHaveValue("0.13");
+
+  fireEvent.change(within(pens).getByRole("textbox", { name: "Nummer in Zeile 2" }), {
+    target: { value: "1" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Die Attribute wurden nicht geändert: Pen Set pen-set-001 pen number 1 is used twice",
+  );
+  expect(screen.getByRole("dialog", { name: "Stifte" })).toBeInTheDocument();
+});
+
+test("a building material gets another hatch pattern and priority, a surface a texture", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const dialog = await openEditor(backend, "Baustoffe", /Beton/);
+
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Schnittschraffur" }), {
+    target: { value: "hatch-001" },
+  });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Verschneidungspriorität" }), {
+    target: { value: "850" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+  expect(change).toHaveBeenCalledWith([
+    {
+      action: "change",
+      id: "material-001",
+      settings: [
+        { key: "cutHatchRef", value: "hatch-001" },
+        { key: "priority", value: 850 },
+      ],
+    },
+  ]);
+});
+
+test("the hatch pattern editor shows the line families only for lines", async () => {
+  const dialog = await openEditor(musterhausBackend(), "Schraffur-Muster", /Vollfläche/);
+  expect(within(dialog).queryByRole("table", { name: "Linienscharen" })).toBeNull();
+
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Art" }), {
+    target: { value: "lines" },
+  });
+
+  expect(within(dialog).getByRole("table", { name: "Linienscharen" })).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "OK" })).toBeEnabled();
+});
+
+test("a surface has a colour field and a supplied texture to choose", async () => {
+  const dialog = await openEditor(musterhausBackend(), "Oberflächen", /Beton/);
+
+  expect(within(dialog).getByLabelText("Farbe")).toHaveAttribute("type", "color");
+  expect(within(dialog).getByLabelText("Farbe")).toHaveValue("#a6a6a6");
+  const texture = within(dialog).getByRole("combobox", { name: "Textur" });
+  expect(within(texture).getByRole("option", { name: "Ziegel" })).toBeInTheDocument();
+});

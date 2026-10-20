@@ -10,10 +10,9 @@
 
 use serde_json::{Map, Value};
 
-use crate::numerical_interpretation::json_number;
 use crate::object_parameters::{
     ParameterBound, ParameterDefinition, ParameterGroup, ParameterKind, ParameterOption,
-    ParameterSetting, ParameterValue, check_setting,
+    ParameterSetting, ParameterValue, check_setting, json_value,
 };
 use crate::validation::ValidationDiagnostic;
 use crate::writing::format_project_record;
@@ -419,16 +418,12 @@ pub(crate) fn change_project_settings(
         ));
     };
     for setting in settings {
-        let whole = list.iter().any(|parameter| {
-            parameter.key == setting.key && parameter.kind == ParameterKind::Integer
-        });
-        let value = setting.value.as_ref().map(|value| match value {
-            // A whole number is written without decimals; `check_setting` made sure it is one.
-            ParameterValue::Number(number) if whole => Value::from(*number as i64),
-            ParameterValue::Number(number) => json_number(*number),
-            ParameterValue::Text(text) => Value::String(text.clone()),
-            ParameterValue::Switch(switch) => Value::Bool(*switch),
-        });
+        let kind = list
+            .iter()
+            .find(|parameter| parameter.key == setting.key)
+            .map_or(&ParameterKind::Text, |parameter| &parameter.kind);
+        // A whole number is written without decimals; `check_setting` made sure it is one.
+        let value = setting.value.as_ref().map(|value| json_value(value, kind));
         let path = if setting.key == "name" {
             vec!["name"]
         } else {

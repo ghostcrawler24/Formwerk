@@ -362,6 +362,7 @@ test("the parameter list marks a field without a valid number and leaves out fie
       min: null,
       max: null,
       condition: null,
+      columns: [],
     },
     {
       key: "count",
@@ -374,6 +375,7 @@ test("the parameter list marks a field without a valid number and leaves out fie
       min: { value: 1, inclusive: true },
       max: null,
       condition: { key: "mode", values: ["b"], negated: false },
+      columns: [],
     },
   ];
   const onEdit = vi.fn();
