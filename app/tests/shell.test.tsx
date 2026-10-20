@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
-import type { Place, Registration } from "../src/layout/contract";
+import { useLayoutContract, type Place, type Registration } from "../src/layout/contract";
 import { Shell } from "../src/layout/Shell";
 
 function musterhausBackend(): MockBackendClient {
@@ -143,4 +143,97 @@ test("a side panel without registrations takes no space and its toggle is greyed
   expect(screen.queryByRole("complementary", { name: "Rechtes Panel" })).not.toBeInTheDocument();
   expect(within(topbar).getByRole("button", { name: "Rechtes Panel" })).toBeDisabled();
   expect(within(topbar).getByRole("button", { name: "Linkes Panel" })).toBeEnabled();
+});
+
+function tabAt(name: string): Registration {
+  return { id: name, title: `Grundriss ${name}`, place: "center", component: <TestPanel name={name} /> };
+}
+
+/** The titles of the tabs, in their order. */
+function tabTitles(): string[] {
+  return screen.queryAllByRole("tab").map((tab) => tab.textContent ?? "");
+}
+
+test("the × of the active tab closes it and the tab to its right becomes active; only the active tab is mounted", () => {
+  render(<Shell registrations={[tabAt("EG"), tabAt("OG"), tabAt("DG")]} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss OG" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss OG schließen" }));
+
+  expect(tabTitles()).toEqual(["Grundriss EG", "Grundriss DG"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss DG");
+  expect(screen.getByRole("tabpanel", { name: "Grundriss DG" })).toHaveTextContent("DG: 0");
+  expect(screen.queryByRole("button", { name: /^(EG|OG): / })).not.toBeInTheDocument();
+});
+
+test("closing the active tab at the right end makes the tab to its left active; without open tabs the middle says so", () => {
+  render(<Shell registrations={[tabAt("EG"), tabAt("OG")]} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss OG" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss OG schließen" }));
+
+  expect(tabTitles()).toEqual(["Grundriss EG"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss EG");
+
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss EG schließen" }));
+
+  expect(tabTitles()).toEqual([]);
+  expect(within(screen.getByRole("main")).getByText("Keine View geöffnet.")).toBeInTheDocument();
+});
+
+test("closing a tab that is not active keeps the active one", () => {
+  render(<Shell registrations={[tabAt("EG"), tabAt("OG"), tabAt("DG")]} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss DG" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss EG schließen" }));
+
+  expect(tabTitles()).toEqual(["Grundriss OG", "Grundriss DG"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss DG");
+});
+
+/** A test component that opens the tab `id` through the layout contract. */
+function TabOpener({ id }: { id: string }) {
+  const { openTab } = useLayoutContract();
+  return (
+    <button type="button" onClick={() => openTab(id)}>
+      {`${id} öffnen`}
+    </button>
+  );
+}
+
+test("openTab opens a closed tab again, at its place, and makes it active", () => {
+  render(
+    <Shell
+      registrations={[
+        { id: "opener", title: "Öffner", place: "left", component: <TabOpener id="EG" /> },
+        tabAt("EG"),
+        tabAt("OG"),
+      ]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss EG schließen" }));
+  expect(tabTitles()).toEqual(["Grundriss OG"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "EG öffnen" }));
+
+  expect(tabTitles()).toEqual(["Grundriss EG", "Grundriss OG"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss EG");
+  expect(screen.getByRole("tabpanel", { name: "Grundriss EG" })).toHaveTextContent("EG: 0");
+});
+
+test("a new registration comes as an open tab although others are closed; one that goes is gone, closed or not, and comes back open", () => {
+  const { rerender } = render(<Shell registrations={[tabAt("EG"), tabAt("OG")]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss OG schließen" }));
+
+  rerender(<Shell registrations={[tabAt("EG"), tabAt("OG"), tabAt("DG")]} />);
+
+  expect(tabTitles()).toEqual(["Grundriss EG", "Grundriss DG"]);
+
+  rerender(<Shell registrations={[tabAt("DG")]} />);
+
+  expect(tabTitles()).toEqual(["Grundriss DG"]);
+
+  rerender(<Shell registrations={[tabAt("OG"), tabAt("DG")]} />);
+
+  expect(tabTitles()).toEqual(["Grundriss OG", "Grundriss DG"]);
 });

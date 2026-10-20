@@ -280,6 +280,20 @@ test("after OK the tab that was shown stays shown, also with a new Storey below 
   expect(screen.getByRole("img", { name: "Grundriss Erdgeschoss" })).toBeInTheDocument();
 });
 
+test("with the floor plans closed, a new Storey brings its tab open and active; the closed ones stay closed", async () => {
+  await openMusterhaus(backendWith(musterhaus({ upper: true })));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Obergeschoss schließen" }));
+  expect(screen.getByText("Keine View geöffnet.")).toBeInTheDocument();
+  const dialog = openStoreysAgain();
+  click(dialog, "Darüber einfügen");
+
+  click(dialog, "OK");
+
+  await waitFor(() => expect(tabs()).toEqual(["Grundriss Neues Geschoss"]));
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Neues Geschoss");
+});
+
 test("a blocked result keeps the popup open with the message and its list", async () => {
   const backend = backendWith(musterhaus());
   const message = "Die Geschosse wurden nicht geändert: Storey storey-002 must have a name that is not blank.";
@@ -491,6 +505,19 @@ test("OK after „Löschen“ sends the list without the row; accepted, the Stor
     { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
   ]);
   expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+});
+
+test("the tab of a deleted Storey that was closed does not come back", async () => {
+  await openMusterhaus(backendWith(musterhaus({ upper: true })));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Obergeschoss schließen" }));
+  const dialog = openStoreysAgain();
+
+  click(dialog, "Löschen");
+  click(dialog, "OK");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Erdgeschoss");
 });
 
 test("deleting a Storey with a wall on it is blocked: the popup stays open with the message, and nothing is deleted", async () => {

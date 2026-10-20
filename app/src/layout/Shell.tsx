@@ -12,6 +12,11 @@ import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractPr
  * active when tabs come or go beside it; only when it goes itself, the first one is
  * active. At most one dialog is open, modally over everything.
  *
+ * Every tab has a × that closes it; the shell remembers closed tabs by id, and `openTab`
+ * opens one again and makes it active. Closing the active tab makes the one to its right
+ * active, without one the one to its left; without open tabs the middle says „Keine View
+ * geöffnet.“. A registration that comes is open; one that goes is forgotten, closed or not.
+ *
  * Two toggles at the top right of the topbar (like VS Code) hide and show the left and the
  * right panel. A hidden panel takes no space, but its components stay mounted and keep
  * their state. A side panel without registrations takes no space either, and its toggle
@@ -25,6 +30,8 @@ export function Shell({ registrations }: { registrations: readonly Registration[
   const byId = useMemo(() => registrationsById(registrations), [registrations]);
   const [openDialogId, setOpenDialogId] = useState<string | null>(null);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  // The ids of the tabs closed with their ×, as long as they are registered.
+  const [closedTabIds, setClosedTabIds] = useState<ReadonlySet<string>>(() => new Set());
   const [leftShown, setLeftShown] = useState(true);
   const [rightShown, setRightShown] = useState(true);
 
@@ -54,18 +61,33 @@ export function Shell({ registrations }: { registrations: readonly Registration[
       },
       openTab(id) {
         require(id, "center");
+        setClosedTabIds((closed) => without(closed, id));
         setActiveTabId(id);
       },
     };
   }, []);
 
   const at = (place: Place) => registrations.filter((registration) => registration.place === place);
-  const tabs = at("center");
+  const centre = at("center");
+  // A closed tab whose registration is gone is forgotten: registered again, it is open.
+  const stillClosed = new Set([...closedTabIds].filter((id) => byId.get(id)?.place === "center"));
+  if (stillClosed.size !== closedTabIds.size) {
+    setClosedTabIds(stillClosed);
+  }
+  const tabs = centre.filter((tab) => !closedTabIds.has(tab.id));
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   // Remembers the tab shown, so that a new first tab does not take its place.
   if (activeTab !== undefined && activeTab.id !== activeTabId) {
     setActiveTabId(activeTab.id);
   }
+  const closeTab = (id: string) => {
+    if (id === activeTab?.id) {
+      const index = tabs.indexOf(activeTab);
+      const neighbour = tabs[index + 1] ?? tabs[index - 1];
+      setActiveTabId(neighbour === undefined ? null : neighbour.id);
+    }
+    setClosedTabIds((closed) => new Set(closed).add(id));
+  };
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
   const left = at("left");
   const right = at("right");
@@ -110,7 +132,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           hidden={!leftVisible}
         />
         <main className="shell-center">
-          <Tabs tabs={tabs} active={activeTab} onSelect={setActiveTabId} />
+          <Tabs tabs={tabs} active={activeTab} onSelect={setActiveTabId} onClose={closeTab} />
         </main>
         <SidePanel
           className="shell-right"
@@ -133,6 +155,16 @@ export function Shell({ registrations }: { registrations: readonly Registration[
       )}
     </LayoutContractProvider>
   );
+}
+
+/** `set` without `id`; `set` itself if it does not hold `id`. */
+function without(set: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  if (!set.has(id)) {
+    return set;
+  }
+  const rest = new Set(set);
+  rest.delete(id);
+  return rest;
 }
 
 /** A component in the topbar or the status bar, side by side with the others there. */
@@ -224,15 +256,17 @@ function PanelSection({ registration }: { registration: Registration }) {
   );
 }
 
-/** The middle: a tab per registration, with the active one below. */
+/** The middle: a tab per open registration, each with its ×, and the active one below. */
 function Tabs({
   tabs,
   active,
   onSelect,
+  onClose,
 }: {
   tabs: readonly Registration[];
   active: Registration | undefined;
   onSelect: (id: string) => void;
+  onClose: (id: string) => void;
 }) {
   const prefix = useId();
   if (active === undefined) {
@@ -245,18 +279,32 @@ function Tabs({
     <>
       <div className="shell-tabs" role="tablist">
         {tabs.map((tab) => (
-          <button
+          <div
             key={tab.id}
-            type="button"
-            id={tabId(tab)}
-            className="shell-tab"
-            role="tab"
-            aria-selected={tab === active}
-            aria-controls={tab === active ? panelId : undefined}
-            onClick={() => onSelect(tab.id)}
+            className={tab === active ? "shell-tab-item shell-tab-item--active" : "shell-tab-item"}
+            role="presentation"
           >
-            {tab.title}
-          </button>
+            <button
+              type="button"
+              id={tabId(tab)}
+              className="shell-tab"
+              role="tab"
+              aria-selected={tab === active}
+              aria-controls={tab === active ? panelId : undefined}
+              onClick={() => onSelect(tab.id)}
+            >
+              {tab.title}
+            </button>
+            <button
+              type="button"
+              className="shell-tab-close"
+              aria-label={`${tab.title} schließen`}
+              title={`${tab.title} schließen`}
+              onClick={() => onClose(tab.id)}
+            >
+              ×
+            </button>
+          </div>
         ))}
       </div>
       <div
