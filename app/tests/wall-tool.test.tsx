@@ -274,20 +274,20 @@ test("a click within 10 px of the reference line of a wall, between its ends, sn
   fireEvent.click(plan, { clientX: 600, clientY: 300 });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 
-  // From (2, 3) down to 6 px below the reference line of wall-001, far from its ends.
-  fireEvent.click(plan, { clientX: 500, clientY: 150 });
-  fireEvent.pointerMove(plan, { clientX: 500, clientY: 306, pointerId: 1 });
+  // From (1, 3) down to 6 px below the reference line of wall-001, far from its ends and middle.
+  fireEvent.click(plan, { clientX: 450, clientY: 150 });
+  fireEvent.pointerMove(plan, { clientX: 450, clientY: 306, pointerId: 1 });
   expect(viewportContent(plan)?.preview).toEqual([
-    { kind: "line", start: { x: 2, y: 3 }, end: { x: 2, y: 0 } },
-    { kind: "snapMarker", snap: "referenceLine", point: { x: 2, y: 0 }, text: "Auf Bezugslinie" },
+    { kind: "line", start: { x: 1, y: 3 }, end: { x: 1, y: 0 } },
+    { kind: "snapMarker", snap: "referenceLine", point: { x: 1, y: 0 }, text: "Auf Bezugslinie" },
   ]);
-  fireEvent.click(plan, { clientX: 500, clientY: 306 });
+  fireEvent.click(plan, { clientX: 450, clientY: 306 });
 
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({
       baseStorey: "storey-ground",
-      start: [2, 3],
-      end: [2, 0],
+      start: [1, 3],
+      end: [1, 0],
       connections: { start: [], end: [], endOnBody: ["wall-001"] },
     }),
   );

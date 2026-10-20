@@ -133,13 +133,13 @@ test("with the pointer within 10 px of the reference line between the ends, the 
   const plan = await openPlan(emptyBackend());
   await drawFirstWall(plan);
 
-  // 6 px below the reference line, at x = 2.
-  fireEvent.pointerMove(plan, { clientX: 500, clientY: 306, pointerId: 1 });
+  // 6 px below the reference line, at x = 1, far from its middle (2, 0).
+  fireEvent.pointerMove(plan, { clientX: 450, clientY: 306, pointerId: 1 });
   expect(markers(plan)).toEqual([
     {
       kind: "snapMarker",
       snap: "referenceLine",
-      point: { x: 2, y: 0 },
+      point: { x: 1, y: 0 },
       text: "Auf Bezugslinie",
     },
   ]);
@@ -182,5 +182,123 @@ test("„Wand teilen“ shows the snap marker like the wall tool", async () => {
       point: { x: 0, y: 0 },
       text: "Endpunkt",
     },
+  ]);
+});
+
+/** The mock with the walls `walls` on the Erdgeschoss of Musterhaus. */
+function wallsBackend(walls: Parameters<typeof mockStoreyScene>[1]): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [mockStoreyScene("storey-ground", walls)];
+  return new MockBackendClient({
+    recentProjects: [
+      {
+        folder: FOLDER,
+        name: "Musterhaus",
+        lastOpened: "2026-10-18T09:30:00Z",
+      },
+    ],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+test("with the pointer near the middle of a wall, the point lies exactly on the middle, marked „Mitte“, and a new wall ending there is connected to the body (T)", async () => {
+  const backend = emptyBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  await drawFirstWall(plan);
+
+  // From (2, 3) to 3 px right of and 4 px below the middle (2, 0) of wall-001.
+  fireEvent.click(plan, { clientX: 500, clientY: 150 });
+  fireEvent.pointerMove(plan, { clientX: 503, clientY: 304, pointerId: 1 });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "line", start: { x: 2, y: 3 }, end: { x: 2, y: 0 } },
+    { kind: "snapMarker", snap: "midpoint", point: { x: 2, y: 0 }, text: "Mitte" },
+  ]);
+  expect(plan).toHaveTextContent("Mitte");
+  fireEvent.click(plan, { clientX: 503, clientY: 304 });
+
+  expect(createWall).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      start: [2, 3],
+      end: [2, 0],
+      connections: { start: [], end: [], endOnBody: ["wall-001"] },
+    }),
+  );
+});
+
+test("with the pointer near the middle of an arc wall, the point lies on the middle of the arc", async () => {
+  // A half circle bulging to +y from (0, 0) to (4, 0), radius 2 around (2, 0): its middle is (2, 2).
+  const plan = await openPlan(
+    wallsBackend([
+      {
+        entityId: "wall-001",
+        start: { x: 0, y: 0 },
+        end: { x: 4, y: 0 },
+        measures: { arcAngle: 180 },
+      },
+    ]),
+  );
+  // The plan shows all: the footprint from (−0.12, 0) to (4.12, 2.12) fills it around (2, 1.06).
+  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
+  const near = { clientX: 400 + 4, clientY: 300 - scale * (2 - 1.06) };
+  // With the wall tool, 4 px beside the middle, along the arc.
+  fireEvent.click(await wallTool());
+  fireEvent.pointerMove(plan, { ...near, pointerId: 1 });
+  expect(markers(plan)).toEqual([
+    {
+      kind: "snapMarker",
+      snap: "midpoint",
+      point: { x: expect.closeTo(2, 9), y: expect.closeTo(2, 9) },
+      text: "Mitte",
+    },
+  ]);
+});
+
+test("with the pointer near where the extended reference lines of two walls cross, the point lies exactly there, marked „Schnittpunkt“, connected to nothing", async () => {
+  const backend = emptyBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  fireEvent.click(await wallTool());
+  // wall-001 from (0, 0) to (2, 0), wall-002 from (3, 1) to (3, 3): their lines cross at (3, 0).
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, { clientX: 500, clientY: 300 });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  fireEvent.click(plan, { clientX: 550, clientY: 250 });
+  fireEvent.click(plan, { clientX: 550, clientY: 150 });
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+
+  // 4 px right of and 3 px above (3, 0).
+  fireEvent.pointerMove(plan, { clientX: 554, clientY: 297, pointerId: 1 });
+  expect(markers(plan)).toEqual([
+    { kind: "snapMarker", snap: "intersection", point: { x: 3, y: 0 }, text: "Schnittpunkt" },
+  ]);
+  expect(plan).toHaveTextContent("Schnittpunkt");
+
+  // A wall from there to (5, 2) is connected to nothing.
+  fireEvent.click(plan, { clientX: 554, clientY: 297 });
+  fireEvent.click(plan, { clientX: 650, clientY: 200 });
+  expect(createWall).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      start: [3, 0],
+      end: [5, 2],
+      connections: { start: [], end: [] },
+    }),
+  );
+});
+
+test("a wall end within the radius wins over a middle that is nearer", async () => {
+  // wall-001 from (0, 0) to (0.2, 0) at 50 px per metre: 10 px long, its middle 5 px from each end.
+  const plan = await openPlan(emptyBackend());
+  fireEvent.click(await wallTool());
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, { clientX: 410, clientY: 300 });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+
+  // 3 px from the start, 2 px from the middle.
+  fireEvent.pointerMove(plan, { clientX: 403, clientY: 300, pointerId: 1 });
+  expect(markers(plan)).toEqual([
+    { kind: "snapMarker", snap: "endpoint", point: { x: 0, y: 0 }, text: "Endpunkt" },
   ]);
 });

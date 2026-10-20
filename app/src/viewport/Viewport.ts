@@ -251,11 +251,13 @@ export interface PreviewOutlines {
 
 /**
  * The kind of a snap (Fangart), which picks the symbol of its marker: a wall end
- * (`"endpoint"`, „Endpunkt“) or a point on the reference line of a wall between its ends
- * (`"referenceLine"`, „Auf Bezugslinie“). A new kind is a new value here and a symbol in
- * the viewport.
+ * (`"endpoint"`, „Endpunkt“), the middle of the reference line of a wall (`"midpoint"`,
+ * „Mitte“), the point where the reference lines of two walls cross, extended beyond their
+ * ends (`"intersection"`, „Schnittpunkt“), or a point on the reference line of a wall
+ * between its ends (`"referenceLine"`, „Auf Bezugslinie“). A new kind is a new value here
+ * and a symbol in the viewport.
  */
-export type SnapKind = "endpoint" | "referenceLine";
+export type SnapKind = "endpoint" | "midpoint" | "intersection" | "referenceLine";
 
 /**
  * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the
@@ -1484,7 +1486,8 @@ function overScene<T extends Line | Points>(shape: T): T {
 
 /**
  * The symbol of a snap marker of the kind `snap`, as line pieces around its point, from −1
- * to 1 for half its size: a square on a wall end, a cross on a reference line.
+ * to 1 for half its size: a square on a wall end, a triangle on a middle, a diamond on an
+ * intersection, a cross on a reference line.
  */
 function snapSymbol(snap: SnapKind): PlanSegment[] {
   switch (snap) {
@@ -1494,6 +1497,19 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
         [1, -1],
         [1, 1],
         [-1, 1],
+      ]);
+    case "midpoint":
+      return edges([
+        [-1, -1],
+        [1, -1],
+        [0, 1],
+      ]);
+    case "intersection":
+      return edges([
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
       ]);
     case "referenceLine":
       return [

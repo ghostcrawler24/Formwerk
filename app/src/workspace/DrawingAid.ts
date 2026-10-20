@@ -1,5 +1,12 @@
 import type { SceneWall, WallEnd, WallEndRef } from "../backend/BackendClient";
-import { WALL_ENDS, alongAndAcross, axisPoint, pointBeside } from "../plan/WallPlan";
+import {
+  WALL_ENDS,
+  alongAndAcross,
+  axisArc,
+  axisPoint,
+  pointBeside,
+  wallLength,
+} from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
 import { pointToMillimetres } from "./Millimetres";
 
@@ -96,19 +103,110 @@ function snapToReferenceLine(
     return null;
   }
   const [x, y] = pointBeside(nearest.wall, nearest.along, 0);
-  // To 1e-9 m like the kernel, which keeps the point on the line within its tolerance;
-  // `+ 0` turns −0 into 0.
-  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
   return {
-    point: { x: round(x), y: round(y) },
+    point: { x: toNanometres(x), y: toNanometres(y) },
     connections: [],
     bodies: [nearest.wall.entityId],
   };
 }
 
+/**
+ * `metres` to 1e-9 m like the kernel, which keeps a point on a line within its tolerance;
+ * `+ 0` turns −0 into 0.
+ */
+function toNanometres(metres: number): number {
+  return Math.round(metres * 1e9) / 1e9 + 0;
+}
+
+/**
+ * The middle of the reference line of one of `walls` nearest to `pointer`, within
+ * {@link SNAP_PIXELS} on the screen, at the scale of the view: of the straight axis or of the
+ * arc. It lies on the reference line, so a wall ending there is connected to the body of
+ * that wall (T). `null` if there is none; of two middles equally near, the first in the
+ * order of `walls` wins.
+ */
+function snapToMidpoint(
+  pointer: ViewportPointer,
+  walls: readonly SceneWall[],
+): ConnectedPoint | null {
+  const radius = SNAP_PIXELS / pointer.pixelsPerMetre;
+  let nearest: { wall: SceneWall; x: number; y: number; distance: number } | null = null;
+  for (const wall of walls) {
+    const length = wallLength(wall);
+    if (!(length > 0)) {
+      continue;
+    }
+    const [x, y] = pointBeside(wall, length / 2, 0);
+    const distance = Math.hypot(x - pointer.point.x, y - pointer.point.y);
+    if (distance <= radius && (nearest === null || distance < nearest.distance)) {
+      nearest = { wall, x, y, distance };
+    }
+  }
+  if (nearest === null) {
+    return null;
+  }
+  return {
+    point: { x: toNanometres(nearest.x), y: toNanometres(nearest.y) },
+    connections: [],
+    bodies: [nearest.wall.entityId],
+  };
+}
+
+/**
+ * The point nearest to `pointer`, within {@link SNAP_PIXELS} on the screen, at the scale of
+ * the view, where the reference lines of two straight walls of `walls` cross, both extended
+ * beyond their ends, even where the walls do not touch. It connects nothing. `null` if there
+ * is none; parallel lines do not cross, arcs are left out.
+ */
+function snapToIntersection(
+  pointer: ViewportPointer,
+  walls: readonly SceneWall[],
+): ConnectedPoint | null {
+  const radius = SNAP_PIXELS / pointer.pixelsPerMetre;
+  const lines = walls.filter((wall) => axisArc(wall) === null && wallLength(wall) > 0);
+  let nearest: { x: number; y: number; distance: number } | null = null;
+  for (let first = 0; first < lines.length; first++) {
+    for (let second = first + 1; second < lines.length; second++) {
+      const crossing = lineCrossing(lines[first], lines[second]);
+      if (crossing === null) {
+        continue;
+      }
+      const [x, y] = crossing;
+      const distance = Math.hypot(x - pointer.point.x, y - pointer.point.y);
+      if (distance <= radius && (nearest === null || distance < nearest.distance)) {
+        nearest = { x, y, distance };
+      }
+    }
+  }
+  if (nearest === null) {
+    return null;
+  }
+  return { point: { x: toNanometres(nearest.x), y: toNanometres(nearest.y) }, connections: [] };
+}
+
+/**
+ * Where the straight axes of `a` and `b`, extended without end, cross, as [x, y]; `null` for
+ * parallel axes.
+ */
+function lineCrossing(a: SceneWall, b: SceneWall): [number, number] | null {
+  const [[ax, ay], [aEndX, aEndY]] = a.axis;
+  const [[bx, by], [bEndX, bEndY]] = b.axis;
+  const [adx, ady] = [aEndX - ax, aEndY - ay];
+  const [bdx, bdy] = [bEndX - bx, bEndY - by];
+  const cross = adx * bdy - ady * bdx;
+  // Parallel within a sine of 1e-9 between the axes.
+  if (Math.abs(cross) <= 1e-9 * Math.hypot(adx, ady) * Math.hypot(bdx, bdy)) {
+    return null;
+  }
+  const share = ((bx - ax) * bdy - (by - ay) * bdx) / cross;
+  return [ax + share * adx, ay + share * ady];
+}
+
 /** The hint text of the snap marker of each kind of snap (Fangart). */
 export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   endpoint: "Endpunkt",
+  midpoint: "Mitte",
+  intersection: "Schnittpunkt",
   referenceLine: "Auf Bezugslinie",
 };
 
@@ -116,7 +214,10 @@ export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
 export interface DrawingAidInput {
   /** The pointer of the viewport, moved or clicked, in project coordinates. */
   readonly pointer: ViewportPointer;
-  /** The walls of the Storey, whose ends and reference lines the pointer snaps to. */
+  /**
+   * The walls of the Storey, to whose ends, middles, crossings and reference lines the
+   * pointer snaps.
+   */
   readonly walls: readonly SceneWall[];
   /**
    * The point the tool goes out from (Ausgangspunkt), if it has one: the first point of
@@ -143,8 +244,10 @@ export interface DrawingAid {
 /**
  * The drawing aid (Zeichenhilfe), one for every tool that sets points: the point the pointer
  * of `input` sets among its walls. In this order it is a wall end it snaps to (see
- * {@link snapToWallEnd}), a point on a reference line it snaps to (see
- * {@link snapToReferenceLine}), or else the pointer to the millimetre, connected to nothing.
+ * {@link snapToWallEnd}), the middle of a wall (see {@link snapToMidpoint}), the crossing of
+ * two reference lines (see {@link snapToIntersection}), a point on a reference line it snaps
+ * to (see {@link snapToReferenceLine}), or else the pointer to the millimetre, connected to
+ * nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
  * its hint text ({@link SNAP_TEXTS}). With the snap off (`snapping` false), it is always
  * the pointer to the millimetre.
@@ -154,6 +257,8 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
   const snapped: [SnapKind, ConnectedPoint | null][] = snapping
     ? [
         ["endpoint", snapToWallEnd(pointer, walls)],
+        ["midpoint", snapToMidpoint(pointer, walls)],
+        ["intersection", snapToIntersection(pointer, walls)],
         ["referenceLine", snapToReferenceLine(pointer, walls)],
       ]
     : [];
