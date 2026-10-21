@@ -18,7 +18,7 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
  * selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in the
  * units of the project; otherwise nothing. Its values come from the parameter list of the
  * wall and from `objectParameters`, loaded anew for every new scene, so the infobox follows
- * Rückgängig, Wiederholen and every other change. „Dicke“ goes to the core as
+ * Rückgängig, Wiederholen and every other change. „Dicke“ and „Höhe“ go to the core as
  * `changeObjectParameters` (the Undo Step „Einstellungen ändern“); before it the infobox
  * calls `onChange`, so an input begun on the selection stops, and the answer of the backend
  * goes to `handleChange`. „Bezugsseite“ runs `switchReferenceSide`, the run of the action
@@ -46,7 +46,7 @@ export function useWallInfobox({
   const fields =
     wall === undefined || loaded === null
       ? []
-      : wallFields({ thickness: wall.thickness, ...loaded }, format, {
+      : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded }, format, {
           parameter: async (key, value) => {
             onChange();
             handleChange(await backend.changeObjectParameters([wall.entityId], [{ key, value }]));
@@ -108,11 +108,12 @@ export function infoboxLengthFormat(units: ProjectUnits): LengthFormat {
 
 /**
  * What the infobox shows of a wall, drawn or (with the tool „Wand“) the next one: its
- * resolved total thickness, the parameter list of the wall and the values of its
- * parameters.
+ * resolved total thickness, its resolved height, the parameter list of the wall and the
+ * values of its parameters.
  */
 export interface WallSource extends WallParameters {
   readonly thickness: number;
+  readonly height: number;
 }
 
 /** What changing each field does; the source decides (the project or the presets). */
@@ -126,9 +127,11 @@ export interface WallFieldChanges {
 /**
  * The fields of the infobox for the wall `source`, in their order: „Dicke“ (a length, read
  * only while the parameter list says the thickness does not apply, i.e. with an Assembly,
- * then the total thickness of the Assembly) and „Bezugsseite“ (the label of its option, with
- * the button to switch on). Each field takes its label from the parameter list; one whose
- * parameter the list lacks is left out. Further fields (height, Assembly, …) come in here.
+ * then the total thickness of the Assembly), „Höhe“ (a length, read only while the height
+ * does not apply, i.e. with a Top Storey, then the resolved height up to it) and
+ * „Bezugsseite“ (the label of its option, with the button to switch on). Each field takes
+ * its label from the parameter list; one whose parameter the list lacks is left out. Further
+ * fields (Assembly, …) come in here.
  */
 export function wallFields(
   source: WallSource,
@@ -148,6 +151,20 @@ export function wallFields(
       readOnly,
       note: readOnly ? "Dicke aus dem Aufbau" : undefined,
       onCommit: (metres) => change.parameter("thickness", metres),
+    });
+  }
+  const height = parameterOf(source, "height");
+  if (height !== undefined) {
+    const readOnly = !applies(source, height);
+    fields.push({
+      kind: "length",
+      id: "height",
+      label: height.label,
+      value: source.height,
+      format,
+      readOnly,
+      note: readOnly ? "Höhe bis zum oberen Geschoss" : undefined,
+      onCommit: (metres) => change.parameter("height", metres),
     });
   }
   const side = parameterOf(source, "referenceSide");

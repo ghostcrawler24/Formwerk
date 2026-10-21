@@ -78,7 +78,7 @@ test("with exactly one selected wall the infobox shows its thickness and Referen
   fireEvent.click(plan, ON_WALL_001);
 
   expect(await thicknessField()).toHaveValue("0.24");
-  expect(within(infobox()).getByText("m")).toBeInTheDocument();
+  expect(within(infobox()).getAllByText("m")).toHaveLength(2);
   expect(await within(infobox()).findByText("Mitte")).toBeInTheDocument();
   expect(
     within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" }),
@@ -134,7 +134,7 @@ test("the thickness is shown and typed in the units of the project, a sum includ
   fireEvent.click(plan, ON_WALL_001);
   const field = await thicknessField();
   expect(field).toHaveValue("24.0");
-  expect(within(infobox()).getByText("cm")).toBeInTheDocument();
+  expect(within(infobox()).getAllByText("cm")).toHaveLength(2);
 
   fireEvent.change(field, { target: { value: "30 + 6,5" } });
   fireEvent.keyDown(field, { key: "Enter" });
@@ -263,6 +263,118 @@ test("a wall with an Assembly shows its total thickness read-only, and the infob
   expect(field).toHaveValue("0.37");
   expect(field).toHaveAccessibleDescription("Dicke aus dem Aufbau");
   fireEvent.change(field, { target: { value: "0.5" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.blur(field);
+  expect(change).not.toHaveBeenCalled();
+});
+
+/** The field „Höhe“ of the infobox, once it is there. */
+async function heightField(): Promise<HTMLInputElement> {
+  return (await within(infobox()).findByRole("textbox", { name: "Höhe" })) as HTMLInputElement;
+}
+
+test("the infobox shows the height of the one selected wall between thickness and Reference Side; a new one goes to the core rounded, as „Einstellungen ändern“, and Rückgängig shows the old one", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  const field = await heightField();
+  expect(field).toHaveValue("2.80");
+  expect(field).not.toHaveAttribute("readonly");
+  expect(
+    within(infobox())
+      .getAllByRole("textbox")
+      .map((box) => box.getAttribute("aria-label")),
+  ).toEqual(["Dicke", "Höhe"]);
+  expect(
+    field.compareDocumentPosition(
+      within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" }),
+    ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+
+  fireEvent.change(field, { target: { value: "2,5004" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.blur(field);
+
+  await waitFor(() => expect(field).toHaveValue("2.50"));
+  expect(change).toHaveBeenCalledOnce();
+  expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "height", value: 2.5 }]);
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute(
+      "title",
+      "Rückgängig: Einstellungen ändern (Strg+Z)",
+    ),
+  );
+
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await waitFor(() => expect(field).toHaveValue("2.80"));
+
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  await waitFor(() =>
+    expect(within(infobox()).queryByRole("textbox", { name: "Höhe" })).toBeNull(),
+  );
+});
+
+test("the height field marks no number, takes Escape back and shows a blocked height as a toast", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const before = await backend.projectState();
+  if (before.status !== "ok") {
+    throw new Error(before.error.message);
+  }
+  const message =
+    "Die Einstellungen wurden nicht geändert: wall wall-001 parameters.height is too large";
+  const change = vi.spyOn(backend, "changeObjectParameters").mockResolvedValueOnce({
+    status: "ok",
+    data: { status: "blocked", report: [], message, state: before.data },
+  });
+  fireEvent.click(plan, ON_WALL_001);
+  const field = await heightField();
+
+  fireEvent.change(field, { target: { value: "0" } });
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(field).toHaveValue("2.80");
+  expect(field).toHaveAttribute("aria-invalid", "false");
+
+  fireEvent.change(field, { target: { value: "99" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "height", value: 99 }]);
+  await waitFor(() => expect(field).toHaveValue("2.80"));
+});
+
+test("a wall with a Top Storey shows its height read-only", async () => {
+  const project = musterhaus();
+  project.storeys = [
+    ...project.storeys,
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  expect(await heightField()).not.toHaveAttribute("readonly");
+
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  fireEvent.change(await within(dialog).findByRole("combobox", { name: "Oberes Geschoss" }), {
+    target: { value: "storey-upper" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  change.mockClear();
+
+  const field = await heightField();
+  await waitFor(() => expect(field).toHaveAttribute("readonly"));
+  expect(field).toHaveValue("2.80");
+  expect(field).toHaveAccessibleDescription("Höhe bis zum oberen Geschoss");
+  fireEvent.change(field, { target: { value: "2.5" } });
   fireEvent.keyDown(field, { key: "Enter" });
   fireEvent.blur(field);
   expect(change).not.toHaveBeenCalled();
