@@ -250,6 +250,68 @@ function snapToMidpoint(
 }
 
 /**
+ * The centre (Zentrum) of the arc of the reference line of one of the arc walls of `walls`
+ * nearest to `point`, within `radius`. It connects nothing. `null` if there is none;
+ * straight walls have no centre; of two centres equally near, the first in the order of
+ * `walls` wins.
+ */
+function snapToCenter(
+  point: ProjectPoint,
+  radius: number,
+  walls: readonly SceneWall[],
+): ConnectedPoint | null {
+  const centres = walls.flatMap((wall) => {
+    const arc = axisArc(wall);
+    return arc === null ? [] : [[arc.centre.x, arc.centre.y] as const];
+  });
+  const nearest = nearestWithin(centres, radius, (centre) => distanceTo(point, centre));
+  return nearest === null ? null : { point: toNanometres(nearest), connections: [] };
+}
+
+/**
+ * The point of contact (Tangente) nearest to `point`, within `radius`, of a tangent from
+ * `origin` to the arc of the reference line of one of the arc walls of `walls`: of the two
+ * points where the tangents from `origin` touch the circle of the arc, those strictly between
+ * the ends of the arc. It connects nothing. `null` without `origin`, with `origin` on or
+ * inside every circle, or if there is none; straight walls have no tangent; of two points
+ * equally near, the first in the order of `walls` wins.
+ */
+function snapToTangent(
+  point: ProjectPoint,
+  radius: number,
+  walls: readonly SceneWall[],
+  origin: ProjectPoint | undefined,
+): ConnectedPoint | null {
+  if (origin === undefined) {
+    return null;
+  }
+  const touches = walls.flatMap((wall) => {
+    const arc = axisArc(wall);
+    if (arc === null) {
+      return [];
+    }
+    const { centre } = arc;
+    const distance = Math.hypot(origin.x - centre.x, origin.y - centre.y);
+    if (!(distance > arc.radius)) {
+      return [];
+    }
+    // Seen from the centre, the points of contact lie acos(r/d) to either side of the origin.
+    const towards = Math.atan2(origin.y - centre.y, origin.x - centre.x);
+    const aside = Math.acos(arc.radius / distance);
+    return [towards - aside, towards + aside].flatMap((angle) => {
+      const touch: [number, number] = [
+        centre.x + arc.radius * Math.cos(angle),
+        centre.y + arc.radius * Math.sin(angle),
+      ];
+      const { along, length } = alongAndAcross(wall, { x: touch[0], y: touch[1] });
+      return along > 0 && along < length ? [touch] : [];
+    });
+  });
+  const nearest = nearestWithin(touches, radius, (touch) => distanceTo(point, touch));
+  return nearest === null ? null : { point: toNanometres(nearest), connections: [] };
+}
+
+/**
  * The point nearest to `point`, within `radius`, where the reference lines of two straight
  * walls of `walls` cross, both extended beyond their ends, even where the walls do not touch.
  * It connects nothing. `null` if there is none; parallel lines do not cross, arcs are left
@@ -544,8 +606,10 @@ function crossEdge(
 export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   endpoint: "Endpunkt",
   midpoint: "Mitte",
+  center: "Zentrum",
   intersection: "Schnittpunkt",
   perpendicular: "Lot",
+  tangent: "Tangente",
   referenceLine: "Auf Bezugslinie",
   edge: "Kante",
   userOrigin: "Benutzerursprung",
@@ -688,11 +752,13 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
  * The drawing aid (Zeichenhilfe), one for every tool that sets points: the point the pointer
  * of `input` sets among its walls. In this order it is a wall end it snaps to (see
  * {@link snapToWallEnd}), the user origin of `aids` (see {@link snapToUserOrigin}), the
- * middle of a wall (see {@link snapToMidpoint}), a point of the special snap chosen in
+ * middle of a wall (see {@link snapToMidpoint}), the centre of an arc wall (see
+ * {@link snapToCenter}), a point of the special snap chosen in
  * `aids.specialSnap` (Teilung, Abstand; see {@link snapToSpecial}), with its own hint text,
  * e.g. „Teilung 1/3“, the crossing of two reference lines (see
  * {@link snapToIntersection}), with `origin` the foot of the perpendicular from there onto
- * a reference line (see {@link snapToPerpendicular}), a point on a reference line it snaps to (see
+ * a reference line (see {@link snapToPerpendicular}) or the point of contact of a tangent
+ * from there to an arc wall (see {@link snapToTangent}), a point on a reference line it snaps to (see
  * {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
  * (see {@link snapToEdge}), or else the pointer to the millimetre, connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
@@ -757,6 +823,7 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
     ["endpoint", () => snapToWallEnd(around, radius, walls)],
     ["userOrigin", () => snapToUserOrigin(around, radius, aids.userOrigin)],
     ["midpoint", () => snapToMidpoint(around, radius, walls)],
+    ["center", () => snapToCenter(around, radius, walls)],
     [
       special?.kind ?? "division",
       () =>
@@ -766,6 +833,7 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
     ],
     ["intersection", () => snapToIntersection(around, radius, walls)],
     ["perpendicular", () => snapToPerpendicular(around, radius, walls, origin)],
+    ["tangent", () => snapToTangent(around, radius, walls, origin)],
     [
       "referenceLine",
       () =>

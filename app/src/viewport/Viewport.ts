@@ -277,7 +277,9 @@ export interface PreviewOutlines {
  * tool goes out from onto the reference line of a wall (`"perpendicular"`, „Lot“),
  * or a point on the reference line of a wall
  * between its ends (`"referenceLine"`, „Auf Bezugslinie“), or a point on a long edge of a
- * wall (`"edge"`, „Kante“), or the user origin (`"userOrigin"`, „Benutzerursprung“), or a
+ * wall (`"edge"`, „Kante“), or the user origin (`"userOrigin"`, „Benutzerursprung“), or the
+ * centre of an arc wall (`"center"`, „Zentrum“), or the point of contact of a tangent to an
+ * arc wall (`"tangent"`, „Tangente“), or a
  * point of the special snap (Sonderfang) on a reference line: a division point
  * (`"division"`, „Teilung 1/3“) or a point at a distance from an end (`"distance"`, „Abstand
  * 1.20 m“). A new kind is a new value here and a symbol in the viewport.
@@ -285,8 +287,10 @@ export interface PreviewOutlines {
 export type SnapKind =
   | "endpoint"
   | "midpoint"
+  | "center"
   | "intersection"
   | "perpendicular"
+  | "tangent"
   | "referenceLine"
   | "edge"
   | "userOrigin"
@@ -1832,10 +1836,22 @@ function overScene<T extends Line | Points>(shape: T): T {
 }
 
 /**
+ * The corners of a circle around (`x`, `y`) with `radius`, as a polygon of twelve corners
+ * for a symbol of a snap marker.
+ */
+function circleCorners(x: number, y: number, radius: number): [number, number][] {
+  return Array.from({ length: 12 }, (_, index): [number, number] => {
+    const angle = (index * Math.PI) / 6;
+    return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)];
+  });
+}
+
+/**
  * The symbol of a snap marker of the kind `snap`, as line pieces around its point, from −1
- * to 1 for half its size: a square on a wall end, a triangle on a middle, a diamond on an
- * intersection, the sign ⊥ on the foot of a perpendicular,
- * a cross on a reference line, two parallel bars on an edge, an upright
+ * to 1 for half its size: a square on a wall end, a triangle on a middle, a circle with a
+ * small cross on a centre, a diamond on an intersection, the sign ⊥ on the foot of a
+ * perpendicular, a circle resting on a bar on a tangent point, a cross on a reference line,
+ * two parallel bars on an edge, an upright
  * cross in a square on the user origin, a bar across a line through the point for a division
  * point, a bar with a short arrow tip for a point at a distance.
  */
@@ -1854,6 +1870,18 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
         [1, -1],
         [0, 1],
       ]);
+    case "center":
+      return [
+        ...edges(circleCorners(0, 0, 1)),
+        [
+          [-0.4, 0],
+          [0.4, 0],
+        ],
+        [
+          [0, -0.4],
+          [0, 0.4],
+        ],
+      ];
     case "intersection":
       return edges([
         [0, -1],
@@ -1870,6 +1898,14 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
         [
           [0, -1],
           [0, 1],
+        ],
+      ];
+    case "tangent":
+      return [
+        ...edges(circleCorners(0, 0.5, 0.5)),
+        [
+          [-1, 0],
+          [1, 0],
         ],
       ];
     case "referenceLine":
