@@ -9,8 +9,8 @@ import {
 
 /**
  * The infobox: the fields offered with `useInfobox`, side by side, like the info box of
- * ArchiCAD. Without fields it takes no space. Keys typed into a field stay there: no
- * shortcut of a view acts in it (see `leavesKeysAlone`).
+ * ArchiCAD. Without fields its row stays, empty (see `Shell`). Keys typed into a field stay
+ * there: no shortcut of a view acts in it (see `leavesKeysAlone`).
  */
 export function Infobox() {
   const fields = useInfoboxFields();

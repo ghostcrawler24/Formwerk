@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
 
@@ -82,6 +82,30 @@ test("the toggle at the top right hides the panel „Prüfung“ and shows it ag
   expect(toggle).toHaveAttribute("aria-pressed", "true");
   const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
   expect(within(right).getByRole("heading", { name: "Prüfung" })).toBeInTheDocument();
+});
+
+test("the infobox is a row of its own at the end of the topbar, after the panel toggles, there with fields and without, so that the topbar keeps its height", async () => {
+  render(<App backend={musterhausBackend()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const topbar = await screen.findByRole("banner");
+  const infobox = within(topbar).getByRole("group", { name: "Infobox" });
+  const rightToggle = within(topbar).getByRole("button", { name: "Rechtes Panel" });
+
+  // Empty, but there: last in the topbar, below the commands and the toggles.
+  expect(infobox).toBeEmptyDOMElement();
+  expect(infobox).toHaveClass("infobox");
+  expect(topbar.lastElementChild).toBe(infobox);
+  expect(rightToggle.compareDocumentPosition(infobox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  // „Wand“ fills it in the same place: the same row, not one more.
+  fireEvent.click(await findToolButton("Wand"));
+  expect(await within(infobox).findByRole("textbox", { name: "Höhe" })).toBeInTheDocument();
+  expect(within(topbar).getByRole("group", { name: "Infobox" })).toBe(infobox);
+  expect(topbar.lastElementChild).toBe(infobox);
+
+  fireEvent.click(toolButton("Auswahl"));
+  await waitFor(() => expect(infobox).toBeEmptyDOMElement());
+  expect(topbar.lastElementChild).toBe(infobox);
 });
 
 /** A test panel with a state of its own: a counter that counts up on a click. */

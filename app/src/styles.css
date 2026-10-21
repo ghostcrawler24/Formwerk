@@ -245,24 +245,27 @@ body {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* The infobox in the topbar: label, field and unit side by side, the lengths in mono type
-   like the coordinates of the status bar; an invalid field gets the border of
-   `.field-input[aria-invalid]`, a read-only one no frame. Empty, it takes no space. */
+/* The infobox: a row of its own at the bottom of the topbar, 32px high with fields or
+   without, so the topbar keeps its height when it fills or empties. Label, field and unit
+   side by side, the lengths in mono type like the coordinates of the status bar; an invalid
+   field gets the border of `.field-input[aria-invalid]`, a read-only one no frame. Too many
+   fields for the width scroll sideways rather than wrap. */
 .infobox {
   display: flex;
-  flex: none;
+  flex: 0 0 100%;
   gap: 12px;
   align-items: center;
-  height: 44px;
-  padding: 0 8px;
-}
-
-.infobox:empty {
-  display: none;
+  height: 32px;
+  padding: 0 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
 }
 
 .infobox-field {
   display: flex;
+  flex: none;
   gap: 4px;
   align-items: center;
   font-size: 12px;
@@ -357,7 +360,7 @@ body {
 }
 
 /* The topbar wraps onto a further row when its parts do not fit side by side; each part
-   keeps its own width and the height of one row. */
+   keeps its own width and the height of one row. The infobox is always its last row. */
 .shell-topbar {
   flex-wrap: wrap;
   min-height: 44px;
@@ -370,16 +373,23 @@ body {
 }
 
 /* The commands of the shell in the topbar (menus and buttons); they wrap among themselves
-   when the row is too narrow even for them alone. */
+   when the row is too narrow even for them alone. Buttons in the topbar are narrower than
+   elsewhere, so that the project, the commands and the panel toggles fit into one row in
+   the window of 1280 px. */
 .shell-commands {
   display: flex;
   flex: 0 1 auto;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
   min-width: 0;
   min-height: 44px;
-  padding: 6px 8px;
+  padding: 6px 4px;
+}
+
+.shell-topbar .btn:not(.action-items-toggle) {
+  padding-right: 8px;
+  padding-left: 8px;
 }
 
 .shell-commands > .btn {
@@ -835,6 +845,7 @@ body {
 }
 
 .topbar-project {
+  max-width: 240px;
   overflow: hidden;
   font-size: 13px;
   font-weight: 600;

@@ -1,6 +1,6 @@
 /**
  * End-to-end test of the „Fertig, wenn“ demo of M3 in the running desktop app (ADR 0001,
- * Seam D): new project → „Wand“, the menu „Einstellungen“ opens the Werkzeug-Voreinstellungen,
+ * Seam D): new project → a double click on „Wand“ opens the Werkzeug-Voreinstellungen,
  * there the Assembly „Außenwand verputzt“ and the Reference Side „Schicht“ (layer boundary
  * 2) → two walls drawn to an L corner, the second snapping to the end of the first → in the
  * settings dialog of the first wall the layer boundary 1: its axis moves across to the new
@@ -14,6 +14,11 @@
  * layer of each wall, which together fill the L of both bodies exactly, with the corner
  * cut (no overlap, no gap); and one mesh per layer of each wall for the 3D tab, which it
  * opens. Each step fails the test if it does not work.
+ *
+ * Both double clicks (on „Wand“ and on the wall not yet selected) fill the infobox with
+ * their first click. The topbar keeps its height meanwhile (#133): the test checks that the
+ * toolbar and the floor plan stay where they were, and that in the window of 1280 × 800 px
+ * the commands and the panel toggles stand in one row above the infobox.
  *
  * Runs locally before a PR, not in the CI: `npm run e2e`, prerequisites in app/README.md.
  * As in the demos of M1 and M2, everything lives in a temporary folder.
@@ -121,16 +126,16 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
     await floorPlan().waitForDisplayed();
   });
 
-  await step("„Wand“, and the menu „Einstellungen“ opens the Werkzeug-Voreinstellungen; the Assembly „Außenwand verputzt“ and the Reference Side „Schicht“ with layer boundary 2, OK", async () => {
-    // Since #92 the first click of the double click shows the fields of the tool in the
-    // infobox of the topbar; in the window of 1280 px the topbar then wraps to one more row
-    // and the toolbar moves down under the second click. Until the topbar keeps its height,
-    // „Wand“ and its presets come one after the other: the tool with a click, the dialog
-    // from the menu „Einstellungen“.
-    await chooseTool("Wand");
-    await browser().$("button=Einstellungen").click();
-    await browser().$('[role="menuitem"]=Werkzeug-Voreinstellungen').click();
+  await step("the topbar of the window of 1280 × 800 px: the commands and the panel toggles in one row, the empty infobox below", async () => {
+    await expectTopbarInOneRow();
+  });
+
+  await step("a double click on „Wand“ opens the Werkzeug-Voreinstellungen, the toolbar and the plan staying where they are while the infobox fills; the Assembly „Außenwand verputzt“ and the Reference Side „Schicht“ with layer boundary 2, OK", async () => {
+    const before = await layout();
+    await toolButton(browser(), "Wand").doubleClick();
     const dialog = await openDialog("Werkzeug-Voreinstellungen");
+    await infoboxField("Höhe").waitForExist();
+    expect(await layout()).toEqual(before);
     await choose(dialog, "Dicke oder Aufbau", "assembly");
     await chooseText(dialog, "Aufbau", ASSEMBLY_NAME);
     await choose(dialog, "Bezugsseite", "layer");
@@ -175,13 +180,14 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
 
   await step("the settings dialog of the first wall, opened with a double click on it, gives it layer boundary 1: its axis moves across, the body stays, the L corner stays and the second wall follows along its axis", async () => {
     const plan = await floorPlan();
-    // On the body 0.1 m right of the axis, beside its reference line (±3 px). Selected
-    // first: since M4L the infobox appears in the topbar with the selection and can move
-    // the plan between the two clicks of a double click.
-    await plan.click({ x: -50, y: 5 });
-    await expectHint(FIRST_WALL);
+    // On the body 0.1 m right of the axis, beside its reference line (±3 px). Not selected
+    // before: the first click selects it and fills the infobox, the plan stays put.
+    await infoboxField("Höhe").waitForExist({ reverse: true });
+    const before = await layout();
     await doubleClick(plan, { x: -50, y: 5 });
     const dialog = await openDialog("Einstellungen");
+    await infoboxField("Höhe").waitForExist();
+    expect(await layout()).toEqual(before);
     const boundary = dialog.$('input[aria-label="Schichtgrenze"]');
     expect(await boundary.getValue()).toBe(PRESET_BOUNDARY);
     expect(await dialog.$('select[aria-label="Bezugsseite"]').getValue()).toBe("layer");
@@ -316,6 +322,52 @@ async function typeOver(field: ChainablePromiseElement,text: string): Promise<vo
   await browser().keys([Key.Ctrl, "a"]);
   await browser().keys(text);
   expect(await field.getValue()).toBe(text);
+}
+
+/** The length field `label` of the infobox. */
+function infoboxField(label: string): ChainablePromiseElement {
+  return browser().$(`[role="group"][aria-label="Infobox"] input[aria-label="${label}"]`);
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+async function box(element: AnyElement): Promise<Box> {
+  const found = await element.getElement();
+  const { x, y } = await found.getLocation();
+  const { width, height } = await found.getSize();
+  return { x, y, width, height };
+}
+
+/** Where the toolbar and the floor plan stand and how high the topbar is, in px. */
+async function layout(): Promise<{ topbar: number; tool: Box; plan: Box }> {
+  return {
+    topbar: (await box(browser().$("header.shell-topbar"))).height,
+    tool: await box(toolButton(browser(), "Wand")),
+    plan: await box(floorPlan()),
+  };
+}
+
+/**
+ * The topbar in one row of 44 px: the project, the menus, the commands and the panel
+ * toggles stand in it, the infobox right below.
+ */
+async function expectTopbarInOneRow(): Promise<void> {
+  const header = browser().$("header.shell-topbar");
+  const top = (await box(header)).y;
+  for (const selector of [
+    "button=Projekt schließen",
+    "button=Projekt",
+    "button=Einstellungen",
+    "button=Rückgängig",
+    "button=Model Commit",
+    "button=Bezugsseite",
+    'button[aria-label="Rechtes Panel"]',
+  ]) {
+    const { y, height } = await box(header.$(selector));
+    expect(y + height / 2 - top, `${selector} in the first row`).toBeLessThan(44);
+  }
+  const infobox = await box(header.$('[role="group"][aria-label="Infobox"]'));
+  expect(infobox.y - top).toBeGreaterThanOrEqual(44);
 }
 
 /** A double click into `plan`, `offset` px from its middle. */

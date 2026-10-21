@@ -33,8 +33,11 @@ import { Toolbar } from "./Toolbar";
  * components there (`Commands`). When the topbar is too narrow for all of it, it wraps onto
  * a further row instead of letting parts overlap.
  *
- * The infobox (`Infobox`, the fields offered with `useInfobox`) sits in the topbar after
- * the commands, before the toggles of the panels.
+ * The infobox (`Infobox`, the fields offered with `useInfobox`) has a row of its own at the
+ * bottom of the topbar, below the commands and the toggles of the panels. The row is there
+ * with fields or without, so the topbar keeps its height when the infobox fills or empties
+ * (a selection, another tool) and the middle does not move, e.g. between the two clicks of
+ * a double click.
  *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
@@ -122,7 +125,6 @@ export function Shell({ registrations }: { registrations: readonly Registration[
             <BarItem key={registration.id} registration={registration} />
           ))}
           <Commands />
-          <Infobox />
           <div className="shell-panel-toggles">
             <PanelToggle
               side="left"
@@ -139,6 +141,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
               onToggle={() => setRightShown((shown) => !shown)}
             />
           </div>
+          <Infobox />
         </header>
         <SidePanel
           className="shell-left"
