@@ -3,11 +3,13 @@
  * app (ADR 0001, Seam D): new project → hide and show the side panels with the toggles at
  * the top right → draw a wall with „Wand“ from the toolbar → change its height in the
  * infobox → delete it through the right-click menu › „Löschen“ → take back two steps at
- * once through the list of „Rückgängig“ → insert a Storey in the popup „Geschosse“, OK:
- * the tab of its floor plan is there → close the tab of the floor plan of the Erdgeschoss
- * and open it again through the Storey switcher. Outside the app it reads the height of
- * the wall in its file, after the change and after taking it back. Each step fails the
- * test if it does not work.
+ * once through the list of „Rückgängig“ → change the thickness of the wall in the settings
+ * dialog of M3, opened through the right-click menu › „Eigenschaften“ → insert a Storey in
+ * the popup „Geschosse“, OK: the tab of its floor plan is there → close the tab of the
+ * floor plan of the Erdgeschoss and open it again through the Storey switcher. Outside the
+ * app it reads the height of the wall in its file, after the change and after taking it
+ * back, and its thickness after the settings dialog. Each step fails the test if it does
+ * not work.
  *
  * Deviations from the demo in the spec (#81):
  * - The open project has no component in the left panel, so its toggle is greyed out; the
@@ -51,6 +53,9 @@ const WALL_END = { x: 100, y: 0 };
 const DRAWN_HEIGHT = 2.8;
 const NEW_HEIGHT = 3.2;
 
+/** The thickness the settings dialog gives the wall, after the 0.24 m it is drawn with. */
+const NEW_THICKNESS = 0.3;
+
 /** The Undo Step of a change in the infobox: it changes the parameters of the wall. */
 const CHANGE_SETTINGS = "Einstellungen ändern";
 
@@ -82,7 +87,7 @@ afterAll(async () => {
   }
 });
 
-test("the demo of M4L: panels hidden and shown, a wall drawn from the toolbar, its height changed in the infobox, deleted through the right-click menu, two steps taken back through the list, a Storey inserted, a closed floor plan opened again through the Storey switcher", async () => {
+test("the demo of M4L: panels hidden and shown, a wall drawn from the toolbar, its height changed in the infobox, deleted through the right-click menu, two steps taken back through the list, its thickness changed in the settings dialog from the right-click menu, a Storey inserted, a closed floor plan opened again through the Storey switcher", async () => {
   await step("„Neues Projekt“ creates the project with the floor plan of its Erdgeschoss", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
@@ -161,6 +166,29 @@ test("the demo of M4L: panels hidden and shown, a wall drawn from the toolbar, i
     await selectInMiddle(await floorPlan("Erdgeschoss"), WALL);
   });
 
+  await step("a right click on the wall and „Eigenschaften“ open the settings dialog of M3 with its values; a new thickness, OK, and its file has it", async () => {
+    const plan = await floorPlan("Erdgeschoss");
+    await plan.click({ button: "right" });
+    const menu = browser().$(".context-menu");
+    await menu.waitForDisplayed();
+    await menu.$("button=Eigenschaften").click();
+    await menu.waitForExist({ reverse: true });
+    const dialog = browser().$("dialog[open]");
+    await dialog.waitForDisplayed();
+    expect(await dialog.$("h3").getText()).toBe("Einstellungen");
+    const height = dialog.$('input[aria-label^="Höhe"]');
+    await height.waitForDisplayed();
+    expect(await height.getValue()).toBe("2.80");
+    const thickness = dialog.$('input[aria-label^="Dicke"]');
+    expect(await thickness.getValue()).toBe("0.24");
+    await typeOver(thickness, "0.30");
+    await dialog.$("button=OK").click();
+    await dialog.waitForExist({ reverse: true });
+    await expectHistory({ undo: CHANGE_SETTINGS, redo: null });
+    expect(wallThickness()).toBeCloseTo(NEW_THICKNESS, 9);
+    expect(wallHeight()).toBeCloseTo(DRAWN_HEIGHT, 9);
+  });
+
   await step("the popup „Geschosse“ inserts „Obergeschoss“ above the Erdgeschoss; OK, and the tab of its floor plan is there", async () => {
     await openStoreys();
     const dialog = browser().$("dialog[open]");
@@ -198,8 +226,9 @@ test("the demo of M4L: panels hidden and shown, a wall drawn from the toolbar, i
     await selectInMiddle(plan, WALL);
   });
 
-  await step("the files: the wall with the height it was drawn with, two Storeys", () => {
+  await step("the files: the wall with the height it was drawn with and the thickness of the settings dialog, two Storeys", () => {
     expect(wallHeight()).toBeCloseTo(DRAWN_HEIGHT, 9);
+    expect(wallThickness()).toBeCloseTo(NEW_THICKNESS, 9);
     const storeys = readRecord<{ storeys: { name: string; elevation: number }[] }>("storeys.json");
     expect(storeys.storeys.map((storey) => [storey.name, storey.elevation])).toEqual([
       ["Erdgeschoss", 0],
@@ -309,6 +338,12 @@ function wallFile(): string {
 function wallHeight(): number {
   return (JSON.parse(readFileSync(wallFile(), "utf8")) as { parameters: { height: number } })
     .parameters.height;
+}
+
+/** `parameters.thickness` of the wall, from its file. */
+function wallThickness(): number {
+  return (JSON.parse(readFileSync(wallFile(), "utf8")) as { parameters: { thickness: number } })
+    .parameters.thickness;
 }
 
 /** The Project Record at `relativePath` in the project folder, as JSON. */

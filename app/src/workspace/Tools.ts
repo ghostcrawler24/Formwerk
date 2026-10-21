@@ -532,8 +532,8 @@ export function useTools({
     contextMenu: [
       { id: "delete", label: "Löschen", ...deletion },
       { id: "reference-side", label: "Bezugsseite", ...referenceSide },
-      // The settings dialog of M3 comes to the menu with #96.
-      { id: "properties", label: "Eigenschaften", disabled: true, run: () => {} },
+      // The settings dialog of M3, for the whole selection as with a double click.
+      { id: "properties", label: "Eigenschaften", run: () => openSettings([...selection.ids]) },
     ],
   };
 }

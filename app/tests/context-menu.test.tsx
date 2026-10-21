@@ -9,7 +9,8 @@ import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
  * Rechtsklick-Menü am Bauteil (#84): ein Rechtsklick auf ein Bauteil öffnet am Zeiger
- * *Löschen*, *Bezugsseite* und *Eigenschaften* (ausgegraut bis #96); eine begonnene Aktion
+ * *Löschen*, *Bezugsseite* und *Eigenschaften* (öffnet seit #96 den Einstellungsdialog aus M3);
+ * eine begonnene Aktion
  * bricht er ab wie Escape, ohne Menü.
  */
 
@@ -107,9 +108,8 @@ test("a right click on a wall not selected selects it and opens the menu at the 
   expect(menu).toHaveStyle({ left: "400px", top: "528px" });
   const items = within(menu).getAllByRole("menuitem");
   expect(items.map((item) => item.textContent)).toEqual(["Löschen", "Bezugsseite", "Eigenschaften"]);
-  expect(within(menu).getByRole("menuitem", { name: "Eigenschaften" })).toHaveAttribute(
+  expect(within(menu).getByRole("menuitem", { name: "Eigenschaften" })).not.toHaveAttribute(
     "aria-disabled",
-    "true",
   );
 
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Löschen" }));
@@ -299,7 +299,7 @@ test("Escape, a click beside and switching the tab close the menu without a chan
   expect(deleteObjects).not.toHaveBeenCalled();
 });
 
-test("the arrow keys move between the entries that are not greyed out, Enter runs one", async () => {
+test("the arrow keys move between the entries and go round at the ends, Enter runs one", async () => {
   const backend = musterhausBackend();
   const switchReferenceSides = vi.spyOn(backend, "switchReferenceSides");
   const plan = await openPlan(backend);
@@ -311,19 +311,60 @@ test("the arrow keys move between the entries that are not greyed out, Enter run
 
   press("ArrowDown");
   expect(entry("Bezugsseite")).toHaveFocus();
-  // „Eigenschaften“ is greyed out: down goes round to the first.
+  press("ArrowDown");
+  expect(entry("Eigenschaften")).toHaveFocus();
   press("ArrowDown");
   expect(entry("Löschen")).toHaveFocus();
   press("ArrowUp");
+  expect(entry("Eigenschaften")).toHaveFocus();
+  press("ArrowUp");
   expect(entry("Bezugsseite")).toHaveFocus();
-  fireEvent.click(entry("Eigenschaften"));
-  expect(screen.getByRole("menu")).toBe(menu);
-  expect(screen.queryByRole("dialog")).toBeNull();
 
   press("Enter");
 
   expect(switchReferenceSides).toHaveBeenCalledExactlyOnceWith(["wall-001"]);
   expect(screen.queryByRole("menu")).toBeNull();
+});
+
+test("„Eigenschaften“ opens the settings dialog of M3 with the values of the wall; OK changes it in one Undo Step", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  rightClick(plan, ON_WALL_001);
+  const menu = await screen.findByRole("menu");
+
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Eigenschaften" }));
+
+  expect(screen.queryByRole("menu")).toBeNull();
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  const height = await within(dialog).findByRole("textbox", { name: "Höhe (m)" });
+  expect(height).toHaveValue("2.80");
+  expect(within(dialog).getByRole("textbox", { name: "Dicke (m)" })).toHaveValue("0.24");
+  expect(within(dialog).getByRole("combobox", { name: "Bezugsseite" })).toHaveValue("center");
+
+  fireEvent.change(height, { target: { value: "3.20" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledExactlyOnceWith(["wall-001"], [{ key: "height", value: 3.2 }]);
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Einstellungen ändern (Strg+Z)"),
+  );
+});
+
+test("„Eigenschaften“ on a wall of a multiple selection opens the settings of all selected walls", async () => {
+  const backend = musterhausBackend();
+  const parameters = vi.spyOn(backend, "objectParameters");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  rightClick(plan, ON_WALL_002);
+  const menu = await screen.findByRole("menu");
+
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Eigenschaften" }));
+
+  await screen.findByRole("dialog", { name: "Einstellungen" });
+  await waitFor(() => expect(parameters).toHaveBeenCalledWith(["wall-001", "wall-002"]));
 });
 
 test("a blocked deletion from the menu shows its message as a toast, and the selection stays", async () => {
