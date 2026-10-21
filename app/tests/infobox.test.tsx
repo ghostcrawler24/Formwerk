@@ -1,0 +1,269 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ProjectState, ProjectUnits } from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * The project Musterhaus with the walls wall-001 on y = 0 and wall-002 on y = 3, each 4 m
+ * along x and 0.24 m thick, the axis in the middle, in the units `units` (m with two
+ * decimals unless given). The plan of the Erdgeschoss shows wall-001 at y ≈ 522 px, wall-002
+ * at y ≈ 78 px.
+ */
+function musterhaus(units: Partial<ProjectUnits> = {}): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.units = { ...project.units, ...units };
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
+  ];
+  return project;
+}
+
+const ON_WALL_001 = { clientX: 400, clientY: 522 };
+const ON_WALL_002 = { clientX: 400, clientY: 78 };
+
+function musterhausBackend(units: Partial<ProjectUnits> = {}): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus(units) } },
+  });
+}
+
+/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  return plan;
+}
+
+/** The infobox in the topbar. */
+function infobox(): HTMLElement {
+  return within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+}
+
+/** The field „Dicke“ of the infobox, once it is there. */
+async function thicknessField(): Promise<HTMLInputElement> {
+  return (await within(infobox()).findByRole("textbox", { name: "Dicke" })) as HTMLInputElement;
+}
+
+/** The command `label` in the topbar. */
+function command(label: string): HTMLElement {
+  return within(screen.getByRole("banner")).getByRole("button", { name: label });
+}
+
+test("with exactly one selected wall the infobox shows its thickness and Reference Side, otherwise nothing", async () => {
+  const plan = await openPlan(musterhausBackend());
+  expect(within(infobox()).queryByRole("textbox")).toBeNull();
+
+  fireEvent.click(plan, ON_WALL_001);
+
+  expect(await thicknessField()).toHaveValue("0.24");
+  expect(within(infobox()).getByText("m")).toBeInTheDocument();
+  expect(await within(infobox()).findByText("Mitte")).toBeInTheDocument();
+  expect(
+    within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" }),
+  ).toBeInTheDocument();
+
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  await waitFor(() => expect(within(infobox()).queryByRole("textbox")).toBeNull());
+  expect(within(infobox()).queryByRole("button")).toBeNull();
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  fireEvent.click(plan, ON_WALL_002);
+  expect(await thicknessField()).toHaveValue("0.24");
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(within(infobox()).queryByRole("textbox")).toBeNull());
+});
+
+test("a thickness typed with a comma goes to the core on Enter, rounded to millimetres, once, as „Einstellungen ändern“, and Rückgängig shows the old one", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  const field = await thicknessField();
+
+  fireEvent.change(field, { target: { value: "0,3004" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.blur(field);
+
+  await waitFor(() => expect(field).toHaveValue("0.30"));
+  expect(change).toHaveBeenCalledOnce();
+  expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "thickness", value: 0.3 }]);
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute(
+      "title",
+      "Rückgängig: Einstellungen ändern (Strg+Z)",
+    ),
+  );
+
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await waitFor(() => expect(field).toHaveValue("0.24"));
+
+  fireEvent.change(field, { target: { value: "0.2456" } });
+  fireEvent.blur(field);
+  await waitFor(() =>
+    expect(change).toHaveBeenLastCalledWith(["wall-001"], [{ key: "thickness", value: 0.246 }]),
+  );
+  await waitFor(() => expect(field).toHaveValue("0.25"));
+});
+
+test("the thickness is shown and typed in the units of the project, a sum included", async () => {
+  const backend = musterhausBackend({ length: "cm", lengthDecimals: 1 });
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  const field = await thicknessField();
+  expect(field).toHaveValue("24.0");
+  expect(within(infobox()).getByText("cm")).toBeInTheDocument();
+
+  fireEvent.change(field, { target: { value: "30 + 6,5" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+
+  await waitFor(() => expect(field).toHaveValue("36.5"));
+  expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "thickness", value: 0.365 }]);
+});
+
+test("no number or no number greater than 0 marks the field and goes nowhere; Escape shows the value of the project", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  const field = await thicknessField();
+  expect(field).toHaveAttribute("aria-invalid", "false");
+
+  for (const text of ["abc", "0", "-0.2", "0,0004", ""]) {
+    fireEvent.change(field, { target: { value: text } });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.blur(field);
+  }
+  expect(change).not.toHaveBeenCalled();
+  expect(field).toHaveValue("");
+
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(field).toHaveValue("0.24");
+  expect(field).toHaveAttribute("aria-invalid", "false");
+  // Escape in the field leaves the selection alone.
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+});
+
+test("Entf, Strg+Z, Space and Pos1 in the field are the field's, not the floor plan's", async () => {
+  const backend = musterhausBackend();
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+  const undo = vi.spyOn(backend, "undo");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  const field = await thicknessField();
+
+  fireEvent.keyDown(field, { key: "Delete" });
+  fireEvent.keyDown(field, { key: "Backspace" });
+  fireEvent.keyDown(field, { key: "z", ctrlKey: true });
+  // Not prevented: the field types the space and moves the caret.
+  expect(fireEvent.keyDown(field, { key: " " })).toBe(true);
+  fireEvent.keyUp(field, { key: " " });
+  expect(fireEvent.keyDown(field, { key: "Home" })).toBe(true);
+
+  expect(deleteObjects).not.toHaveBeenCalled();
+  expect(undo).not.toHaveBeenCalled();
+  expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
+});
+
+test("a blocked thickness and an error of the backend show their message as a toast, and the field the value of the project", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const before = await backend.projectState();
+  if (before.status !== "ok") {
+    throw new Error(before.error.message);
+  }
+  const message =
+    "Die Einstellungen wurden nicht geändert: wall wall-001 parameters.thickness is too large";
+  vi.spyOn(backend, "changeObjectParameters")
+    .mockResolvedValueOnce({
+      status: "ok",
+      data: { status: "blocked", report: [], message, state: before.data },
+    })
+    .mockResolvedValueOnce({ status: "error", error: { message: "no project is open" } });
+  fireEvent.click(plan, ON_WALL_001);
+  const field = await thicknessField();
+
+  fireEvent.change(field, { target: { value: "9" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  await waitFor(() => expect(field).toHaveValue("0.24"));
+
+  fireEvent.change(field, { target: { value: "8" } });
+  fireEvent.blur(field);
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("no project is open"));
+  await waitFor(() => expect(field).toHaveValue("0.24"));
+});
+
+test("the button of „Bezugsseite“ switches the selected wall in one change and shows the new side, also after Rückgängig", async () => {
+  const backend = musterhausBackend();
+  const switchReferenceSides = vi.spyOn(backend, "switchReferenceSides");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_002);
+  await within(infobox()).findByText("Mitte");
+
+  fireEvent.click(within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" }));
+
+  expect(await within(infobox()).findByText("Rechts")).toBeInTheDocument();
+  expect(switchReferenceSides).toHaveBeenCalledOnce();
+  expect(switchReferenceSides).toHaveBeenCalledWith(["wall-002"]);
+  expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Bezugsseite ändern (Strg+Z)");
+
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  expect(await within(infobox()).findByText("Mitte")).toBeInTheDocument();
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true, shiftKey: true });
+  expect(await within(infobox()).findByText("Rechts")).toBeInTheDocument();
+});
+
+test("a wall with an Assembly shows its total thickness read-only, and the infobox follows a change in the settings dialog", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  expect(await thicknessField()).not.toHaveAttribute("readonly");
+
+  // „Außenwand verputzt“ of the mock, 0.365 m in all.
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  fireEvent.change(await within(dialog).findByRole("combobox", { name: "Dicke oder Aufbau" }), {
+    target: { value: "assembly" },
+  });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Aufbau" }), {
+    target: { value: "assembly-001" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  change.mockClear();
+
+  const field = await thicknessField();
+  await waitFor(() => expect(field).toHaveAttribute("readonly"));
+  expect(field).toHaveValue("0.37");
+  expect(field).toHaveAccessibleDescription("Dicke aus dem Aufbau");
+  fireEvent.change(field, { target: { value: "0.5" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.blur(field);
+  expect(change).not.toHaveBeenCalled();
+});

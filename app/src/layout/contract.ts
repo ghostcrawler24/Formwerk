@@ -2,8 +2,8 @@
  * The layout contract (Layout-Vertrag): how a component of the UI gets onto the screen
  * without knowing where. A component is registered with an id, a title and the place it
  * would like to be at; the shell arranges what is registered. The component is never told
- * its place. Whatever it wants of the shell goes through {@link useLayoutContract} and
- * {@link useAction}, which work the same at every place.
+ * its place. Whatever it wants of the shell goes through {@link useLayoutContract},
+ * {@link useAction} and {@link useInfobox}, which work the same at every place.
  *
  * The shell of M4L (`Shell.tsx`, which replaced the fixed shell of M1) fulfils the
  * contract; M4 replaces the shell, not the contract and not the components. A shell checks the
@@ -14,6 +14,7 @@
 import type { ReactElement } from "react";
 
 export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutContractProvider";
+export { useInfobox, useInfoboxFields } from "./LayoutContractProvider";
 
 /**
  * The places of the layout: the bar at the top, the panels on the left and on the right,
@@ -161,4 +162,63 @@ export function registrationsById(
     byId.set(registration.id, registration);
   }
   return byId;
+}
+
+/**
+ * A field a component offers the infobox with {@link useInfobox}, like the info box of
+ * ArchiCAD: a parameter of the active tool or of the selected component, changeable without
+ * a dialog. The shell of M4L shows the infobox in the topbar. A new kind of field (e.g. a
+ * choice) is a further member of this union, which the shell then has to show.
+ */
+export type InfoboxField = InfoboxLengthField | InfoboxCycleField;
+
+/**
+ * How a length is shown and typed, in the units of the project: the component that offers
+ * the field knows them, the shell does not.
+ */
+export interface LengthFormat {
+  /** The symbol of the unit shown after the field, e.g. „cm“. */
+  readonly symbol: string;
+  /** `metres` as the field shows it, without the symbol, e.g. „24.0“. */
+  readonly text: (metres: number) => string;
+  /** The length typed as `text`, in metres; `null` if it is no number. */
+  readonly parse: (text: string) => number | null;
+}
+
+/**
+ * A length, shown and typed as `format` says. Enter or leaving the field commits what was
+ * typed, rounded to millimetres, to `onCommit` if it is a number greater than 0 and another
+ * than `value`; anything else marks the field and commits nothing. Escape drops what was
+ * typed. A field with `readOnly` only shows `value`.
+ */
+export interface InfoboxLengthField {
+  readonly kind: "length";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Dicke“. */
+  readonly label: string;
+  /** The value of the project, in metres. */
+  readonly value: number;
+  readonly format: LengthFormat;
+  /** Whether it cannot be changed here; `note` then says why, e.g. „Dicke aus dem Aufbau“. */
+  readonly readOnly?: boolean;
+  readonly note?: string;
+  /**
+   * Changes the value to `metres`. The field keeps showing what was typed until the promise
+   * settles, then the value of the project.
+   */
+  readonly onCommit: (metres: number) => void | Promise<void>;
+}
+
+/** A value with a button that switches it to the next one, e.g. the Reference Side. */
+export interface InfoboxCycleField {
+  readonly kind: "cycle";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Bezugsseite“. */
+  readonly label: string;
+  /** The value of the project as shown, e.g. „Mitte“. */
+  readonly value: string;
+  /** Switches to the next value; until the promise settles, the button sends nothing more. */
+  readonly onNext: () => void | Promise<void>;
 }

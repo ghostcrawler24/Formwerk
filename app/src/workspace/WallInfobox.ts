@@ -1,0 +1,186 @@
+import { useEffect, useMemo, useState } from "react";
+
+import type {
+  ObjectParameter,
+  ParameterDefinition,
+  ParameterValue,
+  ProjectUnits,
+  SceneWall,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
+import type { ChangeHandler } from "./Changes";
+import type { Selection } from "./Selection";
+import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
+
+/**
+ * The infobox of a view while the calling component is mounted: with exactly one component
+ * selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in the
+ * units of the project; otherwise nothing. Its values come from the parameter list of the
+ * wall and from `objectParameters`, loaded anew for every new scene, so the infobox follows
+ * Rückgängig, Wiederholen and every other change. „Dicke“ goes to the core as
+ * `changeObjectParameters` (the Undo Step „Einstellungen ändern“); before it the infobox
+ * calls `onChange`, so an input begun on the selection stops, and the answer of the backend
+ * goes to `handleChange`. „Bezugsseite“ runs `switchReferenceSide`, the run of the action
+ * „Bezugsseite“ (`switchReferenceSides`, „Bezugsseite ändern“).
+ */
+export function useWallInfobox({
+  selection,
+  walls,
+  onChange,
+  switchReferenceSide,
+  handleChange,
+}: {
+  selection: Selection;
+  walls: readonly SceneWall[];
+  onChange: () => void;
+  switchReferenceSide: () => void;
+  handleChange: ChangeHandler;
+}): void {
+  const backend = useBackend();
+  const units = useUnits();
+  const format = useMemo(() => infoboxLengthFormat(units), [units]);
+  const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
+  const wall = walls.find((candidate) => candidate.entityId === selectedId);
+  const loaded = useWallParameters(wall === undefined ? null : wall.entityId, walls);
+  const fields =
+    wall === undefined || loaded === null
+      ? []
+      : wallFields({ thickness: wall.thickness, ...loaded }, format, {
+          parameter: async (key, value) => {
+            onChange();
+            handleChange(await backend.changeObjectParameters([wall.entityId], [{ key, value }]));
+          },
+          referenceSide: switchReferenceSide,
+        });
+  useInfobox(fields);
+}
+
+/** The parameter list of the wall and the values of one wall, from the backend. */
+interface WallParameters {
+  readonly parameters: readonly ParameterDefinition[];
+  readonly values: readonly ObjectParameter[];
+}
+
+/**
+ * The parameter list of the wall and the values of the wall `wallId`, loaded anew whenever
+ * `scene` (the walls of the view) is a new one; `null` without a wall and until loaded. While
+ * the same wall is loaded anew, the values loaded before stay, so the fields do not vanish.
+ */
+function useWallParameters(
+  wallId: string | null,
+  scene: readonly SceneWall[],
+): WallParameters | null {
+  const backend = useBackend();
+  const [loaded, setLoaded] = useState<(WallParameters & { wallId: string }) | null>(null);
+  useEffect(() => {
+    if (wallId === null) {
+      return;
+    }
+    let current = true;
+    void Promise.all([backend.parameterList("wall"), backend.objectParameters([wallId])]).then(
+      ([parameters, values]) => {
+        if (!current) {
+          return;
+        }
+        setLoaded(
+          parameters.status === "ok" && values.status === "ok"
+            ? { wallId, parameters: parameters.data, values: values.data }
+            : null,
+        );
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [backend, wallId, scene]);
+  return loaded !== null && loaded.wallId === wallId ? loaded : null;
+}
+
+/** The lengths of the infobox in the units of the project `units`, e.g. „24.0“ cm. */
+export function infoboxLengthFormat(units: ProjectUnits): LengthFormat {
+  return {
+    symbol: lengthSymbol(units),
+    text: (metres) => lengthText(metres, units),
+    parse: (text) => parseLength(text, units),
+  };
+}
+
+/**
+ * What the infobox shows of a wall, drawn or (with the tool „Wand“) the next one: its
+ * resolved total thickness, the parameter list of the wall and the values of its
+ * parameters.
+ */
+export interface WallSource extends WallParameters {
+  readonly thickness: number;
+}
+
+/** What changing each field does; the source decides (the project or the presets). */
+export interface WallFieldChanges {
+  /** Gives the parameter `key` the value `value`. */
+  readonly parameter: (key: string, value: ParameterValue) => void | Promise<void>;
+  /** Switches the Reference Side on: links → Mitte → rechts → links. */
+  readonly referenceSide: () => void | Promise<void>;
+}
+
+/**
+ * The fields of the infobox for the wall `source`, in their order: „Dicke“ (a length, read
+ * only while the parameter list says the thickness does not apply, i.e. with an Assembly,
+ * then the total thickness of the Assembly) and „Bezugsseite“ (the label of its option, with
+ * the button to switch on). Each field takes its label from the parameter list; one whose
+ * parameter the list lacks is left out. Further fields (height, Assembly, …) come in here.
+ */
+export function wallFields(
+  source: WallSource,
+  format: LengthFormat,
+  change: WallFieldChanges,
+): InfoboxField[] {
+  const fields: InfoboxField[] = [];
+  const thickness = parameterOf(source, "thickness");
+  if (thickness !== undefined) {
+    const readOnly = !applies(source, thickness);
+    fields.push({
+      kind: "length",
+      id: "thickness",
+      label: thickness.label,
+      value: source.thickness,
+      format,
+      readOnly,
+      note: readOnly ? "Dicke aus dem Aufbau" : undefined,
+      onCommit: (metres) => change.parameter("thickness", metres),
+    });
+  }
+  const side = parameterOf(source, "referenceSide");
+  if (side !== undefined) {
+    const value = valueOf(source, "referenceSide");
+    fields.push({
+      kind: "cycle",
+      id: "reference-side",
+      label: side.label,
+      value: side.options.find((option) => option.value === value)?.label ?? String(value ?? ""),
+      onNext: change.referenceSide,
+    });
+  }
+  return fields;
+}
+
+function parameterOf(source: WallSource, key: string): ParameterDefinition | undefined {
+  return source.parameters.find((parameter) => parameter.key === key);
+}
+
+function valueOf(source: WallSource, key: string): ParameterValue | null {
+  return source.values.find((value) => value.key === key)?.value ?? null;
+}
+
+/**
+ * Whether `parameter` applies to the wall `source`: always without a condition, otherwise
+ * while the parameter it names has one of its values (`null` for none), or with `negated`
+ * none of them.
+ */
+function applies(source: WallSource, parameter: ParameterDefinition): boolean {
+  const condition = parameter.condition;
+  return (
+    condition === null ||
+    condition.values.includes(valueOf(source, condition.key)) !== condition.negated
+  );
+}

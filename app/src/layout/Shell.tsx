@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 
 import { Commands } from "./Commands";
 import { registrationsById, type Place, type Registration } from "./contract";
+import { Infobox } from "./Infobox";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 import { Toolbar } from "./Toolbar";
 
@@ -31,6 +32,9 @@ import { Toolbar } from "./Toolbar";
  * the menus „Projekt“, „Attribute“ and „Einstellungen“) in the topbar after the registered
  * components there (`Commands`). When the topbar is too narrow for all of it, it wraps onto
  * a further row instead of letting parts overlap.
+ *
+ * The infobox (`Infobox`, the fields offered with `useInfobox`) sits in the topbar after
+ * the commands, before the toggles of the panels.
  *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
@@ -118,6 +122,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
             <BarItem key={registration.id} registration={registration} />
           ))}
           <Commands />
+          <Infobox />
           <div className="shell-panel-toggles">
             <PanelToggle
               side="left"

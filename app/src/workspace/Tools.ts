@@ -31,6 +31,7 @@ import { useSplitMode } from "./SplitMode";
 import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginMode } from "./UserOriginMode";
+import { useWallInfobox } from "./WallInfobox";
 import { useWallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
@@ -143,6 +144,9 @@ export interface Tools {
  * entries run „Löschen“ and „Bezugsseite“, the same as the actions; „Eigenschaften“ is
  * greyed out until the settings dialog comes to it (#96). Beside every component, and with
  * „Wand“ or „Messen“ on, it opens nothing and the selection stays.
+ *
+ * With exactly one wall selected, the infobox shows its thickness and Reference Side, and a
+ * change there cancels a begun mode first (see {@link useWallInfobox}).
  */
 export function useTools({
   storeyId,
@@ -419,6 +423,15 @@ export function useTools({
     cancelEdit();
     userOrigin.cancel();
   }, [cancelInputSignal]);
+
+  // The fields of the infobox for the selected wall.
+  useWallInfobox({
+    selection,
+    walls: scene.walls,
+    onChange: cancelEdit,
+    switchReferenceSide: referenceSide.run,
+    handleChange,
+  });
 
   // A mode on the selection, the wall tool and the measure tool are never on together.
   const hint =
