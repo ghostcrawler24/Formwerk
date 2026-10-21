@@ -223,11 +223,12 @@ body {
 
 /* Shell of M4L: topbar 44px and status bar 26px like the template; the left and the right
    panel beside the middle. A hidden or empty side panel takes no space: its column goes.
-   Bars, panels and the view touch the window edge or each other, so none of them is
-   rounded. */
+   When the window is too narrow for everything in the topbar, the topbar grows by a
+   further row of 44px rather than letting its parts overlap. Bars, panels and the view
+   touch the window edge or each other, so none of them is rounded. */
 .shell {
   display: grid;
-  grid-template-rows: 44px minmax(0, 1fr) 26px;
+  grid-template-rows: auto minmax(0, 1fr) 26px;
   grid-template-columns: 240px minmax(0, 1fr) 300px;
   height: 100%;
 }
@@ -252,6 +253,7 @@ body {
   flex: none;
   gap: 12px;
   align-items: center;
+  height: 44px;
   padding: 0 8px;
 }
 
@@ -297,14 +299,17 @@ body {
   flex: none;
   gap: 2px;
   align-items: center;
+  height: 44px;
+  margin-left: auto;
   padding: 0 8px;
 }
 
-.shell-panel-toggle {
+/* The symbol buttons of the shell (panel toggles, tools): no frame until hovered, the
+   accent colour while pressed, greyed out when disabled. */
+.shell-panel-toggle,
+.shell-tool {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
   border: 1px solid transparent;
   border-radius: var(--radius-s);
   background: none;
@@ -312,23 +317,32 @@ body {
   cursor: pointer;
 }
 
-.shell-panel-toggle:hover:not(:disabled) {
+.shell-panel-toggle:hover:not(:disabled),
+.shell-tool:hover:not(:disabled) {
   border-color: var(--line);
   color: var(--text);
 }
 
-.shell-panel-toggle[aria-pressed="true"] {
+.shell-panel-toggle[aria-pressed="true"],
+.shell-tool[aria-pressed="true"] {
   color: var(--accent);
 }
 
-.shell-panel-toggle:disabled {
+.shell-panel-toggle:disabled,
+.shell-tool:disabled {
   opacity: 0.35;
   cursor: default;
 }
 
-.shell-panel-toggle:focus-visible {
+.shell-panel-toggle:focus-visible,
+.shell-tool:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+
+.shell-panel-toggle {
+  width: 28px;
+  height: 28px;
 }
 
 .shell-topbar,
@@ -340,8 +354,30 @@ body {
   background: var(--panel);
 }
 
+/* The topbar wraps onto a further row when its parts do not fit side by side; each part
+   keeps its own width and the height of one row. */
 .shell-topbar {
+  flex-wrap: wrap;
+  min-height: 44px;
   border-bottom: 1px solid var(--line);
+}
+
+.shell-topbar > .shell-bar-item {
+  flex: 0 1 auto;
+  height: 44px;
+}
+
+/* The commands of the shell in the topbar (Action.group "command"); they wrap among
+   themselves when the row is too narrow even for them alone. */
+.shell-commands {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
 }
 
 .shell-statusbar {
@@ -426,38 +462,16 @@ body {
 }
 
 .shell-tool {
-  display: grid;
-  place-items: center;
   min-width: 32px;
   height: 32px;
   padding: 0 4px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-s);
-  background: none;
-  color: var(--dim);
   font: inherit;
   font-size: 11px;
-  cursor: pointer;
 }
 
-.shell-tool:hover:not(:disabled) {
-  border-color: var(--line);
-  color: var(--text);
-}
-
+/* An active tool is framed in the accent colour, too. */
 .shell-tool[aria-pressed="true"] {
   border-color: var(--accent);
-  color: var(--accent);
-}
-
-.shell-tool:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.shell-tool:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 
 /* The views beside the toolbar: the tabs with the active one below. */
@@ -599,16 +613,22 @@ body {
   z-index: 40;
 }
 
-.context-menu {
-  position: fixed;
+/* Every menu that lies over the rest (context menu, fold-out list of an action): framed,
+   with the corner radius of menus (l) and the one shadow of things that lie above. */
+.context-menu,
+.action-menu-list {
   display: flex;
   flex-direction: column;
-  min-width: 160px;
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   background: var(--panel);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+
+.context-menu {
+  position: fixed;
+  min-width: 160px;
 }
 
 .context-menu:focus {
@@ -639,11 +659,10 @@ body {
   cursor: default;
 }
 
-/* Topbar like the template's: logo, project name, the offered actions, and closing the
-   project at the right end. */
+/* The workspace's part of the topbar, like the template's: logo, project name and closing
+   the project; the offered actions follow it, placed by the shell. */
 .topbar {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -656,13 +675,6 @@ body {
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.topbar-actions {
-  display: flex;
-  flex: 1;
-  gap: 6px;
-  min-width: 0;
 }
 
 /* An action that is switched on, like the active tool of the template. */
@@ -1004,18 +1016,11 @@ body {
   top: calc(100% + 4px);
   left: 0;
   z-index: 40;
-  display: flex;
-  flex-direction: column;
   min-width: 180px;
   max-height: 60vh;
   overflow-y: auto;
   margin: 0;
-  padding: 4px;
   list-style: none;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--panel);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
 }
 
 .action-menu-item {

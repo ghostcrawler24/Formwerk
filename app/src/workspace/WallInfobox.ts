@@ -51,60 +51,56 @@ export function useWallInfobox({
   let fields: InfoboxField[] = [];
   if (wallTool !== null) {
     const { nextWall, changeNextWall } = wallTool;
-    fields = [
-      {
-        kind: "length",
-        id: "thickness",
-        label: "Dicke",
-        value: nextWall.thickness,
-        onCommit: (thickness) => changeNextWall({ thickness }),
-      },
-      {
-        kind: "length",
-        id: "height",
-        label: "Höhe",
-        value: nextWall.height,
-        onCommit: (height) => changeNextWall({ height }),
-      },
-      {
-        kind: "cycle",
-        id: "reference-side",
-        label: "Bezugsseite",
-        value: REFERENCE_SIDE_NAMES[nextWall.referenceSide],
-        onNext: () =>
-          changeNextWall({ referenceSide: NEXT_REFERENCE_SIDE[nextWall.referenceSide] }),
-      },
-    ];
+    fields = wallFields(nextWall, {
+      thickness: (thickness) => changeNextWall({ thickness }),
+      height: (height) => changeNextWall({ height }),
+      referenceSide: () =>
+        changeNextWall({ referenceSide: NEXT_REFERENCE_SIDE[nextWall.referenceSide] }),
+    });
   } else if (wall !== undefined) {
-    fields = [
-      {
-        kind: "length",
-        id: "thickness",
-        label: "Dicke",
-        value: wall.thickness,
-        onCommit: async (thickness) => {
-          onChange();
-          handleChange(await backend.changeThickness(wall.entityId, thickness));
-        },
+    fields = wallFields(wall, {
+      thickness: async (thickness) => {
+        onChange();
+        handleChange(await backend.changeThickness(wall.entityId, thickness));
       },
-      {
-        kind: "length",
-        id: "height",
-        label: "Höhe",
-        value: wall.height,
-        onCommit: async (height) => {
-          onChange();
-          handleChange(await backend.changeHeight(wall.entityId, height));
-        },
+      height: async (height) => {
+        onChange();
+        handleChange(await backend.changeHeight(wall.entityId, height));
       },
-      {
-        kind: "cycle",
-        id: "reference-side",
-        label: "Bezugsseite",
-        value: REFERENCE_SIDE_NAMES[wall.referenceSide],
-        onNext: switchReferenceSide,
-      },
-    ];
+      referenceSide: switchReferenceSide,
+    });
   }
   useInfobox(fields);
+}
+
+/** The values of a wall the infobox shows, of a wall drawn or of the next one. */
+interface WallValues {
+  readonly thickness: number;
+  readonly height: number;
+  readonly referenceSide: ReferenceSide;
+}
+
+/**
+ * The fields of the infobox for a wall with `values`, in their order: „Dicke“, „Höhe“ and
+ * „Bezugsseite“; what changing each does is up to `change`.
+ */
+function wallFields(
+  values: WallValues,
+  change: {
+    thickness: (thickness: number) => void | Promise<void>;
+    height: (height: number) => void | Promise<void>;
+    referenceSide: () => void;
+  },
+): InfoboxField[] {
+  return [
+    { kind: "length", id: "thickness", label: "Dicke", value: values.thickness, onCommit: change.thickness },
+    { kind: "length", id: "height", label: "Höhe", value: values.height, onCommit: change.height },
+    {
+      kind: "cycle",
+      id: "reference-side",
+      label: "Bezugsseite",
+      value: REFERENCE_SIDE_NAMES[values.referenceSide],
+      onNext: change.referenceSide,
+    },
+  ];
 }

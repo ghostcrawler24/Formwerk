@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { registrationsById, type ActionIcon, type Place, type Registration } from "./contract";
+import { ActionButton } from "./ActionButton";
 import { Infobox } from "./Infobox";
 import { LayoutContractProvider, useActions, type ShellNavigation } from "./LayoutContractProvider";
 
@@ -24,10 +25,13 @@ import { LayoutContractProvider, useActions, type ShellNavigation } from "./Layo
  * is greyed out. Which panels are shown lives only in memory (saving it per user comes
  * with M4).
  *
- * The offered actions of the group `tool` stand as symbols in a toolbar at the left edge
- * of the middle; the other actions are shown by whoever shows them in the topbar.
+ * Where the offered actions stand, the shell decides: those of the group `tool` as symbols
+ * in a toolbar at the left edge of the middle, the other ones (commands) as buttons in the
+ * topbar, after the registered components there; a command with a `menu` gets its
+ * fold-out list beside the button (see `ActionButton`).
  *
- * The infobox (see `useInfobox`) sits in the topbar, after the registered components there.
+ * The infobox (see `useInfobox`) sits in the topbar after the commands. When the topbar is
+ * too narrow for all of it, it wraps onto a further row instead of letting parts overlap.
  *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
@@ -114,6 +118,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           {at("topbar").map((registration) => (
             <BarItem key={registration.id} registration={registration} />
           ))}
+          <Commands />
           <Infobox />
           <div className="shell-panel-toggles">
             <PanelToggle
@@ -182,6 +187,25 @@ function BarItem({ registration }: { registration: Registration }) {
   return (
     <div className="shell-bar-item" role="group" aria-label={registration.title}>
       {registration.component}
+    </div>
+  );
+}
+
+/**
+ * The commands in the topbar: every offered action outside the group `tool` as a button
+ * with its label, and with its fold-out list if it has a `menu`. Without commands there
+ * is nothing.
+ */
+function Commands() {
+  const commands = useActions().filter((action) => action.group !== "tool");
+  if (commands.length === 0) {
+    return null;
+  }
+  return (
+    <div className="shell-commands">
+      {commands.map((command) => (
+        <ActionButton key={command.id} action={command} className="btn" />
+      ))}
     </div>
   );
 }

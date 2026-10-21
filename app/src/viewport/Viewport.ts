@@ -447,10 +447,11 @@ export class Viewport {
       depthWrite: false,
     });
     this.#underlay.renderOrder = -1;
-    // Behind the scene: drawn first and without the depth test, so the components cover it.
+    // Behind the scene: drawn first, without the depth test and without writing depth, so
+    // the components cover it and nothing below z = 0 (underlay, walls) is hidden by it.
     this.#grid = new LineSegments(
       new BufferGeometry(),
-      new LineBasicMaterial({ color: colour("--line", "#e3e3e9"), depthTest: false }),
+      new LineBasicMaterial({ color: colour("--line", "#e3e3e9"), depthTest: false, depthWrite: false }),
     );
     this.#grid.renderOrder = -1;
     this.#grid.frustumCulled = false;
@@ -726,13 +727,8 @@ export class Viewport {
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
-          const meshes = this.#pick(event);
-          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
-          this.#options.onPick?.(bodies[0] ?? null, pointer, [
-            ...this.#endpoints(point),
-            ...this.#referenceLinesAt(point),
-            ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
-          ]);
+          const hit = this.#hitAt(event, point);
+          this.#options.onPick?.(hit.entityId, pointer, hit.hotspots);
         }
       },
       options,
@@ -761,16 +757,11 @@ export class Viewport {
         event.preventDefault();
         const point = this.#toProject(event);
         if (point !== null) {
-          const meshes = this.#pick(event);
-          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
+          const hit = this.#hitAt(event, point);
           this.#options.onContextPick?.(
-            bodies[0] ?? null,
+            hit.entityId,
             { kind: "click", point, shift: event.shiftKey, pixelsPerMetre: this.#pixelsPerMetre },
-            [
-              ...this.#endpoints(point),
-              ...this.#referenceLinesAt(point),
-              ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
-            ],
+            hit.hotspots,
           );
         }
       },
@@ -900,6 +891,27 @@ export class Viewport {
     }
     const point = new Vector3(device.x, device.y, 0).unproject(this.#camera);
     return { x: point.x, y: point.y };
+  }
+
+  /**
+   * What a click at `point` (from `event`) hits: the topmost component, or none, and every
+   * hotspot there: end points, reference lines and the bodies, a display mesh under the
+   * pointer or else a long edge beside it.
+   */
+  #hitAt(
+    event: MouseEvent,
+    point: ProjectPoint,
+  ): { entityId: string | null; hotspots: ViewportHotspot[] } {
+    const meshes = this.#pick(event);
+    const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
+    return {
+      entityId: bodies[0] ?? null,
+      hotspots: [
+        ...this.#endpoints(point),
+        ...this.#referenceLinesAt(point),
+        ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
+      ],
+    };
   }
 
   /**

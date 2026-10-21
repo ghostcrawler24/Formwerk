@@ -6,7 +6,6 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import {
   useAction,
-  useActions,
   useLayoutContract,
   type Place,
   type Registration,
@@ -183,23 +182,42 @@ test("the tools „Auswahl“ and „Wand“ stand as symbols in the toolbar lef
   expect(selection).toHaveAttribute("aria-pressed", "true");
 });
 
-/** Offers a tool without a symbol and a command, as a later tool of M5 would. */
-function TestTools({ onTool }: { onTool: () => void }) {
+/**
+ * Offers a tool without a symbol and two commands, one of them with a menu, as a later
+ * tool of M5 would; it shows none of them itself, the shell places them.
+ */
+function TestTools({ onTool, onEntry }: { onTool: () => void; onEntry?: () => void }) {
   useAction({ id: "test-tool", label: "Decke", title: "Decke (D)", group: "tool", pressed: true, run: onTool });
   useAction({ id: "test-command", label: "Prüfen", run: () => {} });
-  const actions = useActions();
-  return (
-    <div>
-      {actions
-        .filter((action) => action.group !== "tool")
-        .map((action) => (
-          <button key={action.id} type="button" onClick={action.run}>
-            {action.label}
-          </button>
-        ))}
-    </div>
-  );
+  useAction({
+    id: "test-menu",
+    label: "Zurück",
+    title: "Zurück (Strg+Z)",
+    run: () => {},
+    menu: [{ id: "entry", label: "Erster Schritt", run: onEntry ?? (() => {}) }],
+  });
+  return <span>Werkzeuge der Probe</span>;
 }
+
+test("the shell shows the other actions in the topbar, one with a menu with its fold-out list beside it", () => {
+  const onEntry = vi.fn();
+  render(
+    <Shell
+      registrations={[
+        { id: "tools", title: "Werkzeuge", place: "center", component: <TestTools onTool={() => {}} onEntry={onEntry} /> },
+      ]}
+    />,
+  );
+
+  const topbar = screen.getByRole("banner");
+  expect(within(topbar).getByRole("button", { name: "Prüfen" })).toBeInTheDocument();
+  expect(within(topbar).getByRole("button", { name: "Zurück" })).toHaveAttribute("title", "Zurück (Strg+Z)");
+  expect(within(topbar).queryByRole("button", { name: "Decke" })).not.toBeInTheDocument();
+
+  fireEvent.click(within(topbar).getByRole("button", { name: "Zurück-Verlauf" }));
+  fireEvent.click(within(within(topbar).getByRole("menu", { name: "Zurück-Verlauf" })).getByRole("menuitem"));
+  expect(onEntry).toHaveBeenCalledOnce();
+});
 
 test("the toolbar shows every action of the group „tool“; one without a symbol shows its label", () => {
   const onTool = vi.fn();
