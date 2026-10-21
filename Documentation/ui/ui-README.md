@@ -69,7 +69,7 @@ Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert
 
 ## Grundanordnung
 
-**Stand:** Beschlossen am 13.10.2026. Gebaut in M1 nur als feste Anordnung ([#29](https://github.com/ghostcrawler24/Formwerk/issues/29), Shell des [Layout-Vertrags](#layout-vertrag)): Topbar, Mitte mit Tabs, rechtes Panel und Statusleiste; das linke Panel gibt es als Platz, in M1 steht dort noch nichts. Ein- und Ausblenden der Panels, Werkzeugleiste und Infobox kommen mit M4L, Split-Views und Umstellen per Snapping mit M4. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
+**Stand:** Beschlossen am 13.10.2026. Gebaut in M1 nur als feste Anordnung ([#29](https://github.com/ghostcrawler24/Formwerk/issues/29), Shell des [Layout-Vertrags](#layout-vertrag)): Topbar, Mitte mit Tabs, rechtes Panel und Statusleiste; das linke Panel gibt es als Platz, in M1 steht dort noch nichts. Gebaut in M4L als Minimal-Shell ([#81](https://github.com/ghostcrawler24/Formwerk/issues/81)): Ein- und Ausblenden der Panels oben rechts, Tabs mit ×, Werkzeugleiste und Fang-Palette fest links der Mitte, Infobox in der Topbar; geprüft im End-to-End-Test `demo-m4l` ([#95](https://github.com/ghostcrawler24/Formwerk/issues/95)). Split-Views und Umstellen per Snapping kommen mit M4. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -106,7 +106,7 @@ Das Panel **Prüfung** listet die [Validation Errors und Warnings](../software-a
 
 ### Layout-Vertrag
 
-**Stand:** Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), gebaut in M1 mit einer festen Anordnung
+**Stand:** Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), gebaut in M1 mit einer festen Anordnung, gebaut in M4L mit der Minimal-Shell ([#81](https://github.com/ghostcrawler24/Formwerk/issues/81)): `Action.group`, `Action.icon`, `Action.items`, `useInfobox`, `openTab` und das Statusfeld `scale`
 
 Der *Layout Contract* (Layout-Vertrag) trennt die Komponenten der Oberfläche von ihrer Anordnung. So kann M4 die vereinfachte Anordnung aus M4L ersetzen, ohne eine Komponente anzufassen.
 
