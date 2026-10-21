@@ -31,3 +31,14 @@ export function toolButton(browser: WebdriverIO.Browser, name: ToolName) {
 export function snapButton(browser: WebdriverIO.Browser, name: SnapName) {
   return browser.$(`[role="toolbar"][aria-label="Fang-Palette"] button[aria-label="${name}"]`);
 }
+
+/**
+ * The field „Bezug“ of the tool „Messen“ in the infobox, there while the tool is on: its
+ * value, the name of the reference (e.g. „Bezugslinie“), and its button „Bezug
+ * weiterschalten“.
+ */
+export function measureReference(browser: WebdriverIO.Browser) {
+  const field =
+    '[role="group"][aria-label="Infobox"] .infobox-field:has(> button[aria-label="Bezug weiterschalten"])';
+  return { value: browser.$(`${field} > output`), next: browser.$(`${field} > button`) };
+}
