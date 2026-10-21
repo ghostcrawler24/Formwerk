@@ -222,6 +222,10 @@ pub struct SceneWall {
     pub arc_angle: f64,
     /// Total thickness across the axis (metres).
     pub thickness: f64,
+    /// Resolved height above the axis (metres): the wall's own height, or, with a top bound
+    /// to a Storey, the elevation of that Storey plus the top offset minus the height of the
+    /// axis, as the Project Kernel derives it.
+    pub height: f64,
     /// Where the axis, the reference line, lies in the body: its distance from the left long
     /// face across the axis (metres), from 0 to `thickness`, looking from the start to the
     /// end point of the axis. The Project Kernel resolves every Reference Side to it.
@@ -328,6 +332,7 @@ impl From<&WallParameters> for SceneWall {
             axis: [[start_x, start_y], [end_x, end_y]],
             arc_angle: wall.arc_angle(),
             thickness: wall.thickness(),
+            height: wall.height(),
             reference_offset: wall.reference_offset(),
             connections: wall.connections().into(),
         }

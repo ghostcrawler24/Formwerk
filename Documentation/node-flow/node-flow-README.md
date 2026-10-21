@@ -46,6 +46,7 @@ In beiden Fällen beginnt der Tree mit genau einem **Haupt-Node**; die beiden We
 - **Verbindungen zwischen Bauteilen** laufen über die Haupt-Nodes. Bilden zwei Wände eine saubere Ecke, werden ihre Haupt-Nodes verbunden. Wann eine Verbindung entsteht und sich löst, ist für alle Werkzeuge gleich (siehe [Verknüpfung](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#verknüpfung)).
 - **Einfache Nodes bei allen Werkzeugen** (beschlossen am 13.10.2026): Jeder einfache Node lässt sich an jedes Werkzeug hängen.
 - **Gespeichert wird die Zusammensetzung**, nicht das Ergebnis: Die Teile, die ein Raster-Node erzeugt, werden berechnet und nicht gespeichert (siehe [Nodes der Werkzeuge](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)).
+- **Archicad-Funktionen bleiben im Graphen** (beschlossen am 21.10.2026): Verschneidung, Öffnung, Push/Pull, Oberfläche pro Seite, Profile, Symbollinien und die mitgelieferten Objekte sind Nodes oder Parameter von Nodes; keine dieser Funktionen erzeugt Geometrie außerhalb des Graphen (siehe [Leitplanken](../archicad-funktionen.md#node-flow)).
 - **2D und 3D sind getrennte Flows**, weil sie ganz andere Dinge darstellen. 3D-Flows haben immer Standard-Nodes wie Geschoss und Position. 2D-Flows hängen an genau einer View (siehe [2D-Annotationen](../zeichenwerkzeuge/2d-annotationen.md)).
 
 ### Überblick: die zwei Wege

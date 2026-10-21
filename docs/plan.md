@@ -23,7 +23,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 
 | Termin | Was |
 | --- | --- |
-| **25.10.2026** | Alle Meilensteine gebaut und auf `main` |
+| **31.10.2026** | Alle Meilensteine gebaut und auf `main` (vorher 25.10.; neu geplant am 21.10.2026 mit den [Archicad-Kernfunktionen](../Documentation/archicad-funktionen.md)) |
 | bis 20.12.2026 | Feinschliff und Dokumentation; M17 Formwerk-Konto als Letztes, vor dem User Testing |
 | nach Neujahr | Abgabe der BMA |
 
@@ -33,25 +33,31 @@ Einmal pro Rechner, bevor M0 beginnt:
 | --- | --- | --- |
 | Fr 16.10. | M0, P1 | |
 | Sa 17.10. | M1, M2 | |
-| So 18.10. | M3, **M4L** | |
-| Mo 19.10. | M5, M13 | |
-| Di 20.10. | M6, M7, P2 | M4 (auf Basis von M4L) |
-| Mi 21.10. | M8, M10 | M4 |
-| Do 22.10. | M11, M9 | M4 |
-| Fr 23.10. | M12 | |
-| Sa 24.10. | M14 | |
-| So 25.10. | M15, M16 | |
+| So 18.10. – Di 20.10. | M3, Nachträge zu M2, M3.1 begonnen | |
+| Mi 21.10. | M3.1, M3.2, **M4L**, M3.3, M3.4 | M4 (unabhängig, eigene Planung) |
+| Do 22.10. | M5, M13 | |
+| Fr 23.10. | M6, M7 | |
+| Sa 24.10. | P2, M11 | |
+| So 25.10. | M8, M10 | |
+| Mo 26.10. | M9, M12 | |
+| Di 27.10. | M19, M22 | |
+| Mi 28.10. | M14, M18 | |
+| Do 29.10. | M20, M15 | |
+| Fr 30.10. | M21, M16 | |
+| Sa 31.10. | M17 | |
 
-**M4L direkt nach M3:** Sobald M3 fertig ist, kommt M4L, egal an welchem Tag. Danach hängt nichts mehr am Partner: M8, M10 und M11 brauchen nur M4L, das echte M4 ersetzt es später.
+**Neu geplant am 21.10.2026:** Mit den [Archicad-Kernfunktionen](../Documentation/archicad-funktionen.md) kommen M3.2 bis M3.4 und M18 bis M22 dazu, und M11 bis M15 wachsen. Alle M3.x und **M4L** laufen am 21.10., in dieser Reihenfolge: M3.1 abschließen, M3.2, M4L, dann M3.3 und M3.4 (beide brauchen M4L). Danach 1–2 Meilensteine pro Tag in der Reihenfolge ihrer Abhängigkeiten. M4 baut der Partner unabhängig von allen Meilensteinen, parallel nach eigener Planung.
 
-**Sehr knapp:** Meilensteine wie M3, M8, M14 oder der Export sind in fertigen CAD-Programmen Arbeit von Monaten. Fällt der Plan zurück, sind das die Kandidaten zum Kürzen, in dieser Reihenfolge (Entscheidung liegt bei dir): M16 Import nur als Freeform statt parametrisiert · DWG in M15 (hängt ohnehin an der Lizenz der Open Design Alliance) · das Mehrflächendach in M12. Was bis 25.10. nicht steht, wandert in den Feinschliff bis 20.12.
+**M4L vor M3.3:** Danach hängt nichts am Partner: M8, M10 und M11 brauchen nur M4L. M4 ersetzt die Shell, sobald es fertig ist; über den Layout-Vertrag laufen alle Panels unverändert weiter.
+
+**Sehr knapp:** Meilensteine wie M3, M8, M14 oder der Export sind in fertigen CAD-Programmen Arbeit von Monaten, und am 21.10. stehen fünf Meilensteine an einem Tag. Fällt der Plan zurück, sind das die Kandidaten zum Kürzen, in dieser Reihenfolge (Entscheidung liegt bei dir): M16 Import nur als Freeform statt parametrisiert · DWG in M15 (hängt ohnehin an der Lizenz der Open Design Alliance) · das Mehrflächendach in M12 · aus den Archicad-Kernfunktionen M22 Module (Gruppen bleiben) und in M14 Sonnenschatten und Trace & Reference. Was bis 31.10. nicht steht, wandert in den Feinschliff bis 20.12.
 
 ## Rollen
 
 | Wer | Was |
 | --- | --- |
 | **Pascal** | Alle Meilensteine außer den markierten |
-| **Partner** | Ab 20.10.: M4 UI-Grundanordnung auf Basis von M4L; außerdem die BMA-Dokumentation außerhalb dieses Repos |
+| **Partner** | M4 UI-Grundanordnung, unabhängig von allen Meilensteinen (seit 21.10.2026), mit allen Verbesserungen, die für M4L vorgesehen waren; außerdem die BMA-Dokumentation außerhalb dieses Repos |
 
 ## Regeln
 
@@ -60,7 +66,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 - **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
 - **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
 - **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
-- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M17`, `M3.1`, `M4L`, `P1`, `P2`.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.4`, `M4L`, `P1`, `P2`.
 - **Layout-Vertrag:** Jede UI-Komponente (Panel, Dialog, Popup) meldet sich nur über den Layout-Vertrag aus M1 an und kennt ihren Platz im Layout nicht. So lässt sich M4L durch M4 ersetzen, ohne die Komponenten anzufassen.
 
 ## Übersicht
@@ -74,9 +80,9 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M1 | Walking Skeleton | P1 | Basis | Pascal | fertig | [#15](https://github.com/ghostcrawler24/Formwerk/issues/15) |
 | M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | fertig | [#36](https://github.com/ghostcrawler24/Formwerk/issues/36) |
 | M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | fertig | [#61](https://github.com/ghostcrawler24/Formwerk/issues/61) |
-| M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | offen | |
+| M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | in Arbeit | [#98](https://github.com/ghostcrawler24/Formwerk/issues/98) |
 | M4L | Minimal-Shell | M1 | UI | Pascal | offen | |
-| M4 | UI-Grundanordnung | M4L | UI | Partner | offen | |
+| M4 | UI-Grundanordnung | – | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3 | Werkzeuge | Pascal | offen | |
 | M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
 | M7 | Blöcke und Verschachtelung | M5 | Werkzeuge | Pascal | offen | |
@@ -91,51 +97,91 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M15 | Export | M12, M14 | 2D/Pläne | Pascal | offen | |
 | M16 | Import | M7, M12 | Werkzeuge | Pascal | offen | |
 | M17 | Formwerk-Konto | M10, M4L | Basis | Pascal | offen | |
+| M3.2 | Eingabehilfen nach Archicad | M3.1 | Werkzeuge | Pascal | offen | |
+| M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | offen | |
+| M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | offen | |
+| M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
+| M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
+| M20 | Verschneidung und Öffnung | M12 | Werkzeuge | Pascal | offen | |
+| M21 | BIM-Daten und Listen | M14, M19 | BIM | Pascal | offen | |
+| M22 | Gruppen und Module | M7, M3.3 | Werkzeuge | Pascal | offen | |
 
 ```mermaid
-flowchart LR
-    M0["M0 Übernahme und Tooling"]
-    P1["P1 Prototyp OpenCascade"]
-    M1["M1 Walking Skeleton"]
-    M2["M2 Bearbeiten und Storeys"]
-    M3["M3 Wand und CAD-Attribute"]
-    M31["M3.1 Zeichenhilfen und Messen"]
-    M4L["M4L Minimal-Shell"]
-    M4["M4 UI-Grundanordnung"]
-    M5["M5 Decke, Fenster, Tür"]
-    M6["M6 Treppe"]
-    M7["M7 Blöcke und Verschachtelung"]
-    P2["P2 Prototyp Merge"]
-    M8["M8 Git lokal"]
-    M9["M9 GitHub"]
-    M10["M10 KI"]
-    M11["M11 Node-Ansicht und Freiform"]
-    M12["M12 Dach und Objekt"]
-    M13["M13 2D-Werkzeuge"]
-    M14["M14 Pläne"]
-    M15["M15 Export"]
-    M16["M16 Import"]
-    M17["M17 Formwerk-Konto"]
-    M0 --> P1 --> M1
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: NETWORK_SIMPLEX
+---
+flowchart TB
+    subgraph basis["Basis"]
+        M0["M0 Übernahme und Tooling"] --> P1["P1 Prototyp OpenCascade"] --> M1["M1 Walking Skeleton"]
+    end
+    subgraph ui["UI"]
+        M4L["M4L Minimal-Shell"]
+        M4["M4 UI-Grundanordnung<br/>Partner, unabhängig"]
+    end
+    subgraph werkzeuge["Werkzeuge"]
+        M2["M2 Bearbeiten und Storeys"] --> M3["M3 Wand und CAD-Attribute"] --> M5["M5 Decke, Fenster, Tür"]
+        M5 --> M6["M6 Treppe"]
+        M5 --> M7["M7 Blöcke und Verschachtelung"]
+        M12["M12 Dach und Objekt"]
+        M16["M16 Import"]
+    end
+    subgraph archicad["Archicad-Kernfunktionen"]
+        M31["M3.1 Zeichenhilfen und Messen"] --> M32["M3.2 Eingabehilfen"] --> M33["M3.3 Bearbeiten und Auswahl"]
+        M34["M3.4 Attribute"]
+        M18["M18 Arbeiten im 3D"]
+        M19["M19 Zone und Raum"]
+        M20["M20 Verschneidung und Öffnung"]
+        M22["M22 Gruppen und Module"]
+    end
+    subgraph git["Git"]
+        P2["P2 Prototyp Merge"] --> M8["M8 Git lokal"] --> M9["M9 GitHub"]
+    end
+    subgraph kinodes["KI und Nodes"]
+        M10["M10 KI"] --> M17["M17 Formwerk-Konto"]
+        M11["M11 Node-Ansicht und Freiform"]
+    end
+    subgraph plaene["2D, Pläne und BIM"]
+        M13["M13 2D-Werkzeuge"] --> M14["M14 Pläne"] --> M15["M15 Export"]
+        M14 --> M21["M21 BIM-Daten und Listen"]
+    end
+
     M1 --> M2 & M4L
-    M4L --> M4
-    M2 --> M3 & M13
-    M3 --> M31
-    M3 --> M5 --> M6 & M7 & P2
-    P2 & M4L --> M8 --> M9
-    M3 & M4L --> M10 & M11
+    M2 --> M13
+    M3 --> M31 & M34 & M10 & M11
+    M4L --> M33 & M34 & M8 & M10 & M11
+    M5 --> P2 & M19
     M5 & M11 --> M12
-    M3 & M8 & M13 --> M14
-    M12 & M14 --> M15
-    M7 & M12 --> M16
-    M10 & M4L --> M17
+    M8 --> M14
+    M12 --> M15 & M16 & M20
+    M7 --> M16 & M22
+    M33 --> M22 & M18
+    M34 & M11 --> M18
+    M19 --> M21
+
+    classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
+    classDef doing fill:#ffe0b2,stroke:#ef6c00,color:#000
+    classDef archicad fill:#e3f2fd,stroke:#1565c0,color:#000
+    classDef open fill:#ffffff,stroke:#455a64,color:#000
+    classDef partner fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#455a64
+    class M0,P1,M1,M2,M3 done
+    class M31 doing
+    class M32,M33,M34,M18,M19,M20,M21,M22 archicad
+    class M4L,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17 open
+    class M4 partner
+    classDef strand fill:#fafafa,stroke:#b0bec5,color:#37474f
+    class basis,ui,werkzeuge,archicad,git,kinodes,plaene strand
 ```
+
+**Legende:** grün = fertig · orange = in Arbeit · blau = Archicad-Kernfunktionen · weiß = offen · grau gestrichelt = beim Partner, ohne Abhängigkeit. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
 
 *Als Datei: [SVG](diagramme/svg/plan-abhaengigkeiten.svg) · [PNG](diagramme/png/plan-abhaengigkeiten.png)*
 
-**Parallel möglich:** Ab M1 laufen **UI** (M4L, danach M4 beim Partner) und **Werkzeuge** (M2 →) nebeneinander. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
+**Parallel möglich:** Ab M1 laufen **UI** (M4L) und **Werkzeuge** (M2 →) nebeneinander; **M4** baut der Partner unabhängig von allen Meilensteinen. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 baut auf M4L auf und ersetzt es. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
 
 ## Meilensteine
 
@@ -187,11 +233,36 @@ flowchart LR
 - **Fertig, wenn:** Beim Ziehen einer Wand zeigen Zeiger und Statusleiste Länge und Winkel, ein getippter Wert „3,2 + 0,3“ setzt die Länge auf 3,5 m, die Richtung rastet auf 90° und parallel zu einer bestehenden Wand ein (Alt hebt es auf), und Messen zeigt zwischen zwei Wandenden Abstand, Winkel und Δx/Δy, ohne dass ein Undo-Schritt entsteht.
 - **Doku:** [Verbesserungen nach M2](../Documentation/ui/ui-README.md#verbesserungen-nach-m2), [Wand](../Documentation/zeichenwerkzeuge/wand.md)
 
+### M3.2 – Eingabehilfen nach Archicad
+
+- **Ziel:** Zeichnen und Bearbeiten im Grundriss mit den Eingabehilfen von Archicad (Bereich D der [Archicad-Kernfunktionen](../Documentation/archicad-funktionen.md)).
+- **Umfang** ([UI](../Documentation/ui/ui-README.md#eingabehilfen-nach-archicad)): Punktfang immer, Winkel nur mit Shift auf die Winkel-Liste (Vielfache von 30° und 45°) und parallel/rechtwinklig zu Wänden; Alt hebt den Punktfang auf; temporäre Hilfslinien beim Überfahren; Fang auf Teilung, Abstand von einem Punkt, Lot, Tangente und Zentrum; Benutzerursprung; Tracker mit Länge, Winkel, Δx, Δy, X, Y; Konstruktionsraster mit Rasterfang; Fangradius einstellbar. Alles Bedienung, nichts davon im Projekt.
+- **Ändert M3.1:** Das Winkel-Einrasten ohne Shift und „Alt hebt das Winkel-Einrasten auf“ entfallen; betroffene Tests anpassen.
+- **Nicht drin:** Zauberstab (braucht Konturen aus M13 und Zonen) und dauerhafte Hilfslinien (Annotation, mit M13).
+- **Fertig, wenn:** Ohne Shift folgt eine neue Wand frei dem Zeiger und fängt nur an Punkten; mit Shift rastet sie auf 30° ein; mit Alt fängt sie nirgends; ein Fang auf „Teilung 3“ setzt den Punkt auf ein Drittel einer Wand; nach „Benutzerursprung“ an eine Wandecke zeigt der Tracker dort X = 0, Y = 0, und `git status` zeigt keine Änderung.
+
+### M3.3 – Bearbeiten und Auswahl nach Archicad
+
+- **Ziel:** Bearbeiten und Auswählen wie in Archicad (Bereiche C und E ohne Arbeiten im 3D).
+- **Umfang** ([UI](../Documentation/ui/ui-README.md#bearbeiten-nach-archicad)): Pet Palette neben der direkten Aktion; Konstruktionsmethoden am Zeiger und in der Infobox; Drehen, Spiegeln, Kopie mit Strg (auch mehrfach), Multiplizieren, Versetzen, Kante krümmen, Stutzen, Anpassen, Schnittpunkt, Teilen, Erhöhen, Größe ändern, Pipette/Spritze, auf Geschoss verschieben/kopieren; Auswahlrechteck mit Methode, Markierungsbereich, Panel *Suchen & Auswählen* mit Kriterien-Sets (`cad/criteria.json`, im Kernel ausgewertet), alle gleichen auswählen, überlagerte Elemente durchschalten, KI-Auswahl als Schnittstelle für M10.
+- **Kernel anpassen:** Kriterien auswerten; Befehle mit vielen Bauteilen als eine Änderung mit einem Change Entry pro Bauteil.
+- **Vorher entscheiden:** Tasten für das Durchschalten (Tab ist belegt) und Strg+K gegen die Befehlsleiste aus M4.
+- **Fertig, wenn:** Eine Wand wird mit Strg+E um 90° gedreht, mit Strg+U dreimal im Abstand 3 m kopiert und zwei Wände über *Schnittpunkt* verknüpft; „alle Wände mit Aufbau Außenwand“ als Kriterien-Set wählt genau diese aus; jede Aktion ist ein Undo-Schritt.
+
+### M3.4 – Attribute nach Archicad
+
+- **Ziel:** Die CAD-Attribute haben den Umfang von Archicad (Bereich A, ohne was 3D-Auswahl oder Pläne braucht).
+- **Umfang** ([CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md)): Layer mit gesperrt, Drahtmodell, Verschneidungsgruppe und Ordnern; Layer-Kombinationen mit allen Werten; Ebenen-Panel und Rechtsklick; Layer pro Werkzeug-Voreinstellung und aktive Ebene; Linientypen (durchgezogen, gestrichelt, Symbol aus Nodes sobald M11 steht) überall neben dem Stift; Schraffur-Kategorien, Deckschraffur, verzerrte Ausrichtung; Baustoff mit Prioritäten-Ansicht und Umweltwerten; Vorschau in jeder Auswahlliste; Aufbau mit „verwenden mit“, Schichtart und Schichtlinien/Endlinien; 255 Stifte mit Beschreibung, drei Sets, Raster, JSON-Austausch; Oberfläche pro Seite, Emission, Textur mit Alpha, Katalog.
+- **Kernel anpassen:** Neue Dateien `cad/line-types.json`, Zonenkategorien folgen mit M19; neue Felder mit Standard, damit alte Projekte ohne Umschreiben gültig bleiben; Kernschicht → Schichtart migrieren; Verschneidung an Anschlüssen nur bei gleicher Verschneidungsgruppe.
+- **Nicht drin:** Oberflächen-Maler und Textur ausrichten (M18), Layer im Layout und Vektorschraffur der Oberfläche (M14), Profile (mit M11, Node *Profil*).
+- **Fertig, wenn:** Ein gesperrter Layer lässt seine Wand nicht auswählen und die KI nicht ändern; eine Wand auf Verschneidungsgruppe 0 verschneidet nicht mit ihrer Nachbarin; eine Wand bekommt außen eine andere Oberfläche als innen, und der Diff zeigt nur diese Seite.
+
 ### M4L – Minimal-Shell
 
 - **Ziel:** Eine vereinfachte Grundanordnung, die den Layout-Vertrag erfüllt, damit M8, M10 und M11 ihre Panels einhängen können, ohne auf M4 zu warten.
-- **Wann:** Direkt nach M3.
-- **Umfang:** Feste Grundanordnung (Topbar minimal, linkes Panel, Mitte mit Tabs, rechtes Panel, Statusleiste); Seitenpanels ein- und ausblenden; eine View pro Tab; Werkzeugleiste fest links; [Infobox](../Documentation/ui/ui-README.md#infobox) fest in der Topbar; Gestaltungsregeln und Eckradien. **Bedienung des Grundrisses** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): Panels ein- und ausblenden als erstes Ticket; Werkzeugleiste mit Symbolen und Tooltips mit Kurzbefehl („Wand (W)“); Infobox mit Dicke, Höhe und Bezugsseite, änderbar; Rechtsklick-Menü am Bauteil (Löschen, Bezugsseite, Eigenschaften); Rückgängig-Verlauf als Ausklappliste (nur lokal, nicht Git); Storey-Wechsler am Rand mit blassem Geschoss darunter; Navigation (Alles zeigen, Leertaste + Ziehen, Zoom-Anzeige, mitzoomendes Raster).
+- **Wann:** Am 21.10.2026 nach M3.2, vor M3.3 und M3.4.
+- **Umfang:** Feste Grundanordnung (Topbar minimal, linkes Panel, Mitte mit Tabs, rechtes Panel, Statusleiste); Seitenpanels ein- und ausblenden; eine View pro Tab; Werkzeugleiste fest links; [Infobox](../Documentation/ui/ui-README.md#infobox) fest in der Topbar; Gestaltungsregeln und Eckradien.
+- **Seit 21.10.2026 nicht mehr drin:** Die Verbesserungen *Bedienung des Grundrisses* und alle weiteren Verbesserungen, die für M4L vorgesehen waren, setzt der Partner in **M4** um.
 - **Pragmatisch:** Alles muss funktionieren, aber nicht visuell ansprechend sein. Dialoge sind Parameterlisten ohne visuelle Darstellung; die Gestaltung kommt mit M4.
 - **Nicht drin (bleibt für M4):** Snapping und Andock-Zonen, Anordnung pro Nutzer speichern, Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten.
 - **Fertig, wenn:** Ein Test-Panel lässt sich links und rechts einhängen, Tabs öffnen und schließen sich, und beide Seitenpanels lassen sich ein- und ausblenden; Storey-Popup (M2) und Einstellungsdialog (M3) laufen darin unverändert.
@@ -199,11 +270,11 @@ flowchart LR
 
 ### M4 – UI-Grundanordnung
 
-- **Ziel:** Die Oberfläche hat ihre volle Grundanordnung und lässt sich per Snapping umstellen. Baut auf M4L auf und ersetzt es; der Layout-Vertrag bleibt, sodass alle Panels unverändert weiterlaufen.
-- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist. **Gestaltung** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): reduziertes Farbkonzept (Weiß und Schwarzgrau, Orange nur als Akzent), Linien statt Kästen mit 1 px, eigene Schrift und festes 4-px-Raster, einheitliche Linien-Icons für die Werkzeugleiste.
+- **Ziel:** Die Oberfläche hat ihre volle Grundanordnung und lässt sich per Snapping umstellen. **Unabhängig von allen Meilensteinen** (beschlossen am 21.10.2026): Der Partner baut M4 parallel auf dem Layout-Vertrag aus M1; ist es fertig, ersetzt es die Shell aus M4L. Der Layout-Vertrag bleibt, sodass alle Panels unverändert weiterlaufen. Kein anderer Meilenstein wartet auf M4.
+- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Bedienung des Grundrisses** (bisher M4L, [UI](../Documentation/ui/ui-README.md#m4-bedienung-des-grundrisses)): Panels ein- und ausblenden als erstes Ticket; Werkzeugleiste mit Symbolen und Tooltips mit Kurzbefehl („Wand (W)“); Infobox mit Dicke, Höhe und Bezugsseite, änderbar; Rechtsklick-Menü am Bauteil (Löschen, Bezugsseite, Eigenschaften; die Einträge aus M3.3/M3.4 wie *Ebene sperren* kommen dazu); Rückgängig-Verlauf als Ausklappliste (nur lokal, nicht Git); Storey-Wechsler am Rand mit blassem Geschoss darunter; Navigation (Alles zeigen, Leertaste + Ziehen, Zoom-Anzeige, mitzoomendes Raster); normaler Mauszeiger statt Fadenkreuz. **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist. **Gestaltung** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): reduziertes Farbkonzept (Weiß und Schwarzgrau, Orange nur als Akzent), Linien statt Kästen mit 1 px, eigene Schrift und festes 4-px-Raster, einheitliche Linien-Icons für die Werkzeugleiste.
 - **Vorher entscheiden:** ob es eine Befehlsleiste (Strg+K) gibt; die UI-Doku schließt sie bisher aus.
 - **Nicht drin:** Flow Mode und Topbar-Design (werden überarbeitet).
-- **Fertig, wenn:** Das rechte Panel per Ziehen nach links docken, App neu starten, die Anordnung ist erhalten; „Grundanordnung“ stellt sie wieder her; Git-Panel, KI-Chat und Node View laufen ohne Änderung weiter; Doppelklick auf eine Wand öffnet das visuelle Popup mit 2D- und 3D-Vorschau, und Einschalten des Sockels blendet seinen Abschnitt ein.
+- **Fertig, wenn:** Das rechte Panel per Ziehen nach links docken, App neu starten, die Anordnung ist erhalten; „Grundanordnung“ stellt sie wieder her; alle bis dahin eingehängten Panels laufen ohne Änderung weiter; Doppelklick auf eine Wand öffnet das visuelle Popup mit 2D- und 3D-Vorschau, und Einschalten des Sockels blendet seinen Abschnitt ein.
 - **Doku:** [UI](../Documentation/ui/ui-README.md), [`Documentation/Refernez/formwerk-ui.html`](../Documentation/Refernez/formwerk-ui.html)
 
 ### M5 – Decke, Fenster, Tür
@@ -305,3 +376,42 @@ flowchart LR
 - **Umfang:** `AccountService`; Anmelden und Konto erstellen auf der Startseite; *Einstellungen › Konten*; Abgleich von Arbeitsumgebung und Werkzeug-Voreinstellungen; Lizenzprüfung; Formwerk läuft ohne Internet weiter.
 - **Fertig, wenn:** Auf Rechner A anmelden und eine Werkzeug-Voreinstellung ändern, auf Rechner B mit demselben Konto anmelden, die Voreinstellung ist da; ohne Internet startet Formwerk und das Projekt lässt sich bearbeiten.
 - **Doku:** [Formwerk-Konto](../Documentation/software-architektur/konto.md)
+
+### M18 – Arbeiten im 3D
+
+- **Ziel:** Auswählen, Zeichnen und Bearbeiten auch in der 3D-View (E1), mit den Funktionen, die es brauchen.
+- **Umfang:** Treffer im 3D mit benannten Seiten ([Rendering](../Documentation/software-architektur/rendering-export.md#darstellungsarten-der-3d-view)); Arbeitsebene, 3D-Fang, Hilfsebenen; Zeichnen von Wänden zuerst auf der Grundebene des Storeys; Markierungsbereich als 3D-Ausschnitt; Oberflächen-Maler und Textur ausrichten ([Oberfläche](../Documentation/zeichenwerkzeuge/cad-attribute.md#oberfläche)); Push/Pull an Freiform und Werkzeug-Bauteilen ([Freiform](../Documentation/zeichenwerkzeuge/freiform.md)).
+- **Fertig, wenn:** Im 3D eine Wand anklicken, ihre Außenseite mit Holz bemalen und die Textur dort neu ausrichten; eine Fläche einer Freiform per Push/Pull ziehen, und die Node-Ansicht zeigt den geänderten bzw. neuen Node.
+
+### M19 – Zone und Raum
+
+- **Umfang:** [Zone](../Documentation/zeichenwerkzeuge/zone.md) automatisch (Innenpunkt) und manuell, Zonenkategorien mit Flächenart nach SIA 416, Raumstempel, Flächen berechnet; Zauberstab für Zonen und Wände aus Konturen.
+- **Kernel anpassen:** Typ `zone` eintragen; Warnung, wenn der Innenpunkt in keinem Raum liegt.
+- **Fertig, wenn:** Klick in einen Raum aus vier Wänden ergibt eine Zone mit richtiger Nettofläche im Raumstempel; eine Wand verschieben ändert die Fläche, aber keine Zonen-Datei.
+
+### M20 – Verschneidung und Öffnung
+
+- **Umfang:** [Verschneidung](../Documentation/zeichenwerkzeuge/verschneidung.md) mit allen Operationen und *Wand an Dach anpassen* (ersetzt das Verschneidungswerkzeug aus M12); [Öffnung](../Documentation/zeichenwerkzeuge/oeffnung.md) auch über mehrere Bauteile; Node *Element-Verweis*; Schnittmenge als allgemeine Operation der `GeometryEngine`.
+- **Kernel anpassen:** Verschneidung beim Ziel speichern und prüfen (Zyklen), Operator löschen entfernt Einträge; Typ `opening` als Subblock von Wand, Decke und Dach.
+- **Fertig, wenn:** Eine Giebelwand wird an zwei Dachflächen abgeschnitten und passt sich an, wenn die Neigung sich ändert; eine Schacht-Öffnung schneidet drei Decken; die Node-Ansicht der Wand zeigt den Boolean.
+
+### M21 – BIM-Daten und Listen
+
+- **Umfang:** [BIM-Daten](../Documentation/bim-daten/bim-daten-README.md): Eigenschaften mit Formeln, Klassifizierung IFC + eBKP-H, Nummerierung mit Mustern, Listen als View (auf dem Layout platzierbar, Werte änderbar, Export CSV/Excel), mitgelieferte Raum-, Tür-, Fenster- und Bauteilliste.
+- **Fertig, wenn:** Eine Türliste auf einem Layout zeigt Nummer, Breite und die Eigenschaft *Brandschutz*; ein Wert darin geändert ändert die Tür (Undo-Schritt); die Raumliste summiert die Flächen nach SIA 416 und lässt sich als Excel exportieren.
+
+### M22 – Gruppen und Module
+
+- **Umfang:** [Gruppen und Module](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#gruppen-und-module): Gruppieren, auflösen, aussetzen; Module mit Original und Instanzen (Lage, Drehung, Spiegeln), Instanz auflösen.
+- **Kernel anpassen:** `groups/` und `modules/` als Project Records; Bauteile einer Instanz berechnen und als `<instanz-id>/<id>` ansprechen; Zyklen prüfen.
+- **Fertig, wenn:** Ein Wohnungstyp als Modul dreimal platziert; eine Wand im Original verschoben, alle drei Instanzen folgen, und der Diff zeigt nur die Wand im Original.
+
+### Erweiterungen bestehender Meilensteine (21.10.2026)
+
+| Meilenstein | Kommt dazu | Doku |
+| --- | --- | --- |
+| M11 | Profile aus dem Node *Profil*, Symbollinie aus Nodes | [Profile](../Documentation/zeichenwerkzeuge/cad-attribute.md#profile) |
+| M12 | Bibliothek mit rund 30 Objekten als Freiformen, Gravitation; *Wand an Dach anpassen* wandert nach M20 | [Objekt](../Documentation/zeichenwerkzeuge/objekt.md) |
+| M13 | Beschriftung (Label), Radius-, Winkel- und Höhenkote, automatische Bemaßung, Autotext, dauerhafte Hilfslinien, Änderungswolke, Zauberstab für 2D-Konturen | [2D-Annotationen](../Documentation/zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
+| M14 | Modellansichtsoptionen, Override-Regeln, Umbau-Status und -Filter, Darstellen auf Geschossen, Schnitthöhe, Trace & Reference, 3D-Schnitt, Weißmodell, verdeckte Linien, Sonnenschatten, Marker, Masterlayout, Zeichnungstitel, Änderungsliste aus Git, Layer im Layout, Vektorschraffur der Oberfläche | [Pläne](../Documentation/plaene/plaene-README.md#darstellung-nach-archicad) |
+| M15 | Ausgabe über Plansets; Stiftsets als JSON | [Plansets](../Documentation/plaene/plaene-README.md#plansets) |

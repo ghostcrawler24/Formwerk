@@ -43,7 +43,7 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
 }
 
 #[test]
-fn the_scene_of_a_storey_holds_axis_thickness_and_reference_line_of_each_of_its_walls() {
+fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_of_its_walls() {
     let user_data = UserDataFolder::new();
     let project = support::fixture_project("valid-two-storeys");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
@@ -58,6 +58,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_and_reference_line_of_each_of_its_
                 axis: [[0.0, 0.0], [4.0, 0.0]],
                 arc_angle: 0.0,
                 thickness: 0.24,
+                height: 2.8,
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
             },
@@ -66,6 +67,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_and_reference_line_of_each_of_its_
                 axis: [[4.0, 0.0], [4.0, 3.0]],
                 arc_angle: 0.0,
                 thickness: 0.24,
+                height: 2.8,
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
             },
@@ -79,6 +81,42 @@ fn the_scene_of_a_storey_holds_axis_thickness_and_reference_line_of_each_of_its_
             .map(|wall| wall.entity_id.as_str())
             .collect::<Vec<_>>(),
         ["wall-002"]
+    );
+}
+
+#[test]
+fn the_scene_holds_the_height_derived_from_the_top_storey_of_a_wall_bound_to_one() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    // wall-001 on the ground storey reaches up to 0.5 m below the upper storey at 3.0 m.
+    project.write(
+        "objects/wall-001/object.json",
+        r#"{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "layerRef": "layer-001",
+  "references": { "baseStorey": "storey-ground", "topStorey": "storey-upper" },
+  "placement": { "coordinateFrame": "project", "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] },
+  "parameters": { "thickness": 0.24, "topOffset": -0.5 }
+}
+"#,
+    );
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.diagnostics, []);
+    let heights: Vec<_> = state.scenes[0]
+        .walls
+        .iter()
+        .map(|wall| (wall.entity_id.as_str(), wall.height))
+        .collect();
+    assert_eq!(
+        heights,
+        [("wall-001", 2.5), ("wall-003", 2.8)],
+        "wall-001 derives its height from the upper storey, wall-003 keeps its fixed one"
     );
 }
 

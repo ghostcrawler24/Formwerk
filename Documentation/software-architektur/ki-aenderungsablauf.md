@@ -61,6 +61,9 @@ Jedes Element hat eine von zwei Stufen für den **AI Access**:
 - **Prüfung im Project Kernel:** Ein Change Entry der KI, der ein gesperrtes Element, einen gesperrten Node oder Parameter ändern würde und nicht erlaubt wurde, ist ein **Fehler** und wird wie jeder Fehler behandelt (AI Repair Attempt, danach blockiert). Das gilt auch **indirekt**: Löscht die KI eine Wand, in der ein gesperrtes Fenster sitzt, würde das Fenster mitgelöscht (siehe [Löschen](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)); der Eintrag wird blockiert.
 - **Warnungen** an einem gesperrten Element bleiben möglich. Kürzt die KI eine freie Wand, sodass ein gesperrtes Fenster herausragt, bleibt das Fenster unverändert und wird nur markiert (siehe [Fehler und Warnungen](software-architektur-README.md#fehler-und-warnungen)).
 - **Ablage:** Die Stufe steht in der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md), auch die für einzelne Nodes und Parameter. So wird sie mitcommittet und gilt für alle im Team.
+- **Gesperrte Layer** (beschlossen am 21.10.2026, [Layer](../zeichenwerkzeuge/cad-attribute.md#layer)): Ein Element auf einem gesperrten Layer behandelt die KI wie ein Element mit AI Access `locked`, mit derselben Nachfrage. Anders als AI Access gilt die Layer-Sperre auch für den Nutzer in der UI.
+- **Befehle mit vielen Bauteilen** (seit 21.10.2026, z. B. Spritze, Neu nummerieren, Multiplizieren): Die KI schlägt sie als AI Change Set vor, mit einem Eintrag pro Bauteil; gesperrte Bauteile bleiben unverändert.
+- **KI-Auswahl** (seit 21.10.2026): „wähle alle Außenwände im EG“ ändert nichts; die KI übersetzt den Auftrag in Kriterien, der Project Kernel wertet sie aus (siehe [Auswahl nach Archicad](../ui/ui-README.md#auswahl-nach-archicad)). Das gilt auch im Ask Mode.
 
 ## Kontext: Referenzen und Anhänge
 

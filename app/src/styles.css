@@ -378,6 +378,86 @@ body {
   cursor: crosshair;
 }
 
+/* The hint text of a snap marker beside its symbol, e.g. „Endpunkt“; the viewport places
+   it in px. It lets the pointer through to the canvas. */
+.viewport-snap-label {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--panel);
+  pointer-events: none;
+}
+
+/* The text of a dimension line over its middle, e.g. „5.00 m · 53.1°“; the viewport places
+   its centre in px. It lets the pointer through to the canvas. */
+.viewport-dimension-label {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--panel);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* The label at the pointer, e.g. length and angle of the wall being drawn; placed like the
+   hint text of a snap marker. */
+.viewport-pointer-label {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--panel);
+  pointer-events: none;
+}
+
+/* The floor plan: the viewport fills it, the Eingabefeld am Zeiger floats over it. */
+.floor-plan {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* The Eingabefeld am Zeiger: length and angle of the wall being drawn, left of and below the
+   pointer, clear of the labels of the drawing aid on its right. Without a pointer, in the
+   middle. */
+.pointer-input {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  transform: translate(calc(-100% - 12px), 12px);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.pointer-input label {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* The fields look like every field (.field-input), marked like them when invalid. */
+.pointer-input .field-input {
+  width: 10ch;
+  padding: 2px 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
 /* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
 .three-d-view {
   position: relative;
@@ -412,11 +492,19 @@ body {
   text-overflow: ellipsis;
 }
 
+/* More buttons than fit (since M3.1 with „Messen“, „Fang“ and „Dünne Linien“) scroll
+   sideways instead of running under „Projekt schließen“; until the toolbar of M4L. */
 .topbar-actions {
   display: flex;
   flex: 1;
   gap: 6px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.topbar-actions > .btn {
+  flex-shrink: 0;
 }
 
 /* The menus Projekt, Attribute, Einstellungen: a button with its list below it. */
@@ -489,6 +577,32 @@ body {
 .statusbar-coordinates {
   flex: none;
   min-width: 190px;
+  color: var(--text);
+}
+
+/* The values of a measurement, each a button without a frame that copies it. */
+.statusbar-measurement {
+  flex: none;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.statusbar-value {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: copy;
+}
+
+.statusbar-value:hover {
+  text-decoration: underline;
+}
+
+.statusbar-live {
+  flex: none;
+  min-width: 120px;
   color: var(--text);
 }
 

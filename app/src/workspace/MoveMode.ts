@@ -1,9 +1,13 @@
 import { useMemo, useState } from "react";
 
+import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { drawingAid } from "./DrawingAid";
 import { pointToMillimetres } from "./Millimetres";
+import { usePointerField, type PointerField } from "./PointerField";
+import { useUnits } from "./Units";
 
 /** What the mode „Verschieben“ gives the tools of the floor plan. */
 export interface MoveMode {
@@ -11,16 +15,24 @@ export interface MoveMode {
   readonly active: boolean;
   /**
    * The preview while a move is on: the line from the reference point to the pointer and
-   * the outlines of the selection, moved by as much.
+   * the outlines of the selection, moved by as much, with the shapes of the drawing aid at
+   * the pointer (snap marker or guide line, and the label with length and angle).
    */
   readonly preview: readonly PreviewShape[];
   /** What the hint text says: the next step of a move; `null` without one. */
   readonly hint: string | null;
   /**
-   * A click on the body of a selected component: starts a move of the selection from the
-   * reference point `reference`, that click.
+   * While a move is on, length and angle of the way from the reference point to the pointer
+   * as text for the status bar (Live-Anzeige), e.g. „0.30 m · 0.0°“; `null` otherwise.
    */
-  readonly start: (reference: ProjectPoint) => void;
+  readonly live: string | null;
+  /** While a move is on and a distance is typed, the Eingabefeld am Zeiger; `null` otherwise. */
+  readonly field: PointerField | null;
+  /**
+   * A click on the body of a selected component: starts a move of the selection from the
+   * reference point, that click as the drawing aid sets it.
+   */
+  readonly start: (reference: ViewportPointer) => void;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a move, with its reference point; the selection stays. Whether one was on. */
@@ -31,72 +43,132 @@ export interface MoveMode {
  * The mode „Verschieben“ on the selection `selection` of a view, outside the viewport: like
  * *Ziehen* in ArchiCAD, the reference point (the click on the body of the selection that
  * started it) and the target point (the next click) move the selected components through
- * `BackendClient` by the difference of the two points, each rounded to millimetres
- * („Zielpunkt klicken, Escape bricht ab.“, with the preview, → click). Afterwards the mode
- * is off and the selection stays. A target on the reference point moves nothing. The
+ * `BackendClient` by the difference of the two points, to the millimetre („Zielpunkt
+ * klicken, Escape bricht ab.“, with the preview, → click). Both points are set by the
+ * drawing aid among `walls` (see {@link drawingAid}), like the points of the wall tool: they
+ * snap onto wall ends, middles, crossings and reference lines, so that a wall end goes
+ * exactly onto another, and the way from the reference point snaps onto the axes of the plan
+ * and the directions of straight walls unless Alt is held; the switch „Fang“ (`snapping`)
+ * turns both off. Length and angle of the way stand at the pointer and in
+ * {@link MoveMode.live}. Typing a distance (and an angle) opens the Eingabefeld am Zeiger
+ * (see {@link usePointerField}): the target lies that far from the reference point in the
+ * direction of the pointer, or in the typed angle, and Enter moves there. Afterwards the
+ * mode is off and the selection stays. A target on the reference point moves nothing. The
  * answer of the backend goes to `handleChange`, which shows the message of a move the kernel
  * blocks or of an error. When the mode is started and the keys are up to the tools of the
  * floor plan (see `useTools`).
  */
 export function useMoveMode({
   selection,
+  walls,
+  snapping,
   handleChange,
 }: {
   selection: ReadonlySet<string>;
+  /** The walls of the Storey, which the points snap to. */
+  walls: readonly SceneWall[];
+  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
+  snapping: boolean;
   handleChange: ChangeHandler;
 }): MoveMode {
   const backend = useBackend();
-  // The reference point of the move, and the pointer since; `null` without a move.
+  const units = useUnits();
+  // The reference point of the move, and the target since; `null` without a move.
   const [reference, setReference] = useState<ProjectPoint | null>(null);
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
+  // The shapes of the drawing aid at the pointer, and its live display.
+  const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
+  const [live, setLive] = useState<string | null>(null);
   const active = reference !== null;
 
   const cancel = () => {
     setReference(null);
     setPointer(null);
+    setAidPreview([]);
+    setLive(null);
+    typing.close();
     return active;
   };
-  const start = (point: ProjectPoint) => {
-    const rounded = pointToMillimetres(point);
-    setReference(rounded);
-    setPointer(rounded);
+  const start = (event: ViewportPointer) => {
+    const { point } = drawingAid({ pointer: event, walls, snapping }).point;
+    setReference(point);
+    setPointer(point);
   };
 
   async function move(entityIds: string[], offset: ProjectPoint): Promise<void> {
     handleChange(await backend.moveObjects(entityIds, [offset.x, offset.y]));
   }
 
-  const onPointer = (event: ViewportPointer) => {
-    if (reference === null) {
-      return;
-    }
-    const point = pointToMillimetres(event.point);
-    if (event.kind === "move") {
-      setPointer(point);
-      return;
-    }
+  /** Ends the move to `target`; a target on the reference point `from` moves nothing. */
+  const finish = (from: ProjectPoint, target: ProjectPoint) => {
     cancel();
-    const offset = difference(reference, point);
+    const offset = difference(from, target);
     if (offset.x !== 0 || offset.y !== 0) {
       void move([...selection], offset);
     }
   };
 
+  // The Eingabefeld am Zeiger; Enter moves to the typed target like a click there.
+  const typing = usePointerField({
+    origin: reference,
+    pointer,
+    walls,
+    snapping,
+    onEnter: (typed) => {
+      if (reference !== null) {
+        finish(reference, typed.point.point);
+      }
+    },
+  });
+  const { typed } = typing;
+
+  const onPointer = (event: ViewportPointer) => {
+    if (reference === null) {
+      return;
+    }
+    const aid = drawingAid({ pointer: event, walls, origin: reference, snapping, units });
+    const { point } = aid.point;
+    if (event.kind === "move") {
+      setPointer(point);
+      setAidPreview(aid.preview);
+      setLive(aid.live?.text ?? null);
+      return;
+    }
+    finish(reference, point);
+  };
+
+  // The target the typed values set stands for the pointer in the preview.
+  const target = typed?.point.point ?? pointer;
+  const targetPreview = typed?.preview ?? aidPreview;
   const preview = useMemo((): readonly PreviewShape[] => {
-    if (reference === null || pointer === null) {
+    if (reference === null || target === null) {
       return [];
     }
     return [
-      { kind: "line", start: reference, end: pointer },
-      { kind: "outlines", entityIds: [...selection], offset: difference(reference, pointer) },
+      { kind: "line", start: reference, end: target },
+      { kind: "outlines", entityIds: [...selection], offset: difference(reference, target) },
+      ...targetPreview,
     ];
-  }, [reference, pointer, selection]);
+  }, [reference, target, targetPreview, selection]);
 
-  const hint = active ? "Zielpunkt klicken, Escape bricht ab." : null;
-  return { active, preview, hint, start, onPointer, cancel };
+  const hint = !active
+    ? null
+    : typing.field !== null
+      ? "Enter verschiebt, Tab wechselt zum Winkel, Escape schließt das Feld."
+      : "Zielpunkt klicken, Escape bricht ab.";
+  return {
+    active,
+    preview,
+    hint,
+    live: active ? (typed?.live?.text ?? live) : null,
+    field: typing.field,
+    start,
+    onPointer,
+    cancel,
+  };
 }
 
-/** How far `to` lies from `from`, to the millimetre like the points themselves. */
+/** How far `to` lies from `from`, to the millimetre. */
 function difference(from: ProjectPoint, to: ProjectPoint): ProjectPoint {
   return pointToMillimetres({ x: to.x - from.x, y: to.y - from.y });
 }

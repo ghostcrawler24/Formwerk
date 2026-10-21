@@ -32,12 +32,6 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-/**
- * How long a `findBy…` waits for the App to answer: the default of 1 s is too short when the
- * whole suite runs under load, since opening a project renders the whole workspace.
- */
-const WAIT = { timeout: 5000 };
-
 /** The plan shows wall-001 at y ≈ 522 px. */
 const ON_WALL_001 = { clientX: 400, clientY: 522 };
 
@@ -50,9 +44,9 @@ function musterhausBackend(project = musterhaus()): MockBackendClient {
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }, WAIT));
-  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" }, WAIT);
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Projekt" }, WAIT);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await within(screen.getByRole("banner")).findByRole("button", { name: "Projekt" });
   return plan;
 }
 
@@ -64,8 +58,8 @@ function choose(menu: string, item: string): void {
 
 /** The dialog „Projekt-Einstellungen“, once its fields are there. */
 async function projectSettingsDialog(): Promise<HTMLElement> {
-  const dialog = await screen.findByRole("dialog", { name: "Projekt-Einstellungen" }, WAIT);
-  await within(dialog).findByRole("combobox", { name: "Länge" }, WAIT);
+  const dialog = await screen.findByRole("dialog", { name: "Projekt-Einstellungen" });
+  await within(dialog).findByRole("combobox", { name: "Länge" });
   return dialog;
 }
 
@@ -105,7 +99,7 @@ test("the topbar shows the actions that name a menu in that menu and the others 
 
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Stifte" }));
 
-  expect(await screen.findByRole("dialog", { name: "Stifte" }, WAIT)).toBeInTheDocument();
+  expect(await screen.findByRole("dialog", { name: "Stifte" })).toBeInTheDocument();
   expect(screen.queryByRole("menu")).toBeNull();
   fireEvent.click(
     within(screen.getByRole("dialog", { name: "Stifte" })).getByRole("button", {
@@ -165,15 +159,18 @@ test("Projekt-Einstellungen shows info, units and elevation and sends only what 
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(change).toHaveBeenCalledTimes(1);
   expect(change).toHaveBeenCalledWith([
     { key: "projectInfo.client", value: "Familie Muster" },
     { key: "units.length", value: "cm" },
   ]);
-  expect(
-    within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
-  ).toHaveAttribute("title", expect.stringContaining("Projekt-Einstellungen ändern"));
+  // The action offers its new title in an effect after the dialog has closed.
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+    ).toHaveAttribute("title", expect.stringContaining("Projekt-Einstellungen ändern")),
+  );
 
   choose("Projekt", "Projekt-Einstellungen");
   const again = await projectSettingsDialog();
@@ -202,7 +199,7 @@ test("blocked Projekt-Einstellungen stay open with the core's message", async ()
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  expect(await within(dialog).findByRole("alert", {}, WAIT)).toHaveTextContent(
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
     "Die Projekt-Einstellungen wurden nicht geändert: so nicht.",
   );
   expect(screen.getByRole("dialog", { name: "Projekt-Einstellungen" })).toBe(dialog);
@@ -220,8 +217,8 @@ test("lengths in the settings dialog and the coordinates of the status bar follo
   expect(screen.getByRole("contentinfo")).toHaveTextContent(/x \d+\.\d cm · y -?\d+\.\d cm/);
 
   doubleClick(plan, ON_WALL_001);
-  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" }, WAIT);
-  const height = await within(dialog).findByRole("textbox", { name: "Höhe (cm)" }, WAIT);
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  const height = await within(dialog).findByRole("textbox", { name: "Höhe (cm)" });
 
   expect(height).toHaveValue("280.0");
   expect(within(dialog).getByRole("textbox", { name: "Dicke (cm)" })).toHaveValue("24.0");
@@ -231,7 +228,7 @@ test("lengths in the settings dialog and the coordinates of the status bar follo
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "thickness", value: 0.365 }]);
 });
 
@@ -240,23 +237,42 @@ test("a length the dialog shows rounded is not sent unless it is changed", async
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
   doubleClick(plan, ON_WALL_001);
-  let dialog = await screen.findByRole("dialog", { name: "Einstellungen" }, WAIT);
-  fireEvent.change(await within(dialog).findByRole("textbox", { name: "Dicke (m)" }, WAIT), {
+  let dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  fireEvent.change(await within(dialog).findByRole("textbox", { name: "Dicke (m)" }), {
     target: { value: "0.365" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   change.mockClear();
 
   doubleClick(plan, ON_WALL_001);
-  dialog = await screen.findByRole("dialog", { name: "Einstellungen" }, WAIT);
-  const thickness = await within(dialog).findByRole("textbox", { name: "Dicke (m)" }, WAIT);
+  dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  const thickness = await within(dialog).findByRole("textbox", { name: "Dicke (m)" });
   expect(thickness).toHaveValue("0.37");
   fireEvent.change(within(dialog).getByRole("combobox", { name: "Bezugsseite" }), {
     target: { value: "left" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "referenceSide", value: "left" }]);
+});
+
+test("a sum in Projekt-Einstellungen is rounded to millimetres: „100/3“ as Bezugshöhe sends 33.333 m", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeProjectSettings");
+  await openPlan(backend);
+  choose("Projekt", "Projekt-Einstellungen");
+  const dialog = await projectSettingsDialog();
+
+  fireEvent.change(
+    within(dialog).getByRole("textbox", { name: "Bezugshöhe ±0.00 über Meer (m)" }),
+    { target: { value: "100/3" } },
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledExactlyOnceWith([
+    { key: "referenceElevation", value: 33.333 },
+  ]);
 });

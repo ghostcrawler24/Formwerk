@@ -892,6 +892,7 @@ export class MockBackendClient implements BackendClient {
       axis,
       arcAngle: 0,
       thickness,
+      height,
       referenceOffset,
       connections,
     };
@@ -1302,6 +1303,7 @@ export class MockBackendClient implements BackendClient {
       return {
         ...moved,
         thickness: Math.round(thickness * 1e9) / 1e9,
+        height: typeof values.height === "number" ? values.height : wall.height,
         referenceOffset: offset,
         arcAngle,
       };
@@ -2308,7 +2310,12 @@ export function mockSceneWall(
   entityId: string,
   start: { x: number; y: number },
   end: { x: number; y: number },
-  { thickness = 0.24, referenceOffset = thickness / 2, arcAngle = 0 }: MockWallMeasures = {},
+  {
+    thickness = 0.24,
+    height = 2.8,
+    referenceOffset = thickness / 2,
+    arcAngle = 0,
+  }: MockWallMeasures = {},
 ): SceneWall {
   return {
     entityId,
@@ -2318,6 +2325,7 @@ export function mockSceneWall(
     ],
     arcAngle,
     thickness,
+    height,
     referenceOffset,
     connections: { start: [], end: [] },
   };

@@ -73,6 +73,17 @@ Formwerk mergt **nach Bedeutung, nicht nach Textzeilen** wie Git. Der Project Ke
 - **`id-counters.json`** (gebaut seit M2, siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden)): Legen zwei Branches Bauteile an, ändern beide die Datei. Beim Merge gilt **pro Schlüssel das Maximum**, damit keine ID wiederkommt; umgesetzt wird das mit P2 und M8.
 - **Konflikte** werden wie ein AI Change Set angezeigt: als Liste von Bauteilen, die man einzeln entscheidet. Ein Fenster kommt erst an die Reihe, wenn über seine Wand entschieden ist (Abhängigkeitsreihenfolge).
 
+**Archicad-Funktionen und Merge** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#git)):
+
+- **Attribute und Kombinationen** (Layer, Linientypen, Stiftsets, Layer-Kombinationen, Modellansichtsoptionen, Override-Regeln, Kriterien) werden **pro Eintrag und Feld** gemergt wie ein Bauteil, auch wenn mehrere Einträge in einer Datei unter `cad/` stehen. Ein Stiftset mit 255 Stiften mergt pro Stift.
+- **Verschneidung, Öffnung, Gruppe:** Die Beziehung steht in genau einer Datei (Ziel, Host bzw. Gruppe). Löscht A den Operator und B ändert die Verschneidung am Ziel, ist das ein Konflikt „gelöscht gegen geändert“ wie oben. Abhängigkeitsreihenfolge: erst der Operator bzw. Host, dann das Ziel.
+- **Module:** Geändert wird nur das Original; die Instanzen haben keine eigenen Bauteil-Dateien und können nicht in Konflikt geraten.
+- **Automatische Zonen** speichern nur einen Innenpunkt; Wände verschieben ändert keine Zonen-Datei (siehe [Zone](../zeichenwerkzeuge/zone.md)).
+- **Nummern** (z. B. `F-001`) sind keine IDs: Vergeben zwei Branches dieselbe Nummer, ist das eine **Warnung** nach dem Merge, kein Umnummerieren. „Neu nummerieren“ ist ein eigener Befehl.
+- **Gesperrte Layer** halten einen Merge nicht auf.
+- **Keine Reservierung** wie in Archicad-Teamwork (J1): Parallel arbeiten alle auf Branches, Konflikte löst der Merge.
+- **Änderungsliste im Plankopf** kommt aus den Index-Commits eines Layouts (Tag und Änderungstext), sie wird nicht gespeichert (H4, siehe [Planindex](../plaene/plaene-README.md#planindex)).
+
 ## Web und iPad
 
 Der Ablauf oben gilt für den **Desktop**: lokales Git mit voller Historie und Push/Pull zu GitHub. Auf **Web und iPad** (beide später) gibt es kein vollständiges lokales Repo. Git läuft dort nur über eine Verbindung zu einem Anbieter (GitHub o. ä.):

@@ -26,7 +26,7 @@ export type ShellNavigation = Pick<LayoutContract, "openDialog" | "closeDialog" 
  * of the pointer, renders only the components that show it.
  */
 class LayoutContractBoard {
-  #status: Status = { coordinates: null, hint: null, counters: null };
+  #status: Status = { coordinates: null, live: null, hint: null, counters: null, measurement: null };
   /** By id, in the order they were first offered, with the component that offers each. */
   readonly #actions = new Map<string, { owner: string; action: Action }>();
   #actionList: readonly Action[] = [];

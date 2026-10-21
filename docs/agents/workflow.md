@@ -30,3 +30,15 @@ When reporting it, sort into:
 
 - **Parallel:** tickets or milestones that share no open blocker and sit in different strands in `docs/plan.md`. These can run at the same time, by two people or two sessions in separate worktrees.
 - **Sequential:** work that waits on something open, named with what it waits on.
+
+## Status of a milestone
+
+Every spec issue starts with a **Status** section: the date, what is already done (from earlier milestones and from its own tickets), and a table of its tickets with their state. Whoever creates or closes a ticket, or adds an addendum, updates that section and the milestone's row in the overview of `docs/plan.md` (offen · Spec · Tickets · in Arbeit · fertig).
+
+## New improvements and extensions
+
+A new improvement or extension (from `verbesserungen_*.md`, a review, or a conversation) is assigned to a milestone **right away**, never collected:
+
+1. **Belongs to an open milestone:** add it to that milestone's *Umfang* in `docs/plan.md`, linking the documentation. If the milestone already has a spec, add it there as a dated addendum and open a ticket in its GitHub milestone.
+2. **Belongs to a finished milestone, or needs implementing now** because it blocks or disturbs the current work: create an **intermediate milestone** `M<x>.<n>` (like M2.1 and M3.1) with a row in the overview, a section with goal, scope, "Fertig, wenn" and docs, an edge in the diagram, and a GitHub milestone.
+3. Mark the entry in the notes file with the date and a link to the milestone or ticket.

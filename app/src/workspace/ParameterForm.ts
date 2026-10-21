@@ -6,6 +6,7 @@ import type {
   ParameterValue,
   ProjectUnits,
 } from "../backend/BackendClient";
+import { roundToMillimetres } from "./Millimetres";
 import { angleText, lengthSymbol, lengthText, parseLength, parseNumber } from "./Units";
 
 /**
@@ -130,9 +131,9 @@ export function initialForm(
 
 /**
  * The value the field of `parameter` holds: a number for a number field (a length typed in
- * the length unit of `units`, in metres), a text for a choice or a text field, a switch;
- * `null` for none, `undefined` if the text is no valid value (no number, a fraction for a
- * whole number, outside the bounds) or the field is empty.
+ * the length unit of `units`, in metres, rounded to millimetres), a text for a choice or a
+ * text field, a switch; `null` for none, `undefined` if the text is no valid value (no
+ * number, a fraction for a whole number, outside the bounds) or the field is empty.
  */
 export function fieldValue(
   parameter: ParameterDefinition,
@@ -172,8 +173,13 @@ function valueOfText(
     if (entered === "" && parameter.optional) {
       return null;
     }
-    const number =
+    const typedNumber =
       parameter.kind === "length" ? parseLength(entered, units) : parseNumber(entered);
+    // A length, also a sum like „1/3“, goes to the kernel rounded to millimetres.
+    const number =
+      typedNumber !== null && parameter.kind === "length"
+        ? roundToMillimetres(typedNumber)
+        : typedNumber;
     if (number === null || (parameter.kind === "integer" && !Number.isInteger(number))) {
       return undefined;
     }

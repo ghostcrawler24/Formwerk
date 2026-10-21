@@ -27,6 +27,18 @@ _Avoid_: File-Backed, Selectable, Uneditable, Invisible
 Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen.
 _Avoid_: Extraction, Conversion
 
+**Group (Gruppe)**:
+Bauteile, die gemeinsam ausgewählt und bearbeitet werden, ohne fachlich voneinander abzuhängen.
+_Avoid_: Module, Block
+
+**Module (Modul)**:
+Original aus Bauteilen, das mehrfach platziert wird; jede Platzierung zeigt das Original, eine Änderung am Original gilt für alle.
+_Avoid_: Hotlink, Group, Array
+
+**Module Instance (Modul-Instanz)**:
+Eine Platzierung eines Module mit eigener Lage und Drehung, ohne eigene Bauteile.
+_Avoid_: Copy, Hotlink
+
 ## 3D-Modell
 
 **3D Object**:
@@ -83,6 +95,26 @@ Gespeicherte Verbindung zweier Elemente über ihre Main Nodes, z. B. eine Wandec
 **Reference Side (Bezugsseite)**:
 Wo Achse bzw. Höhe im Querschnitt liegt: Kante, Mitte, Schicht (Übergang zwischen zwei Schichten) oder frei (Wert innerhalb der Gesamtdicke).
 
+**Element Side (Seite)**:
+Benannte Fläche eines Bauteils nach ihrer Bedeutung, z. B. Wand innen, außen, oben oder Kante eines Umrisses; Ziel von Oberflächen-Overrides und Textur-Ausrichtung.
+_Avoid_: Face, Mesh-Fläche
+
+**Zone**:
+3D Object, das einen Raum beschreibt: Name, Nummer, Kategorie und Flächen.
+_Avoid_: Space, Room-Objekt
+
+**Opening (Öffnung)**:
+Subblock, der einen Durchbruch beliebiger Form in Wand, Decke oder Dach schneidet. Nicht zu verwechseln mit der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).
+_Avoid_: Hole, Aussparung
+
+**Solid Operation (Verschneidung)**:
+Gespeicherte Beziehung, in der ein Operator-Element den Körper eines Ziel-Elements verändert (abziehen, Schnittmenge, vereinigen) und bei jeder Änderung neu wirkt.
+_Avoid_: Trim, Boolean (für die Beziehung; Boolean ist der Node)
+
+**Renovation Status (Umbau-Status)**:
+Ob ein Bauteil Bestand, Abbruch oder Neu ist.
+_Avoid_: Phase
+
 ## CAD Attributes
 
 **CAD Attribute**:
@@ -98,6 +130,36 @@ Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz.
 
 **Hatch Pattern (Schraffur-Muster)**:
 Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut.
+
+**Line Type (Linientyp)**:
+CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.
+_Avoid_: Linienart, Line Style
+
+**Pen Set (Stiftset)**:
+Benannte Zuordnung aller Stiftnummern zu Farbe und Dicke.
+_Avoid_: Pen Table
+
+**Intersection Group (Verschneidungsgruppe)**:
+Zahl eines Layers; nur Bauteile, deren Layer dieselbe Zahl haben, verschneiden sich an Anschlüssen.
+
+**Layer Combination (Layer-Kombination)**:
+Benannter Zustand aller Layer (sichtbar, gesperrt, Drahtmodell, Verschneidungsgruppe), den eine Saved View wählt.
+
+**Profile (Profil)**:
+CAD Attribute mit einem eigenen Querschnitt, auf den Bauteile verweisen.
+_Avoid_: Complex Profile, Node Template
+
+**Criteria Set (Kriterien-Set)**:
+Gespeicherte Bedingungen, welche Bauteile gemeint sind, z. B. „alle tragenden Wände im EG“.
+_Avoid_: Filter, Query
+
+**Model View Options (Modellansichtsoptionen)**:
+Benannte Einstellung, wie detailliert Bauteile in einer Saved View erscheinen.
+_Avoid_: Detail Level, LOD
+
+**Override Rule (Override-Regel)**:
+View Override, der für alle Bauteile eines Criteria Set gilt.
+_Avoid_: Graphic Override Rule
 
 ## Ansichten und 2D
 
@@ -121,6 +183,21 @@ Feld auf dem Layout mit Projekt, Planinhalt, Maßstab, Datum, Index, aus einer V
 **Layout Revision (Planindex)**:
 Ausgegebener Stand eines Layouts (A, B, C …), gekoppelt an einen Model Commit mit Git-Tag.
 
+**Master Layout (Masterlayout)**:
+Vorlage mit Rahmen und Title Block, die viele Layouts teilen; eine Änderung gilt für alle.
+_Avoid_: Title Block Template
+
+**Schedule (Liste)**:
+View, die Bauteile nach einem Criteria Set als Tabelle zeigt; ihre Zeilen werden berechnet.
+_Avoid_: Interactive Schedule, Report
+
+**Label (Beschriftung)**:
+Annotation Object, das auf ein Bauteil verweist und dessen Werte zeigt.
+_Avoid_: Text, Tag
+
+**Revision Cloud (Änderungswolke)**:
+Annotation Object, das eine Änderung zu einer Layout Revision markiert.
+
 **Generated View Geometry**:
 Aus 3D berechnete Planlinien und Füllungen, nicht direkt editierbar.
 _Avoid_: Annotation, 2D Object
@@ -130,7 +207,7 @@ _Avoid_: Annotation, 2D Object
 _Avoid_: Draft Element, View Geometry
 
 **View Override**:
-Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linienart, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View.
+Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linientyp, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View.
 _Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry, 2D Patch, Style Edit, Graphic Patch, Model Edit, 2D Geometry Edit
 
 ## Oberfläche
@@ -144,8 +221,23 @@ Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der 
 _Avoid_: Griff, Handle
 
 **Pet Palette**:
-Kleine Werkzeugauswahl am Zeiger wie in ArchiCAD, die die Aktionen anbietet, die am getroffenen Hotspot eines ausgewählten Bauteils möglich sind. **Später**, nicht in M2: Seit Nachtrag 2 (M2.1) startet ein Klick auf ein ausgewähltes Bauteil die Aktion seines Hotspots direkt (Körper: Verschieben, Endpunkt: Ecke verschieben, Bezugslinie: neuer Punkt, Wand teilen).
-_Avoid_: Kontextmenü
+Kleine Werkzeugauswahl am Zeiger wie in ArchiCAD, die die Aktionen anbietet, die am getroffenen Hotspot eines ausgewählten Bauteils möglich sind. Ein Klick startet die Aktion des Hotspots sofort; die Pet Palette erscheint daneben, um zu einer anderen zu wechseln.
+_Avoid_: Kontextmenü, Quickswitch
+
+**Marquee (Markierungsbereich)**:
+Bereich, der das Bearbeiten und die 3D-Darstellung auf seinen Inhalt begrenzt.
+_Avoid_: Auswahlrechteck, Selection
+
+**Guide Line (Hilfslinie)**:
+Linie, die beim Zeichnen fängt und nie gedruckt wird; temporär beim Überfahren oder dauerhaft in einer View.
+_Avoid_: Construction Line
+
+**User Origin (Benutzerursprung)**:
+Vorübergehender Nullpunkt eines Nutzers für Koordinaten und Eingaben.
+_Avoid_: Project Origin
+
+**Magic Wand (Zauberstab)**:
+Erzeugt mit dem aktiven Werkzeug ein Element aus einer vorhandenen Kontur.
 
 ## Git und Änderungen
 
@@ -249,6 +341,19 @@ _Avoid_: Instanz
 **Node Workflow**:
 Freier, sichtbarer Graph aus Basic Nodes zur Formfindung, der zu einer Freeform gehört.
 _Avoid_: 3D Geometry Workflow, Workflow Output Link, Diverged Workflow Output, Broken Object, Detached Output, Geometry Script, Script, AI Command
+
+## BIM-Daten
+
+**Property (Eigenschaft)**:
+Selbst definierter Wert an Bauteilen und Baustoffen, fest oder aus einer Formel.
+_Avoid_: Parameter (für Werkzeug-Einstellungen reserviert), Attribute
+
+**Classification (Klassifizierung)**:
+Zuordnung eines Bauteils zu einem Eintrag eines Systems wie IFC oder eBKP-H.
+
+**Element Number (Nummer)**:
+Sichtbare, änderbare Nummer eines Bauteils nach einem Muster, z. B. EG.01. Nicht die ID.
+_Avoid_: ID
 
 ## Routinen und Herkunft
 

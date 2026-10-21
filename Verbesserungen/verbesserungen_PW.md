@@ -1,6 +1,414 @@
 
 ## Noch Offen:
-Verbesserungen M4L:
+Erweiterung:
+- 
+
+
+Archicad-Kernfunktionen übernehmen 21.10.2026 (übernommen am 21.10.2026 in Documentation/archicad-funktionen.md mit Leitplanken für Textformat, Git, Node-Flow und Modularität,
+    dazu cad-attribute.md, zone.md, oeffnung.md, verschneidung.md, bim-daten/, ui-README.md, plaene-README.md, 2d-annotationen.md, Speicher-, Git- und Node-Seiten, GLOSSARY.md und docs/plan.md M3.2–M3.4, M18–M22):
+    Regeln:
+    - Kopie von Archicad, ausser wir legen hier „anders“ fest
+    - Standard: alles ins MVP, die Termine in docs/plan.md werden danach angepasst
+    - Antwort pro Frage: Kopie / anders (wie?) / später / nicht, oder „wie im Vorschlag“
+
+    Bereiche:
+    - A Attribute (beantwortet 21.10.2026)
+    - B Konstruktion 3D (beantwortet 21.10.2026, mit deiner Notiz Verschneidungstool)
+    - C Bearbeiten (beantwortet 21.10.2026, mit deinen Notizen Drehfunktion und Quickswitch tool = Pet Palette)
+    - D Eingabehilfen (beantwortet 21.10.2026, mit deiner Notiz Fangfunktion)
+    - E Auswahl (beantwortet 21.10.2026)
+    - F Views und Doku 2D (beantwortet 21.10.2026)
+    - G Annotation (beantwortet 21.10.2026)
+    - H Pläne und Ausgabe (beantwortet 21.10.2026)
+    - I BIM-Daten (beantwortet 21.10.2026)
+    - J Zusammenarbeit (beantwortet 21.10.2026, anders: Git statt Teamwork)
+
+    A Attribute (Bilder: Verbesserungen/Bilder/Archicad/01–07)
+
+    Ebenen (Layer):
+    EB1 Ebenen-Status
+    - Archicad: pro Ebene sichtbar/ausgeblendet, gesperrt/offen, in 3D Volumen/Drahtmodell
+    - Formwerk: nur sichtbar
+    - Vorschlag: Kopie, alle drei
+    - Antwort: Kopie, alle drei (sichtbar, gesperrt, Drahtmodell in 3D)
+    EB2 Verschneidungsgruppe
+    - Archicad: Bauteile verschneiden sich nur, wenn ihre Ebenen dieselbe Gruppennummer haben (0 = nie), z. B. Möblierung nicht mit Wänden
+    - Formwerk: fehlt, alles verschneidet nach Baustoff-Priorität
+    - Vorschlag: Kopie
+    - Antwort: Kopie (Gruppennummer pro Ebene, 0 = nie)
+    EB3 Ebenenkombinationen
+    - Archicad: speichert pro Ebene alle Werte aus EB1 und EB2
+    - Formwerk: Layer-Kombination für Saved Views beschlossen (M14), nur Sichtbarkeit
+    - Vorschlag: Kopie mit allen Werten
+    - Antwort: Kopie, Kombination speichert alle Werte aus EB1 und EB2
+    EB4 Ebenen-Ordner
+    - Archicad: Ebenen in Ordnern, Ordner als Ganzes ein-/ausblenden und sperren
+    - Formwerk: fehlt
+    - Vorschlag: Kopie
+    - Antwort: Kopie
+    EB5 Schnellzugriff
+    - Archicad: Ebenen-Umschalter (Palette); Rechtsklick am Element: Ebene ausblenden, Ebene sperren, alle anderen ausblenden
+    - Formwerk: fehlt
+    - Vorschlag: Kopie, Palette als Panel im linken Navigator
+    - Antwort: Ebenen-Panel im linken Navigator + Befehle im Rechtsklick-Menü am Element
+    EB6 Ebene neuer Elemente
+    - Archicad: Ebene kommt aus der Werkzeug-Voreinstellung; Option: alle neuen Elemente auf eine aktive Ebene
+    - Formwerk: „Wand anlegen“ setzt fest den Layer „Wand“
+    - Vorschlag: Kopie
+    - Antwort: Kopie (Ebene pro Werkzeug-Voreinstellung, Option aktive Ebene)
+    EB7 Ebenen im Layout
+    - Archicad: Layouts haben eigene Ebeneneinstellungen, unabhängig vom Modell
+    - Formwerk: fehlt
+    - Vorschlag: Kopie, mit M14
+    - Antwort: Kopie, mit M14
+
+    Linientypen:
+    LT1 Arten
+    - Archicad: durchgezogen, gestrichelt (Folge aus Strich und Lücke), Symbollinie (Muster aus 2D-Elementen)
+    - Formwerk: fehlt ganz
+    - Vorschlag: durchgezogen und gestrichelt als Kopie; Symbollinie anders: aus 2D-Nodes wie die Kachel der Schraffur
+    - Antwort: wie im Vorschlag (durchgezogen und gestrichelt Kopie, Symbollinie aus 2D-Nodes)
+    LT2 Massstab
+    - Archicad: an Papier oder Modell gebunden
+    - Formwerk: fehlt (bei Schraffuren schon so, S4)
+    - Vorschlag: Kopie
+    - Antwort: pro Linientyp wählbar, Standard Papier
+    LT3 Wo
+    - Archicad: überall, wo ein Element einen Stift hat, hat es auch einen Linientyp (Linien, Konturen, Ansichtslinien, Teile über der Schnitthöhe)
+    - Vorschlag: Kopie
+    - Antwort: Kopie, überall wo ein Stift ist
+
+    Schraffuren:
+    SR1 Bildschraffur
+    - Archicad: Vektor, Symbol, Massiv mit Transparenz, Bild (Bild als Füllung, z. B. Fassadenfoto)
+    - Formwerk: Linienscharen und Mischschraffur gebaut, Kachel aus Nodes beschlossen; Bild fehlt
+    - Frage: Bildschraffur ins MVP?
+    - Antwort: später
+    SR2 Kategorien „verwenden mit“
+    - Archicad: Zeichnungs-, Schnitt- und Deckschraffur getrennt; jede Auswahlliste zeigt nur die passenden
+    - Formwerk: fehlt
+    - Vorschlag: Kopie
+    - Antwort: Kopie
+    SR3 Deckschraffur
+    - Archicad: Decke, Dach und Netz zeigen im Grundriss eine Schraffur auf der Oberseite (z. B. Plattenraster), wahlweise aus der Oberfläche
+    - Formwerk: fehlt
+    - Vorschlag: Kopie
+    - Antwort: Kopie, wahlweise aus der Oberfläche
+    SR4 Ausrichtung
+    - Archicad: global, am Element, verzerrt (Ursprung, Richtung, Verzerrung per Klick)
+    - Formwerk: global und am Element beschlossen
+    - Frage: verzerrt auch?
+    - Antwort: mit verzerrt (global, am Element, verzerrt)
+    SR5 Bildschirmdarstellung
+    - Archicad: Schraffuren am Bildschirm vereinfacht oder echt (war für langsame Rechner)
+    - Vorschlag: nicht, immer echt
+    - Antwort: nicht, immer echt
+
+    Baustoffe:
+    BS1 Prioritäten-Übersicht
+    - Archicad: alle Baustoffe als Diagramm nach Priorität, per Ziehen umsortieren
+    - Formwerk: Zahl 0–999 im Editor
+    - Vorschlag: Kopie, als zweite Ansicht im Baustoff-Editor
+    - Antwort: Kopie, zweite Ansicht im Baustoff-Editor
+    BS2 Eigenschaften und Klassifizierung
+    - Archicad: ID, Hersteller, Beschreibung, Klassifizierungen, frei definierbare Eigenschaften (für IFC und Listen)
+    - Formwerk: nur physikalische Werte
+    - Vorschlag: Kopie, zusammen mit Bereich I
+    - Antwort: Kopie, zusammen mit Bereich I
+    BS3 Umwelt
+    - Archicad: graue Energie, CO2 usw. pro Baustoff
+    - Vorschlag: Werte speichern im MVP, Berechnung später mit den Routinen
+    - Antwort: speichern im MVP, Berechnung später mit den Routinen
+    BS4 Vorschau in der Auswahl
+    - Archicad: zeigt beim Auswählen Schraffur und Oberfläche als Vorschau
+    - Vorschlag: Kopie, in jeder Auswahlliste (Baustoff, Schraffur, Oberfläche, Aufbau)
+    - Antwort: in jeder Auswahlliste (Baustoff, Schraffur, Oberfläche, Aufbau, Linientyp, Stift)
+
+    Mehrschichtige Bauteile (Aufbau):
+    MB1 verwenden mit
+    - Archicad: pro Aufbau Wand, Decke, Dach, Schale
+    - Vorschlag: Kopie (Wand, Decke, Dach)
+    - Antwort: Kopie (Wand, Decke, Dach)
+    MB2 Schichtlinien und Endlinien
+    - Archicad: pro Schichtgrenze Stift und Linientyp, pro Schicht Stift der Endlinie
+    - Formwerk: Trennlinien einheitlich pro Element
+    - Vorschlag: Kopie
+    - Antwort: Kopie, im Aufbau einstellbar, am Element überschreibbar
+    MB3 Schichtart
+    - Archicad: Kern, andere Schicht, Endbearbeitung; steuert Verschneidungen und die Darstellung „nur Kern“
+    - Formwerk: nur Kern ja/nein
+    - Vorschlag: Kopie
+    - Antwort: Kopie (Kern, andere, Endbearbeitung)
+    MB4 Editor
+    - Archicad: Aufbau als Grafik, Schichten ziehen, Dicke an der Grafik ändern
+    - Formwerk: Tabelle
+    - Vorschlag: Kopie, im visuellen Popup von M4
+    - Antwort: Grafik mit M4, bis dahin Tabelle
+    MB5 Profile
+    - Archicad: Profil-Manager für eigene Querschnitte (Wand, Stütze, Balken)
+    - Formwerk: als CAD-Attribut genannt, nicht gebaut; es gibt den Node Profil
+    - Vorschlag: anders: Profil aus dem Node Profil als Attribut speichern, gibt Wand und Decke einen Querschnitt
+    - Antwort: wie im Vorschlag (Profil aus dem Node Profil als Attribut)
+
+    Stiftsets:
+    ST1 Anzahl
+    - Archicad: immer 255 Stifte pro Set
+    - Formwerk: Nummern 1–255, Standardsatz 10 Stifte
+    - Frage: Standardsatz mit 255 wie Archicad oder klein (10–20) und erweiterbar?
+    - Antwort: 255 wie Archicad
+    ST2 mitgelieferte Sets
+    - Archicad: mehrere (z. B. Architektur, Graustufen, Farbe, Entwurf)
+    - Formwerk: ein Set „Standard“; Saved View wählt das Set (M14)
+    - Vorschlag: Kopie mit Standard, Graustufen, Entwurf (farbig)
+    - Antwort: 3 Sets: Standard, Graustufen, Entwurf (farbig)
+    ST3 Bearbeiten
+    - Archicad: Stifte der aktuellen Ansicht ändern, danach in ein Set speichern
+    - Vorschlag: anders: direkt das Set bearbeiten, alle Saved Views mit dem Set ändern sich sofort
+    - Antwort: Set direkt bearbeiten, Saved Views ändern sich sofort
+    ST4 Ansicht der Stifte
+    - Archicad: Farbraster aller Stifte, jeder Stift mit Beschreibung („Schnitt dick“)
+    - Formwerk: Tabelle
+    - Vorschlag: Kopie
+    - Antwort: Raster + Beschreibung
+    ST5 Austausch
+    - Archicad: Export/Import als Datei (STB)
+    - Vorschlag: anders: JSON zwischen Formwerk-Projekten, STB später
+    - Antwort: JSON, STB später
+
+    Oberflächen:
+    OF1 pro Seite
+    - Archicad: Wand innen, aussen, Kanten; Decke oben, unten, Kanten
+    - Formwerk: beschlossen „eine für alle Seiten im MVP“
+    - Frage: jetzt pro Seite ins MVP?
+    - Antwort: pro Seite ins MVP (Standard aus dem Baustoff, pro Seite überschreibbar)
+    OF2 Oberflächen-Maler
+    - Archicad: Oberfläche wählen und im 3D auf einzelne Flächen malen, Overrides entfernen, Pipette
+    - Formwerk: fehlt, braucht Auswählen im 3D (noch nicht geplant)
+    - Vorschlag: Kopie
+    - Antwort: Kopie, ins MVP zusammen mit Auswählen im 3D
+    OF3 Katalog
+    - Archicad: mitgelieferter Katalog mit Suche, daraus ins Projekt übernehmen
+    - Formwerk: 5 Oberflächen im Standardsatz
+    - Vorschlag: Kopie, kleiner Katalog (rund 30)
+    - Antwort: kleiner Katalog (rund 30) mit Suche
+    OF4 Textur ausrichten
+    - Archicad: im 3D Ursprung und Richtung per Klick, zurücksetzen
+    - Formwerk: beschlossen „später“
+    - Frage: jetzt ins MVP?
+    - Antwort: ins MVP, zusammen mit dem Oberflächen-Maler
+    OF5 Einstellungen
+    - Archicad: interne Engine (Glanz, Emission, Transparenz, Textur mit Alpha) und CineRender
+    - Formwerk: Farbe, Rauheit, Metall, Transparenz
+    - Vorschlag: anders: unser Modell bleibt, dazu Emission und Textur mit Alpha
+    - Antwort: wie im Vorschlag (unser Modell + Emission und Textur mit Alpha)
+    OF6 Schraffur auf der Oberfläche
+    - Archicad: Vektorschraffur auf der Oberfläche in Ansichten (z. B. Ziegelverband in der Fassade)
+    - Formwerk: fehlt
+    - Vorschlag: Kopie, mit M14
+    - Antwort: Kopie, mit M14
+
+
+    B Konstruktion 3D (beantwortet 21.10.2026; heute im MVP geplant: Wand, Decke, Fenster, Tür, Treppe, Dach, Freiform, Objekt)
+
+    B1 Stütze und Balken
+    - Antwort: bleibt später (wie am 13.10. beschlossen)
+    B2 Geländer
+    - Antwort: bleibt später (wie am 13.10.); Handlauf an der Treppe bleibt (TR9)
+    B3 Zone/Raum
+    - Archicad: Raum mit Name, Nummer, Kategorie, Fläche netto/brutto, Raumstempel, per Klick in einen Raum aus Wänden, 3D-Körper
+    - Formwerk: fehlt
+    - Antwort: Kopie ins MVP, mit Raumstempel, Flächen nach SIA 416, automatische Erkennung aus Wänden
+    B4 Fassade (Vorhangfassade)
+    - Antwort: später; bis dahin über Freiform/Nodes (Raster/Array, Profil)
+    B5 Verschneidungstool (deine Notiz)
+    - Archicad: Solid Element Operations (Ziel- und Operator-Elemente; Subtraktion, Subtraktion mit Extrusion nach oben/unten, Schnittmenge, Vereinigung; assoziativ) + Wand an Dach anpassen
+    - Formwerk: nur Wand an Dachunterseite abschneiden geplant (M12)
+    - Antwort: volle Kopie, für alle 3D-Bauteile, intern über den Node Boolean; Wand an Dach anpassen als Schnellbefehl
+    B6 Öffnung-Werkzeug
+    - Archicad: Durchbruch beliebiger Form durch Wand, Decke, Dach, Balken, auch über mehrere Geschosse
+    - Formwerk: Deckenausschnitt durch Darüberzeichnen
+    - Antwort: Kopie ins MVP, Subblock seines Hosts, auch über mehrere Bauteile; Darüberzeichnen bei der Decke bleibt als Abkürzung
+    B7 Gelände/Netz
+    - Antwort: später; Gelände bis dahin über Import oder Freiform
+    B8 Morph und Schale
+    - Antwort: anders: Freiform mit Nodes ersetzt beide, dazu direktes Ziehen von Flächen im 3D wie beim Morph (Push/Pull, braucht Auswählen im 3D)
+    B9 Dachfenster
+    - Antwort: später (wie DA5)
+    B10 Objekt-Bibliothek
+    - Antwort: klein + Import: rund 30 Standardobjekte (Möbel, Sanitär, Küche, Bäume, Personen) als Freiformen mit Nodes; eigene per OBJ/glTF-Import
+    B11 Geometriemethoden
+    - Antwort: alle wie Archicad (Decke, Dach, Zone: Polygon, Rechteck, gedrehtes Rechteck; Wand dazu Polywand und drei Bogenarten), als Kästchen am Zeiger (C1b)
+    B12 Element-Gravitation
+    - Antwort: Kopie (Schalter aus / auf Decke / auf Dach; auf Netz erst mit B7)
+
+    C Bearbeiten (beantwortet 21.10.2026; heute: Klick auf ausgewähltes Bauteil startet direkt Verschieben, Ecke verschieben oder Wand teilen, keine Palette)
+
+    C1 Pet Palette beim Bearbeiten (deine Notiz Quickswitch tool)
+    - Archicad: Klick auf ausgewähltes Bauteil → Palette am Zeiger (Verschieben, Drehen, Spiegeln, Strecken, Versetzen, Kante krümmen, Punkt einfügen …), dann wählen
+    - Antwort: anders: der Klick startet wie heute sofort die passende Aktion; die Palette erscheint daneben, ein Klick oder eine Taste wechselt zu einer anderen Aktion
+    C1b Konstruktionsmethoden beim Zeichnen
+    - Archicad: pro Werkzeug in der Infobox (Wand: einzeln, Polywand, Rechteck, gedrehtes Rechteck, Bogen über Mitte/3 Punkte/tangential)
+    - Antwort: Kästchen am Zeiger beim Zeichnen + gewählte Methode auch in der Infobox
+    C2 Drehen
+    - Antwort: Kopie (Pet Palette oder Strg+E: Drehzentrum, Startrichtung, Zielrichtung; Shift-Winkel aus D1, Tracker aus D6; Strg = Kopie)
+    C3 Spiegeln
+    - Antwort: Kopie (Pet Palette oder Strg+M, Achse aus zwei Klicks, Strg = gespiegelte Kopie)
+    C4 Multiplizieren
+    - Antwort: Kopie (Strg+U; Verschieben, Drehen, Spiegeln, Erhöhen; Methoden Abstand, Verteilen, Füllen)
+    C5 Kopieren beim Verschieben
+    - Antwort: Kopie (Strg einmal = Kopie, Strg+Alt = mehrere Kopien nacheinander)
+    C6 Versetzen und Krümmen
+    - Antwort: Kopie ohne Wanddicke: Wand nur parallel versetzen und Kante krümmen; Decke, Dach, Polylinie, Schraffur: Kante / alle Kanten versetzen und krümmen; Wanddicke bleibt in den Einstellungen (Entscheid 19.10.)
+    C7 Stutzen, Anpassen, Schnittpunkt, Teilen
+    - Antwort: alle vier als Kopie (deckt auch deine M4L-Notiz „zwei Wände auswählen und mit einem Knopf verbinden“ ab: Schnittpunkt / Ecken zusammenfügen)
+    C8 Weitere Befehle
+    - Antwort: Erhöhen, Größe ändern (Strg+K), Gruppieren (Strg+G, auflösen, zeitweise aussetzen) ins MVP; Ausrichten/Verteilen nicht im MVP
+    C9 Parameterübertragung (Pipette/Spritze)
+    - Antwort: Kopie; ohne laufende Aktion Alt+Klick = Pipette, Strg+Alt+Klick = Spritze; während Zeichnen/Bearbeiten Alt = kein Punktfang (D9)
+    C10 Auf anderes Geschoss
+    - Antwort: Kopie (verschieben und kopieren auf ein oder mehrere Geschosse)
+    C11 Verknüpfte Ecke beim Verschieben (deine M4L-Notiz)
+    - Antwort: wie Archicad: Verschieben einer einzelnen Wand löst die Ecke; sind beide ausgewählt, bleibt sie verknüpft
+
+    D Eingabehilfen (beantwortet 21.10.2026; heute gebaut mit M3.1: Fang auf Endpunkt, Mitte, Schnittpunkt, Bezugslinie, Kante; Schalter „Fang“; Winkel-Einrasten 0/90/180/270° und parallel/rechtwinklig zu Wänden, Alt hebt auf; Länge und Winkel am Zeiger)
+
+    D1 Fang mit Shift
+    - Archicad: Punkte fangen immer, Shift beschränkt die Richtung auf feste Winkel
+    - Deine Notiz: Fang immer aus, mit Shift ein
+    - Antwort: Punkte fangen immer; die Richtung rastet nur ein, solange Shift gedrückt ist; der Schalter „Fang“ schaltet nur noch die Punkte
+    D1b Winkel-Liste
+    - Antwort: alle Vielfachen von 30° und 45° (16 Richtungen): 0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330; 0° = horizontal nach rechts, gegen den Uhrzeigersinn
+    D1c Bezug der Winkel
+    - Antwort: mit Shift zur Planachse und parallel/rechtwinklig zu vorhandenen Wänden (wie heute)
+    D2 Hilfslinien
+    - Archicad: temporäre Hilfslinien beim Überfahren von Punkten und Kanten (Verlängerung, Senkrechte, Winkel) und dauerhafte Hilfslinien
+    - Formwerk: nur die Hilfslinie beim Winkel-Einrasten
+    - Antwort: beides; dauerhafte Hilfslinien werden nicht gedruckt
+    D3 Konstruktionsraster
+    - Archicad: Haupt- und Nebenlinien, drehbar, Rasterfang an/aus
+    - Formwerk: nur mitzoomendes Anzeige-Raster geplant (M4L)
+    - Antwort: Kopie mit Rasterfang, Abstände einstellbar, drehbar, Rasterfang per Schalter, Standard aus
+    D4 Weitere Fangpunkte
+    - Antwort: alle vier dazu: Teilung n-teilig, Abstand von einem Punkt, Lot, Tangente + Zentrum (Bögen, Kreise)
+    D5 Benutzerursprung
+    - Archicad: Nullpunkt per Klick verschieben, Koordinaten und Eingaben beziehen sich darauf
+    - Antwort: Kopie, zurücksetzen auf den Projekt-Nullpunkt
+    D6 Tracker
+    - Archicad: Länge, Winkel, Δx/Δy, absolute X/Y am Zeiger, Tab wechselt, jeder Wert tippbar
+    - Formwerk: Länge und Winkel
+    - Antwort: Kopie, alle Felder (Länge, Winkel, Δx, Δy, X, Y)
+    D7 Zauberstab
+    - Archicad: Leertaste + Klick auf eine Kontur, das aktive Werkzeug erzeugt daraus ein Element (z. B. Wände entlang einer Polylinie, Decke im Raum aus Wänden)
+    - Antwort: Kopie ins MVP; die Leertaste bleibt für Ansicht verschieben (M4L), die Taste für den Zauberstab wird beim Bauen festgelegt
+    D8 Fangradius
+    - Antwort: einstellbar in der Arbeitsumgebung, Standard 10 px
+    D9 Alt-Taste
+    - Antwort: Alt hebt den Punktfang auf, solange gedrückt (freier Punkt auf mm); das Winkel-Einrasten braucht Alt nicht mehr (D1)
+
+    E Auswahl (beantwortet 21.10.2026; heute: Klick und Auswahlrechteck im Grundriss, kein Auswählen im 3D)
+
+    E1 Auswählen im 3D
+    - Antwort: ins MVP, mit Zeichnen und Bearbeiten im 3D wie Archicad; eigener Meilenstein (nötig für OF2, OF4, B8)
+    E2 Auswahlrechteck
+    - Antwort: Kopie Archicad (vollständig enthaltene oder auch berührte Elemente, Methode in der Infobox)
+    E3 Markierungsbereich (Marquee)
+    - Antwort: Kopie (einfach = aktuelles Geschoss, alle Geschosse; Inhalt bearbeiten, ausschneiden, 3D-Ausschnitt)
+    E4 Suchen & Auswählen
+    - Antwort: alle vier ins MVP: Suchen nach Kriterien (Kriterien-Sets speicherbar), Tab schaltet überlagerte Elemente durch, Rechtsklick „alle gleichen auswählen“ (Typ, Aufbau, Ebene), anders zusätzlich KI-Auswahl im Chat („wähle alle Aussenwände im EG“)
+
+    F Views und Doku 2D (beantwortet 21.10.2026; geplant M14: Grundriss, Schnitt, Ansicht, 3D, Saved Views mit Layer-Kombination, Stiftset, View Overrides)
+
+    F1 Weitere View-Arten (Innenansicht, Detail, Arbeitsblatt, 3D-Dokument)
+    - Antwort: später, nach dem MVP
+    F2 Teilmodelldarstellung (Umbau)
+    - Antwort: Kopie ins MVP: Status Bestand / Abbruch / Neu pro Element, Filter in der Saved View, Darstellung nach SIA (grau / gelb / rot)
+    F3 Darstellung auf Geschossen + Schnittebene
+    - Antwort: Kopie: pro Element „Darstellen auf Geschossen“, Grundriss-Schnitthöhe pro Projekt/Geschoss, Teile über der Schnittebene gestrichelt
+    F4 Trace & Reference
+    - Antwort: Kopie: beliebige View als blasse Referenz, verschieb- und drehbar (Idee: auch ein anderer Git-Stand)
+    F5 Modellansichtsoptionen
+    - Antwort: Kopie: benannte Kombination für den Detailgrad (Fenster/Türen, Treppen, Schraffuren …), die Saved View wählt sie wie Stiftset und Layer-Kombination
+    F6 Grafische Überschreibungen
+    - Antwort: Regeln nach Kriterien (aus E4), als Kombination, die Saved View wählt sie; ändert nur die Darstellung
+    F7 3D-Darstellung
+    - Antwort: alle vier ins MVP: 3D-Schnittebenen, Weissmodell + verdeckte Linien, Schatten mit Sonnenstand (Ort, Datum, Uhrzeit), nur Auswahl/Markierungsbereich im 3D
+    F8 Schnitt- und Ansichtsmarker
+    - Antwort: Kopie: Marker mit Verweis auf die View, Nummer und Blatt automatisch aus dem Layout (M14)
+
+    G Annotation (beantwortet 21.10.2026; geplant M13: Linie, Polylinie, Kreis, Schraffur, Bemassung (Mass und Kote), Text, 2D-Freiform)
+
+    G1 Beschriftung (Label)
+    - Antwort: Kopie ins MVP: assoziativ mit Pfeil, Text- und Aufbau-Label, Inhalt aus den Parametern, wird stale wie die Bemassung
+    G2 Weitere Bemassungsarten
+    - Antwort: Radius + Durchmesser, Winkel, Höhenkote im Grundriss (liest die Höhe des Bauteils); Bogenlänge nicht im MVP
+    G3 Automatische Bemassung
+    - Antwort: beides ins MVP: automatische Aussenbemassung (Ketten mit Öffnungen, Ecken, Gesamtmass) + Öffnungsmasse an Fenster/Tür (Brüstungs- bzw. Durchgangshöhe)
+    G4 Weitere 2D-Werkzeuge
+    - Antwort: Autotext ins MVP (Platzhalter wie Projektname, Datum, Geschoss); Spline und Figur (Bild/PDF) später
+
+    H Pläne und Ausgabe (beantwortet 21.10.2026; geplant M14/M15: Layouts A4–A0 mit Plankopf-Vorlagen, Plansets, Planindex als Git-Tag, Export PDF/DWG/DXF)
+
+    H1 Masterlayout
+    - Antwort: Kopie: Masterlayout pro Format (Rahmen, Logo, Plankopf mit Autotext), pro Layout wählbar; ändert man es, ändern sich alle Layouts (ersetzt die kopierte Plankopf-Vorlage)
+    H2 Zeichnungstitel
+    - Antwort: Kopie: automatischer Titel unter jeder platzierten Zeichnung (Name, Nummer, Massstab), Vorlage wählbar
+    H3 Publisher
+    - Antwort: anders über Plansets: das Planset trägt die Ausgabe-Einstellungen (Format, Ordner, Namensschema), ein Klick exportiert alles
+    H4 Änderungsverwaltung
+    - Antwort: Änderungswolke als Annotation + Änderungsliste im Plankopf automatisch aus den Index-Commits (Git)
+
+    I BIM-Daten (beantwortet 21.10.2026; heute: IFC-Export geplant (M15), physikalische Werte der Baustoffe)
+
+    I1 Eigenschaften
+    - Antwort: Kopie mit Formeln: eigene Eigenschaften (Text, Zahl, Liste, Ja/Nein, Formel aus Parametern), gruppiert, je nach Klassifizierung, an allen Bauteilen und Baustoffen (BS2)
+    I2 Klassifizierung
+    - Antwort: IFC automatisch aus dem Werkzeug + eBKP-H wählbar, eigene Systeme anlegbar
+    I3 Listen (Interaktive Auswertung)
+    - Antwort: Kopie: Bauteil-, Raum-, Tür-/Fensterlisten und Mengen nach Kriterien (E4), auf dem Layout platzierbar, Werte darin änderbar, Export CSV/Excel
+    I4 Nummerierung
+    - Antwort: Kopie: Muster pro Typ (Geschoss + Zähler, z. B. EG.01, F-001), neu nummerieren per Befehl; getrennt von der internen ID (wall-001)
+
+    J Zusammenarbeit (beantwortet 21.10.2026; Formwerk ersetzt Teamwork durch Git: Branches, Merge pro Bauteil, GitHub, Issues)
+
+    J1 Reservierung
+    - Antwort: nein, nur Git (parallel arbeiten, Konflikte pro Bauteil beim Merge lösen, M8)
+    J2 Module und Hotlinks
+    - Antwort: ins MVP: verknüpfte Instanzen einer Gruppe im Projekt (Änderung am Original ändert alle); aus anderen Projekten später (Git-Submodule)
+    J3 Externe Zeichnungen verknüpfen
+    - Antwort: nur Import wie geplant (M16), keine verknüpfte Referenz
+
+Verbesserungen/ Erweiterungen aus ArchiCAD
+
+Attribute:
+    Striftsets:
+
+    Schraffuren:
+
+
+Verschneidungstool (beantwortet in Bereich B, B5):
+
+
+Quickswitch tool (= Pet Palette aus Archicad, beantwortet in Bereich C, C1):
+- beim Zeichnen oder Bearbeiten (z. B. Wand) kleine Kästchen neben dem Cursor mit Optionen, wie man zeichnet oder bearbeitet
+
+
+
+Fangfunktion (beantwortet in Bereich D, D1):
+- aktuel kann man sie ein und aus schalten. ich möchte sie aber immer aus haben aber wenn man shift drückt ist sie ein und sie kann für die winkel 0, 30, 45, 60, 90, 120, 135, 180, 210, 225, 240, 270, 300, 315, 330. wobei 0 horizontal auf der rechten seite ist.
+
+Drehfunktion (beantwortet in Bereich C, C2):
+
+
+
+
+
+
+
+
+
+
+
+Verbesserungen M4L (seit 21.10.2026 in M4 beim Partner, unabhängig von allen Meilensteinen; Ecken und Verbinden siehe auch C7, C11):
 - cursor/Maus normele darstellung kein kreutz und gegengeetzte frabe vom hinter grund.
 
 - wenn elemente verbunden sind zb. eine wandecke und man nur eine der beiden vebunden elemente ausgewählt hat und man es verschiebt wird die verbindung unterbrochen. Es müssen beide augewählt sein an den ecken und nur dan bleibt die verbindung bestehnen.

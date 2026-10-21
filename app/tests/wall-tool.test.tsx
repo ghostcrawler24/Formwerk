@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MOCK_EMPTY_PLAN, MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
-import { viewportContent } from "../src/viewport";
+import { viewportContent, type PreviewShape } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -18,6 +18,11 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+/** The preview of `plan` without the labels at the pointer (see `live-display.test.tsx`). */
+function withoutLabels(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind !== "label");
+}
 
 /** The mock with the empty project Musterhaus: an Erdgeschoss and an Obergeschoss. */
 function musterhausBackend(): MockBackendClient {
@@ -95,18 +100,18 @@ test("after the first click the plan previews the wall up to the pointer; Escape
   // At (1, 0), then the pointer to (3, 1).
   fireEvent.click(plan, { clientX: 450, clientY: 300 });
   fireEvent.pointerMove(plan, { clientX: 550, clientY: 250, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual([
+  expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 1, y: 0 }, end: { x: 3, y: 1 } },
   ]);
 
   fireEvent.keyDown(document.body, { key: "Escape" });
-  expect(viewportContent(plan)?.preview).toEqual([]);
+  expect(withoutLabels(plan)).toEqual([]);
 
   // The tool stays on, and the next click is the first point of a new wall.
   fireEvent.click(plan, { clientX: 550, clientY: 250 });
   expect(createWall).not.toHaveBeenCalled();
   expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
-  expect(viewportContent(plan)?.preview).toEqual([
+  expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 3, y: 1 }, end: { x: 3, y: 1 } },
   ]);
 });
@@ -189,8 +194,10 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
   // 6 px right of and 5 px above the end (4, 0) of wall-001, then on to (4, 3).
   fireEvent.click(plan, { clientX: 606, clientY: 295 });
   fireEvent.pointerMove(plan, { clientX: 600, clientY: 150, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual([
+  // Straight up, the direction snaps onto 90°.
+  expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 4, y: 0 }, end: { x: 4, y: 3 } },
+    { kind: "guideLine", point: { x: 4, y: 3 }, direction: { x: 0, y: 1 }, text: "90°" },
   ]);
   fireEvent.click(plan, { clientX: 600, clientY: 150 });
 
@@ -216,6 +223,7 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
       ],
       arcAngle: 0,
       thickness: 0.24,
+      height: 2.8,
       referenceOffset: 0.12,
       connections: { start: [], end: [{ wallId: "wall-002", end: "start" }] },
     },
@@ -227,6 +235,7 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
       ],
       arcAngle: 0,
       thickness: 0.24,
+      height: 2.8,
       referenceOffset: 0.12,
       connections: { start: [{ wallId: "wall-001", end: "end" }], end: [] },
     },
@@ -245,10 +254,12 @@ test("a click farther than 10 px from every wall end does not snap and connects 
 
   // 12 px right of the end (4, 0): at (4.24, 0).
   fireEvent.click(plan, { clientX: 612, clientY: 300 });
-  // The pointer 8 px below the start (0, 0) of wall-001: the line ends exactly there.
+  // The pointer 8 px below the start (0, 0) of wall-001: the line ends exactly there, where
+  // the drawing aid shows its snap marker.
   fireEvent.pointerMove(plan, { clientX: 400, clientY: 308, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual([
+  expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 4.24, y: 0 }, end: { x: 0, y: 0 } },
+    { kind: "snapMarker", snap: "endpoint", point: { x: 0, y: 0 }, text: "Endpunkt" },
   ]);
   // To (4.24, 3).
   fireEvent.click(plan, { clientX: 612, clientY: 150 });
@@ -272,19 +283,20 @@ test("a click within 10 px of the reference line of a wall, between its ends, sn
   fireEvent.click(plan, { clientX: 600, clientY: 300 });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 
-  // From (2, 3) down to 6 px below the reference line of wall-001, far from its ends.
-  fireEvent.click(plan, { clientX: 500, clientY: 150 });
-  fireEvent.pointerMove(plan, { clientX: 500, clientY: 306, pointerId: 1 });
-  expect(viewportContent(plan)?.preview).toEqual([
-    { kind: "line", start: { x: 2, y: 3 }, end: { x: 2, y: 0 } },
+  // From (1, 3) down to 6 px below the reference line of wall-001, far from its ends and middle.
+  fireEvent.click(plan, { clientX: 450, clientY: 150 });
+  fireEvent.pointerMove(plan, { clientX: 450, clientY: 306, pointerId: 1 });
+  expect(withoutLabels(plan)).toEqual([
+    { kind: "line", start: { x: 1, y: 3 }, end: { x: 1, y: 0 } },
+    { kind: "snapMarker", snap: "referenceLine", point: { x: 1, y: 0 }, text: "Auf Bezugslinie" },
   ]);
-  fireEvent.click(plan, { clientX: 500, clientY: 306 });
+  fireEvent.click(plan, { clientX: 450, clientY: 306 });
 
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({
       baseStorey: "storey-ground",
-      start: [2, 3],
-      end: [2, 0],
+      start: [1, 3],
+      end: [1, 0],
       connections: { start: [], end: [], endOnBody: ["wall-001"] },
     }),
   );

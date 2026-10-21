@@ -29,7 +29,9 @@ Das ursprüngliche Speichermodell kennt **drei Formen**:
 - **Ordner = Ordnung, nicht Wahrheit.** Dass ein Fenster in der Wand sitzt, steht im JSON (`hostRef`). Der Ordner macht es nur sichtbar.
 - **Geschosse sind Verweise, keine Ordner.** Ein Bauteil gehört keinem Geschoss, es bezieht sich darauf.
 - **Detailtiefe ist nicht begrenzt** (siehe [Verschachtelung](#verschachtelung)).
-- **Was nie gespeichert wird:** 3D-Körper, Wandschichten, Öffnungslöcher, Meshes, Planlinien, Mengen und Weltkoordinaten. Alles das wird aus den Parametern berechnet und im `.cache/` gepuffert. Der Cache-Schlüssel ist die ID plus ein Hash der Eingaben. Einzige Ausnahme: Ein Detail wie eine Wandschicht, das man erweitert, bekommt über die *Promotion* eine eigene Datei (siehe [Verschachtelung](#verschachtelung)). Gespeichert sind auch dann nur Parameter und Nodes, nie der berechnete Körper.
+- **Beziehungen stehen beim abhängigen Element** (beschlossen am 21.10.2026): `hostRef` beim Subblock, eine [Verschneidung](../zeichenwerkzeuge/verschneidung.md) beim Ziel, die Mitglieder einer Gruppe in der Gruppe. Eine neue Beziehung ändert so nur eine Datei.
+- **Nur lokal, nie im Projekt** (beschlossen am 21.10.2026): was nur die Bedienung betrifft, z. B. Auswahl, Benutzerursprung, temporäre Hilfslinien, Fangradius (siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)).
+- **Was nie gespeichert wird:** 3D-Körper, Wandschichten, Öffnungslöcher, Meshes, Planlinien, Mengen und Weltkoordinaten; seit 21.10.2026 auch Flächen von Zonen, Ergebnisse von Verschneidungen, Werte aus Formeln und Inhalte von Listen. Alles das wird aus den Parametern berechnet und im `.cache/` gepuffert. Der Cache-Schlüssel ist die ID plus ein Hash der Eingaben. Einzige Ausnahme: Ein Detail wie eine Wandschicht, das man erweitert, bekommt über die *Promotion* eine eigene Datei (siehe [Verschachtelung](#verschachtelung)). Gespeichert sind auch dann nur Parameter und Nodes, nie der berechnete Körper.
 
 ## Verschachtelung
 
@@ -56,6 +58,26 @@ flowchart LR
 - **Löschen** (beschlossen am 12.10.2026): Wird ein Host gelöscht, werden **alle Elemente, die von ihm abhängen, mit gelöscht**, über alle Ebenen. Wand löschen löscht also Fenster, Flügel und Beschlag. Jedes gelöschte Element erscheint als eigener Change Entry, damit man in den Working Changes und im AI Change Set sieht, was alles wegfällt.
   - Das gilt nur für Elemente, die über `hostRef` darin sitzen. **Annotationen** wie Bemaßungen, die sich nur auf ein Bauteil beziehen, werden nicht gelöscht, sondern wie bisher als „orphaned“ markiert (siehe [2D-Annotationen](../zeichenwerkzeuge/2d-annotationen.md#annotationen)).
 - **Ändern:** Passt ein abhängiges Element nach einer Änderung am Host nicht mehr, gibt es eine Warnung statt einer Sperre (siehe [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md)). Das Element bleibt, wie es ist, und wird markiert (siehe [Fehler und Warnungen](../software-architektur/software-architektur-README.md#fehler-und-warnungen)).
+
+## Gruppen und Module
+
+**Stand:** Beschlossen am 21.10.2026 (C8, J2, [Archicad-Kernfunktionen](../archicad-funktionen.md)), nicht gebaut
+
+Beide fassen Bauteile zusammen, aber verschieden stark:
+
+| | **Gruppe** | **Modul** |
+| --- | --- | --- |
+| Was | Mehrere Bauteile werden gemeinsam ausgewählt und bearbeitet (Strg+G) | Ein Original (z. B. Wohnungstyp, Treppenhaus), das mehrfach als **verknüpfte Instanz** platziert wird |
+| Beziehung | *Organizing Relationship*: nur einsortiert | Die Instanz zeigt das Original; eine Änderung am Original ändert alle Instanzen |
+| Gespeichert | `groups/<group-id>.json` mit der Liste der Mitglieder; die Bauteile selbst bleiben unverändert | `modules/<module-id>/` mit `module.json` und den Bauteilen des Originals wie unter `objects/`; jede Instanz ist ein Block mit Verweis auf das Modul, Lage und Drehung |
+| Bauteile der Instanz | – | nicht gespeichert, sondern aus dem Original berechnet; sie haben keine eigene ID und werden als `<instanz-id>/<id im Modul>` angesprochen (z. B. in Listen, Issues, KI) |
+| Auflösen | Gruppe löschen, die Bauteile bleiben | Instanz auflösen: ihre Bauteile werden einzelne Bauteile unter `objects/` mit neuen IDs |
+
+- **Git:** Eine Änderung am Original ist eine Änderung an dessen Dateien, nicht an jeder Instanz. Ein Merge bleibt pro Bauteil des Originals.
+- **Verschachtelt:** Gruppen in Gruppen sind erlaubt; Module in Modulen auch, Zyklen sind ein Validation Error.
+- **Overrides an einzelnen Instanzen** (z. B. eine Wohnung gespiegelt mit anderem Bodenbelag) kommen später; gespiegelt und gedreht werden darf eine Instanz schon im MVP.
+- **Module aus anderen Projekten** (Hotlinks) kommen später, voraussichtlich über Git-Submodule.
+- **Anders als Archicad:** keine Reservierung von Elementen (Teamwork); parallel gearbeitet wird über Model Branches (J1, siehe [Git-Struktur](../git-struktur/git-struktur-README.md#merge-und-konflikte)).
 
 ## Import
 

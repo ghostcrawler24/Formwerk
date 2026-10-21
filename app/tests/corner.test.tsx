@@ -180,8 +180,14 @@ test("a connected corner takes the connected wall along in the preview, and a ta
   const nearWall003 = { clientX: 563, clientY: 137 };
   fireEvent.pointerMove(plan, { ...nearWall003, pointerId: 1 });
   // Both walls of the corner end exactly at the start of wall-003: wall-001 from (0, 0),
-  // wall-002 up to (4, 0).
-  const axes = (viewportContent(plan)?.preview ?? []).map((shape) => {
+  // wall-002 up to (4, 0). Besides them the preview has the snap marker of the drawing aid.
+  const preview = viewportContent(plan)?.preview ?? [];
+  expect(preview.filter((shape) => shape.kind === "snapMarker")).toEqual([
+    { kind: "snapMarker", snap: "endpoint", point: { x: 3, y: 1 }, text: "Endpunkt" },
+  ]);
+  // Without the shapes of the drawing aid: snap marker and label (#107).
+  const aid: string[] = ["snapMarker", "label"];
+  const axes = preview.filter((shape) => !aid.includes(shape.kind)).map((shape) => {
     if (shape.kind !== "polygon") {
       throw new Error(`the preview is no outline: ${JSON.stringify(shape)}`);
     }

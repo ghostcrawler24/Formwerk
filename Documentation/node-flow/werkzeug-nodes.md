@@ -14,6 +14,12 @@ Längen in m, Winkel in °; die Anzeige ist frei einstellbar (siehe [Einheiten](
 - **Schnittdarstellung** (nur 3D): Konturstift, Trennlinien zwischen den Schichten, Ausrichtung der Schraffur.
 - **Verknüpfung** zu anderen Elementen über den Haupt-Node (siehe [Verknüpfung](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#verknüpfung)).
 - **AI Access** lässt sich in der Node-Ansicht auch für einzelne Nodes und Parameter setzen (siehe [Sperre für die KI](../software-architektur/ki-aenderungsablauf.md#sperre-für-die-ki)).
+- **Seit 21.10.2026** ([Archicad-Kernfunktionen](../archicad-funktionen.md#node-flow)):
+  - **Oberflächen pro Seite** und **Textur-Ausrichtung** sind Parameter im Haupt-Node, je Seite mit ihrem Namen (`left`, `right`, `top` …), nie über ein Mesh.
+  - **Linientyp** steht neben jedem Stift, **Schichtart** (Kern, andere, Endbearbeitung) ersetzt „Kernschicht ja/nein“ bei den Schichten.
+  - **Verschneidung:** Node *Boolean* nach dem Haupt-Node mit einem *Element-Verweis* auf den Operator (siehe [Verschneidung](../zeichenwerkzeuge/verschneidung.md#im-node-flow)).
+  - **Push/Pull** im 3D ändert einen Parameter oder fügt einen Node hinzu, nie ein Mesh (siehe [Freiform](../zeichenwerkzeuge/freiform.md)).
+  - **Keine Nodes** sind Umbau-Status, Darstellen auf Geschossen, Eigenschaften, Klassifizierung und Nummer: Sie beschreiben das Element, nicht seine Geometrie, und stehen am Rahmen der Datei (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)).
 
 ## Wand
 
@@ -127,6 +133,20 @@ Einzeldachfläche (Grundbaustein); das Mehrflächendach ist experimentell (siehe
 
 Die übrigen 2D-Werkzeuge (Linie, Polylinie, Kreis, Bemaßung, Text) haben noch keinen Katalog.
 
+## Zone
+
+Seit 21.10.2026 ([Zone](../zeichenwerkzeuge/zone.md)).
+
+- **Haupt-Node:** Innenpunkt (automatisch) oder Umriss (Polygon mit Bögen), Geschoss, Höhe über Base / Top Storey Reference, Kategorie, Raumstempel (Vorlage, Lage)
+- **Berechnet:** Umriss aus den Wänden, Flächen nach SIA 416, Volumen
+
+## Öffnung
+
+Seit 21.10.2026 ([Öffnung](../zeichenwerkzeuge/oeffnung.md)).
+
+- **Haupt-Node:** Host, weitere geschnittene Bauteile, Umriss (Polygon mit Bögen), Richtung, Tiefe (durchgehend oder fest)
+- Ihr Körper geht als *Boolean* (abziehen) in den Graphen des Hosts.
+
 ## Gespeichert wird die Zusammensetzung
 
 **Stand:** Beschlossen am 12.10.2026
@@ -152,6 +172,7 @@ Jeder Node hat Eingänge, Parameter und einen Ausgang (siehe [Nodes](node-flow-R
 | Boolean | Körper A, Körper B (einer oder mehrere) | Operation (vereinigen, abziehen, Schnittmenge) | Körper |
 | Transformieren | Element | Verschieben X/Y/Z, Drehen (Winkel und Drehpunkt), Skalieren (Faktor und Bezugspunkt) | Element |
 | Objekt | optional Punkt | Bibliotheksobjekt, Position, Drehung, Skalierung, Baustoff-Override | Körper |
-| Material | Körper oder Fläche, z. B. selbst gebaute Geometrie | Baustoff (bringt Schnittschraffur und Oberfläche mit), Oberfläche überschreiben (optional), gilt für ganzen Körper oder einzelne Fläche | Körper oder Fläche mit Baustoff |
+| Material | Körper oder Fläche, z. B. selbst gebaute Geometrie | Baustoff (bringt Schnittschraffur und Oberfläche mit), Oberfläche überschreiben (optional), gilt für ganzen Körper oder eine benannte Seite; seit 21.10.2026 Ursprung und Richtung der Textur | Körper oder Fläche mit Baustoff |
+| Element-Verweis (seit 21.10.2026) | – | ID eines anderen 3D Object | dessen berechneter Körper, z. B. als Operator einer [Verschneidung](../zeichenwerkzeuge/verschneidung.md); Zyklen sind ein Validation Error |
 | (Unterteilen) | Kurve oder Fläche | Art (gleich oder frei), Anzahl oder Abschnittslänge, bei Flächen pro Richtung | Abschnitte oder Teilflächen |
 | (Abrunden/Fase) | Körper und ausgewählte Kanten | Art (Abrunden oder Fase), Radius bzw. Fasenbreite | Körper |

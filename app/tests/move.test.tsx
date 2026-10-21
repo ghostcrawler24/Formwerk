@@ -43,12 +43,15 @@ function musterhausBackend(): MockBackendClient {
  */
 const ON_WALL_001 = { clientX: 240, clientY: 305 };
 const ON_WALL_002 = { clientX: 560, clientY: 305 };
-/** (2.50625, 0.01875) on the body of wall-002, away from its ends; to the millimetre (2.506, 0.019). */
-const REFERENCE = { clientX: 481, clientY: 297 };
+/**
+ * (2.50625, 0.1) on the body of wall-002, away from its ends and 16 px from its reference
+ * line, beyond the snap radius; to the millimetre (2.506, 0.1).
+ */
+const REFERENCE = { clientX: 481, clientY: 284 };
 /** (3.03125, −0.51875), to the millimetre (3.031, −0.519). */
 const TARGET = { clientX: 565, clientY: 383 };
 /** From {@link REFERENCE} to {@link TARGET}, both to the millimetre. */
-const OFFSET = { x: 0.525, y: -0.538 };
+const OFFSET = { x: 0.525, y: -0.619 };
 
 /**
  * Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools
@@ -119,8 +122,10 @@ test("a click on the selection and one more click move the selection by the offs
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
   expect(viewportContent(plan)?.preview).toEqual([
-    { kind: "line", start: { x: 2.506, y: 0.019 }, end: { x: 3.031, y: -0.519 } },
+    { kind: "line", start: { x: 2.506, y: 0.1 }, end: { x: 3.031, y: -0.519 } },
     { kind: "outlines", entityIds: ["wall-001", "wall-002"], offset: OFFSET },
+    // Length and angle of the way (Live-Anzeige, #107).
+    { kind: "label", point: { x: 3.031, y: -0.519 }, text: "0.81 m · 310.3°" },
   ]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
   fireEvent.click(plan, TARGET);
@@ -138,13 +143,13 @@ test("a click on the selection and one more click move the selection by the offs
   );
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
   expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
-  // The mock moved the walls: the first corner of wall-001, (0, −0.12), is at (0.525, −0.658).
+  // The mock moved the walls: the first corner of wall-001, (0, −0.12), is at (0.525, −0.739).
   const state = await backend.projectState();
   const moved = state.status === "ok" ? state.data.scenes[0].meshes[0] : undefined;
   expect(moved?.entityId).toBe("wall-001");
   expect(moved?.positions.slice(0, 2)).toEqual([
     expect.closeTo(0.525, 9),
-    expect.closeTo(-0.658, 9),
+    expect.closeTo(-0.739, 9),
   ]);
 });
 

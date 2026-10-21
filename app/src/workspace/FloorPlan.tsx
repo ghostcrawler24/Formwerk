@@ -1,10 +1,16 @@
-import { useEffect } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
-import { useLayoutContract } from "../layout/contract";
-import { ViewportView, type ProjectPoint, type ViewportPointer } from "../viewport";
+import { useAction, useLayoutContract } from "../layout/contract";
+import {
+  ViewportView,
+  type ProjectPoint,
+  type ViewportLineWeight,
+  type ViewportPointer,
+} from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
+import { PointerInput } from "./PointerInput";
 import { useTools } from "./Tools";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
@@ -21,20 +27,31 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
  * project coordinates, in the length unit of the project. A double click on a wall or Strg+T with a
- * selection hands the walls to `onOpenSettings` and opens the settings dialog.
+ * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
+ * lines in `lineWeight`; the switch „Dünne Linien“ hands the other one to
+ * `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
+ * keeps it while the tab is not shown and nothing goes to the backend. Its tools snap while
+ * `snapping` is on (Schalter „Fang“, which the caller holds for every tab). The Eingabefeld
+ * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
  */
 export function FloorPlan({
   storey,
   scene,
   cancelInputSignal,
+  snapping,
   handleChange,
   onOpenSettings,
+  lineWeight,
+  onLineWeightChange,
 }: {
   storey: ProjectStorey;
   scene: StoreyScene;
   cancelInputSignal: number;
+  snapping: boolean;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
+  lineWeight: ViewportLineWeight;
+  onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
 }) {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -42,27 +59,46 @@ export function FloorPlan({
     storeyId: storey.id,
     scene,
     cancelInputSignal,
+    snapping,
     handleChange,
     onOpenSettings,
+  });
+  // After the tools, so that it stands behind them in the topbar.
+  useAction({
+    id: "thin-lines",
+    label: "Dünne Linien",
+    title: "Dünne Linien: alle Linien 1 px statt der Stiftbreite",
+    pressed: lineWeight === "thin",
+    run: () => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin"),
   });
   const followPointer = (pointer: ViewportPointer) => {
     contract.setStatus("coordinates", formatCoordinates(pointer.point, units));
     tools.onPointer(pointer);
   };
+  // Where the pointer is over the plan, in px from its top left corner, for the field there.
+  const [pointerAt, setPointerAt] = useState<{ left: number; top: number } | null>(null);
+  const trackPointer = (event: PointerEvent<HTMLDivElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setPointerAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
+  };
   // The coordinates hold only while the plan is there.
   useEffect(() => () => contract.setStatus("coordinates", null), [contract]);
 
   return (
-    <ViewportView
-      label={floorPlanTitle(storey)}
-      scene={scene}
-      preview={tools.preview}
-      highlighted={tools.highlighted}
-      onPick={tools.onPick}
-      onDoublePick={tools.onDoublePick}
-      onPointer={followPointer}
-      onDrag={tools.onDrag}
-    />
+    <div className="floor-plan" onPointerMove={trackPointer}>
+      <ViewportView
+        label={floorPlanTitle(storey)}
+        scene={scene}
+        preview={tools.preview}
+        highlighted={tools.highlighted}
+        lineWeight={lineWeight}
+        onPick={tools.onPick}
+        onDoublePick={tools.onDoublePick}
+        onPointer={followPointer}
+        onDrag={tools.onDrag}
+      />
+      {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
+    </div>
   );
 }
 

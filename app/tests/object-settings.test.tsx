@@ -135,11 +135,12 @@ test("OK sends only what was changed as one change, one Undo Step, and closes th
       { key: "thickness", value: 0.365 },
     ],
   );
-  expect(
-    within(screen.getByRole("banner")).getByRole("button", {
-      name: "Rückgängig",
-    }),
-  ).toHaveAttribute("title", "Rückgängig: Einstellungen ändern (Strg+Z)");
+  // The action offers its new title in an effect after the dialog has closed.
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+    ).toHaveAttribute("title", "Rückgängig: Einstellungen ändern (Strg+Z)"),
+  );
 });
 
 test("the layer boundary shows only with the Reference Side Schicht, the offset only with Frei, and the body stays where it is", async () => {
@@ -438,4 +439,115 @@ test("the inclination is an angle field in Geometrie, 0 for an upright wall, bel
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "inclination", value: -12.5 }]);
+});
+
+test("a field takes a sum: „3,2 + 0,3“ as the height sends 3.5 m, and the dialog opened again shows the result", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  let dialog = await settingsDialog();
+  const height = within(dialog).getByRole("textbox", { name: "Höhe (m)" });
+
+  fireEvent.change(height, { target: { value: "3,2 + 0,3" } });
+  expect(height).not.toHaveAttribute("aria-invalid", "true");
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledExactlyOnceWith(["wall-001"], [{ key: "height", value: 3.5 }]);
+  doubleClick(plan, ON_WALL_001);
+  dialog = await settingsDialog();
+  expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("3.50");
+});
+
+test("a sum is read in the length unit of the project: „2400 + 100“ in mm gives 2.5 m", async () => {
+  const project = musterhaus();
+  project.units = { ...project.units, length: "mm", lengthDecimals: 0 };
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+
+  fireEvent.change(await within(dialog).findByRole("textbox", { name: "Höhe (mm)" }), {
+    target: { value: "2400 + 100" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledExactlyOnceWith(["wall-001"], [{ key: "height", value: 2.5 }]);
+});
+
+test("a length sum is rounded to millimetres, an angle sum is not: „1/3“ sends 0.333 m and 1/3°", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Dicke (m)" }), {
+    target: { value: "1/3" },
+  });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Neigung (°)" }), {
+    target: { value: "1/3" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledExactlyOnceWith(
+    ["wall-001"],
+    expect.arrayContaining([
+      { key: "thickness", value: 0.333 },
+      { key: "inclination", value: 0.333333333 },
+    ]),
+  );
+});
+
+test("a sum takes brackets, point before line, signs and both decimal signs", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  const sums: [string, number][] = [
+    ["(5 − 0,24) / 2", 2.38],
+    ["1 + 2 * 3", 7],
+    ["2 × 3 − 1.5 ÷ 3", 5.5],
+    ["-(1 - 3,5)", 2.5],
+    ["−1 + +4.2", 3.2],
+    ["8 / 4 / 2", 1],
+    ["2 - 1 - 0,5", 0.5],
+    ["0,1 + 0.2", 0.3],
+  ];
+
+  for (const [typed, height] of sums) {
+    doubleClick(plan, ON_WALL_001);
+    const dialog = await settingsDialog();
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Höhe (m)" }), {
+      target: { value: typed },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(change).toHaveBeenLastCalledWith(["wall-001"], [{ key: "height", value: height }]);
+  }
+});
+
+test("an incomplete sum, a division by 0 or text marks the field like a wrong value and sends nothing", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+  const height = within(dialog).getByRole("textbox", { name: "Höhe (m)" });
+
+  for (const typed of ["3 +", "3 / 0", "drei", "(3 + 1", "3 + 1)", "3 3", "3,2,1", "3 m + 20 cm"]) {
+    fireEvent.change(height, { target: { value: typed } });
+    expect(height, typed).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByRole("button", { name: "OK" })).toBeDisabled();
+  }
+  fireEvent.submit(height);
+
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog", { name: "Einstellungen" })).toBeInTheDocument();
 });

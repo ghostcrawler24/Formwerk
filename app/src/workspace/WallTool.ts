@@ -10,8 +10,11 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import { pointerPoint, type ConnectedPoint } from "./Snapping";
+import { drawingAid, type ConnectedPoint } from "./DrawingAid";
+import { usePointerField, type PointerField } from "./PointerField";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
+
+export type { PointerField } from "./PointerField";
 
 /** What the wall tool gives the tools of the floor plan. */
 export interface WallTool {
@@ -19,6 +22,16 @@ export interface WallTool {
   readonly preview: readonly PreviewShape[];
   /** While the tool is on, what the hint text says: the start values and the next step. */
   readonly hint: string | null;
+  /**
+   * While a wall is being drawn, its length and angle up to the pointer as text for the
+   * status bar (Live-Anzeige), e.g. „3.50 m · 90.0°“; `null` otherwise.
+   */
+  readonly live: string | null;
+  /**
+   * While a wall is being drawn and a length is typed, the Eingabefeld am Zeiger (see
+   * {@link PointerField}); `null` otherwise.
+   */
+  readonly field: PointerField | null;
   /** Hands the tool the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Drops the first point of the wall being drawn. Whether there was one. */
@@ -40,27 +53,46 @@ interface Presets {
  *
  * Its states: ready → first point → (second click) „Wand anlegen“ → ready again; it stays
  * on after a wall. Both points are rounded to millimetres, unless the pointer is within the
- * snap radius of an end of one of `walls` (see {@link pointerPoint}): then the point is
- * exactly that end, the preview shows it, and the new wall is connected there to that end
- * and the ends already connected to it (Verknüpfung). Within the snap radius of the
- * reference line of a wall, between its ends, the point lies exactly on the line, and the
- * new wall is connected there to the body of that wall (T). Every wall gets the Storey
+ * snap radius of an end of one of `walls` (see {@link drawingAid}): then the point is
+ * exactly that end, the preview shows it with the snap marker of the drawing aid, before the
+ * first point too, and the new wall is connected there to that end
+ * and the ends already connected to it (Verknüpfung). While a wall is being drawn, the
+ * drawing aid gives its length and angle up to the point set (Live-Anzeige), as a label at
+ * that point in the preview and as {@link WallTool.live} for the status bar. Within the
+ * snap radius of the reference line of a wall, between its ends, the point lies exactly on
+ * the line, and the new wall is connected there to the body of that wall (T). Beside both,
+ * the direction from the first point snaps onto the axes of the plan and onto straight
+ * walls, parallel or at right angles, with a guide line, unless Alt is held
+ * (Winkel-Einrasten, see {@link drawingAid}). Every wall gets the Storey
  * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
  * whenever it is switched on and with {@link WallTool.reloadPresets}; its hint names their
  * thickness or Assembly and height in the units of the project. The answer of the backend
  * goes to `handleChange`, so the new wall appears at once, and a wall the kernel blocks, a
  * preset that fell back, or an error of the backend, shows its message.
+ *
+ * While a wall is being drawn, typing a digit, a minus or a bracket outside any input field
+ * opens the Eingabefeld am Zeiger ({@link WallTool.field}) with that key as the length; Tab
+ * goes to the angle. The end point lies at the typed length from the first point, in the
+ * typed angle or, without one, in the direction of the pointer; the preview and the
+ * Live-Anzeige show it at once. Lying on a wall end (or the middle or the reference line of a
+ * wall) within 1 mm, it snaps there like a click (see {@link usePointerField}). Enter creates
+ * the wall like a click, unless a value is no number or the length is 0: then that field is
+ * marked and nothing is created. Escape closes the field only, and the wall hangs on at the
+ * pointer.
  */
 export function useWallTool({
   active,
   storeyId,
   walls,
+  snapping,
   handleChange,
 }: {
   active: boolean;
   storeyId: string;
   /** The walls of the Storey, whose ends the points snap to. */
   walls: readonly SceneWall[];
+  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
+  snapping: boolean;
   handleChange: ChangeHandler;
 }): WallTool {
   const backend = useBackend();
@@ -68,6 +100,11 @@ export function useWallTool({
   // The first point of the wall being drawn, and the pointer since.
   const [first, setFirst] = useState<ConnectedPoint | null>(null);
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
+  // The shapes of the drawing aid at the pointer, e.g. the snap marker, and its live display.
+  const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
+  const [live, setLive] = useState<string | null>(null);
+  // The last pointer, for the drawing aid once a typed wall is created.
+  const lastPointer = useRef<ViewportPointer | null>(null);
   const drawing = first !== null;
   const [reloads, setReloads] = useState(0);
   const [presets, setPresets] = useState<Presets | null>(null);
@@ -98,15 +135,41 @@ export function useWallTool({
   const cancel = () => {
     setFirst(null);
     setPointer(null);
+    typing.close();
+    // Without a first point, the angle snap does not show.
+    setAidPreview((shapes) => shapes.filter((shape) => shape.kind !== "guideLine"));
     return drawing;
   };
+
+  // Switched off, the tool shows nothing at the pointer.
+  useEffect(() => {
+    if (!active) {
+      setAidPreview([]);
+    }
+  }, [active]);
+
+  // The Eingabefeld am Zeiger; Enter creates the wall like a click at the typed end point.
+  const typing = usePointerField({
+    origin: active && first !== null ? first.point : null,
+    pointer,
+    walls,
+    snapping,
+    onEnter: (typed) => {
+      if (first !== null) {
+        finish(first, typed.point);
+      }
+    },
+  });
+  const { typed, field } = typing;
 
   const startValues = presets === null ? "Wand" : `Wand: ${startValuesText(presets, units)}`;
   const hint = !active
     ? null
-    : drawing
-      ? `${startValues}. Endpunkt klicken, Escape bricht ab.`
-      : `${startValues}. Anfangspunkt klicken.`;
+    : field !== null && drawing
+      ? `${startValues}. Enter legt die Wand an, Tab wechselt zum Winkel, Escape schließt das Feld.`
+      : drawing
+        ? `${startValues}. Endpunkt klicken, Escape bricht ab.`
+        : `${startValues}. Anfangspunkt klicken.`;
 
   async function createWall(start: ConnectedPoint, end: ConnectedPoint): Promise<void> {
     // Sent at once with the presets shown, else once they are there.
@@ -131,7 +194,11 @@ export function useWallTool({
     if (!active) {
       return;
     }
-    const point = pointerPoint(event, walls);
+    lastPointer.current = event;
+    const aid = drawingAid({ pointer: event, walls, origin: first?.point, snapping, units });
+    const { point } = aid;
+    setAidPreview(aid.preview);
+    setLive(aid.live?.text ?? null);
     if (event.kind === "move") {
       if (drawing) {
         setPointer(point.point);
@@ -143,22 +210,40 @@ export function useWallTool({
       setPointer(point.point);
       return;
     }
-    // Ready for the next wall at once, while the backend creates this one.
-    setFirst(null);
-    setPointer(null);
-    void createWall(first, point);
+    finish(first, point);
   };
 
+  /**
+   * Creates the wall from `start` to `end`. Ready for the next wall at once, while the
+   * backend creates this one: without a first point, the angle snap does not show.
+   */
+  const finish = (start: ConnectedPoint, end: ConnectedPoint) => {
+    setFirst(null);
+    setPointer(null);
+    typing.close();
+    const last = lastPointer.current;
+    setAidPreview(last === null ? [] : drawingAid({ pointer: last, walls, snapping }).preview);
+    void createWall(start, end);
+  };
+
+  // The end point the typed values set stands for the pointer in the preview.
+  const end = typed?.point.point ?? pointer;
+  const endPreview = typed?.preview ?? aidPreview;
   const preview = useMemo(
-    (): readonly PreviewShape[] =>
-      first === null || pointer === null
+    (): readonly PreviewShape[] => [
+      ...(first === null || end === null
         ? []
-        : [{ kind: "line", start: first.point, end: pointer }],
-    [first, pointer],
+        : [{ kind: "line", start: first.point, end } as const]),
+      // Length and angle only while a wall is being drawn.
+      ...endPreview.filter((shape) => drawing || shape.kind !== "label"),
+    ],
+    [first, end, endPreview, drawing],
   );
   return {
     preview,
     hint,
+    live: drawing && active ? (typed?.live?.text ?? live) : null,
+    field,
     onPointer,
     cancel,
     reloadPresets: () => setReloads((count) => count + 1),

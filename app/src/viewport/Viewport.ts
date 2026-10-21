@@ -14,8 +14,9 @@
  * logic it does not know; of a highlighted wall it also shows the reference line (the axis)
  * with its end points as handles. A drag with the primary button it reports as a rectangle and,
  * once released, with the components the rectangle touches. Over the scene it shows the
- * preview of a tool: lines, rectangles, closed outlines and the outlines of components at an
- * offset.
+ * preview of a tool: lines, rectangles, closed outlines, the outlines of components at an
+ * offset, snap markers with their hint text, guide lines with theirs, dimension lines
+ * with their text and labels at the pointer.
  */
 
 import {
@@ -168,6 +169,12 @@ export interface ViewportPlanArea {
   readonly segments: number;
 }
 
+/**
+ * How the floor plan draws its outlines: `"pen"` in the width of their pens, `"thin"` all
+ * 1 px wide on the screen. Fills and hatches stay as they are either way.
+ */
+export type ViewportLineWeight = "pen" | "thin";
+
 /** An outline as the floor plan draws it, for tests ({@link ViewportContent}). */
 export interface ViewportPlanLine {
   readonly entityId: string;
@@ -200,9 +207,9 @@ export interface ViewportScene {
 /**
  * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
  * mesh, its long edges included, beside every mesh also within {@link EDGE_PIXELS} outside
- * a long edge of a wall that is not its reference line); an end point of the axis of a wall (`"endpoint"`, `end`
- * `"start"` or `"end"`); the reference line of a wall between its ends (`"referenceLine"`,
- * with `point`, the click projected onto the line).
+ * a long edge of a wall that is not its reference line); an end point of the axis of a wall
+ * (`"endpoint"`, `end` `"start"` or `"end"`); the reference line of a wall between its ends
+ * (`"referenceLine"`, with `point`, the click projected onto the line).
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
@@ -244,10 +251,78 @@ export interface PreviewOutlines {
 }
 
 /**
+ * The kind of a snap (Fangart), which picks the symbol of its marker: a wall end
+ * (`"endpoint"`, „Endpunkt“), the middle of the reference line of a wall (`"midpoint"`,
+ * „Mitte“), the point where the reference lines of two walls cross, extended beyond their
+ * ends (`"intersection"`, „Schnittpunkt“), or a point on the reference line of a wall
+ * between its ends (`"referenceLine"`, „Auf Bezugslinie“), or a point on a long edge of a
+ * wall (`"edge"`, „Kante“). A new kind is a new value here and a symbol in the viewport.
+ */
+export type SnapKind = "endpoint" | "midpoint" | "intersection" | "referenceLine" | "edge";
+
+/**
+ * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the
+ * screen at every zoom, centred on `point`, and beside it the hint text `text`, e.g.
+ * „Endpunkt“.
+ */
+export interface PreviewSnapMarker {
+  readonly kind: "snapMarker";
+  readonly snap: SnapKind;
+  readonly point: ProjectPoint;
+  readonly text: string;
+}
+
+/**
+ * A guide line (Hilfslinie): the line without end through `point` along `direction`, a unit
+ * vector, drawn across the whole view at every zoom, and beside `point` the hint text
+ * `text`, e.g. „90°“ for a direction snapped to the axis of the plan upwards.
+ */
+export interface PreviewGuideLine {
+  readonly kind: "guideLine";
+  readonly point: ProjectPoint;
+  readonly direction: ProjectPoint;
+  readonly text: string;
+}
+
+/**
+ * A dimension line (Maßlinie) of a measurement: from `start` to `end`, with a tick of the
+ * same size on the screen at every zoom across each end, and the text `text` over its
+ * middle, e.g. „5.00 m · 53.1° · Δx 3.00 · Δy 4.00“. With `reference`, the abbreviation of
+ * the reference (Bezug) the value is measured at, e.g. „IK“ for the inner edge, the text is
+ * led by it: „IK · Abstand 3.76 m · Winkel 0.0°“.
+ */
+export interface PreviewDimension {
+  readonly kind: "dimension";
+  readonly start: ProjectPoint;
+  readonly end: ProjectPoint;
+  readonly text: string;
+  readonly reference?: string;
+}
+
+/**
+ * A label at the pointer (Etikett am Zeiger): the text `text` beside `point`, the same size
+ * on the screen at every zoom, e.g. length and angle of the wall being drawn, „3.50 m ·
+ * 90.0°“.
+ */
+export interface PreviewLabel {
+  readonly kind: "label";
+  readonly point: ProjectPoint;
+  readonly text: string;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
-export type PreviewShape = PreviewLine | PreviewRectangle | PreviewPolygon | PreviewOutlines;
+export type PreviewShape =
+  | PreviewLine
+  | PreviewRectangle
+  | PreviewPolygon
+  | PreviewOutlines
+  | PreviewSnapMarker
+  | PreviewGuideLine
+  | PreviewDimension
+  | PreviewLabel;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -256,6 +331,8 @@ export interface ViewportPointer {
   readonly point: ProjectPoint;
   /** Whether Shift was held. */
   readonly shift: boolean;
+  /** Whether Alt was held, e.g. to lift the angle snap of a tool. */
+  readonly alt: boolean;
   /**
    * The scale of the view at that moment, in px per metre, e.g. for a tool that snaps to
    * points within a radius on the screen.
@@ -340,6 +417,8 @@ export interface ViewportReferenceLine {
 
 /** What a viewport shows, as plain data, e.g. for tests, which run without WebGL. */
 export interface ViewportContent {
+  /** The scale of the view, in px per metre. */
+  readonly pixelsPerMetre: number;
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
   /**
@@ -366,6 +445,25 @@ export interface ViewportContent {
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
 const HANDLE_PIXELS = 7;
+/** Size of the symbol of a snap marker, in px on the screen. */
+const SNAP_MARKER_PIXELS = 10;
+/**
+ * How far a text in the preview stands from its point, in px on the screen, right of it and
+ * below or above it: clear of the symbol of a snap marker.
+ */
+const LABEL_OFFSET_PIXELS = SNAP_MARKER_PIXELS / 2 + 4;
+/** Length of the tick across each end of a dimension line, in px on the screen. */
+const DIMENSION_TICK_PIXELS = 10;
+/**
+ * The kinds of preview shape drawn anew at every zoom: snap markers and ticks keep their
+ * size, guide lines span the view, and texts keep their place on the screen.
+ */
+const SCREEN_BOUND_PREVIEW: ReadonlySet<PreviewShape["kind"]> = new Set([
+  "snapMarker",
+  "guideLine",
+  "dimension",
+  "label",
+]);
 /** A press of the primary button that moves farther than this, in px, is a drag. */
 const DRAG_PIXELS = 4;
 /** A click as close as this to an end point of an axis, in px on the screen, hits it. */
@@ -439,7 +537,14 @@ export class Viewport {
   /** One line per shape of the preview, for outlines a group of them. */
   readonly #previewShapes = new Group();
   readonly #previewMaterial: LineBasicMaterial;
+  /** Guide lines: the colour of the preview, paler, so the line being drawn stands out. */
+  readonly #guideMaterial: LineBasicMaterial;
   #preview: readonly PreviewShape[] = [];
+  /**
+   * The hint texts of the snap markers and the texts of the dimension lines of the preview,
+   * as elements over the canvas.
+   */
+  #labels: HTMLElement[] = [];
   /** The reference lines of the highlighted walls and their handles. */
   readonly #referenceShapes = new Group();
   readonly #handleMaterial: PointsMaterial;
@@ -449,6 +554,8 @@ export class Viewport {
   #planScale = 0;
   /** What the plan draws, as plain data. */
   #planContent: ViewportContent["plan"] = null;
+  /** How the plan draws its outlines, see {@link setLineWeight}. */
+  #lineWeight: ViewportLineWeight = "pen";
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -518,6 +625,12 @@ export class Viewport {
     });
     this.#previewMaterial = new LineBasicMaterial({
       color: colour("--accent", "#0a84ff"),
+      depthTest: false,
+    });
+    this.#guideMaterial = new LineBasicMaterial({
+      color: colour("--accent", "#0a84ff"),
+      transparent: true,
+      opacity: 0.45,
       depthTest: false,
     });
     this.#pickMaterial = planMaterial("#000000", 0);
@@ -610,6 +723,19 @@ export class Viewport {
   }
 
   /**
+   * Draws the outlines of the floor plan's cut in the width of their pens (`"pen"`, the
+   * default) or all 1 px wide (`"thin"`); fills and hatches stay. It holds for later scenes
+   * too and changes nothing but the picture.
+   */
+  setLineWeight(lineWeight: ViewportLineWeight): void {
+    if (lineWeight === this.#lineWeight) {
+      return;
+    }
+    this.#lineWeight = lineWeight;
+    this.#drawPlan();
+  }
+
+  /**
    * Moves and zooms the view so that it shows the whole scene, in the middle. An empty
    * scene leaves the view as it is; before the element has a size, it waits for one.
    */
@@ -643,6 +769,7 @@ export class Viewport {
   /** What the viewport shows, as plain data. */
   content(): ViewportContent {
     return {
+      pixelsPerMetre: this.#pixelsPerMetre,
       objectIds: this.#objects.children.map((object) => object.name),
       preview: this.#preview.map((shape) =>
         shape.kind === "outlines"
@@ -670,6 +797,7 @@ export class Viewport {
     this.#highlightOutlineMaterial.dispose();
     this.#clearPreview();
     this.#previewMaterial.dispose();
+    this.#guideMaterial.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();
@@ -740,6 +868,7 @@ export class Viewport {
             kind: "move",
             point,
             shift: event.shiftKey,
+            alt: event.altKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           });
           this.#followPress(event, point);
@@ -781,6 +910,7 @@ export class Viewport {
             kind: "click",
             point,
             shift: event.shiftKey,
+            alt: event.altKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
@@ -1062,6 +1192,8 @@ export class Viewport {
     camera.updateMatrixWorld();
     if (this.#plan !== null && this.#planScale !== this.#pixelsPerMetre) {
       this.#drawPlan();
+    } else if (this.#preview.some((shape) => SCREEN_BOUND_PREVIEW.has(shape.kind))) {
+      this.#drawPreview();
     }
     this.#requestRender();
   }
@@ -1201,7 +1333,7 @@ export class Viewport {
       const pick = planPart(new Mesh(shapeOf(outline.points), this.#pickMaterial), "pick", 0.5);
       this.#fills.push(pick);
       const color = colourOf(outline.pen);
-      const width = widthOf(outline.pen);
+      const width = this.#lineWeight === "thin" ? 1 / pixelsPerMetre : widthOf(outline.pen);
       const stroke = strokeOf(edges(outline.points), width);
       // The outline as thin lines, not drawn: what the preview moves.
       const hairline = new LineSegments(
@@ -1246,11 +1378,136 @@ export class Viewport {
         this.#previewShapes.add(outlines);
         continue;
       }
+      if (shape.kind === "snapMarker") {
+        this.#drawSnapMarker(shape);
+        continue;
+      }
+      if (shape.kind === "guideLine") {
+        this.#drawGuideLine(shape);
+        continue;
+      }
+      if (shape.kind === "dimension") {
+        this.#drawDimension(shape);
+        continue;
+      }
+      if (shape.kind === "label") {
+        // Right of and above the point, clear of the hint text of a snap marker below it.
+        this.#addLabel(
+          "viewport-pointer-label",
+          shape.text,
+          shape.point,
+          LABEL_OFFSET_PIXELS,
+          -LABEL_OFFSET_PIXELS - 16,
+        );
+        continue;
+      }
       const geometry = new BufferGeometry().setFromPoints(
         previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
       );
       this.#previewShapes.add(overScene(new Line(geometry, this.#previewMaterial)));
     }
+  }
+
+  /**
+   * Draws the snap marker `marker` at the current zoom: its symbol of
+   * {@link SNAP_MARKER_PIXELS} on the screen around its point, and its hint text beside it.
+   */
+  #drawSnapMarker(marker: PreviewSnapMarker): void {
+    const half = SNAP_MARKER_PIXELS / 2 / this.#pixelsPerMetre;
+    const { x, y } = marker.point;
+    const segments = snapSymbol(marker.snap).map(([[startX, startY], [endX, endY]]) => [
+      new Vector3(x + startX * half, y + startY * half, 0),
+      new Vector3(x + endX * half, y + endY * half, 0),
+    ]);
+    const geometry = new BufferGeometry().setFromPoints(segments.flat());
+    this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
+
+    // Right of and below the symbol.
+    this.#addLabel(
+      "viewport-snap-label",
+      marker.text,
+      marker.point,
+      LABEL_OFFSET_PIXELS,
+      LABEL_OFFSET_PIXELS,
+    );
+  }
+
+  /**
+   * Draws the guide line `guide` at the current zoom: through its point along its direction
+   * past every edge of the view, and its hint text beside its point.
+   */
+  #drawGuideLine(guide: PreviewGuideLine): void {
+    const { point, direction } = guide;
+    // Farther from the point than any corner of the view.
+    const reach =
+      Math.hypot(this.#width, this.#height) / this.#pixelsPerMetre +
+      Math.hypot(point.x - this.#centre.x, point.y - this.#centre.y);
+    const geometry = new BufferGeometry().setFromPoints([
+      new Vector3(point.x - direction.x * reach, point.y - direction.y * reach, 0),
+      new Vector3(point.x + direction.x * reach, point.y + direction.y * reach, 0),
+    ]);
+    this.#previewShapes.add(overScene(new Line(geometry, this.#guideMaterial)));
+    this.#addLabel(
+      "viewport-snap-label",
+      guide.text,
+      point,
+      LABEL_OFFSET_PIXELS,
+      LABEL_OFFSET_PIXELS,
+    );
+  }
+
+  /**
+   * Puts the text `text` as an element of the class `className` over the canvas, its top
+   * left corner `left` and `top` px on the screen from `point`.
+   */
+  #addLabel(className: string, text: string, point: ProjectPoint, left: number, top: number): void {
+    const label = document.createElement("div");
+    label.className = className;
+    label.textContent = text;
+    // In px from the top left corner of the element.
+    const { x, y } = point;
+    label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre + left}px`;
+    label.style.top = `${this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre + top}px`;
+    this.#host.append(label);
+    this.#labels.push(label);
+  }
+
+  /**
+   * Draws the dimension line `dimension` at the current zoom: the line, a tick of
+   * {@link DIMENSION_TICK_PIXELS} on the screen across each end at 45°, as on a drawing,
+   * and its text centred over its middle.
+   */
+  #drawDimension(dimension: PreviewDimension): void {
+    const { start, end } = dimension;
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    // The direction of the line; any for a line of no length.
+    const [alongX, alongY] =
+      length === 0 ? [1, 0] : [(end.x - start.x) / length, (end.y - start.y) / length];
+    // Half a tick, the direction turned by 45°.
+    const half = DIMENSION_TICK_PIXELS / 2 / this.#pixelsPerMetre;
+    const tickX = (alongX - alongY) * Math.SQRT1_2 * half;
+    const tickY = (alongX + alongY) * Math.SQRT1_2 * half;
+    const ticks = [start, end].flatMap(({ x, y }) => [
+      new Vector3(x - tickX, y - tickY, 0),
+      new Vector3(x + tickX, y + tickY, 0),
+    ]);
+    const geometry = new BufferGeometry().setFromPoints([
+      new Vector3(start.x, start.y, 0),
+      new Vector3(end.x, end.y, 0),
+      ...ticks,
+    ]);
+    this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
+
+    // At the middle of the line.
+    this.#addLabel(
+      "viewport-dimension-label",
+      dimension.reference === undefined
+        ? dimension.text
+        : `${dimension.reference} · ${dimension.text}`,
+      { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 },
+      0,
+      0,
+    );
   }
 
   /** The reference lines of the highlighted walls that have a display mesh. */
@@ -1305,6 +1562,10 @@ export class Viewport {
       }
     }
     this.#previewShapes.clear();
+    for (const label of this.#labels) {
+      label.remove();
+    }
+    this.#labels = [];
   }
 }
 
@@ -1391,6 +1652,58 @@ function overScene<T extends Line | Points>(shape: T): T {
   shape.frustumCulled = false;
   shape.renderOrder = 2;
   return shape;
+}
+
+/**
+ * The symbol of a snap marker of the kind `snap`, as line pieces around its point, from −1
+ * to 1 for half its size: a square on a wall end, a triangle on a middle, a diamond on an
+ * intersection, a cross on a reference line, two parallel bars on an edge.
+ */
+function snapSymbol(snap: SnapKind): PlanSegment[] {
+  switch (snap) {
+    case "endpoint":
+      return edges([
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]);
+    case "midpoint":
+      return edges([
+        [-1, -1],
+        [1, -1],
+        [0, 1],
+      ]);
+    case "intersection":
+      return edges([
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+      ]);
+    case "referenceLine":
+      return [
+        [
+          [-1, -1],
+          [1, 1],
+        ],
+        [
+          [-1, 1],
+          [1, -1],
+        ],
+      ];
+    case "edge":
+      return [
+        [
+          [-1, -0.5],
+          [1, -0.5],
+        ],
+        [
+          [-1, 0.5],
+          [1, 0.5],
+        ],
+      ];
+  }
 }
 
 /** The points of `shape` in the plan, in the order a line through them draws it. */

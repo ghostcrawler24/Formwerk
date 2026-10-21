@@ -6,7 +6,9 @@ import { axisPoint, endIndex, footprint } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { HotspotOf } from "./HotspotActions";
-import { pointerPoint, type ConnectedPoint } from "./Snapping";
+import { drawingAid, type ConnectedPoint } from "./DrawingAid";
+import { usePointerField, type PointerField } from "./PointerField";
+import { useUnits } from "./Units";
 
 /** What the mode „Ecke verschieben“ gives the tools of the floor plan. */
 export interface CornerMode {
@@ -14,11 +16,23 @@ export interface CornerMode {
   readonly active: boolean;
   /**
    * The preview while a corner move is on: the plan of each wall of the corner with its end
-   * at the pointer, a closed outline with its thickness and reference side.
+   * at the pointer, a closed outline with its thickness and reference side, with the shapes
+   * of the drawing aid at the pointer (snap marker or guide line, and the label with length
+   * and angle).
    */
   readonly preview: readonly PreviewShape[];
   /** What the hint text says: the next step of a corner move; `null` without one. */
   readonly hint: string | null;
+  /**
+   * While a corner move is on, length and angle of the wall clicked from its end that stays
+   * to the new end as text for the status bar (Live-Anzeige); `null` otherwise.
+   */
+  readonly live: string | null;
+  /**
+   * While a corner move is on and a length is typed, the Eingabefeld am Zeiger; `null`
+   * otherwise.
+   */
+  readonly field: PointerField | null;
   /**
    * A click on an end point of a selected wall's axis: starts moving the end point `hotspot`.
    * An end point of a wall not in the scene starts nothing.
@@ -42,9 +56,15 @@ interface MovingEnd {
  * goes to the next click, rounded to millimetres, through `BackendClient` („Neues Ende klicken,
  * Escape bricht ab.“, with the walls with their new ends as preview, → click); the other
  * end stays. The wall ends connected to it (Verknüpfung) go along. Like the wall tool, the
- * pointer snaps onto a wall end within the snap radius (see {@link pointerPoint}), and the
+ * pointer snaps onto a wall end within the snap radius (see {@link drawingAid}), with the
+ * snap marker in the preview, and the
  * corner is connected to that end and the ends connected to it; on the reference line of
- * another wall it is connected to its body (T). Afterwards the mode is off
+ * another wall it is connected to its body (T). Beside a snap, the direction of the wall
+ * clicked from its end that stays snaps onto the axes of the plan and the directions of
+ * straight walls, unless Alt is held (Winkel-Einrasten); its length and angle from there
+ * stand at the pointer and in {@link CornerMode.live}. Typing a length (and an angle) opens
+ * the Eingabefeld am Zeiger (see {@link usePointerField}), and Enter sets the new end there
+ * like a click, as when drawing a wall. Afterwards the mode is off
  * and the selection stays. A click on the end itself moves nothing. The answer of the
  * backend goes to `handleChange`, which shows the message of a move the kernel blocks or of
  * an error. When the mode is started and the keys are up to the tools of the floor plan
@@ -52,22 +72,38 @@ interface MovingEnd {
  */
 export function useCornerMode({
   walls,
+  snapping,
   handleChange,
 }: {
   walls: readonly SceneWall[];
+  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
+  snapping: boolean;
   handleChange: ChangeHandler;
 }): CornerMode {
   const backend = useBackend();
+  const units = useUnits();
   // The ends of the corner being moved, the one clicked first, and the target
   // since; `null` without a corner move.
   const [corner, setCorner] = useState<readonly MovingEnd[] | null>(null);
   // Where the corner would go, and the wall ends it would be connected to there.
   const [target, setTarget] = useState<ConnectedPoint | null>(null);
+  // The shapes of the drawing aid at the pointer, e.g. the snap marker.
+  const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
+  const [live, setLive] = useState<string | null>(null);
   const active = corner !== null;
+  // The other end of the wall clicked, which stays.
+  const fixed = useMemo(
+    () =>
+      corner === null ? null : pointOf(corner[0].wall, corner[0].end === "start" ? "end" : "start"),
+    [corner],
+  );
 
   const cancel = () => {
     setCorner(null);
     setTarget(null);
+    setAidPreview([]);
+    setLive(null);
+    typing.close();
     return active;
   };
   const start = (hotspot: HotspotOf<"endpoint">) => {
@@ -91,54 +127,96 @@ export function useCornerMode({
     );
   }
 
-  const onPointer = (event: ViewportPointer) => {
-    if (corner === null) {
-      return;
-    }
-    const snapped = pointerPoint(event, walls);
+  /** Where the corner `moving` goes for the point `snapped` sets, and what it is connected to. */
+  const targetOf = (moving: readonly MovingEnd[], snapped: ConnectedPoint): ConnectedPoint => {
     // The ends of the corner itself go along; it is not connected to them anew.
     const isMoving = (end: WallEndRef) =>
-      corner.some((moving) => moving.wall.entityId === end.wallId && moving.end === end.end);
+      moving.some((other) => other.wall.entityId === end.wallId && other.end === end.end);
     // Nor to the body of a wall whose end moves with it.
     const bodies = (snapped.bodies ?? []).filter(
-      (wallId) => !corner.some((moving) => moving.wall.entityId === wallId),
+      (wallId) => !moving.some((end) => end.wall.entityId === wallId),
     );
-    const to: ConnectedPoint = {
+    return {
       point: snapped.point,
       connections: snapped.connections.filter((end) => !isMoving(end)),
       ...(bodies.length > 0 ? { bodies } : {}),
     };
-    if (event.kind === "move") {
-      setTarget(to);
-      return;
-    }
+  };
+
+  /** Ends the corner move of `first` at `to`; a click on the end itself moves nothing. */
+  const finish = (first: MovingEnd, to: ConnectedPoint) => {
     cancel();
-    const [first] = corner;
     const current = pointOf(first.wall, first.end);
     if (
       to.point.x !== current.x ||
       to.point.y !== current.y ||
       to.connections.length > 0 ||
-      bodies.length > 0
+      (to.bodies?.length ?? 0) > 0
     ) {
       void moveCorner(first, to);
     }
   };
 
+  // The Eingabefeld am Zeiger; Enter sets the new end like a click at the typed point.
+  const typing = usePointerField({
+    origin: fixed,
+    pointer: target?.point ?? null,
+    walls,
+    snapping,
+    onEnter: (typed) => {
+      if (corner !== null) {
+        finish(corner[0], targetOf(corner, typed.point));
+      }
+    },
+  });
+  const { typed } = typing;
+
+  const onPointer = (event: ViewportPointer) => {
+    if (corner === null || fixed === null) {
+      return;
+    }
+    const aid = drawingAid({ pointer: event, walls, origin: fixed, snapping, units });
+    const to = targetOf(corner, aid.point);
+    if (event.kind === "move") {
+      setTarget(to);
+      setAidPreview(aid.preview);
+      setLive(aid.live?.text ?? null);
+      return;
+    }
+    finish(corner[0], to);
+  };
+
+  // The new end the typed values set stands for the pointer in the preview.
+  const end = typed?.point.point ?? target?.point ?? null;
+  const endPreview = typed?.preview ?? aidPreview;
   const preview = useMemo((): readonly PreviewShape[] => {
-    if (corner === null || target === null) {
+    if (corner === null || end === null) {
       return [];
     }
-    return corner.map(({ wall, end }) => {
+    const walls = corner.map(({ wall, end: moving }): PreviewShape => {
       const moved: SceneWall["axis"] = [...wall.axis];
-      moved[endIndex(end)] = [target.point.x, target.point.y];
+      moved[endIndex(moving)] = [end.x, end.y];
       // The plan of the wall with the new axis, as a closed outline.
       return { kind: "polygon", points: footprint({ ...wall, axis: moved }) };
     });
-  }, [corner, target]);
+    return [...walls, ...endPreview];
+  }, [corner, end, endPreview]);
 
-  const hint = active ? "Neues Ende klicken, Escape bricht ab." : null;
-  return { active, preview, hint, start, onPointer, cancel };
+  const hint = !active
+    ? null
+    : typing.field !== null
+      ? "Enter setzt das neue Ende, Tab wechselt zum Winkel, Escape schließt das Feld."
+      : "Neues Ende klicken, Escape bricht ab.";
+  return {
+    active,
+    preview,
+    hint,
+    live: active ? (typed?.live?.text ?? live) : null,
+    field: typing.field,
+    start,
+    onPointer,
+    cancel,
+  };
 }
 
 /**

@@ -20,8 +20,29 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 | Freiform | `freeform` | Block | 2 | Beschlossen | [freiform.md](freiform.md) |
 | Dach | – | Block | 2 | Beschlossen | [dach.md](dach.md) |
 | Objekt (Bibliothek, Import) | `genericObject` | Block | 2 | Prototyp | [objekt.md](objekt.md) |
-| Stütze, Balken | `column`, `beam` | Block | – | Prototyp, aber **Später** (seit 13.10.2026) | [stuetze-balken.md](stuetze-balken.md) |
-| Geländer, Dachfenster, Vorhangfassade, Haustechnik, Räume | – | – | – | Später | [zurueckgestellt.md](zurueckgestellt.md) |
+| Zone / Raum | `zone` | Block | 3 | Beschlossen am 21.10.2026 | [zone.md](zone.md) |
+| Öffnung | `opening` | Subblock (in Wand, Decke, Dach) | 3 | Beschlossen am 21.10.2026 | [oeffnung.md](oeffnung.md) |
+| Verschneidung (kein Bauteil, Beziehung) | – | – | 3 | Beschlossen am 21.10.2026 | [verschneidung.md](verschneidung.md) |
+| Stütze, Balken | `column`, `beam` | Block | – | Prototyp, aber **Später** (seit 13.10.2026, bestätigt am 21.10.2026) | [stuetze-balken.md](stuetze-balken.md) |
+| Geländer, Dachfenster, Vorhangfassade, Gelände, Haustechnik | – | – | – | Später | [zurueckgestellt.md](zurueckgestellt.md) |
+
+**Priorität 3** (seit 21.10.2026, [Archicad-Kernfunktionen](../archicad-funktionen.md)): im MVP, gebaut nach Priorität 1 und 2. `type` von Zone und Öffnung ist ein Vorschlag, fest wird er im Spec.
+
+## Gemeinsam für alle 3D-Bauteile
+
+**Stand:** Beschlossen am 21.10.2026, nicht gebaut. Felder am Rahmen jeder Bauteil-Datei (siehe [Aufbau einer Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)):
+
+- **Umbau-Status** (F2): Bestand, Abbruch oder Neu (Standard Neu). Die Saved View filtert und färbt danach (siehe [Pläne](../plaene/plaene-README.md#darstellung-nach-archicad)).
+- **Darstellen auf Geschossen** (F3): nur Heimatgeschoss (Standard), eins darüber, eins darunter, alle relevanten, alle.
+- **Eigenschaften, Klassifizierung, Nummer** (I1–I4, siehe [BIM-Daten](../bim-daten/bim-daten-README.md)).
+- **Oberfläche pro Seite** (OF1) bei Bauteilen mit Fläche (siehe [Oberfläche](cad-attribute.md#oberfläche)).
+
+## Geometriemethoden und Gravitation
+
+**Stand:** Beschlossen am 21.10.2026 (B11, B12), nicht gebaut
+
+- **Geometriemethoden wie in Archicad:** Decke, Dach, Zone und Öffnung: Polygon (mit Bögen), Rechteck, gedrehtes Rechteck; Wand dazu einzelne Wand, **Polywand** und drei Bogenarten (Mitte und Radius, drei Punkte, tangential). Gewählt wird über Kästchen am Zeiger beim Zeichnen und in der Infobox (siehe [UI](../ui/ui-README.md#bearbeiten-nach-archicad)). Die Methode ist nur eine Eingabehilfe: Gespeichert wird immer dasselbe Format (Achse bzw. Umriss mit Bögen als Bulge), die Methode selbst nicht.
+- **Gravitation:** Ein Schalter in der Leiste (aus / auf Decke / auf Dach, auf Gelände erst mit dem Gelände) setzt beim Platzieren von Objekten, Freiformen und Zonen die Höhe auf die Oberseite der Decke bzw. des Dachs unter dem Zeiger. Gespeichert wird der berechnete Versatz zum Geschoss; eine spätere Änderung der Decke verschiebt das Element nicht.
 
 **Block** = steht für sich allein (Wand). **Subblock** = existiert nur in einem Block (Fenster in Wand). Für jedes Werkzeug gibt es im alten Repo unter [`dokumentation/cadagent/tools/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/dokumentation/cadagent/tools/) eine Datei, **alle sind leer**: Dort steht nur die Werkzeugliste. Die eigentliche Beschreibung steckt in den ADRs.
 
