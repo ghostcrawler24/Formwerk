@@ -264,3 +264,51 @@ test("the height field marks no number, takes Escape back and shows a blocked he
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   await waitFor(() => expect(field).toHaveValue("2.800"));
 });
+
+test("with „Wand“ on the infobox shows the values of the next wall without a selection; changed ones go with the next wall to the core, changing alone does not", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const changeThickness = vi.spyOn(backend, "changeThickness");
+  const changeHeight = vi.spyOn(backend, "changeHeight");
+  const switchReferenceSides = vi.spyOn(backend, "switchReferenceSides");
+  const plan = await openPlan(backend);
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Wand" }));
+
+  const thickness = await thicknessField();
+  const height = await heightField();
+  expect(thickness).toHaveValue("0.240");
+  expect(height).toHaveValue("2.800");
+  expect(within(infobox()).getByText("Mitte")).toBeInTheDocument();
+
+  fireEvent.change(thickness, { target: { value: "0" } });
+  expect(thickness).toHaveAttribute("aria-invalid", "true");
+  fireEvent.keyDown(thickness, { key: "Escape" });
+  expect(thickness).toHaveValue("0.240");
+
+  fireEvent.change(thickness, { target: { value: "0,3004" } });
+  fireEvent.keyDown(thickness, { key: "Enter" });
+  fireEvent.change(height, { target: { value: "3" } });
+  fireEvent.blur(height);
+  fireEvent.click(within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" }));
+
+  await waitFor(() => expect(thickness).toHaveValue("0.300"));
+  await waitFor(() => expect(height).toHaveValue("3.000"));
+  expect(within(infobox()).getByText("rechts")).toBeInTheDocument();
+  expect(changeThickness).not.toHaveBeenCalled();
+  expect(changeHeight).not.toHaveBeenCalled();
+  expect(switchReferenceSides).not.toHaveBeenCalled();
+  expect(action("Rückgängig")).toBeDisabled();
+
+  // From (0, 1.5) to (4, 1.5), between the two walls.
+  fireEvent.click(plan, { clientX: 104, clientY: 300 });
+  fireEvent.click(plan, { clientX: 696, clientY: 300 });
+
+  expect(createWall).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ thickness: 0.3, height: 3, referenceSide: "right" }),
+  );
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+  // The values stay for the wall after.
+  expect(thickness).toHaveValue("0.300");
+});

@@ -19,6 +19,7 @@ fn create_wall(base_storey: &str, start: [f64; 2], end: [f64; 2]) -> ProjectChan
         end,
         thickness: 0.24,
         height: 2.8,
+        reference_side: project_kernel::ReferenceSide::Center,
         connections: Default::default(),
     })
 }
@@ -268,6 +269,32 @@ fn both_axis_points_of_a_new_wall_lie_at_the_elevation_of_its_base_storey() {
         "{:?}",
         outcome.report().diagnostics()
     );
+}
+
+#[test]
+fn a_new_wall_gets_the_reference_side_of_its_input() {
+    for (reference_side, key) in [
+        (project_kernel::ReferenceSide::Left, "left"),
+        (project_kernel::ReferenceSide::Right, "right"),
+    ] {
+        let fixture = ProjectFixture::empty_project();
+        let ProjectChange::CreateWall(mut wall) =
+            create_wall("storey-ground", [0.0, 0.0], [4.0, 0.0])
+        else {
+            unreachable!("create_wall builds „Wand anlegen“");
+        };
+        wall.reference_side = reference_side;
+
+        let outcome = apply_change(fixture.path(), &ProjectChange::CreateWall(wall)).unwrap();
+
+        assert_eq!(outcome.status(), ChangeStatus::Accepted, "{key}");
+        let snapshot = load_project(fixture.path()).unwrap();
+        let record = snapshot
+            .record("objects/wall-001/object.json")
+            .and_then(|record| record.json())
+            .expect("the new wall is a JSON Project Record");
+        assert_eq!(record["parameters"]["referenceSide"], json!(key));
+    }
 }
 
 fn diagnostic_tuples(

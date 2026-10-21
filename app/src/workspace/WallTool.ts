@@ -1,21 +1,32 @@
 import { useMemo, useState } from "react";
 
-import type { SceneWall } from "../backend/BackendClient";
+import type { ReferenceSide, SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { pointerPoint, type ConnectedPoint } from "./Snapping";
 
 /**
- * Thickness of a new wall in metres. Fixed in M1 (confirmed in #15); M3 takes it from the
- * presets of the tool.
+ * Thickness of a new wall in metres while the project is open, until it is changed in the
+ * infobox; M3 takes it from the presets of the tool per user.
  */
 export const WALL_THICKNESS = 0.24;
 /** Height of a new wall above its Base Storey in metres; like {@link WALL_THICKNESS}. */
 export const WALL_HEIGHT = 2.8;
 
+/** The values of the next wall the tool draws; thickness and height in metres. */
+export interface NextWall {
+  readonly thickness: number;
+  readonly height: number;
+  readonly referenceSide: ReferenceSide;
+}
+
 /** What the wall tool gives the tools of the floor plan. */
 export interface WallTool {
+  /** The values of the next wall; they live in the tool while it is mounted. */
+  readonly nextWall: NextWall;
+  /** Changes some values of the next wall; nothing goes to the backend. */
+  readonly changeNextWall: (values: Partial<NextWall>) => void;
   /** The preview: the axis of the wall being drawn, from its first point to the pointer. */
   readonly preview: readonly PreviewShape[];
   /** While the tool is on, what the hint text says: the start values and the next step. */
@@ -36,8 +47,9 @@ export interface WallTool {
  * snap radius of an end of one of `walls` (see {@link pointerPoint}): then the point is
  * exactly that end, the preview shows it, and the new wall is connected there to that end
  * and the ends already connected to it (Verknüpfung). Every wall gets the Storey
- * `storeyId` and the start values {@link WALL_THICKNESS} and {@link WALL_HEIGHT}, which its
- * hint names. The answer of the backend goes to `handleChange`, so the new wall appears at
+ * `storeyId` and the values of the next wall (see {@link NextWall}), at first
+ * {@link WALL_THICKNESS}, {@link WALL_HEIGHT} and the Reference Side `center`; the hint
+ * names thickness and height. The answer of the backend goes to `handleChange`, so the new wall appears at
  * once, and a wall the kernel blocks, or an error of the backend, shows its message.
  */
 export function useWallTool({
@@ -56,6 +68,11 @@ export function useWallTool({
   // The first point of the wall being drawn, and the pointer since.
   const [first, setFirst] = useState<ConnectedPoint | null>(null);
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
+  const [nextWall, setNextWall] = useState<NextWall>({
+    thickness: WALL_THICKNESS,
+    height: WALL_HEIGHT,
+    referenceSide: "center",
+  });
   const drawing = first !== null;
 
   const cancel = () => {
@@ -64,7 +81,10 @@ export function useWallTool({
     return drawing;
   };
 
-  const startValues = `Wand: Dicke ${WALL_THICKNESS.toFixed(2)} m · Höhe ${WALL_HEIGHT.toFixed(2)} m`;
+  const changeNextWall = (values: Partial<NextWall>) =>
+    setNextWall((current) => ({ ...current, ...values }));
+
+  const startValues = `Wand: Dicke ${nextWall.thickness.toFixed(2)} m · Höhe ${nextWall.height.toFixed(2)} m`;
   const hint = !active
     ? null
     : drawing
@@ -77,8 +97,9 @@ export function useWallTool({
         baseStorey: storeyId,
         start: [start.point.x, start.point.y],
         end: [end.point.x, end.point.y],
-        thickness: WALL_THICKNESS,
-        height: WALL_HEIGHT,
+        thickness: nextWall.thickness,
+        height: nextWall.height,
+        referenceSide: nextWall.referenceSide,
         connections: { start: [...start.connections], end: [...end.connections] },
       }),
     );
@@ -113,5 +134,5 @@ export function useWallTool({
         : [{ kind: "line", start: first.point, end: pointer }],
     [first, pointer],
   );
-  return { preview, hint, onPointer, cancel };
+  return { nextWall, changeNextWall, preview, hint, onPointer, cancel };
 }

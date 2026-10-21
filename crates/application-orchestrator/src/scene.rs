@@ -50,7 +50,9 @@ pub struct SceneWall {
 
 /// Where the axis of a wall lies on its body, looking from the start to the end point of
 /// the axis: on its left long edge, on its right one, or in the middle between them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type,
+)]
 #[serde(rename_all = "camelCase")]
 pub enum ReferenceSide {
     /// The axis is the left long edge; the thickness grows to the right.
@@ -58,6 +60,7 @@ pub enum ReferenceSide {
     /// The axis is the right long edge; the thickness grows to the left.
     Right,
     /// The axis lies in the middle; half the thickness on each side.
+    #[default]
     Center,
 }
 
@@ -140,6 +143,16 @@ impl From<project_kernel::ReferenceSide> for ReferenceSide {
             project_kernel::ReferenceSide::Left => Self::Left,
             project_kernel::ReferenceSide::Right => Self::Right,
             project_kernel::ReferenceSide::Center => Self::Center,
+        }
+    }
+}
+
+impl From<ReferenceSide> for project_kernel::ReferenceSide {
+    fn from(reference_side: ReferenceSide) -> Self {
+        match reference_side {
+            ReferenceSide::Left => Self::Left,
+            ReferenceSide::Right => Self::Right,
+            ReferenceSide::Center => Self::Center,
         }
     }
 }

@@ -68,6 +68,7 @@ test("two clicks create a wall through the backend with the points rounded to mi
     end: [4.001, 2],
     thickness: 0.24,
     height: 2.8,
+    referenceSide: "center",
     connections: { start: [], end: [] },
   });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
@@ -187,6 +188,7 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
     end: [4, 3],
     thickness: 0.24,
     height: 2.8,
+    referenceSide: "center",
     connections: { start: [{ wallId: "wall-001", end: "end" }], end: [] },
   });
   // The scene of the backend has the connection in both walls.

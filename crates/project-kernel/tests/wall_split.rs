@@ -40,6 +40,7 @@ fn create_wall(
         end,
         thickness: 0.24,
         height: 2.8,
+        reference_side: project_kernel::ReferenceSide::Center,
         connections: WallConnections {
             start: connections,
             end: Vec::new(),

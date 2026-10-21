@@ -105,6 +105,8 @@ pub struct NewWall {
     pub end: [f64; 2],
     pub thickness: f64,
     pub height: f64,
+    /// Where the axis lies on the wall; written as `parameters.referenceSide`.
+    pub reference_side: ReferenceSide,
     /// The wall ends the new wall is connected to at its start and at its end. The kernel
     /// writes each connection into both walls; an end that does not meet its partner in plan,
     /// or a partner that is no wall, is a Validation Error.
@@ -309,7 +311,7 @@ fn create_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> (Vec<String>, Vec<
         parameters: WallParametersJson {
             height: wall.height,
             thickness: wall.thickness,
-            reference_side: ReferenceSide::Center.key(),
+            reference_side: wall.reference_side.key(),
         },
     })
     .expect("the wall record struct serializes to JSON");

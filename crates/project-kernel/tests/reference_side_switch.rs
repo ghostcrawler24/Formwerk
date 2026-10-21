@@ -45,6 +45,7 @@ fn project_with_walls(walls: &[([f64; 2], [f64; 2])]) -> ProjectFixture {
                 end,
                 thickness: 0.24,
                 height: 2.8,
+                reference_side: project_kernel::ReferenceSide::Center,
                 connections: WallConnections::default(),
             }),
         );
@@ -182,6 +183,7 @@ fn project_with_connected_walls(end: [f64; 2]) -> ProjectFixture {
             end,
             thickness: 0.24,
             height: 2.8,
+            reference_side: project_kernel::ReferenceSide::Center,
             connections: WallConnections {
                 start: vec![WallEndRef {
                     wall_id: "wall-001".to_string(),

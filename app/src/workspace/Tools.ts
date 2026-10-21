@@ -87,8 +87,8 @@ export interface Tools {
  * action „Ecken zusammenfügen“ joins two selected walls in their corner and cancels such an
  * action as well (see {@link useJoinCornersAction}); the action „Bezugsseite“ switches the
  * Reference Side of the selected walls, after the same (see {@link useReferenceSideAction}).
- * With exactly one wall selected, the infobox shows its thickness and Reference Side (see
- * {@link useWallInfobox}).
+ * With exactly one wall selected, the infobox shows its thickness, height and Reference
+ * Side; with „Wand“ on, those of the next wall (see {@link useWallInfobox}).
  *
  * A right click cancels a begun action (a mode or the first point of a wall) like Escape
  * and does nothing else. Otherwise, with „Auswahl“ on a component, it opens the context
@@ -204,6 +204,7 @@ export function useTools({
   useWallInfobox({
     selection,
     walls: scene.walls,
+    wallTool: tool === "wall" ? wallTool : null,
     onChange: cancelEdit,
     switchReferenceSide: referenceSide.run,
     handleChange,

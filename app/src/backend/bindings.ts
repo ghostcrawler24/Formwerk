@@ -413,6 +413,11 @@ thickness: number;
  */
 height: number; 
 /**
+ * Where the axis lies on the wall, e.g. as set in the infobox of the wall tool;
+ * `center` if left out.
+ */
+referenceSide?: ReferenceSide; 
+/**
  * The wall ends the new wall is connected to at its start and its end (Verknüpfung),
  * e.g. the end the wall tool snapped to; none if left out. The kernel writes each
  * connection into both walls.

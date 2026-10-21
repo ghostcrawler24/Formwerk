@@ -24,6 +24,7 @@ fn create_wall(start: [f64; 2], end: [f64; 2]) -> ProjectChange {
         end,
         thickness: 0.24,
         height: 2.8,
+        reference_side: project_kernel::ReferenceSide::Center,
         connections: WallConnections::default(),
     })
 }
@@ -290,6 +291,7 @@ fn a_moved_end_leaves_the_wall_it_was_connected_to_in_both_walls() {
         end: [3.0, 2.0],
         thickness: 0.24,
         height: 2.8,
+        reference_side: project_kernel::ReferenceSide::Center,
         connections: WallConnections::default(),
     };
     wall_003.connections.start.push(WallEndRef {

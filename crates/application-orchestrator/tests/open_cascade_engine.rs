@@ -104,6 +104,7 @@ fn ground_storey_wall() -> NewWall {
         end: [4.0, 0.0],
         thickness: 0.24,
         height: 2.8,
+        reference_side: application_orchestrator::ReferenceSide::Center,
         connections: Default::default(),
     }
 }

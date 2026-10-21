@@ -203,18 +203,19 @@ export class MockBackendClient implements BackendClient {
       );
     }
 
+    const referenceSide = wall.referenceSide ?? "center";
     const mesh = mockWallMesh(
       entityId,
       { x: wall.start[0], y: wall.start[1] },
       { x: wall.end[0], y: wall.end[1] },
-      { thickness: wall.thickness, height: wall.height, elevation: storey.elevation },
+      { thickness: wall.thickness, height: wall.height, elevation: storey.elevation, referenceSide },
     );
     const newWall: SceneWall = {
       entityId,
       axis,
       thickness: wall.thickness,
       height: wall.height,
-      referenceSide: "center",
+      referenceSide,
       connections,
     };
     const changed: ProjectState = {

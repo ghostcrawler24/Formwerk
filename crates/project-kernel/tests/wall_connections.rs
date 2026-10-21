@@ -36,6 +36,7 @@ fn create_wall(
         end: end_point,
         thickness: 0.24,
         height: 2.8,
+        reference_side: project_kernel::ReferenceSide::Center,
         connections: WallConnections { start, end },
     })
 }
