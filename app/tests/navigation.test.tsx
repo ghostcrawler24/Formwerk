@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { findToolButton, toolButton } from "./shellButtons";
 
 /*
  * Navigation im Grundriss (#86): „Alles zeigen“ als Knopf am Grundriss und mit Pos1,
@@ -47,7 +48,7 @@ async function openPlan(backend = musterhausBackend()): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   return plan;
 }
 
@@ -100,7 +101,7 @@ test("Pos1 in the tracker of the wall tool and with a dialog open shows not all"
   moveView(plan);
 
   // The tracker opens with a digit; Pos1 there moves the caret in its field.
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.click(plan, { clientX: 400, clientY: 300 });
   fireEvent.pointerMove(plan, { clientX: 500, clientY: 300, pointerId: 1 });
   fireEvent.keyDown(plan, { key: "3" });
@@ -143,7 +144,7 @@ test("with Space held the wall tool sets no point: a drag only moves the view", 
   const backend = musterhausBackend();
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
 
   fireEvent.keyDown(window, { key: " " });
   dragPrimary(plan, 400, 320);
@@ -157,7 +158,7 @@ test("with Space held the wall tool sets no point: a drag only moves the view", 
 
 test("Space typed into the tracker is a character there, no hand", async () => {
   const plan = await openPlan();
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.click(plan, { clientX: 400, clientY: 300 });
   fireEvent.pointerMove(plan, { clientX: 500, clientY: 300, pointerId: 1 });
   fireEvent.keyDown(plan, { key: "3" });

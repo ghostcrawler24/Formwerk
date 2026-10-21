@@ -1,7 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { Commands } from "./Commands";
 import { registrationsById, type Place, type Registration } from "./contract";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
+import { Toolbar } from "./Toolbar";
 
 /**
  * The shell of M4L (Minimal-Shell), which replaces the fixed shell of M1: fulfils the
@@ -22,6 +24,12 @@ import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractPr
  * their state. A side panel without registrations takes no space either, and its toggle
  * is greyed out. Which panels are shown lives only in memory (saving it per user comes
  * with M4).
+ *
+ * Where the offered actions stand, the shell decides: those of the group `tool` as symbols
+ * in a toolbar at the left edge of the middle (`Toolbar`), the other ones (commands, with
+ * the menus „Projekt“, „Attribute“ and „Einstellungen“) in the topbar after the registered
+ * components there (`Commands`). When the topbar is too narrow for all of it, it wraps onto
+ * a further row instead of letting parts overlap.
  *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
@@ -108,6 +116,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           {at("topbar").map((registration) => (
             <BarItem key={registration.id} registration={registration} />
           ))}
+          <Commands />
           <div className="shell-panel-toggles">
             <PanelToggle
               side="left"
@@ -132,7 +141,10 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           hidden={!leftVisible}
         />
         <main className="shell-center">
-          <Tabs tabs={tabs} active={activeTab} onSelect={setActiveTabId} onClose={closeTab} />
+          <Toolbar />
+          <div className="shell-views">
+            <Tabs tabs={tabs} active={activeTab} onSelect={setActiveTabId} onClose={closeTab} />
+          </div>
         </main>
         <SidePanel
           className="shell-right"

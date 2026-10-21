@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
+import { findToolButton, queryToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -57,7 +58,7 @@ async function openMusterhaus(backend = musterhausBackend()): Promise<void> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
 }
 
 /** The selected tab of the middle. */
@@ -115,8 +116,7 @@ test("in 3D a click selects a wall, shown highlighted with its ID in the hint te
 
   expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-001"]);
   expect(statusbar).toHaveTextContent("wall-001");
-  const banner = within(screen.getByRole("banner"));
-  expect(banner.queryByRole("button", { name: "Wand" })).toBeNull();
+  expect(queryToolButton("Wand")).toBeNull();
 
   fireEvent.click(view, { clientX: 5, clientY: 5 });
   expect(modelViewportContent(view)?.highlightedIds).toEqual([]);
@@ -172,7 +172,7 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Projekt schließen" }));
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   view = await openThreeD();
   expect(modelViewportContent(view)?.displayMode).toBe("shaded");
 });

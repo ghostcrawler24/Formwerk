@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MOCK_EMPTY_PLAN, MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -56,11 +57,11 @@ async function openPlan(backend: MockBackendClient, tab = "Grundriss Erdgeschoss
 }
 
 /**
- * The button of the wall tool in the topbar. The topbar shows an action only once the plan
+ * The button of the wall tool in the toolbar. The toolbar shows a tool only once the plan
  * offers it, after the plan itself, so the button is waited for.
  */
 function wallTool(): Promise<HTMLElement> {
-  return within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  return findToolButton("Wand");
 }
 
 test("two clicks create a wall through the backend with the points rounded to millimetres, the Storey of the tab and the start values; it appears at once", async () => {

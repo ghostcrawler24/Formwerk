@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
  * Temporäre Hilfslinien (#123): verweilt der Zeiger 500 ms auf einem Fangpunkt, merkt sich
@@ -63,7 +64,7 @@ async function openPlan(backend = emptyBackend()): Promise<HTMLElement> {
   const plan = await screen.findByRole("img", {
     name: "Grundriss Erdgeschoss",
   });
-  fireEvent.click(await topbar().findByRole("button", { name: "Wand" }));
+  fireEvent.click(await findToolButton("Wand"));
   fireEvent.click(plan, at(0, 0));
   fireEvent.click(plan, at(4, 0));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
@@ -247,9 +248,9 @@ test("Escape first clears the kept points, then goes on in its order; „Benutze
   fireEvent.click(plan, at(6, -3));
 
   dwell(plan, NEAR_END);
-  fireEvent.click(topbar().getByRole("button", { name: "Benutzerursprung setzen" }));
+  fireEvent.click(snapButton("Benutzerursprung setzen"));
   fireEvent.keyDown(document.body, { key: "Escape" });
-  expect(topbar().getByRole("button", { name: "Benutzerursprung setzen" })).toHaveAttribute(
+  expect(snapButton("Benutzerursprung setzen")).toHaveAttribute(
     "aria-pressed",
     "false",
   );
@@ -266,7 +267,7 @@ test("Escape first clears the kept points, then goes on in its order; „Benutze
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(lines()).toEqual([]);
-  expect(topbar().getByRole("button", { name: "Wand" })).toHaveAttribute("aria-pressed", "true");
+  expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("with Alt, no track line snaps", async () => {
@@ -302,7 +303,7 @@ test("switching the tab to 3D and back clears the kept points", async () => {
   await screen.findByRole("img", { name: "3D" });
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
   const again = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  fireEvent.click(await topbar().findByRole("button", { name: "Wand" }));
+  fireEvent.click(await findToolButton("Wand"));
   move(again, { clientX: 650, clientY: 295 });
   expect(guides(again)).toEqual([]);
   expect(markers(again)).toEqual([]);
@@ -311,7 +312,7 @@ test("switching the tab to 3D and back clears the kept points", async () => {
 test("track lines go out from the user origin too", async () => {
   const plan = await openPlan();
 
-  fireEvent.click(topbar().getByRole("button", { name: "Benutzerursprung setzen" }));
+  fireEvent.click(snapButton("Benutzerursprung setzen"));
   move(plan, at(6, 2));
   fireEvent.click(plan, at(6, 2));
   // (6.1, 3): beside the vertical line through (6, 2).

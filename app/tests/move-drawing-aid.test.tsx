@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
 
 /*
  * Zeichenhilfe beim Verschieben und Ecke verschieben (#107): Fang, Winkel-Einrasten,
@@ -62,7 +63,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   fireEvent.click(plan, ON_WALL_002);
   return plan;
 }

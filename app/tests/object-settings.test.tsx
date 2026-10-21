@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ParameterDefinition, ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
+import { findToolButton, toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -60,9 +61,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   const plan = await screen.findByRole("img", {
     name: "Grundriss Erdgeschoss",
   });
-  await within(screen.getByRole("banner")).findByRole("button", {
-    name: "Wand",
-  });
+  await findToolButton("Wand");
   return plan;
 }
 
@@ -229,7 +228,7 @@ test("Abbrechen and OK without a change send nothing, and shortcuts do not act w
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(deleteObjects).not.toHaveBeenCalled();
-  expect(within(screen.getByRole("banner")).getByRole("button", { name: "Wand" })).toHaveAttribute(
+  expect(toolButton("Wand")).toHaveAttribute(
     "aria-pressed",
     "false",
   );

@@ -11,6 +11,7 @@ import {
   type MockWall,
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type ViewportGridLine } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -91,7 +92,7 @@ async function showPlan(title: string): Promise<HTMLElement> {
 
 /** Switches the wall tool on; the topbar offers it once the plan is there. */
 async function chooseWallTool(): Promise<void> {
-  fireEvent.click(await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" }));
+  fireEvent.click(await findToolButton("Wand"));
 }
 
 test("each floor plan shows the Storey directly below by elevation pale, the lowest none", async () => {
@@ -127,7 +128,7 @@ test("the pale Storey below cannot be selected, by click or rectangle, nor snapp
 
   // „Auswahl“: a click on wall-002 at (2, 1) and a rectangle over it select nothing.
   fireEvent.click(
-    await within(screen.getByRole("banner")).findByRole("button", { name: "Auswahl" }),
+    await findToolButton("Auswahl"),
   );
   fireEvent.click(upper, { clientX: 500, clientY: 250 });
   expect(viewportContent(upper)?.highlightedIds).toEqual([]);

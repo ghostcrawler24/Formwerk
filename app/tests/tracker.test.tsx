@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { findToolButton, snapButton } from "./shellButtons";
 
 /*
  * Der Tracker (#119): das Eingabefeld am Zeiger mit Länge, Winkel, Δx, Δy, X und Y in drei
@@ -38,7 +39,7 @@ async function openWallTool(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  fireEvent.click(await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" }));
+  fireEvent.click(await findToolButton("Wand"));
   await waitFor(() => expect(screen.getByRole("contentinfo")).toHaveTextContent("Dicke"));
   return plan;
 }
@@ -118,7 +119,7 @@ test("X „2“ and Y „1“ set the first point of a wall from the user origin
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openWallTool(backend);
   fireEvent.click(
-    within(screen.getByRole("banner")).getByRole("button", { name: "Benutzerursprung setzen" }),
+    snapButton("Benutzerursprung setzen"),
   );
   fireEvent.click(plan, at(1, 1));
   fireEvent.pointerMove(plan, at(1, 1));

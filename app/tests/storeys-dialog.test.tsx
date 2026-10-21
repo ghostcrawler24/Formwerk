@@ -10,6 +10,7 @@ import {
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -468,7 +469,7 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
 
   expect(calls()).toEqual([]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
-  expect(topbarButton("Wand")).toHaveAttribute("aria-pressed", "false");
+  expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("an elevation that is no number marks its field and greys out OK and inserting until it is one again", async () => {

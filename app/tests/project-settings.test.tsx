@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -79,7 +80,7 @@ test("the topbar shows the actions that name a menu in that menu and the others 
     .filter((button) => button.getAttribute("aria-haspopup") === "menu")
     .map((button) => button.textContent);
   expect(menus).toEqual(["Projekt", "Attribute", "Einstellungen"]);
-  expect(within(topbar).getByRole("button", { name: "Wand" })).not.toHaveAttribute("aria-haspopup");
+  expect(toolButton("Wand")).not.toHaveAttribute("aria-haspopup");
   expect(within(topbar).queryByRole("button", { name: "Layer" })).toBeNull();
   expect(screen.queryByRole("menu")).toBeNull();
 

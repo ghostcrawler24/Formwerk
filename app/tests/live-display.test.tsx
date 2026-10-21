@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
 
 /*
  * Live-Anzeige (#103): while a wall is being drawn, the plan shows its length and angle at
@@ -53,7 +54,7 @@ async function openWallTool(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  fireEvent.click(await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" }));
+  fireEvent.click(await findToolButton("Wand"));
   await waitFor(() => expect(screen.getByRole("contentinfo")).toHaveTextContent("Dicke"));
   return plan;
 }

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -62,7 +63,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   return plan;
 }
 
@@ -267,7 +268,7 @@ test("Q, the action „Auswahl“ and W cancel a begun move; Q and „Auswahl“
   expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
 
   startMove(plan);
-  fireEvent.click(await action("Auswahl"));
+  fireEvent.click(await findToolButton("Auswahl"));
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
 

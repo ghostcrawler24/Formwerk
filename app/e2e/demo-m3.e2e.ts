@@ -31,6 +31,7 @@ type AnyElement = ChainablePromiseElement | WebdriverIO.Element;
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
+import { toolButton, type ToolName } from "./shellButtons";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3";
@@ -121,7 +122,7 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
   });
 
   await step("a double click on „Wand“ opens the Werkzeug-Voreinstellungen; the Assembly „Außenwand verputzt“ and the Reference Side „Schicht“ with layer boundary 2, OK", async () => {
-    await browser().$("button=Wand").doubleClick();
+    await toolButton(browser(), "Wand").doubleClick();
     const dialog = await openDialog("Werkzeug-Voreinstellungen");
     await choose(dialog, "Dicke oder Aufbau", "assembly");
     await chooseText(dialog, "Aufbau", ASSEMBLY_NAME);
@@ -131,7 +132,7 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
     await dialog.waitForExist({ reverse: true });
     // Saving presets is no change of the project.
     await expectHistory({ undo: null, redo: null });
-    expect(await browser().$("button=Wand").getAttribute("aria-pressed")).toBe("true");
+    expect(await toolButton(browser(), "Wand").getAttribute("aria-pressed")).toBe("true");
     await expectHint(`Wand: Aufbau ${ASSEMBLY_NAME} · Höhe 2.80 m. Anfangspunkt klicken.`);
   });
 
@@ -267,8 +268,8 @@ function floorPlan(): ChainablePromiseElement {
   return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
 }
 
-async function chooseTool(label: string): Promise<void> {
-  const tool = browser().$(`button=${label}`);
+async function chooseTool(label: ToolName): Promise<void> {
+  const tool = toolButton(browser(), label);
   await tool.click();
   expect(await tool.getAttribute("aria-pressed")).toBe("true");
 }

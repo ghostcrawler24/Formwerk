@@ -4,8 +4,15 @@ import { expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
-import { useLayoutContract, type Place, type Registration } from "../src/layout/contract";
+import {
+  useAction,
+  useActions,
+  useLayoutContract,
+  type Place,
+  type Registration,
+} from "../src/layout/contract";
 import { Shell } from "../src/layout/Shell";
+import { findToolButton, toolButton } from "./shellButtons";
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -143,6 +150,127 @@ test("a side panel without registrations takes no space and its toggle is greyed
   expect(screen.queryByRole("complementary", { name: "Rechtes Panel" })).not.toBeInTheDocument();
   expect(within(topbar).getByRole("button", { name: "Rechtes Panel" })).toBeDisabled();
   expect(within(topbar).getByRole("button", { name: "Linkes Panel" })).toBeEnabled();
+});
+
+test("the tools „Auswahl“, „Wand“ and „Messen“ stand as symbols in the toolbar left of the middle, not in the topbar", async () => {
+  render(<App backend={musterhausBackend()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+
+  const toolbar = await screen.findByRole("toolbar", { name: "Werkzeuge" });
+  expect(within(screen.getByRole("main")).getByRole("toolbar", { name: "Werkzeuge" })).toBe(toolbar);
+  expect(toolbar).toHaveAttribute("aria-orientation", "vertical");
+  const selection = await findToolButton("Auswahl");
+  const wall = toolButton("Wand");
+  const measure = toolButton("Messen");
+  expect(selection).toHaveAttribute("title", "Auswahl (Q)");
+  expect(wall).toHaveAttribute("title", "Wand (W)");
+  expect(measure).toHaveAttribute("title", "Messen (M)");
+  for (const tool of [selection, wall, measure]) {
+    // A symbol, not the label as text.
+    expect(tool.textContent).toBe("");
+    expect(tool.querySelector("svg")).not.toBeNull();
+  }
+  expect(selection).toHaveAttribute("aria-pressed", "true");
+  expect(wall).toHaveAttribute("aria-pressed", "false");
+  const topbar = screen.getByRole("banner");
+  for (const name of ["Auswahl", "Wand", "Messen"]) {
+    expect(within(topbar).queryByRole("button", { name })).not.toBeInTheDocument();
+  }
+  // Commands and menus stay in the topbar.
+  expect(within(topbar).getByRole("button", { name: "Rückgängig" })).toBeInTheDocument();
+  expect(within(topbar).getByRole("button", { name: "Projekt" })).toHaveAttribute("aria-haspopup", "menu");
+
+  fireEvent.click(wall);
+  expect(wall).toHaveAttribute("aria-pressed", "true");
+  expect(selection).toHaveAttribute("aria-pressed", "false");
+
+  // A second click on „Wand“ leads back to „Auswahl“.
+  fireEvent.click(wall);
+  expect(wall).toHaveAttribute("aria-pressed", "false");
+  expect(selection).toHaveAttribute("aria-pressed", "true");
+
+  // Q, W and Escape work as before.
+  fireEvent.keyDown(document.body, { key: "w" });
+  expect(wall).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(document.body, { key: "q" });
+  expect(selection).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(document.body, { key: "w" });
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(selection).toHaveAttribute("aria-pressed", "true");
+  expect(wall).toHaveAttribute("aria-pressed", "false");
+});
+
+/**
+ * Offers a tool without a symbol, a tool with a double click, a command and an entry of
+ * the menu „Projekt“, as later components would.
+ */
+function TestActions({
+  onTool,
+  onDouble,
+  onCommand,
+}: {
+  onTool: () => void;
+  onDouble: () => void;
+  onCommand: () => void;
+}) {
+  useAction({
+    id: "test-tool",
+    label: "Decke",
+    title: "Decke (D)",
+    group: "tool",
+    pressed: true,
+    run: onTool,
+  });
+  useAction({ id: "test-double", label: "Stütze", group: "tool", run: () => {}, doubleRun: onDouble });
+  useAction({ id: "test-command", label: "Prüfen", title: "Prüfen (P)", run: onCommand });
+  useAction({ id: "test-entry", label: "Exportieren", menu: "project", run: () => {} });
+  return <span>{useActions().length} Aktionen</span>;
+}
+
+test("the shell places the actions: tools in the toolbar (the label without a symbol), commands and menus in the topbar", () => {
+  const onTool = vi.fn();
+  const onDouble = vi.fn();
+  const onCommand = vi.fn();
+  render(
+    <Shell
+      registrations={[
+        {
+          id: "actions",
+          title: "Aktionen",
+          place: "left",
+          component: <TestActions onTool={onTool} onDouble={onDouble} onCommand={onCommand} />,
+        },
+      ]}
+    />,
+  );
+
+  const toolbar = screen.getByRole("toolbar", { name: "Werkzeuge" });
+  const tool = within(toolbar).getByRole("button", { name: "Decke" });
+  expect(tool).toHaveTextContent("Decke");
+  expect(tool).toHaveAttribute("title", "Decke (D)");
+  expect(tool).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(tool);
+  expect(onTool).toHaveBeenCalledOnce();
+  fireEvent.doubleClick(within(toolbar).getByRole("button", { name: "Stütze" }));
+  expect(onDouble).toHaveBeenCalledOnce();
+  expect(within(toolbar).queryByRole("button", { name: "Prüfen" })).not.toBeInTheDocument();
+
+  const topbar = screen.getByRole("banner");
+  expect(within(topbar).queryByRole("button", { name: "Decke" })).not.toBeInTheDocument();
+  const command = within(topbar).getByRole("button", { name: "Prüfen" });
+  expect(command).toHaveAttribute("title", "Prüfen (P)");
+  fireEvent.click(command);
+  expect(onCommand).toHaveBeenCalledOnce();
+  fireEvent.click(within(topbar).getByRole("button", { name: "Projekt" }));
+  const menu = screen.getByRole("menu", { name: "Projekt" });
+  expect(within(menu).getByRole("menuitem", { name: "Exportieren" })).toBeInTheDocument();
+});
+
+test("without tools there is no toolbar", () => {
+  render(<Shell registrations={[testPanelAt("left", "Panel A")]} />);
+
+  expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
 });
 
 function tabAt(name: string): Registration {

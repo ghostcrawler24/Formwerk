@@ -93,9 +93,9 @@ export const MENUS: readonly { readonly menu: Menu; readonly label: string }[] =
 
 /**
  * Something a component offers the user to do, with {@link useAction}, e.g. a tool to
- * switch on or a command. A registered component shows the offered actions with
- * {@link useActions} (the topbar: those with a {@link Menu} as an entry of that menu, the
- * others as buttons); the component that offers one does not know where.
+ * switch on or a command. The shell shows the offered actions ({@link useActions}): in M4L
+ * the tools in the toolbar, the commands in the topbar, those with a {@link Menu} as an
+ * entry of that menu; the component that offers one does not know where.
  */
 export interface Action {
   /** Unique among the actions offered at the same time. */
@@ -110,6 +110,16 @@ export interface Action {
   readonly pressed?: boolean;
   /** Whether it cannot be done right now. */
   readonly disabled?: boolean;
+  /**
+   * `tool` for a tool to switch on (in M4L the shell shows it in the toolbar left of the
+   * middle), `command` for anything else (in the topbar). Without it: `command`.
+   */
+  readonly group?: ActionGroup;
+  /**
+   * The key of a symbol from the shell's set ({@link ActionIcon}); the component gives no
+   * graphic. Without it, the shell shows the `label`.
+   */
+  readonly icon?: ActionIcon;
   /** Does it. */
   readonly run: () => void;
   /**
@@ -118,6 +128,12 @@ export interface Action {
    */
   readonly doubleRun?: () => void;
 }
+
+/** Where an {@link Action} belongs: a tool to switch on, or a command. */
+export type ActionGroup = "tool" | "command";
+
+/** The symbols the shell has for {@link Action.icon}. */
+export type ActionIcon = "select" | "wall" | "measure";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

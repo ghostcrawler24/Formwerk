@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
  * Der Benutzerursprung (#118): eine Aktion macht den nächsten Klick, mit Fang, zum
@@ -73,7 +74,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   const plan = await screen.findByRole("img", {
     name: "Grundriss Erdgeschoss",
   });
-  await topbar().findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   return plan;
 }
 
@@ -97,7 +98,7 @@ function watchBackend(backend: MockBackendClient): () => string[] {
 
 /** Sets the user origin with a click at `at`. */
 function setUserOrigin(plan: HTMLElement, at: { clientX: number; clientY: number }): void {
-  fireEvent.click(topbar().getByRole("button", { name: "Benutzerursprung setzen" }));
+  fireEvent.click(snapButton("Benutzerursprung setzen"));
   fireEvent.pointerMove(plan, { ...at, pointerId: 1 });
   fireEvent.click(plan, at);
 }
@@ -115,14 +116,14 @@ test("set beside a wall corner, the user origin snaps onto it, and the status ba
 test("the user origin shows as its own preview shape at the corner; „zurücksetzen“ takes it away, and the coordinates are from the project zero point again", async () => {
   const plan = await openPlan(musterhausBackend());
   expect(shapesOf(plan, "userOrigin")).toEqual([]);
-  expect(topbar().getByRole("button", { name: "Benutzerursprung zurücksetzen" })).toBeDisabled();
+  expect(snapButton("Benutzerursprung zurücksetzen")).toBeDisabled();
 
   setUserOrigin(plan, NEAR_CORNER);
   expect(shapesOf(plan, "userOrigin")).toEqual([{ kind: "userOrigin", point: { x: 2, y: 0 } }]);
 
-  fireEvent.click(topbar().getByRole("button", { name: "Benutzerursprung zurücksetzen" }));
+  fireEvent.click(snapButton("Benutzerursprung zurücksetzen"));
   expect(shapesOf(plan, "userOrigin")).toEqual([]);
-  expect(topbar().getByRole("button", { name: "Benutzerursprung zurücksetzen" })).toBeDisabled();
+  expect(snapButton("Benutzerursprung zurücksetzen")).toBeDisabled();
   fireEvent.pointerMove(plan, { ...RIGHT_OF_CORNER, pointerId: 1 });
   expect(coordinates()).toBe("x 3.00 m · y 0.50 m");
 });
@@ -135,13 +136,13 @@ test("setting and resetting the user origin update the coordinates in the status
 
   fireEvent.pointerMove(plan, { ...RIGHT_OF_CORNER, pointerId: 1 });
   expect(coordinates()).toBe("x 1.00 m · y 0.50 m");
-  fireEvent.click(topbar().getByRole("button", { name: "Benutzerursprung zurücksetzen" }));
+  fireEvent.click(snapButton("Benutzerursprung zurücksetzen"));
   expect(coordinates()).toBe("x 3.00 m · y 0.50 m");
 });
 
 test("Escape after „Benutzerursprung setzen“ cancels it: the next click sets nothing, and the coordinates stay from the project zero point", async () => {
   const plan = await openPlan(musterhausBackend());
-  const setAction = () => topbar().getByRole("button", { name: "Benutzerursprung setzen" });
+  const setAction = () => snapButton("Benutzerursprung setzen");
 
   fireEvent.click(setAction());
   expect(setAction()).toHaveAttribute("aria-pressed", "true");
@@ -161,7 +162,7 @@ test("the pointer of the wall tool snaps onto the user origin, with its own mark
   const plan = await openPlan(backend);
   setUserOrigin(plan, RIGHT_OF_CORNER);
 
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   // (3.025, 0.525), 5.7 px from the user origin (3, 0.5).
   const nearUserOrigin = { clientX: 564, clientY: 216 };
   fireEvent.pointerMove(plan, { ...nearUserOrigin, pointerId: 1 });
@@ -192,7 +193,7 @@ test("setting and resetting the user origin calls nothing of the backend, and R�
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   // A wall from (3, 0.5) to (3, 1.5), far from the others.
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.click(plan, RIGHT_OF_CORNER);
   fireEvent.click(plan, { clientX: 560, clientY: 60 });
   const undo = () => topbar().getByRole("button", { name: "Rückgängig" });
@@ -200,7 +201,7 @@ test("setting and resetting the user origin calls nothing of the backend, and R�
 
   const called = watchBackend(backend);
   setUserOrigin(plan, NEAR_CORNER);
-  fireEvent.click(topbar().getByRole("button", { name: "Benutzerursprung zurücksetzen" }));
+  fireEvent.click(snapButton("Benutzerursprung zurücksetzen"));
   setUserOrigin(plan, NEAR_CORNER);
 
   expect(called()).toEqual([]);

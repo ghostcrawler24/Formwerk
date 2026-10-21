@@ -223,11 +223,12 @@ body {
 
 /* Shell of M4L: topbar 44px and status bar 26px like the template; the left and the right
    panel beside the middle. A hidden or empty side panel takes no space: its column goes.
-   Bars, panels and the view touch the window edge or each other, so none of them is
-   rounded. */
+   When the window is too narrow for everything in the topbar, the topbar grows by a
+   further row of 44px rather than letting its parts overlap. Bars, panels and the view
+   touch the window edge or each other, so none of them is rounded. */
 .shell {
   display: grid;
-  grid-template-rows: 44px minmax(0, 1fr) 26px;
+  grid-template-rows: auto minmax(0, 1fr) 26px;
   grid-template-columns: 240px minmax(0, 1fr) 300px;
   height: 100%;
 }
@@ -251,6 +252,8 @@ body {
   flex: none;
   gap: 2px;
   align-items: center;
+  height: 44px;
+  margin-left: auto;
   padding: 0 8px;
 }
 
@@ -294,8 +297,34 @@ body {
   background: var(--panel);
 }
 
+/* The topbar wraps onto a further row when its parts do not fit side by side; each part
+   keeps its own width and the height of one row. */
 .shell-topbar {
+  flex-wrap: wrap;
+  min-height: 44px;
   border-bottom: 1px solid var(--line);
+}
+
+.shell-topbar > .shell-bar-item {
+  flex: 0 1 auto;
+  height: 44px;
+}
+
+/* The commands of the shell in the topbar (menus and buttons); they wrap among themselves
+   when the row is too narrow even for them alone. */
+.shell-commands {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
+}
+
+.shell-commands > .btn {
+  flex-shrink: 0;
 }
 
 .shell-statusbar {
@@ -364,6 +393,62 @@ body {
 
 .shell-center {
   display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The toolbar: upright, fixed at the left edge of the middle, a symbol button per tool,
+   like the panel toggles: no frame until hovered, framed in the accent colour while the
+   tool is on. */
+.shell-toolbar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 4px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.shell-tool {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.shell-tool:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.shell-tool[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.shell-tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.shell-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The views beside the toolbar: the tabs with the active one below. */
+.shell-views {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -621,11 +706,10 @@ body {
   gap: 4px;
 }
 
-/* Topbar like the template's: logo, project name, the offered actions, and closing the
-   project at the right end. */
+/* The workspace's part of the topbar, like the template's: logo, project name and closing
+   the project; the offered actions follow it, placed by the shell. */
 .topbar {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -638,21 +722,6 @@ body {
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-/* More buttons than fit (since M3.1 with „Messen“, „Fang“ and „Dünne Linien“) scroll
-   sideways instead of running under „Projekt schließen“; until the toolbar of M4L. */
-.topbar-actions {
-  display: flex;
-  flex: 1;
-  gap: 6px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.topbar-actions > .btn {
-  flex-shrink: 0;
 }
 
 /* The menus Projekt, Attribute, Einstellungen: a button with its list below it. */

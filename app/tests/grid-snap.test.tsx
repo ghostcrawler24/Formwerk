@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
  * Der Rasterfang (#125): mit dem Schalter „Rasterfang“ (Standard aus) fangen Punkte auf
@@ -55,13 +56,13 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await topbar().findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   return plan;
 }
 
 /** Switches „Rasterfang“ on. */
 function switchGridSnapOn(): void {
-  const gridSnap = topbar().getByRole("button", { name: "Rasterfang" });
+  const gridSnap = snapButton("Rasterfang");
   expect(gridSnap).toHaveAttribute("aria-pressed", "false");
   fireEvent.click(gridSnap);
   expect(gridSnap).toHaveAttribute("aria-pressed", "true");
@@ -80,7 +81,7 @@ test("with „Rasterfang“ on, a wall from beside a grid crossing starts exactl
   const plan = await openPlan(backend);
   switchGridSnapOn();
 
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.pointerMove(plan, { ...NEAR_CROSSING, pointerId: 1 });
   expect(aids(plan)).toEqual([
     { kind: "snapMarker", snap: "gridPoint", point: { x: 1, y: 1 }, text: "Rasterpunkt" },
@@ -100,10 +101,10 @@ test("„Rasterfang“ depends only on its own switch: with „Fang“ off it st
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   switchGridSnapOn();
-  fireEvent.click(topbar().getByRole("button", { name: "Fang" }));
-  expect(topbar().getByRole("button", { name: "Fang" })).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(snapButton("Fang"));
+  expect(snapButton("Fang")).toHaveAttribute("aria-pressed", "false");
 
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.pointerMove(plan, { ...NEAR_CROSSING, pointerId: 1 });
   expect(aids(plan)).toEqual([
     { kind: "snapMarker", snap: "gridPoint", point: { x: 1, y: 1 }, text: "Rasterpunkt" },
@@ -117,12 +118,12 @@ test("with „Rasterfang“ off, as by default, a wall from beside a grid crossi
   const backend = musterhausBackend();
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
-  expect(topbar().getByRole("button", { name: "Rasterfang" })).toHaveAttribute(
+  expect(snapButton("Rasterfang")).toHaveAttribute(
     "aria-pressed",
     "false",
   );
 
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.pointerMove(plan, { ...NEAR_CROSSING, pointerId: 1 });
   expect(aids(plan)).toEqual([]);
   fireEvent.click(plan, NEAR_CROSSING);
@@ -144,7 +145,7 @@ test("a wall end and a grid crossing equally near: the wall end wins", async () 
   // (4.05, 0): 50 mm from the end (4, 0) of wall-001 and from the grid crossing (4.1, 0).
   const between = { clientX: 728, clientY: 300 };
 
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.pointerMove(plan, { ...between, pointerId: 1 });
   expect(aids(plan)).toEqual([
     { kind: "snapMarker", snap: "endpoint", point: { x: 4, y: 0 }, text: "Endpunkt" },
@@ -171,7 +172,7 @@ test("with Shift along 0° across the grid lines, the point is where the directi
   // x = 1.6; the grid crossing (1.6, 0.5) beside the direction does not snap.
   const along = { clientX: 330, clientY: 220, shiftKey: true };
 
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.pointerMove(plan, { ...first, pointerId: 1 });
   expect(aids(plan)).toEqual([]);
   fireEvent.click(plan, first);
@@ -204,7 +205,7 @@ test("a grid turned by 30° snaps onto its turned crossings", async () => {
   // (0.86875, 0.5): 2.7 mm from the turned crossing 1 m along 30°, (cos 30°, sin 30°).
   const nearTurned = { clientX: 219, clientY: 220 };
 
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.pointerMove(plan, { ...nearTurned, pointerId: 1 });
   expect(aids(plan)).toEqual([
     {

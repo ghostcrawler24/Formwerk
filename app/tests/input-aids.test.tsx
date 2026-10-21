@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
  * Der Zustand der Eingabehilfen (#115): der Arbeitsbereich hält ihn gebündelt, und alle
@@ -59,19 +60,14 @@ const NEAR_START_OF_WALL_001 = { clientX: 88, clientY: 304 };
  */
 const BESIDE_HORIZONTAL = { clientX: 248, clientY: 296 };
 
-/** Queries within the topbar. */
-function topbar() {
-  return within(screen.getByRole("banner"));
-}
-
 /** Opens Musterhaus, switches „Fang“ off and returns the plan of the Erdgeschoss. */
 async function openPlanWithoutSnap(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await topbar().findByRole("button", { name: "Wand" });
-  fireEvent.click(topbar().getByRole("button", { name: "Fang" }));
-  expect(topbar().getByRole("button", { name: "Fang" })).toHaveAttribute("aria-pressed", "false");
+  await findToolButton("Wand");
+  fireEvent.click(snapButton("Fang"));
+  expect(snapButton("Fang")).toHaveAttribute("aria-pressed", "false");
   return plan;
 }
 
@@ -87,7 +83,7 @@ test("with „Fang“ off, a wall from beside a wall end to 3° beside horizonta
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlanWithoutSnap(backend);
 
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.pointerMove(plan, { ...NEAR_START_OF_WALL_001, pointerId: 1 });
   expect(aids(plan)).toEqual([]);
   fireEvent.click(plan, NEAR_START_OF_WALL_001);

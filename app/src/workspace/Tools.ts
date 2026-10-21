@@ -282,6 +282,8 @@ export function useTools({
     id: "selection-tool",
     label: "Auswahl",
     title: "Auswahl (Q)",
+    group: "tool",
+    icon: "select",
     pressed: tool === "selection",
     run: () => switchTo("selection"),
   });
@@ -289,6 +291,8 @@ export function useTools({
     id: "wall-tool",
     label: "Wand",
     title: "Wand (W)",
+    group: "tool",
+    icon: "wall",
     pressed: tool === "wall",
     run: () => switchTo(tool === "wall" ? "selection" : "wall"),
     // After the two clicks, which switched it on and off again.
@@ -301,6 +305,8 @@ export function useTools({
     id: "measure-tool",
     label: "Messen",
     title: "Messen (M)",
+    group: "tool",
+    icon: "measure",
     pressed: tool === "measure",
     run: () => switchTo(tool === "measure" ? "selection" : "measure"),
   });

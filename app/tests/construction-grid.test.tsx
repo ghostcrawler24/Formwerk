@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type ViewportGridLine } from "../src/viewport";
+import { findToolButton, snapButton } from "./shellButtons";
 
 /*
  * Das Konstruktionsraster (#124): der Grundriss zeigt es unter allem anderen, der Dialog
@@ -63,7 +64,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await topbar().findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   return plan;
 }
 
@@ -99,7 +100,7 @@ test("the plan shows the grid of 1 m with minor lines every 0.1 m when it opens"
   expect(new Set(spacingsOf(grid?.major ?? [], 90))).toEqual(new Set([1]));
   // 0.1 m apart, except across a major line, where none is.
   expect(new Set(spacingsOf(grid?.minor ?? [], 90))).toEqual(new Set([0.1, 0.2]));
-  expect(topbar().getByRole("button", { name: "Raster" })).toHaveAttribute("aria-pressed", "true");
+  expect(snapButton("Raster")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("major spacing 2 m and 30° in „Arbeitsumgebung“ draw the lines 2 m apart, turned", async () => {
@@ -126,7 +127,7 @@ test("major spacing 2 m and 30° in „Arbeitsumgebung“ draw the lines 2 m apa
 
 test("the switch „Raster“ hides the grid and shows it again", async () => {
   const plan = await openPlan(musterhausBackend());
-  const toggle = topbar().getByRole("button", { name: "Raster" });
+  const toggle = snapButton("Raster");
 
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-pressed", "false");

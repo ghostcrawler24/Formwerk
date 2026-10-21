@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton, toolButton } from "./shellButtons";
 
 /*
  * Die Arbeitsumgebung (#117): der Dialog „Arbeitsumgebung“ im Menü Einstellungen stellt den
@@ -67,7 +68,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await topbar().findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   return plan;
 }
 
@@ -85,7 +86,7 @@ function markers(plan: HTMLElement): PreviewShape[] {
 
 test("with the snap radius at 20 px in „Arbeitsumgebung“, the wall tool snaps onto a wall end from 15 px, with 10 px not", async () => {
   const plan = await openPlan(musterhausBackend());
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
 
   fireEvent.pointerMove(plan, BELOW_START_OF_WALL_001);
   expect(markers(plan)).toEqual([]);
@@ -120,7 +121,7 @@ test("a snap radius of „0“ or „abc“ marks the field and greys out OK; no
   expect(screen.queryByRole("dialog", { name: "Arbeitsumgebung" })).toBeNull();
 
   // Still 10 px: from 15 px, the wall tool does not snap onto the wall end.
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.pointerMove(plan, BELOW_START_OF_WALL_001);
   expect(markers(plan)).toEqual([]);
   const reopened = await openWorkEnvironment();

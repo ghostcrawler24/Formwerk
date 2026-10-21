@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -73,9 +74,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 }
 
 function wallTool(): Promise<HTMLElement> {
-  return within(screen.getByRole("banner")).findByRole("button", {
-    name: "Wand",
-  });
+  return findToolButton("Wand");
 }
 
 /** The snap markers among the preview of `plan`. */

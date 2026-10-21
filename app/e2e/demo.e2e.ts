@@ -18,6 +18,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
+import { toolButton } from "./shellButtons";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -79,7 +80,7 @@ test("the demo of M1: a wall drawn and committed is still there after reopening 
   await step("the wall tool draws a wall with two clicks into the floor plan", async () => {
     const plan = browser.$(FLOOR_PLAN);
     await plan.waitForDisplayed();
-    const wallTool = browser.$("button=Wand");
+    const wallTool = toolButton(browser, "Wand");
     await wallTool.click();
     expect(await wallTool.getAttribute("aria-pressed")).toBe("true");
     // The empty plan shows the project origin in its middle at 50 px per metre: a wall

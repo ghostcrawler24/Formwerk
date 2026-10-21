@@ -8,6 +8,7 @@ import {
   type MockBackendState,
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -45,7 +46,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 }
 
 function wallTool(): Promise<HTMLElement> {
-  return within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  return findToolButton("Wand");
 }
 
 /** The dialog „Werkzeug-Voreinstellungen“, once its fields are there. */
