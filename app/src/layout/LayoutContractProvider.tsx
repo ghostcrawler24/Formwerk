@@ -18,6 +18,7 @@ import type {
   Status,
   StatusField,
 } from "./contract";
+import { liveField, shownField } from "./infoboxKinds";
 
 /**
  * What a shell decides by itself: which dialog is open and which tab is shown. The rest of
@@ -173,7 +174,7 @@ export function useLayoutContract(): LayoutContract {
 /**
  * Offers `action` while the component is mounted; whatever shows the offered actions
  * ({@link useActions}) keeps it up to date when label, menu, title, `pressed`, `disabled`,
- * group, icon or the ids and labels of its `items` change. Throws if another component offers an action with the same id.
+ * group, icon, `itemsLabel` or the ids and labels of its `items` change. Throws if another component offers an action with the same id.
  */
 export function useAction(action: Action): void {
   const { board } = useLayoutContractContext();
@@ -188,7 +189,7 @@ export function useAction(action: Action): void {
     doubleRun.current = action.doubleRun;
     items.current = action.items;
   });
-  const { id, label, menu, title, pressed, disabled, group, icon } = action;
+  const { id, label, menu, title, pressed, disabled, group, icon, itemsLabel } = action;
   const hasDoubleRun = action.doubleRun !== undefined;
   const itemsKey =
     action.items === undefined
@@ -205,6 +206,7 @@ export function useAction(action: Action): void {
       disabled,
       group,
       icon,
+      itemsLabel,
       items: entries?.map(([itemId, itemLabel]) => ({
         id: itemId,
         label: itemLabel,
@@ -224,6 +226,7 @@ export function useAction(action: Action): void {
     disabled,
     group,
     icon,
+    itemsLabel,
     hasDoubleRun,
     itemsKey,
   ]);
@@ -258,67 +261,13 @@ export function useInfobox(fields: readonly InfoboxField[]): void {
     latest.current = fields;
   });
   // What is shown of the fields; their functions come from `latest`.
-  const shown = JSON.stringify(
-    fields.map((field) =>
-      field.kind === "length"
-        ? {
-            kind: field.kind,
-            id: field.id,
-            label: field.label,
-            value: field.value,
-            text: field.format.text(field.value),
-            symbol: field.format.symbol,
-            readOnly: field.readOnly ?? false,
-            note: field.note ?? null,
-          }
-        : field.kind === "choice"
-          ? {
-              kind: field.kind,
-              id: field.id,
-              label: field.label,
-              value: field.value,
-              options: field.options,
-            }
-          : { kind: field.kind, id: field.id, label: field.label, value: field.value },
-    ),
-  );
+  const shown = JSON.stringify(fields.map(shownField));
   useEffect(() => {
-    const now = (id: string) => latest.current.find((field) => field.id === id);
     board.offerInfobox(
       owner,
-      latest.current.map((field): InfoboxField => {
-        if (field.kind === "length") {
-          const current = () => {
-            const found = now(field.id);
-            return found?.kind === "length" ? found : field;
-          };
-          return {
-            ...field,
-            format: {
-              symbol: field.format.symbol,
-              text: (metres) => current().format.text(metres),
-              parse: (text) => current().format.parse(text),
-            },
-            onCommit: (metres) => current().onCommit(metres),
-          };
-        }
-        if (field.kind === "choice") {
-          return {
-            ...field,
-            onChoose: (value) => {
-              const found = now(field.id);
-              return found?.kind === "choice" ? found.onChoose(value) : undefined;
-            },
-          };
-        }
-        return {
-          ...field,
-          onNext: () => {
-            const found = now(field.id);
-            return found?.kind === "cycle" ? found.onNext() : undefined;
-          },
-        };
-      }),
+      latest.current.map((field) =>
+        liveField(field, () => latest.current.find((now) => now.id === field.id)),
+      ),
     );
   }, [board, owner, shown]);
   useEffect(() => () => board.withdrawInfobox(owner), [board, owner]);

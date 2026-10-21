@@ -72,6 +72,7 @@ export function useHistoryActions({
     label: "Rückgängig",
     title: title("Rückgängig", undo, "Strg+Z"),
     disabled: undo === null,
+    itemsLabel: "Rückgängig-Verlauf",
     items: undoSteps.map((name, index) => ({
       id: `undo-${index + 1}`,
       label: name,

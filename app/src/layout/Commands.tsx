@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 
 import { ActionButton } from "./ActionButton";
 import { MENUS, type Action, type Menu } from "./contract";
 import { useActions } from "./LayoutContractProvider";
+import { useDismiss } from "./useDismiss";
 
 /**
  * The commands of the shell in the topbar: every offered action of the group `command`
@@ -62,18 +63,9 @@ function CommandMenu({
   const menuId = useId();
   const element = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const closeOutside = (event: PointerEvent) => {
-      if (!element.current?.contains(event.target as Node)) {
-        onOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
-  }, [open, onOpen]);
+  const close = useCallback(() => onOpen(false), [onOpen]);
+  // Escape only within the list, where it goes no further (see below).
+  useDismiss(open, element, close, { escape: false });
 
   return (
     <div className="topbar-menu" ref={element}>

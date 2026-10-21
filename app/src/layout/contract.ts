@@ -94,10 +94,10 @@ export const MENUS: readonly { readonly menu: Menu; readonly label: string }[] =
 
 /**
  * Something a component offers the user to do, with {@link useAction}, e.g. a tool to
- * switch on or a command. The shell shows the offered actions ({@link useActions}): in M4L
- * the tools in the toolbar, the input aids in the snap palette below it, the commands in
- * the topbar, those with a {@link Menu} as an
- * entry of that menu; the component that offers one does not know where.
+ * switch on or a command. The shell shows the offered actions ({@link useActions}), by
+ * their {@link ActionGroup} and {@link Menu}; the component that offers one does not know
+ * where. Where a shell places them is told by the shell (see "Shell in M4L" in
+ * app/README.md).
  */
 export interface Action {
   /** Unique among the actions offered at the same time. */
@@ -112,11 +112,7 @@ export interface Action {
   readonly pressed?: boolean;
   /** Whether it cannot be done right now. */
   readonly disabled?: boolean;
-  /**
-   * `tool` for a tool to switch on (in M4L the shell shows it in the toolbar left of the
-   * middle), `snap` for an input aid like snapping or the grid (in the snap palette below
-   * the tools), `command` for anything else (in the topbar). Without it: `command`.
-   */
+  /** What kind of action it is (see {@link ActionGroup}). Without it: `command`. */
   readonly group?: ActionGroup;
   /**
    * The key of a symbol from the shell's set ({@link ActionIcon}); the component gives no
@@ -131,6 +127,11 @@ export interface Action {
    * entry of.)
    */
   readonly items?: readonly ActionItem[];
+  /**
+   * The name of the list of {@link items} and of the button that folds it out, e.g.
+   * „Rückgängig-Verlauf“. Without it: „‹label›-Liste“.
+   */
+  readonly itemsLabel?: string;
   /** Does it. */
   readonly run: () => void;
   /**
@@ -150,7 +151,11 @@ export interface ActionItem {
   readonly run: () => void;
 }
 
-/** Where an {@link Action} belongs: a tool to switch on, an input aid, or a command. */
+/**
+ * What kind of action an {@link Action} is: `tool` a tool to switch on, of which exactly one
+ * is on; `snap` an input aid (Eingabehilfe) like snapping or the grid, which helps whatever
+ * tool is on; `command` anything else, done once.
+ */
 export type ActionGroup = "tool" | "snap" | "command";
 
 /** The symbols the shell has for {@link Action.icon}. */
@@ -185,8 +190,8 @@ export function registrationsById(
 /**
  * A field a component offers the infobox with {@link useInfobox}, like the info box of
  * ArchiCAD: a parameter of the active tool or of the selected component, changeable without
- * a dialog. The shell of M4L shows the infobox in the topbar. A new kind of field is a
- * further member of this union, which the shell then has to show.
+ * a dialog. A new kind of field is a further member of this union, with its handling in
+ * `infoboxKinds.ts` and its view in the infobox of the shell.
  */
 export type InfoboxField = InfoboxLengthField | InfoboxCycleField | InfoboxChoiceField;
 

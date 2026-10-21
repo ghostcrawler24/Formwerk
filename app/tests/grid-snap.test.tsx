@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -93,6 +93,34 @@ test("with „Rasterfang“ on, a wall from beside a grid crossing starts exactl
   await waitFor(() =>
     expect(createWall).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ start: [1, 1], end: [2, 1], connections: { start: [], end: [] } }),
+    ),
+  );
+});
+
+test("after resting 500 ms on a grid crossing, a click there sets the point exactly on it: the kept point snaps before its track lines, with the hint text of where it came from", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  switchGridSnapOn();
+  fireEvent.click(toolButton("Wand"));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+
+  fireEvent.pointerMove(plan, { ...NEAR_CROSSING, pointerId: 1 });
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  fireEvent.pointerMove(plan, { ...NEAR_CROSSING, pointerId: 1 });
+  expect(aids(plan)).toEqual([
+    expect.objectContaining({ kind: "snapMarker", point: { x: 1, y: 1 }, text: "Rasterpunkt" }),
+  ]);
+  fireEvent.click(plan, NEAR_CROSSING);
+  fireEvent.pointerMove(plan, { clientX: 404, clientY: 140, pointerId: 1 });
+  fireEvent.click(plan, { clientX: 404, clientY: 140 });
+  vi.useRealTimers();
+
+  await waitFor(() =>
+    expect(createWall).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ start: [1, 1] }),
     ),
   );
 });

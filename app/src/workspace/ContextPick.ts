@@ -1,0 +1,64 @@
+import type { ChangeCommand } from "./ChangeAction";
+import type { ContextMenuItem } from "./ContextMenu";
+import type { Selection } from "./Selection";
+
+/** What a right click in the floor plan does, and the context menu it may open. */
+export interface ContextPick {
+  /**
+   * Takes a right click on the component `entityId`, `null` beside every one. Whether the
+   * context menu opens, with {@link contextMenu} for the selection.
+   */
+  readonly onContextPick: (entityId: string | null) => boolean;
+  /** The entries of the context menu: „Löschen“, „Bezugsseite“ and „Eigenschaften“. */
+  readonly contextMenu: readonly ContextMenuItem[];
+}
+
+/**
+ * The right click (Rechtsklick) of the tools of the floor plan. It cancels at once all that
+ * `cancels` would take back of a begun action (each is called; each says whether it did
+ * something), then clears the kept points of the track with `clearTrack`, which alone do
+ * not keep the menu shut. If nothing was cancelled, with „Auswahl“ on (`selecting`) and on
+ * a component, the context menu opens: on a component not selected after selecting exactly
+ * it, on a selected one for the whole selection. Its entries run `deletion` („Löschen“),
+ * `referenceSide` („Bezugsseite“) and `openSettings` („Eigenschaften“, the settings dialog
+ * for the selection, as with a double click). Beside every component, and with „Wand“ or
+ * „Messen“ on, it opens nothing and the selection stays.
+ */
+export function useContextPick({
+  cancels,
+  clearTrack,
+  selecting,
+  selection,
+  deletion,
+  referenceSide,
+  openSettings,
+}: {
+  cancels: readonly (() => boolean)[];
+  clearTrack: () => void;
+  selecting: boolean;
+  selection: Selection;
+  deletion: ChangeCommand;
+  referenceSide: ChangeCommand;
+  openSettings: (entityIds: readonly string[]) => void;
+}): ContextPick {
+  return {
+    onContextPick: (entityId) => {
+      // Every one is called: a right click cancels all that is begun at once.
+      const cancelled = cancels.map((cancel) => cancel()).includes(true);
+      clearTrack();
+      if (cancelled || !selecting || entityId === null) {
+        return false;
+      }
+      if (!selection.ids.has(entityId)) {
+        selection.click(entityId, false);
+      }
+      return true;
+    },
+    contextMenu: [
+      { id: "delete", label: "Löschen", ...deletion },
+      { id: "reference-side", label: "Bezugsseite", ...referenceSide },
+      // The settings dialog of M3, for the whole selection as with a double click.
+      { id: "properties", label: "Eigenschaften", run: () => openSettings([...selection.ids]) },
+    ],
+  };
+}

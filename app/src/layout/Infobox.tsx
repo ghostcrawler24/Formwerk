@@ -1,11 +1,13 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ComponentType } from "react";
 
 import {
   useInfoboxFields,
   type InfoboxChoiceField,
   type InfoboxCycleField,
+  type InfoboxField,
   type InfoboxLengthField,
 } from "./contract";
+import type { InfoboxFieldKind, InfoboxFieldOf } from "./infoboxKinds";
 
 /**
  * The infobox: the fields offered with `useInfobox`, side by side, like the info box of
@@ -16,15 +18,10 @@ export function Infobox() {
   const fields = useInfoboxFields();
   return (
     <div className="infobox" role="group" aria-label="Infobox">
-      {fields.map((field) =>
-        field.kind === "length" ? (
-          <LengthField key={field.id} field={field} />
-        ) : field.kind === "choice" ? (
-          <ChoiceField key={field.id} field={field} />
-        ) : (
-          <CycleField key={field.id} field={field} />
-        ),
-      )}
+      {fields.map((field) => {
+        const View = FIELD_VIEWS[field.kind] as ComponentType<{ field: InfoboxField }>;
+        return <View key={field.id} field={field} />;
+      })}
     </div>
   );
 }
@@ -190,3 +187,15 @@ function ChoiceField({ field }: { field: InfoboxChoiceField }) {
     </label>
   );
 }
+
+/**
+ * The view of each kind of infobox field; a new kind needs one here and its handling in
+ * `infoboxKinds.ts`.
+ */
+const FIELD_VIEWS: {
+  readonly [K in InfoboxFieldKind]: ComponentType<{ field: InfoboxFieldOf<K> }>;
+} = {
+  length: LengthField,
+  cycle: CycleField,
+  choice: ChoiceField,
+};

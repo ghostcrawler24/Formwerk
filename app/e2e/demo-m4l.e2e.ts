@@ -1,7 +1,9 @@
 /**
  * End-to-end test of the „Fertig, wenn“ demo of M4L (Minimal-Shell) in the running desktop
  * app (ADR 0001, Seam D): new project → hide and show the side panels with the toggles at
- * the top right → draw a wall with „Wand“ from the toolbar → change its height in the
+ * the top right → insert a Storey in the popup „Geschosse“, OK: the tab of its floor plan
+ * is there → close the tab of the floor plan of the Erdgeschoss and open it again through
+ * the Storey switcher → draw a wall with „Wand“ from the toolbar → change its height in the
  * infobox → delete it through the right-click menu › „Löschen“ → take back two steps at
  * once through the list of „Rückgängig“ → change the thickness of the wall in the settings
  * dialog of M3, opened through the right-click menu › „Eigenschaften“ → the input aids of
@@ -9,11 +11,9 @@
  * toolbar between both, at two references switched in the field „Bezug“ of the infobox;
  * „Raster“ and „Rasterfang“ from the snap palette, a third wall drawn onto the grid;
  * „Benutzerursprung setzen“ and „zurücksetzen“ by their symbols, read in the coordinates of
- * the status bar; the Assembly of the second wall changed in the infobox → insert a Storey in
- * the popup „Geschosse“, OK: the tab of its floor plan is there → close the tab of the
- * floor plan of the Erdgeschoss and open it again through the Storey switcher. Outside the
- * app it reads the height of the wall in its file, after the change and after taking it
- * back, its thickness after the settings dialog, the ends of the wall drawn with
+ * the status bar; the Assembly of the second wall changed in the infobox. Outside the app it
+ * reads the height of the wall in its file, after the change and after taking it back, the
+ * two Storeys, its thickness after the settings dialog, the ends of the wall drawn with
  * „Rasterfang“ and the Assembly of the second wall. Each step fails the test if it does
  * not work.
  *
@@ -21,8 +21,8 @@
  * - The open project has no component in the left panel, so its toggle is greyed out; the
  *   test checks that and hides and shows the right panel („Prüfung“).
  * - The Storey switcher lives in the floor plan. With the one Storey of a new project,
- *   closing its tab leaves no floor plan and so no switcher; the test closes and reopens
- *   the tab of the Erdgeschoss after inserting the second Storey, from the floor plan of
+ *   closing its tab leaves no floor plan and so no switcher; the test first inserts a
+ *   second Storey and closes and reopens the tab of the Erdgeschoss from the floor plan of
  *   that one.
  * - The infobox changes the height through the parameters of the wall, so its Undo Step is
  *   „Einstellungen ändern“ (as in the dialog of M3), not „Höhe ändern“.
@@ -134,7 +134,7 @@ afterAll(async () => {
   }
 });
 
-test("the demo of M4L: panels hidden and shown, a wall drawn from the toolbar, its height changed in the infobox, deleted through the right-click menu, two steps taken back through the list, its thickness changed in the settings dialog from the right-click menu, „Messen“ with its reference in the infobox, grid and grid snap from the snap palette, the user origin set and reset, an Assembly changed in the infobox, a Storey inserted, a closed floor plan opened again through the Storey switcher", async () => {
+test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floor plan opened again through the Storey switcher, a wall drawn from the toolbar, its height changed in the infobox, deleted through the right-click menu, two steps taken back through the list, its thickness changed in the settings dialog from the right-click menu, „Messen“ with its reference in the infobox, grid and grid snap from the snap palette, the user origin set and reset, an Assembly changed in the infobox", async () => {
   await step("„Neues Projekt“ creates the project with the floor plan of its Erdgeschoss", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
@@ -159,6 +159,40 @@ test("the demo of M4L: panels hidden and shown, a wall drawn from the toolbar, i
     expect(await right.getAttribute("aria-pressed")).toBe("true");
     expect(await panel.$("h2=Prüfung").isDisplayed()).toBe(true);
     // The floor plan stays where it was.
+    await floorPlan("Erdgeschoss").waitForDisplayed();
+  });
+
+  await step("the popup „Geschosse“ inserts „Obergeschoss“ above the Erdgeschoss; OK, and the tab of its floor plan is there", async () => {
+    await openStoreys();
+    const dialog = browser().$("dialog[open]");
+    await dialog.waitForDisplayed();
+    // The one Storey is marked at first.
+    await dialog.$("button=Darüber einfügen").click();
+    await typeOver(dialog.$('tbody tr:nth-child(1) input[aria-label="Name"]'), "Obergeschoss");
+    await dialog.$("button=OK").click();
+    await dialog.waitForExist({ reverse: true });
+    await expect
+      .poll(tabTitles, { timeout: WAIT_TIMEOUT_MS })
+      .toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss", "3D"]);
+    await expectHistory({ undo: "Geschosse ändern", redo: null });
+  });
+
+  await step("the × of the tab „Grundriss Erdgeschoss“ closes it; the Storey switcher in the floor plan of the Obergeschoss opens it again", async () => {
+    await browser().$('button[aria-label="Grundriss Erdgeschoss schließen"]').click();
+    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Obergeschoss", "3D"]);
+    await floorPlan("Obergeschoss").waitForDisplayed();
+    const switcher = browser().$('nav[aria-label="Geschoss wechseln"]');
+    expect(await switcher.$$("button").map((button) => button.getText())).toEqual([
+      "Obergeschoss",
+      "Erdgeschoss",
+    ]);
+    expect(await switcher.$("button=Obergeschoss").getAttribute("aria-current")).toBe("true");
+    await switcher.$("button=Erdgeschoss").click();
+    await expect
+      .poll(tabTitles, { timeout: WAIT_TIMEOUT_MS })
+      .toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss", "3D"]);
+    const tab = browser().$("button.shell-tab=Grundriss Erdgeschoss");
+    expect(await tab.getAttribute("aria-selected")).toBe("true");
     await floorPlan("Erdgeschoss").waitForDisplayed();
   });
 
@@ -203,6 +237,7 @@ test("the demo of M4L: panels hidden and shown, a wall drawn from the toolbar, i
       "Löschen",
       CHANGE_SETTINGS,
       "Wand anlegen",
+      "Geschosse ändern",
     ]);
     await entries[1].click();
     await list.waitForExist({ reverse: true });
@@ -377,43 +412,6 @@ test("the demo of M4L: panels hidden and shown, a wall drawn from the toolbar, i
     expect(Number(await thickness.getValue())).toBeCloseTo(0.135, 1);
     await expectHistory({ undo: CHANGE_SETTINGS, redo: null });
     await chooseTool("Auswahl");
-  });
-
-  await step("the popup „Geschosse“ inserts „Obergeschoss“ above the Erdgeschoss; OK, and the tab of its floor plan is there", async () => {
-    await openStoreys();
-    const dialog = browser().$("dialog[open]");
-    await dialog.waitForDisplayed();
-    // The one Storey is marked at first.
-    await dialog.$("button=Darüber einfügen").click();
-    await typeOver(dialog.$('tbody tr:nth-child(1) input[aria-label="Name"]'), "Obergeschoss");
-    await dialog.$("button=OK").click();
-    await dialog.waitForExist({ reverse: true });
-    await expect
-      .poll(tabTitles, { timeout: WAIT_TIMEOUT_MS })
-      .toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss", "3D"]);
-    await expectHistory({ undo: "Geschosse ändern", redo: null });
-  });
-
-  await step("the × of the tab „Grundriss Erdgeschoss“ closes it; the Storey switcher in the floor plan of the Obergeschoss opens it again", async () => {
-    await browser().$('button[aria-label="Grundriss Erdgeschoss schließen"]').click();
-    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Obergeschoss", "3D"]);
-    await floorPlan("Obergeschoss").waitForDisplayed();
-    const switcher = browser().$('nav[aria-label="Geschoss wechseln"]');
-    expect(await switcher.$$("button").map((button) => button.getText())).toEqual([
-      "Obergeschoss",
-      "Erdgeschoss",
-    ]);
-    expect(await switcher.$("button=Obergeschoss").getAttribute("aria-current")).toBe("true");
-    await switcher.$("button=Erdgeschoss").click();
-    await expect
-      .poll(tabTitles, { timeout: WAIT_TIMEOUT_MS })
-      .toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss", "3D"]);
-    const tab = browser().$("button.shell-tab=Grundriss Erdgeschoss");
-    expect(await tab.getAttribute("aria-selected")).toBe("true");
-    const plan = await floorPlan("Erdgeschoss");
-    await plan.waitForDisplayed();
-    // The wall taken back is in it.
-    await selectInMiddle(plan, WALL);
   });
 
   await step("the files: the wall with the height it was drawn with and the thickness of the settings dialog, the second wall with the Assembly of the infobox, two Storeys", () => {

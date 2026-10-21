@@ -131,7 +131,11 @@ function useWallParameters(
 
 /**
  * The Reference Side after the one named, as the infobox switches that of the next wall:
- * links → Mitte → rechts → links; Schicht and Frei go to links, like in the core.
+ * links → Mitte → rechts → links; Schicht and Frei go to links. It mirrors the rule of the
+ * core for placed walls (`next_side` of `switch_reference_sides` in
+ * crates/project-kernel/src/reference_side_switch.rs, the command `switchReferenceSides`)
+ * for the Werkzeug-Voreinstellungen, which never go through that command: a change of the
+ * rule there belongs here too.
  */
 const NEXT_REFERENCE_SIDE: Readonly<Record<string, string>> = {
   left: "center",

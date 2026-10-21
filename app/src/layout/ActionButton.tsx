@@ -1,13 +1,15 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 
 import type { Action, ActionItem } from "./contract";
+import { useDismiss } from "./useDismiss";
 
 /**
  * The button of a command ({@link Action}) in the topbar: `title` as the tooltip, `pressed`
  * as `aria-pressed`, `doubleRun` on a double click. An action with `items` gets a second,
- * narrow button beside it, named „‹label›-Verlauf“, which folds out the entries as a list
- * below; it is greyed out without entries. An entry runs and folds the list in, as do
- * Escape, the narrow button again and a click elsewhere.
+ * narrow button beside it, named by `itemsLabel` (e.g. „Rückgängig-Verlauf“, without it
+ * „‹label›-Liste“), which folds out the entries as a list below; it is greyed out without
+ * entries. An entry runs and folds the list in, as do Escape, the narrow button again and a
+ * click elsewhere (see {@link useDismiss}).
  */
 export function ActionButton({ action }: { action: Action }) {
   const button = (
@@ -29,39 +31,19 @@ export function ActionButton({ action }: { action: Action }) {
   return (
     <span className="action-split">
       {button}
-      <ActionItems label={action.label} items={action.items} />
+      <ActionItems name={action.itemsLabel ?? `${action.label}-Liste`} items={action.items} />
     </span>
   );
 }
 
-function ActionItems({ label, items }: { label: string; items: readonly ActionItem[] }) {
+function ActionItems({ name, items }: { name: string; items: readonly ActionItem[] }) {
   const [open, setOpen] = useState(false);
   const element = useRef<HTMLSpanElement>(null);
   const listId = useId();
-  const name = `${label}-Verlauf`;
   const shown = open && items.length > 0;
 
-  useEffect(() => {
-    if (!shown) {
-      return;
-    }
-    const closeOutside = (event: PointerEvent) => {
-      if (!element.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [shown]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(shown, element, close);
 
   return (
     <span ref={element} className="action-items">

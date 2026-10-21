@@ -12,6 +12,7 @@ import type {
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
+import { useContextPick } from "./ContextPick";
 import { useCornerMode } from "./CornerMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useJoinCornersAction } from "./CornerJoin";
@@ -137,13 +138,9 @@ export interface Tools {
  *
  * A right click cancels at once what Escape would take back step by step of a begun action
  * („Benutzerursprung setzen“, the first point of a measurement, a mode of „Auswahl“, the
- * first point of a wall) and then does nothing else; the standing measurements stay. It
- * clears the kept points of the track as well, which alone do not keep the menu shut.
- * Otherwise, with „Auswahl“ on a component, it opens the context menu: on a component not
- * selected after selecting exactly it, on a selected one for the whole selection. Its
- * entries run „Löschen“ and „Bezugsseite“, the same as the actions; „Eigenschaften“ is
- * greyed out until the settings dialog comes to it (#96). Beside every component, and with
- * „Wand“ or „Messen“ on, it opens nothing and the selection stays.
+ * first point of a wall) and then does nothing else; the standing measurements stay.
+ * Otherwise, with „Auswahl“ on a component, it opens the context menu (see
+ * {@link useContextPick}); with „Wand“ or „Messen“ on it opens nothing.
  *
  * With exactly one wall selected, the infobox shows its thickness, height and Reference
  * Side, and a change there cancels a begun mode first; with „Wand“ on, those of the next
@@ -425,6 +422,16 @@ export function useTools({
     userOrigin.cancel();
   }, [cancelInputSignal]);
 
+  const contextPick = useContextPick({
+    cancels: [userOrigin.cancel, measureTool.cancel, cancelEdit, wallTool.cancel],
+    clearTrack,
+    selecting: tool === "selection",
+    selection,
+    deletion,
+    referenceSide,
+    openSettings,
+  });
+
   // The fields of the infobox for the selected wall, or with „Wand“ on for the next wall.
   useWallInfobox({
     selection,
@@ -512,28 +519,7 @@ export function useTools({
         selection.drag(drag);
       }
     },
-    onContextPick: (entityId) => {
-      // Every one is called: a right click cancels all that is begun at once.
-      const cancelled = [
-        userOrigin.cancel(),
-        measureTool.cancel(),
-        cancelEdit(),
-        wallTool.cancel(),
-      ].includes(true);
-      clearTrack();
-      if (cancelled || tool !== "selection" || entityId === null) {
-        return false;
-      }
-      if (!selection.ids.has(entityId)) {
-        selection.click(entityId, false);
-      }
-      return true;
-    },
-    contextMenu: [
-      { id: "delete", label: "Löschen", ...deletion },
-      { id: "reference-side", label: "Bezugsseite", ...referenceSide },
-      // The settings dialog of M3, for the whole selection as with a double click.
-      { id: "properties", label: "Eigenschaften", run: () => openSettings([...selection.ids]) },
-    ],
+    onContextPick: contextPick.onContextPick,
+    contextMenu: contextPick.contextMenu,
   };
 }
