@@ -11,10 +11,15 @@ import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
 import type { ChangeHandler } from "./Changes";
 import type { Selection } from "./Selection";
+import type { WallPresets, WallTool } from "./WallTool";
 import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
 
 /**
- * The infobox of a view while the calling component is mounted: with exactly one component
+ * The infobox of a view while the calling component is mounted. With `wallTool` (while the
+ * tool „Wand“ is on), even without a selection, the fields of {@link wallFields} for the
+ * next wall it draws, from its Werkzeug-Voreinstellungen (see {@link presetSource}); a change
+ * there saves the presets (`saveToolPresets`), changes nothing in the project and is no Undo
+ * Step, and an error of the backend goes to `handleChange`. Otherwise, with exactly one component
  * selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in the
  * units of the project; otherwise nothing. Its values come from the parameter list of the
  * wall and from `objectParameters`, loaded anew for every new scene, so the infobox follows
@@ -27,12 +32,14 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
 export function useWallInfobox({
   selection,
   walls,
+  wallTool,
   onChange,
   switchReferenceSide,
   handleChange,
 }: {
   selection: Selection;
   walls: readonly SceneWall[];
+  wallTool: Pick<WallTool, "presets" | "savePresets"> | null;
   onChange: () => void;
   switchReferenceSide: () => void;
   handleChange: ChangeHandler;
@@ -43,10 +50,33 @@ export function useWallInfobox({
   const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
   const wall = walls.find((candidate) => candidate.entityId === selectedId);
   const loaded = useWallParameters(wall === undefined ? null : wall.entityId, walls);
+  const presets = wallTool?.presets ?? null;
   const fields =
-    wall === undefined || loaded === null
-      ? []
-      : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded }, format, {
+    wallTool !== null
+      ? presets === null
+        ? []
+        : wallFields(presetSource(presets), format, {
+            parameter: async (key, value) => {
+              const saved = await wallTool.savePresets([{ key, value }]);
+              if (saved.status === "error") {
+                handleChange(saved);
+              }
+            },
+            referenceSide: async () => {
+              const side = presetSource(presets).values.find(
+                (setting) => setting.key === "referenceSide",
+              )?.value;
+              const saved = await wallTool.savePresets([
+                { key: "referenceSide", value: NEXT_REFERENCE_SIDE[String(side)] ?? "left" },
+              ]);
+              if (saved.status === "error") {
+                handleChange(saved);
+              }
+            },
+          })
+      : wall === undefined || loaded === null
+        ? []
+        : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded }, format, {
           parameter: async (key, value) => {
             onChange();
             handleChange(await backend.changeObjectParameters([wall.entityId], [{ key, value }]));
@@ -97,6 +127,36 @@ function useWallParameters(
   return loaded !== null && loaded.wallId === wallId ? loaded : null;
 }
 
+/**
+ * The Reference Side after the one named, as the infobox switches that of the next wall:
+ * links → Mitte → rechts → links; Schicht and Frei go to links, like in the core.
+ */
+const NEXT_REFERENCE_SIDE: Readonly<Record<string, string>> = {
+  left: "center",
+  center: "right",
+  right: "left",
+};
+
+/**
+ * The next wall of the wall tool as the infobox shows it, from the Werkzeug-Voreinstellungen
+ * `presets`: their thickness unless they name an Assembly (then the infobox leaves
+ * „Dicke“ out until it can show the Assembly) and their height (read only with a Top
+ * Storey, as the parameter list says).
+ */
+function presetSource(presets: WallPresets): WallSource {
+  const value = (key: string) => presets.parameters.find((setting) => setting.key === key)?.value;
+  const length = (key: string) => {
+    const metres = value(key);
+    return typeof metres === "number" ? metres : null;
+  };
+  return {
+    thickness: value("structure") === "assembly" ? null : length("thickness"),
+    height: length("height"),
+    parameters: presets.list,
+    values: presets.parameters.map(({ key, value }) => ({ key, value, varied: false })),
+  };
+}
+
 /** The lengths of the infobox in the units of the project `units`, e.g. „24.0“ cm. */
 export function infoboxLengthFormat(units: ProjectUnits): LengthFormat {
   return {
@@ -109,11 +169,12 @@ export function infoboxLengthFormat(units: ProjectUnits): LengthFormat {
 /**
  * What the infobox shows of a wall, drawn or (with the tool „Wand“) the next one: its
  * resolved total thickness, its resolved height, the parameter list of the wall and the
- * values of its parameters.
+ * values of its parameters. A length that is `null` (e.g. the thickness of an Assembly of
+ * the presets) leaves its field out.
  */
 export interface WallSource extends WallParameters {
-  readonly thickness: number;
-  readonly height: number;
+  readonly thickness: number | null;
+  readonly height: number | null;
 }
 
 /** What changing each field does; the source decides (the project or the presets). */
@@ -130,7 +191,8 @@ export interface WallFieldChanges {
  * then the total thickness of the Assembly), „Höhe“ (a length, read only while the height
  * does not apply, i.e. with a Top Storey, then the resolved height up to it) and
  * „Bezugsseite“ (the label of its option, with the button to switch on). Each field takes
- * its label from the parameter list; one whose parameter the list lacks is left out. Further
+ * its label from the parameter list; one whose parameter the list lacks, or whose length
+ * `source` lacks, is left out. Further
  * fields (Assembly, …) come in here.
  */
 export function wallFields(
@@ -140,7 +202,7 @@ export function wallFields(
 ): InfoboxField[] {
   const fields: InfoboxField[] = [];
   const thickness = parameterOf(source, "thickness");
-  if (thickness !== undefined) {
+  if (thickness !== undefined && source.thickness !== null) {
     const readOnly = !applies(source, thickness);
     fields.push({
       kind: "length",
@@ -154,7 +216,7 @@ export function wallFields(
     });
   }
   const height = parameterOf(source, "height");
-  if (height !== undefined) {
+  if (height !== undefined && source.height !== null) {
     const readOnly = !applies(source, height);
     fields.push({
       kind: "length",

@@ -379,3 +379,110 @@ test("a wall with a Top Storey shows its height read-only", async () => {
   fireEvent.blur(field);
   expect(change).not.toHaveBeenCalled();
 });
+
+test("with „Wand“ on the infobox shows the values of the next wall without a selection; changed ones go into the presets, not into the project, and the next wall takes them", async () => {
+  const backend = musterhausBackend();
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  const createWall = vi.spyOn(backend, "createWall");
+  const changeObjectParameters = vi.spyOn(backend, "changeObjectParameters");
+  const switchReferenceSides = vi.spyOn(backend, "switchReferenceSides");
+  const plan = await openPlan(backend);
+  fireEvent.click(await findToolButton("Wand"));
+
+  const thickness = await thicknessField();
+  const height = await heightField();
+  expect(thickness).toHaveValue("0.24");
+  expect(height).toHaveValue("2.80");
+  expect(within(infobox()).getByText("Mitte")).toBeInTheDocument();
+
+  fireEvent.change(thickness, { target: { value: "0" } });
+  expect(thickness).toHaveAttribute("aria-invalid", "true");
+  fireEvent.keyDown(thickness, { key: "Enter" });
+  expect(saveToolPresets).not.toHaveBeenCalled();
+  fireEvent.keyDown(thickness, { key: "Escape" });
+  expect(thickness).toHaveValue("0.24");
+
+  fireEvent.change(thickness, { target: { value: "0,3004" } });
+  fireEvent.keyDown(thickness, { key: "Enter" });
+  await waitFor(() => expect(thickness).toHaveValue("0.30"));
+  fireEvent.change(height, { target: { value: "3" } });
+  fireEvent.blur(height);
+  await waitFor(() => expect(height).toHaveValue("3.00"));
+  fireEvent.click(within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" }));
+  expect(await within(infobox()).findByText("Rechts")).toBeInTheDocument();
+
+  expect(saveToolPresets.mock.calls).toEqual([
+    ["wall", [{ key: "thickness", value: 0.3 }]],
+    ["wall", [{ key: "height", value: 3 }]],
+    ["wall", [{ key: "referenceSide", value: "right" }]],
+  ]);
+  expect(changeObjectParameters).not.toHaveBeenCalled();
+  expect(switchReferenceSides).not.toHaveBeenCalled();
+  expect(command("Rückgängig")).toBeDisabled();
+  await waitFor(() =>
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("Dicke 0.30 m · Höhe 3.00 m"),
+  );
+
+  // From (0, 1.5) to (4, 1.5), between the two walls.
+  fireEvent.click(plan, { clientX: 104, clientY: 300 });
+  fireEvent.click(plan, { clientX: 696, clientY: 300 });
+
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall.mock.calls[0][0].parameters).toEqual(
+    expect.arrayContaining([
+      { key: "thickness", value: 0.3 },
+      { key: "height", value: 3 },
+      { key: "referenceSide", value: "right" },
+    ]),
+  );
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+  // The values stay for the wall after.
+  expect(thickness).toHaveValue("0.30");
+});
+
+test("with „Wand“ on, a preset the backend does not save shows its message as a toast, and the field the value of the presets", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "saveToolPresets").mockResolvedValueOnce({
+    status: "error",
+    error: { message: "Die Werkzeug-Voreinstellungen konnten nicht gespeichert werden." },
+  });
+  await openPlan(backend);
+  fireEvent.click(await findToolButton("Wand"));
+  const height = await heightField();
+
+  fireEvent.change(height, { target: { value: "3" } });
+  fireEvent.keyDown(height, { key: "Enter" });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Die Werkzeug-Voreinstellungen konnten nicht gespeichert werden.",
+  );
+  await waitFor(() => expect(height).toHaveValue("2.80"));
+});
+
+test("with „Wand“ on and an Assembly and a Top Storey in the presets, the infobox leaves the thickness out and shows the height read-only", async () => {
+  const project = musterhaus();
+  project.storeys = [
+    ...project.storeys,
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+    toolPresets: {
+      wall: { structure: "assembly", assemblyRef: "assembly-001", topStorey: "storey-upper" },
+    },
+  });
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  await openPlan(backend);
+  fireEvent.click(await findToolButton("Wand"));
+
+  const height = await heightField();
+  expect(height).toHaveAttribute("readonly");
+  expect(height).toHaveAccessibleDescription("Höhe bis zum oberen Geschoss");
+  expect(within(infobox()).queryByRole("textbox", { name: "Dicke" })).toBeNull();
+  fireEvent.change(height, { target: { value: "2.5" } });
+  fireEvent.keyDown(height, { key: "Enter" });
+  expect(saveToolPresets).not.toHaveBeenCalled();
+});

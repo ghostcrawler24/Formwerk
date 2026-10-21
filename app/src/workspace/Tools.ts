@@ -145,8 +145,9 @@ export interface Tools {
  * greyed out until the settings dialog comes to it (#96). Beside every component, and with
  * „Wand“ or „Messen“ on, it opens nothing and the selection stays.
  *
- * With exactly one wall selected, the infobox shows its thickness and Reference Side, and a
- * change there cancels a begun mode first (see {@link useWallInfobox}).
+ * With exactly one wall selected, the infobox shows its thickness, height and Reference
+ * Side, and a change there cancels a begun mode first; with „Wand“ on, those of the next
+ * wall from the Werkzeug-Voreinstellungen (see {@link useWallInfobox}).
  */
 export function useTools({
   storeyId,
@@ -424,10 +425,11 @@ export function useTools({
     userOrigin.cancel();
   }, [cancelInputSignal]);
 
-  // The fields of the infobox for the selected wall.
+  // The fields of the infobox for the selected wall, or with „Wand“ on for the next wall.
   useWallInfobox({
     selection,
     walls: scene.walls,
+    wallTool: tool === "wall" ? wallTool : null,
     onChange: cancelEdit,
     switchReferenceSide: referenceSide.run,
     handleChange,
