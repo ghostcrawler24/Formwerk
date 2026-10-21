@@ -98,6 +98,20 @@ function snapToWallEnd(
 }
 
 /**
+ * The user origin `userOrigin` (Benutzerursprung), if set and within `radius` of `point`,
+ * connected to nothing; `null` otherwise.
+ */
+function snapToUserOrigin(
+  point: ProjectPoint,
+  radius: number,
+  userOrigin: ProjectPoint | null,
+): ConnectedPoint | null {
+  return userOrigin !== null && distanceTo(point, [userOrigin.x, userOrigin.y]) <= radius
+    ? { point: userOrigin, connections: [] }
+    : null;
+}
+
+/**
  * The point on the reference line of one of `walls` nearest to `point`, strictly between its
  * ends and within `radius`, on the straight axis or on the arc, connected there to the body
  * of that wall (T); `null` if there is none. Of two lines equally near, the first in the
@@ -339,6 +353,7 @@ export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   intersection: "Schnittpunkt",
   referenceLine: "Auf Bezugslinie",
   edge: "Kante",
+  userOrigin: "Benutzerursprung",
 };
 
 /**
@@ -441,9 +456,10 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
 /**
  * The drawing aid (Zeichenhilfe), one for every tool that sets points: the point the pointer
  * of `input` sets among its walls. In this order it is a wall end it snaps to (see
- * {@link snapToWallEnd}), the middle of a wall (see {@link snapToMidpoint}), the crossing of
- * two reference lines (see {@link snapToIntersection}), a point on a reference line it snaps
- * to (see {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
+ * {@link snapToWallEnd}), the user origin of `aids` (see {@link snapToUserOrigin}), the
+ * middle of a wall (see {@link snapToMidpoint}), the crossing of two reference lines (see
+ * {@link snapToIntersection}), a point on a reference line it snaps to (see
+ * {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
  * (see {@link snapToEdge}), or else the pointer to the millimetre, connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
  * its hint text ({@link SNAP_TEXTS}). With the snap off (`aids.snapping` false), it is always
@@ -485,6 +501,7 @@ function snappedAid(input: DrawingAidInput): DrawingAid {
   const snapped: [SnapKind, ConnectedPoint | null][] = snapping
     ? [
         ["endpoint", snapToWallEnd(at, radius, walls)],
+        ["userOrigin", snapToUserOrigin(at, radius, aids.userOrigin)],
         ["midpoint", snapToMidpoint(at, radius, walls)],
         ["intersection", snapToIntersection(at, radius, walls)],
         ["referenceLine", snapToReferenceLine(at, radius, walls)],

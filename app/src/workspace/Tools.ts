@@ -3,7 +3,13 @@ import { useEffect, useState } from "react";
 import type { SceneWall } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
-import type { PreviewShape, ViewportDrag, ViewportHotspot, ViewportPointer } from "../viewport";
+import type {
+  PreviewShape,
+  ProjectPoint,
+  ViewportDrag,
+  ViewportHotspot,
+  ViewportPointer,
+} from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { useCornerMode } from "./CornerMode";
 import { useJoinCornersAction } from "./CornerJoin";
@@ -21,6 +27,7 @@ import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useSplitMode } from "./SplitMode";
 import type { PointerField } from "./PointerField";
+import { useUserOriginMode } from "./UserOriginMode";
 import { useWallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
@@ -99,12 +106,19 @@ export interface Tools {
  * action „Ecken zusammenfügen“ joins two selected walls in their corner and cancels such an
  * action as well (see {@link useJoinCornersAction}); the action „Bezugsseite“ switches the
  * Reference Side of the selected walls, after the same (see {@link useReferenceSideAction}).
+ *
+ * The action „Benutzerursprung setzen“ makes the next click, with every snap, the user
+ * origin (Benutzerursprung), which goes to `onUserOriginChange` (see
+ * {@link useUserOriginMode}); until then the clicks set nothing else, and Escape, before
+ * every other step, cancels it, like choosing a tool. „Benutzerursprung zurücksetzen“ hands
+ * on `null`, the project zero point. Neither goes to the backend nor into the history.
  */
 export function useTools({
   storeyId,
   scene,
   cancelInputSignal,
   aids,
+  onUserOriginChange,
   handleChange,
   onOpenSettings,
 }: {
@@ -116,6 +130,8 @@ export function useTools({
    * „Messen“ and the modes of „Auswahl“.
    */
   aids: InputAids;
+  /** Takes a new user origin (Benutzerursprung), `null` for the project zero point. */
+  onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
 }): Tools {
@@ -142,6 +158,7 @@ export function useTools({
   });
   const corner = useCornerMode({ walls: scene.walls, aids, handleChange });
   const split = useSplitMode({ walls: scene.walls, aids, handleChange });
+  const userOrigin = useUserOriginMode({ walls: scene.walls, aids, onSet: onUserOriginChange });
   /**
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
@@ -180,6 +197,7 @@ export function useTools({
    */
   const switchTo = (next: Tool) => {
     cancelEdit();
+    userOrigin.cancel();
     if (next === tool) {
       return;
     }
@@ -219,6 +237,23 @@ export function useTools({
     run: () => switchTo(tool === "measure" ? "selection" : "measure"),
   });
   useAction({
+    id: "set-user-origin",
+    label: "Benutzerursprung setzen",
+    title: "Benutzerursprung setzen: der nächste Klick wird zum Nullpunkt",
+    pressed: userOrigin.active,
+    run: () => (userOrigin.active ? userOrigin.cancel() : userOrigin.start()),
+  });
+  useAction({
+    id: "reset-user-origin",
+    label: "Benutzerursprung zurücksetzen",
+    title: "Benutzerursprung zurücksetzen: zurück zum Projekt-Nullpunkt",
+    disabled: aids.userOrigin === null,
+    run: () => {
+      userOrigin.cancel();
+      onUserOriginChange(null);
+    },
+  });
+  useAction({
     id: TOOL_PRESETS_DIALOG,
     label: "Werkzeug-Voreinstellungen",
     menu: "settings",
@@ -230,11 +265,12 @@ export function useTools({
   });
 
   /**
-   * What Escape takes back, in this order: the first point of a measurement; the standing
+   * What Escape takes back, in this order: „Benutzerursprung setzen“; the first point of a measurement; the standing
    * measurements; a begun mode; the first point of a wall; „Wand“ or „Messen“, back to
    * „Auswahl“; the selection. Each says whether it did something.
    */
   const escapeSteps: (() => boolean)[] = [
+    userOrigin.cancel,
     measureTool.cancel,
     measureTool.clear,
     cancelEdit,
@@ -273,10 +309,11 @@ export function useTools({
     wallTool.cancel();
     measureTool.cancel();
     cancelEdit();
+    userOrigin.cancel();
   }, [cancelInputSignal]);
 
   // A mode on the selection, the wall tool and the measure tool are never on together.
-  const hint = editing?.hint ?? wallTool.hint ?? measureTool.hint ?? selection.hint;
+  const hint = userOrigin.hint ?? editing?.hint ?? wallTool.hint ?? measureTool.hint ?? selection.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -291,14 +328,20 @@ export function useTools({
 
   return {
     highlighted: selection.ids,
-    preview:
-      tool === "wall"
+    preview: userOrigin.active
+      ? userOrigin.preview
+      : tool === "wall"
         ? wallTool.preview
         : tool === "measure"
           ? measureTool.preview
           : (editing?.preview ?? selection.preview),
     pointerField: tool === "wall" ? wallTool.field : (move.field ?? corner.field),
+    // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     onPointer: (pointer) => {
+      if (userOrigin.active) {
+        userOrigin.onPointer(pointer);
+        return;
+      }
       wallTool.onPointer(pointer);
       measureTool.onPointer(pointer);
       for (const mode of modes) {
@@ -307,6 +350,9 @@ export function useTools({
     },
     // While a mode is on, its clicks are its points; a click on the selection starts one.
     onPick: (entityId, pointer, hotspots) => {
+      if (userOrigin.active) {
+        return;
+      }
       if (tool === "measure") {
         measureTool.onPick(entityId, pointer);
         return;

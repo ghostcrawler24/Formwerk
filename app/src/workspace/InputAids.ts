@@ -1,3 +1,4 @@
+import type { ProjectPoint } from "../viewport";
 import { DEFAULT_WORK_ENVIRONMENT, type WorkEnvironment } from "./WorkEnvironment";
 
 /**
@@ -18,10 +19,18 @@ export interface InputAids {
   readonly snapping: boolean;
   /** Arbeitsumgebung (Winkel-Liste, Fangradius), set in the dialog „Arbeitsumgebung“. */
   readonly environment: WorkEnvironment;
+  /**
+   * The user origin (Benutzerursprung), a temporary zero point in project coordinates,
+   * without rotation, which the action „Benutzerursprung setzen“ sets with a click; `null`
+   * for the project zero point. The coordinates of the status bar are taken from it, and the
+   * pointer snaps onto it (`"userOrigin"`, right after a wall end, connected to nothing).
+   */
+  readonly userOrigin: ProjectPoint | null;
 }
 
-/** The input aids when a project opens: „Fang“ on. */
+/** The input aids when a project opens: „Fang“ on, the user origin on the project zero point. */
 export const DEFAULT_INPUT_AIDS: InputAids = {
   snapping: true,
   environment: DEFAULT_WORK_ENVIRONMENT,
+  userOrigin: null,
 };

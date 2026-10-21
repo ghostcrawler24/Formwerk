@@ -256,9 +256,16 @@ export interface PreviewOutlines {
  * „Mitte“), the point where the reference lines of two walls cross, extended beyond their
  * ends (`"intersection"`, „Schnittpunkt“), or a point on the reference line of a wall
  * between its ends (`"referenceLine"`, „Auf Bezugslinie“), or a point on a long edge of a
- * wall (`"edge"`, „Kante“). A new kind is a new value here and a symbol in the viewport.
+ * wall (`"edge"`, „Kante“), or the user origin (`"userOrigin"`, „Benutzerursprung“). A new
+ * kind is a new value here and a symbol in the viewport.
  */
-export type SnapKind = "endpoint" | "midpoint" | "intersection" | "referenceLine" | "edge";
+export type SnapKind =
+  | "endpoint"
+  | "midpoint"
+  | "intersection"
+  | "referenceLine"
+  | "edge"
+  | "userOrigin";
 
 /**
  * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the
@@ -311,6 +318,15 @@ export interface PreviewLabel {
 }
 
 /**
+ * The user origin (Benutzerursprung), the temporary zero point of the coordinates: two short
+ * arrows from `point` along +x and +y, the same size on the screen at every zoom.
+ */
+export interface PreviewUserOrigin {
+  readonly kind: "userOrigin";
+  readonly point: ProjectPoint;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -322,7 +338,8 @@ export type PreviewShape =
   | PreviewSnapMarker
   | PreviewGuideLine
   | PreviewDimension
-  | PreviewLabel;
+  | PreviewLabel
+  | PreviewUserOrigin;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -447,6 +464,8 @@ export interface ViewportContent {
 const HANDLE_PIXELS = 7;
 /** Size of the symbol of a snap marker, in px on the screen. */
 const SNAP_MARKER_PIXELS = 10;
+/** Length of the arrows of the user origin, in px on the screen. */
+const USER_ORIGIN_PIXELS = 24;
 /**
  * How far a text in the preview stands from its point, in px on the screen, right of it and
  * below or above it: clear of the symbol of a snap marker.
@@ -455,11 +474,13 @@ const LABEL_OFFSET_PIXELS = SNAP_MARKER_PIXELS / 2 + 4;
 /** Length of the tick across each end of a dimension line, in px on the screen. */
 const DIMENSION_TICK_PIXELS = 10;
 /**
- * The kinds of preview shape drawn anew at every zoom: snap markers and ticks keep their
- * size, guide lines span the view, and texts keep their place on the screen.
+ * The kinds of preview shape drawn anew at every zoom: snap markers, ticks and the user
+ * origin keep their size, guide lines span the view, and texts keep their place on the
+ * screen.
  */
 const SCREEN_BOUND_PREVIEW: ReadonlySet<PreviewShape["kind"]> = new Set([
   "snapMarker",
+  "userOrigin",
   "guideLine",
   "dimension",
   "label",
@@ -1386,6 +1407,10 @@ export class Viewport {
         this.#drawGuideLine(shape);
         continue;
       }
+      if (shape.kind === "userOrigin") {
+        this.#drawUserOrigin(shape);
+        continue;
+      }
       if (shape.kind === "dimension") {
         this.#drawDimension(shape);
         continue;
@@ -1430,6 +1455,21 @@ export class Viewport {
       LABEL_OFFSET_PIXELS,
       LABEL_OFFSET_PIXELS,
     );
+  }
+
+  /**
+   * Draws the user origin `origin` at the current zoom: its arrows along +x and +y,
+   * {@link USER_ORIGIN_PIXELS} long on the screen.
+   */
+  #drawUserOrigin(origin: PreviewUserOrigin): void {
+    const length = USER_ORIGIN_PIXELS / this.#pixelsPerMetre;
+    const { x, y } = origin.point;
+    const segments = USER_ORIGIN_SYMBOL.map(([[startX, startY], [endX, endY]]) => [
+      new Vector3(x + startX * length, y + startY * length, 0),
+      new Vector3(x + endX * length, y + endY * length, 0),
+    ]);
+    const geometry = new BufferGeometry().setFromPoints(segments.flat());
+    this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
   }
 
   /**
@@ -1657,7 +1697,8 @@ function overScene<T extends Line | Points>(shape: T): T {
 /**
  * The symbol of a snap marker of the kind `snap`, as line pieces around its point, from −1
  * to 1 for half its size: a square on a wall end, a triangle on a middle, a diamond on an
- * intersection, a cross on a reference line, two parallel bars on an edge.
+ * intersection, a cross on a reference line, two parallel bars on an edge, an upright
+ * cross in a square on the user origin.
  */
 function snapSymbol(snap: SnapKind): PlanSegment[] {
   switch (snap) {
@@ -1703,8 +1744,56 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
           [1, 0.5],
         ],
       ];
+    case "userOrigin":
+      return [
+        ...edges([
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ]),
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [0, -1],
+          [0, 1],
+        ],
+      ];
   }
 }
+
+/**
+ * The symbol of the user origin, as line pieces from its point, 1 for the length of an
+ * arrow: an arrow along +x and one along +y, each with a head.
+ */
+const USER_ORIGIN_SYMBOL: readonly PlanSegment[] = [
+  [
+    [0, 0],
+    [1, 0],
+  ],
+  [
+    [1, 0],
+    [0.75, 0.15],
+  ],
+  [
+    [1, 0],
+    [0.75, -0.15],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+  ],
+  [
+    [0, 1],
+    [0.15, 0.75],
+  ],
+  [
+    [0, 1],
+    [-0.15, 0.75],
+  ],
+];
 
 /** The points of `shape` in the plan, in the order a line through them draws it. */
 function previewPoints(shape: PreviewLine | PreviewRectangle | PreviewPolygon): ProjectPoint[] {

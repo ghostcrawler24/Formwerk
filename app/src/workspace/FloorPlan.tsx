@@ -1,9 +1,10 @@
-import { useEffect, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useState, type PointerEvent } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import {
   ViewportView,
+  type PreviewShape,
   type ProjectPoint,
   type ViewportLineWeight,
   type ViewportPointer,
@@ -27,7 +28,11 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
- * project coordinates, in the length unit of the project. A double click on a wall or Strg+T with a
+ * project coordinates from the user origin of `aids` (Benutzerursprung, the project zero
+ * point without one), in the length unit of the project; the user origin shows in the plan
+ * as a preview shape of its own, and the tools set it anew through `onUserOriginChange`
+ * (the action „Benutzerursprung setzen“, see {@link useTools}), which the caller keeps for
+ * every tab. A double click on a wall or Strg+T with a
  * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
  * lines in `lineWeight`; the switch „Dünne Linien“ hands the other one to
  * `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
@@ -41,6 +46,7 @@ export function FloorPlan({
   scene,
   cancelInputSignal,
   aids,
+  onUserOriginChange,
   handleChange,
   onOpenSettings,
   lineWeight,
@@ -50,6 +56,7 @@ export function FloorPlan({
   scene: StoreyScene;
   cancelInputSignal: number;
   aids: InputAids;
+  onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
   lineWeight: ViewportLineWeight;
@@ -62,6 +69,7 @@ export function FloorPlan({
     scene,
     cancelInputSignal,
     aids,
+    onUserOriginChange,
     handleChange,
     onOpenSettings,
   });
@@ -74,7 +82,10 @@ export function FloorPlan({
     run: () => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin"),
   });
   const followPointer = (pointer: ViewportPointer) => {
-    contract.setStatus("coordinates", formatCoordinates(pointer.point, units));
+    contract.setStatus(
+      "coordinates",
+      formatCoordinates(fromUserOrigin(pointer.point, aids.userOrigin), units),
+    );
     tools.onPointer(pointer);
   };
   // Where the pointer is over the plan, in px from its top left corner, for the field there.
@@ -83,6 +94,15 @@ export function FloorPlan({
     const bounds = event.currentTarget.getBoundingClientRect();
     setPointerAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
   };
+  // The user origin, if set, in the preview of every tool.
+  const { userOrigin } = aids;
+  const preview = useMemo(
+    (): readonly PreviewShape[] =>
+      userOrigin === null
+        ? tools.preview
+        : [{ kind: "userOrigin", point: userOrigin }, ...tools.preview],
+    [userOrigin, tools.preview],
+  );
   // The coordinates hold only while the plan is there.
   useEffect(() => () => contract.setStatus("coordinates", null), [contract]);
 
@@ -91,7 +111,7 @@ export function FloorPlan({
       <ViewportView
         label={floorPlanTitle(storey)}
         scene={scene}
-        preview={tools.preview}
+        preview={preview}
         highlighted={tools.highlighted}
         lineWeight={lineWeight}
         onPick={tools.onPick}
@@ -102,6 +122,11 @@ export function FloorPlan({
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
     </div>
   );
+}
+
+/** `point` from the user origin `userOrigin`; without one, from the project zero point. */
+function fromUserOrigin(point: ProjectPoint, userOrigin: ProjectPoint | null): ProjectPoint {
+  return userOrigin === null ? point : { x: point.x - userOrigin.x, y: point.y - userOrigin.y };
 }
 
 /**

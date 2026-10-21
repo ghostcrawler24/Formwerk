@@ -24,6 +24,7 @@ export {
   type PreviewRectangle,
   type PreviewShape,
   type PreviewSnapMarker,
+  type PreviewUserOrigin,
   type ProjectPoint,
   type SnapKind,
   type ViewportContent,
