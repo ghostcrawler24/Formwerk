@@ -231,7 +231,7 @@ Auswählen, Verschieben, Löschen sowie Rückgängig und Wiederholen funktionier
 
 ### Einstellungen
 
-**Stand:** Beschlossen am 16.10.2026. Gebaut sind die Menüs der Topbar und die Projekt-Einstellungen ([#73](https://github.com/ghostcrawler24/Formwerk/issues/73)) und der Attribut-Editor für Layer ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74)) und die Werkzeug-Voreinstellungen der Wand ([#76](https://github.com/ghostcrawler24/Formwerk/issues/76)); die übrigen Attribut-Editoren kommen mit ihren Tickets.
+**Stand:** Beschlossen am 16.10.2026. Gebaut sind die Menüs der Topbar und die Projekt-Einstellungen ([#73](https://github.com/ghostcrawler24/Formwerk/issues/73)) und der Attribut-Editor für Layer ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74)) und die Werkzeug-Voreinstellungen der Wand ([#76](https://github.com/ghostcrawler24/Formwerk/issues/76)), seit M3.2 die Arbeitsumgebung mit Fangradius und Winkel-Liste ([#117](https://github.com/ghostcrawler24/Formwerk/issues/117)); die übrigen Attribut-Editoren kommen mit ihren Tickets.
 
 Einstellungen sind wie in ArchiCAD danach getrennt, **für wen sie gelten und wo sie gespeichert sind**:
 
@@ -270,6 +270,13 @@ Einstellungen sind wie in ArchiCAD danach getrennt, **für wen sie gelten und wo
 - **Gespeichert** in `project.json`: der Name in `name`, der Rest unter `settings` (`units`, `projectInfo`, `referenceElevation`, siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)). Fehlt ein Feld, gilt der Standard (m mit 2 Stellen, m² und m³ mit 2, Grad mit 1, Bezugshöhe 0); ein unbekannter Wert ist ein Validation Error.
 - **OK** schickt nur die geänderten Felder als eine Änderung `ChangeProjectSettings`, ein Undo-Schritt „Projekt-Einstellungen ändern“. Blockiert der Kernel (z. B. 9 Nachkommastellen), bleibt der Dialog offen und zeigt „Die Projekt-Einstellungen wurden nicht geändert: …“.
 - **Einheiten wirken** auf Längen und Winkel in allen Dialogen (Einstellungsdialog, Geschosse, Projekt-Einstellungen) und auf die Koordinaten in der Statusleiste. Gespeichert wird weiter in m; ein Wechsel der Einheit ändert nur `project.json`, keine Bauteil-Datei.
+
+**Arbeitsumgebung, gebaut in M3.2 ([#117](https://github.com/ghostcrawler24/Formwerk/issues/117)):**
+
+- **Öffnen:** *Einstellungen › Arbeitsumgebung* (Aktion `work-environment` in `ProjectActions`). Der modale Dialog (`WorkEnvironmentDialog.tsx`) hat die Gruppe **Fang** mit dem Feld **Fangradius (px)** und die Gruppe **Winkel-Liste**, die die Winkel nur anzeigt (0°, 30°, 45° … 330°). Das Raster folgt mit [#124](https://github.com/ghostcrawler24/Formwerk/issues/124) als eigene Gruppe.
+- **Felder** (`WorkEnvironment` in `app/src/workspace/WorkEnvironment.ts`): `angles` (Winkel-Liste in Grad, auf die Shift einrastet) und `snapPixels` (Fangradius in Pixeln auf dem Bildschirm). Die **Vorgaben** stehen als Daten in `app/src/workspace/work-environment.json` (`snapPixels` 10, `angles` alle Vielfachen von 30° und 45°), im Code als `DEFAULT_WORK_ENVIRONMENT`.
+- **Zustand:** Feld `environment` des gebündelten Zustands der Eingabehilfen (`InputAids`), den `Workspace` für die Sitzung und alle Tabs hält; die Zeichenhilfe rechnet den Fangradius aller Werkzeuge (Wand, Verschieben, Ecke verschieben, Wand teilen, Messen) aus `aids.environment.snapPixels` und dem Maßstab um. Nichts davon geht ans Backend oder ins Projekt; gespeichert wird noch nicht (nutzerlokal mit M4).
+- **OK** übernimmt die Werte, **Abbrechen** und **Escape** ändern nichts. Ein Fangradius ≤ 0 oder ohne Zahl ist markiert, OK ist dann ausgegraut; Rechnen im Feld gilt („2*10“).
 
 **Attribut-Editor, gebaut in M3 für Layer ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74)):**
 
@@ -443,7 +450,7 @@ Seit 21.10.2026 in **M4** beim Partner statt in M4L: M4 ist unabhängig von alle
 - **Benutzerursprung** (D5): Ein Klick setzt einen vorübergehenden Nullpunkt, z. B. an eine Hausecke; Koordinaten, Tracker und Eingaben beziehen sich darauf. „Zurücksetzen“ führt zum Projekt-Nullpunkt. Lokal, nicht im Projekt.
 - **Tracker** (D6): Das Eingabefeld am Zeiger aus M3.1 bekommt alle Felder wie in Archicad: **Länge, Winkel, Δx, Δy, X, Y**. Tab wechselt, jeder Wert ist tippbar und rechnet („3,2 + 0,3“).
 - **Zauberstab** (D7): Mit einer Taste + Klick auf eine vorhandene Kontur (Linie, Polylinie, Bogen, Wandkante, Schraffur, Raum aus Wänden) erzeugt das aktive Werkzeug daraus ein Element, z. B. Wände entlang einer Polylinie oder eine Decke in einem Raum aus Wänden. Die **Leertaste** bleibt für *Ansicht verschieben* (M4); welche Taste es wird, ist offen.
-- **Fangradius** (D8): in der Arbeitsumgebung einstellbar, Standard 10 px.
+- **Fangradius** (D8): in der Arbeitsumgebung einstellbar, Standard 10 px; gebaut mit [#117](https://github.com/ghostcrawler24/Formwerk/issues/117), siehe [Arbeitsumgebung](#einstellungen).
 - **Gravitation** (B12): siehe [Geometriemethoden und Gravitation](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#geometriemethoden-und-gravitation).
 
 ### Auswahl nach Archicad

@@ -6,6 +6,7 @@ import { useModelCommitAction } from "./ModelCommitDialog";
 import { useProjectSettingsAction } from "./ProjectSettingsDialog";
 import { useStoreysAction } from "./StoreysDialog";
 import { useThreeDAction } from "./ThreeDView";
+import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
 
 /**
  * The actions of the open project itself, not of a tab, offered through the layout
@@ -13,8 +14,9 @@ import { useThreeDAction } from "./ThreeDView";
  * and „Wiederholen“ with the names of the next Undo Steps `undo` and `redo` (see
  * {@link useHistoryActions}, which gets `onHistoryStep` and `handleChange`), „Model Commit“,
  * „Projekt-Einstellungen“ and „Geschosse“ (both of the menu „Projekt“), the attribute
- * editors (menu „Attribute“), „3D“ and the switch „Fang“, pressed while `snapping` is on,
- * which hands the other state to `onSnappingChange`. It shows nothing itself.
+ * editors (menu „Attribute“), „Arbeitsumgebung“ (menu „Einstellungen“), „3D“ and the switch
+ * „Fang“, pressed while `snapping` is on, which hands the other state to `onSnappingChange`.
+ * It shows nothing itself.
  */
 export function ProjectActions({
   undo,
@@ -37,6 +39,7 @@ export function ProjectActions({
   useStoreysAction();
   useAttributeActions();
   useThreeDAction();
+  useWorkEnvironmentAction();
   useAction({
     id: "snapping",
     label: "Fang",

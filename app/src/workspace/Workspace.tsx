@@ -24,6 +24,7 @@ import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
 import { UnitsProvider } from "./Units";
+import { WORK_ENVIRONMENT_DIALOG, WorkEnvironmentDialog } from "./WorkEnvironmentDialog";
 import { ValidationPanel } from "./ValidationPanel";
 
 /**
@@ -136,8 +137,8 @@ export function Workspace({
  * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
- * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the topbar changes with
- * `setInputAids`.
+ * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the topbar and whose working
+ * environment (Arbeitsumgebung) the dialog of that name change with `setInputAids`.
  */
 function workspaceRegistrations({
   project,
@@ -261,6 +262,17 @@ function workspaceRegistrations({
       title: "Projekt-Einstellungen",
       place: "dialog",
       component: <ProjectSettingsDialog onChanged={onChanged} />,
+    },
+    {
+      id: WORK_ENVIRONMENT_DIALOG,
+      title: "Arbeitsumgebung",
+      place: "dialog",
+      component: (
+        <WorkEnvironmentDialog
+          environment={inputAids.environment}
+          onChange={(environment) => setInputAids((aids) => ({ ...aids, environment }))}
+        />
+      ),
     },
     ...ATTRIBUTE_EDITORS.map(
       ({ kind, id, label }): Registration => ({

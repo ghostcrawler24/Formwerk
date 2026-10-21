@@ -23,12 +23,6 @@ import { directionDegrees, directionText, lengthWithSymbol } from "./Units";
  */
 
 /**
- * How close to a wall end, or to the reference line of a wall, on the screen, the pointer
- * snaps onto it (Fangradius).
- */
-export const SNAP_PIXELS = 10;
-
-/**
  * A point a tool sets, e.g. an end of the wall being drawn or the new place of a corner, and
  * the wall ends it is connected to there (Verknüpfung).
  */
@@ -374,7 +368,8 @@ export interface DrawingAidInput {
   readonly aids?: InputAids;
   /**
    * How near, in metres, the pointer must lie to a point or a line for it to snap there
-   * (Fangradius); left out, {@link SNAP_PIXELS} on the screen at the scale of the pointer,
+   * (Fangradius); left out, the snap radius of the working environment
+   * (`aids.environment.snapPixels`, Arbeitsumgebung) on the screen at the scale of the pointer,
    * none without one.
    */
   readonly snapRadius?: number;
@@ -482,10 +477,11 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
 /** The point the pointer of `input` sets and its snap marker, without the live display. */
 function snappedAid(input: DrawingAidInput): DrawingAid {
   const { pointer, walls, aids = DEFAULT_INPUT_AIDS } = input;
-  const { snapping } = aids;
+  const { snapping, environment } = aids;
   const { point: at, pixelsPerMetre } = pointer;
   const radius =
-    input.snapRadius ?? (pixelsPerMetre === undefined ? 0 : SNAP_PIXELS / pixelsPerMetre);
+    input.snapRadius ??
+    (pixelsPerMetre === undefined ? 0 : environment.snapPixels / pixelsPerMetre);
   const snapped: [SnapKind, ConnectedPoint | null][] = snapping
     ? [
         ["endpoint", snapToWallEnd(at, radius, walls)],

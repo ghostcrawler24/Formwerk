@@ -1,3 +1,5 @@
+import { DEFAULT_WORK_ENVIRONMENT, type WorkEnvironment } from "./WorkEnvironment";
+
 /**
  * The state of the input aids (Eingabehilfen) the user sets for the session and every tab:
  * the workspace holds it, and every tool that sets points (Wand, Ecke verschieben, Wand
@@ -14,7 +16,12 @@ export interface InputAids {
    * to the millimetre, connected to nothing, without a snap marker.
    */
   readonly snapping: boolean;
+  /** Arbeitsumgebung (Winkel-Liste, Fangradius), set in the dialog „Arbeitsumgebung“. */
+  readonly environment: WorkEnvironment;
 }
 
 /** The input aids when a project opens: „Fang“ on. */
-export const DEFAULT_INPUT_AIDS: InputAids = { snapping: true };
+export const DEFAULT_INPUT_AIDS: InputAids = {
+  snapping: true,
+  environment: DEFAULT_WORK_ENVIRONMENT,
+};

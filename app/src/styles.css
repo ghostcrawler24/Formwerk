@@ -741,6 +741,18 @@ body {
   gap: 8px;
 }
 
+/* Dialog „Arbeitsumgebung“: the angle list, only shown, as a row of values in mono type. */
+.work-environment-angles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  color: var(--dim);
+}
+
 .parameter-table {
   grid-template-columns: 1fr;
   align-items: start;
