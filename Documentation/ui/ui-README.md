@@ -339,7 +339,7 @@ Im Template liegen statt der beiden Balken Glas-Overlays: oben rechts Logo und A
 
 Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem Dialog liegt. Buchstaben und Entf/Backspace gelten nur ohne Strg, Alt und Meta; Strg+Z und Strg+Shift+Z sind eigene Kürzel.
 
-**Stand:** Gebaut in M1 **W** und **Escape**, in M2 **Q** und die Reihenfolge von Escape ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)) sowie **Strg+Z** und **Strg+Shift+Z** ([#40](https://github.com/ghostcrawler24/Formwerk/issues/40)) und **Entf**/**Backspace** ([#41](https://github.com/ghostcrawler24/Formwerk/issues/41)), in M3 **Tab** ([#77](https://github.com/ghostcrawler24/Formwerk/issues/77)), alle über einen gemeinsamen Baustein in der UI. Eine Taste, die ein Kürzel auslöst, tut sonst nichts; Tab bewegt dann also nicht den Fokus. In einem Eingabefeld bleibt Strg+Z das Rückgängig des Feldes. Die übrigen Kürzel sind beschlossen, aber nicht gebaut. **G** für Verschieben ([#42](https://github.com/ghostcrawler24/Formwerk/issues/42)) ist mit dem Nachtrag vom 19.10.2026 entfallen; Verschieben geht über die [Pet Palette](#pet-palette) ([#50](https://github.com/ghostcrawler24/Formwerk/issues/50)).
+**Stand:** Gebaut in M1 **W** und **Escape**, in M2 **Q** und die Reihenfolge von Escape ([#38](https://github.com/ghostcrawler24/Formwerk/issues/38)) sowie **Strg+Z** und **Strg+Shift+Z** ([#40](https://github.com/ghostcrawler24/Formwerk/issues/40)) und **Entf**/**Backspace** ([#41](https://github.com/ghostcrawler24/Formwerk/issues/41)), in M3 **Tab** ([#77](https://github.com/ghostcrawler24/Formwerk/issues/77)), in M4L **Pos1** und die **Leertaste** ([#86](https://github.com/ghostcrawler24/Formwerk/issues/86)), alle über einen gemeinsamen Baustein in der UI (die gehaltene Leertaste verfolgt der Viewport selbst, mit derselben Regel für Eingabefelder, auch das Eingabefeld am Zeiger, und Dialoge). Eine Taste, die ein Kürzel auslöst, tut sonst nichts; Tab bewegt dann also nicht den Fokus. In einem Eingabefeld bleibt Strg+Z das Rückgängig des Feldes. Die übrigen Kürzel sind beschlossen, aber nicht gebaut. **G** für Verschieben ([#42](https://github.com/ghostcrawler24/Formwerk/issues/42)) ist mit dem Nachtrag vom 19.10.2026 entfallen; Verschieben geht über die [Pet Palette](#pet-palette) ([#50](https://github.com/ghostcrawler24/Formwerk/issues/50)).
 
 | Taste | Aktion | Objekttyp |
 | --- | --- | --- |
@@ -354,6 +354,9 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem D
 | **Strg+Z** | Rückgängig | – |
 | **Strg+Shift+Z** | Wiederholen | – |
 | **Entf** / **Backspace** | Auswahl löschen | – |
+| **Pos1** | *Alles zeigen*: die ganze Szene mittig, wie der Knopf am Grundriss | – |
+| **Leertaste** (halten) + Ziehen mit der linken Maustaste | Ansicht verschieben; der Zeiger ist die Hand, nichts wird ausgewählt und keine Aktion startet. Über dem Grundriss drückt die Leertaste keinen Knopf mit Fokus | – |
+| **Strg+Mausrad** / Pinch am Trackpad | Zoomen um den Zeiger, wie das Mausrad | – |
 
 Tastenkürzel für Treppe, Dach, Objekt, Freiform und die 2D-Werkzeuge werden beim Bauen festgelegt. Die Stütze (bisher **C**) ist nicht im MVP.
 

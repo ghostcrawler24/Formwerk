@@ -485,6 +485,15 @@ body {
   height: 100%;
 }
 
+/* The navigation over the top right corner of the floor plan („Alles zeigen“). */
+.floor-plan-navigation {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+}
+
 /* The Eingabefeld am Zeiger: length and angle of the wall being drawn, left of and below the
    pointer, clear of the labels of the drawing aid on its right. Without a pointer, in the
    middle. */

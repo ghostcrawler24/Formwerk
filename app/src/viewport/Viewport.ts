@@ -9,7 +9,8 @@
  * It is a floor plan: an orthographic view from above, looking down along Z. A scene with
  * the floor plan's cut (`outlines`, since M3) shows its cut areas with their hatch patterns
  * and pens and its outlines; a scene without shows the meshes from above. The middle mouse
- * button moves the view, the wheel zooms about the pointer.
+ * button moves the view, and so does the primary button while Space is held; the wheel
+ * zooms about the pointer, also with Ctrl, as the browser reports a pinch on the trackpad.
  * It draws components highlighted when told their IDs, e.g. those of the selection, whose
  * logic it does not know; of a highlighted wall it also shows the reference line (the axis)
  * with its end points as handles. A drag with the primary button it reports as a rectangle and,
@@ -58,6 +59,7 @@ import {
   type PlanWall,
   type WallEnd,
 } from "../plan/WallPlan";
+import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
   edges,
   gridSegments,
@@ -646,7 +648,11 @@ export class Viewport {
   #height = 0;
   /** {@link showAll} waits for the element to get a size. */
   #showAllPending = false;
-  /** While the middle button moves the view: its pointer and where it was last. */
+  /** Whether Space is held: then the primary button moves the view. */
+  #spaceHeld = false;
+  /** Whether the pointer is over the view: then Space does nothing else, e.g. press a button. */
+  #pointerOver = false;
+  /** While a button moves the view: its pointer and where it was last. */
   #pan: { pointerId: number; x: number; y: number } | null = null;
   /**
    * While the primary button is down: its pointer, where it went down (in px and in project
@@ -924,6 +930,12 @@ export class Viewport {
     host.addEventListener(
       "pointerdown",
       (event) => {
+        if (event.button === 0 && this.#spaceHeld) {
+          // Moves the view; the click the browser sends on release is none.
+          this.#swallowClick = true;
+          this.#startPan(event);
+          return;
+        }
         if (event.button === 0) {
           this.#swallowClick = false;
           const start = this.#toProject(event);
@@ -941,10 +953,7 @@ export class Viewport {
         }
         if (event.button === 1) {
           event.preventDefault();
-          this.#showAllPending = false;
-          this.#pan = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-          // Keeps the pointer while the view moves, also beyond the element.
-          host.setPointerCapture?.(event.pointerId);
+          this.#startPan(event);
         }
       },
       options,
@@ -962,6 +971,7 @@ export class Viewport {
     host.addEventListener(
       "pointermove",
       (event) => {
+        this.#pointerOver = true;
         const pan = this.#pan;
         if (pan !== null && pan.pointerId === event.pointerId) {
           // The plan moves with the pointer.
@@ -990,6 +1000,7 @@ export class Viewport {
     const endPan = (event: PointerEvent) => {
       if (this.#pan?.pointerId === event.pointerId) {
         this.#pan = null;
+        this.#showCursor();
       }
     };
     host.addEventListener(
@@ -1039,12 +1050,47 @@ export class Viewport {
     host.addEventListener(
       "dblclick",
       (event) => {
-        const point = event.button === 0 ? this.#toProject(event) : null;
+        // With Space held a double click opens nothing: it belongs to moving the view.
+        const point = event.button === 0 && !this.#spaceHeld ? this.#toProject(event) : null;
         if (point !== null) {
           const meshes = this.#pick(event);
           const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
           this.#options.onDoublePick?.(bodies[0] ?? null);
         }
+      },
+      options,
+    );
+    host.addEventListener(
+      "pointerleave",
+      () => {
+        this.#pointerOver = false;
+      },
+      options,
+    );
+    // Space, not typed into an input field or a dialog, makes the primary button move the
+    // view; released anywhere, it no longer does (the focus may have gone into a field).
+    const followSpace = (event: KeyboardEvent) => {
+      if (event.key !== " ") {
+        return;
+      }
+      const down = event.type === "keydown";
+      if (down && leavesKeysAlone(event.target)) {
+        return;
+      }
+      if (this.#pointerOver && (down || this.#spaceHeld)) {
+        // Over the view Space is only the hand: it presses no focused button.
+        event.preventDefault();
+      }
+      this.#spaceHeld = down;
+      this.#showCursor();
+    };
+    window.addEventListener("keydown", followSpace, options);
+    window.addEventListener("keyup", followSpace, options);
+    window.addEventListener(
+      "blur",
+      () => {
+        this.#spaceHeld = false;
+        this.#showCursor();
       },
       options,
     );
@@ -1062,6 +1108,20 @@ export class Viewport {
       },
       { ...options, passive: false },
     );
+  }
+
+  /** Starts moving the view with the pointer of `event`. */
+  #startPan(event: PointerEvent): void {
+    this.#showAllPending = false;
+    this.#pan = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    // Keeps the pointer while the view moves, also beyond the element.
+    this.#host.setPointerCapture?.(event.pointerId);
+    this.#showCursor();
+  }
+
+  /** The pointer: a closed hand while the view moves, an open one while Space is held. */
+  #showCursor(): void {
+    this.#canvas.style.cursor = this.#pan !== null ? "grabbing" : this.#spaceHeld ? "grab" : "";
   }
 
   /**

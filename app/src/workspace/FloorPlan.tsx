@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type PointerEvent } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
+import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
   type PreviewShape,
@@ -41,6 +42,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
  * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
+ * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
+ * in the middle again.
  */
 export function FloorPlan({
   storey,
@@ -114,6 +117,10 @@ export function FloorPlan({
   );
   // The coordinates hold only while the plan is there.
   useEffect(() => () => contract.setStatus("coordinates", null), [contract]);
+  // „Alles zeigen“: the button at the plan and Pos1.
+  const [showAllSignal, setShowAllSignal] = useState(0);
+  const showAll = () => setShowAllSignal((signal) => signal + 1);
+  useShortcuts({ Home: showAll });
 
   return (
     <div className="floor-plan" onPointerMove={trackPointer}>
@@ -128,7 +135,13 @@ export function FloorPlan({
         onDoublePick={tools.onDoublePick}
         onPointer={followPointer}
         onDrag={tools.onDrag}
+        showAllSignal={showAllSignal}
       />
+      <div className="floor-plan-navigation">
+        <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
+          Alles zeigen
+        </button>
+      </div>
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
     </div>
   );

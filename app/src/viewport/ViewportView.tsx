@@ -37,6 +37,8 @@ export interface ViewportViewProps {
   onPointer?: (pointer: ViewportPointer) => void;
   /** See {@link ViewportOptions.onDrag}. */
   onDrag?: (drag: ViewportDrag) => void;
+  /** Each new value shows the whole scene again (see {@link Viewport.showAll}). */
+  showAllSignal?: number;
 }
 
 /** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -49,7 +51,8 @@ const NO_PREVIEW: readonly PreviewShape[] = [];
  * the components in `highlighted` highlighted, the plan's outlines in `lineWeight`, the
  * construction grid `grid` under everything, and
  * reports clicks, drags and the pointer. When it is mounted it shows the whole scene; a
- * later scene keeps the view as it is, so a new wall does not move the plan. It draws where
+ * later scene keeps the view as it is, so a new wall does not move the plan. Each new value
+ * of `showAllSignal` shows the whole scene again. It draws where
  * the browser has WebGL 2 and otherwise only reports.
  */
 export function ViewportView({
@@ -63,10 +66,12 @@ export function ViewportView({
   onDoublePick,
   onPointer,
   onDrag,
+  showAllSignal = 0,
 }: ViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<Viewport | null>(null);
   const showAll = useRef(false);
+  const shownAllSignal = useRef(showAllSignal);
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({ onPick, onDoublePick, onPointer, onDrag });
   useLayoutEffect(() => {
@@ -109,6 +114,13 @@ export function ViewportView({
       viewport.current?.showAll();
     }
   }, [scene]);
+
+  useLayoutEffect(() => {
+    if (shownAllSignal.current !== showAllSignal) {
+      shownAllSignal.current = showAllSignal;
+      viewport.current?.showAll();
+    }
+  }, [showAllSignal]);
 
   useLayoutEffect(() => {
     viewport.current?.setPreview(preview);
