@@ -10,6 +10,7 @@ import {
   type PlanAxis,
 } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
+import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
 import { directionDegrees, directionText, lengthWithSymbol } from "./Units";
 
@@ -365,10 +366,12 @@ export interface DrawingAidInput {
    */
   readonly origin?: ProjectPoint;
   /**
-   * Whether the snap is on (Schalter „Fang“); left out, it is. Off, nothing snaps: the point
-   * is the pointer to the millimetre, connected to nothing, without a snap marker.
+   * The state of the input aids (Eingabehilfen) the workspace holds, which the tool hands on
+   * unchanged; left out, {@link DEFAULT_INPUT_AIDS}. With the snap off (`snapping` false),
+   * nothing snaps: the point is the pointer to the millimetre, connected to nothing, without
+   * a snap marker.
    */
-  readonly snapping?: boolean;
+  readonly aids?: InputAids;
   /**
    * How near, in metres, the pointer must lie to a point or a line for it to snap there
    * (Fangradius); left out, {@link SNAP_PIXELS} on the screen at the scale of the pointer,
@@ -448,7 +451,7 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
  * to (see {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
  * (see {@link snapToEdge}), or else the pointer to the millimetre, connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
- * its hint text ({@link SNAP_TEXTS}). With the snap off (`snapping` false), it is always
+ * its hint text ({@link SNAP_TEXTS}). With the snap off (`aids.snapping` false), it is always
  * the pointer to the millimetre.
  *
  * Beside every snap, with a point to go out from (`origin`), the snap on and without Alt
@@ -478,7 +481,8 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
 
 /** The point the pointer of `input` sets and its snap marker, without the live display. */
 function snappedAid(input: DrawingAidInput): DrawingAid {
-  const { pointer, walls, snapping = true } = input;
+  const { pointer, walls, aids = DEFAULT_INPUT_AIDS } = input;
+  const { snapping } = aids;
   const { point: at, pixelsPerMetre } = pointer;
   const radius =
     input.snapRadius ?? (pixelsPerMetre === undefined ? 0 : SNAP_PIXELS / pixelsPerMetre);

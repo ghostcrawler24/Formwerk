@@ -4,6 +4,7 @@ import type { SceneWall } from "../backend/BackendClient";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import type { ProjectPoint } from "../viewport";
 import { drawingAid, type DrawingAid } from "./DrawingAid";
+import type { InputAids } from "./InputAids";
 import { parseLength, parseNumber, useUnits } from "./Units";
 
 /**
@@ -75,14 +76,14 @@ export function usePointerField({
   origin,
   pointer,
   walls,
-  snapping,
+  aids,
   onEnter,
 }: {
   origin: ProjectPoint | null;
   pointer: ProjectPoint | null;
   walls: readonly SceneWall[];
-  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
-  snapping: boolean;
+  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
+  aids: InputAids;
   /** Sets the point the typed values set, like a click there. */
   onEnter: (typed: DrawingAid) => void;
 }): TypedPoint {
@@ -154,12 +155,12 @@ export function usePointerField({
       pointer: { point: end },
       walls,
       origin,
-      snapping,
+      aids,
       snapRadius: TYPED_SNAP_METRES,
       angleSnap: false,
       units,
     });
-  }, [values, origin, pointer, walls, snapping, units]);
+  }, [values, origin, pointer, walls, aids, units]);
 
   const close = () => setField(null);
   const pointerField: PointerField | null =

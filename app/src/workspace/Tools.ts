@@ -9,6 +9,7 @@ import { useCornerMode } from "./CornerMode";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { actedHotspot, startHotspotAction, type HotspotActions } from "./HotspotActions";
+import type { InputAids } from "./InputAids";
 import { useMeasureTool } from "./MeasureTool";
 import { useMoveMode } from "./MoveMode";
 import {
@@ -103,7 +104,7 @@ export function useTools({
   storeyId,
   scene,
   cancelInputSignal,
-  snapping,
+  aids,
   handleChange,
   onOpenSettings,
 }: {
@@ -111,10 +112,10 @@ export function useTools({
   scene: SelectableScene & { readonly walls: readonly SceneWall[] };
   cancelInputSignal: number;
   /**
-   * Whether the snap is on (Schalter „Fang“) for the wall tool, „Messen“ and the modes of
-   * „Auswahl“.
+   * The state of the input aids (Eingabehilfen), handed on unchanged to the wall tool,
+   * „Messen“ and the modes of „Auswahl“.
    */
-  snapping: boolean;
+  aids: InputAids;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
 }): Tools {
@@ -125,22 +126,22 @@ export function useTools({
     active: tool === "wall",
     storeyId,
     walls: scene.walls,
-    snapping,
+    aids,
     handleChange,
   });
   const measureTool = useMeasureTool({
     active: tool === "measure",
     walls: scene.walls,
-    snapping,
+    aids,
   });
   const move = useMoveMode({
     selection: selection.ids,
     walls: scene.walls,
-    snapping,
+    aids,
     handleChange,
   });
-  const corner = useCornerMode({ walls: scene.walls, snapping, handleChange });
-  const split = useSplitMode({ walls: scene.walls, snapping, handleChange });
+  const corner = useCornerMode({ walls: scene.walls, aids, handleChange });
+  const split = useSplitMode({ walls: scene.walls, aids, handleChange });
   /**
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.

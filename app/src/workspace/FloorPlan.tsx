@@ -9,6 +9,7 @@ import {
   type ViewportPointer,
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import type { InputAids } from "./InputAids";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PointerInput } from "./PointerInput";
 import { useTools } from "./Tools";
@@ -30,15 +31,16 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
  * lines in `lineWeight`; the switch „Dünne Linien“ hands the other one to
  * `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
- * keeps it while the tab is not shown and nothing goes to the backend. Its tools snap while
- * `snapping` is on (Schalter „Fang“, which the caller holds for every tab). The Eingabefeld
+ * keeps it while the tab is not shown and nothing goes to the backend. Its tools hand the
+ * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
+ * tab) on unchanged to the drawing aid. The Eingabefeld
  * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
  */
 export function FloorPlan({
   storey,
   scene,
   cancelInputSignal,
-  snapping,
+  aids,
   handleChange,
   onOpenSettings,
   lineWeight,
@@ -47,7 +49,7 @@ export function FloorPlan({
   storey: ProjectStorey;
   scene: StoreyScene;
   cancelInputSignal: number;
-  snapping: boolean;
+  aids: InputAids;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
   lineWeight: ViewportLineWeight;
@@ -59,7 +61,7 @@ export function FloorPlan({
     storeyId: storey.id,
     scene,
     cancelInputSignal,
-    snapping,
+    aids,
     handleChange,
     onOpenSettings,
   });

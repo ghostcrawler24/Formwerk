@@ -5,6 +5,7 @@ import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid } from "./DrawingAid";
+import type { InputAids } from "./InputAids";
 import { pointToMillimetres } from "./Millimetres";
 import { usePointerField, type PointerField } from "./PointerField";
 import { useUnits } from "./Units";
@@ -48,7 +49,7 @@ export interface MoveMode {
  * drawing aid among `walls` (see {@link drawingAid}), like the points of the wall tool: they
  * snap onto wall ends, middles, crossings and reference lines, so that a wall end goes
  * exactly onto another, and the way from the reference point snaps onto the axes of the plan
- * and the directions of straight walls unless Alt is held; the switch „Fang“ (`snapping`)
+ * and the directions of straight walls unless Alt is held; the switch „Fang“ (in `aids`)
  * turns both off. Length and angle of the way stand at the pointer and in
  * {@link MoveMode.live}. Typing a distance (and an angle) opens the Eingabefeld am Zeiger
  * (see {@link usePointerField}): the target lies that far from the reference point in the
@@ -61,14 +62,14 @@ export interface MoveMode {
 export function useMoveMode({
   selection,
   walls,
-  snapping,
+  aids,
   handleChange,
 }: {
   selection: ReadonlySet<string>;
   /** The walls of the Storey, which the points snap to. */
   walls: readonly SceneWall[];
-  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
-  snapping: boolean;
+  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
+  aids: InputAids;
   handleChange: ChangeHandler;
 }): MoveMode {
   const backend = useBackend();
@@ -90,7 +91,7 @@ export function useMoveMode({
     return active;
   };
   const start = (event: ViewportPointer) => {
-    const { point } = drawingAid({ pointer: event, walls, snapping }).point;
+    const { point } = drawingAid({ pointer: event, walls, aids }).point;
     setReference(point);
     setPointer(point);
   };
@@ -113,7 +114,7 @@ export function useMoveMode({
     origin: reference,
     pointer,
     walls,
-    snapping,
+    aids,
     onEnter: (typed) => {
       if (reference !== null) {
         finish(reference, typed.point.point);
@@ -126,7 +127,7 @@ export function useMoveMode({
     if (reference === null) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, origin: reference, snapping, units });
+    const aid = drawingAid({ pointer: event, walls, origin: reference, aids, units });
     const { point } = aid.point;
     if (event.kind === "move") {
       setPointer(point);

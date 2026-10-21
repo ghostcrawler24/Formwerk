@@ -7,6 +7,7 @@ import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { HotspotOf } from "./HotspotActions";
 import { drawingAid, type ConnectedPoint } from "./DrawingAid";
+import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
 import { useUnits } from "./Units";
 
@@ -72,12 +73,12 @@ interface MovingEnd {
  */
 export function useCornerMode({
   walls,
-  snapping,
+  aids,
   handleChange,
 }: {
   walls: readonly SceneWall[];
-  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
-  snapping: boolean;
+  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
+  aids: InputAids;
   handleChange: ChangeHandler;
 }): CornerMode {
   const backend = useBackend();
@@ -162,7 +163,7 @@ export function useCornerMode({
     origin: fixed,
     pointer: target?.point ?? null,
     walls,
-    snapping,
+    aids,
     onEnter: (typed) => {
       if (corner !== null) {
         finish(corner[0], targetOf(corner, typed.point));
@@ -175,7 +176,7 @@ export function useCornerMode({
     if (corner === null || fixed === null) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, origin: fixed, snapping, units });
+    const aid = drawingAid({ pointer: event, walls, origin: fixed, aids, units });
     const to = targetOf(corner, aid.point);
     if (event.kind === "move") {
       setTarget(to);

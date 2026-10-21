@@ -6,6 +6,7 @@ import { COLLINEAR_TOLERANCE, axisLength, footprint, onLineOfAxis } from "../pla
 import { REFERENCE_LINE_PIXELS, type PreviewShape, type ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { HotspotOf } from "./HotspotActions";
+import type { InputAids } from "./InputAids";
 import { roundToMillimetres } from "./Millimetres";
 import { drawingAid, type ConnectedPoint } from "./DrawingAid";
 
@@ -55,12 +56,12 @@ interface NewPoint {
  */
 export function useSplitMode({
   walls,
-  snapping,
+  aids,
   handleChange,
 }: {
   walls: readonly SceneWall[];
-  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
-  snapping: boolean;
+  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
+  aids: InputAids;
   handleChange: ChangeHandler;
 }): SplitMode {
   const backend = useBackend();
@@ -106,7 +107,7 @@ export function useSplitMode({
     if (point === null) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, snapping });
+    const aid = drawingAid({ pointer: event, walls, aids });
     const to = aid.point;
     if (event.kind === "move") {
       setTarget(to);

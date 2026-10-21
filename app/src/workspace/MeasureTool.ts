@@ -12,6 +12,7 @@ import {
   wallLength,
 } from "../plan/WallPlan";
 import { drawingAid, lineCrossing } from "./DrawingAid";
+import type { InputAids } from "./InputAids";
 import {
   angleText,
   areaSymbol,
@@ -122,13 +123,13 @@ export interface MeasureTool {
 export function useMeasureTool({
   active,
   walls,
-  snapping,
+  aids,
 }: {
   active: boolean;
   /** The walls of the Storey, whose ends and reference lines the points snap to. */
   walls: readonly SceneWall[];
-  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
-  snapping: boolean;
+  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
+  aids: InputAids;
 }): MeasureTool {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -181,7 +182,7 @@ export function useMeasureTool({
     if (!active) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, snapping, edges: true });
+    const aid = drawingAid({ pointer: event, walls, aids, edges: true });
     setAidPreview(aid.preview);
     if (event.kind === "move" && first !== null) {
       setPointer(aid.point.point);
@@ -192,7 +193,7 @@ export function useMeasureTool({
     if (!active) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, snapping, edges: true });
+    const aid = drawingAid({ pointer: event, walls, aids, edges: true });
     const { point } = aid.point;
     const wall = walls.find((candidate) => candidate.entityId === entityId);
     if (first === null && aid.snap === null && wall !== undefined) {
