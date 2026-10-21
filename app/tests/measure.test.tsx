@@ -9,7 +9,13 @@ import {
   type MockWall,
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
-import { expectMeasureReference, findToolButton, switchMeasureReference } from "./shellButtons";
+import {
+  expectMeasureReference,
+  findToolButton,
+  queryMeasureReference,
+  switchMeasureReference,
+  toolButton,
+} from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -358,6 +364,34 @@ function onPlan(plan: HTMLElement, centre: { x: number; y: number }, x: number, 
   const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
   return { clientX: 400 + scale * (x - centre.x), clientY: 300 - scale * (y - centre.y) };
 }
+
+test("the reference of „Messen“ stands only while „Messen“ is on, as the field „Bezug“ of the infobox and not in the topbar, and goes Bezugslinie → Innenkante → Außenkante → Mitte and back", async () => {
+  await openPlan(musterhausBackend());
+  const banner = within(screen.getByRole("banner"));
+  expect(queryMeasureReference()).toBeNull();
+  expect(banner.queryByRole("button", { name: /^Bezug:/ })).toBeNull();
+  // „Messen“ is only a tool of the toolbar.
+  expect(banner.queryByRole("button", { name: "Messen" })).toBeNull();
+
+  fireEvent.click(toolButton("Messen"));
+  await expectMeasureReference("Bezugslinie");
+  expect(banner.queryByRole("button", { name: /^Bezug:/ })).toBeNull();
+  await switchMeasureReference("Bezugslinie");
+  await switchMeasureReference("Innenkante");
+  await switchMeasureReference("Außenkante");
+  await switchMeasureReference("Mitte");
+  await switchMeasureReference("Bezugslinie");
+
+  // Escape switches „Messen“ back to „Auswahl“: the field goes, the reference stays.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(queryMeasureReference()).toBeNull());
+  expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(document.body, { key: "m" });
+  await expectMeasureReference("Innenkante");
+  // A second click on „Messen“ switches it off again.
+  fireEvent.click(toolButton("Messen"));
+  await waitFor(() => expect(queryMeasureReference()).toBeNull());
+});
 
 test("clicks with „Messen“ on two parallel walls show the perpendicular distance of the chosen reference, the axes or the clear width between the inner edges, with its abbreviation", async () => {
   // Axes 4 m apart, 0.24 m thick, reference side in the middle.

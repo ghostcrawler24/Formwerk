@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { ProjectUnits, SceneWall } from "../backend/BackendClient";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useInfobox, useLayoutContract } from "../layout/contract";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import {
   axisArc,
@@ -34,8 +34,8 @@ import {
 export type MeasureReference = "referenceLine" | "inner" | "outer" | "middle";
 
 /**
- * The references in the order the action „Bezug“ goes through them, each with its name and
- * the abbreviation the dimension line carries (Kürzel).
+ * The references in the order the field „Bezug“ of the infobox goes through them, each with
+ * its name and the abbreviation the dimension line carries (Kürzel).
  */
 export const MEASURE_REFERENCES: readonly {
   readonly reference: MeasureReference;
@@ -102,8 +102,9 @@ export interface MeasureTool {
  * clicks make a measurement from the first point to the second, both set by the drawing aid
  * among `walls` (see {@link drawingAid}), which here also snaps onto the long edges of the
  * walls from outside their bodies (Fangart „Kante“). A click on the body of a wall, which
- * snaps to no point, measures the wall instead, at the reference chosen with the action
- * „Bezug“ (see {@link MEASURE_REFERENCES}): its length along the line of the reference
+ * snaps to no point, measures the wall instead, at the reference chosen in the field „Bezug“
+ * of the infobox (see {@link MEASURE_REFERENCES}), which stands there while the tool is on:
+ * its length along the line of the reference
  * (along the arc for an arc wall), thickness, height, area (length × height, without
  * openings until M5) and place (see {@link measurementText}). Such a click right after one
  * on another wall measures between the two instead (see {@link betweenWalls}): the
@@ -150,14 +151,23 @@ export function useMeasureTool({
   const referenceIndex = MEASURE_REFERENCES.findIndex(
     (candidate) => candidate.reference === reference,
   );
-  useAction({
-    id: "measure-reference",
-    label: `Bezug: ${MEASURE_REFERENCES[referenceIndex].name}`,
-    title: "Bezug der Messung an Wänden: Bezugslinie, Innenkante, Außenkante oder Mitte",
-    disabled: !active,
-    run: () =>
-      setReference(MEASURE_REFERENCES[(referenceIndex + 1) % MEASURE_REFERENCES.length].reference),
-  });
+  // While the tool is on, the reference is the field „Bezug“ of the infobox.
+  useInfobox(
+    active
+      ? [
+          {
+            kind: "cycle",
+            id: "measure-reference",
+            label: "Bezug",
+            value: MEASURE_REFERENCES[referenceIndex].name,
+            onNext: () =>
+              setReference(
+                MEASURE_REFERENCES[(referenceIndex + 1) % MEASURE_REFERENCES.length].reference,
+              ),
+          },
+        ]
+      : [],
+  );
 
   const cancel = () => {
     setFirst(null);

@@ -6,11 +6,12 @@
  * - Tools (`group: "tool"`) stand in the toolbar „Werkzeuge“ left of the middle.
  * - The input aids (`group: "snap"`) stand in the snap palette „Fang-Palette“ below the
  *   tools.
- * - The reference of „Messen“ is a button „Bezug: …“ in the topbar.
+ * - The reference of „Messen“ is the field „Bezug“ of the infobox, only while „Messen“ is
+ *   on, with the button „Bezug weiterschalten“.
  * - Commands stay in the topbar (`getByRole("banner")`), which the tests query directly.
  */
 
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect } from "vitest";
 
 /** The tools of the floor plan. */
@@ -72,14 +73,27 @@ export function querySnapButton(name: SnapName): HTMLElement | null {
  * switched on.
  */
 export async function expectMeasureReference(name: string): Promise<void> {
-  expect(await measureReference(name)).toBeEnabled();
+  const field = await measureReference();
+  await waitFor(() => expect(within(field).getByRole("status")).toHaveTextContent(name));
+  expect(within(field).getByRole("button", { name: "Bezug weiterschalten" })).toBeEnabled();
 }
 
 /** Switches the reference of „Messen“, which shows `name`, on to the next one. */
 export async function switchMeasureReference(name: string): Promise<void> {
-  fireEvent.click(await measureReference(name));
+  await expectMeasureReference(name);
+  const field = await measureReference();
+  fireEvent.click(within(field).getByRole("button", { name: "Bezug weiterschalten" }));
 }
 
-function measureReference(name: string): Promise<HTMLElement> {
-  return within(screen.getByRole("banner")).findByRole("button", { name: `Bezug: ${name}` });
+/** The field „Bezug“ of the infobox, or `null` while it is not there (without „Messen“). */
+export function queryMeasureReference(): HTMLElement | null {
+  const infobox = screen.queryByRole("group", INFOBOX);
+  return infobox === null ? null : within(infobox).queryByRole("group", { name: "Bezug" });
+}
+
+const INFOBOX = { name: "Infobox" } as const;
+
+async function measureReference(): Promise<HTMLElement> {
+  const infobox = await screen.findByRole("group", INFOBOX);
+  return within(infobox).findByRole("group", { name: "Bezug" });
 }
