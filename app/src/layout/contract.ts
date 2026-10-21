@@ -185,10 +185,10 @@ export function registrationsById(
 /**
  * A field a component offers the infobox with {@link useInfobox}, like the info box of
  * ArchiCAD: a parameter of the active tool or of the selected component, changeable without
- * a dialog. The shell of M4L shows the infobox in the topbar. A new kind of field (e.g. a
- * choice) is a further member of this union, which the shell then has to show.
+ * a dialog. The shell of M4L shows the infobox in the topbar. A new kind of field is a
+ * further member of this union, which the shell then has to show.
  */
-export type InfoboxField = InfoboxLengthField | InfoboxCycleField;
+export type InfoboxField = InfoboxLengthField | InfoboxCycleField | InfoboxChoiceField;
 
 /**
  * How a length is shown and typed, in the units of the project: the component that offers
@@ -239,4 +239,22 @@ export interface InfoboxCycleField {
   readonly value: string;
   /** Switches to the next value; until the promise settles, the button sends nothing more. */
   readonly onNext: () => void | Promise<void>;
+}
+
+/** One of `options` to choose, e.g. the Assembly of a wall. */
+export interface InfoboxChoiceField {
+  readonly kind: "choice";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Aufbau“. */
+  readonly label: string;
+  /** The value of the project, one of `options` (or none of them, then nothing is chosen). */
+  readonly value: string;
+  /** What can be chosen, in this order: the value and how it is shown. */
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+  /**
+   * Changes the value to `value`, another than the value of the project. The field shows
+   * `value` until the promise settles and sends nothing more, then the value of the project.
+   */
+  readonly onChoose: (value: string) => void | Promise<void>;
 }

@@ -271,7 +271,15 @@ export function useInfobox(fields: readonly InfoboxField[]): void {
             readOnly: field.readOnly ?? false,
             note: field.note ?? null,
           }
-        : { kind: field.kind, id: field.id, label: field.label, value: field.value },
+        : field.kind === "choice"
+          ? {
+              kind: field.kind,
+              id: field.id,
+              label: field.label,
+              value: field.value,
+              options: field.options,
+            }
+          : { kind: field.kind, id: field.id, label: field.label, value: field.value },
     ),
   );
   useEffect(() => {
@@ -292,6 +300,15 @@ export function useInfobox(fields: readonly InfoboxField[]): void {
               parse: (text) => current().format.parse(text),
             },
             onCommit: (metres) => current().onCommit(metres),
+          };
+        }
+        if (field.kind === "choice") {
+          return {
+            ...field,
+            onChoose: (value) => {
+              const found = now(field.id);
+              return found?.kind === "choice" ? found.onChoose(value) : undefined;
+            },
           };
         }
         return {

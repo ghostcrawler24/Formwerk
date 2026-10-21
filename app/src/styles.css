@@ -290,6 +290,11 @@ body {
   min-width: 40px;
 }
 
+.infobox .infobox-choice {
+  width: auto;
+  padding: 2px 6px;
+}
+
 .infobox-next {
   padding: 0 6px;
   border: 1px solid var(--line);

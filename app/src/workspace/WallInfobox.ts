@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type {
+  CadAttributeList,
   ObjectParameter,
   ParameterDefinition,
   ParameterValue,
@@ -23,11 +24,11 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
  * selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in the
  * units of the project; otherwise nothing. Its values come from the parameter list of the
  * wall and from `objectParameters`, loaded anew for every new scene, so the infobox follows
- * Rückgängig, Wiederholen and every other change. „Dicke“ and „Höhe“ go to the core as
- * `changeObjectParameters` (the Undo Step „Einstellungen ändern“); before it the infobox
- * calls `onChange`, so an input begun on the selection stops, and the answer of the backend
- * goes to `handleChange`. „Bezugsseite“ runs `switchReferenceSide`, the run of the action
- * „Bezugsseite“ (`switchReferenceSides`, „Bezugsseite ändern“).
+ * Rückgängig, Wiederholen and every other change. „Aufbau“, „Dicke“ and „Höhe“ go to the
+ * core as `changeObjectParameters` (the Undo Step „Einstellungen ändern“); before it the
+ * infobox calls `onChange`, so an input begun on the selection stops, and the answer of the
+ * backend goes to `handleChange`. „Bezugsseite“ runs `switchReferenceSide`, the run of the
+ * action „Bezugsseite“ (`switchReferenceSides`, „Bezugsseite ändern“).
  */
 export function useWallInfobox({
   selection,
@@ -51,11 +52,12 @@ export function useWallInfobox({
   const wall = walls.find((candidate) => candidate.entityId === selectedId);
   const loaded = useWallParameters(wall === undefined ? null : wall.entityId, walls);
   const presets = wallTool?.presets ?? null;
+  const assemblies = useAssemblyThicknesses(presets !== null && withAssembly(presets), walls);
   const fields =
     wallTool !== null
       ? presets === null
         ? []
-        : wallFields(presetSource(presets), format, {
+        : wallFields(presetSource(presets, assemblies), format, {
             parameter: async (key, value) => {
               const saved = await wallTool.savePresets([{ key, value }]);
               if (saved.status === "error") {
@@ -63,7 +65,7 @@ export function useWallInfobox({
               }
             },
             referenceSide: async () => {
-              const side = presetSource(presets).values.find(
+              const side = presets.parameters.find(
                 (setting) => setting.key === "referenceSide",
               )?.value;
               const saved = await wallTool.savePresets([
@@ -137,20 +139,78 @@ const NEXT_REFERENCE_SIDE: Readonly<Record<string, string>> = {
   right: "left",
 };
 
+/** Whether the Werkzeug-Voreinstellungen `presets` give the next wall an Assembly. */
+function withAssembly(presets: WallPresets): boolean {
+  return presets.parameters.some(({ key, value }) => key === "structure" && value === "assembly");
+}
+
+/**
+ * The total thickness of each Assembly of the open project, by its ID: the sum of the
+ * thicknesses of its layers from `cadAttributes`, loaded while `active` and anew whenever
+ * `scene` (the walls of the view) is a new one, so it follows „Attribute ändern“; `null`
+ * until loaded.
+ */
+function useAssemblyThicknesses(
+  active: boolean,
+  scene: readonly SceneWall[],
+): ReadonlyMap<string, number> | null {
+  const backend = useBackend();
+  const [loaded, setLoaded] = useState<ReadonlyMap<string, number> | null>(null);
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    let current = true;
+    void backend.cadAttributes().then((attributes) => {
+      if (current) {
+        setLoaded(attributes.status === "ok" ? totalThicknesses(attributes.data) : null);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, active, scene]);
+  return active ? loaded : null;
+}
+
+/** The sum of the thicknesses of the layers of each Assembly of `attributes`, by its ID. */
+function totalThicknesses(attributes: readonly CadAttributeList[]): Map<string, number> {
+  const thicknesses = new Map<string, number>();
+  for (const entry of attributes.find((list) => list.kind === "assembly")?.entries ?? []) {
+    const layers = entry.values.find((value) => value.key === "layers")?.value;
+    if (!Array.isArray(layers)) {
+      continue;
+    }
+    const sum = layers.reduce((total, row) => {
+      const thickness = row.find((cell) => cell.key === "thickness")?.value;
+      return total + (typeof thickness === "number" ? thickness : 0);
+    }, 0);
+    // Rounded to a nanometre, so that 0.015 + 0.3 + 0.05 is 0.365.
+    thicknesses.set(entry.id, Math.round(sum * 1e9) / 1e9);
+  }
+  return thicknesses;
+}
+
 /**
  * The next wall of the wall tool as the infobox shows it, from the Werkzeug-Voreinstellungen
- * `presets`: their thickness unless they name an Assembly (then the infobox leaves
- * „Dicke“ out until it can show the Assembly) and their height (read only with a Top
- * Storey, as the parameter list says).
+ * `presets`: their thickness, or with an Assembly its total thickness from `assemblies` (until
+ * known the infobox leaves „Dicke“ out), and their height (read only with a Top Storey, as
+ * the parameter list says).
  */
-function presetSource(presets: WallPresets): WallSource {
+function presetSource(
+  presets: WallPresets,
+  assemblies: ReadonlyMap<string, number> | null,
+): WallSource {
   const value = (key: string) => presets.parameters.find((setting) => setting.key === key)?.value;
   const length = (key: string) => {
     const metres = value(key);
     return typeof metres === "number" ? metres : null;
   };
   return {
-    thickness: value("structure") === "assembly" ? null : length("thickness"),
+    thickness:
+      value("structure") === "assembly"
+        ? (assemblies?.get(String(value("assemblyRef"))) ?? null)
+        : length("thickness"),
     height: length("height"),
     parameters: presets.list,
     values: presets.parameters.map(({ key, value }) => ({ key, value, varied: false })),
@@ -186,14 +246,14 @@ export interface WallFieldChanges {
 }
 
 /**
- * The fields of the infobox for the wall `source`, in their order: „Dicke“ (a length, read
- * only while the parameter list says the thickness does not apply, i.e. with an Assembly,
- * then the total thickness of the Assembly), „Höhe“ (a length, read only while the height
- * does not apply, i.e. with a Top Storey, then the resolved height up to it) and
- * „Bezugsseite“ (the label of its option, with the button to switch on). Each field takes
- * its label from the parameter list; one whose parameter the list lacks, or whose length
- * `source` lacks, is left out. Further
- * fields (Assembly, …) come in here.
+ * The fields of the infobox for the wall `source`, in their order: „Aufbau“ (a choice of
+ * the Assemblies of the project, only while the parameter list says the Assembly applies),
+ * „Dicke“ (a length, read only while the parameter list says the thickness does not apply,
+ * i.e. with an Assembly, then the total thickness of the Assembly), „Höhe“ (a length, read
+ * only while the height does not apply, i.e. with a Top Storey, then the resolved height up
+ * to it) and „Bezugsseite“ (the label of its option, with the button to switch on). Each
+ * field takes its label from the parameter list; one whose parameter the list lacks, or
+ * whose length `source` lacks, is left out. Further fields come in here.
  */
 export function wallFields(
   source: WallSource,
@@ -201,6 +261,18 @@ export function wallFields(
   change: WallFieldChanges,
 ): InfoboxField[] {
   const fields: InfoboxField[] = [];
+  const assembly = parameterOf(source, "assemblyRef");
+  if (assembly !== undefined && applies(source, assembly)) {
+    const value = valueOf(source, "assemblyRef");
+    fields.push({
+      kind: "choice",
+      id: "assembly",
+      label: assembly.label,
+      value: typeof value === "string" ? value : "",
+      options: assembly.options,
+      onChoose: (id) => change.parameter("assemblyRef", id),
+    });
+  }
   const thickness = parameterOf(source, "thickness");
   if (thickness !== undefined && source.thickness !== null) {
     const readOnly = !applies(source, thickness);

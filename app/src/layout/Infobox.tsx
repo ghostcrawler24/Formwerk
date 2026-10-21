@@ -1,6 +1,11 @@
 import { useId, useRef, useState } from "react";
 
-import { useInfoboxFields, type InfoboxCycleField, type InfoboxLengthField } from "./contract";
+import {
+  useInfoboxFields,
+  type InfoboxChoiceField,
+  type InfoboxCycleField,
+  type InfoboxLengthField,
+} from "./contract";
 
 /**
  * The infobox: the fields offered with `useInfobox`, side by side, like the info box of
@@ -14,6 +19,8 @@ export function Infobox() {
       {fields.map((field) =>
         field.kind === "length" ? (
           <LengthField key={field.id} field={field} />
+        ) : field.kind === "choice" ? (
+          <ChoiceField key={field.id} field={field} />
         ) : (
           <CycleField key={field.id} field={field} />
         ),
@@ -133,5 +140,53 @@ function CycleField({ field }: { field: InfoboxCycleField }) {
         ↻
       </button>
     </div>
+  );
+}
+
+/**
+ * One of the options to choose. The chosen one shows until `onChoose` settles, and nothing
+ * more is chosen meanwhile; then, and whenever the value of the project changes, the field
+ * shows that value again. A value of the project that is no option shows as an empty entry.
+ */
+function ChoiceField({ field }: { field: InfoboxChoiceField }) {
+  // What was chosen; `null` while the field shows the value of the project.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [lastShown, setLastShown] = useState(field.value);
+  if (lastShown !== field.value) {
+    setLastShown(field.value);
+    setChosen(null);
+  }
+  const choosing = useRef(false);
+  async function choose(value: string) {
+    if (choosing.current || value === field.value) {
+      return;
+    }
+    choosing.current = true;
+    setChosen(value);
+    try {
+      await field.onChoose(value);
+    } finally {
+      choosing.current = false;
+      setChosen(null);
+    }
+  }
+  const known = field.options.some((option) => option.value === field.value);
+  return (
+    <label className="infobox-field">
+      <span className="infobox-label">{field.label}</span>
+      <select
+        className="field-input infobox-choice"
+        aria-label={field.label}
+        value={chosen ?? field.value}
+        onChange={(event) => void choose(event.target.value)}
+      >
+        {known ? null : <option value={field.value}>–</option>}
+        {field.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

@@ -461,7 +461,7 @@ test("with „Wand“ on, a preset the backend does not save shows its message a
   await waitFor(() => expect(height).toHaveValue("2.80"));
 });
 
-test("with „Wand“ on and an Assembly and a Top Storey in the presets, the infobox leaves the thickness out and shows the height read-only", async () => {
+test("with „Wand“ on and an Assembly and a Top Storey in the presets, the infobox offers the Assembly, shows its total thickness and the height read-only, and a new Assembly goes into the presets", async () => {
   const project = musterhaus();
   project.storeys = [
     ...project.storeys,
@@ -475,14 +475,160 @@ test("with „Wand“ on and an Assembly and a Top Storey in the presets, the in
     },
   });
   const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
-  await openPlan(backend);
+  const createWall = vi.spyOn(backend, "createWall");
+  const changeObjectParameters = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
   fireEvent.click(await findToolButton("Wand"));
 
   const height = await heightField();
   expect(height).toHaveAttribute("readonly");
   expect(height).toHaveAccessibleDescription("Höhe bis zum oberen Geschoss");
-  expect(within(infobox()).queryByRole("textbox", { name: "Dicke" })).toBeNull();
   fireEvent.change(height, { target: { value: "2.5" } });
   fireEvent.keyDown(height, { key: "Enter" });
   expect(saveToolPresets).not.toHaveBeenCalled();
+
+  const assembly = await assemblyField();
+  expect(assembly).toHaveValue("assembly-001");
+  // „Außenwand verputzt“, 0.365 m in all.
+  const thickness = await thicknessField();
+  await waitFor(() => expect(thickness).toHaveValue("0.37"));
+  expect(thickness).toHaveAttribute("readonly");
+  expect(thickness).toHaveAccessibleDescription("Dicke aus dem Aufbau");
+
+  fireEvent.change(assembly, { target: { value: "assembly-002" } });
+
+  await waitFor(() => expect(assembly).toHaveValue("assembly-002"));
+  // „Innenwand“, 0.145 m in all.
+  await waitFor(() => expect(thickness).toHaveValue("0.15"));
+  expect(saveToolPresets.mock.calls).toEqual([
+    ["wall", [{ key: "assemblyRef", value: "assembly-002" }]],
+  ]);
+  expect(changeObjectParameters).not.toHaveBeenCalled();
+  expect(command("Rückgängig")).toBeDisabled();
+
+  // From (0, 1.5) to (4, 1.5), between the two walls.
+  fireEvent.click(plan, { clientX: 104, clientY: 300 });
+  fireEvent.click(plan, { clientX: 696, clientY: 300 });
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall.mock.calls[0][0].parameters).toEqual(
+    expect.arrayContaining([
+      { key: "structure", value: "assembly" },
+      { key: "assemblyRef", value: "assembly-002" },
+    ]),
+  );
+});
+
+test("with „Wand“ on, an Assembly the backend does not save shows its message as a toast, and the field the Assembly of the presets", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+    toolPresets: { wall: { structure: "assembly", assemblyRef: "assembly-001" } },
+  });
+  vi.spyOn(backend, "saveToolPresets").mockResolvedValueOnce({
+    status: "error",
+    error: { message: "Die Werkzeug-Voreinstellungen konnten nicht gespeichert werden." },
+  });
+  await openPlan(backend);
+  fireEvent.click(await findToolButton("Wand"));
+  const assembly = await assemblyField();
+
+  fireEvent.change(assembly, { target: { value: "assembly-002" } });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Die Werkzeug-Voreinstellungen konnten nicht gespeichert werden.",
+  );
+  await waitFor(() => expect(assembly).toHaveValue("assembly-001"));
+});
+
+/**
+ * Gives the selected wall the Assembly `assembly` (of the mock: „Außenwand verputzt“
+ * `assembly-001`, 0.365 m in all, or „Innenwand“ `assembly-002`, 0.145 m) with the settings
+ * dialog.
+ */
+async function giveAssembly(assembly: string): Promise<void> {
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  fireEvent.change(await within(dialog).findByRole("combobox", { name: "Dicke oder Aufbau" }), {
+    target: { value: "assembly" },
+  });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Aufbau" }), {
+    target: { value: assembly },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+
+/** The field „Aufbau“ of the infobox, once it is there. */
+async function assemblyField(): Promise<HTMLSelectElement> {
+  return (await within(infobox()).findByRole("combobox", { name: "Aufbau" })) as HTMLSelectElement;
+}
+
+test("a wall with an Assembly offers the Assemblies of the project to choose; a new one goes to the core as „Einstellungen ändern“, into the wall, and Rückgängig takes it back", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  await thicknessField();
+  expect(within(infobox()).queryByRole("combobox", { name: "Aufbau" })).toBeNull();
+
+  await giveAssembly("assembly-001");
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const field = await assemblyField();
+  expect(field).toHaveValue("assembly-001");
+  expect(within(field).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Außenwand verputzt",
+    "Innenwand",
+  ]);
+  expect(
+    field.compareDocumentPosition(await thicknessField()) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+
+  fireEvent.change(field, { target: { value: "assembly-002" } });
+
+  await waitFor(() => expect(field).toHaveValue("assembly-002"));
+  expect(change).toHaveBeenCalledOnce();
+  expect(change).toHaveBeenCalledWith(
+    ["wall-001"],
+    [{ key: "assemblyRef", value: "assembly-002" }],
+  );
+  // „Innenwand“, 0.145 m in all.
+  await waitFor(async () => expect(await thicknessField()).toHaveValue("0.15"));
+  expect(await thicknessField()).toHaveAttribute("readonly");
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute(
+      "title",
+      "Rückgängig: Einstellungen ändern (Strg+Z)",
+    ),
+  );
+  const saved = await backend.objectParameters(["wall-001"]);
+  expect(saved.status === "ok" && saved.data.find(({ key }) => key === "assemblyRef")?.value).toBe(
+    "assembly-002",
+  );
+
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await waitFor(() => expect(field).toHaveValue("assembly-001"));
+});
+
+test("an Assembly the core blocks shows its message as a toast, and the field the Assembly of the project", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  await thicknessField();
+  await giveAssembly("assembly-001");
+  const before = await backend.projectState();
+  if (before.status !== "ok") {
+    throw new Error(before.error.message);
+  }
+  const message =
+    "Die Einstellungen wurden nicht geändert: wall wall-001 parameters.assemblyRef is unknown";
+  vi.spyOn(backend, "changeObjectParameters").mockResolvedValueOnce({
+    status: "ok",
+    data: { status: "blocked", report: [], message, state: before.data },
+  });
+  const field = await assemblyField();
+
+  fireEvent.change(field, { target: { value: "assembly-002" } });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  await waitFor(() => expect(field).toHaveValue("assembly-001"));
+  expect(await thicknessField()).toHaveValue("0.37");
 });
