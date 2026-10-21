@@ -4,6 +4,8 @@ import type { ChangeHandler } from "./Changes";
 import { useHistoryActions } from "./History";
 import { useModelCommitAction } from "./ModelCommitDialog";
 import { useProjectSettingsAction } from "./ProjectSettingsDialog";
+import type { SpecialSnap } from "./SpecialSnap";
+import { useSpecialSnapAction } from "./SpecialSnapDialog";
 import { useStoreysAction } from "./StoreysDialog";
 import { useThreeDAction } from "./ThreeDView";
 import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
@@ -17,7 +19,8 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * editors (menu „Attribute“), „Arbeitsumgebung“ (menu „Einstellungen“), „3D“ and the switch
  * „Fang“, pressed while `snapping` is on, which hands the other state to `onSnappingChange`,
  * and the switch „Raster“, pressed while the construction grid is shown (`gridVisible`),
- * which hands the other state to `onGridVisibleChange`. It shows nothing itself.
+ * which hands the other state to `onGridVisibleChange`, and „Sonderfang“, pressed while
+ * `specialSnap` is chosen, which opens its dialog. It shows nothing itself.
  */
 export function ProjectActions({
   undo,
@@ -28,6 +31,7 @@ export function ProjectActions({
   onSnappingChange,
   gridVisible,
   onGridVisibleChange,
+  specialSnap,
 }: {
   undo: string | null;
   redo: string | null;
@@ -37,6 +41,7 @@ export function ProjectActions({
   onSnappingChange: (snapping: boolean) => void;
   gridVisible: boolean;
   onGridVisibleChange: (visible: boolean) => void;
+  specialSnap: SpecialSnap | null;
 }): null {
   useHistoryActions({ undo, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction();
@@ -60,5 +65,6 @@ export function ProjectActions({
     pressed: gridVisible,
     run: () => onGridVisibleChange(!gridVisible),
   });
+  useSpecialSnapAction(specialSnap);
   return null;
 }

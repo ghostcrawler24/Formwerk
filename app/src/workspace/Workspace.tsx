@@ -19,6 +19,7 @@ import {
 } from "./ObjectSettingsDialog";
 import { ProjectActions } from "./ProjectActions";
 import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSettingsDialog";
+import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
@@ -197,6 +198,7 @@ function workspaceRegistrations({
                 environment: { ...aids.environment, grid: { ...aids.environment.grid, visible } },
               }))
             }
+            specialSnap={inputAids.specialSnap}
           />
           <Topbar projectName={project.name} onCloseProject={closeProject} />
         </>
@@ -282,6 +284,17 @@ function workspaceRegistrations({
         <WorkEnvironmentDialog
           environment={inputAids.environment}
           onChange={(environment) => setInputAids((aids) => ({ ...aids, environment }))}
+        />
+      ),
+    },
+    {
+      id: SPECIAL_SNAP_DIALOG,
+      title: "Sonderfang",
+      place: "dialog",
+      component: (
+        <SpecialSnapDialog
+          specialSnap={inputAids.specialSnap}
+          onChange={(specialSnap) => setInputAids((aids) => ({ ...aids, specialSnap }))}
         />
       ),
     },

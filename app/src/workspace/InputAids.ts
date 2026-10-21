@@ -1,4 +1,5 @@
 import type { ProjectPoint } from "../viewport";
+import type { SpecialSnap } from "./SpecialSnap";
 import { DEFAULT_WORK_ENVIRONMENT, type WorkEnvironment } from "./WorkEnvironment";
 
 /**
@@ -29,6 +30,12 @@ export interface InputAids {
    * pointer snaps onto it (`"userOrigin"`, right after a wall end, connected to nothing).
    */
   readonly userOrigin: ProjectPoint | null;
+  /**
+   * The special snap (Sonderfang) chosen in the dialog „Sonderfang“ of the topbar: „Teilung“
+   * with *n* parts or „Abstand“ with a length; `null` for none. It stays chosen over every
+   * wall and tab until the user chooses none; Alt lifts it, like every snap to points.
+   */
+  readonly specialSnap: SpecialSnap | null;
 }
 
 /** The input aids when a project opens: „Fang“ on, the user origin on the project zero point. */
@@ -36,4 +43,5 @@ export const DEFAULT_INPUT_AIDS: InputAids = {
   snapping: true,
   environment: DEFAULT_WORK_ENVIRONMENT,
   userOrigin: null,
+  specialSnap: null,
 };

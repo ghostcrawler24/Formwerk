@@ -277,8 +277,10 @@ export interface PreviewOutlines {
  * tool goes out from onto the reference line of a wall (`"perpendicular"`, „Lot“),
  * or a point on the reference line of a wall
  * between its ends (`"referenceLine"`, „Auf Bezugslinie“), or a point on a long edge of a
- * wall (`"edge"`, „Kante“), or the user origin (`"userOrigin"`, „Benutzerursprung“). A new
- * kind is a new value here and a symbol in the viewport.
+ * wall (`"edge"`, „Kante“), or the user origin (`"userOrigin"`, „Benutzerursprung“), or a
+ * point of the special snap (Sonderfang) on a reference line: a division point
+ * (`"division"`, „Teilung 1/3“) or a point at a distance from an end (`"distance"`, „Abstand
+ * 1.20 m“). A new kind is a new value here and a symbol in the viewport.
  */
 export type SnapKind =
   | "endpoint"
@@ -287,7 +289,9 @@ export type SnapKind =
   | "perpendicular"
   | "referenceLine"
   | "edge"
-  | "userOrigin";
+  | "userOrigin"
+  | "division"
+  | "distance";
 
 /**
  * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the
@@ -1832,7 +1836,8 @@ function overScene<T extends Line | Points>(shape: T): T {
  * to 1 for half its size: a square on a wall end, a triangle on a middle, a diamond on an
  * intersection, the sign ⊥ on the foot of a perpendicular,
  * a cross on a reference line, two parallel bars on an edge, an upright
- * cross in a square on the user origin.
+ * cross in a square on the user origin, a bar across a line through the point for a division
+ * point, a bar with a short arrow tip for a point at a distance.
  */
 function snapSymbol(snap: SnapKind): PlanSegment[] {
   switch (snap) {
@@ -1904,6 +1909,44 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
         [
           [0, -1],
           [0, 1],
+        ],
+      ];
+    case "division":
+      return [
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [0, -1],
+          [0, 1],
+        ],
+        [
+          [-0.5, -1],
+          [0.5, -1],
+        ],
+        [
+          [-0.5, 1],
+          [0.5, 1],
+        ],
+      ];
+    case "distance":
+      return [
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [1, -1],
+          [1, 1],
+        ],
+        [
+          [1, 0],
+          [0.4, 0.5],
+        ],
+        [
+          [1, 0],
+          [0.4, -0.5],
         ],
       ];
   }

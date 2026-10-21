@@ -12,7 +12,8 @@ import {
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
-import { directionDegrees, directionText, lengthWithSymbol } from "./Units";
+import { specialSnapText, type SpecialSnap } from "./SpecialSnap";
+import { DEFAULT_UNITS, directionDegrees, directionText, lengthWithSymbol } from "./Units";
 
 /*
  * The drawing aid (Zeichenhilfe) of M3.1, one for every tool that sets points: the snap to
@@ -134,6 +135,53 @@ function snapToReferenceLine(
     point: toNanometres(pointBeside(nearest.wall, nearest.along, 0)),
     connections: [],
     bodies: [nearest.wall.entityId],
+  };
+}
+
+/**
+ * The point of the special snap `special` (Sonderfang) on the reference line of one of
+ * `walls` nearest to `point`, within `radius`: with „Teilung“ the points dividing the length
+ * of the wall (along the arc on an arc wall) into equal parts, e.g. „Teilung 1/3“; with
+ * „Abstand“ the points that far from either end, strictly between the ends, e.g. „Abstand
+ * 1.20 m“ in `units`. It lies on the reference line, so a wall ending there is connected to
+ * the body of that wall (T). `null` if there is none; of two equally near, the first in the
+ * order of `walls` wins.
+ */
+function snapToSpecial(
+  point: ProjectPoint,
+  radius: number,
+  walls: readonly SceneWall[],
+  special: SpecialSnap,
+  units: ProjectUnits,
+): (ConnectedPoint & { readonly text: string }) | null {
+  const points = walls.flatMap((wall) => {
+    const length = wallLength(wall);
+    if (!(length > 0)) {
+      return [];
+    }
+    const alongs: { along: number; text: string }[] =
+      special.kind === "division"
+        ? Array.from({ length: special.parts - 1 }, (_, index) => ({
+            along: ((index + 1) * length) / special.parts,
+            text: `Teilung ${index + 1}/${special.parts}`,
+          }))
+        : special.metres < length
+          ? [special.metres, length - special.metres].map((along) => ({
+              along,
+              text: specialSnapText(special, units),
+            }))
+          : [];
+    return alongs.map(({ along, text }) => ({ wall, at: pointBeside(wall, along, 0), text }));
+  });
+  const nearest = nearestWithin(points, radius, ({ at }) => distanceTo(point, at));
+  if (nearest === null) {
+    return null;
+  }
+  return {
+    point: toNanometres(nearest.at),
+    connections: [],
+    bodies: [nearest.wall.entityId],
+    text: nearest.text,
   };
 }
 
@@ -501,6 +549,8 @@ export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   referenceLine: "Auf Bezugslinie",
   edge: "Kante",
   userOrigin: "Benutzerursprung",
+  division: "Teilung",
+  distance: "Abstand",
 };
 
 /**
@@ -638,7 +688,9 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
  * The drawing aid (Zeichenhilfe), one for every tool that sets points: the point the pointer
  * of `input` sets among its walls. In this order it is a wall end it snaps to (see
  * {@link snapToWallEnd}), the user origin of `aids` (see {@link snapToUserOrigin}), the
- * middle of a wall (see {@link snapToMidpoint}), the crossing of two reference lines (see
+ * middle of a wall (see {@link snapToMidpoint}), a point of the special snap chosen in
+ * `aids.specialSnap` (Teilung, Abstand; see {@link snapToSpecial}), with its own hint text,
+ * e.g. „Teilung 1/3“, the crossing of two reference lines (see
  * {@link snapToIntersection}), with `origin` the foot of the perpendicular from there onto
  * a reference line (see {@link snapToPerpendicular}), a point on a reference line it snaps to (see
  * {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
@@ -698,11 +750,20 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
     point: angled?.point ?? pointToMillimetres(at),
     connections: [],
   };
-  // The kinds of snap in their order of precedence; the first that snaps wins.
-  const kinds: [SnapKind, () => ConnectedPoint | null][] = [
+  const special = aids.specialSnap;
+  // The kinds of snap in their order of precedence; the first that snaps wins. A kind may
+  // bring its own hint text instead of its text in SNAP_TEXTS.
+  const kinds: [SnapKind, () => (ConnectedPoint & { readonly text?: string }) | null][] = [
     ["endpoint", () => snapToWallEnd(around, radius, walls)],
     ["userOrigin", () => snapToUserOrigin(around, radius, aids.userOrigin)],
     ["midpoint", () => snapToMidpoint(around, radius, walls)],
+    [
+      special?.kind ?? "division",
+      () =>
+        special === null
+          ? null
+          : snapToSpecial(around, radius, walls, special, input.units ?? DEFAULT_UNITS),
+    ],
     ["intersection", () => snapToIntersection(around, radius, walls)],
     ["perpendicular", () => snapToPerpendicular(around, radius, walls, origin)],
     [
@@ -723,23 +784,24 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
     ],
   ];
   const pointSnap = aids.snapping && pointer.alt !== true;
-  let snapped: { snap: SnapKind; point: ConnectedPoint } | null = null;
+  let snapped: { snap: SnapKind; point: ConnectedPoint; text: string } | null = null;
   for (const [snap, snapTo] of pointSnap ? kinds : []) {
-    const point = snapTo();
-    if (point !== null) {
-      snapped = { snap, point };
+    const found = snapTo();
+    if (found !== null) {
+      const { text = SNAP_TEXTS[snap], ...point } = found;
+      snapped = { snap, point, text };
       break;
     }
   }
   const point = snapped?.point ?? free;
   const preview: PreviewShape[] = [];
   if (snapped !== null) {
-    const { snap } = snapped;
+    const { snap, text } = snapped;
     preview.push({
       kind: "snapMarker",
       snap,
       point: point.point,
-      text: SNAP_TEXTS[snap],
+      text,
     });
   }
   if (angled !== null) {
