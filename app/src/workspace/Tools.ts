@@ -11,6 +11,7 @@ import type {
   ViewportPointer,
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import type { ContextMenuItem } from "./ContextMenu";
 import { useCornerMode } from "./CornerMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useJoinCornersAction } from "./CornerJoin";
@@ -66,6 +67,17 @@ export interface Tools {
   readonly onDrag: (drag: ViewportDrag) => void;
   /** Hands the tools the ID of a double-clicked component, `null` beside every one. */
   readonly onDoublePick: (entityId: string | null) => void;
+  /**
+   * Hands the tools a right click, like {@link onPick}. Whether the context menu opens,
+   * with {@link contextMenu} for the selection.
+   */
+  readonly onContextPick: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => boolean;
+  /** The entries of the context menu: „Löschen“, „Bezugsseite“ and „Eigenschaften“. */
+  readonly contextMenu: readonly ContextMenuItem[];
 }
 
 /**
@@ -121,6 +133,16 @@ export interface Tools {
  * track lines. Escape clears the kept points first (after cancelling „Benutzerursprung
  * setzen“), and so do the end of a tool (a change to the project, a measurement) and
  * choosing a tool; a new tab starts without them. With Alt or „Fang“ off nothing is kept.
+ *
+ * A right click cancels at once what Escape would take back step by step of a begun action
+ * („Benutzerursprung setzen“, the first point of a measurement, a mode of „Auswahl“, the
+ * first point of a wall) and then does nothing else; the standing measurements stay. It
+ * clears the kept points of the track as well, which alone do not keep the menu shut.
+ * Otherwise, with „Auswahl“ on a component, it opens the context menu: on a component not
+ * selected after selecting exactly it, on a selected one for the whole selection. Its
+ * entries run „Löschen“ and „Bezugsseite“, the same as the actions; „Eigenschaften“ is
+ * greyed out until the settings dialog comes to it (#96). Beside every component, and with
+ * „Wand“ or „Messen“ on, it opens nothing and the selection stays.
  */
 export function useTools({
   storeyId,
@@ -377,9 +399,14 @@ export function useTools({
       }
     },
   });
-  useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
+  const deletion = useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
   useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
-  useReferenceSideAction({ selection, walls: scene.walls, onSwitch: cancelEdit, handleChange });
+  const referenceSide = useReferenceSideAction({
+    selection,
+    walls: scene.walls,
+    onSwitch: cancelEdit,
+    handleChange,
+  });
 
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {
@@ -466,5 +493,28 @@ export function useTools({
         selection.drag(drag);
       }
     },
+    onContextPick: (entityId) => {
+      // Every one is called: a right click cancels all that is begun at once.
+      const cancelled = [
+        userOrigin.cancel(),
+        measureTool.cancel(),
+        cancelEdit(),
+        wallTool.cancel(),
+      ].includes(true);
+      clearTrack();
+      if (cancelled || tool !== "selection" || entityId === null) {
+        return false;
+      }
+      if (!selection.ids.has(entityId)) {
+        selection.click(entityId, false);
+      }
+      return true;
+    },
+    contextMenu: [
+      { id: "delete", label: "Löschen", ...deletion },
+      { id: "reference-side", label: "Bezugsseite", ...referenceSide },
+      // The settings dialog of M3 comes to the menu with #96.
+      { id: "properties", label: "Eigenschaften", disabled: true, run: () => {} },
+    ],
   };
 }

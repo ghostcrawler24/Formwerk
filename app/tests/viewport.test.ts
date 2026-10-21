@@ -486,6 +486,28 @@ test("the scale goes to onScale when the viewport opens and after each zoom; mov
   expect(onScale).toHaveBeenCalledTimes(reports);
 });
 
+test("a right click reports the component and the hotspots under the pointer as onContextPick, not as onPick or onPointer, and keeps the browser's menu shut", () => {
+  const onPick = vi.fn();
+  const onPointer = vi.fn();
+  const onContextPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onPointer, onContextPick });
+  viewport.setScene({ meshes: [wall001, wall002] });
+
+  // (2, 3) on wall-002; (2, 1.5) between the walls.
+  const onWall = fireEvent.contextMenu(host, { button: 2, clientX: 500, clientY: 150 });
+  const beside = fireEvent.contextMenu(host, { button: 2, clientX: 500, clientY: 225 });
+
+  // fireEvent gives false when the default, the browser's menu, was prevented.
+  expect([onWall, beside]).toEqual([false, false]);
+  expect(onPick).not.toHaveBeenCalled();
+  expect(onPointer).not.toHaveBeenCalled();
+  expect(onContextPick.mock.calls.map(([entityId]) => entityId)).toEqual(["wall-002", null]);
+  const [, pointer, hotspots] = onContextPick.mock.calls[0];
+  expectPointer(pointer, "click", { x: 2, y: 3 });
+  expect(hotspots).toEqual([{ kind: "body", entityId: "wall-002" }]);
+  expect(onContextPick.mock.calls[1][2]).toEqual([]);
+});
+
 /*
  * Durchscheinen (#85): der Storey darunter blass unter der Szene, nicht treffbar.
  */

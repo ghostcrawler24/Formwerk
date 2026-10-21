@@ -38,6 +38,12 @@ export interface ViewportViewProps {
   ) => void;
   /** See {@link ViewportOptions.onDoublePick}. */
   onDoublePick?: (entityId: string | null) => void;
+  /** See {@link ViewportOptions.onContextPick}. */
+  onContextPick?: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => void;
   /** See {@link ViewportOptions.onPointer}. */
   onPointer?: (pointer: ViewportPointer) => void;
   /** See {@link ViewportOptions.onDrag}. */
@@ -73,6 +79,7 @@ export function ViewportView({
   grid = null,
   onPick,
   onDoublePick,
+  onContextPick,
   onPointer,
   onDrag,
   onScale,
@@ -83,9 +90,9 @@ export function ViewportView({
   const showAll = useRef(false);
   const shownAllSignal = useRef(showAllSignal);
   // The latest handlers, so that new functions on every render reach the same viewport.
-  const handlers = useRef({ onPick, onDoublePick, onPointer, onDrag, onScale });
+  const handlers = useRef({ onPick, onDoublePick, onContextPick, onPointer, onDrag, onScale });
   useLayoutEffect(() => {
-    handlers.current = { onPick, onDoublePick, onPointer, onDrag, onScale };
+    handlers.current = { onPick, onDoublePick, onContextPick, onPointer, onDrag, onScale };
   });
 
   useLayoutEffect(() => {
@@ -97,6 +104,8 @@ export function ViewportView({
       onPick: (entityId, pointer, hotspots) =>
         handlers.current.onPick?.(entityId, pointer, hotspots),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),
+      onContextPick: (entityId, pointer, hotspots) =>
+        handlers.current.onContextPick?.(entityId, pointer, hotspots),
       onPointer: (pointer) => handlers.current.onPointer?.(pointer),
       onDrag: (drag) => handlers.current.onDrag?.(drag),
       onScale: (pixelsPerMetre) => handlers.current.onScale?.(pixelsPerMetre),

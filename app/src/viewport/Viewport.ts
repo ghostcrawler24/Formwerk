@@ -447,6 +447,16 @@ export interface ViewportOptions {
    */
   readonly onDoublePick?: (entityId: string | null) => void;
   /**
+   * A right click: built like `onPick`, with the component and the hotspots under the
+   * pointer, but no `onPick` and no `onPointer`, e.g. for a context menu. The browser's
+   * own menu does not open.
+   */
+  readonly onContextPick?: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => void;
+  /**
    * The pointer moved or clicked; not while the middle button moves the view. During a
    * drag it moves, but there is no click.
    */
@@ -1136,13 +1146,30 @@ export class Viewport {
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
-          const meshes = this.#pick(event);
-          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
-          this.#options.onPick?.(bodies[0] ?? null, pointer, [
-            ...this.#endpoints(point),
-            ...this.#referenceLinesAt(point),
-            ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
-          ]);
+          const hit = this.#hitAt(event, point);
+          this.#options.onPick?.(hit.entityId, pointer, hit.hotspots);
+        }
+      },
+      options,
+    );
+    host.addEventListener(
+      "contextmenu",
+      (event) => {
+        event.preventDefault();
+        const point = this.#toProject(event);
+        if (point !== null) {
+          const hit = this.#hitAt(event, point);
+          this.#options.onContextPick?.(
+            hit.entityId,
+            {
+              kind: "click",
+              point,
+              shift: event.shiftKey,
+              alt: event.altKey,
+              pixelsPerMetre: this.#pixelsPerMetre,
+            },
+            hit.hotspots,
+          );
         }
       },
       options,
@@ -1153,9 +1180,7 @@ export class Viewport {
         // With Space held a double click opens nothing: it belongs to moving the view.
         const point = event.button === 0 && !this.#spaceHeld ? this.#toProject(event) : null;
         if (point !== null) {
-          const meshes = this.#pick(event);
-          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
-          this.#options.onDoublePick?.(bodies[0] ?? null);
+          this.#options.onDoublePick?.(this.#hitAt(event, point).entityId);
         }
       },
       options,
@@ -1318,6 +1343,27 @@ export class Viewport {
     }
     const point = new Vector3(device.x, device.y, 0).unproject(this.#camera);
     return { x: point.x, y: point.y };
+  }
+
+  /**
+   * What a click at `point` (from `event`) hits: the topmost component, or none, and every
+   * hotspot there: end points, reference lines and the bodies, a display mesh under the
+   * pointer or else a long edge beside it.
+   */
+  #hitAt(
+    event: MouseEvent,
+    point: ProjectPoint,
+  ): { entityId: string | null; hotspots: ViewportHotspot[] } {
+    const meshes = this.#pick(event);
+    const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
+    return {
+      entityId: bodies[0] ?? null,
+      hotspots: [
+        ...this.#endpoints(point),
+        ...this.#referenceLinesAt(point),
+        ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
+      ],
+    };
   }
 
   /**

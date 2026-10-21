@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
@@ -11,6 +11,7 @@ import {
   type ViewportPointer,
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { ContextMenu } from "./ContextMenu";
 import { fromUserOrigin, type InputAids } from "./InputAids";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PointerInput } from "./PointerInput";
@@ -48,7 +49,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
  * in the middle again. The status bar shows the scale of the plan („1:n“ at 96 CSS px per
  * inch), anew after every zoom. Over its top left corner the {@link StoreySwitcher} lists
- * the `storeys` of the project.
+ * the `storeys` of the project. A right click on a component opens the context menu of the
+ * tools at the pointer (see {@link useTools}); it closes when the plan goes, e.g. with
+ * another tab.
  */
 export function FloorPlan({
   storey,
@@ -131,9 +134,20 @@ export function FloorPlan({
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
   useShortcuts({ Home: showAll });
+  // Where the last right click was on the screen, and where the context menu is open.
+  const rightClick = useRef({ x: 0, y: 0 });
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   return (
-    <div className="floor-plan" onPointerMove={trackPointer}>
+    // A right click reaches this before the viewport, which reports it without its place on
+    // the screen.
+    <div
+      className="floor-plan"
+      onPointerMove={trackPointer}
+      onContextMenuCapture={(event) => {
+        rightClick.current = { x: event.clientX, y: event.clientY };
+      }}
+    >
       <ViewportView
         label={floorPlanTitle(storey)}
         scene={scene}
@@ -144,6 +158,11 @@ export function FloorPlan({
         grid={aids.environment.grid.visible ? aids.environment.grid : null}
         onPick={tools.onPick}
         onDoublePick={tools.onDoublePick}
+        onContextPick={(entityId, pointer, hotspots) => {
+          if (tools.onContextPick(entityId, pointer, hotspots)) {
+            setMenu(rightClick.current);
+          }
+        }}
         onPointer={followPointer}
         onDrag={tools.onDrag}
         onScale={followScale}
@@ -160,6 +179,9 @@ export function FloorPlan({
       </div>
       <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
+      {menu !== null && (
+        <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
+      )}
     </div>
   );
 }
