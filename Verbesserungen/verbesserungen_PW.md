@@ -1,7 +1,7 @@
 
 ## Noch Offen:
 
-
+    
 
 
 
@@ -11,6 +11,8 @@ Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 
 
 ## verbessert: 
+
+    messen soll die selben funktionen wie bei ArchiCAD haben und keine Masslinien. Messen ist auch komplet temorär. (zugeordnet am 21.10.2026 zu M3.3: Nachtrag in https://github.com/ghostcrawler24/Formwerk/issues/136, Umfang in docs/plan.md, beschrieben in Documentation/ui/ui-README.md unter „M3.1: Messen“)
 
     Archicad-Kernfunktionen übernehmen 21.10.2026 (übernommen am 21.10.2026 in Documentation/archicad-funktionen.md mit Leitplanken für Textformat, Git, Node-Flow und Modularität,
     dazu cad-attribute.md, zone.md, oeffnung.md, verschneidung.md, bim-daten/, ui-README.md, plaene-README.md, 2d-annotationen.md, Speicher-, Git- und Node-Seiten, GLOSSARY.md und docs/plan.md M3.2–M3.4, M18–M22):
