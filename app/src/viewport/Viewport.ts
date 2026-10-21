@@ -283,8 +283,9 @@ export interface PreviewOutlines {
  * point of the special snap (Sonderfang) on a reference line: a division point
  * (`"division"`, „Teilung 1/3“) or a point at a distance from an end (`"distance"`, „Abstand
  * 1.20 m“), or a crossing of the construction grid (`"gridPoint"`, „Rasterpunkt“) or a point
- * on one of its lines (`"gridLine"`, „Rasterlinie“). A new kind is a new value here and a
- * symbol in the viewport.
+ * on one of its lines (`"gridLine"`, „Rasterlinie“), or the crossing of two track lines
+ * (`"guideCrossing"`, „Schnitt zweier Spurlinien“) or a point on a track line
+ * (`"guideLine"`, „Spurlinie“). A new kind is a new value here and a symbol in the viewport.
  */
 export type SnapKind =
   | "endpoint"
@@ -298,6 +299,8 @@ export type SnapKind =
   | "userOrigin"
   | "division"
   | "distance"
+  | "guideCrossing"
+  | "guideLine"
   | "gridPoint"
   | "gridLine";
 
@@ -1858,7 +1861,8 @@ function circleCorners(x: number, y: number, radius: number): [number, number][]
  * two parallel bars on an edge, an upright
  * cross in a square on the user origin, a bar across a line through the point for a division
  * point, a bar with a short arrow tip for a point at a distance, a small upright cross on a
- * grid crossing, a short bar with a tick on a grid line.
+ * grid crossing, a short bar with a tick on a grid line, an upright cross in an octagon on
+ * the crossing of two track lines, a short dash on a track line (whose guide line shows it).
  */
 function snapSymbol(snap: SnapKind): PlanSegment[] {
   switch (snap) {
@@ -1988,6 +1992,34 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
         [
           [1, 0],
           [0.4, -0.5],
+        ],
+      ];
+    case "guideCrossing":
+      return [
+        ...edges([
+          [-0.5, -1],
+          [0.5, -1],
+          [1, -0.5],
+          [1, 0.5],
+          [0.5, 1],
+          [-0.5, 1],
+          [-1, 0.5],
+          [-1, -0.5],
+        ]),
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [0, -1],
+          [0, 1],
+        ],
+      ];
+    case "guideLine":
+      return [
+        [
+          [-0.5, 0],
+          [0.5, 0],
         ],
       ];
     case "gridPoint":

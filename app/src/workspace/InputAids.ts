@@ -1,5 +1,6 @@
 import type { ProjectPoint } from "../viewport";
 import type { SpecialSnap } from "./SpecialSnap";
+import type { Track } from "./Track";
 import { DEFAULT_WORK_ENVIRONMENT, type WorkEnvironment } from "./WorkEnvironment";
 
 /**
@@ -31,6 +32,13 @@ export interface InputAids {
    */
   readonly userOrigin: ProjectPoint | null;
   /**
+   * The track (Spur) of the temporary guide lines: the kept points and the last straight
+   * wall the pointer went over, from which track lines (Spurlinien) snap. Unlike the other
+   * fields, the tools of a tab hold it (see `useTools`), not the workspace, which leaves it
+   * empty: a new tab starts without kept points.
+   */
+  readonly track: Track;
+  /**
    * The special snap (Sonderfang) chosen in the dialog „Sonderfang“ of the topbar: „Teilung“
    * with *n* parts or „Abstand“ with a length; `null` for none. It stays chosen over every
    * wall and tab until the user chooses none; Alt lifts it, like every snap to points.
@@ -43,5 +51,6 @@ export const DEFAULT_INPUT_AIDS: InputAids = {
   snapping: true,
   environment: DEFAULT_WORK_ENVIRONMENT,
   userOrigin: null,
+  track: { points: [], wall: null },
   specialSnap: null,
 };

@@ -87,7 +87,10 @@ test("with Shift, moving 3° beside horizontal moves the wall exactly horizontal
   expect(shapes(plan, "line")).toEqual([
     { kind: "line", start: { x: 3, y: 0.1 }, end: { x: 4, y: 0.1 } },
   ]);
+  // The click went over wall-002, whose perpendicular at its end (4, 0) the direction crosses
+  // there: a track line (#123).
   expect(shapes(plan, "guideLine")).toEqual([
+    { kind: "guideLine", point: { x: 4, y: 0.1 }, direction: { x: 0, y: 1 }, text: "Senkrecht" },
     { kind: "guideLine", point: { x: 4, y: 0.1 }, direction: { x: 1, y: 0 }, text: "0°" },
   ]);
   expect(shapes(plan, "label")).toEqual([
@@ -108,7 +111,11 @@ test("without Shift, a move 3° beside horizontal follows the pointer freely", a
 
   fireEvent.click(plan, REFERENCE);
   fireEvent.pointerMove(plan, { ...BESIDE_HORIZONTAL, pointerId: 1 });
-  expect(shapes(plan, "guideLine")).toEqual([]);
+  // No angle snap; the pointer lies on the perpendicular at the end (4, 0) of wall-002, which
+  // it went over: a track line (#123), which leaves it where it is.
+  expect(shapes(plan, "guideLine")).toEqual([
+    { kind: "guideLine", point: { x: 4, y: 0.15 }, direction: { x: 0, y: 1 }, text: "Senkrecht" },
+  ]);
   fireEvent.click(plan, BESIDE_HORIZONTAL);
 
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], [1, 0.05]);
@@ -188,12 +195,13 @@ test("with Shift, „Ecke verschieben“ 3° beside vertical from the end that s
     ).toHaveAttribute("title", "Rückgängig: Ecke verschieben (Strg+Z)"),
   );
   fireEvent.click(plan, { clientX: 400, clientY: 141 });
-  fireEvent.pointerMove(plan, { clientX: 408, clientY: 60, pointerId: 1 });
+  // Beyond the snap radius of the extension of wall-002, which the click went over (#123).
+  fireEvent.pointerMove(plan, { clientX: 412, clientY: 60, pointerId: 1 });
   expect(shapes(plan, "guideLine")).toEqual([]);
-  fireEvent.click(plan, { clientX: 408, clientY: 60 });
+  fireEvent.click(plan, { clientX: 412, clientY: 60 });
   expect(moveCorner).toHaveBeenLastCalledWith({
     corner: { wallId: "wall-002", end: "end" },
-    target: [2.05, 1.5],
+    target: [2.075, 1.5],
     connections: [],
   });
 });

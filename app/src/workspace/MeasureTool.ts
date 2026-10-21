@@ -124,12 +124,15 @@ export function useMeasureTool({
   active,
   walls,
   aids,
+  onMeasured,
 }: {
   active: boolean;
   /** The walls of the Storey, whose ends and reference lines the points snap to. */
   walls: readonly SceneWall[];
   /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
   aids: InputAids;
+  /** Called once a measurement stands, the end of the tool (Abschluss). */
+  onMeasured?: () => void;
 }): MeasureTool {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -200,10 +203,12 @@ export function useMeasureTool({
       if (lastWall !== null && lastWall.entityId !== wall.entityId) {
         setMeasurements((standing) => [...standing, betweenWalls(lastWall, wall, reference)]);
         setLastWall(null);
+        onMeasured?.();
         return;
       }
       setMeasurements((standing) => [...standing, ofWall(wall, reference)]);
       setLastWall(wall);
+      onMeasured?.();
       return;
     }
     setLastWall(null);
@@ -215,6 +220,7 @@ export function useMeasureTool({
     setMeasurements((standing) => [...standing, { kind: "points", start: first, end: point }]);
     setFirst(null);
     setPointer(null);
+    onMeasured?.();
   };
 
   // The standing measurements and the begun one, last.

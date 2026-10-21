@@ -14,6 +14,7 @@ import { gridCrossingNear, gridLineCrossing, gridLineNear } from "./GridSnap";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
 import { specialSnapText, type SpecialSnap } from "./SpecialSnap";
+import type { Track } from "./Track";
 import { DEFAULT_UNITS, directionDegrees, directionText, lengthWithSymbol } from "./Units";
 
 /*
@@ -604,6 +605,152 @@ function crossEdge(
 }
 
 /**
+ * A track line (Spurlinie): the line without end through `anchor` along `direction`, a unit
+ * vector, with its hint text, e.g. „45° von Endpunkt“. Lines of the same `source` all pass
+ * through one point, so their crossings do not count.
+ */
+interface TrackLine {
+  readonly anchor: ProjectPoint;
+  readonly direction: ProjectPoint;
+  readonly text: string;
+  readonly source: number;
+}
+
+/**
+ * The track lines (Spurlinien) of `track` and `userOrigin`: from each kept point and from
+ * the user origin, if set, one line per direction of the angle list `angles` (a direction
+ * and its opposite are one line, the first in the list names it), e.g. „0° von Endpunkt“;
+ * from the straight wall of `walls` the pointer last went over, the extension of its
+ * reference line („Verlängerung“) and the perpendiculars at its ends („Senkrecht“).
+ */
+function trackLines(
+  track: Track,
+  userOrigin: ProjectPoint | null,
+  angles: readonly number[],
+  walls: readonly SceneWall[],
+): TrackLine[] {
+  const directions = listDirections(angles).filter(
+    ({ direction }, index, all) =>
+      !all
+        .slice(0, index)
+        .some(
+          (earlier) =>
+            Math.abs(earlier.direction.x * direction.y - earlier.direction.y * direction.x) <
+            PARALLEL_SINE,
+        ),
+  );
+  const sources = [
+    ...track.points.map(({ point, snap }) => ({ point, name: SNAP_TEXTS[snap] })),
+    ...(userOrigin === null ? [] : [{ point: userOrigin, name: SNAP_TEXTS.userOrigin }]),
+  ];
+  const lines: TrackLine[] = sources.flatMap(({ point, name }, source) =>
+    directions.map(({ direction, text }) => ({
+      anchor: point,
+      direction,
+      text: `${text} von ${name}`,
+      source,
+    })),
+  );
+  const wall = walls.find((candidate) => candidate.entityId === track.wall);
+  if (wall !== undefined && axisArc(wall) === null) {
+    const [[x, y], [endX, endY]] = wall.axis;
+    const length = Math.hypot(endX - x, endY - y);
+    if (length > 0) {
+      const along = { x: exactUnit((endX - x) / length), y: exactUnit((endY - y) / length) };
+      const across = { x: -along.y + 0, y: along.x };
+      const source = sources.length;
+      lines.push(
+        { anchor: { x, y }, direction: along, text: "Verlängerung", source },
+        { anchor: { x, y }, direction: across, text: "Senkrecht", source },
+        { anchor: { x: endX, y: endY }, direction: across, text: "Senkrecht", source },
+      );
+    }
+  }
+  return lines;
+}
+
+/** The axis from `point` one metre along `direction`, for {@link lineCrossing}. */
+function axisOf(point: ProjectPoint, direction: ProjectPoint): PlanAxis {
+  return [
+    [point.x, point.y],
+    [point.x + direction.x, point.y + direction.y],
+  ];
+}
+
+/**
+ * The point on one of `lines` nearest to `point` within `radius`: `point` projected onto it,
+ * its distance from the anchor rounded to millimetres; with `shifted`, the direction snapped
+ * with Shift, the crossing of that direction with a track line instead. It connects nothing.
+ * `null` if there is none; of two equally near, the first wins.
+ */
+function snapToTrackLine(
+  point: ProjectPoint,
+  radius: number,
+  lines: readonly TrackLine[],
+  shifted: SnappedLine | null,
+): { point: ConnectedPoint; line: TrackLine } | null {
+  if (shifted !== null) {
+    const crossings = lines.flatMap((line) => {
+      const crossing = lineCrossing(
+        axisOf(shifted.origin, shifted.direction),
+        axisOf(line.anchor, line.direction),
+      );
+      return crossing === null ? [] : [{ line, crossing }];
+    });
+    const nearest = nearestWithin(crossings, radius, ({ crossing }) => distanceTo(point, crossing));
+    return nearest === null
+      ? null
+      : { point: { point: toNanometres(nearest.crossing), connections: [] }, line: nearest.line };
+  }
+  const nearest = nearestWithin(lines, radius, ({ anchor, direction }) =>
+    Math.abs((point.x - anchor.x) * direction.y - (point.y - anchor.y) * direction.x),
+  );
+  if (nearest === null) {
+    return null;
+  }
+  const { anchor, direction } = nearest;
+  const along = roundToMillimetres(
+    (point.x - anchor.x) * direction.x + (point.y - anchor.y) * direction.y,
+  );
+  return {
+    point: {
+      point: { x: anchor.x + direction.x * along + 0, y: anchor.y + direction.y * along + 0 },
+      connections: [],
+    },
+    line: nearest,
+  };
+}
+
+/**
+ * The crossing of two of `lines` from different sources nearest to `point` within
+ * `radius`, connected to nothing, and the two lines; `null` if there is none.
+ */
+function snapToTrackCrossing(
+  point: ProjectPoint,
+  radius: number,
+  lines: readonly TrackLine[],
+): { point: ConnectedPoint; lines: [TrackLine, TrackLine] } | null {
+  const crossings = lines.flatMap((line, first) =>
+    lines.slice(first + 1).flatMap((other) => {
+      if (other.source === line.source) {
+        return [];
+      }
+      const crossing = lineCrossing(
+        axisOf(line.anchor, line.direction),
+        axisOf(other.anchor, other.direction),
+      );
+      return crossing === null
+        ? []
+        : [{ crossing, lines: [line, other] as [TrackLine, TrackLine] }];
+    }),
+  );
+  const nearest = nearestWithin(crossings, radius, ({ crossing }) => distanceTo(point, crossing));
+  return nearest === null
+    ? null
+    : { point: { point: toNanometres(nearest.crossing), connections: [] }, lines: nearest.lines };
+}
+
+/**
  * With „Rasterfang“ on (`aids.environment.grid.snap`), the point of the construction grid
  * nearest to `point` within `radius`, on the finest lines the plan draws at `pixelsPerMetre`:
  * for `"gridPoint"` a crossing of two grid lines, for `"gridLine"` a point on a grid line.
@@ -650,6 +797,8 @@ export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   userOrigin: "Benutzerursprung",
   division: "Teilung",
   distance: "Abstand",
+  guideCrossing: "Schnitt zweier Spurlinien",
+  guideLine: "Spurlinie",
   gridPoint: "Rasterpunkt",
   gridLine: "Rasterlinie",
 };
@@ -797,7 +946,10 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
  * a reference line (see {@link snapToPerpendicular}) or the point of contact of a tangent
  * from there to an arc wall (see {@link snapToTangent}), a point on a reference line it snaps to (see
  * {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
- * (see {@link snapToEdge}), with „Rasterfang“ on a crossing of the construction grid, then a
+ * (see {@link snapToEdge}), the crossing of two track lines (Spurlinien) of `aids.track`
+ * and the user origin (see {@link trackLines}, {@link snapToTrackCrossing}), a point on one
+ * of them (see {@link snapToTrackLine}, shown as its guide line with its hint text, e.g.
+ * „0° von Endpunkt“), with „Rasterfang“ on a crossing of the construction grid, then a
  * point on one of its lines (see {@link snapToGrid}), or else the pointer to the millimetre,
  * connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
@@ -837,7 +989,7 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
 /** The point the pointer of `input` sets and its snap marker, without the live display. */
 function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
   const { pointer, walls, origin, aids = DEFAULT_INPUT_AIDS } = input;
-  const { environment } = aids;
+  const { environment, track } = aids;
   const { point: at, pixelsPerMetre } = pointer;
   const radius =
     input.snapRadius ??
@@ -855,6 +1007,15 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
     point: angled?.point ?? pointToMillimetres(at),
     connections: [],
   };
+  // The track lines (Spurlinien); a track snap sets the guide lines it shows.
+  const lines = trackLines(track, aids.userOrigin, environment.angles, walls);
+  let trackGuides: PreviewShape[] = [];
+  const guideOf = (trackLine: TrackLine, through: ProjectPoint): PreviewShape => ({
+    kind: "guideLine",
+    point: through,
+    direction: trackLine.direction,
+    text: trackLine.text,
+  });
   const special = aids.specialSnap;
   // The kinds of snap in their order of precedence; the first that snaps wins. A kind may
   // bring its own hint text instead of its text in SNAP_TEXTS.
@@ -889,6 +1050,22 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
             ? snapToEdge(around, radius, walls)
             : crossEdge(line, around, radius, walls),
     ],
+    [
+      "guideCrossing",
+      () => {
+        const crossing = snapToTrackCrossing(around, radius, lines);
+        trackGuides = crossing?.lines.map((each) => guideOf(each, each.anchor)) ?? [];
+        return crossing?.point ?? null;
+      },
+    ],
+    [
+      "guideLine",
+      () => {
+        const onLine = snapToTrackLine(around, radius, lines, line);
+        trackGuides = onLine === null ? [] : [guideOf(onLine.line, onLine.point.point)];
+        return onLine?.point ?? null;
+      },
+    ],
     ["gridPoint", () => snapToGrid(line, around, radius, aids, pixelsPerMetre, "gridPoint")],
     ["gridLine", () => snapToGrid(line, around, radius, aids, pixelsPerMetre, "gridLine")],
   ];
@@ -904,7 +1081,8 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
   }
   const point = snapped?.point ?? free;
   const preview: PreviewShape[] = [];
-  if (snapped !== null) {
+  // A point on a track line shows its guide line alone, a crossing of two its marker as well.
+  if (snapped !== null && snapped.snap !== "guideLine") {
     const { snap, text } = snapped;
     preview.push({
       kind: "snapMarker",
@@ -912,6 +1090,9 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
       point: point.point,
       text,
     });
+  }
+  if (snapped?.snap === "guideLine" || snapped?.snap === "guideCrossing") {
+    preview.push(...trackGuides);
   }
   if (angled !== null) {
     const { angle } = angled;
