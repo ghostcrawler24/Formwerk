@@ -1,10 +1,18 @@
 
 ## Noch Offen:
-Erweiterung:
-- 
 
 
-Archicad-Kernfunktionen übernehmen 21.10.2026 (übernommen am 21.10.2026 in Documentation/archicad-funktionen.md mit Leitplanken für Textformat, Git, Node-Flow und Modularität,
+
+
+
+
+Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
+- https://www.youtube.com/watch?v=tTK2OScezLI
+
+
+## verbessert: 
+
+    Archicad-Kernfunktionen übernehmen 21.10.2026 (übernommen am 21.10.2026 in Documentation/archicad-funktionen.md mit Leitplanken für Textformat, Git, Node-Flow und Modularität,
     dazu cad-attribute.md, zone.md, oeffnung.md, verschneidung.md, bim-daten/, ui-README.md, plaene-README.md, 2d-annotationen.md, Speicher-, Git- und Node-Seiten, GLOSSARY.md und docs/plan.md M3.2–M3.4, M18–M22):
     Regeln:
     - Kopie von Archicad, ausser wir legen hier „anders“ fest
@@ -453,13 +461,6 @@ Verbesserungen vom M2:
 
 
 
-
-
-Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
-- https://www.youtube.com/watch?v=tTK2OScezLI
-
-
-## verbessert: 
 
     KI-Anbieter, Login und Konto 16.10.2026 (geschlossen am 16.10.2026, übernommen in Documentation/software-architektur/ki-aenderungsablauf.md#ki-anbieter-und-zugang,
     software-architektur/konto.md, ui/ui-README.md, mvp.md und docs/plan.md M10/M17). Offen bleibt nur: OpenAI über ChatGPT-Abo prüft Pascal.
