@@ -182,7 +182,7 @@ export function useMeasureTool({
     if (!active) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, aids, edges: true });
+    const aid = drawingAid({ pointer: event, walls, origin: first ?? undefined, aids, edges: true });
     setAidPreview(aid.preview);
     if (event.kind === "move" && first !== null) {
       setPointer(aid.point.point);
@@ -193,7 +193,7 @@ export function useMeasureTool({
     if (!active) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, aids, edges: true });
+    const aid = drawingAid({ pointer: event, walls, origin: first ?? undefined, aids, edges: true });
     const { point } = aid.point;
     const wall = walls.find((candidate) => candidate.entityId === entityId);
     if (first === null && aid.snap === null && wall !== undefined) {

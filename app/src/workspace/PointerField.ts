@@ -181,7 +181,6 @@ export function usePointerField({
         origin: origin ?? undefined,
         aids,
         snapRadius: TYPED_SNAP_METRES,
-        angleSnap: false,
         units,
       });
     const point = pointOf(values, origin, base, zero);

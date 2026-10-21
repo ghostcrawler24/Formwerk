@@ -225,3 +225,30 @@ test("a target within 3 px of the line of the wall, e.g. a click back on the new
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Neue Lage des Punkts klicken");
 });
+
+test("with Shift, the new point snaps onto a direction of the angle list from where it lay on the wall", async () => {
+  const backend = musterhausBackend();
+  const splitWall = vi.spyOn(backend, "splitWall");
+  const plan = await openPlan(backend);
+  startOnLine(plan);
+
+  // The new point at (2.5, 0); the pointer at (2.55, 0.5), 5.7° right of vertical: with Shift
+  // on 90°, (2.5, 0.5). At right angles to wall-001 ties with 90° of the angle list: the list
+  // wins.
+  const pointer = { clientX: 488, clientY: 260 };
+  fireEvent.pointerMove(plan, { ...pointer, pointerId: 1, shiftKey: true });
+  expect(viewportContent(plan)?.preview).toContainEqual({
+    kind: "guideLine",
+    point: { x: 2.5, y: 0.5 },
+    direction: { x: 0, y: 1 },
+    text: "90°",
+  });
+  fireEvent.click(plan, { ...pointer, shiftKey: true });
+
+  expect(splitWall).toHaveBeenCalledExactlyOnceWith({
+    wallId: "wall-001",
+    distance: 2.5,
+    target: [2.5, 0.5],
+    connections: [],
+  });
+});

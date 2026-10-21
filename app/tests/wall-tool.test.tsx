@@ -194,10 +194,9 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
   // 6 px right of and 5 px above the end (4, 0) of wall-001, then on to (4, 3).
   fireEvent.click(plan, { clientX: 606, clientY: 295 });
   fireEvent.pointerMove(plan, { clientX: 600, clientY: 150, pointerId: 1 });
-  // Straight up, the direction snaps onto 90°.
+  // Straight up; without Shift no direction snaps, so there is no guide line.
   expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 4, y: 0 }, end: { x: 4, y: 3 } },
-    { kind: "guideLine", point: { x: 4, y: 3 }, direction: { x: 0, y: 1 }, text: "90°" },
   ]);
   fireEvent.click(plan, { clientX: 600, clientY: 150 });
 

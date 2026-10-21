@@ -107,7 +107,9 @@ export function useSplitMode({
     if (point === null) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, aids });
+    // With Shift, the direction goes out from where the new point lay on the wall.
+    const origin = alongAxis(point.wall, point.distance);
+    const aid = drawingAid({ pointer: event, walls, origin, aids });
     const to = aid.point;
     if (event.kind === "move") {
       setTarget(to);

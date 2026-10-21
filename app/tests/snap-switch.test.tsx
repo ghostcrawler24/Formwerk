@@ -78,6 +78,11 @@ test("with „Fang“ off, a wall drawn from beside a wall end starts at the poi
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
   expect(snapSwitch()).toHaveAttribute("aria-pressed", "true");
+  // It switches only the snap to points; Shift and Alt act on their own.
+  expect(snapSwitch()).toHaveAttribute(
+    "title",
+    "Punktfang: Punkte rasten an Wandenden, Mitten, Schnittpunkten und Bezugslinien ein. Shift rastet die Richtung ein, Alt hebt den Punktfang auf.",
+  );
   // wall-001 from (0, 0) to (4, 0).
   fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
   fireEvent.click(plan, { clientX: 400, clientY: 300 });

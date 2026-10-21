@@ -468,3 +468,26 @@ test("clicks with „Messen“ on two walls at 90° show the angle between them 
   expect(measurement()).toHaveTextContent("Winkel 90.0°");
   expect(measurement()).not.toHaveTextContent("Abstand");
 });
+
+test("with Shift, the second point of „Messen“ snaps onto the direction of the angle list from the first", async () => {
+  const plan = await openPlan(musterhausBackend());
+  fireEvent.keyDown(document.body, { key: "m" });
+  expect(await action("Messen")).toHaveAttribute("aria-pressed", "true");
+
+  // From (0, 0); the pointer at (4, 0.2), 2.9° above 0°: with Shift on 0°, (4, 0).
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.pointerMove(plan, { ...at(4, 0.2), pointerId: 1, shiftKey: true });
+  expect(viewportContent(plan)?.preview).toContainEqual({
+    kind: "guideLine",
+    point: { x: 4, y: 0 },
+    direction: { x: 1, y: 0 },
+    text: "0°",
+  });
+  fireEvent.click(plan, { ...at(4, 0.2), shiftKey: true });
+
+  await waitFor(() =>
+    expect(dimensions(plan)).toEqual([
+      expect.objectContaining({ start: { x: 0, y: 0 }, end: { x: 4, y: 0 } }),
+    ]),
+  );
+});

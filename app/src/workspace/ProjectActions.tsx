@@ -48,7 +48,8 @@ export function ProjectActions({
   useAction({
     id: "snapping",
     label: "Fang",
-    title: "Fang: Punkte rasten an Wandenden und Bezugslinien ein",
+    title:
+      "Punktfang: Punkte rasten an Wandenden, Mitten, Schnittpunkten und Bezugslinien ein. Shift rastet die Richtung ein, Alt hebt den Punktfang auf.",
     pressed: snapping,
     run: () => onSnappingChange(!snapping),
   });

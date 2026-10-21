@@ -79,12 +79,13 @@ function axis(plan: HTMLElement): PreviewShape | undefined {
 /**
  * wall-001 under 30°, from (−6, −4) to (−2.536, −2): its direction is
  * (3.464, 2) / 3.999912 = (0.866019, 0.500011), its perpendicular (−0.500011, 0.866019).
+ * It lies 0.0007° beyond 30° of the angle list, so 3° beyond the wall it is nearer than 30°.
  */
 async function wallUnder30(plan: HTMLElement): Promise<void> {
   await drawWall(plan, [100, 500], [273.2, 400], 1);
 }
 
-test("3° beside a wall under 30°, the end snaps parallel to it, with the guide line along the wall and „parallel zu wall-001“", async () => {
+test("with Shift, 3° beside a wall under 30°, the end snaps parallel to it, with the guide line along the wall and „parallel zu wall-001“", async () => {
   const backend = backendWith();
   const plan = await openWallTool(backend);
   await wallUnder30(plan);
@@ -97,6 +98,7 @@ test("3° beside a wall under 30°, the end snaps parallel to it, with the guide
     clientX: 567.734,
     clientY: 191.0735,
     pointerId: 1,
+    shiftKey: true,
   });
   const end = {
     x: expect.closeTo(3.459746, 5),
@@ -116,7 +118,7 @@ test("3° beside a wall under 30°, the end snaps parallel to it, with the guide
   ]);
   expect(plan).toHaveTextContent("parallel zu wall-001");
 
-  fireEvent.click(plan, { clientX: 567.734, clientY: 191.0735 });
+  fireEvent.click(plan, { clientX: 567.734, clientY: 191.0735, shiftKey: true });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -124,7 +126,7 @@ test("3° beside a wall under 30°, the end snaps parallel to it, with the guide
   });
 });
 
-test("3° beside 120°, the end snaps at right angles to the wall under 30°, „rechtwinklig zu wall-001“", async () => {
+test("with Shift, 3° beside 120°, the end snaps at right angles to the wall under 30°, „rechtwinklig zu wall-001“", async () => {
   const plan = await openWallTool(backendWith());
   await wallUnder30(plan);
 
@@ -134,6 +136,7 @@ test("3° beside 120°, the end snaps at right angles to the wall under 30°, �
     clientX: 291.0735,
     clientY: 132.266,
     pointerId: 1,
+    shiftKey: true,
   });
   const end = {
     x: expect.closeTo(-1.997544, 5),
@@ -157,6 +160,7 @@ test("3° beside 120°, the end snaps at right angles to the wall under 30°, �
     clientX: 232.266,
     clientY: 408.9265,
     pointerId: 1,
+    shiftKey: true,
   });
   expect(guideLines(plan)).toEqual([
     expect.objectContaining({
@@ -169,7 +173,7 @@ test("3° beside 120°, the end snaps at right angles to the wall under 30°, �
   ]);
 });
 
-test("with Alt held, the end follows the pointer freely 3° beside a wall under 30°", async () => {
+test("without Shift, the end follows the pointer freely 3° beside a wall under 30°", async () => {
   const plan = await openWallTool(backendWith());
   await wallUnder30(plan);
 
@@ -178,7 +182,6 @@ test("with Alt held, the end follows the pointer freely 3° beside a wall under 
     clientX: 567.734,
     clientY: 191.0735,
     pointerId: 1,
-    altKey: true,
   });
   expect(axis(plan)).toEqual({
     kind: "line",
@@ -188,7 +191,7 @@ test("with Alt held, the end follows the pointer freely 3° beside a wall under 
   expect(guideLines(plan)).toEqual([]);
 });
 
-test("with an axis of the plan and a wall both within 5°, the nearer wins", async () => {
+test("with Shift, of a direction of the angle list and of a wall, the nearer wins", async () => {
   const plan = await openWallTool(backendWith());
   // wall-001 under 6°, from (−6, −4) to (−2.022, −3.582): its direction (3.978, 0.418).
   await drawWall(plan, [100, 500], [298.9, 479.1], 1);
@@ -199,6 +202,7 @@ test("with an axis of the plan and a wall both within 5°, the nearer wins", asy
     clientX: 599.3835,
     clientY: 284.3075,
     pointerId: 1,
+    shiftKey: true,
   });
   expect(guideLines(plan)).toEqual([expect.objectContaining({ text: "parallel zu wall-001" })]);
 
@@ -207,6 +211,7 @@ test("with an axis of the plan and a wall both within 5°, the nearer wins", asy
     clientX: 599.9315,
     clientY: 294.7645,
     pointerId: 1,
+    shiftKey: true,
   });
   expect(axis(plan)).toEqual({
     kind: "line",
@@ -223,20 +228,20 @@ test("with an axis of the plan and a wall both within 5°, the nearer wins", asy
   ]);
 });
 
-test("along the axes of the plan, a wall parallel to them ties, and the axis wins", async () => {
+test("with Shift, a wall along a direction of the angle list ties, and the angle list wins", async () => {
   const plan = await openWallTool(backendWith());
   // wall-001 from (−6, −4) to (−2, −4), along 0°.
   await drawWall(plan, [100, 500], [300, 500], 1);
 
   // First point (0, 0); 2.9° beside 0° and beside 90°.
   fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 600, clientY: 290, pointerId: 1 });
+  fireEvent.pointerMove(plan, { clientX: 600, clientY: 290, pointerId: 1, shiftKey: true });
   expect(guideLines(plan)).toEqual([expect.objectContaining({ text: "0°" })]);
-  fireEvent.pointerMove(plan, { clientX: 410, clientY: 100, pointerId: 1 });
+  fireEvent.pointerMove(plan, { clientX: 410, clientY: 100, pointerId: 1, shiftKey: true });
   expect(guideLines(plan)).toEqual([expect.objectContaining({ text: "90°" })]);
 });
 
-test("an arc wall gives no direction", async () => {
+test("with Shift, an arc wall gives no direction, only the angle list does", async () => {
   // A half circle from (0, 0) to (3.464, 2), its chord under 30°.
   const plan = await openWallTool(
     backendWith([
@@ -257,8 +262,9 @@ test("an arc wall gives no direction", async () => {
     clientX: 760 + scale * Math.cos((213 * Math.PI) / 180),
     clientY: 580 - scale * Math.sin((213 * Math.PI) / 180),
     pointerId: 1,
+    shiftKey: true,
   });
   expect(axis(plan)).toBeDefined();
-  expect(guideLines(plan)).toEqual([]);
+  expect(guideLines(plan)).toEqual([expect.objectContaining({ text: "210°" })]);
   expect(plan).not.toHaveTextContent("parallel zu");
 });

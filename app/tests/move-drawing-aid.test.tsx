@@ -77,13 +77,13 @@ function live(): HTMLElement {
   return within(screen.getByRole("contentinfo")).getByLabelText("Länge und Winkel");
 }
 
-test("moving 3° beside horizontal moves the wall exactly horizontally, with the guide line „0°“ and length and angle of the way", async () => {
+test("with Shift, moving 3° beside horizontal moves the wall exactly horizontally, with the guide line „0°“ and length and angle of the way", async () => {
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
 
   fireEvent.click(plan, REFERENCE);
-  fireEvent.pointerMove(plan, { ...BESIDE_HORIZONTAL, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...BESIDE_HORIZONTAL, pointerId: 1, shiftKey: true });
   expect(shapes(plan, "line")).toEqual([
     { kind: "line", start: { x: 3, y: 0.1 }, end: { x: 4, y: 0.1 } },
   ]);
@@ -95,33 +95,33 @@ test("moving 3° beside horizontal moves the wall exactly horizontally, with the
   ]);
   expect(live()).toHaveTextContent("1.00 m · 0.0°");
 
-  fireEvent.click(plan, BESIDE_HORIZONTAL);
+  fireEvent.click(plan, { ...BESIDE_HORIZONTAL, shiftKey: true });
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], [1, 0]);
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(live()).toHaveTextContent("");
 });
 
-test("with Alt held, a move 3° beside horizontal follows the pointer freely", async () => {
+test("without Shift, a move 3° beside horizontal follows the pointer freely", async () => {
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
 
   fireEvent.click(plan, REFERENCE);
-  fireEvent.pointerMove(plan, { ...BESIDE_HORIZONTAL, pointerId: 1, altKey: true });
+  fireEvent.pointerMove(plan, { ...BESIDE_HORIZONTAL, pointerId: 1 });
   expect(shapes(plan, "guideLine")).toEqual([]);
-  fireEvent.click(plan, { ...BESIDE_HORIZONTAL, altKey: true });
+  fireEvent.click(plan, BESIDE_HORIZONTAL);
 
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], [1, 0.05]);
 });
 
-test("typing „0,3“ and Enter while moving moves the wall by 0.30 m in the direction of the pointer", async () => {
+test("typing „0,3“ and Enter while moving with Shift moves the wall by 0.30 m in the snapped direction", async () => {
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
 
   fireEvent.click(plan, REFERENCE);
-  fireEvent.pointerMove(plan, { ...BESIDE_HORIZONTAL, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...BESIDE_HORIZONTAL, pointerId: 1, shiftKey: true });
   fireEvent.keyDown(plan, { key: "0" });
   const length = screen.getByRole("textbox", { name: "Länge" });
   expect(length).toHaveValue("0");
@@ -159,13 +159,13 @@ test("a move from a wall end to another wall end puts the end exactly there", as
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], [-4, 0]);
 });
 
-test("„Ecke verschieben“ 3° beside vertical from the end that stays leaves the wall exactly vertical, with length and angle; Alt lifts it", async () => {
+test("with Shift, „Ecke verschieben“ 3° beside vertical from the end that stays leaves the wall exactly vertical, with length and angle; without Shift the corner follows the pointer", async () => {
   const backend = musterhausBackend();
   const moveCorner = vi.spyOn(backend, "moveCorner");
   const plan = await openPlan(backend);
 
   fireEvent.click(plan, AT_END_OF_WALL_002);
-  fireEvent.pointerMove(plan, { ...BESIDE_VERTICAL, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...BESIDE_VERTICAL, pointerId: 1, shiftKey: true });
   expect(shapes(plan, "guideLine")).toEqual([
     { kind: "guideLine", point: { x: 2, y: 1 }, direction: { x: 0, y: 1 }, text: "90°" },
   ]);
@@ -173,7 +173,7 @@ test("„Ecke verschieben“ 3° beside vertical from the end that stays leaves 
     { kind: "label", point: { x: 2, y: 1 }, text: "1.00 m · 90.0°" },
   ]);
   expect(live()).toHaveTextContent("1.00 m · 90.0°");
-  fireEvent.click(plan, BESIDE_VERTICAL);
+  fireEvent.click(plan, { ...BESIDE_VERTICAL, shiftKey: true });
   expect(moveCorner).toHaveBeenCalledExactlyOnceWith({
     corner: { wallId: "wall-002", end: "end" },
     target: [2, 1],
@@ -188,9 +188,9 @@ test("„Ecke verschieben“ 3° beside vertical from the end that stays leaves 
     ).toHaveAttribute("title", "Rückgängig: Ecke verschieben (Strg+Z)"),
   );
   fireEvent.click(plan, { clientX: 400, clientY: 141 });
-  fireEvent.pointerMove(plan, { clientX: 408, clientY: 60, pointerId: 1, altKey: true });
+  fireEvent.pointerMove(plan, { clientX: 408, clientY: 60, pointerId: 1 });
   expect(shapes(plan, "guideLine")).toEqual([]);
-  fireEvent.click(plan, { clientX: 408, clientY: 60, altKey: true });
+  fireEvent.click(plan, { clientX: 408, clientY: 60 });
   expect(moveCorner).toHaveBeenLastCalledWith({
     corner: { wallId: "wall-002", end: "end" },
     target: [2.05, 1.5],
@@ -198,14 +198,14 @@ test("„Ecke verschieben“ 3° beside vertical from the end that stays leaves 
   });
 });
 
-test("typing „1,5“ and Enter while moving a corner sets the new end 1.50 m from the end that stays, in the direction of the pointer", async () => {
+test("typing „1,5“ and Enter while moving a corner with Shift sets the new end 1.50 m from the end that stays, in the snapped direction", async () => {
   const backend = musterhausBackend();
   const moveCorner = vi.spyOn(backend, "moveCorner");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
 
   fireEvent.click(plan, AT_END_OF_WALL_002);
-  fireEvent.pointerMove(plan, { ...BESIDE_VERTICAL, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...BESIDE_VERTICAL, pointerId: 1, shiftKey: true });
   fireEvent.keyDown(plan, { key: "1" });
   const length = screen.getByRole("textbox", { name: "Länge" });
   expect(statusbar).toHaveTextContent(
