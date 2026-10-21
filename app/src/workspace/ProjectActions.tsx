@@ -61,6 +61,8 @@ export function ProjectActions({
     label: "Fang",
     title:
       "Punktfang: Punkte rasten an Wandenden, Mitten, Schnittpunkten und Bezugslinien ein. Shift rastet die Richtung ein, Alt hebt den Punktfang auf.",
+    group: "snap",
+    icon: "snap",
     pressed: snapping,
     run: () => onSnappingChange(!snapping),
   });
@@ -68,6 +70,8 @@ export function ProjectActions({
     id: "grid",
     label: "Raster",
     title: "Raster: Konstruktionsraster im Grundriss zeigen",
+    group: "snap",
+    icon: "grid",
     pressed: gridVisible,
     run: () => onGridVisibleChange(!gridVisible),
   });
@@ -76,6 +80,8 @@ export function ProjectActions({
     label: "Rasterfang",
     title:
       "Rasterfang: Punkte rasten an Kreuzungen und Linien des Konstruktionsrasters ein, nach allen Fangpunkten an Bauteilen. Alt hebt ihn auf.",
+    group: "snap",
+    icon: "grid-snap",
     pressed: gridSnap,
     run: () => onGridSnapChange(!gridSnap),
   });

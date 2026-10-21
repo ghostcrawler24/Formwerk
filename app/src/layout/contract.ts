@@ -94,7 +94,8 @@ export const MENUS: readonly { readonly menu: Menu; readonly label: string }[] =
 /**
  * Something a component offers the user to do, with {@link useAction}, e.g. a tool to
  * switch on or a command. The shell shows the offered actions ({@link useActions}): in M4L
- * the tools in the toolbar, the commands in the topbar, those with a {@link Menu} as an
+ * the tools in the toolbar, the input aids in the snap palette below it, the commands in
+ * the topbar, those with a {@link Menu} as an
  * entry of that menu; the component that offers one does not know where.
  */
 export interface Action {
@@ -112,7 +113,8 @@ export interface Action {
   readonly disabled?: boolean;
   /**
    * `tool` for a tool to switch on (in M4L the shell shows it in the toolbar left of the
-   * middle), `command` for anything else (in the topbar). Without it: `command`.
+   * middle), `snap` for an input aid like snapping or the grid (in the snap palette below
+   * the tools), `command` for anything else (in the topbar). Without it: `command`.
    */
   readonly group?: ActionGroup;
   /**
@@ -129,11 +131,20 @@ export interface Action {
   readonly doubleRun?: () => void;
 }
 
-/** Where an {@link Action} belongs: a tool to switch on, or a command. */
-export type ActionGroup = "tool" | "command";
+/** Where an {@link Action} belongs: a tool to switch on, an input aid, or a command. */
+export type ActionGroup = "tool" | "snap" | "command";
 
 /** The symbols the shell has for {@link Action.icon}. */
-export type ActionIcon = "select" | "wall" | "measure";
+export type ActionIcon =
+  | "select"
+  | "wall"
+  | "measure"
+  | "snap"
+  | "grid"
+  | "grid-snap"
+  | "special-snap"
+  | "user-origin"
+  | "user-origin-reset";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

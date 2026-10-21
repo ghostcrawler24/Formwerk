@@ -336,6 +336,8 @@ export function useTools({
     id: "set-user-origin",
     label: "Benutzerursprung setzen",
     title: "Benutzerursprung setzen: der nächste Klick wird zum Nullpunkt",
+    group: "snap",
+    icon: "user-origin",
     pressed: userOrigin.active,
     run: () => (userOrigin.active ? userOrigin.cancel() : userOrigin.start()),
   });
@@ -343,6 +345,8 @@ export function useTools({
     id: "reset-user-origin",
     label: "Benutzerursprung zurücksetzen",
     title: "Benutzerursprung zurücksetzen: zurück zum Projekt-Nullpunkt",
+    group: "snap",
+    icon: "user-origin-reset",
     disabled: tracked.userOrigin === null,
     run: () => {
       userOrigin.cancel();

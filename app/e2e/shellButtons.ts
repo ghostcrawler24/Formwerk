@@ -1,7 +1,7 @@
 /**
  * Where the shell shows the buttons of the offered actions, for the end-to-end tests: the
  * only place they know it (like `tests/shellButtons.ts` for the unit tests). When an action
- * moves, e.g. the input aids into a snap palette, only these helpers change.
+ * moves, e.g. the reference of „Messen“ into the infobox, only these helpers change.
  */
 
 /** The tools of the floor plan. */
@@ -24,7 +24,10 @@ export function toolButton(browser: WebdriverIO.Browser, name: ToolName) {
   return browser.$(`[role="toolbar"][aria-label="Werkzeuge"] button[aria-label="${name}"]`);
 }
 
-/** The button of the input aid `name`, in the topbar until M4L gives them a palette. */
+/**
+ * The button of the input aid `name` in the snap palette „Fang-Palette“ below the tools: a
+ * symbol, found by its accessible name.
+ */
 export function snapButton(browser: WebdriverIO.Browser, name: SnapName) {
-  return browser.$("header").$(`button=${name}`);
+  return browser.$(`[role="toolbar"][aria-label="Fang-Palette"] button[aria-label="${name}"]`);
 }

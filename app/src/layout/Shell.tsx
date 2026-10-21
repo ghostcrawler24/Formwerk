@@ -26,7 +26,8 @@ import { Toolbar } from "./Toolbar";
  * with M4).
  *
  * Where the offered actions stand, the shell decides: those of the group `tool` as symbols
- * in a toolbar at the left edge of the middle (`Toolbar`), the other ones (commands, with
+ * in a toolbar at the left edge of the middle (`Toolbar`), those of the group `snap` (the
+ * input aids) below it in the snap palette, set off by a line, the other ones (commands, with
  * the menus „Projekt“, „Attribute“ and „Einstellungen“) in the topbar after the registered
  * components there (`Commands`). When the topbar is too narrow for all of it, it wraps onto
  * a further row instead of letting parts overlap.

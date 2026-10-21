@@ -4,14 +4,15 @@ import { MENUS, type Action, type Menu } from "./contract";
 import { useActions } from "./LayoutContractProvider";
 
 /**
- * The commands of the shell in the topbar: every offered action outside the group `tool`.
+ * The commands of the shell in the topbar: every offered action of the group `command`
+ * (not the tools and the input aids, see `Toolbar`).
  * Actions that name a menu are entries of it: „Projekt“, „Attribute“ and „Einstellungen“,
  * in this order and only if one of them has an entry; the others (e.g. Rückgängig) are
  * buttons after the menus, with `title` as the tooltip and `doubleRun` on a double click.
  * Without commands there is nothing.
  */
 export function Commands() {
-  const commands = useActions().filter((action) => action.group !== "tool");
+  const commands = useActions().filter((action) => (action.group ?? "command") === "command");
   const [open, setOpen] = useState<Menu | null>(null);
   if (commands.length === 0) {
     return null;

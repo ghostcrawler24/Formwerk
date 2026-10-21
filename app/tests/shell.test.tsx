@@ -201,6 +201,58 @@ test("the tools „Auswahl“, „Wand“ and „Messen“ stand as symbols in t
   expect(wall).toHaveAttribute("aria-pressed", "false");
 });
 
+test("the input aids stand as symbols in the snap palette below the tools, not in the topbar", async () => {
+  render(<App backend={musterhausBackend()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Auswahl");
+
+  const palette = screen.getByRole("toolbar", { name: "Fang-Palette" });
+  expect(within(screen.getByRole("main")).getByRole("toolbar", { name: "Fang-Palette" })).toBe(palette);
+  expect(palette).toHaveAttribute("aria-orientation", "vertical");
+  // Below the tools, in the same column.
+  const tools = screen.getByRole("toolbar", { name: "Werkzeuge" });
+  expect(tools.compareDocumentPosition(palette) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const names = [
+    "Fang",
+    "Raster",
+    "Rasterfang",
+    "Sonderfang",
+    "Benutzerursprung setzen",
+    "Benutzerursprung zurücksetzen",
+  ];
+  expect(within(palette).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(
+    names,
+  );
+  const topbar = screen.getByRole("banner");
+  for (const name of names) {
+    const button = within(palette).getByRole("button", { name });
+    // A symbol, not the label as text.
+    expect(button.textContent).toBe("");
+    expect(button.querySelector("svg")).not.toBeNull();
+    expect(within(topbar).queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(within(tools).queryByRole("button", { name })).not.toBeInTheDocument();
+  }
+
+  const snapping = within(palette).getByRole("button", { name: "Fang" });
+  expect(snapping).toHaveAttribute("aria-pressed", "true");
+  expect(snapping.getAttribute("title")).toMatch(/^Punktfang:/);
+  fireEvent.click(snapping);
+  expect(snapping).toHaveAttribute("aria-pressed", "false");
+  expect(within(palette).getByRole("button", { name: "Raster" })).toHaveAttribute(
+    "title",
+    "Raster: Konstruktionsraster im Grundriss zeigen",
+  );
+  expect(within(palette).getByRole("button", { name: "Sonderfang" })).toHaveAttribute("aria-pressed", "false");
+  expect(within(palette).getByRole("button", { name: "Benutzerursprung zurücksetzen" })).toBeDisabled();
+  const setOrigin = within(palette).getByRole("button", { name: "Benutzerursprung setzen" });
+  fireEvent.click(setOrigin);
+  expect(setOrigin).toHaveAttribute("aria-pressed", "true");
+  // Escape leaves it, as in M3.2.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(setOrigin).toHaveAttribute("aria-pressed", "false");
+});
+
 /**
  * Offers a tool without a symbol, a tool with a double click, a command and an entry of
  * the menu „Projekt“, as later components would.

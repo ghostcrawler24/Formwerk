@@ -144,7 +144,7 @@ export function Workspace({
  * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
- * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the topbar, whose working
+ * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the snap palette, whose working
  * environment (Arbeitsumgebung) the dialog of that name and whose user origin the floor
  * plans change with `setInputAids`.
  */

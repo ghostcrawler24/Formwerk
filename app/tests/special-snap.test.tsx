@@ -7,7 +7,7 @@ import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
- * Der Sonderfang Teilung und Abstand (#122): über „Sonderfang“ in der Topbar wählt man
+ * Der Sonderfang Teilung und Abstand (#122): über „Sonderfang“ in der Fang-Palette wählt man
  * „Teilung“ mit n oder „Abstand“ mit einer Länge; dann fangen auf der Bezugslinie der Wand
  * die Teilungspunkte bzw. die Punkte im Abstand von beiden Enden.
  */

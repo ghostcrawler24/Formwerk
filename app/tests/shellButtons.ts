@@ -4,7 +4,8 @@
  * reference of „Messen“ into the infobox), only these helpers change.
  *
  * - Tools (`group: "tool"`) stand in the toolbar „Werkzeuge“ left of the middle.
- * - The input aids stand in the topbar until M4L gives them a palette of their own.
+ * - The input aids (`group: "snap"`) stand in the snap palette „Fang-Palette“ below the
+ *   tools.
  * - The reference of „Messen“ is a button „Bezug: …“ in the topbar.
  * - Commands stay in the topbar (`getByRole("banner")`), which the tests query directly.
  */
@@ -45,19 +46,25 @@ export function queryToolButton(name: ToolName): HTMLElement | null {
   return toolbar === null ? null : within(toolbar).queryByRole("button", { name });
 }
 
-/** The button of the input aid `name`; throws if it is not there. */
+const SNAP_PALETTE = { name: "Fang-Palette" } as const;
+
+/** The button of the input aid `name` in the snap palette; throws if it is not there. */
 export function snapButton(name: SnapName): HTMLElement {
-  return within(screen.getByRole("banner")).getByRole("button", { name });
+  return within(screen.getByRole("toolbar", SNAP_PALETTE)).getByRole("button", { name });
 }
 
-/** Waits for the button of the input aid `name`. */
-export function findSnapButton(name: SnapName): Promise<HTMLElement> {
-  return within(screen.getByRole("banner")).findByRole("button", { name });
+/**
+ * Waits for the button of the input aid `name` in the snap palette. The user origin is
+ * there only once the floor plan offers it.
+ */
+export async function findSnapButton(name: SnapName): Promise<HTMLElement> {
+  return within(await screen.findByRole("toolbar", SNAP_PALETTE)).findByRole("button", { name });
 }
 
-/** The button of the input aid `name`, or `null`. */
+/** The button of the input aid `name` in the snap palette, or `null`. */
 export function querySnapButton(name: SnapName): HTMLElement | null {
-  return within(screen.getByRole("banner")).queryByRole("button", { name });
+  const palette = screen.queryByRole("toolbar", SNAP_PALETTE);
+  return palette === null ? null : within(palette).queryByRole("button", { name });
 }
 
 /**
