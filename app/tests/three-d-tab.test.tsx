@@ -176,3 +176,43 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
   view = await openThreeD();
   expect(modelViewportContent(view)?.displayMode).toBe("shaded");
 });
+
+test("the tab 3D closes with its × like any tab; the action „3D“ opens it again, active and in the display mode chosen before", async () => {
+  await openMusterhaus();
+  await openThreeD();
+  fireEvent.click(screen.getByRole("radio", { name: "Voll gerendert" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "3D schließen" }));
+
+  expect(screen.queryByRole("tab", { name: "3D" })).toBeNull();
+  expect(screen.queryByRole("img", { name: "3D" })).toBeNull();
+  // 3D is the last tab, so the one to its left becomes active.
+  expect(selectedTab()).toBe("Grundriss Obergeschoss");
+
+  const view = await openThreeD();
+
+  expect(selectedTab()).toBe("3D");
+  expect(modelViewportContent(view)?.displayMode).toBe("rendered");
+});
+
+test("with the tab 3D closed, Tab in the floor plan opens it again", async () => {
+  await openMusterhaus();
+  fireEvent.click(screen.getByRole("button", { name: "3D schließen" }));
+
+  fireEvent.keyDown(document.body, { key: "Tab" });
+
+  await screen.findByRole("img", { name: "3D" });
+  expect(selectedTab()).toBe("3D");
+});
+
+test("Tab in 3D opens the floor plan shown last again, also when its tab was closed", async () => {
+  await openMusterhaus();
+  await openThreeD();
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss schließen" }));
+  expect(screen.queryByRole("tab", { name: "Grundriss Erdgeschoss" })).toBeNull();
+
+  fireEvent.keyDown(document.body, { key: "Tab" });
+
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  expect(selectedTab()).toBe("Grundriss Erdgeschoss");
+});

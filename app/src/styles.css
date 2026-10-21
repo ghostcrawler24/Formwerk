@@ -405,6 +405,45 @@ body {
   outline-offset: -2px;
 }
 
+/* A tab with its ×; the line under the active tab runs under both. */
+.shell-tab-item {
+  display: flex;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+}
+
+.shell-tab-item--active {
+  border-bottom-color: var(--accent);
+}
+
+.shell-tab-item .shell-tab {
+  padding-right: 4px;
+  border-bottom: 0;
+}
+
+.shell-tab-close {
+  margin-right: 6px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.shell-tab-close:hover {
+  background: var(--line);
+  color: var(--text);
+}
+
+.shell-tab-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .shell-tabpanel {
   position: relative;
   flex: 1;

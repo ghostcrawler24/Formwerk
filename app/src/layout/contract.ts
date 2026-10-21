@@ -53,7 +53,10 @@ export interface LayoutContract {
   openDialog(id: string): void;
   /** Closes the dialog registered as `id` if it is open; otherwise nothing happens. */
   closeDialog(id: string): void;
-  /** Shows the tab registered as `id` (place `center`) and makes it the active one. */
+  /**
+   * Shows the tab registered as `id` (place `center`), opening it again if it was closed,
+   * and makes it the active one.
+   */
   openTab(id: string): void;
   /**
    * Writes `text` into the field `field` of the status bar, or with `null` gives the field
