@@ -153,13 +153,14 @@ test("„3 +“ and Enter marks the field and creates no wall", async () => {
   expect(lengthField()).not.toHaveAttribute("aria-invalid", "true");
 });
 
-test("before the first point, typing opens no field", async () => {
+test("before the first point, typing opens no field for the length, only X and Y (#119)", async () => {
   const plan = await openWallTool(backendOf());
   fireEvent.pointerMove(plan, { clientX: 500, clientY: 300, pointerId: 1 });
 
   fireEvent.keyDown(plan, { key: "3" });
 
   expect(screen.queryByRole("textbox", { name: "Länge" })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "X" })).toHaveValue("3");
 });
 
 test("an end point typed onto a wall end snaps there like a click and connects to it", async () => {

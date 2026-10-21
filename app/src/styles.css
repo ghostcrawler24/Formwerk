@@ -429,11 +429,13 @@ body {
 /* The Eingabefeld am Zeiger: length and angle of the wall being drawn, left of and below the
    pointer, clear of the labels of the drawing aid on its right. Without a pointer, in the
    middle. */
+/* The tracker: one row per group (polar, relative, absolute), two fields each. */
 .pointer-input {
   position: absolute;
   left: 50%;
   top: 50%;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
   gap: 4px;
   padding: 3px;
   border: 1px solid var(--accent);
@@ -448,6 +450,11 @@ body {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+.pointer-input-name {
+  min-width: 5ch;
+  color: var(--dim);
 }
 
 /* The fields look like every field (.field-input), marked like them when invalid. */

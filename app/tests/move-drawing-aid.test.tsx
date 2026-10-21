@@ -126,7 +126,7 @@ test("typing „0,3“ and Enter while moving moves the wall by 0.30 m in the di
   const length = screen.getByRole("textbox", { name: "Länge" });
   expect(length).toHaveValue("0");
   expect(statusbar).toHaveTextContent(
-    "Enter verschiebt, Tab wechselt zum Winkel, Escape schließt das Feld.",
+    "Enter verschiebt, Tab wechselt das Feld, Escape schließt das Feld.",
   );
   fireEvent.change(length, { target: { value: "0,3" } });
   expect(shapes(plan, "line")).toEqual([
@@ -209,7 +209,7 @@ test("typing „1,5“ and Enter while moving a corner sets the new end 1.50 m f
   fireEvent.keyDown(plan, { key: "1" });
   const length = screen.getByRole("textbox", { name: "Länge" });
   expect(statusbar).toHaveTextContent(
-    "Enter setzt das neue Ende, Tab wechselt zum Winkel, Escape schließt das Feld.",
+    "Enter setzt das neue Ende, Tab wechselt das Feld, Escape schließt das Feld.",
   );
   fireEvent.change(length, { target: { value: "1,5" } });
   expect(live()).toHaveTextContent("1.50 m · 90.0°");

@@ -160,6 +160,7 @@ export function useCornerMode({
 
   // The Eingabefeld am Zeiger; Enter sets the new end like a click at the typed point.
   const typing = usePointerField({
+    active,
     origin: fixed,
     pointer: target?.point ?? null,
     walls,
@@ -206,7 +207,7 @@ export function useCornerMode({
   const hint = !active
     ? null
     : typing.field !== null
-      ? "Enter setzt das neue Ende, Tab wechselt zum Winkel, Escape schließt das Feld."
+      ? "Enter setzt das neue Ende, Tab wechselt das Feld, Escape schließt das Feld."
       : "Neues Ende klicken, Escape bricht ab.";
   return {
     active,

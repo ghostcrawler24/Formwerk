@@ -435,6 +435,39 @@ export interface DrawingAid {
   readonly preview: readonly PreviewShape[];
   /** Length and angle from the origin to the point set; `null` without origin or units. */
   readonly live: LiveValues | null;
+  /** The values of the tracker at the point set (see {@link TrackerValues}). */
+  readonly tracker: TrackerValues;
+}
+
+/**
+ * The values of the tracker (Tracker) at the point set, in metres and degrees: from the
+ * origin its length, its angle counter-clockwise from +x in [0°, 360°) and its offset Δx, Δy,
+ * each `null` without origin; and the point itself, X and Y, from the user origin
+ * (Benutzerursprung) of the input aids, or the project zero point without one.
+ */
+export interface TrackerValues {
+  readonly length: number | null;
+  readonly angle: number | null;
+  readonly dx: number | null;
+  readonly dy: number | null;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The values of the tracker at `point`, from `origin` and from `userOrigin`. */
+function trackerValues(
+  point: ProjectPoint,
+  origin: ProjectPoint | undefined,
+  userOrigin: ProjectPoint | null,
+): TrackerValues {
+  const zero = userOrigin ?? { x: 0, y: 0 };
+  const position = { x: point.x - zero.x + 0, y: point.y - zero.y + 0 };
+  if (origin === undefined) {
+    return { length: null, angle: null, dx: null, dy: null, ...position };
+  }
+  const dx = point.x - origin.x + 0;
+  const dy = point.y - origin.y + 0;
+  return { length: Math.hypot(dx, dy), angle: directionDegrees(dx, dy), dx, dy, ...position };
 }
 
 /**
@@ -474,11 +507,13 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
  * only the angle snap, not the snap to points.
  *
  * With an origin and units, the drawing aid also gives length and angle from the origin to
- * the point set ({@link DrawingAid.live}) and shows them in a label at that point.
+ * the point set ({@link DrawingAid.live}) and shows them in a label at that point. It always
+ * gives the values of the tracker there ({@link DrawingAid.tracker}).
  */
 export function drawingAid(input: DrawingAidInput): DrawingAid {
-  const aid = snappedAid(input);
-  const { origin, units } = input;
+  const { origin, units, aids = DEFAULT_INPUT_AIDS } = input;
+  const snapped = snappedAid(input);
+  const aid = { ...snapped, tracker: trackerValues(snapped.point.point, origin, aids.userOrigin) };
   if (origin === undefined || units === undefined) {
     return aid;
   }
@@ -491,7 +526,7 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
 }
 
 /** The point the pointer of `input` sets and its snap marker, without the live display. */
-function snappedAid(input: DrawingAidInput): DrawingAid {
+function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
   const { pointer, walls, aids = DEFAULT_INPUT_AIDS } = input;
   const { snapping, environment } = aids;
   const { point: at, pixelsPerMetre } = pointer;

@@ -111,6 +111,7 @@ export function useMoveMode({
 
   // The Eingabefeld am Zeiger; Enter moves to the typed target like a click there.
   const typing = usePointerField({
+    active,
     origin: reference,
     pointer,
     walls,
@@ -155,7 +156,7 @@ export function useMoveMode({
   const hint = !active
     ? null
     : typing.field !== null
-      ? "Enter verschiebt, Tab wechselt zum Winkel, Escape schließt das Feld."
+      ? "Enter verschiebt, Tab wechselt das Feld, Escape schließt das Feld."
       : "Zielpunkt klicken, Escape bricht ab.";
   return {
     active,
