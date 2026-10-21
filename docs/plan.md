@@ -97,7 +97,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M15 | Export | M12, M14 | 2D/Pläne | Pascal | offen | |
 | M16 | Import | M7, M12 | Werkzeuge | Pascal | offen | |
 | M17 | Formwerk-Konto | M10, M4L | Basis | Pascal | offen | |
-| M3.2 | Eingabehilfen nach Archicad | M3.1 | Werkzeuge | Pascal | in Arbeit | [#114](https://github.com/ghostcrawler24/Formwerk/issues/114) |
+| M3.2 | Eingabehilfen nach Archicad | M3.1 | Werkzeuge | Pascal | fertig | [#114](https://github.com/ghostcrawler24/Formwerk/issues/114) |
 | M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | offen | |
 | M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | offen | |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
