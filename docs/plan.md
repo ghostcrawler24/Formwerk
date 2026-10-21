@@ -80,7 +80,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M1 | Walking Skeleton | P1 | Basis | Pascal | fertig | [#15](https://github.com/ghostcrawler24/Formwerk/issues/15) |
 | M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | fertig | [#36](https://github.com/ghostcrawler24/Formwerk/issues/36) |
 | M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | fertig | [#61](https://github.com/ghostcrawler24/Formwerk/issues/61) |
-| M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | in Arbeit | [#98](https://github.com/ghostcrawler24/Formwerk/issues/98) |
+| M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | fertig | [#98](https://github.com/ghostcrawler24/Formwerk/issues/98) |
 | M4L | Minimal-Shell | M1 | UI | Pascal | offen | |
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3 | Werkzeuge | Pascal | offen | |
@@ -166,8 +166,7 @@ flowchart TB
     classDef archicad fill:#e3f2fd,stroke:#1565c0,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
     classDef partner fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#455a64
-    class M0,P1,M1,M2,M3 done
-    class M31 doing
+    class M0,P1,M1,M2,M3,M31 done
     class M32,M33,M34,M18,M19,M20,M21,M22 archicad
     class M4L,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17 open
     class M4 partner
