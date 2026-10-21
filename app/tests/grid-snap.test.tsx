@@ -96,6 +96,23 @@ test("with „Rasterfang“ on, a wall from beside a grid crossing starts exactl
   );
 });
 
+test("„Rasterfang“ depends only on its own switch: with „Fang“ off it still snaps onto the grid, only Alt lifts it", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  switchGridSnapOn();
+  fireEvent.click(topbar().getByRole("button", { name: "Fang" }));
+  expect(topbar().getByRole("button", { name: "Fang" })).toHaveAttribute("aria-pressed", "false");
+
+  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.pointerMove(plan, { ...NEAR_CROSSING, pointerId: 1 });
+  expect(aids(plan)).toEqual([
+    { kind: "snapMarker", snap: "gridPoint", point: { x: 1, y: 1 }, text: "Rasterpunkt" },
+  ]);
+
+  fireEvent.pointerMove(plan, { ...NEAR_CROSSING, pointerId: 1, altKey: true });
+  expect(aids(plan)).toEqual([]);
+});
+
 test("with „Rasterfang“ off, as by default, a wall from beside a grid crossing starts exactly under the pointer, without snap marker", async () => {
   const backend = musterhausBackend();
   const createWall = vi.spyOn(backend, "createWall");

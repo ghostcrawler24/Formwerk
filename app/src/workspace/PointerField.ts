@@ -4,7 +4,7 @@ import type { ProjectUnits, SceneWall } from "../backend/BackendClient";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import type { ProjectPoint } from "../viewport";
 import { drawingAid, type DrawingAid, type TrackerValues } from "./DrawingAid";
-import type { InputAids } from "./InputAids";
+import { userZero, type InputAids } from "./InputAids";
 import { directionText, lengthText, parseLength, parseNumber, useUnits } from "./Units";
 
 /**
@@ -171,7 +171,7 @@ export function usePointerField({
     if (values === null) {
       return { typed: null, shown: null };
     }
-    const zero = aids.userOrigin ?? { x: 0, y: 0 };
+    const zero = userZero(aids.userOrigin);
     const base = pointer ?? origin ?? zero;
     // Like a click at the point, without the angle snap, which would move it.
     const aidAt = (point: ProjectPoint) =>

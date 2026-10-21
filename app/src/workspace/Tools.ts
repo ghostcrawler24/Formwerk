@@ -12,7 +12,7 @@ import type {
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { useCornerMode } from "./CornerMode";
-import { drawingAid } from "./DrawingAid";
+import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { actedHotspot, startHotspotAction, type HotspotActions } from "./HotspotActions";
@@ -201,7 +201,8 @@ export function useTools({
 
   /** Hands the track the pointer: the snap point under it and the wall it lies over. */
   const trackPointer = (pointer: ViewportPointer) => {
-    const pointSnap = tracked.snapping && pointer.alt !== true;
+    // Like the drawing aid: with „Fang“ off or Alt, no point snaps and no wall is tracked.
+    const pointSnap = snapsToPoints(tracked, pointer);
     const aid = pointSnap
       ? drawingAid({
           pointer: { point: pointer.point, pixelsPerMetre: pointer.pixelsPerMetre },
@@ -209,8 +210,7 @@ export function useTools({
           aids: tracked,
         })
       : null;
-    const radius =
-      pointer.pixelsPerMetre > 0 ? aids.environment.snapPixels / pointer.pixelsPerMetre : 0;
+    const radius = snapRadiusAt(tracked.environment, pointer.pixelsPerMetre);
     const time = Date.now();
     setTrack((current) =>
       trackMoved(current, {
@@ -315,7 +315,7 @@ export function useTools({
     id: "reset-user-origin",
     label: "Benutzerursprung zurücksetzen",
     title: "Benutzerursprung zurücksetzen: zurück zum Projekt-Nullpunkt",
-    disabled: aids.userOrigin === null,
+    disabled: tracked.userOrigin === null,
     run: () => {
       userOrigin.cancel();
       onUserOriginChange(null);
@@ -384,7 +384,8 @@ export function useTools({
   }, [cancelInputSignal]);
 
   // A mode on the selection, the wall tool and the measure tool are never on together.
-  const hint = userOrigin.hint ?? editing?.hint ?? wallTool.hint ?? measureTool.hint ?? selection.hint;
+  const hint =
+    userOrigin.hint ?? editing?.hint ?? wallTool.hint ?? measureTool.hint ?? selection.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);

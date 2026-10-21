@@ -15,8 +15,9 @@ import { DEFAULT_WORK_ENVIRONMENT, type WorkEnvironment } from "./WorkEnvironmen
  */
 export interface InputAids {
   /**
-   * Whether the snap is on (Schalter „Fang“). Off, nothing snaps: the point is the pointer
-   * to the millimetre, connected to nothing, without a snap marker.
+   * Whether the snap to points is on (Schalter „Fang“), with the track lines and the special
+   * snap. Off, none of them snaps: the point is the pointer to the millimetre, connected to
+   * nothing, without a snap marker; only the grid snap, which has its own switch, still does.
    */
   readonly snapping: boolean;
   /**
@@ -54,3 +55,17 @@ export const DEFAULT_INPUT_AIDS: InputAids = {
   track: { points: [], wall: null },
   specialSnap: null,
 };
+
+/**
+ * The zero point of the coordinates the user sees (status bar, tracker X/Y): the user origin
+ * `userOrigin` (Benutzerursprung), or the project zero point without one.
+ */
+export function userZero(userOrigin: ProjectPoint | null): ProjectPoint {
+  return userOrigin ?? { x: 0, y: 0 };
+}
+
+/** `point` from the user origin `userOrigin`; without one, from the project zero point. */
+export function fromUserOrigin(point: ProjectPoint, userOrigin: ProjectPoint | null): ProjectPoint {
+  const zero = userZero(userOrigin);
+  return { x: point.x - zero.x + 0, y: point.y - zero.y + 0 };
+}

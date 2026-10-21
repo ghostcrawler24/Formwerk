@@ -3,7 +3,7 @@ import { alongAndAcross, axisArc, facesAcrossAxis } from "../plan/WallPlan";
 import type { ProjectPoint, SnapKind } from "../viewport";
 
 /*
- * Die Spur (track) of the temporary guide lines (Temporäre Hilfslinien, M3.2): a small, pure
+ * The track (Spur) of the temporary guide lines (Temporäre Hilfslinien, M3.2): a small, pure
  * state beside the drawing aid. It takes the pointer moves with their time and what they snap
  * to, keeps a snap point (Fangpunkt) the pointer rests on for {@link DWELL_MILLISECONDS}
  * (at most {@link KEPT_POINTS}, the oldest goes), and the last straight wall the pointer went

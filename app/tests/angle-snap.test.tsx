@@ -410,6 +410,39 @@ test("with Shift, a wall end beside the direction does not snap: the pointer is 
   });
 });
 
+test("with Shift, a wall end 5 px beside the direction, within the snap radius, does not snap: it is not on the direction", async () => {
+  const backend = emptyBackend();
+  const plan = await openWallTool(backend);
+  // wall-001 from (0.1, 4) to (2, 4).
+  await drawWall(plan, [405, 100], [500, 100], 1);
+  const createWall = vi.spyOn(backend, "createWall");
+
+  // First point (0, 0); with Shift on 90° the pointer at (0.1, 3.9) is projected onto
+  // (0, 3.9), the end (0.1, 4) lies 0.14 m (7 px) from there, within the radius of 10 px,
+  // but 0.1 m (5 px) beside the direction.
+  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.pointerMove(plan, {
+    clientX: 405,
+    clientY: 105,
+    pointerId: 1,
+    shiftKey: true,
+  });
+  expect(markers(plan)).not.toContainEqual(expect.objectContaining({ snap: "endpoint" }));
+  expect(axis(plan)).toEqual({
+    kind: "line",
+    start: { x: 0, y: 0 },
+    end: { x: 0, y: 3.9 },
+  });
+
+  fireEvent.click(plan, { clientX: 405, clientY: 105, shiftKey: true });
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall.mock.calls[0][0]).toMatchObject({
+    start: [0, 0],
+    end: [0, 3.9],
+    connections: { start: [], end: [] },
+  });
+});
+
 test("with Shift, where the direction crosses a reference line within the radius, the end lies on the crossing, connected to the body of that wall", async () => {
   const backend = emptyBackend();
   const plan = await openWallTool(backend);

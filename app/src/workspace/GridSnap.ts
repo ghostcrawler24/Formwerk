@@ -1,4 +1,5 @@
 import { GRID_MIN_PIXELS, type ProjectPoint } from "../viewport";
+import { distanceBetween, dot, type DirectedLine } from "./PlanVector";
 import type { ConstructionGrid } from "./WorkEnvironment";
 
 /**
@@ -8,43 +9,50 @@ import type { ConstructionGrid } from "./WorkEnvironment";
  * `grid.angle` about the project origin, like the lines the plan draws.
  */
 
-/** A straight line through `origin` in the direction `direction` (a unit vector). */
-export interface GridSnapLine {
-  readonly origin: ProjectPoint;
-  readonly direction: ProjectPoint;
+/** Below this, a direction runs parallel to a family of grid lines and crosses none. */
+const PARALLEL_SHARE = 1e-9;
+
+/** The lines of a grid the pointer snaps to: their spacing and the axes of the grid. */
+interface SnapLines {
+  readonly spacing: number;
+  /** Along the angle of the grid, a unit vector. */
+  readonly along: ProjectPoint;
+  /** At right angles to `along`. */
+  readonly across: ProjectPoint;
 }
 
-/** The grid snaps to the finest lines the plan draws: so close it does not snap. */
-function snapSpacing(grid: ConstructionGrid, pixelsPerMetre: number): number | null {
+/**
+ * The lines of `grid` the pointer snaps to at `pixelsPerMetre`: the finest lines the plan
+ * draws; `null` if it draws none, so close they do not snap.
+ */
+function snapLines(grid: ConstructionGrid, pixelsPerMetre: number): SnapLines | null {
   const drawn = (spacing: number) => spacing > 0 && spacing * pixelsPerMetre >= GRID_MIN_PIXELS;
-  return [grid.minor, grid.major].find(drawn) ?? null;
-}
-
-/** The axes of `grid`: along its angle and at right angles to it. */
-function axesOf(grid: ConstructionGrid): { along: ProjectPoint; across: ProjectPoint } {
+  const spacing = [grid.minor, grid.major].find(drawn);
+  if (spacing === undefined) {
+    return null;
+  }
   const radians = (grid.angle * Math.PI) / 180;
   const along = { x: Math.cos(radians), y: Math.sin(radians) };
-  return { along, across: { x: -along.y, y: along.x } };
+  return { spacing, along, across: { x: -along.y, y: along.x } };
 }
 
-function dot(a: ProjectPoint, b: ProjectPoint): number {
-  return a.x * b.x + a.y * b.y;
+/** `value` rounded to the nearest whole multiple of the spacing of `lines`. */
+function roundToLine(value: number, lines: SnapLines): number {
+  return Math.round(value / lines.spacing) * lines.spacing;
 }
 
 /** The point at the coordinates `u`, `v` of the turned grid. */
-function fromGrid(u: number, v: number, axes: ReturnType<typeof axesOf>): ProjectPoint {
-  const { along, across } = axes;
+function fromGrid(u: number, v: number, { along, across }: SnapLines): ProjectPoint {
   return { x: u * along.x + v * across.x, y: u * along.y + v * across.y };
 }
+
+/** Within this share of the spacing, a value is a whole multiple of it. */
+const MULTIPLE_SHARE = 1e-6;
 
 /** Whether `value` is a whole multiple of `spacing`, up to rounding. */
 function onMultiple(value: number, spacing: number): boolean {
   const lines = value / spacing;
-  return Math.abs(lines - Math.round(lines)) < 1e-6;
-}
-
-function distance(a: ProjectPoint, b: ProjectPoint): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+  return Math.abs(lines - Math.round(lines)) < MULTIPLE_SHARE;
 }
 
 /**
@@ -57,14 +65,16 @@ export function gridCrossingNear(
   grid: ConstructionGrid,
   pixelsPerMetre: number,
 ): ProjectPoint | null {
-  const spacing = snapSpacing(grid, pixelsPerMetre);
-  if (spacing === null) {
+  const lines = snapLines(grid, pixelsPerMetre);
+  if (lines === null) {
     return null;
   }
-  const axes = axesOf(grid);
-  const round = (value: number) => Math.round(value / spacing) * spacing;
-  const crossing = fromGrid(round(dot(point, axes.along)), round(dot(point, axes.across)), axes);
-  return distance(point, crossing) <= radius ? crossing : null;
+  const crossing = fromGrid(
+    roundToLine(dot(point, lines.along), lines),
+    roundToLine(dot(point, lines.across), lines),
+    lines,
+  );
+  return distanceBetween(point, crossing) <= radius ? crossing : null;
 }
 
 /**
@@ -77,16 +87,19 @@ export function gridLineNear(
   grid: ConstructionGrid,
   pixelsPerMetre: number,
 ): ProjectPoint | null {
-  const spacing = snapSpacing(grid, pixelsPerMetre);
-  if (spacing === null) {
+  const lines = snapLines(grid, pixelsPerMetre);
+  if (lines === null) {
     return null;
   }
-  const axes = axesOf(grid);
-  const [u, v] = [dot(point, axes.along), dot(point, axes.across)];
-  const round = (value: number) => Math.round(value / spacing) * spacing;
-  const candidates = [fromGrid(round(u), v, axes), fromGrid(u, round(v), axes)];
-  const nearest = candidates.reduce((a, b) => (distance(point, b) < distance(point, a) ? b : a));
-  return distance(point, nearest) <= radius ? nearest : null;
+  const [u, v] = [dot(point, lines.along), dot(point, lines.across)];
+  const candidates = [
+    fromGrid(roundToLine(u, lines), v, lines),
+    fromGrid(u, roundToLine(v, lines), lines),
+  ];
+  const nearest = candidates.reduce((a, b) =>
+    distanceBetween(point, b) < distanceBetween(point, a) ? b : a,
+  );
+  return distanceBetween(point, nearest) <= radius ? nearest : null;
 }
 
 /**
@@ -96,23 +109,23 @@ export function gridLineNear(
  * not cross it.
  */
 export function gridLineCrossing(
-  line: GridSnapLine,
+  line: DirectedLine,
   point: ProjectPoint,
   radius: number,
   grid: ConstructionGrid,
   pixelsPerMetre: number,
 ): { point: ProjectPoint; onCrossing: boolean } | null {
-  const spacing = snapSpacing(grid, pixelsPerMetre);
-  if (spacing === null) {
+  const lines = snapLines(grid, pixelsPerMetre);
+  if (lines === null) {
     return null;
   }
-  const axes = axesOf(grid);
+  const { spacing } = lines;
   const { origin, direction } = line;
   // Along the line, t from its origin: the coordinate across a family is o + t·d.
   const t = dot({ x: point.x - origin.x, y: point.y - origin.y }, direction);
-  const candidates = [axes.along, axes.across].flatMap((axis) => {
+  const candidates = [lines.along, lines.across].flatMap((axis) => {
     const [o, d] = [dot(origin, axis), dot(direction, axis)];
-    if (Math.abs(d) < 1e-9) {
+    if (Math.abs(d) < PARALLEL_SHARE) {
       return [];
     }
     const here = o + t * d;
@@ -124,8 +137,8 @@ export function gridLineCrossing(
   let nearest: ProjectPoint | null = null;
   for (const candidate of candidates) {
     if (
-      distance(point, candidate) <= radius &&
-      (nearest === null || distance(point, candidate) < distance(point, nearest))
+      distanceBetween(point, candidate) <= radius &&
+      (nearest === null || distanceBetween(point, candidate) < distanceBetween(point, nearest))
     ) {
       nearest = candidate;
     }
@@ -134,6 +147,7 @@ export function gridLineCrossing(
     return null;
   }
   const onCrossing =
-    onMultiple(dot(nearest, axes.along), spacing) && onMultiple(dot(nearest, axes.across), spacing);
+    onMultiple(dot(nearest, lines.along), spacing) &&
+    onMultiple(dot(nearest, lines.across), spacing);
   return { point: nearest, onCrossing };
 }

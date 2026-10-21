@@ -127,6 +127,18 @@ test("the user origin shows as its own preview shape at the corner; „zurückse
   expect(coordinates()).toBe("x 3.00 m · y 0.50 m");
 });
 
+test("setting and resetting the user origin update the coordinates in the status bar at once, at the last pointer", async () => {
+  const plan = await openPlan(musterhausBackend());
+
+  setUserOrigin(plan, ON_CORNER);
+  expect(coordinates()).toBe("x 0.00 m · y 0.00 m");
+
+  fireEvent.pointerMove(plan, { ...RIGHT_OF_CORNER, pointerId: 1 });
+  expect(coordinates()).toBe("x 1.00 m · y 0.50 m");
+  fireEvent.click(topbar().getByRole("button", { name: "Benutzerursprung zurücksetzen" }));
+  expect(coordinates()).toBe("x 3.00 m · y 0.50 m");
+});
+
 test("Escape after „Benutzerursprung setzen“ cancels it: the next click sets nothing, and the coordinates stay from the project zero point", async () => {
   const plan = await openPlan(musterhausBackend());
   const setAction = () => topbar().getByRole("button", { name: "Benutzerursprung setzen" });

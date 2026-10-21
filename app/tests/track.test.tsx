@@ -290,6 +290,24 @@ test("a finished wall clears the kept points", async () => {
   expect(guides(plan)).toEqual([]);
 });
 
+test("switching the tab to 3D and back clears the kept points", async () => {
+  const plan = await openPlan();
+
+  dwell(plan, NEAR_END);
+  move(plan, { clientX: 650, clientY: 295 });
+  expect(guides(plan)).toEqual([expect.objectContaining({ text: "0° von Endpunkt" })]);
+
+  vi.useRealTimers();
+  fireEvent.click(topbar().getByRole("button", { name: "3D" }));
+  await screen.findByRole("img", { name: "3D" });
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  const again = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  fireEvent.click(await topbar().findByRole("button", { name: "Wand" }));
+  move(again, { clientX: 650, clientY: 295 });
+  expect(guides(again)).toEqual([]);
+  expect(markers(again)).toEqual([]);
+});
+
 test("track lines go out from the user origin too", async () => {
   const plan = await openPlan();
 

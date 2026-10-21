@@ -10,7 +10,7 @@ import {
   type ViewportPointer,
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import type { InputAids } from "./InputAids";
+import { fromUserOrigin, type InputAids } from "./InputAids";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PointerInput } from "./PointerInput";
 import { useTools } from "./Tools";
@@ -82,11 +82,20 @@ export function FloorPlan({
     pressed: lineWeight === "thin",
     run: () => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin"),
   });
+  // The last pointer over the plan, whose coordinates the status bar shows from the user
+  // origin: anew with every move and at once when the user origin changes.
+  const [lastPoint, setLastPoint] = useState<ProjectPoint | null>(null);
+  const { userOrigin } = aids;
+  useEffect(() => {
+    if (lastPoint !== null) {
+      contract.setStatus(
+        "coordinates",
+        formatCoordinates(fromUserOrigin(lastPoint, userOrigin), units),
+      );
+    }
+  }, [contract, lastPoint, userOrigin, units]);
   const followPointer = (pointer: ViewportPointer) => {
-    contract.setStatus(
-      "coordinates",
-      formatCoordinates(fromUserOrigin(pointer.point, aids.userOrigin), units),
-    );
+    setLastPoint(pointer.point);
     tools.onPointer(pointer);
   };
   // Where the pointer is over the plan, in px from its top left corner, for the field there.
@@ -96,7 +105,6 @@ export function FloorPlan({
     setPointerAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
   };
   // The user origin, if set, in the preview of every tool.
-  const { userOrigin } = aids;
   const preview = useMemo(
     (): readonly PreviewShape[] =>
       userOrigin === null
@@ -124,11 +132,6 @@ export function FloorPlan({
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
     </div>
   );
-}
-
-/** `point` from the user origin `userOrigin`; without one, from the project zero point. */
-function fromUserOrigin(point: ProjectPoint, userOrigin: ProjectPoint | null): ProjectPoint {
-  return userOrigin === null ? point : { x: point.x - userOrigin.x, y: point.y - userOrigin.y };
 }
 
 /**
