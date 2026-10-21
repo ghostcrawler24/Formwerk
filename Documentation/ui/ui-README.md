@@ -371,7 +371,7 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem D
 
 Tastenkürzel für Treppe, Dach, Objekt, Freiform und die 2D-Werkzeuge werden beim Bauen festgelegt. Die Stütze (bisher **C**) ist nicht im MVP.
 
-**Seit 21.10.2026 beschlossen** (siehe [Bedienung nach Archicad](#bedienung-nach-archicad)), nicht gebaut: **Strg+E** Drehen, **Strg+M** Spiegeln, **Strg+U** Multiplizieren, **Strg+K** Größe ändern, **Strg+G** / **Strg+Shift+G** Gruppieren / auflösen, **Strg** während einer Aktion = Kopie, **Shift** gedrückt = Winkel einrasten, **Alt** gedrückt = ohne Punktfang, **Alt+Klick** Pipette, **Strg+Alt+Klick** Spritze. Offen sind die Tasten für Zauberstab und das Durchschalten überlagerter Elemente (Tab ist belegt) sowie für Zone und Öffnung. **Strg+K** kollidiert mit der möglichen Befehlsleiste aus M4; entschieden wird mit M4.
+**Seit 21.10.2026 beschlossen** (siehe [Bedienung nach Archicad](#bedienung-nach-archicad)), nicht gebaut: **Strg+E** Drehen, **Strg+M** Spiegeln, **Strg+U** Multiplizieren, **Strg+K** Größe ändern, **Strg+G** / **Strg+Shift+G** Gruppieren / auflösen, **Strg** während einer Aktion = Kopie, **Shift** gedrückt = Winkel einrasten, **Alt** gedrückt = ohne Punktfang, **Alt+Klick** Pipette, **Strg+Alt+Klick** Spritze. **Tab** schaltet überlagerte Elemente durch, **F2**/**F3** wechseln zu Grundriss/*3D* (entschieden im Spec von M3.3, [#136](https://github.com/ghostcrawler24/Formwerk/issues/136); bis dahin wechselt Tab). Offen sind die Tasten für Zauberstab sowie für Zone und Öffnung. **Strg+K** kollidiert mit der möglichen Befehlsleiste aus M4; *Größe ändern* kommt erst mit M13, entschieden wird mit M4.
 
 ## Verbesserungen nach M2
 
@@ -445,7 +445,7 @@ Seit dem Nachtrag vom 21.10.2026 wieder in **M4L** (siehe [Plan](../../docs/plan
 | **Schnittpunkt** | Pet Palette / Menü | führt zwei Wände oder Linien bis zu ihrem Schnittpunkt und verknüpft sie (ersetzt bei Wänden *Ecken zusammenfügen*) |
 | **Teilen** | Pet Palette / Menü | teilt die Auswahl an einer Linie oder einem Punkt; *Wand teilen* an der Bezugslinie bleibt |
 | **Erhöhen** | Pet Palette | verschiebt in der Höhe (ändert den Versatz zum Geschoss) |
-| **Größe ändern** | Strg+K | Faktor oder zwei Strecken per Klick; für 2D-Elemente, Objekte und Freiformen |
+| **Größe ändern** | Strg+K | Faktor oder zwei Strecken per Klick; für 2D-Elemente, Objekte und Freiformen; kommt mit M13 ([#136](https://github.com/ghostcrawler24/Formwerk/issues/136)) |
 | **Gruppieren** | Strg+G, Strg+Shift+G (auflösen), Schalter „Gruppen aussetzen“ | siehe [Gruppen und Module](../text-basiertes-speichern/text-basiertes-speichern-README.md#gruppen-und-module) |
 | **Pipette / Spritze** | Alt+Klick / Strg+Alt+Klick, nur ohne laufende Aktion | Pipette übernimmt die Einstellungen eines Bauteils in die Werkzeug-Voreinstellung; Spritze überträgt sie auf ein anderes Bauteil gleicher Art (ohne Lage und Geometrie). AI Access und gesperrte Layer gelten. |
 | **Auf Geschoss** | Menü *Bearbeiten* | Auswahl auf ein oder mehrere Geschosse verschieben oder kopieren |
@@ -481,7 +481,7 @@ Seit dem Nachtrag vom 21.10.2026 wieder in **M4L** (siehe [Plan](../../docs/plan
 - **Markierungsbereich** (E3): ein Rechteck oder Polygon, das den Inhalt **für das Bearbeiten begrenzt** (verschieben, kopieren, ausschneiden nur darin) und im 3D **als Ausschnitt** dient; *einfach* gilt für das aktuelle Geschoss, *alle Geschosse* für alle. Lokal, nicht im Projekt.
 - **Suchen & Auswählen** (E4): ein Panel, das nach **Kriterien** auswählt (Typ, Layer, Baustoff, Aufbau, Geschoss, Umbau-Status, Eigenschaft, Klassifizierung …), auch hinzufügen und abziehen. Kriterien lassen sich als **Kriterien-Set** im Projekt speichern (`cad/criteria.json`); dieselben Sets nutzen Override-Regeln und Listen. Ausgewertet wird im Project Kernel, nicht in der UI.
 - **Alle gleichen auswählen** (E4): Rechtsklick am Bauteil, gleicher Typ, gleicher Aufbau oder gleicher Layer.
-- **Überlagerte Elemente durchschalten** (E4): wie in Archicad wählt eine Taste bei übereinanderliegenden Elementen das nächste. In Archicad ist das Tab, das in Formwerk seit M3 zwischen Grundriss und *3D* wechselt; die Taste ist offen.
+- **Überlagerte Elemente durchschalten** (E4): wie in Archicad wählt eine Taste bei übereinanderliegenden Elementen das nächste. Wie in Archicad ist das **Tab**; der Wechsel zwischen Grundriss und *3D*, seit M3 auf Tab, geht dafür über **F2**/**F3** (entschieden im Spec von M3.3, [#136](https://github.com/ghostcrawler24/Formwerk/issues/136)).
 - **KI-Auswahl** (E4, zusätzlich zu Archicad): Im Chat „wähle alle Außenwände im EG“; die KI übersetzt das in Kriterien, der Kernel wertet sie aus, das Ergebnis ist eine normale Auswahl (kein Eintrag im Provenance Log, weil sich nichts ändert).
 
 ## Schnittstelle zum Backend
