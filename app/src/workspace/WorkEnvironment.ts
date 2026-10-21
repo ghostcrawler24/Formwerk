@@ -23,7 +23,7 @@ export interface ConstructionGrid {
   readonly angle: number;
   /** Ob der Grundriss das Raster zeigt (Schalter „Raster“). */
   readonly visible: boolean;
-  /** Ob Punkte auf das Raster fangen (Rasterfang, Schalter mit #125); Standard aus. */
+  /** Ob Punkte auf das Raster fangen (Rasterfang, Schalter „Rasterfang“); Standard aus. */
   readonly snap: boolean;
 }
 

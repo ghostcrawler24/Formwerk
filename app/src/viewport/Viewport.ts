@@ -282,7 +282,9 @@ export interface PreviewOutlines {
  * arc wall (`"tangent"`, „Tangente“), or a
  * point of the special snap (Sonderfang) on a reference line: a division point
  * (`"division"`, „Teilung 1/3“) or a point at a distance from an end (`"distance"`, „Abstand
- * 1.20 m“). A new kind is a new value here and a symbol in the viewport.
+ * 1.20 m“), or a crossing of the construction grid (`"gridPoint"`, „Rasterpunkt“) or a point
+ * on one of its lines (`"gridLine"`, „Rasterlinie“). A new kind is a new value here and a
+ * symbol in the viewport.
  */
 export type SnapKind =
   | "endpoint"
@@ -295,7 +297,9 @@ export type SnapKind =
   | "edge"
   | "userOrigin"
   | "division"
-  | "distance";
+  | "distance"
+  | "gridPoint"
+  | "gridLine";
 
 /**
  * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the
@@ -1853,7 +1857,8 @@ function circleCorners(x: number, y: number, radius: number): [number, number][]
  * perpendicular, a circle resting on a bar on a tangent point, a cross on a reference line,
  * two parallel bars on an edge, an upright
  * cross in a square on the user origin, a bar across a line through the point for a division
- * point, a bar with a short arrow tip for a point at a distance.
+ * point, a bar with a short arrow tip for a point at a distance, a small upright cross on a
+ * grid crossing, a short bar with a tick on a grid line.
  */
 function snapSymbol(snap: SnapKind): PlanSegment[] {
   switch (snap) {
@@ -1983,6 +1988,28 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
         [
           [1, 0],
           [0.4, -0.5],
+        ],
+      ];
+    case "gridPoint":
+      return [
+        [
+          [-0.6, 0],
+          [0.6, 0],
+        ],
+        [
+          [0, -0.6],
+          [0, 0.6],
+        ],
+      ];
+    case "gridLine":
+      return [
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [0, -0.5],
+          [0, 0.5],
         ],
       ];
   }

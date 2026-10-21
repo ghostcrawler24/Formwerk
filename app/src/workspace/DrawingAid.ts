@@ -10,6 +10,7 @@ import {
   type PlanAxis,
 } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
+import { gridCrossingNear, gridLineCrossing, gridLineNear } from "./GridSnap";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
 import { specialSnapText, type SpecialSnap } from "./SpecialSnap";
@@ -602,6 +603,40 @@ function crossEdge(
   return nearest === null ? null : { point: toNanometres(nearest), connections: [] };
 }
 
+/**
+ * With „Rasterfang“ on (`aids.environment.grid.snap`), the point of the construction grid
+ * nearest to `point` within `radius`, on the finest lines the plan draws at `pixelsPerMetre`:
+ * for `"gridPoint"` a crossing of two grid lines, for `"gridLine"` a point on a grid line.
+ * With Shift (`line`), only where `line` crosses grid lines: for `"gridPoint"` such a
+ * crossing that is a crossing of the grid too, for `"gridLine"` any. It connects nothing.
+ * `null` if there is none, without a scale, or with „Rasterfang“ off.
+ */
+function snapToGrid(
+  line: SnappedLine | null,
+  point: ProjectPoint,
+  radius: number,
+  aids: InputAids,
+  pixelsPerMetre: number | undefined,
+  kind: "gridPoint" | "gridLine",
+): ConnectedPoint | null {
+  const { grid } = aids.environment;
+  if (!grid.snap || pixelsPerMetre === undefined) {
+    return null;
+  }
+  let snapped: ProjectPoint | null;
+  if (line === null) {
+    snapped =
+      kind === "gridPoint"
+        ? gridCrossingNear(point, radius, grid, pixelsPerMetre)
+        : gridLineNear(point, radius, grid, pixelsPerMetre);
+  } else {
+    const crossing = gridLineCrossing(line, point, radius, grid, pixelsPerMetre);
+    snapped =
+      crossing !== null && (kind === "gridLine" || crossing.onCrossing) ? crossing.point : null;
+  }
+  return snapped === null ? null : { point: toNanometres([snapped.x, snapped.y]), connections: [] };
+}
+
 /** The hint text of the snap marker of each kind of snap (Fangart). */
 export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   endpoint: "Endpunkt",
@@ -615,6 +650,8 @@ export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   userOrigin: "Benutzerursprung",
   division: "Teilung",
   distance: "Abstand",
+  gridPoint: "Rasterpunkt",
+  gridLine: "Rasterlinie",
 };
 
 /**
@@ -760,7 +797,9 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
  * a reference line (see {@link snapToPerpendicular}) or the point of contact of a tangent
  * from there to an arc wall (see {@link snapToTangent}), a point on a reference line it snaps to (see
  * {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
- * (see {@link snapToEdge}), or else the pointer to the millimetre, connected to nothing.
+ * (see {@link snapToEdge}), with „Rasterfang“ on a crossing of the construction grid, then a
+ * point on one of its lines (see {@link snapToGrid}), or else the pointer to the millimetre,
+ * connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
  * its hint text ({@link SNAP_TEXTS}). With the snap to points off (`aids.snapping` false) or
  * Alt held, no point snaps.
@@ -850,6 +889,8 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
             ? snapToEdge(around, radius, walls)
             : crossEdge(line, around, radius, walls),
     ],
+    ["gridPoint", () => snapToGrid(line, around, radius, aids, pixelsPerMetre, "gridPoint")],
+    ["gridLine", () => snapToGrid(line, around, radius, aids, pixelsPerMetre, "gridLine")],
   ];
   const pointSnap = aids.snapping && pointer.alt !== true;
   let snapped: { snap: SnapKind; point: ConnectedPoint; text: string } | null = null;

@@ -1,0 +1,209 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { viewportContent, type PreviewShape } from "../src/viewport";
+
+/*
+ * Der Rasterfang (#125): mit dem Schalter „Rasterfang“ (Standard aus) fangen Punkte auf
+ * Kreuzungen des Konstruktionsrasters, sonst auf Rasterlinien, nach allen Fängen an Bauteilen.
+ * Mit Shift fängt der Schnitt der Richtung mit den Rasterlinien. Er verknüpft nichts.
+ */
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * The mock with the project Musterhaus: on the Erdgeschoss wall-001 from (0, 0) to (4, 0).
+ * When the plan opens, it shows it in its middle at 160 px per metre: the point (x, y) lies
+ * at (400 + 160·(x − 2), 300 − 160·y) px, so the snap radius of 10 px is 62.5 mm, and the
+ * minor lines of the grid (0.1 m) lie 16 px apart.
+ */
+function musterhausBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  ];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+/** (1.025, 0.975): 35 mm from the grid crossing (1, 1), far from the wall. */
+const NEAR_CROSSING = { clientX: 244, clientY: 144 };
+
+/** Queries within the topbar. */
+function topbar() {
+  return within(screen.getByRole("banner"));
+}
+
+/** Opens Musterhaus and returns the plan of the Erdgeschoss. */
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await topbar().findByRole("button", { name: "Wand" });
+  return plan;
+}
+
+/** Switches „Rasterfang“ on. */
+function switchGridSnapOn(): void {
+  const gridSnap = topbar().getByRole("button", { name: "Rasterfang" });
+  expect(gridSnap).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(gridSnap);
+  expect(gridSnap).toHaveAttribute("aria-pressed", "true");
+}
+
+/** The snap markers and guide lines among the preview of `plan`. */
+function aids(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter(
+    (shape) => shape.kind === "snapMarker" || shape.kind === "guideLine",
+  );
+}
+
+test("with „Rasterfang“ on, a wall from beside a grid crossing starts exactly on it, with the marker „Rasterpunkt“", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  switchGridSnapOn();
+
+  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.pointerMove(plan, { ...NEAR_CROSSING, pointerId: 1 });
+  expect(aids(plan)).toEqual([
+    { kind: "snapMarker", snap: "gridPoint", point: { x: 1, y: 1 }, text: "Rasterpunkt" },
+  ]);
+  fireEvent.click(plan, NEAR_CROSSING);
+  fireEvent.pointerMove(plan, { clientX: 404, clientY: 140, pointerId: 1 });
+  fireEvent.click(plan, { clientX: 404, clientY: 140 });
+
+  await waitFor(() =>
+    expect(createWall).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ start: [1, 1], end: [2, 1], connections: { start: [], end: [] } }),
+    ),
+  );
+});
+
+test("with „Rasterfang“ off, as by default, a wall from beside a grid crossing starts exactly under the pointer, without snap marker", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  expect(topbar().getByRole("button", { name: "Rasterfang" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.pointerMove(plan, { ...NEAR_CROSSING, pointerId: 1 });
+  expect(aids(plan)).toEqual([]);
+  fireEvent.click(plan, NEAR_CROSSING);
+  fireEvent.pointerMove(plan, { clientX: 404, clientY: 140, pointerId: 1 });
+  fireEvent.click(plan, { clientX: 404, clientY: 140 });
+
+  await waitFor(() =>
+    expect(createWall).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ start: [1.025, 0.975], end: [2.025, 1] }),
+    ),
+  );
+});
+
+test("a wall end and a grid crossing equally near: the wall end wins", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  switchGridSnapOn();
+  // (4.05, 0): 50 mm from the end (4, 0) of wall-001 and from the grid crossing (4.1, 0).
+  const between = { clientX: 728, clientY: 300 };
+
+  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.pointerMove(plan, { ...between, pointerId: 1 });
+  expect(aids(plan)).toEqual([
+    { kind: "snapMarker", snap: "endpoint", point: { x: 4, y: 0 }, text: "Endpunkt" },
+  ]);
+  fireEvent.click(plan, between);
+  fireEvent.pointerMove(plan, { clientX: 724, clientY: 140, pointerId: 1 });
+  fireEvent.click(plan, { clientX: 724, clientY: 140 });
+
+  await waitFor(() =>
+    expect(createWall).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ start: [4, 0], end: [4, 1] }),
+    ),
+  );
+});
+
+test("with Shift along 0° across the grid lines, the point is where the direction crosses the nearest grid line, with the marker „Rasterlinie“", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  switchGridSnapOn();
+  // With Alt the first point stays off the grid: (1.025, 0.475).
+  const first = { clientX: 244, clientY: 224, altKey: true };
+  // (1.5625, 0.5): Shift turns it onto 0° to (1.5625, 0.475), 37.5 mm before the grid line
+  // x = 1.6; the grid crossing (1.6, 0.5) beside the direction does not snap.
+  const along = { clientX: 330, clientY: 220, shiftKey: true };
+
+  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.pointerMove(plan, { ...first, pointerId: 1 });
+  expect(aids(plan)).toEqual([]);
+  fireEvent.click(plan, first);
+  fireEvent.pointerMove(plan, { ...along, pointerId: 1 });
+  expect(aids(plan)).toEqual([
+    { kind: "snapMarker", snap: "gridLine", point: { x: 1.6, y: 0.475 }, text: "Rasterlinie" },
+    { kind: "guideLine", point: { x: 1.6, y: 0.475 }, direction: { x: 1, y: 0 }, text: "0°" },
+  ]);
+  fireEvent.click(plan, along);
+
+  await waitFor(() =>
+    expect(createWall).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ start: [1.025, 0.475], end: [1.6, 0.475] }),
+    ),
+  );
+});
+
+test("a grid turned by 30° snaps onto its turned crossings", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  switchGridSnapOn();
+  fireEvent.click(topbar().getByRole("button", { name: "Einstellungen" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Arbeitsumgebung" }));
+  const dialog = await screen.findByRole("dialog", { name: "Arbeitsumgebung" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Drehwinkel (°)" }), {
+    target: { value: "30" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  // (0.86875, 0.5): 2.7 mm from the turned crossing 1 m along 30°, (cos 30°, sin 30°).
+  const nearTurned = { clientX: 219, clientY: 220 };
+
+  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.pointerMove(plan, { ...nearTurned, pointerId: 1 });
+  expect(aids(plan)).toEqual([
+    {
+      kind: "snapMarker",
+      snap: "gridPoint",
+      point: { x: 0.866025404, y: 0.5 },
+      text: "Rasterpunkt",
+    },
+  ]);
+  fireEvent.click(plan, nearTurned);
+  fireEvent.pointerMove(plan, { clientX: 404, clientY: 140, pointerId: 1 });
+  fireEvent.click(plan, { clientX: 404, clientY: 140 });
+
+  await waitFor(() =>
+    expect(createWall).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ start: [0.866025404, 0.5] }),
+    ),
+  );
+});

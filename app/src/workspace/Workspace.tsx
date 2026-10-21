@@ -198,6 +198,13 @@ function workspaceRegistrations({
                 environment: { ...aids.environment, grid: { ...aids.environment.grid, visible } },
               }))
             }
+            gridSnap={inputAids.environment.grid.snap}
+            onGridSnapChange={(snap) =>
+              setInputAids((aids) => ({
+                ...aids,
+                environment: { ...aids.environment, grid: { ...aids.environment.grid, snap } },
+              }))
+            }
             specialSnap={inputAids.specialSnap}
           />
           <Topbar projectName={project.name} onCloseProject={closeProject} />
