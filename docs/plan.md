@@ -115,7 +115,7 @@ flowchart LR
     M3["M3 Wand und CAD-Attribute"]
     M31["M3.1 Zeichenhilfen und Messen"]
     M4L["M4L Minimal-Shell"]
-    M4["M4 UI-Grundanordnung"]
+    M4["M4 UI-Grundanordnung<br/>Partner, unabhängig"]
     M5["M5 Decke, Fenster, Tür"]
     M6["M6 Treppe"]
     M7["M7 Blöcke und Verschachtelung"]
@@ -164,7 +164,7 @@ flowchart LR
 
 **Parallel möglich:** Ab M1 laufen **UI** (M4L) und **Werkzeuge** (M2 →) nebeneinander; **M4** baut der Partner unabhängig von allen Meilensteinen. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 baut auf M4L auf und ersetzt es. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
 
 ## Meilensteine
 
