@@ -37,7 +37,8 @@ Dachflächen lassen sich verschneiden und **verknüpfen** (siehe [Verknüpfung](
 
 - **Flachdach:** eine [Decke](decke.md) mit der Funktion Flachdach, kein eigenes Dach.
 - **Ausschnitte** in Dachflächen funktionieren wie die [Aussparungen der Decke](decke.md#aussparungen-deckenausschnitt).
-- **Wände an das Dach anpassen:** mit dem Verschneidungswerkzeug wie in ArchiCAD (siehe [Wand](wand.md)).
+- **Wände an das Dach anpassen:** mit dem Verschneidungswerkzeug wie in ArchiCAD (siehe [Wand](wand.md)); seit 21.10.2026 der Schnellbefehl der allgemeinen [Verschneidung](verschneidung.md).
+- **Öffnungen** beliebiger Form schneidet das Werkzeug [Öffnung](oeffnung.md) (seit 21.10.2026). Dachfenster bleiben später.
 - **Nicht im MVP:** Entwässerung (Rinne, Fallrohr), Dachfenster (siehe [Zurückgestellte Werkzeuge](zurueckgestellt.md)), Details am Dachüberstand.
 - **Nodes:** alle Parameter unter [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#dach).
 

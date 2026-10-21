@@ -2,7 +2,7 @@
 
 **Stand:** Dateien, Prüfungen und Standardsatz gebaut in M3 ([#63](https://github.com/ghostcrawler24/Formwerk/issues/63)), Editoren in M3 ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74), [#75](https://github.com/ghostcrawler24/Formwerk/issues/75))
 
-- **Was:** Layer, Baustoffe, Oberflächen, Schraffur-Muster, Aufbauten (mehrschichtige Bauteile), Node-Vorlagen, Stifte, Profile, Einheiten.
+- **Was:** Layer, Layer-Kombinationen, Linientypen, Baustoffe, Oberflächen, Schraffur-Muster, Aufbauten (mehrschichtige Bauteile), Profile, Node-Vorlagen, Stiftsets, Einheiten; seit 21.10.2026 dazu Kriterien-Sets, Modellansichtsoptionen, Override-Regeln, Eigenschaften und Klassifizierungen (siehe [Archicad-Kernfunktionen](../archicad-funktionen.md)).
 - **Gespeichert** gruppiert pro Art in `cad/`, je Datei `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Jeder Eintrag ist eine Project Entity mit eigener ID und steht mit ID, Art und Pfad im Project Index; die Bauteile verweisen darauf (`layerRef`, `materialRef`, `assemblyRef`). Neue IDs vergibt der Kernel über `id-counters.json` (siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden)).
 
 ### Dateien und Felder
@@ -76,7 +76,36 @@ Die Parameterliste jeder Art beschreibt der Kernel (`cad_attribute_parameter_lis
 - **Layer:** Jedes Element hat genau einen Layer.
 - **Stift:** eine Nummer mit Farbe und Dicke in mm auf dem Papier. Ein Element speichert **nur die Stiftnummer**, nicht die Dicke.
 - **Stiftset:** eine benannte Zuordnung von Stiftnummern zu Farbe und Dicke, z. B. „Entwurf“ oder „Ausführung“. Das Stiftset wählt die [Saved View](../plaene/plaene-README.md#saved-views) (seit 13.10.2026; vorher die View). Ein anderes Stiftset ändert die ganze Darstellung, ohne dass ein Bauteil angefasst wird.
-- **Layer-Kombination** (beschlossen am 13.10.2026): eine benannte Einstellung, welche Layer sichtbar sind, z. B. „Baueingabe“ oder „Möblierung“. Wie Stiftsets und Override-Kombinationen wird sie von Saved Views verwendet; ändert man sie, ändern sich alle Saved Views, die sie nutzen.
+- **Layer-Kombination** (beschlossen am 13.10.2026): eine benannte Einstellung, welche Layer sichtbar sind, z. B. „Baueingabe“ oder „Möblierung“. Wie Stiftsets und Override-Kombinationen wird sie von Saved Views verwendet; ändert man sie, ändern sich alle Saved Views, die sie nutzen. Seit 21.10.2026 hält sie alle Werte des Layers, nicht nur die Sichtbarkeit (siehe [Layer](#layer)).
+
+## Layer
+
+**Stand:** Beschlossen am 21.10.2026 (EB1–EB7, [Archicad-Kernfunktionen](../archicad-funktionen.md)), nicht gebaut. Gebaut sind nur Name und `visible`.
+
+Wie in Archicad hat jeder Layer:
+
+| Wert | Bedeutung |
+| --- | --- |
+| **Sichtbar** | ein- oder ausgeblendet |
+| **Gesperrt** | Elemente lassen sich sehen, aber in der UI und durch die KI nicht auswählen oder ändern (wie AI Access `locked`). Merge, Import und Undo ändern sie trotzdem, damit ein Projektstand immer zusammengeführt werden kann. |
+| **3D als Drahtmodell** | in 3D-Views nur als Kanten |
+| **Verschneidungsgruppe** | ganze Zahl ≥ 0. Bauteile verschneiden sich (Wandecken, Schichten nach Baustoff-Priorität, [Verschneidung](verschneidung.md)) nur, wenn ihre Layer **dieselbe Gruppe** haben; **0 = verschneidet nie**. So verschneidet z. B. die Möblierung nicht mit den Wänden. |
+| **Ordner** | Layer liegen in Ordnern (auch verschachtelt). Ein Ordner lässt sich als Ganzes ein-/ausblenden und sperren; gespeichert wird der Ordner als Pfad am Layer, nicht als eigene Datei, damit ein Umsortieren nur den Layer ändert. |
+
+- **Layer-Kombination** speichert pro Layer alle vier Werte (sichtbar, gesperrt, Drahtmodell, Verschneidungsgruppe).
+- **Ebenen-Panel:** Im linken Navigator, dazu am Element per Rechtsklick „Layer ausblenden“, „Layer sperren“, „alle anderen ausblenden“ (siehe [UI](../ui/ui-README.md#linkes-panel-navigator-und-git)).
+- **Layer neuer Elemente:** kommt aus der Werkzeug-Voreinstellung (pro Nutzer). Als Option landen alle neuen Elemente auf einer **aktiven Ebene**; welche das ist, gilt nur lokal für den Nutzer. Damit entfällt die feste Regel „Wand anlegen setzt den Layer *Wand*“, sobald es Werkzeug-Voreinstellungen mit Layer gibt.
+- **Layouts** haben eigene Layer-Einstellungen, unabhängig vom Modell (mit M14).
+
+## Linientypen
+
+**Stand:** Beschlossen am 21.10.2026 (LT1–LT3), nicht gebaut
+
+Ein Linientyp ist ein CAD-Attribut wie der Stift. **Überall, wo ein Element einen Stift hat, hat es auch einen Linientyp:** Linien, Konturen, Ansichtslinien, Schichtlinien, Teile über der Schnittebene. Ein Element speichert nur den Verweis.
+
+- **Arten:** **durchgezogen**, **gestrichelt** (Folge aus Strich- und Lückenlängen) und **Symbollinie**. Die Symbollinie ist anders als in Archicad **aus 2D-Nodes** aufgebaut, wie die Kachel eines [Schraffur-Musters](#schraffur-muster), und wird entlang der Linie wiederholt.
+- **Maßstab:** pro Linientyp an **Papier** (mm auf dem Plan, Standard) oder **Modell** (m) gebunden.
+- **Export:** DWG/DXF bekommen gestrichelte Linientypen als Linientyp; Symbollinien werden wie Muster aus Nodes umgewandelt oder als einzelne Linien ausgegeben.
 
 ## Baustoff
 
@@ -92,6 +121,10 @@ Ein Baustoff hat:
 - **Oberfläche:** Verweis auf eine [Oberfläche](#oberfläche) für 3D
 - **Verschneidungspriorität:** 0 bis 999. Der höhere Baustoff schneidet den tieferen, z. B. an Wandecken.
 - **Physikalische Werte**, optional: Wärmeleitfähigkeit λ (W/mK), Dichte (kg/m³), Wärmekapazität. Im MVP werden sie nur gespeichert und angezeigt. Berechnungen wie U-Wert, Gewicht oder Mengen kommen später mit den [Routinen](../routinen/routinen-README.md).
+- **Umweltwerte** (beschlossen am 21.10.2026, BS3), optional: z. B. graue Energie und CO₂-Äquivalent pro Einheit. Wie die physikalischen Werte nur gespeichert und angezeigt; gerechnet wird später mit den Routinen.
+- **Eigenschaften und Klassifizierung** (BS2): ID, Hersteller, Beschreibung, Klassifizierungen und eigene Eigenschaften wie bei jedem Bauteil (siehe [BIM-Daten](../bim-daten/bim-daten-README.md)).
+
+**Im Editor** (beschlossen am 21.10.2026, BS1, BS4): Neben der Liste gibt es eine zweite Ansicht **nach Priorität**, in der man Baustoffe per Ziehen umsortiert; die Prioritäten werden dabei neu gesetzt (eine Änderung „Attribute ändern“). Jede Auswahlliste für Baustoff, Schraffur, Oberfläche, Aufbau, Linientyp und Stift zeigt eine **kleine Vorschau** (Schraffur mit Stiften, Oberfläche als Kugel, Aufbau als Schnitt).
 
 **Bei mehrschichtigen Bauteilen:**
 
@@ -118,6 +151,14 @@ Schraffur-Muster liegen in der Bibliothek und **bestehen selbst aus Nodes**. Sie
 - **Standardsatz** nach **SIA 400**. Eigene Muster baut man im Node-Editor und speichert sie.
 - **Export:** DWG und DXF kennen nur Schraffuren aus Linienfamilien. Muster aus Nodes werden beim Export umgewandelt oder als einzelne Linien ausgegeben.
 
+**Seit 21.10.2026** (SR1–SR5, [Archicad-Kernfunktionen](../archicad-funktionen.md)):
+
+- **Kategorien „verwenden mit“:** Zeichnungsschraffur (2D-Werkzeug Schraffur), Schnittschraffur (Baustoff) und Deckschraffur. Ein Muster kann mehreren angehören; jede Auswahlliste zeigt nur die passenden.
+- **Deckschraffur:** Decke und Dach (später auch Gelände) zeigen im Grundriss eine Schraffur auf ihrer Oberseite, z. B. ein Plattenraster. Sie ist ein Parameter des Bauteils: ein eigenes Muster oder **aus der Oberfläche** der Oberseite (siehe [Oberfläche](#oberfläche), Vektorschraffur).
+- **Ausrichtung:** global, am Element oder **verzerrt** (Ursprung, Richtung und Verzerrung per Klick, z. B. für geneigte Dachflächen im Grundriss). Gespeichert werden Ursprung und Richtung am Element, berechnet wird die Darstellung.
+- **Immer echte Darstellung:** keine vereinfachte Bildschirmdarstellung.
+- **Bildschraffur:** später.
+
 ## Oberfläche
 
 **Stand:** Beschlossen am 13.10.2026, nicht gebaut
@@ -130,9 +171,15 @@ Die Oberfläche bestimmt das Aussehen in 3D:
 - **Texturgröße** in m (Breite × Höhe). Die Textur wird automatisch projiziert (Box Mapping); manuelles Ausrichten kommt später.
 - Rauheit (0 bis 1), Metall (0 bis 1), Transparenz (0 bis 1)
 
+- Seit 21.10.2026 (OF5, anders als Archicad): **Emission** (Leuchten, Farbe und Stärke) und **Textur mit Alpha** (Transparenz aus dem Bild). Die zwei Engines von Archicad werden nicht nachgebaut; das physikalisch basierte Modell bleibt.
+- Seit 21.10.2026 (OF6): optional eine **Vektorschraffur** (Verweis auf ein Schraffur-Muster der Kategorie Deckschraffur), die in Ansichten, verdeckten Linien und als Deckschraffur im Grundriss erscheint, z. B. ein Ziegelverband (mit M14).
+
 **Regeln:**
 
-- **Im MVP eine Oberfläche für alle Seiten** eines Bauteils bzw. einer Schicht. Verschiedene Oberflächen pro Seite (z. B. Wand innen/außen) kommen später.
+- **Oberfläche pro Seite** (beschlossen am 21.10.2026, OF1; ersetzt „eine Oberfläche für alle Seiten im MVP“): Standard ist die Oberfläche aus dem Baustoff. Pro **Seite** lässt sie sich überschreiben: Wand `left`/`right` (innen/außen nach der Bezugsseite), Kanten `start`/`end`/`top`/`bottom`; Decke und Dach `top`, `bottom` und jede Kante des Umrisses. Seiten werden **über ihren Namen** angesprochen, nie über ein Mesh (siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)); die Overrides sind Parameter im Haupt-Node.
+- **Oberflächen-Maler** (OF2): Im 3D wählt man eine Oberfläche und klickt auf Flächen; jeder Klick setzt den Override der getroffenen Seite (ein Undo-Schritt pro Klick). Eine Pipette nimmt die Oberfläche einer Fläche auf, „Overrides entfernen“ setzt die Seiten auf den Baustoff zurück. Braucht [Arbeiten im 3D](../ui/ui-README.md#auswahl-nach-archicad). Bei einer Freiform trifft der Maler den Ausgang eines Nodes und setzt dessen *Material*.
+- **Katalog** (OF3): Die App liefert rund 30 Oberflächen mit Suche. Übernimmt man eine, wird sie ein normaler Eintrag in `cad/surfaces.json`; der Katalog selbst liegt nicht im Projekt.
+- **Textur ausrichten** (OF4, vorher „später“): Im 3D setzt man auf einer Seite Ursprung und Richtung der Textur per Klick und setzt sie wieder zurück. Gespeichert werden Ursprung und Richtung pro Seite bzw. im Node *Material*; ohne Angabe bleibt die automatische Projektion (Box Mapping).
 - **Texturen:** Die Standardtexturen werden mit der App geliefert und landen nicht im Projekt. **Eigene Texturen** liegen im Projekt unter `cad/textures/` und werden mitversioniert. Git LFS erst, wenn es nötig wird.
 
 ## Aufbau
@@ -147,6 +194,30 @@ Ein **Aufbau** (`assemblyRef`) beschreibt ein mehrschichtiges Bauteil:
 - Gesamtdicke: wird berechnet
 
 Eine Wand oder Decke mit direkter Dicke (`thickness` + `materialRef`) verhält sich wie ein Aufbau mit einer Schicht.
+
+**Seit 21.10.2026** (MB1–MB4, [Archicad-Kernfunktionen](../archicad-funktionen.md)):
+
+- **Verwenden mit:** pro Aufbau Wand, Decke und/oder Dach; die Auswahlliste eines Werkzeugs zeigt nur passende Aufbauten.
+- **Schichtart:** statt Kern ja/nein drei Arten wie in Archicad: **Kern**, **andere Schicht**, **Endbearbeitung**. Sie steuert, wie Schichten an Anschlüssen verschneiden (Endbearbeitung läuft nicht durch den Kern), und die Darstellung „nur Kern“ der [Modellansichtsoptionen](../plaene/plaene-README.md#darstellung-nach-archicad).
+- **Schichtlinien und Endlinien:** pro Grenze zwischen zwei Schichten ein Stift und ein [Linientyp](#linientypen), pro Schicht ein Stift für die Endlinie am Bauteilende. Im Aufbau eingestellt, am Element überschreibbar.
+- **Editor:** bis M4 eine Tabelle; mit dem visuellen Popup von M4 eine Grafik des Schnitts, in der man Schichten zieht und Dicken ändert.
+
+## Profile
+
+**Stand:** Beschlossen am 21.10.2026 (MB5), nicht gebaut
+
+Anders als der Profil-Manager von Archicad entsteht ein Profil aus dem einfachen Node **Profil** (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#einfache-nodes)): Man baut den Querschnitt mit Nodes und speichert ihn als CAD-Attribut. Ein Profil gibt **Wand und Decke** einen eigenen Querschnitt statt Dicke oder Aufbau, z. B. ein Gesims; mit Stütze und Balken (später) gilt es auch für diese. Bauteile **verweisen** auf das Profil (eine Änderung wirkt überall), anders als eine [Node-Vorlage](#node-vorlagen), die kopiert wird. Pro Teilfläche des Profils gibt es einen Baustoff.
+
+## Stiftsets
+
+**Stand:** Beschlossen am 21.10.2026 (ST1–ST5), nicht gebaut. Gebaut ist ein Set „Standard“ mit 10 Stiften.
+
+- **255 Stifte pro Set**, wie in Archicad. Stiftnummern sind damit zwischen Sets und Projekten austauschbar. Jeder Stift hat Farbe, Dicke und eine **Beschreibung** („Schnitt dick“).
+- **Mitgeliefert:** die Sets **Standard**, **Graustufen** und **Entwurf** (farbig). Die Saved View wählt das Set (M14).
+- **Bearbeiten** (anders als Archicad): Man bearbeitet **direkt das Set**. Alle Saved Views, die es nutzen, ändern sich sofort, wie beim Baustoff.
+- **Ansicht:** Raster aller 255 Stifte als Farbfelder, mit Beschreibung; daneben die Werte des gewählten Stifts.
+- **Austausch:** Export und Import eines Sets als JSON zwischen Formwerk-Projekten (über `trait Exporter`); STB-Dateien von Archicad später.
+- **Speichern:** 255 Einträge pro Set, je eine Zeile, damit Git-Diffs nur den geänderten Stift zeigen.
 
 ## Node-Vorlagen
 

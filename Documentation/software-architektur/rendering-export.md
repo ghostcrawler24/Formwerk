@@ -212,6 +212,15 @@ Jede 3D-View lässt sich zwischen zwei Darstellungsarten umschalten:
 
 Fotorealistische Bilder sind nicht Teil des Viewports; dafür ist später [Unreal Engine 5](#unreal-engine-5) vorgesehen.
 
+**Seit 21.10.2026** (F7, E1, OF2/OF4, [Archicad-Kernfunktionen](../archicad-funktionen.md#modularität)), beschlossen, nicht gebaut:
+
+- **Weitere Darstellungsarten:** **Weißmodell** (alle Flächen weiß, mit Schatten) und **verdeckte Linien** (nur sichtbare Kanten, wie ein Plan; dieselbe Berechnung nutzen Ansichten und Schnitte in M14).
+- **3D-Schnittebenen**, frei setzbar, und **nur Auswahl/Markierungsbereich** zeigen: im Viewport (Clipping in three.js); die Einstellungen gehören zur View, nicht zum Bauteil.
+- **Schatten mit Sonnenstand:** Sonne aus Ort (Projektinfo), Datum und Uhrzeit, gezeichnet von three.js.
+- **Drahtmodell pro Layer** (EB1): Bauteile auf einem Layer mit 3D-Status *Drahtmodell* zeigt der Viewport nur als Kanten.
+- **Treffer im 3D:** `onPick` meldet in der 3D-View wie im Grundriss Hotspots, dazu die getroffene **Seite mit ihrem Namen** (`left`, `top`, Kante *n* …) und den Punkt auf ihr. Dafür bekommt jedes Dreieck des Anzeige-Meshes beim Erzeugen den Namen seiner Seite mit; der Name kommt aus dem neutralen Code in `geometry`, nicht aus der Engine.
+- **Geometry Engine:** Verdeckte Linien und Schnitte brauchen neue **allgemeine** Operationen (Schnitt eines Körpers mit einer Ebene, sichtbare Kanten aus einer Richtung), die Schnittmenge der [Verschneidung](../zeichenwerkzeuge/verschneidung.md) eine dritte Boolesche Operation neben `Union` und `Difference` ([ADR 0006](../../docs/adr/0006-geometry-engine-mit-allgemeinen-operationen.md)). Keine Methode pro Bauteil.
+
 ## Drei Ebenen für den Export
 
 Gespeichert werden nur Parameter und Bedeutung (siehe [Text-basiertes Speichern](../text-basiertes-speichern/text-basiertes-speichern-README.md)). Jedes Format wird daraus neu erzeugt.

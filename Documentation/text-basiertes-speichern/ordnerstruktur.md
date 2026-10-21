@@ -12,8 +12,14 @@ projekt/                                = Git-Repository
 │   │   ├── window-001.json             Fenster (Subblock, liegt beim Host)          Prototyp
 │   │   ├── door-001.json               Tür (Subblock)                               Prototyp
 │   │   └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen
-│   └── freeform-001/
-│       └── object.json                 Freiform: Haupt-Node + Nodes des Graphen     Beschlossen
+│   ├── freeform-001/
+│   │   └── object.json                 Freiform: Haupt-Node + Nodes des Graphen     Beschlossen
+│   ├── zone-001/object.json            Zone: Innenpunkt oder Umriss (21.10.2026)    Beschlossen
+│   └── slab-001/opening-001.json       Öffnung, Subblock beim Host (21.10.2026)     Beschlossen
+├── groups/<group-id>.json              Gruppe: Liste der Mitglieder (21.10.2026)    Beschlossen
+├── modules/<module-id>/                Modul: Original mit eigenen Bauteilen        Beschlossen
+│   ├── module.json                     Name, Bezugspunkt (21.10.2026)
+│   └── <id>.json                       Bauteile des Originals
 ├── assets/
 │   └── asset-chair-001/
 │       ├── asset.json                  Metadaten: Originalname, Format, Hash        Prototyp
@@ -37,6 +43,14 @@ projekt/                                = Git-Repository
 │   ├── building-materials.json         Baustoffe                                    Gebaut
 │   ├── assemblies.json                 Aufbauten                                    Gebaut
 │   ├── *.json                          Layer-Kombinationen, Plankopf-Vorlagen …     Beschlossen
+│   ├── line-types.json                 Linientypen (21.10.2026)                     Beschlossen
+│   ├── profiles.json                   Profile aus dem Node Profil (21.10.2026)     Beschlossen
+│   ├── zone-categories.json            Zonenkategorien mit Flächenart SIA 416       Beschlossen
+│   ├── criteria.json                   Kriterien-Sets für Suchen, Regeln, Listen    Beschlossen
+│   ├── model-view-options.json         Modellansichtsoptionen (21.10.2026)          Beschlossen
+│   ├── override-rules.json             Override-Regeln und ihre Kombinationen       Beschlossen
+│   ├── properties.json                 Definitionen eigener Eigenschaften           Beschlossen
+│   ├── classifications.json            Klassifizierungssysteme (eBKP-H, eigene)     Beschlossen
 │   ├── node-templates/                 eigene Node-Vorlagen (Standardvorlagen liefert die App)  Beschlossen
 │   └── textures/                       eigene Texturen (Standardtexturen liefert die App)  Beschlossen
 ├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Später
@@ -90,6 +104,10 @@ Wo die einzelnen Teile beschrieben sind:
 | `saved-views/`, `layouts/`, `plansets/` | [Views, Layouts und Plansets](../plaene/plaene-README.md) |
 | `cad/` | [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md) |
 | `routines/` | [Routinen](../routinen/routinen-README.md) |
+| `groups/`, `modules/` | [Gruppen und Module](text-basiertes-speichern-README.md#gruppen-und-module) |
+| neue Dateien in `cad/` (21.10.2026) | [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md), [BIM-Daten](../bim-daten/bim-daten-README.md), [Pläne](../plaene/plaene-README.md#darstellung-nach-archicad) |
+
+**Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
 | `provenance.jsonl` | [Git-Struktur](../git-struktur/git-struktur-README.md) |
 
 > **Unterschied zur Ursprungsidee:** Ursprünglich war das Modell geschossweise geordnet (`model/eg/blocks/<uuid>/block.json`, dazu 2D unter `model/eg/draft/`) und arbeitete mit UUIDs. Heute liegen alle Bauteile flach unter `objects/<id>/`, 2D gehört zu den Views, und IDs sind lesbar (`wall-001`).

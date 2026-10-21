@@ -17,7 +17,7 @@ Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es 
 
 ## Views
 
-- **Typen:** Grundriss, Schnitt, Ansicht und 3D. Mehr braucht das MVP nicht.
+- **Typen:** Grundriss, Schnitt, Ansicht und 3D; seit 21.10.2026 dazu die **Liste** (siehe [BIM-Daten](../bim-daten/bim-daten-README.md#listen)). Innenansicht, Detail, Arbeitsblatt und 3D-Dokument kommen später.
 - **Schnitt und Ansicht** entstehen über eine **Linie, die man im Grundriss zeichnet**. Daraus entsteht die View.
 - **Annotationen gehören zur View**, z. B. zum Grundriss EG, und erscheinen in allen Saved Views dieser View. Ein- und ausgeblendet werden sie **über Layer**. Eine Bemaßung, die im Grundriss 1:100 und im Möblierungsplan 1:50 vorkommt, zeichnet man also nur einmal.
 
@@ -26,6 +26,24 @@ Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es 
 - Eine Saved View hält **Ausschnitt, Maßstab und Darstellung** fest. Jede hat ihren **eigenen Maßstab**.
 - **Darstellung wie in ArchiCAD:** Die Saved View verweist auf **benannte Kombinationen** (Layer-Kombination, Stiftset, Override-Kombination, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Ändert man eine Kombination, ändern sich alle Saved Views, die sie nutzen. Alternativ hat eine Saved View **eigene** Einstellungen nur für sich.
 - **Ändern heißt speichern:** Man kann die Darstellung einer geöffneten Saved View jederzeit umstellen. Behalten wird die neue Kombination aber nur, wenn man sie **ausdrücklich speichert**.
+
+## Darstellung nach Archicad
+
+**Stand:** Beschlossen am 21.10.2026 (F2–F8, [Archicad-Kernfunktionen](../archicad-funktionen.md)), nicht gebaut
+
+Die Saved View wählt neben Layer-Kombination und Stiftset weitere **benannte Kombinationen**. Alle liegen als Einträge unter `cad/` und mergen pro Eintrag (siehe [Leitplanken](../archicad-funktionen.md#git)):
+
+| Kombination | Was sie festlegt |
+| --- | --- |
+| **Modellansichtsoptionen** (F5) | Detailgrad der Darstellung, z. B. Fenster/Türen vereinfacht oder detailliert, Treppen mit oder ohne Stufennummern, Schraffuren an/aus, Aufbauten voll oder „nur Kern“, Zonen mit oder ohne Füllung |
+| **Override-Regeln** (F6) | Regeln nach Kriterien, z. B. „alle tragenden Wände: Schnittfläche schwarz“. Die Kriterien sind dieselben wie bei *Suchen & Auswählen* ([UI](../ui/ui-README.md#auswahl-nach-archicad)). Sie ändern **nur die Darstellung**, nie das Bauteil (wie der [View Override](../zeichenwerkzeuge/2d-annotationen.md#view-overrides)). |
+| **Umbau-Filter** (F2) | Welche Bauteile mit Umbau-Status Bestand, Abbruch, Neu sichtbar sind und wie: Bestand grau, Abbruch gelb, Neu rot nach SIA, z. B. „Bestand“, „Umbauplan“, „Neuer Zustand“ |
+
+- **Darstellen auf Geschossen und Schnittebene** (F3): Jedes Bauteil legt fest, auf welchen Geschossen es erscheint (siehe [Gemeinsam für alle 3D-Bauteile](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#gemeinsam-für-alle-3d-bauteile)). Die **Schnitthöhe des Grundrisses** gilt pro Projekt, pro Geschoss überschreibbar; Teile über der Schnittebene erscheinen gestrichelt.
+- **Trace & Reference** (F4): Hinter die aktuelle View lässt sich eine andere View blass legen, verschieben und drehen, z. B. das Geschoss darunter oder ein Schnitt. Nur lokal, nicht im Projekt. Idee für später: einen anderen Git-Stand als Referenz zeigen.
+- **3D-Darstellung** (F7): 3D-Schnittebenen (frei setzbar), **Weißmodell** und **verdeckte Linien** als weitere Darstellungsarten, **Schatten mit Sonnenstand** (Ort aus der Projektinfo, Datum, Uhrzeit) und **nur Auswahl/Markierungsbereich** zeigen (siehe [Darstellungsarten der 3D-View](../software-architektur/rendering-export.md#darstellungsarten-der-3d-view)). Die Einstellungen gehören zur 3D-View bzw. ihrer Saved View.
+- **Schnitt- und Ansichtsmarker** (F8): Die Linie im Grundriss, aus der ein Schnitt oder eine Ansicht entsteht, ist ein **Marker** mit Verweis auf die View. Ein Doppelklick öffnet sie; Nummer und Blatt kommen automatisch aus dem Layout, auf dem sie platziert ist.
+- **Später** (F1): Innenansicht, Detail, Arbeitsblatt, 3D-Dokument.
 
 ## Layouts
 
@@ -40,9 +58,20 @@ Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es 
 - **Automatisch gefüllt** aus Projekt, Layout und Planindex, z. B. Projekt, Planinhalt, Plannummer, Maßstab, Datum, Index.
 - Pro Layout lässt er sich **mit normalem Text anpassen**.
 
+### Seit 21.10.2026
+
+**Stand:** Beschlossen am 21.10.2026 (H1–H4, EB7), nicht gebaut
+
+- **Masterlayout** (H1, ersetzt die kopierte Plankopf-Vorlage): Rahmen, Logo und Plankopf liegen auf einem Masterlayout pro Format; jedes Layout wählt eines. Ändert man das Masterlayout, ändern sich **alle** Layouts, die es nutzen. Der Plankopf füllt sich über [Autotext](../zeichenwerkzeuge/2d-annotationen.md#werkzeuge).
+- **Zeichnungstitel** (H2): Unter jeder platzierten Saved View steht automatisch ein Titel mit Name, Nummer und Maßstab, nach wählbarer Vorlage; er ändert sich mit der Saved View.
+- **Änderungswolke** (H4): eine Annotation in View oder Layout, die eine Änderung markiert, mit Verweis auf den Index. Die **Änderungsliste im Plankopf** (Index, Datum, Text) kommt aus den Index-Commits des Layouts (siehe [Planindex](#planindex)) und wird nicht gespeichert.
+- **Layer im Layout** (EB7): Layouts haben eigene Layer-Einstellungen, unabhängig vom Modell.
+
 ## Plansets
 
 Ein Planset ist ein **Ordner von Layouts**, der sie **nummeriert und ordnet**, z. B. „Baueingabe“ oder „Werkplanung“. Die Plannummer eines Layouts ergibt sich aus seinem Planset.
+
+**Ausgabe über das Planset** (beschlossen am 21.10.2026, H3, statt des Publishers von Archicad): Das Planset trägt die Ausgabe-Einstellungen (Format, Zielordner, Namensschema der Dateien, einzeln oder zusammengefasst). Ein Klick exportiert alle seine Layouts; der Export läuft über `trait Exporter` wie jeder andere.
 
 ## Planindex
 

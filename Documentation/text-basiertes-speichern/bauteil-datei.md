@@ -17,6 +17,21 @@ Jede Bauteil-Datei unter `objects/` hat denselben äußeren Rahmen. Nur der Inha
 
 Beispiele: [Wand](../zeichenwerkzeuge/wand.md) (Block, `coordinateFrame: project`) und [Fenster](../zeichenwerkzeuge/fenster-tuer.md) (Subblock, `coordinateFrame: host`).
 
+**Neue Felder seit 21.10.2026** (beschlossen, nicht gebaut; Feldnamen legt der Spec fest, siehe [Archicad-Kernfunktionen](../archicad-funktionen.md)):
+
+| Inhalt | Bedeutung |
+| --- | --- |
+| Umbau-Status | Bestand, Abbruch oder Neu (fehlt = Neu), für die [Teilmodelldarstellung](../plaene/plaene-README.md#darstellung-nach-archicad) |
+| Darstellen auf Geschossen | nur Heimatgeschoss (fehlt = Standard), eins darüber, eins darunter, alle relevanten, alle |
+| Eigenschaften | Werte eigener Eigenschaften, je Verweis auf die Definition in `cad/`; Werte aus Formeln werden nicht gespeichert (siehe [BIM-Daten](../bim-daten/bim-daten-README.md)) |
+| Klassifizierung | pro Klassifizierungssystem ein Eintrag; die IFC-Klasse folgt aus dem Werkzeug und wird nur gespeichert, wenn man sie ändert |
+| Nummer | sichtbare Nummer (z. B. `EG.01`, `F-001`), getrennt von der `id`; Muster und Zähler stehen in den Projekt-Einstellungen |
+| Oberflächen pro Seite | in `parameters`, je Seitenname (`left`, `right`, `top` …) ein Verweis auf eine Oberfläche und optional Ursprung und Richtung der Textur. Seiten heißen nach ihrer Bedeutung, nie nach einem Mesh. |
+| Verschneidungen | in `references`, beim Ziel: Operator und Operation (siehe [Verschneidung](../zeichenwerkzeuge/verschneidung.md)) |
+| Linientypen | neben jeder Stiftnummer ein Verweis auf einen [Linientyp](../zeichenwerkzeuge/cad-attribute.md#linientypen); fehlt = durchgezogen |
+
+Fehlt ein neues Feld, gilt sein Standard; alte Dateien bleiben so gültig, ohne dass beim Öffnen alle Bauteile neu geschrieben werden.
+
 ## Wie IDs vergeben werden
 
 **Stand:** Gebaut seit M2 ([#37](https://github.com/ghostcrawler24/Formwerk/issues/37))
