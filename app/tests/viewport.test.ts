@@ -1,7 +1,7 @@
 import { fireEvent } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
+import { mockSceneWall, mockStoreyScene, mockWallMesh } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
 
 // Two walls of 4 m along x, 3 m apart: wall-001 on y = 0, wall-002 on y = 3.
@@ -484,6 +484,64 @@ test("the scale goes to onScale when the viewport opens and after each zoom; mov
   fireEvent.pointerMove(host, { buttons: 4, clientX: 300, clientY: 300, pointerId: 1 });
   fireEvent.pointerUp(host, { button: 1, clientX: 300, clientY: 300, pointerId: 1 });
   expect(onScale).toHaveBeenCalledTimes(reports);
+});
+
+/*
+ * Durchscheinen (#85): der Storey darunter blass unter der Szene, nicht treffbar.
+ */
+
+test("the pale underlay of the Storey below is in its data apart from the scene, and a click, a drag or a hotspot never finds it", () => {
+  const onPick = vi.fn();
+  const onDrag = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onDrag });
+  // The floor plan below: wall-101 on y = 1.5, where the scene has nothing.
+  const below = mockStoreyScene("storey-below", [
+    { entityId: "wall-101", start: { x: 0, y: 1.5 }, end: { x: 4, y: 1.5 } },
+  ]);
+  viewport.setScene(
+    mockStoreyScene("storey-here", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  );
+  viewport.setUnderlay(below);
+
+  expect(viewportContent(host)).toMatchObject({
+    objectIds: ["wall-001"],
+    underlayIds: ["wall-101"],
+    highlightedIds: [],
+  });
+
+  // A click on (2, 1.5) and on its end point (0, 1.5) finds nothing.
+  fireEvent.click(host, { clientX: 500, clientY: 225 });
+  fireEvent.click(host, { clientX: 400, clientY: 225 });
+  expect(onPick.mock.calls.map(([entityId, , hotspots]) => [entityId, hotspots])).toEqual([
+    [null, []],
+    [null, []],
+  ]);
+
+  // A drag from (1, 1) to (3, 2) over it touches nothing.
+  press(host, 450, 250);
+  moveHeld(host, 550, 200);
+  release(host, 550, 200);
+  expect(onDrag.mock.lastCall?.[0]).toMatchObject({ kind: "end", entityIds: [] });
+
+  // Highlighting its ID highlights nothing.
+  viewport.setHighlighted(new Set(["wall-101"]));
+  expect(viewportContent(host)?.highlightedIds).toEqual([]);
+
+  // A new scene keeps the underlay; none removes it.
+  viewport.setScene({ meshes: [wall002] });
+  expect(viewportContent(host)?.underlayIds).toEqual(["wall-101"]);
+  viewport.setUnderlay(null);
+  expect(viewportContent(host)?.underlayIds).toEqual([]);
+});
+
+test("an underlay without a floor plan shows its meshes pale, one object per component", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene({ meshes: [wall001] });
+
+  viewport.setUnderlay({ meshes: [wall002, wall002, wall001] });
+  expect(viewportContent(host)?.underlayIds).toEqual(["wall-002", "wall-001"]);
 });
 
 /*

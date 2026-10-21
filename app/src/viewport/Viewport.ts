@@ -483,6 +483,11 @@ export interface ViewportContent {
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
   /**
+   * The IDs of the pale underlay (see {@link Viewport.setUnderlay}), one per component, in
+   * its order; `[]` without one.
+   */
+  readonly underlayIds: readonly string[];
+  /**
    * The shapes of the preview as last set, in their order; none without a preview. Outlines
    * name only the IDs of shown components, in the order of the scene.
    */
@@ -564,6 +569,12 @@ const ZOOM_PER_WHEEL_PIXEL = 0.0015;
 const WHEEL_LINE_PIXELS = 16;
 /** The share of width or height the scene fills after {@link Viewport.showAll}. */
 const SHOW_ALL_FILL = 0.8;
+/** How opaque the fills of the underlay are: pale beside the scene. */
+const UNDERLAY_OPACITY = 0.3;
+/** How opaque the lines of the underlay are: thin, so a little stronger than its fills. */
+const UNDERLAY_LINE_OPACITY = 0.5;
+/** The underlay is drawn after the grid (−2, −1) and before the scene (0 and up). */
+const UNDERLAY_ORDER = -0.5;
 /** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
 const CAMERA_HEIGHT = 5_000;
 
@@ -638,6 +649,13 @@ export class Viewport {
   readonly #gridMinorMaterial: LineBasicMaterial;
   /** What the grid draws, as plain data. */
   #gridContent: ViewportContent["grid"] = null;
+  /**
+   * The pale underlay, see {@link setUnderlay}: one group per component, between the grid
+   * and the scene; nothing in it can be hit.
+   */
+  readonly #underlay = new Group();
+  readonly #underlayFillMaterial: MeshBasicMaterial;
+  readonly #underlayLineMaterial: LineBasicMaterial;
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -743,7 +761,28 @@ export class Viewport {
       });
     this.#gridMajorMaterial = gridMaterial(1);
     this.#gridMinorMaterial = gridMaterial(0.45);
-    this.#scene.add(this.#gridShapes, this.#objects, this.#referenceShapes, this.#previewShapes);
+    // The underlay pale in `--dim`, without writing depth: the components cover it, and
+    // the meshes of a scene without a floor plan, which lie higher, hide it.
+    this.#underlayFillMaterial = new MeshBasicMaterial({
+      color: colour("--dim", "#86868b"),
+      side: DoubleSide,
+      transparent: true,
+      opacity: UNDERLAY_OPACITY,
+      depthWrite: false,
+    });
+    this.#underlayLineMaterial = new LineBasicMaterial({
+      color: colour("--dim", "#86868b"),
+      transparent: true,
+      opacity: UNDERLAY_LINE_OPACITY,
+      depthWrite: false,
+    });
+    this.#scene.add(
+      this.#gridShapes,
+      this.#underlay,
+      this.#objects,
+      this.#referenceShapes,
+      this.#previewShapes,
+    );
 
     this.#listen();
     this.#resizeObserver =
@@ -798,6 +837,55 @@ export class Viewport {
     // Outlines in the preview follow the new scene.
     this.#drawPreview();
     this.#scene.updateMatrixWorld();
+    this.#requestRender();
+  }
+
+  /**
+   * Shows `underlay` pale under the scene, e.g. the scene of the Storey below
+   * („Durchscheinen“), instead of the previous one; `null`: none. Like {@link setScene} it
+   * draws the floor plan's cut where it has `outlines`: each outline as a thin pale line,
+   * without fills, hatches and pens; otherwise its meshes, pale filled and outlined. A
+   * click, a drag, a hotspot or a highlight never finds it, and a new scene keeps it.
+   */
+  setUnderlay(underlay: Pick<ViewportScene, "meshes" | "outlines"> | null): void {
+    this.#clearUnderlay();
+    const byId = new Map<string, Group>();
+    const objectOf = (entityId: string): Group => {
+      let object = byId.get(entityId);
+      if (object === undefined) {
+        object = new Group();
+        object.name = entityId;
+        byId.set(entityId, object);
+        this.#underlay.add(object);
+      }
+      return object;
+    };
+    if (underlay?.outlines !== undefined) {
+      for (const outline of underlay.outlines) {
+        const line = new LineSegments(
+          new BufferGeometry().setFromPoints(
+            edges(outline.points).flatMap((segment) =>
+              segment.map(([x, y]) => new Vector3(x, y, 0)),
+            ),
+          ),
+          this.#underlayLineMaterial,
+        );
+        line.renderOrder = UNDERLAY_ORDER;
+        objectOf(outline.entityId).add(line);
+      }
+    } else {
+      for (const mesh of underlay?.meshes ?? []) {
+        const geometry = new BufferGeometry();
+        geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
+        geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
+        geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+        const fill = new Mesh(geometry, this.#underlayFillMaterial);
+        const line = new LineSegments(new EdgesGeometry(geometry), this.#underlayLineMaterial);
+        fill.renderOrder = line.renderOrder = UNDERLAY_ORDER;
+        objectOf(mesh.entityId).add(fill, line);
+      }
+    }
+    this.#underlay.updateMatrixWorld();
     this.#requestRender();
   }
 
@@ -892,6 +980,7 @@ export class Viewport {
     return {
       pixelsPerMetre: this.#pixelsPerMetre,
       objectIds: this.#objects.children.map((object) => object.name),
+      underlayIds: this.#underlay.children.map((object) => object.name),
       preview: this.#preview.map((shape) =>
         shape.kind === "outlines"
           ? { ...shape, entityIds: this.#shownOf(shape.entityIds).map((object) => object.name) }
@@ -923,6 +1012,9 @@ export class Viewport {
     this.#clearGrid();
     this.#gridMajorMaterial.dispose();
     this.#gridMinorMaterial.dispose();
+    this.#clearUnderlay();
+    this.#underlayFillMaterial.dispose();
+    this.#underlayLineMaterial.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();
@@ -1595,6 +1687,17 @@ export class Viewport {
       { x: endX, y: endY },
     ];
     this.#gridContent = { major: major.map(lineOf), minor: minor.map(lineOf) };
+  }
+
+  #clearUnderlay(): void {
+    for (const object of this.#underlay.children) {
+      for (const part of object.children) {
+        if (part instanceof Mesh || part instanceof LineSegments) {
+          part.geometry.dispose();
+        }
+      }
+    }
+    this.#underlay.clear();
   }
 
   #clearGrid(): void {

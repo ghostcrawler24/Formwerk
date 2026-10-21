@@ -25,7 +25,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
 
 /**
  * The floor plan of a Storey: its walls from above, as the display meshes of `scene`,
- * which comes with the project state from the backend. It is no Project Record. It holds
+ * which comes with the project state from the backend, over the floor plan of the Storey
+ * below in pale (`sceneBelow`, „Durchscheinen“), which nothing can select or snap to. It
+ * is no Project Record. It holds
  * the tools for its Storey (see {@link useTools}): „Auswahl“, whose selection it shows
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
@@ -52,6 +54,7 @@ export function FloorPlan({
   storey,
   storeys,
   scene,
+  sceneBelow = null,
   cancelInputSignal,
   aids,
   onUserOriginChange,
@@ -63,6 +66,8 @@ export function FloorPlan({
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
   scene: StoreyScene;
+  /** The scene of the Storey below, shown pale under `scene`; `null` or left out: none. */
+  sceneBelow?: StoreyScene | null;
   cancelInputSignal: number;
   aids: InputAids;
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
@@ -132,6 +137,7 @@ export function FloorPlan({
       <ViewportView
         label={floorPlanTitle(storey)}
         scene={scene}
+        underlay={sceneBelow}
         preview={preview}
         highlighted={tools.highlighted}
         lineWeight={lineWeight}

@@ -16,6 +16,11 @@ export interface ViewportViewProps {
   label: string;
   scene: ViewportScene;
   /**
+   * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
+   * (see {@link Viewport.setUnderlay}); without it, none.
+   */
+  underlay?: Pick<ViewportScene, "meshes" | "outlines"> | null;
+  /**
    * The shapes of the preview, e.g. a line, a rectangle or moved outlines; without it, none.
    */
   preview?: readonly PreviewShape[];
@@ -49,7 +54,8 @@ const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
 const NO_PREVIEW: readonly PreviewShape[] = [];
 
 /**
- * The {@link Viewport} as a React component: fills its parent, shows `scene`, `preview` and
+ * The {@link Viewport} as a React component: fills its parent, shows `scene` over the pale
+ * `underlay`, `preview` and
  * the components in `highlighted` highlighted, the plan's outlines in `lineWeight`, the
  * construction grid `grid` under everything, and
  * reports clicks, drags and the pointer. When it is mounted it shows the whole scene; a
@@ -60,6 +66,7 @@ const NO_PREVIEW: readonly PreviewShape[] = [];
 export function ViewportView({
   label,
   scene,
+  underlay = null,
   preview = NO_PREVIEW,
   highlighted = NOTHING_HIGHLIGHTED,
   lineWeight = "pen",
@@ -118,6 +125,10 @@ export function ViewportView({
       viewport.current?.showAll();
     }
   }, [scene]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setUnderlay(underlay);
+  }, [underlay]);
 
   useLayoutEffect(() => {
     if (shownAllSignal.current !== showAllSignal) {

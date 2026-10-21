@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -6,7 +6,9 @@ import {
   MOCK_EMPTY_PLAN,
   MockBackendClient,
   mockProject,
+  mockStoreyScene,
   mockWallMesh,
+  type MockWall,
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type ViewportGridLine } from "../src/viewport";
 
@@ -46,6 +48,122 @@ test("the tab of the ground storey is titled „Grundriss Erdgeschoss“ and its
   ).toBeInTheDocument();
   const plan = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
+});
+
+/*
+ * Durchscheinen (#85): jeder Grundriss zeigt den Storey direkt darunter blass.
+ */
+
+/**
+ * The mock with Musterhaus of three Storeys, in the file not in the order of their
+ * elevation: Obergeschoss (2.8 m) with the walls `upper`, Keller (−2.8 m) with wall-001,
+ * Erdgeschoss (0 m) with wall-002 on y = 1.
+ */
+function threeStoreysBackend(upper: MockWall[] = []): MockBackendClient {
+  const project = mockProject("C:\\Projekte\\Musterhaus", "Musterhaus");
+  project.storeys = [
+    { id: "storey-upper", name: "Obergeschoss", elevation: 2.8, height: 3 },
+    { id: "storey-cellar", name: "Keller", elevation: -2.8, height: 2.8 },
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
+  ];
+  project.scenes = [
+    mockStoreyScene("storey-upper", upper),
+    mockStoreyScene("storey-cellar", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-002", start: { x: 0, y: 1 }, end: { x: 4, y: 1 } },
+    ]),
+  ];
+  return new MockBackendClient({
+    recentProjects: [
+      { folder: project.folder, name: project.name, lastOpened: "2026-10-18T09:30:00Z" },
+    ],
+    folders: { [project.folder]: { project } },
+  });
+}
+
+/** Shows the tab `title` and returns its plan. */
+async function showPlan(title: string): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("tab", { name: title }));
+  return screen.getByRole("img", { name: title });
+}
+
+/** Switches the wall tool on; the topbar offers it once the plan is there. */
+async function chooseWallTool(): Promise<void> {
+  fireEvent.click(await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" }));
+}
+
+test("each floor plan shows the Storey directly below by elevation pale, the lowest none", async () => {
+  await openMusterhaus(
+    threeStoreysBackend([{ entityId: "wall-003", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } }]),
+  );
+
+  const upper = await showPlan("Grundriss Obergeschoss");
+  expect(viewportContent(upper)).toMatchObject({
+    objectIds: ["wall-003"],
+    underlayIds: ["wall-002"],
+  });
+  const ground = await showPlan("Grundriss Erdgeschoss");
+  expect(viewportContent(ground)).toMatchObject({
+    objectIds: ["wall-002"],
+    underlayIds: ["wall-001"],
+  });
+  const cellar = await showPlan("Grundriss Keller");
+  expect(viewportContent(cellar)).toMatchObject({ objectIds: ["wall-001"], underlayIds: [] });
+});
+
+test("the pale Storey below cannot be selected, by click or rectangle, nor snapped to", async () => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px. The Obergeschoss is empty, so it
+  // shows the project origin in its middle at 50 px per metre: the point (x, y) lies at
+  // (400 + 50·x, 300 − 50·y) px; wall-002 below on y = 1 at y = 250 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+  const backend = threeStoreysBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  await openMusterhaus(backend);
+  const upper = await showPlan("Grundriss Obergeschoss");
+  expect(viewportContent(upper)?.underlayIds).toEqual(["wall-002"]);
+
+  // „Auswahl“: a click on wall-002 at (2, 1) and a rectangle over it select nothing.
+  fireEvent.click(
+    await within(screen.getByRole("banner")).findByRole("button", { name: "Auswahl" }),
+  );
+  fireEvent.click(upper, { clientX: 500, clientY: 250 });
+  expect(viewportContent(upper)?.highlightedIds).toEqual([]);
+  fireEvent.pointerDown(upper, { button: 0, buttons: 1, clientX: 350, clientY: 200, pointerId: 1 });
+  fireEvent.pointerMove(upper, { buttons: 1, clientX: 650, clientY: 300, pointerId: 1 });
+  fireEvent.pointerUp(upper, { button: 0, buttons: 0, clientX: 650, clientY: 300, pointerId: 1 });
+  fireEvent.click(upper, { button: 0, clientX: 650, clientY: 300 });
+  expect(viewportContent(upper)?.highlightedIds).toEqual([]);
+
+  // „Wand“: a click 1 px beside the end point (0, 1) below starts the wall where it is.
+  await chooseWallTool();
+  fireEvent.click(upper, { clientX: 401, clientY: 251 });
+  fireEvent.click(upper, { clientX: 401, clientY: 151 });
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall.mock.calls[0][0]).toMatchObject({
+    start: [0.02, 0.98],
+    end: [0.02, 2.98],
+    connections: { start: [], end: [] },
+  });
+});
+
+test("after a new wall in the Storey below, the plan above shows it pale", async () => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px, so that it takes clicks.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+  await openMusterhaus(threeStoreysBackend());
+
+  const ground = await showPlan("Grundriss Erdgeschoss");
+  await chooseWallTool();
+  fireEvent.click(ground, { clientX: 100, clientY: 100 });
+  fireEvent.click(ground, { clientX: 100, clientY: 500 });
+  await waitFor(() => expect(viewportContent(ground)?.objectIds).toHaveLength(2));
+  const groundIds = viewportContent(ground)?.objectIds;
+
+  const upper = await showPlan("Grundriss Obergeschoss");
+  expect(viewportContent(upper)?.underlayIds).toEqual(groundIds);
 });
 
 /** The spacings of the vertical lines of `lines` (x = const) in m, without repeats. */
