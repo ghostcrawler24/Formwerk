@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 
+import type { ProjectUnits } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
-import { parseNumber } from "./Units";
-import type { WorkEnvironment } from "./WorkEnvironment";
+import { lengthSymbol, lengthText, parseLength, parseNumber, useUnits } from "./Units";
+import type { ConstructionGrid, WorkEnvironment } from "./WorkEnvironment";
 
 /** The id of the dialog „Arbeitsumgebung“ with the layout contract, and of its action. */
 export const WORK_ENVIRONMENT_DIALOG = "work-environment";
@@ -17,22 +18,32 @@ export function useWorkEnvironmentAction(): void {
     id: WORK_ENVIRONMENT_DIALOG,
     label: "Arbeitsumgebung",
     menu: "settings",
-    title: "Fangradius und Winkel-Liste der Eingabehilfen für die Sitzung",
+    title: "Fangradius, Konstruktionsraster und Winkel-Liste der Eingabehilfen für die Sitzung",
     run: () => contract.openDialog(WORK_ENVIRONMENT_DIALOG),
   });
 }
 
 /**
- * The text of each field of the dialog, as typed. A new setting of the working environment
- * (e.g. the grid) gets a field here, in {@link initialForm} and in {@link environmentOf}.
+ * The text of each field of the dialog, as typed: the snap radius in px, the spacings of
+ * the grid in the length unit of the project and its angle in degrees. A new setting of the
+ * working environment gets a field here, in {@link initialForm}, {@link valuesOf} and
+ * {@link environmentOf}.
  */
 interface WorkEnvironmentForm {
   readonly snapPixels: string;
+  readonly gridMajor: string;
+  readonly gridMinor: string;
+  readonly gridAngle: string;
 }
 
-/** The fields of the dialog for `environment`. */
-function initialForm(environment: WorkEnvironment): WorkEnvironmentForm {
-  return { snapPixels: String(environment.snapPixels) };
+/** The fields of the dialog for `environment`, lengths in `units`. */
+function initialForm(environment: WorkEnvironment, units: ProjectUnits): WorkEnvironmentForm {
+  return {
+    snapPixels: String(environment.snapPixels),
+    gridMajor: lengthText(environment.grid.major, units),
+    gridMinor: lengthText(environment.grid.minor, units),
+    gridAngle: String(environment.grid.angle),
+  };
 }
 
 /** The snap radius typed as `text` (a number or a sum), `null` unless it is above 0. */
@@ -41,21 +52,59 @@ function snapPixelsOf(text: string): number | null {
   return pixels === null || pixels <= 0 ? null : pixels;
 }
 
-/** `environment` with the fields of `form`, `null` while a field holds no valid value. */
-function environmentOf(
+/** A spacing of the grid typed as `text` in `units`, in metres; `null` unless above 0. */
+function spacingOf(text: string, units: ProjectUnits): number | null {
+  const metres = parseLength(text, units);
+  return metres === null || metres <= 0 ? null : metres;
+}
+
+/**
+ * The value of each field of `form` (lengths in `units`, in metres), `null` for a field
+ * without a valid value. A spacing whose text is still that of `initial` keeps its value in
+ * `environment`, so that rounding to the decimals of the unit changes nothing.
+ */
+function valuesOf(
   environment: WorkEnvironment,
   form: WorkEnvironmentForm,
+  initial: WorkEnvironmentForm,
+  units: ProjectUnits,
+): Record<keyof WorkEnvironmentForm, number | null> {
+  const spacing = (key: "gridMajor" | "gridMinor", metres: number) =>
+    form[key] === initial[key] ? metres : spacingOf(form[key], units);
+  return {
+    snapPixels: snapPixelsOf(form.snapPixels),
+    gridMajor: spacing("gridMajor", environment.grid.major),
+    gridMinor: spacing("gridMinor", environment.grid.minor),
+    gridAngle: parseNumber(form.gridAngle),
+  };
+}
+
+/** `environment` with `values` of the fields, `null` while a field holds no valid value. */
+function environmentOf(
+  environment: WorkEnvironment,
+  values: Record<keyof WorkEnvironmentForm, number | null>,
 ): WorkEnvironment | null {
-  const snapPixels = snapPixelsOf(form.snapPixels);
-  return snapPixels === null ? null : { ...environment, snapPixels };
+  const { snapPixels, gridMajor, gridMinor, gridAngle } = values;
+  if (snapPixels === null || gridMajor === null || gridMinor === null || gridAngle === null) {
+    return null;
+  }
+  const grid: ConstructionGrid = {
+    ...environment.grid,
+    major: gridMajor,
+    minor: gridMinor,
+    angle: gridAngle,
+  };
+  return { ...environment, snapPixels, grid };
 }
 
 /**
  * The dialog „Arbeitsumgebung“, registered as {@link WORK_ENVIRONMENT_DIALOG}: the settings of
  * the user for the session and every tab, not of the project. It sets the snap radius
- * (Fangradius, in pixels on the screen; arithmetic in the field counts) and shows the angle
- * list (Winkel-Liste) the direction snaps to with Shift. Everything stays in the dialog
- * until OK; while a field holds no valid value (0 or less, text), it is marked and OK is
+ * (Fangradius, in pixels on the screen), the construction grid (Konstruktionsraster:
+ * Hauptabstand and Nebenabstand in the length unit of the project, Drehwinkel in degrees)
+ * and shows the angle list (Winkel-Liste) the direction snaps to with Shift; arithmetic in
+ * the fields counts. Everything stays in the dialog until OK; while a field holds no valid
+ * value (a radius or spacing of 0 or less, text), it is marked and OK is
  * greyed out. OK hands the new working environment to `onChange` and closes the dialog;
  * „Abbrechen“ and Escape close it without a change. Nothing goes through the backend. It is
  * mounted only while it is open, so it starts from `environment` every time.
@@ -68,9 +117,27 @@ export function WorkEnvironmentDialog({
   onChange: (environment: WorkEnvironment) => void;
 }) {
   const contract = useLayoutContract();
-  const [form, setForm] = useState<WorkEnvironmentForm>(() => initialForm(environment));
+  const units = useUnits();
+  const [initial] = useState<WorkEnvironmentForm>(() => initialForm(environment, units));
+  const [form, setForm] = useState<WorkEnvironmentForm>(initial);
   const close = () => contract.closeDialog(WORK_ENVIRONMENT_DIALOG);
-  const changed = environmentOf(environment, form);
+  const values = valuesOf(environment, form, initial, units);
+  const changed = environmentOf(environment, values);
+  const symbol = lengthSymbol(units);
+  const field = (key: keyof WorkEnvironmentForm, label: string) => (
+    <label className="parameter-field">
+      <span>{label}</span>
+      <input
+        className="field-input"
+        type="text"
+        inputMode="decimal"
+        aria-label={label}
+        aria-invalid={values[key] === null}
+        value={form[key]}
+        onChange={(event) => setForm({ ...form, [key]: event.target.value })}
+      />
+    </label>
+  );
 
   function confirm(event: FormEvent) {
     event.preventDefault();
@@ -86,18 +153,13 @@ export function WorkEnvironmentDialog({
       <div className="parameter-list">
         <fieldset className="parameter-group">
           <legend>Fang</legend>
-          <label className="parameter-field">
-            <span>Fangradius (px)</span>
-            <input
-              className="field-input"
-              type="text"
-              inputMode="decimal"
-              aria-label="Fangradius (px)"
-              aria-invalid={snapPixelsOf(form.snapPixels) === null}
-              value={form.snapPixels}
-              onChange={(event) => setForm({ ...form, snapPixels: event.target.value })}
-            />
-          </label>
+          {field("snapPixels", "Fangradius (px)")}
+        </fieldset>
+        <fieldset className="parameter-group">
+          <legend>Raster</legend>
+          {field("gridMajor", `Hauptabstand (${symbol})`)}
+          {field("gridMinor", `Nebenabstand (${symbol})`)}
+          {field("gridAngle", "Drehwinkel (°)")}
         </fieldset>
         <fieldset className="parameter-group">
           <legend>Winkel-Liste</legend>

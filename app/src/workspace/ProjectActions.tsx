@@ -15,8 +15,9 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * {@link useHistoryActions}, which gets `onHistoryStep` and `handleChange`), „Model Commit“,
  * „Projekt-Einstellungen“ and „Geschosse“ (both of the menu „Projekt“), the attribute
  * editors (menu „Attribute“), „Arbeitsumgebung“ (menu „Einstellungen“), „3D“ and the switch
- * „Fang“, pressed while `snapping` is on, which hands the other state to `onSnappingChange`.
- * It shows nothing itself.
+ * „Fang“, pressed while `snapping` is on, which hands the other state to `onSnappingChange`,
+ * and the switch „Raster“, pressed while the construction grid is shown (`gridVisible`),
+ * which hands the other state to `onGridVisibleChange`. It shows nothing itself.
  */
 export function ProjectActions({
   undo,
@@ -25,6 +26,8 @@ export function ProjectActions({
   handleChange,
   snapping,
   onSnappingChange,
+  gridVisible,
+  onGridVisibleChange,
 }: {
   undo: string | null;
   redo: string | null;
@@ -32,6 +35,8 @@ export function ProjectActions({
   handleChange: ChangeHandler;
   snapping: boolean;
   onSnappingChange: (snapping: boolean) => void;
+  gridVisible: boolean;
+  onGridVisibleChange: (visible: boolean) => void;
 }): null {
   useHistoryActions({ undo, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction();
@@ -46,6 +51,13 @@ export function ProjectActions({
     title: "Fang: Punkte rasten an Wandenden und Bezugslinien ein",
     pressed: snapping,
     run: () => onSnappingChange(!snapping),
+  });
+  useAction({
+    id: "grid",
+    label: "Raster",
+    title: "Raster: Konstruktionsraster im Grundriss zeigen",
+    pressed: gridVisible,
+    run: () => onGridVisibleChange(!gridVisible),
   });
   return null;
 }

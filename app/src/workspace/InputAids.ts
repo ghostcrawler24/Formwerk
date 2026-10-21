@@ -17,7 +17,10 @@ export interface InputAids {
    * to the millimetre, connected to nothing, without a snap marker.
    */
   readonly snapping: boolean;
-  /** Arbeitsumgebung (Winkel-Liste, Fangradius), set in the dialog „Arbeitsumgebung“. */
+  /**
+   * Arbeitsumgebung (Winkel-Liste, Fangradius, Konstruktionsraster), set in the dialog
+   * „Arbeitsumgebung“; the switch „Raster“ sets `grid.visible`.
+   */
   readonly environment: WorkEnvironment;
   /**
    * The user origin (Benutzerursprung), a temporary zero point in project coordinates,

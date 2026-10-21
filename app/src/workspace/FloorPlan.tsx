@@ -38,7 +38,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
- * tab) on unchanged to the drawing aid. The Eingabefeld
+ * tab) on unchanged to the drawing aid; it draws the construction grid of their working
+ * environment while it is visible. The Eingabefeld
  * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
  */
 export function FloorPlan({
@@ -114,6 +115,7 @@ export function FloorPlan({
         preview={preview}
         highlighted={tools.highlighted}
         lineWeight={lineWeight}
+        grid={aids.environment.grid.visible ? aids.environment.grid : null}
         onPick={tools.onPick}
         onDoublePick={tools.onDoublePick}
         onPointer={followPointer}

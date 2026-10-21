@@ -190,6 +190,13 @@ function workspaceRegistrations({
             handleChange={handleChange}
             snapping={inputAids.snapping}
             onSnappingChange={(snapping) => setInputAids((aids) => ({ ...aids, snapping }))}
+            gridVisible={inputAids.environment.grid.visible}
+            onGridVisibleChange={(visible) =>
+              setInputAids((aids) => ({
+                ...aids,
+                environment: { ...aids.environment, grid: { ...aids.environment.grid, visible } },
+              }))
+            }
           />
           <Topbar projectName={project.name} onCloseProject={closeProject} />
         </>

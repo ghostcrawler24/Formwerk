@@ -58,7 +58,15 @@ import {
   type PlanWall,
   type WallEnd,
 } from "../plan/WallPlan";
-import { edges, hatchLength, hatchSegments, penWidth, type PlanSegment } from "./PlanGeometry";
+import {
+  edges,
+  gridSegments,
+  hatchLength,
+  hatchSegments,
+  penWidth,
+  type PlanGrid,
+  type PlanSegment,
+} from "./PlanGeometry";
 
 /** A point in project coordinates, in metres. In the floor plan x points right, y up. */
 export interface ProjectPoint {
@@ -174,6 +182,17 @@ export interface ViewportPlanArea {
  * 1 px wide on the screen. Fills and hatches stay as they are either way.
  */
 export type ViewportLineWeight = "pen" | "thin";
+
+/**
+ * The construction grid (Konstruktionsraster) the floor plan draws under everything else:
+ * major lines every `major` metres and minor lines every `minor` metres between them, in
+ * the direction `angle` (degrees, counter-clockwise from x) and square to it, through the
+ * project origin. See {@link Viewport.setGrid}.
+ */
+export type ViewportGrid = PlanGrid;
+
+/** A line of the grid as drawn, from one edge of the visible area to the other. */
+export type ViewportGridLine = readonly [ProjectPoint, ProjectPoint];
 
 /** An outline as the floor plan draws it, for tests ({@link ViewportContent}). */
 export interface ViewportPlanLine {
@@ -458,6 +477,15 @@ export interface ViewportContent {
     readonly areas: readonly ViewportPlanArea[];
     readonly lines: readonly ViewportPlanLine[];
   } | null;
+  /**
+   * The lines of the construction grid as drawn in the visible area at the current zoom,
+   * major and minor (without those on a major line); a family closer than a few pixels is
+   * empty. `null` without a grid (see {@link Viewport.setGrid}).
+   */
+  readonly grid: {
+    readonly major: readonly ViewportGridLine[];
+    readonly minor: readonly ViewportGridLine[];
+  } | null;
 }
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
@@ -577,6 +605,14 @@ export class Viewport {
   #planContent: ViewportContent["plan"] = null;
   /** How the plan draws its outlines, see {@link setLineWeight}. */
   #lineWeight: ViewportLineWeight = "pen";
+  /** The construction grid, see {@link setGrid}; `null`: none. */
+  #grid: ViewportGrid | null = null;
+  /** The lines of the grid, under everything else. */
+  readonly #gridShapes = new Group();
+  readonly #gridMajorMaterial: LineBasicMaterial;
+  readonly #gridMinorMaterial: LineBasicMaterial;
+  /** What the grid draws, as plain data. */
+  #gridContent: ViewportContent["grid"] = null;
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -665,7 +701,18 @@ export class Viewport {
       sizeAttenuation: false,
       depthTest: false,
     });
-    this.#scene.add(this.#objects, this.#referenceShapes, this.#previewShapes);
+    // The grid in the colour of borders, its minor lines paler; it neither hides nor is hit.
+    const gridMaterial = (opacity: number) =>
+      new LineBasicMaterial({
+        color: colour("--border", "#d2d2d7"),
+        transparent: true,
+        opacity,
+        depthTest: false,
+        depthWrite: false,
+      });
+    this.#gridMajorMaterial = gridMaterial(1);
+    this.#gridMinorMaterial = gridMaterial(0.45);
+    this.#scene.add(this.#gridShapes, this.#objects, this.#referenceShapes, this.#previewShapes);
 
     this.#listen();
     this.#resizeObserver =
@@ -757,6 +804,27 @@ export class Viewport {
   }
 
   /**
+   * Draws the construction grid `grid` under everything else, `null`: none. It draws only
+   * the visible area, anew whenever the view moves or zooms, and only lines at least a few
+   * pixels apart: zoomed out, first the minor lines go, then the major ones. It holds for
+   * later scenes too and changes nothing but the picture; a click never hits it.
+   */
+  setGrid(grid: ViewportGrid | null): void {
+    const same =
+      grid === null || this.#grid === null
+        ? grid === this.#grid
+        : grid.major === this.#grid.major &&
+          grid.minor === this.#grid.minor &&
+          grid.angle === this.#grid.angle;
+    if (same) {
+      return;
+    }
+    this.#grid = grid === null ? null : { major: grid.major, minor: grid.minor, angle: grid.angle };
+    this.#drawGrid();
+    this.#requestRender();
+  }
+
+  /**
    * Moves and zooms the view so that it shows the whole scene, in the middle. An empty
    * scene leaves the view as it is; before the element has a size, it waits for one.
    */
@@ -802,6 +870,7 @@ export class Viewport {
         .filter((id) => this.#highlighted.has(id)),
       referenceLines: this.#referenceLines(),
       plan: this.#planContent,
+      grid: this.#gridContent,
     };
   }
 
@@ -819,6 +888,9 @@ export class Viewport {
     this.#clearPreview();
     this.#previewMaterial.dispose();
     this.#guideMaterial.dispose();
+    this.#clearGrid();
+    this.#gridMajorMaterial.dispose();
+    this.#gridMinorMaterial.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();
@@ -1211,6 +1283,8 @@ export class Viewport {
     camera.position.set(this.#centre.x, this.#centre.y, CAMERA_HEIGHT);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    // The grid covers the visible area only, so it follows every move.
+    this.#drawGrid();
     if (this.#plan !== null && this.#planScale !== this.#pixelsPerMetre) {
       this.#drawPlan();
     } else if (this.#preview.some((shape) => SCREEN_BOUND_PREVIEW.has(shape.kind))) {
@@ -1379,6 +1453,62 @@ export class Viewport {
     this.#drawPreview();
     this.#scene.updateMatrixWorld();
     this.#requestRender();
+  }
+
+  /**
+   * Draws the lines of {@link setGrid} across the visible area at the current zoom, instead
+   * of those before, under everything else (render order −1).
+   */
+  #drawGrid(): void {
+    this.#clearGrid();
+    const grid = this.#grid;
+    if (grid === null) {
+      this.#gridContent = null;
+      return;
+    }
+    const halfWidth = this.#width / 2 / this.#pixelsPerMetre;
+    const halfHeight = this.#height / 2 / this.#pixelsPerMetre;
+    const { x, y } = this.#centre;
+    const area: PlanSegment[0][] =
+      halfWidth > 0 && halfHeight > 0
+        ? [
+            [x - halfWidth, y - halfHeight],
+            [x + halfWidth, y - halfHeight],
+            [x + halfWidth, y + halfHeight],
+            [x - halfWidth, y + halfHeight],
+          ]
+        : [];
+    const { major, minor } = gridSegments(grid, area, this.#pixelsPerMetre);
+    const draw = (segments: readonly PlanSegment[], material: LineBasicMaterial, order: number) => {
+      if (segments.length === 0) {
+        return;
+      }
+      const lines = new LineSegments(
+        new BufferGeometry().setFromPoints(
+          segments.flatMap((segment) => segment.map(([px, py]) => new Vector3(px, py, 0))),
+        ),
+        material,
+      );
+      lines.renderOrder = order;
+      this.#gridShapes.add(lines);
+    };
+    draw(minor, this.#gridMinorMaterial, -2);
+    draw(major, this.#gridMajorMaterial, -1);
+    this.#gridShapes.updateMatrixWorld();
+    const lineOf = ([[startX, startY], [endX, endY]]: PlanSegment): ViewportGridLine => [
+      { x: startX, y: startY },
+      { x: endX, y: endY },
+    ];
+    this.#gridContent = { major: major.map(lineOf), minor: minor.map(lineOf) };
+  }
+
+  #clearGrid(): void {
+    for (const lines of this.#gridShapes.children) {
+      if (lines instanceof LineSegments) {
+        lines.geometry.dispose();
+      }
+    }
+    this.#gridShapes.clear();
   }
 
   /** Draws the shapes of {@link setPreview} with the components of the scene. */
