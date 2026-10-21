@@ -413,11 +413,12 @@ test("with Shift, a wall end beside the direction does not snap: the pointer is 
 test("with Shift, where the direction crosses a reference line within the radius, the end lies on the crossing, connected to the body of that wall", async () => {
   const backend = emptyBackend();
   const plan = await openWallTool(backend);
-  // wall-001 from (−2, 4) to (4, 4), its middle at (1, 4).
-  await drawWall(plan, [300, 100], [600, 100], 1);
+  // wall-001 from (−2, 3) to (4, 6), its middle at (1, 4.5), through (0, 4): slanted, so the
+  // foot of the perpendicular from (0, 0) („Lot“) lies far from the crossing.
+  await drawWall(plan, [300, 150], [600, 0], 1);
   const createWall = vi.spyOn(backend, "createWall");
 
-  // First point (0, 0); the pointer at (0.2, 3.9), 5 px below the line: on 90° the crossing
+  // First point (0, 0); the pointer at (0.2, 3.9), 9 px below the line: on 90° the crossing
   // (0, 4) lies 0.1 m from the pointer projected, (0, 3.9).
   fireEvent.click(plan, { clientX: 400, clientY: 300 });
   fireEvent.pointerMove(plan, {

@@ -224,6 +224,47 @@ function snapToIntersection(
 }
 
 /**
+ * The foot of the perpendicular (Lot) from `origin` onto the reference line of one of `walls`
+ * nearest to `point`, within `radius` and strictly between the ends of that wall: on a
+ * straight wall the point of its axis nearest to `origin`, on an arc wall a point of the arc on
+ * the line through its centre and `origin`. Connected there to the body of that wall (T), like
+ * a point on the reference line. A foot on `origin` itself does not count. `null` without
+ * `origin` or if there is none; of two equally near, the first in the order of `walls` wins.
+ */
+function snapToPerpendicular(
+  point: ProjectPoint,
+  radius: number,
+  walls: readonly SceneWall[],
+  origin: ProjectPoint | undefined,
+): ConnectedPoint | null {
+  if (origin === undefined) {
+    return null;
+  }
+  const feet = walls.flatMap((wall) => {
+    const { along, length } = alongAndAcross(wall, origin);
+    const arc = axisArc(wall);
+    // On a circle both points on the line through the centre are feet of a perpendicular.
+    const stations =
+      arc === null
+        ? [along]
+        : [along, (along + Math.PI * arc.radius) % (2 * Math.PI * arc.radius)];
+    return stations
+      .filter((station) => station > 0 && station < length)
+      .map((station) => ({ wall, foot: pointBeside(wall, station, 0) }))
+      .filter(({ foot }) => distanceTo(origin, foot) > 1e-9);
+  });
+  const nearest = nearestWithin(feet, radius, ({ foot }) => distanceTo(point, foot));
+  if (nearest === null) {
+    return null;
+  }
+  return {
+    point: toNanometres(nearest.foot),
+    connections: [],
+    bodies: [nearest.wall.entityId],
+  };
+}
+
+/**
  * Parallel within this sine of the angle between two lines, for the intersection snap and
  * for „Messen“ between two walls.
  */
@@ -456,6 +497,7 @@ export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   endpoint: "Endpunkt",
   midpoint: "Mitte",
   intersection: "Schnittpunkt",
+  perpendicular: "Lot",
   referenceLine: "Auf Bezugslinie",
   edge: "Kante",
   userOrigin: "Benutzerursprung",
@@ -597,7 +639,8 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
  * of `input` sets among its walls. In this order it is a wall end it snaps to (see
  * {@link snapToWallEnd}), the user origin of `aids` (see {@link snapToUserOrigin}), the
  * middle of a wall (see {@link snapToMidpoint}), the crossing of two reference lines (see
- * {@link snapToIntersection}), a point on a reference line it snaps to (see
+ * {@link snapToIntersection}), with `origin` the foot of the perpendicular from there onto
+ * a reference line (see {@link snapToPerpendicular}), a point on a reference line it snaps to (see
  * {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
  * (see {@link snapToEdge}), or else the pointer to the millimetre, connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
@@ -661,6 +704,7 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
     ["userOrigin", () => snapToUserOrigin(around, radius, aids.userOrigin)],
     ["midpoint", () => snapToMidpoint(around, radius, walls)],
     ["intersection", () => snapToIntersection(around, radius, walls)],
+    ["perpendicular", () => snapToPerpendicular(around, radius, walls, origin)],
     [
       "referenceLine",
       () =>
