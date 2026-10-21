@@ -22,6 +22,7 @@ import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSetting
 import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
+import { floorPlanId } from "./StoreySwitcher";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
 import { UnitsProvider } from "./Units";
@@ -213,13 +214,14 @@ function workspaceRegistrations({
     },
     ...project.storeys.map(
       (storey): Registration => ({
-        id: `floor-plan:${storey.id}`,
+        id: floorPlanId(storey.id),
         title: floorPlanTitle(storey),
         place: "center",
         component: (
-          <FloorPlanTab id={`floor-plan:${storey.id}`} onShown={viewSwitch.floorPlanShown}>
+          <FloorPlanTab id={floorPlanId(storey.id)} onShown={viewSwitch.floorPlanShown}>
             <FloorPlan
               storey={storey}
+              storeys={project.storeys}
               scene={sceneOf(project, storey.id)}
               cancelInputSignal={cancelInputSignal}
               aids={inputAids}

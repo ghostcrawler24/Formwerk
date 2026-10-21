@@ -540,6 +540,33 @@ body {
   padding: 0 6px;
 }
 
+/* The Storey switcher over the top left corner of a floor plan, the highest Storey on top. */
+.storey-switcher {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.storey-switcher-item {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.storey-switcher-item[aria-current="true"] {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
 /* The Eingabefeld am Zeiger: length and angle of the wall being drawn, left of and below the
    pointer, clear of the labels of the drawing aid on its right. Without a pointer, in the
    middle. */

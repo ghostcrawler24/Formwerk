@@ -14,6 +14,7 @@ import type { ChangeHandler } from "./Changes";
 import { fromUserOrigin, type InputAids } from "./InputAids";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PointerInput } from "./PointerInput";
+import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
@@ -44,10 +45,12 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
  * in the middle again. The status bar shows the scale of the plan („1:n“ at 96 CSS px per
- * inch), anew after every zoom.
+ * inch), anew after every zoom. Over its top left corner the {@link StoreySwitcher} lists
+ * the `storeys` of the project.
  */
 export function FloorPlan({
   storey,
+  storeys,
   scene,
   cancelInputSignal,
   aids,
@@ -58,6 +61,7 @@ export function FloorPlan({
   onLineWeightChange,
 }: {
   storey: ProjectStorey;
+  storeys: readonly ProjectStorey[];
   scene: StoreyScene;
   cancelInputSignal: number;
   aids: InputAids;
@@ -148,6 +152,7 @@ export function FloorPlan({
           onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
         />
       </div>
+      <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
     </div>
   );
