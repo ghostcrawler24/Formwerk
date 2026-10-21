@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type PointerEvent } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
@@ -35,8 +35,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * (the action „Benutzerursprung setzen“, see {@link useTools}), which the caller keeps for
  * every tab. A double click on a wall or Strg+T with a
  * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
- * lines in `lineWeight`; the switch „Dünne Linien“ hands the other one to
- * `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
+ * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
+ * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
@@ -77,14 +77,6 @@ export function FloorPlan({
     onUserOriginChange,
     handleChange,
     onOpenSettings,
-  });
-  // After the tools, so that it stands behind them in the topbar.
-  useAction({
-    id: "thin-lines",
-    label: "Dünne Linien",
-    title: "Dünne Linien: alle Linien 1 px statt der Stiftbreite",
-    pressed: lineWeight === "thin",
-    run: () => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin"),
   });
   // The last pointer over the plan, whose coordinates the status bar shows from the user
   // origin: anew with every move and at once when the user origin changes.
@@ -151,6 +143,10 @@ export function FloorPlan({
         <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
           Alles zeigen
         </button>
+        <ThinLinesSwitch
+          thin={lineWeight === "thin"}
+          onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
+        />
       </div>
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
     </div>
@@ -163,6 +159,28 @@ const SCREEN_PIXELS_PER_METRE = 96 / 0.0254;
 /** The scale of a view at `pixelsPerMetre` for the status bar, e.g. „1:76“ at 50 px per metre. */
 function formatScale(pixelsPerMetre: number): string {
   return `1:${Math.round(SCREEN_PIXELS_PER_METRE / pixelsPerMetre)}`;
+}
+
+/**
+ * The switch „Dünne Linien“ at the plan: a symbol with the tooltip, pressed while every line
+ * is drawn 1 px wide. The symbol is a thin line over a wide one.
+ */
+function ThinLinesSwitch({ thin, onToggle }: { thin: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className="btn floor-plan-switch"
+      aria-label="Dünne Linien"
+      title="Dünne Linien: alle Linien 1 px statt der Stiftbreite"
+      aria-pressed={thin}
+      onClick={onToggle}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <line x1="2" y1="5" x2="14" y2="5" stroke="currentColor" strokeWidth="1" />
+        <line x1="2" y1="11" x2="14" y2="11" stroke="currentColor" strokeWidth="3" />
+      </svg>
+    </button>
+  );
 }
 
 /**

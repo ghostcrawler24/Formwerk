@@ -533,6 +533,13 @@ body {
   gap: 4px;
 }
 
+/* A switch with a symbol in that bar, e.g. „Dünne Linien“: as high as the buttons there. */
+.floor-plan-switch {
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+}
+
 /* The Eingabefeld am Zeiger: length and angle of the wall being drawn, left of and below the
    pointer, clear of the labels of the drawing aid on its right. Without a pointer, in the
    middle. */

@@ -49,9 +49,14 @@ function topbar() {
   return within(screen.getByRole("banner"));
 }
 
-/** The switch „Dünne Linien“ in the topbar. */
+/** Queries within the middle of the window, where the tab of the floor plan stands. */
+function middle() {
+  return within(screen.getByRole("main"));
+}
+
+/** The switch „Dünne Linien“ at the floor plan, beside „Alles zeigen“. */
 function thinLinesSwitch(): HTMLElement {
-  return topbar().getByRole("button", { name: "Dünne Linien" });
+  return middle().getByRole("button", { name: "Dünne Linien" });
 }
 
 /** The width of each line of the plan in `element` on the screen, in px. */
@@ -113,7 +118,7 @@ test("the line weight belongs to the tab of the floor plan: it stays when going 
 
   fireEvent.click(topbar().getByRole("button", { name: "3D" }));
   await screen.findByRole("img", { name: "3D" });
-  expect(topbar().queryByRole("button", { name: "Dünne Linien" })).toBeNull();
+  expect(middle().queryByRole("button", { name: "Dünne Linien" })).toBeNull();
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
 
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
@@ -126,4 +131,24 @@ test("the line weight belongs to the tab of the floor plan: it stays when going 
   const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   expect(thinLinesSwitch()).toHaveAttribute("aria-pressed", "false");
   expect(linePixels(upper).every((pixels) => pixels > 1.5)).toBe(true);
+});
+
+test("„Dünne Linien“ stands at the floor plan beside „Alles zeigen“ as a symbol with a tooltip, no longer in the topbar", async () => {
+  await openMusterhaus(musterhausBackend());
+
+  expect(topbar().queryByRole("button", { name: "Dünne Linien" })).toBeNull();
+  const showAll = middle().getByRole("button", { name: "Alles zeigen" });
+  const thinLines = thinLinesSwitch();
+  expect(thinLines.parentElement).toBe(showAll.parentElement);
+  expect(thinLines).toHaveAttribute(
+    "title",
+    "Dünne Linien: alle Linien 1 px statt der Stiftbreite",
+  );
+  expect(thinLines).toHaveTextContent("");
+  expect(thinLines.querySelector("svg")).not.toBeNull();
+
+  fireEvent.click(thinLines);
+
+  expect(thinLinesSwitch()).toHaveAttribute("aria-pressed", "true");
+  expect(topbar().queryByRole("button", { name: "Dünne Linien" })).toBeNull();
 });
