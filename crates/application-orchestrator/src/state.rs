@@ -35,6 +35,10 @@ pub struct ProjectState {
     /// Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
     /// if there is none.
     pub undo: Option<String>,
+    /// Names of all Undo Steps of Rückgängig, e.g. „Wand anlegen“, the one it takes back
+    /// next first; at most 100, empty if there is none. Only to show them: Rückgängig takes
+    /// back one step at a time.
+    pub undo_steps: Vec<String>,
     /// Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
     pub redo: Option<String>,
 }
@@ -113,6 +117,7 @@ impl ProjectState {
             scenes: project.scenes.per_storey.clone(),
             all_storeys_scene: project.scenes.all_storeys.clone(),
             undo: history.next_name(Direction::Undo).map(String::from),
+            undo_steps: history.names(Direction::Undo),
             redo: history.next_name(Direction::Redo).map(String::from),
         }
     }

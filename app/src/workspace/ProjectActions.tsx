@@ -13,8 +13,9 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
 /**
  * The actions of the open project itself, not of a tab, offered through the layout
  * contract while it is mounted, so that a later shell can show them elsewhere: „Rückgängig“
- * and „Wiederholen“ with the names of the next Undo Steps `undo` and `redo` (see
- * {@link useHistoryActions}, which gets `onHistoryStep` and `handleChange`), „Model Commit“,
+ * and „Wiederholen“ with the names of the next Undo Steps `undo` and `redo` and the
+ * history of Rückgängig `undoSteps` (see {@link useHistoryActions}, which gets
+ * `onHistoryStep` and `handleChange`), „Model Commit“,
  * „Projekt-Einstellungen“ and „Geschosse“ (both of the menu „Projekt“), the attribute
  * editors (menu „Attribute“), „Arbeitsumgebung“ (menu „Einstellungen“), „3D“ and the switch
  * „Fang“, pressed while `snapping` is on, which hands the other state to `onSnappingChange`,
@@ -26,6 +27,7 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  */
 export function ProjectActions({
   undo,
+  undoSteps,
   redo,
   onHistoryStep,
   handleChange,
@@ -38,6 +40,7 @@ export function ProjectActions({
   specialSnap,
 }: {
   undo: string | null;
+  undoSteps: readonly string[];
   redo: string | null;
   onHistoryStep: () => void;
   handleChange: ChangeHandler;
@@ -49,7 +52,7 @@ export function ProjectActions({
   onGridSnapChange: (snap: boolean) => void;
   specialSnap: SpecialSnap | null;
 }): null {
-  useHistoryActions({ undo, redo, onStep: onHistoryStep, handleChange });
+  useHistoryActions({ undo, undoSteps, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction();
   useProjectSettingsAction();
   useStoreysAction();

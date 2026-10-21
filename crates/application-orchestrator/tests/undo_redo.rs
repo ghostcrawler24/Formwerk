@@ -99,6 +99,7 @@ fn rueckgaengig_keeps_at_most_100_steps_and_the_oldest_falls_out() {
             .create_wall(&wall_from([0.0, y], [4.0, y]))
             .unwrap();
     }
+    assert_eq!(orchestrator.project_state().unwrap().undo_steps.len(), 100);
 
     for _ in 0..100 {
         assert_accepted(&orchestrator.undo().unwrap());
@@ -234,6 +235,33 @@ fn a_blocked_rueckgaengig_keeps_its_step_and_gives_the_kernels_message() {
     std::fs::remove_file(&window).unwrap();
     assert_accepted(&orchestrator.undo().unwrap());
     assert!(walls(folder.path()).is_empty());
+}
+
+#[test]
+fn undo_steps_name_every_step_newest_first() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    let created = orchestrator.create_project(folder.path()).unwrap();
+    assert!(created.undo_steps.is_empty());
+    orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap();
+
+    let switched = orchestrator
+        .switch_reference_sides(&["wall-001".to_string()])
+        .unwrap();
+
+    assert_eq!(
+        switched.state.undo_steps,
+        ["Bezugsseite ändern", "Wand anlegen"]
+    );
+    assert_eq!(switched.state.undo.as_deref(), Some("Bezugsseite ändern"));
+    let undone = orchestrator.undo().unwrap();
+    assert_eq!(undone.state.undo_steps, ["Wand anlegen"]);
+    assert_eq!(undone.state.redo.as_deref(), Some("Bezugsseite ändern"));
+    let undone = orchestrator.undo().unwrap();
+    assert!(undone.state.undo_steps.is_empty());
 }
 
 /// The object record of the first wall of a new project.

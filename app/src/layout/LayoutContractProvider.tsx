@@ -173,7 +173,7 @@ export function useLayoutContract(): LayoutContract {
 /**
  * Offers `action` while the component is mounted; whatever shows the offered actions
  * ({@link useActions}) keeps it up to date when label, menu, title, `pressed`, `disabled`,
- * group or icon change. Throws if another component offers an action with the same id.
+ * group, icon or the ids and labels of its `items` change. Throws if another component offers an action with the same id.
  */
 export function useAction(action: Action): void {
   const { board } = useLayoutContractContext();
@@ -181,13 +181,21 @@ export function useAction(action: Action): void {
   // The latest `run`, so a new function on every render does not offer the action anew.
   const run = useRef(action.run);
   const doubleRun = useRef(action.doubleRun);
+  // Likewise the latest entries: offered anew only when their ids or labels change.
+  const items = useRef(action.items);
   useLayoutEffect(() => {
     run.current = action.run;
     doubleRun.current = action.doubleRun;
+    items.current = action.items;
   });
   const { id, label, menu, title, pressed, disabled, group, icon } = action;
   const hasDoubleRun = action.doubleRun !== undefined;
+  const itemsKey =
+    action.items === undefined
+      ? null
+      : JSON.stringify(action.items.map((item) => [item.id, item.label]));
   useEffect(() => {
+    const entries: [string, string][] | null = itemsKey === null ? null : JSON.parse(itemsKey);
     board.offerAction(owner, {
       id,
       label,
@@ -197,10 +205,28 @@ export function useAction(action: Action): void {
       disabled,
       group,
       icon,
+      items: entries?.map(([itemId, itemLabel]) => ({
+        id: itemId,
+        label: itemLabel,
+        run: () => items.current?.find((item) => item.id === itemId)?.run(),
+      })),
       run: () => run.current(),
       doubleRun: hasDoubleRun ? () => doubleRun.current?.() : undefined,
     });
-  }, [board, owner, id, label, menu, title, pressed, disabled, group, icon, hasDoubleRun]);
+  }, [
+    board,
+    owner,
+    id,
+    label,
+    menu,
+    title,
+    pressed,
+    disabled,
+    group,
+    icon,
+    hasDoubleRun,
+    itemsKey,
+  ]);
   useEffect(() => () => board.withdrawAction(owner, id), [board, owner, id]);
 }
 

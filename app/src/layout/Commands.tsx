@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
+import { ActionButton } from "./ActionButton";
 import { MENUS, type Action, type Menu } from "./contract";
 import { useActions } from "./LayoutContractProvider";
 
@@ -8,7 +9,8 @@ import { useActions } from "./LayoutContractProvider";
  * (not the tools and the input aids, see `Toolbar`).
  * Actions that name a menu are entries of it: „Projekt“, „Attribute“ and „Einstellungen“,
  * in this order and only if one of them has an entry; the others (e.g. Rückgängig) are
- * buttons after the menus, with `title` as the tooltip and `doubleRun` on a double click.
+ * buttons after the menus ({@link ActionButton}), with `title` as the tooltip, `doubleRun`
+ * on a double click and `items` as a list to fold out beside the button.
  * Without commands there is nothing.
  */
 export function Commands() {
@@ -36,18 +38,7 @@ export function Commands() {
       {commands
         .filter((action) => action.menu === undefined)
         .map((action) => (
-          <button
-            key={action.id}
-            type="button"
-            className="btn"
-            title={action.title}
-            aria-pressed={action.pressed}
-            disabled={action.disabled}
-            onClick={action.run}
-            onDoubleClick={action.doubleRun}
-          >
-            {action.label}
-          </button>
+          <ActionButton key={action.id} action={action} />
         ))}
     </div>
   );

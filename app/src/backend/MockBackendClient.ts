@@ -2082,6 +2082,7 @@ export class MockBackendClient implements BackendClient {
       scenes: shown.map(withMockPlan),
       allStoreysScene: mockAllStoreysScene(shown),
       undo: this.#undoSteps.at(-1)?.name ?? null,
+      undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,
     };
   }
@@ -2227,6 +2228,7 @@ export function mockProject(folder: string, name: string): ProjectState {
     scenes: [mockStoreyScene("storey-ground")],
     allStoreysScene: { meshes: [], surfaces: [] },
     undo: null,
+    undoSteps: [],
     redo: null,
   };
 }

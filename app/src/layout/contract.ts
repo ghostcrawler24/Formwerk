@@ -123,6 +123,14 @@ export interface Action {
    * graphic. Without it, the shell shows the `label`.
    */
   readonly icon?: ActionIcon;
+  /**
+   * Entries the shell folds out as a list beside the button, e.g. the history of
+   * Rückgängig, in this order; with an empty list the fold-out button is greyed out.
+   * Without it, there is no fold-out button. Choosing an entry runs it and folds the list
+   * in. (Not to be confused with {@link Action.menu}, the topbar menu the action is an
+   * entry of.)
+   */
+  readonly items?: readonly ActionItem[];
   /** Does it. */
   readonly run: () => void;
   /**
@@ -130,6 +138,16 @@ export interface Action {
    * the Werkzeug-Voreinstellungen of a tool; nothing without.
    */
   readonly doubleRun?: () => void;
+}
+
+/** An entry of {@link Action.items}. */
+export interface ActionItem {
+  /** Unique among the entries of the action. */
+  readonly id: string;
+  /** Text of the entry. */
+  readonly label: string;
+  /** Does it. */
+  readonly run: () => void;
 }
 
 /** Where an {@link Action} belongs: a tool to switch on, an input aid, or a command. */

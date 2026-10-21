@@ -75,7 +75,7 @@ test("the topbar shows the actions that name a menu in that menu and the others 
   const topbar = screen.getByRole("banner");
 
   // The menus in their fixed order; the tools, which name no menu, stay buttons.
-  const menus = within(topbar)
+  const menus = within(within(topbar).getByRole("navigation", { name: "Menüs" }))
     .getAllByRole("button")
     .filter((button) => button.getAttribute("aria-haspopup") === "menu")
     .map((button) => button.textContent);
