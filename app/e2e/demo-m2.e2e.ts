@@ -432,8 +432,9 @@ async function drawWall(plan: WebdriverIO.Element): Promise<void> {
   await chooseTool("Auswahl");
 }
 
+/** Chooses the tool `label` in the toolbar; since M4L its buttons show a symbol, not text. */
 async function chooseTool(label: string): Promise<void> {
-  const tool = browser().$(`button=${label}`);
+  const tool = browser().$(`[role="toolbar"][aria-label="Werkzeuge"] button[aria-label="${label}"]`);
   await tool.click();
   expect(await tool.getAttribute("aria-pressed")).toBe("true");
 }

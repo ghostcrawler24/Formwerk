@@ -69,7 +69,7 @@ Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert
 
 ## Grundanordnung
 
-**Stand:** Beschlossen am 13.10.2026. Gebaut in M1 nur als feste Anordnung ([#29](https://github.com/ghostcrawler24/Formwerk/issues/29), Shell des [Layout-Vertrags](#layout-vertrag)): Topbar, Mitte mit Tabs, rechtes Panel und Statusleiste; das linke Panel gibt es als Platz, in M1 steht dort noch nichts. Ein- und Ausblenden der Panels, Werkzeugleiste und Infobox kommen mit M4L, Split-Views und Umstellen per Snapping mit M4. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
+**Stand:** Beschlossen am 13.10.2026. Gebaut in M1 nur als feste Anordnung ([#29](https://github.com/ghostcrawler24/Formwerk/issues/29), Shell des [Layout-Vertrags](#layout-vertrag)): Topbar, Mitte mit Tabs, rechtes Panel und Statusleiste; das linke Panel gibt es als Platz, in M1 steht dort noch nichts. Gebaut in M4L als Minimal-Shell ([#81](https://github.com/ghostcrawler24/Formwerk/issues/81)): Ein- und Ausblenden der Panels oben rechts, Tabs mit ×, Werkzeugleiste fest links der Mitte und Infobox in der Topbar; geprüft im End-to-End-Test `demo-m4l` ([#95](https://github.com/ghostcrawler24/Formwerk/issues/95)). Split-Views und Umstellen per Snapping kommen mit M4. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -106,7 +106,7 @@ Das Panel **Prüfung** listet die [Validation Errors und Warnings](../software-a
 
 ### Layout-Vertrag
 
-**Stand:** Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), gebaut in M1 mit einer festen Anordnung
+**Stand:** Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), gebaut in M1 mit einer festen Anordnung, gebaut in M4L mit der Minimal-Shell ([#81](https://github.com/ghostcrawler24/Formwerk/issues/81)): `Action.group`, `Action.icon`, `Action.menu`, `useInfobox`, `openTab` und das Statusfeld `scale`
 
 Der *Layout Contract* (Layout-Vertrag) trennt die Komponenten der Oberfläche von ihrer Anordnung. So kann M4 die vereinfachte Anordnung aus M4L ersetzen, ohne eine Komponente anzufassen.
 
@@ -349,6 +349,8 @@ Tastenkürzel für Treppe, Dach, Objekt, Freiform und die 2D-Werkzeuge werden be
 - **Mehrere Messungen** bleiben stehen, bis Escape sie verwirft. Ein Schalter überführt eine Messung in eine echte, gespeicherte **Bemaßung** ([2D-Annotationen](../zeichenwerkzeuge/2d-annotationen.md)); erst diese Bemaßung gehört zu M13, die Messung selbst nicht.
 
 ### M4L: Bedienung des Grundrisses
+
+**Stand:** Gebaut in M4L ([#81](https://github.com/ghostcrawler24/Formwerk/issues/81)); die Demo spielt der End-to-End-Test `demo-m4l` durch ([#95](https://github.com/ghostcrawler24/Formwerk/issues/95), siehe `app/README.md`). Nur *Eigenschaften* im Rechtsklick-Menü wartet auf den Einstellungsdialog aus M3.
 
 - **Panels ein- und ausblenden zuerst:** Das linke Panel ist in M1 leer und nimmt 240 px weg. Der Schalter für beide Seitenpanels (oben rechts, wie in VS Code, siehe [Grundanordnung](#grundanordnung)) ist das **erste Ticket** von M4L.
 - **Werkzeugleiste mit Symbolen:** Auswahl, Wand und die folgenden Werkzeuge stehen in einer eigenen Leiste mit **Symbolen und Tooltips**, die den Kurzbefehl nennen („Wand (W)“), statt als Textknöpfe in der Topbar. Aktionen wie Löschen, Bezugsseite und Ecken zusammenfügen bleiben Aktionen der Topbar oder wandern ins Kontextmenü.

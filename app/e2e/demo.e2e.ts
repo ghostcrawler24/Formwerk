@@ -79,7 +79,8 @@ test("the demo of M1: a wall drawn and committed is still there after reopening 
   await step("the wall tool draws a wall with two clicks into the floor plan", async () => {
     const plan = browser.$(FLOOR_PLAN);
     await plan.waitForDisplayed();
-    const wallTool = browser.$("button=Wand");
+    // Since M4L in the toolbar, as a symbol named „Wand“.
+    const wallTool = browser.$('[role="toolbar"][aria-label="Werkzeuge"] button[aria-label="Wand"]');
     await wallTool.click();
     expect(await wallTool.getAttribute("aria-pressed")).toBe("true");
     // The empty plan shows the project origin in its middle at 50 px per metre: a wall
