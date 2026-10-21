@@ -9,6 +9,7 @@ import { useToast } from "../toast/useToast";
 import { ATTRIBUTE_EDITORS, AttributeEditor } from "./AttributeEditor";
 import { changeHandler, type ChangeHandler } from "./Changes";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
+import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import {
   OBJECT_SETTINGS_DIALOG,
@@ -18,11 +19,13 @@ import {
 } from "./ObjectSettingsDialog";
 import { ProjectActions } from "./ProjectActions";
 import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSettingsDialog";
+import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
 import { UnitsProvider } from "./Units";
+import { WORK_ENVIRONMENT_DIALOG, WorkEnvironmentDialog } from "./WorkEnvironmentDialog";
 import { ValidationPanel } from "./ValidationPanel";
 
 /**
@@ -64,8 +67,9 @@ export function Workspace({
       setLineWeights((weights) => new Map(weights).set(storeyId, lineWeight)),
     [],
   );
-  // The switch „Fang“, for every tab and the session; not in the project, nor stored.
-  const [snapping, setSnapping] = useState(true);
+  // The input aids (Eingabehilfen), e.g. the switch „Fang“, for every tab and the session;
+  // not in the project, nor stored.
+  const [inputAids, setInputAids] = useState<InputAids>(DEFAULT_INPUT_AIDS);
   // The tab of the floor plan shown last, for Tab in 3D.
   const lastFloorPlan = useRef<string | null>(null);
   const viewSwitch = useMemo(
@@ -96,8 +100,8 @@ export function Workspace({
         setThreeDMode,
         lineWeights,
         setLineWeight,
-        snapping,
-        setSnapping,
+        inputAids,
+        setInputAids,
         settingsTarget,
         openSettings: setSettingsTarget,
       }),
@@ -113,7 +117,7 @@ export function Workspace({
       threeDMode,
       lineWeights,
       setLineWeight,
-      snapping,
+      inputAids,
       settingsTarget,
     ],
   );
@@ -133,8 +137,10 @@ export function Workspace({
  * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
  * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
- * each floor plan by Storey ID, which it changes with `setLineWeight`; `snapping` the switch
- * „Fang“ of all floor plans, which the topbar changes with `setSnapping`.
+ * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
+ * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the topbar, whose working
+ * environment (Arbeitsumgebung) the dialog of that name and whose user origin the floor
+ * plans change with `setInputAids`.
  */
 function workspaceRegistrations({
   project,
@@ -149,8 +155,8 @@ function workspaceRegistrations({
   setThreeDMode,
   lineWeights,
   setLineWeight,
-  snapping,
-  setSnapping,
+  inputAids,
+  setInputAids,
   settingsTarget,
   openSettings,
 }: {
@@ -166,8 +172,8 @@ function workspaceRegistrations({
   setThreeDMode: (mode: ModelDisplayMode) => void;
   lineWeights: ReadonlyMap<string, ViewportLineWeight>;
   setLineWeight: (storeyId: string, lineWeight: ViewportLineWeight) => void;
-  snapping: boolean;
-  setSnapping: (snapping: boolean) => void;
+  inputAids: InputAids;
+  setInputAids: (update: (aids: InputAids) => InputAids) => void;
   settingsTarget: SettingsTarget;
   openSettings: (target: SettingsTarget) => void;
 }): Registration[] {
@@ -183,8 +189,23 @@ function workspaceRegistrations({
             redo={project.redo}
             onHistoryStep={cancelInput}
             handleChange={handleChange}
-            snapping={snapping}
-            onSnappingChange={setSnapping}
+            snapping={inputAids.snapping}
+            onSnappingChange={(snapping) => setInputAids((aids) => ({ ...aids, snapping }))}
+            gridVisible={inputAids.environment.grid.visible}
+            onGridVisibleChange={(visible) =>
+              setInputAids((aids) => ({
+                ...aids,
+                environment: { ...aids.environment, grid: { ...aids.environment.grid, visible } },
+              }))
+            }
+            gridSnap={inputAids.environment.grid.snap}
+            onGridSnapChange={(snap) =>
+              setInputAids((aids) => ({
+                ...aids,
+                environment: { ...aids.environment, grid: { ...aids.environment.grid, snap } },
+              }))
+            }
+            specialSnap={inputAids.specialSnap}
           />
           <Topbar projectName={project.name} onCloseProject={closeProject} />
         </>
@@ -201,7 +222,10 @@ function workspaceRegistrations({
               storey={storey}
               scene={sceneOf(project, storey.id)}
               cancelInputSignal={cancelInputSignal}
-              snapping={snapping}
+              aids={inputAids}
+              onUserOriginChange={(userOrigin) =>
+                setInputAids((aids) => ({ ...aids, userOrigin }))
+              }
               handleChange={handleChange}
               onOpenSettings={openSettings}
               lineWeight={lineWeights.get(storey.id) ?? "pen"}
@@ -258,6 +282,28 @@ function workspaceRegistrations({
       title: "Projekt-Einstellungen",
       place: "dialog",
       component: <ProjectSettingsDialog onChanged={onChanged} />,
+    },
+    {
+      id: WORK_ENVIRONMENT_DIALOG,
+      title: "Arbeitsumgebung",
+      place: "dialog",
+      component: (
+        <WorkEnvironmentDialog
+          environment={inputAids.environment}
+          onChange={(environment) => setInputAids((aids) => ({ ...aids, environment }))}
+        />
+      ),
+    },
+    {
+      id: SPECIAL_SNAP_DIALOG,
+      title: "Sonderfang",
+      place: "dialog",
+      component: (
+        <SpecialSnapDialog
+          specialSnap={inputAids.specialSnap}
+          onChange={(specialSnap) => setInputAids((aids) => ({ ...aids, specialSnap }))}
+        />
+      ),
     },
     ...ATTRIBUTE_EDITORS.map(
       ({ kind, id, label }): Registration => ({

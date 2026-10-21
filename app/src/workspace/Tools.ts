@@ -1,14 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { SceneWall } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
-import type { PreviewShape, ViewportDrag, ViewportHotspot, ViewportPointer } from "../viewport";
+import type {
+  PreviewShape,
+  ProjectPoint,
+  ViewportDrag,
+  ViewportHotspot,
+  ViewportPointer,
+} from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { useCornerMode } from "./CornerMode";
+import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { actedHotspot, startHotspotAction, type HotspotActions } from "./HotspotActions";
+import type { InputAids } from "./InputAids";
 import { useMeasureTool } from "./MeasureTool";
 import { useMoveMode } from "./MoveMode";
 import {
@@ -20,6 +28,8 @@ import { useReferenceSideAction } from "./ReferenceSide";
 import { useSelection, type SelectableScene } from "./Selection";
 import { useSplitMode } from "./SplitMode";
 import type { PointerField } from "./PointerField";
+import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
+import { useUserOriginMode } from "./UserOriginMode";
 import { useWallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
@@ -98,12 +108,26 @@ export interface Tools {
  * action „Ecken zusammenfügen“ joins two selected walls in their corner and cancels such an
  * action as well (see {@link useJoinCornersAction}); the action „Bezugsseite“ switches the
  * Reference Side of the selected walls, after the same (see {@link useReferenceSideAction}).
+ *
+ * The action „Benutzerursprung setzen“ makes the next click, with every snap, the user
+ * origin (Benutzerursprung), which goes to `onUserOriginChange` (see
+ * {@link useUserOriginMode}); until then the clicks set nothing else, and Escape, before
+ * every other step, cancels it, like choosing a tool. „Benutzerursprung zurücksetzen“ hands
+ * on `null`, the project zero point. Neither goes to the backend nor into the history.
+ *
+ * The tools hold the track (Spur) of the temporary guide lines for their tab (see
+ * `Track.ts`): resting 500 ms on a snap point keeps it (at most two), going over a straight
+ * wall marks it; the drawing aid of every tool gets them with `aids` and snaps onto their
+ * track lines. Escape clears the kept points first (after cancelling „Benutzerursprung
+ * setzen“), and so do the end of a tool (a change to the project, a measurement) and
+ * choosing a tool; a new tab starts without them. With Alt or „Fang“ off nothing is kept.
  */
 export function useTools({
   storeyId,
   scene,
   cancelInputSignal,
-  snapping,
+  aids,
+  onUserOriginChange,
   handleChange,
   onOpenSettings,
 }: {
@@ -111,36 +135,97 @@ export function useTools({
   scene: SelectableScene & { readonly walls: readonly SceneWall[] };
   cancelInputSignal: number;
   /**
-   * Whether the snap is on (Schalter „Fang“) for the wall tool, „Messen“ and the modes of
-   * „Auswahl“.
+   * The state of the input aids (Eingabehilfen), handed on unchanged to the wall tool,
+   * „Messen“ and the modes of „Auswahl“.
    */
-  snapping: boolean;
+  aids: InputAids;
+  /** Takes a new user origin (Benutzerursprung), `null` for the project zero point. */
+  onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
 }): Tools {
   const contract = useLayoutContract();
   const [tool, setTool] = useState<Tool>("selection");
   const selection = useSelection(scene);
+  // The track of this tab; the tools get it with the input aids.
+  const [track, setTrack] = useState<TrackState>(EMPTY_TRACK);
+  const { points: keptPoints, wall: trackWall } = track;
+  const tracked = useMemo(
+    (): InputAids => ({ ...aids, track: { points: keptPoints, wall: trackWall } }),
+    [aids, keptPoints, trackWall],
+  );
+  /** The end of a tool: its change to the project, which clears the track. */
+  const finished: ChangeHandler = (result) => {
+    setTrack(EMPTY_TRACK);
+    return handleChange(result);
+  };
   const wallTool = useWallTool({
     active: tool === "wall",
     storeyId,
     walls: scene.walls,
-    snapping,
-    handleChange,
+    aids: tracked,
+    handleChange: finished,
   });
   const measureTool = useMeasureTool({
     active: tool === "measure",
     walls: scene.walls,
-    snapping,
+    aids: tracked,
+    onMeasured: () => setTrack(EMPTY_TRACK),
   });
   const move = useMoveMode({
     selection: selection.ids,
     walls: scene.walls,
-    snapping,
-    handleChange,
+    aids: tracked,
+    handleChange: finished,
   });
-  const corner = useCornerMode({ walls: scene.walls, snapping, handleChange });
-  const split = useSplitMode({ walls: scene.walls, snapping, handleChange });
+  const corner = useCornerMode({ walls: scene.walls, aids: tracked, handleChange: finished });
+  const split = useSplitMode({ walls: scene.walls, aids: tracked, handleChange: finished });
+  const userOrigin = useUserOriginMode({
+    walls: scene.walls,
+    aids: tracked,
+    onSet: onUserOriginChange,
+  });
+
+  // Once the pointer has rested long enough on its snap point, the track keeps it.
+  const keepAt = keptAt(track);
+  useEffect(() => {
+    if (keepAt === null) {
+      return;
+    }
+    const timer = setTimeout(
+      () => setTrack((current) => trackElapsed(current, Date.now())),
+      Math.max(0, keepAt - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [keepAt]);
+
+  /** Hands the track the pointer: the snap point under it and the wall it lies over. */
+  const trackPointer = (pointer: ViewportPointer) => {
+    // Like the drawing aid: with „Fang“ off or Alt, no point snaps and no wall is tracked.
+    const pointSnap = snapsToPoints(tracked, pointer);
+    const aid = pointSnap
+      ? drawingAid({
+          pointer: { point: pointer.point, pixelsPerMetre: pointer.pixelsPerMetre },
+          walls: scene.walls,
+          aids: tracked,
+        })
+      : null;
+    const radius = snapRadiusAt(tracked.environment, pointer.pixelsPerMetre);
+    const time = Date.now();
+    setTrack((current) =>
+      trackMoved(current, {
+        snap: aid?.snap == null ? null : { point: aid.point.point, snap: aid.snap },
+        wall: pointSnap ? wallUnder(pointer.point, radius, scene.walls) : undefined,
+        time,
+      }),
+    );
+  };
+
+  /** Clears the kept points. Whether there were any. */
+  const clearTrack = () => {
+    setTrack(EMPTY_TRACK);
+    return keptPoints.length > 0;
+  };
   /**
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
@@ -179,6 +264,8 @@ export function useTools({
    */
   const switchTo = (next: Tool) => {
     cancelEdit();
+    userOrigin.cancel();
+    clearTrack();
     if (next === tool) {
       return;
     }
@@ -218,6 +305,23 @@ export function useTools({
     run: () => switchTo(tool === "measure" ? "selection" : "measure"),
   });
   useAction({
+    id: "set-user-origin",
+    label: "Benutzerursprung setzen",
+    title: "Benutzerursprung setzen: der nächste Klick wird zum Nullpunkt",
+    pressed: userOrigin.active,
+    run: () => (userOrigin.active ? userOrigin.cancel() : userOrigin.start()),
+  });
+  useAction({
+    id: "reset-user-origin",
+    label: "Benutzerursprung zurücksetzen",
+    title: "Benutzerursprung zurücksetzen: zurück zum Projekt-Nullpunkt",
+    disabled: tracked.userOrigin === null,
+    run: () => {
+      userOrigin.cancel();
+      onUserOriginChange(null);
+    },
+  });
+  useAction({
     id: TOOL_PRESETS_DIALOG,
     label: "Werkzeug-Voreinstellungen",
     menu: "settings",
@@ -229,11 +333,15 @@ export function useTools({
   });
 
   /**
-   * What Escape takes back, in this order: the first point of a measurement; the standing
-   * measurements; a begun mode; the first point of a wall; „Wand“ or „Messen“, back to
-   * „Auswahl“; the selection. Each says whether it did something.
+   * What Escape takes back, in this order: „Benutzerursprung setzen“; the kept points of the
+   * track; the first point of a measurement; the standing measurements; a begun mode; the
+   * first point of a wall; „Wand“ or „Messen“, back to „Auswahl“; the selection. Each says
+   * whether it did something. „Benutzerursprung setzen“ comes first, as a mode that takes
+   * every click, so Escape never leaves it on while it clears something else.
    */
   const escapeSteps: (() => boolean)[] = [
+    userOrigin.cancel,
+    clearTrack,
     measureTool.cancel,
     measureTool.clear,
     cancelEdit,
@@ -272,10 +380,12 @@ export function useTools({
     wallTool.cancel();
     measureTool.cancel();
     cancelEdit();
+    userOrigin.cancel();
   }, [cancelInputSignal]);
 
   // A mode on the selection, the wall tool and the measure tool are never on together.
-  const hint = editing?.hint ?? wallTool.hint ?? measureTool.hint ?? selection.hint;
+  const hint =
+    userOrigin.hint ?? editing?.hint ?? wallTool.hint ?? measureTool.hint ?? selection.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -290,14 +400,21 @@ export function useTools({
 
   return {
     highlighted: selection.ids,
-    preview:
-      tool === "wall"
+    preview: userOrigin.active
+      ? userOrigin.preview
+      : tool === "wall"
         ? wallTool.preview
         : tool === "measure"
           ? measureTool.preview
           : (editing?.preview ?? selection.preview),
     pointerField: tool === "wall" ? wallTool.field : (move.field ?? corner.field),
+    // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     onPointer: (pointer) => {
+      if (userOrigin.active) {
+        userOrigin.onPointer(pointer);
+        return;
+      }
+      trackPointer(pointer);
       wallTool.onPointer(pointer);
       measureTool.onPointer(pointer);
       for (const mode of modes) {
@@ -306,6 +423,9 @@ export function useTools({
     },
     // While a mode is on, its clicks are its points; a click on the selection starts one.
     onPick: (entityId, pointer, hotspots) => {
+      if (userOrigin.active) {
+        return;
+      }
       if (tool === "measure") {
         measureTool.onPick(entityId, pointer);
         return;

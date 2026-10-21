@@ -10,22 +10,38 @@ import {
   type PlanAxis,
 } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
+import { gridCrossingNear, gridLineCrossing, gridLineNear } from "./GridSnap";
+import { DEFAULT_INPUT_AIDS, fromUserOrigin, type InputAids } from "./InputAids";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
-import { directionDegrees, directionText, lengthWithSymbol } from "./Units";
+import {
+  ON_LINE_METRES,
+  distanceBetween,
+  distanceFromLine,
+  type DirectedLine,
+} from "./PlanVector";
+import { specialSnapText, type SpecialSnap } from "./SpecialSnap";
+import type { Track } from "./Track";
+import { DEFAULT_UNITS, directionDegrees, directionText, lengthWithSymbol } from "./Units";
+import type { WorkEnvironment } from "./WorkEnvironment";
 
 /*
- * The drawing aid (Zeichenhilfe) of M3.1, one for every tool that sets points: the snap
- * (Fang) onto wall ends, middles, crossings, reference lines and, for „Messen“, long edges;
- * the angle snap (Winkel-Einrasten) and the live display (Live-Anzeige) from the point a
- * tool goes out from. The wall tool, „Verschieben“, „Ecke verschieben“, „Wand teilen“,
- * „Messen“ and the Eingabefeld am Zeiger (`PointerField.ts`) call {@link drawingAid} only.
+ * The drawing aid (Zeichenhilfe) of M3.1, one for every tool that sets points: the snap to
+ * points (Punktfang) onto wall ends, middles, crossings, reference lines and, for „Messen“,
+ * long edges; with Shift the angle snap (Winkel-Einrasten) onto the angle list
+ * (Winkel-Liste) and the walls, after Archicad (M3.2); and the live display (Live-Anzeige)
+ * from the point a tool goes out from. The wall tool, „Verschieben“, „Ecke verschieben“,
+ * „Wand teilen“, „Messen“ and the Eingabefeld am Zeiger (`PointerField.ts`) call
+ * {@link drawingAid} only.
  */
 
+/** Two points closer than this, in metres, are one: the rounding of {@link toNanometres}. */
+const NANOMETRE = 1e-9;
+
 /**
- * How close to a wall end, or to the reference line of a wall, on the screen, the pointer
- * snaps onto it (Fangradius).
+ * Within this, two coordinates of a unit vector or two cosines are the same: the rounding
+ * of `Math.cos` and `Math.sin`.
  */
-export const SNAP_PIXELS = 10;
+const UNIT_ROUNDING = 1e-12;
 
 /**
  * A point a tool sets, e.g. an end of the wall being drawn or the new place of a corner, and
@@ -72,19 +88,59 @@ function distanceTo(point: ProjectPoint, [x, y]: readonly [number, number]): num
 }
 
 /**
- * The wall end of `walls` nearest to `point` within `radius`: the end exactly, connected to
+ * Where the drawing aid looks for a snap point: within `radius` (Fangradius) of `point`, the
+ * pointer, or with Shift the pointer projected onto `line`, the direction snapped; then a
+ * snap point counts only on that line.
+ */
+interface SnapTarget {
+  readonly point: ProjectPoint;
+  readonly radius: number;
+  readonly line: DirectedLine | null;
+}
+
+/**
+ * Of `candidates`, the one whose point (`at`) is nearest to the point of `target`, within its
+ * radius and, with Shift, on its line (within {@link ON_LINE_METRES}); `null` if there is
+ * none. Of two equally near, the first wins.
+ */
+function nearestTo<T>(
+  candidates: Iterable<T>,
+  target: SnapTarget,
+  at: (candidate: T) => readonly [number, number],
+): T | null {
+  const { point, radius, line } = target;
+  return nearestWithin(candidates, radius, (candidate) => {
+    const [x, y] = at(candidate);
+    return line !== null && distanceFromLine(line, { x, y }) > ON_LINE_METRES
+      ? null
+      : distanceTo(point, [x, y]);
+  });
+}
+
+/** A snap point `at` on the reference line of `wall`. */
+interface PointOnWall {
+  readonly wall: SceneWall;
+  readonly at: readonly [number, number];
+}
+
+/** The point `at` on the reference line of `wall`, connected to its body (T). */
+function onBody({ wall, at }: PointOnWall): ConnectedPoint {
+  return { point: toNanometres(at), connections: [], bodies: [wall.entityId] };
+}
+
+/** The point `at`, connected to nothing. */
+function unconnected(at: readonly [number, number]): ConnectedPoint {
+  return { point: toNanometres(at), connections: [] };
+}
+
+/**
+ * The wall end of `walls` nearest to the point of `target`: the end exactly, connected to
  * that end and the ends already connected to it; `null` if there is none. Of two ends
  * equally near, the first in the order of `walls` (start before end) wins.
  */
-function snapToWallEnd(
-  point: ProjectPoint,
-  radius: number,
-  walls: readonly SceneWall[],
-): ConnectedPoint | null {
+function snapToWallEnd(target: SnapTarget, walls: readonly SceneWall[]): ConnectedPoint | null {
   const ends = walls.flatMap((wall) => WALL_ENDS.map((end) => ({ wall, end })));
-  const nearest = nearestWithin(ends, radius, ({ wall, end }) =>
-    distanceTo(point, axisPoint(wall.axis, end)),
-  );
+  const nearest = nearestTo(ends, target, ({ wall, end }) => axisPoint(wall.axis, end));
   if (nearest === null) {
     return null;
   }
@@ -103,6 +159,19 @@ function snapToWallEnd(
 }
 
 /**
+ * The user origin `userOrigin` (Benutzerursprung), if set and near the point of `target`,
+ * connected to nothing; `null` otherwise.
+ */
+function snapToUserOrigin(
+  target: SnapTarget,
+  userOrigin: ProjectPoint | null,
+): ConnectedPoint | null {
+  const near =
+    userOrigin !== null && nearestTo([userOrigin], target, ({ x, y }) => [x, y]) !== null;
+  return near ? { point: userOrigin, connections: [] } : null;
+}
+
+/**
  * The point on the reference line of one of `walls` nearest to `point`, strictly between its
  * ends and within `radius`, on the straight axis or on the arc, connected there to the body
  * of that wall (T); `null` if there is none. Of two lines equally near, the first in the
@@ -117,14 +186,47 @@ function snapToReferenceLine(
   const nearest = nearestWithin(lines, radius, ({ along, across, length }) =>
     along > 0 && along < length ? Math.abs(across) : null,
   );
-  if (nearest === null) {
-    return null;
-  }
-  return {
-    point: toNanometres(pointBeside(nearest.wall, nearest.along, 0)),
-    connections: [],
-    bodies: [nearest.wall.entityId],
-  };
+  return nearest === null
+    ? null
+    : onBody({ wall: nearest.wall, at: pointBeside(nearest.wall, nearest.along, 0) });
+}
+
+/**
+ * The point of the special snap `special` (Sonderfang) on the reference line of one of
+ * `walls` nearest to the point of `target`: with „Teilung“ the points dividing the length
+ * of the wall (along the arc on an arc wall) into equal parts, e.g. „Teilung 1/3“; with
+ * „Abstand“ the points that far from either end, strictly between the ends, e.g. „Abstand
+ * 1.20 m“ in `units`. It lies on the reference line, so a wall ending there is connected to
+ * the body of that wall (T). `null` if there is none; of two equally near, the first in the
+ * order of `walls` wins.
+ */
+function snapToSpecial(
+  target: SnapTarget,
+  walls: readonly SceneWall[],
+  special: SpecialSnap,
+  units: ProjectUnits,
+): (ConnectedPoint & { readonly text: string }) | null {
+  const points = walls.flatMap((wall) => {
+    const length = wallLength(wall);
+    if (!(length > 0)) {
+      return [];
+    }
+    const alongs: { along: number; text: string }[] =
+      special.kind === "division"
+        ? Array.from({ length: special.parts - 1 }, (_, index) => ({
+            along: ((index + 1) * length) / special.parts,
+            text: `Teilung ${index + 1}/${special.parts}`,
+          }))
+        : special.metres < length
+          ? [special.metres, length - special.metres].map((along) => ({
+              along,
+              text: specialSnapText(special, units),
+            }))
+          : [];
+    return alongs.map(({ along, text }) => ({ wall, at: pointBeside(wall, along, 0), text }));
+  });
+  const nearest = nearestTo(points, target, ({ at }) => at);
+  return nearest === null ? null : { ...onBody(nearest), text: nearest.text };
 }
 
 /**
@@ -148,58 +250,97 @@ function snapToEdge(
     return [{ wall, along, across, face: across <= right ? right : left }];
   });
   const nearest = nearestWithin(edges, radius, ({ across, face }) => Math.abs(across - face));
-  if (nearest === null) {
-    return null;
-  }
-  return {
-    point: toNanometres(pointBeside(nearest.wall, nearest.along, nearest.face)),
-    connections: [],
-  };
+  return nearest === null
+    ? null
+    : unconnected(pointBeside(nearest.wall, nearest.along, nearest.face));
 }
 
 /**
- * (`x`, `y`) to 1e-9 m like the kernel, which keeps a point on a line within its tolerance;
- * `+ 0` turns −0 into 0.
+ * (`x`, `y`) to 1e-9 m ({@link NANOMETRE}) like the kernel, which keeps a point on a line
+ * within its tolerance; `+ 0` turns −0 into 0.
  */
 function toNanometres([x, y]: readonly [number, number]): ProjectPoint {
   return { x: Math.round(x * 1e9) / 1e9 + 0, y: Math.round(y * 1e9) / 1e9 + 0 };
 }
 
 /**
- * The middle of the reference line of one of `walls` nearest to `point`, within `radius`: of
+ * The middle of the reference line of one of `walls` nearest to the point of `target`: of
  * the straight axis or of the arc. It lies on the reference line, so a wall ending there is
  * connected to the body of that wall (T). `null` if there is none; of two middles equally
  * near, the first in the order of `walls` wins.
  */
-function snapToMidpoint(
-  point: ProjectPoint,
-  radius: number,
-  walls: readonly SceneWall[],
-): ConnectedPoint | null {
+function snapToMidpoint(target: SnapTarget, walls: readonly SceneWall[]): ConnectedPoint | null {
   const middles = walls.flatMap((wall) => {
     const length = wallLength(wall);
-    return length > 0 ? [{ wall, middle: pointBeside(wall, length / 2, 0) }] : [];
+    return length > 0 ? [{ wall, at: pointBeside(wall, length / 2, 0) }] : [];
   });
-  const nearest = nearestWithin(middles, radius, ({ middle }) => distanceTo(point, middle));
-  if (nearest === null) {
-    return null;
-  }
-  return {
-    point: toNanometres(nearest.middle),
-    connections: [],
-    bodies: [nearest.wall.entityId],
-  };
+  const nearest = nearestTo(middles, target, ({ at }) => at);
+  return nearest === null ? null : onBody(nearest);
 }
 
 /**
- * The point nearest to `point`, within `radius`, where the reference lines of two straight
- * walls of `walls` cross, both extended beyond their ends, even where the walls do not touch.
- * It connects nothing. `null` if there is none; parallel lines do not cross, arcs are left
- * out.
+ * The centre (Zentrum) of the arc of the reference line of one of the arc walls of `walls`
+ * nearest to the point of `target`. It connects nothing. `null` if there is none; straight
+ * walls have no centre; of two centres equally near, the first in the order of `walls` wins.
+ */
+function snapToCenter(target: SnapTarget, walls: readonly SceneWall[]): ConnectedPoint | null {
+  const centres = walls.flatMap((wall) => {
+    const arc = axisArc(wall);
+    return arc === null ? [] : [[arc.centre.x, arc.centre.y] as const];
+  });
+  const nearest = nearestTo(centres, target, (centre) => centre);
+  return nearest === null ? null : unconnected(nearest);
+}
+
+/**
+ * The point of contact (Tangente) nearest to the point of `target` of a tangent from
+ * `origin` to the arc of the reference line of one of the arc walls of `walls`: of the two
+ * points where the tangents from `origin` touch the circle of the arc, those strictly between
+ * the ends of the arc. It connects nothing. `null` without `origin`, with `origin` on or
+ * inside every circle, or if there is none; straight walls have no tangent; of two points
+ * equally near, the first in the order of `walls` wins.
+ */
+function snapToTangent(
+  target: SnapTarget,
+  walls: readonly SceneWall[],
+  origin: ProjectPoint | undefined,
+): ConnectedPoint | null {
+  if (origin === undefined) {
+    return null;
+  }
+  const touches = walls.flatMap((wall) => {
+    const arc = axisArc(wall);
+    if (arc === null) {
+      return [];
+    }
+    const { centre } = arc;
+    const distance = distanceBetween(origin, centre);
+    if (!(distance > arc.radius)) {
+      return [];
+    }
+    // Seen from the centre, the points of contact lie acos(r/d) to either side of the origin.
+    const towards = Math.atan2(origin.y - centre.y, origin.x - centre.x);
+    const aside = Math.acos(arc.radius / distance);
+    return [towards - aside, towards + aside].flatMap((angle) => {
+      const touch: [number, number] = [
+        centre.x + arc.radius * Math.cos(angle),
+        centre.y + arc.radius * Math.sin(angle),
+      ];
+      const { along, length } = alongAndAcross(wall, { x: touch[0], y: touch[1] });
+      return along > 0 && along < length ? [touch] : [];
+    });
+  });
+  const nearest = nearestTo(touches, target, (touch) => touch);
+  return nearest === null ? null : unconnected(nearest);
+}
+
+/**
+ * The point nearest to the point of `target` where the reference lines of two straight walls
+ * of `walls` cross, both extended beyond their ends, even where the walls do not touch. It
+ * connects nothing. `null` if there is none; parallel lines do not cross, arcs are left out.
  */
 function snapToIntersection(
-  point: ProjectPoint,
-  radius: number,
+  target: SnapTarget,
   walls: readonly SceneWall[],
 ): ConnectedPoint | null {
   const lines = walls.filter((wall) => axisArc(wall) === null && wallLength(wall) > 0);
@@ -209,8 +350,41 @@ function snapToIntersection(
       return crossing === null ? [] : [crossing];
     }),
   );
-  const nearest = nearestWithin(crossings, radius, (crossing) => distanceTo(point, crossing));
-  return nearest === null ? null : { point: toNanometres(nearest), connections: [] };
+  const nearest = nearestTo(crossings, target, (crossing) => crossing);
+  return nearest === null ? null : unconnected(nearest);
+}
+
+/**
+ * The foot of the perpendicular (Lot) from `origin` onto the reference line of one of `walls`
+ * nearest to the point of `target`, strictly between the ends of that wall: on a straight
+ * wall the point of its axis nearest to `origin`, on an arc wall a point of the arc on the
+ * line through its centre and `origin`. Connected there to the body of that wall (T), like a
+ * point on the reference line. A foot on `origin` itself does not count. `null` without
+ * `origin` or if there is none; of two equally near, the first in the order of `walls` wins.
+ */
+function snapToPerpendicular(
+  target: SnapTarget,
+  walls: readonly SceneWall[],
+  origin: ProjectPoint | undefined,
+): ConnectedPoint | null {
+  if (origin === undefined) {
+    return null;
+  }
+  const feet = walls.flatMap((wall) => {
+    const { along, length } = alongAndAcross(wall, origin);
+    const arc = axisArc(wall);
+    // On a circle both points on the line through the centre are feet of a perpendicular.
+    const stations =
+      arc === null
+        ? [along]
+        : [along, (along + Math.PI * arc.radius) % (2 * Math.PI * arc.radius)];
+    return stations
+      .filter((station) => station > 0 && station < length)
+      .map((station) => ({ wall, at: pointBeside(wall, station, 0) }))
+      .filter(({ at }) => distanceTo(origin, at) > NANOMETRE);
+  });
+  const nearest = nearestTo(feet, target, ({ at }) => at);
+  return nearest === null ? null : onBody(nearest);
 }
 
 /**
@@ -238,22 +412,32 @@ export function lineCrossing(a: PlanAxis, b: PlanAxis): [number, number] | null 
 }
 
 /**
- * How far, in degrees, the direction from the point a tool goes out from to the pointer may
- * lie beside a direction of the angle snap (Winkel-Einrasten) for it to snap onto it.
+ * A coordinate of a unit vector: within the rounding of `Math.cos` and `Math.sin` of 0 or
+ * ±1 exactly, so that 90° points exactly along +y; `+ 0` turns −0 into 0.
  */
-export const ANGLE_SNAP_DEGREES = 5;
+function exactUnit(value: number): number {
+  if (Math.abs(value) < UNIT_ROUNDING) {
+    return 0;
+  }
+  return (Math.abs(Math.abs(value) - 1) < UNIT_ROUNDING ? Math.sign(value) : value) + 0;
+}
 
 /**
- * The directions of the angle snap along the axes of the plan, counterclockwise from +x:
- * 0°, 90°, 180° and 270°, each with its hint text.
+ * The directions of the angle list (Winkel-Liste) of the working environment, `angles` in
+ * degrees counterclockwise from +x, each with its hint text, e.g. „30°“.
  */
-const PLAN_AXES: readonly AngleSnap[] = [0, 90, 180, 270].map((degrees) => ({
-  direction: {
-    x: Math.round(Math.cos((degrees * Math.PI) / 180)) + 0,
-    y: Math.round(Math.sin((degrees * Math.PI) / 180)) + 0,
-  },
-  text: `${degrees}°`,
-}));
+function listDirections(angles: readonly number[]): AngleSnap[] {
+  return angles.map((degrees) => {
+    const radians = (degrees * Math.PI) / 180;
+    return {
+      direction: {
+        x: exactUnit(Math.cos(radians)),
+        y: exactUnit(Math.sin(radians)),
+      },
+      text: `${degrees}°`,
+    };
+  });
+}
 
 /** A direction the angle snap (Winkel-Einrasten) snapped onto. */
 export interface AngleSnap {
@@ -295,15 +479,16 @@ function wallDirections(walls: readonly SceneWall[]): AngleSnap[] {
 }
 
 /**
- * The angle snap (Winkel-Einrasten): of the directions of {@link PLAN_AXES} and of the
- * straight walls of `walls` (see {@link wallDirections}) that the direction from `origin` to
- * `pointer` lies within {@link ANGLE_SNAP_DEGREES} of, the one nearest to it, an axis of the
- * plan on a tie, and the pointer projected onto it, its distance from `origin` rounded to
- * millimetres; `null` beside every one, and for the pointer on `origin`.
+ * The angle snap (Winkel-Einrasten) with Shift: of the directions of the angle list `angles`
+ * (see {@link listDirections}) and of the straight walls of `walls` (see
+ * {@link wallDirections}), the one nearest to the direction from `origin` to `pointer`,
+ * however far beside it, one of the angle list on a tie; and the pointer projected onto it,
+ * its distance from `origin` rounded to millimetres. `null` for the pointer on `origin`.
  */
 function snapToAngle(
   pointer: ProjectPoint,
   origin: ProjectPoint,
+  angles: readonly number[],
   walls: readonly SceneWall[],
 ): { angle: AngleSnap; point: ProjectPoint } | null {
   const dx = pointer.x - origin.x;
@@ -311,15 +496,14 @@ function snapToAngle(
   if (dx === 0 && dy === 0) {
     return null;
   }
-  const tolerance = Math.cos((ANGLE_SNAP_DEGREES * Math.PI) / 180);
   const length = Math.hypot(dx, dy);
   // The nearest direction has the largest cosine; a later one wins only by more than the
-  // rounding of a cosine, so a wall along an axis of the plan ties and the axis wins.
+  // rounding of a cosine, so a wall along a direction of the angle list ties and the list wins.
   let nearest: { angle: AngleSnap; along: number; cosine: number } | null = null;
-  for (const angle of [...PLAN_AXES, ...wallDirections(walls)]) {
+  for (const angle of [...listDirections(angles), ...wallDirections(walls)]) {
     const along = dx * angle.direction.x + dy * angle.direction.y;
     const cosine = along / length;
-    if (cosine >= tolerance && (nearest === null || cosine > nearest.cosine + 1e-12)) {
+    if (nearest === null || cosine > nearest.cosine + UNIT_ROUNDING) {
       nearest = { angle, along, cosine };
     }
   }
@@ -337,23 +521,320 @@ function snapToAngle(
   };
 }
 
+/** The axis from the origin of `line` one metre along it, for {@link lineCrossing}. */
+function axisOf({ origin, direction }: DirectedLine): PlanAxis {
+  return [
+    [origin.x, origin.y],
+    [origin.x + direction.x, origin.y + direction.y],
+  ];
+}
+
+/**
+ * Where `line` crosses the line `across` metres beside the reference line of `wall` towards
+ * its left (0 for the reference line itself, a face for a long edge), strictly between the
+ * ends of the wall, as [x, y]: on a straight wall at most one point, on an arc wall up to two.
+ */
+function crossingsBeside(
+  line: DirectedLine,
+  wall: SceneWall,
+  across: number,
+): [number, number][] {
+  const length = wallLength(wall);
+  if (!(length > 0)) {
+    return [];
+  }
+  const { origin, direction } = line;
+  const arc = axisArc(wall);
+  let crossings: [number, number][];
+  if (arc === null) {
+    const crossing = lineCrossing(axisOf(line), [
+      pointBeside(wall, 0, across),
+      pointBeside(wall, length, across),
+    ]);
+    crossings = crossing === null ? [] : [crossing];
+  } else {
+    // The circle through the line beside the arc: |origin + t·direction − centre| = radius.
+    const [startX, startY] = pointBeside(wall, 0, across);
+    const radius = Math.hypot(startX - arc.centre.x, startY - arc.centre.y);
+    const [ox, oy] = [origin.x - arc.centre.x, origin.y - arc.centre.y];
+    const half = ox * direction.x + oy * direction.y;
+    const discriminant = half * half - (ox * ox + oy * oy - radius * radius);
+    crossings =
+      discriminant < 0
+        ? []
+        : [-1, 1].map((sign): [number, number] => {
+            const t = -half + sign * Math.sqrt(discriminant);
+            return [origin.x + t * direction.x, origin.y + t * direction.y];
+          });
+  }
+  return crossings.filter(([x, y]) => {
+    const { along } = alongAndAcross(wall, { x, y });
+    return along > 0 && along < length;
+  });
+}
+
+/**
+ * With Shift, the point where `line` crosses the reference line of one of `walls`, between
+ * its ends, nearest to the point of `target` (the pointer projected onto `line`); connected
+ * there to the body of that wall (T), like a point on the reference line. `null` if there is
+ * none; of two equally near, the first in the order of `walls` wins.
+ */
+function crossReferenceLine(
+  line: DirectedLine,
+  target: SnapTarget,
+  walls: readonly SceneWall[],
+): ConnectedPoint | null {
+  const crossings = walls.flatMap((wall) =>
+    crossingsBeside(line, wall, 0).map((at) => ({ wall, at })),
+  );
+  const nearest = nearestTo(crossings, target, ({ at }) => at);
+  return nearest === null ? null : onBody(nearest);
+}
+
+/**
+ * With Shift, for „Messen“, the point where `line` crosses a long edge of one of `walls`,
+ * between its ends, nearest to the point of `target`. It connects nothing. `null` if there
+ * is none.
+ */
+function crossEdge(
+  line: DirectedLine,
+  target: SnapTarget,
+  walls: readonly SceneWall[],
+): ConnectedPoint | null {
+  const crossings = walls.flatMap((wall) =>
+    facesAcrossAxis(wall).flatMap((face) => crossingsBeside(line, wall, face)),
+  );
+  const nearest = nearestTo(crossings, target, (crossing) => crossing);
+  return nearest === null ? null : unconnected(nearest);
+}
+
+/**
+ * A track line (Spurlinie): the line without end through `origin` along `direction`, a unit
+ * vector, with its hint text, e.g. „45° von Endpunkt“. Lines of the same `source` all pass
+ * through one point, so their crossings do not count.
+ */
+interface TrackLine extends DirectedLine {
+  readonly text: string;
+  readonly source: number;
+}
+
+/**
+ * The track lines (Spurlinien) of `track` and `userOrigin`: from each kept point and from
+ * the user origin, if set, one line per direction of the angle list `angles` (a direction
+ * and its opposite are one line, the first in the list names it), e.g. „0° von Endpunkt“;
+ * from the straight wall of `walls` the pointer last went over, the extension of its
+ * reference line („Verlängerung“) and the perpendiculars at its ends („Senkrecht“).
+ */
+function trackLines(
+  track: Track,
+  userOrigin: ProjectPoint | null,
+  angles: readonly number[],
+  walls: readonly SceneWall[],
+): TrackLine[] {
+  const directions = listDirections(angles).filter(
+    ({ direction }, index, all) =>
+      !all
+        .slice(0, index)
+        .some(
+          (earlier) =>
+            Math.abs(earlier.direction.x * direction.y - earlier.direction.y * direction.x) <
+            PARALLEL_SINE,
+        ),
+  );
+  const sources = [
+    ...track.points.map(({ point, snap }) => ({ point, name: SNAP_TEXTS[snap] })),
+    ...(userOrigin === null ? [] : [{ point: userOrigin, name: SNAP_TEXTS.userOrigin }]),
+  ];
+  const lines: TrackLine[] = sources.flatMap(({ point, name }, source) =>
+    directions.map(({ direction, text }) => ({
+      origin: point,
+      direction,
+      text: `${text} von ${name}`,
+      source,
+    })),
+  );
+  const wall = walls.find((candidate) => candidate.entityId === track.wall);
+  if (wall !== undefined && axisArc(wall) === null) {
+    const [[x, y], [endX, endY]] = wall.axis;
+    const length = Math.hypot(endX - x, endY - y);
+    if (length > 0) {
+      const along = { x: exactUnit((endX - x) / length), y: exactUnit((endY - y) / length) };
+      const across = { x: -along.y + 0, y: along.x };
+      const source = sources.length;
+      lines.push(
+        { origin: { x, y }, direction: along, text: "Verlängerung", source },
+        { origin: { x, y }, direction: across, text: "Senkrecht", source },
+        { origin: { x: endX, y: endY }, direction: across, text: "Senkrecht", source },
+      );
+    }
+  }
+  return lines;
+}
+
+/** The guide line in the preview that shows the track line `line` through `point`. */
+function guideOf(line: TrackLine, point: ProjectPoint): PreviewShape {
+  return { kind: "guideLine", point, direction: line.direction, text: line.text };
+}
+
+/**
+ * A snap point a kind of snap finds, with its own hint text instead of its text in
+ * {@link SNAP_TEXTS}, if it brings one, and the guide lines it shows besides its marker.
+ */
+type Found = ConnectedPoint & {
+  readonly text?: string;
+  readonly guides?: readonly PreviewShape[];
+};
+
+/**
+ * The point on one of `lines` nearest to the point of `target`: that point projected onto
+ * it, its distance from the origin of the line rounded to millimetres; with Shift (the line
+ * of `target`), the crossing of that direction with a track line instead. It connects
+ * nothing, and it shows the guide line of its track line through it. `null` if there is
+ * none; of two equally near, the first wins.
+ */
+function snapToTrackLine(target: SnapTarget, lines: readonly TrackLine[]): Found | null {
+  if (target.line !== null) {
+    const shifted = axisOf(target.line);
+    const crossings = lines.flatMap((line) => {
+      const crossing = lineCrossing(shifted, axisOf(line));
+      return crossing === null ? [] : [{ line, crossing }];
+    });
+    const nearest = nearestTo(crossings, target, ({ crossing }) => crossing);
+    if (nearest === null) {
+      return null;
+    }
+    const point = unconnected(nearest.crossing);
+    return { ...point, guides: [guideOf(nearest.line, point.point)] };
+  }
+  const { point: at, radius } = target;
+  const nearest = nearestWithin(lines, radius, (line) => distanceFromLine(line, at));
+  if (nearest === null) {
+    return null;
+  }
+  const { origin, direction } = nearest;
+  const along = roundToMillimetres(
+    (at.x - origin.x) * direction.x + (at.y - origin.y) * direction.y,
+  );
+  const point = unconnected([origin.x + direction.x * along, origin.y + direction.y * along]);
+  return { ...point, guides: [guideOf(nearest, point.point)] };
+}
+
+/**
+ * The crossing of two of `lines` from different sources nearest to the point of `target`,
+ * connected to nothing, with the guide lines of both through their origins; `null` if there
+ * is none.
+ */
+function snapToTrackCrossing(target: SnapTarget, lines: readonly TrackLine[]): Found | null {
+  const crossings = lines.flatMap((line, first) =>
+    lines.slice(first + 1).flatMap((other) => {
+      if (other.source === line.source) {
+        return [];
+      }
+      const crossing = lineCrossing(axisOf(line), axisOf(other));
+      return crossing === null ? [] : [{ crossing, lines: [line, other] }];
+    }),
+  );
+  const nearest = nearestTo(crossings, target, ({ crossing }) => crossing);
+  return nearest === null
+    ? null
+    : {
+        ...unconnected(nearest.crossing),
+        guides: nearest.lines.map((line) => guideOf(line, line.origin)),
+      };
+}
+
+/**
+ * The construction grid of `aids` to snap to at `pixelsPerMetre`, with „Rasterfang“ on
+ * (`environment.grid.snap`); `null` with it off or without a scale.
+ */
+function snapGrid(aids: InputAids, pixelsPerMetre: number | undefined) {
+  const { grid } = aids.environment;
+  return grid.snap && pixelsPerMetre !== undefined ? { grid, pixelsPerMetre } : null;
+}
+
+/**
+ * With „Rasterfang“ on, the crossing of two lines of the construction grid nearest to the
+ * point of `target`, on the finest lines the plan draws at `pixelsPerMetre`; with Shift,
+ * where the line of `target` crosses grid lines on such a crossing. It connects nothing.
+ * `null` if there is none, without a scale, or with „Rasterfang“ off.
+ */
+function snapToGridPoint(
+  target: SnapTarget,
+  aids: InputAids,
+  pixelsPerMetre: number | undefined,
+): ConnectedPoint | null {
+  const snap = snapGrid(aids, pixelsPerMetre);
+  if (snap === null) {
+    return null;
+  }
+  const { point, radius, line } = target;
+  const { grid } = snap;
+  let crossing: ProjectPoint | null;
+  if (line === null) {
+    crossing = gridCrossingNear(point, radius, grid, snap.pixelsPerMetre);
+  } else {
+    const onLine = gridLineCrossing(line, point, radius, grid, snap.pixelsPerMetre);
+    crossing = onLine?.onCrossing === true ? onLine.point : null;
+  }
+  return crossing === null ? null : unconnected([crossing.x, crossing.y]);
+}
+
+/**
+ * With „Rasterfang“ on, the point on a line of the construction grid nearest to the point
+ * of `target`, on the finest lines the plan draws at `pixelsPerMetre`; with Shift, where the
+ * line of `target` crosses a grid line. It connects nothing. `null` if there is none,
+ * without a scale, or with „Rasterfang“ off.
+ */
+function snapToGridLine(
+  target: SnapTarget,
+  aids: InputAids,
+  pixelsPerMetre: number | undefined,
+): ConnectedPoint | null {
+  const snap = snapGrid(aids, pixelsPerMetre);
+  if (snap === null) {
+    return null;
+  }
+  const { point, radius, line } = target;
+  const { grid } = snap;
+  const onLine =
+    line === null
+      ? gridLineNear(point, radius, grid, snap.pixelsPerMetre)
+      : (gridLineCrossing(line, point, radius, grid, snap.pixelsPerMetre)?.point ?? null);
+  return onLine === null ? null : unconnected([onLine.x, onLine.y]);
+}
+
 /** The hint text of the snap marker of each kind of snap (Fangart). */
 export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
   endpoint: "Endpunkt",
   midpoint: "Mitte",
+  center: "Zentrum",
   intersection: "Schnittpunkt",
+  perpendicular: "Lot",
+  tangent: "Tangente",
   referenceLine: "Auf Bezugslinie",
   edge: "Kante",
+  userOrigin: "Benutzerursprung",
+  division: "Teilung",
+  distance: "Abstand",
+  guideCrossing: "Schnitt zweier Spurlinien",
+  guideLine: "Spurlinie",
+  gridPoint: "Rasterpunkt",
+  gridLine: "Rasterlinie",
 };
 
 /**
  * What a tool hands the drawing aid (Zeichenhilfe) for each pointer: the pointer of the
- * viewport, or a point typed in (see `usePointerField`), which has no scale and no Alt.
+ * viewport, or a point typed in (see `usePointerField`), which has no scale, no Shift and no
+ * Alt, so it keeps its direction.
  */
 export interface DrawingAidInput {
-  /** The pointer of the viewport, moved or clicked, or a point typed in, in project coordinates. */
+  /**
+   * The pointer of the viewport, moved or clicked, or a point typed in, in project
+   * coordinates, with Shift (direction onto the angle list) and Alt (no snap to points) as
+   * the viewport reports them.
+   */
   readonly pointer: Pick<ViewportPointer, "point"> &
-    Partial<Pick<ViewportPointer, "alt" | "pixelsPerMetre">>;
+    Partial<Pick<ViewportPointer, "shift" | "alt" | "pixelsPerMetre">>;
   /**
    * The walls of the Storey, to whose ends, middles, crossings and reference lines the
    * pointer snaps.
@@ -365,21 +846,20 @@ export interface DrawingAidInput {
    */
   readonly origin?: ProjectPoint;
   /**
-   * Whether the snap is on (Schalter „Fang“); left out, it is. Off, nothing snaps: the point
-   * is the pointer to the millimetre, connected to nothing, without a snap marker.
+   * The state of the input aids (Eingabehilfen) the workspace holds, which the tool hands on
+   * unchanged; left out, {@link DEFAULT_INPUT_AIDS}. With the snap off (`snapping` false),
+   * no point snaps but onto the grid with „Rasterfang“ on: the point is the pointer to the
+   * millimetre, or with Shift on the snapped direction, connected to nothing, without a snap
+   * marker. Shift takes the angle list (Winkel-Liste) from `environment`.
    */
-  readonly snapping?: boolean;
+  readonly aids?: InputAids;
   /**
    * How near, in metres, the pointer must lie to a point or a line for it to snap there
-   * (Fangradius); left out, {@link SNAP_PIXELS} on the screen at the scale of the pointer,
+   * (Fangradius); left out, the snap radius of the working environment
+   * (`aids.environment.snapPixels`, Arbeitsumgebung) on the screen at the scale of the pointer,
    * none without one.
    */
   readonly snapRadius?: number;
-  /**
-   * Whether the direction from `origin` may snap (Winkel-Einrasten, see {@link snapToAngle});
-   * left out, it may, unless Alt is held. A point typed in keeps its direction.
-   */
-  readonly angleSnap?: boolean;
   /**
    * Whether the pointer also snaps onto the long edges of the walls (see {@link snapToEdge}),
    * after the reference lines; left out, it does not. Only „Messen“ asks for it.
@@ -415,13 +895,45 @@ export interface DrawingAid {
    */
   readonly angle: AngleSnap | null;
   /**
-   * The shapes the preview of the tool shows besides its own: the snap marker or the guide
+   * The shapes the preview of the tool shows besides its own: the snap marker and the guide
    * line of the angle snap, if any, and with {@link live} the label at the point with its
    * text (`kind: "label"`).
    */
   readonly preview: readonly PreviewShape[];
   /** Length and angle from the origin to the point set; `null` without origin or units. */
   readonly live: LiveValues | null;
+  /** The values of the tracker at the point set (see {@link TrackerValues}). */
+  readonly tracker: TrackerValues;
+}
+
+/**
+ * The values of the tracker (Tracker) at the point set, in metres and degrees: from the
+ * origin its length, its angle counter-clockwise from +x in [0°, 360°) and its offset Δx, Δy,
+ * each `null` without origin; and the point itself, X and Y, from the user origin
+ * (Benutzerursprung) of the input aids, or the project zero point without one.
+ */
+export interface TrackerValues {
+  readonly length: number | null;
+  readonly angle: number | null;
+  readonly dx: number | null;
+  readonly dy: number | null;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The values of the tracker at `point`, from `origin` and from `userOrigin`. */
+function trackerValues(
+  point: ProjectPoint,
+  origin: ProjectPoint | undefined,
+  userOrigin: ProjectPoint | null,
+): TrackerValues {
+  const position = fromUserOrigin(point, userOrigin);
+  if (origin === undefined) {
+    return { length: null, angle: null, dx: null, dy: null, ...position };
+  }
+  const dx = point.x - origin.x + 0;
+  const dy = point.y - origin.y + 0;
+  return { length: Math.hypot(dx, dy), angle: directionDegrees(dx, dy), dx, dy, ...position };
 }
 
 /**
@@ -441,30 +953,70 @@ function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUni
 }
 
 /**
+ * Whether the pointer snaps to points (Punktfang), with the track lines and the special
+ * snap: with the switch „Fang“ on (`aids.snapping`) and without Alt.
+ */
+export function snapsToPoints(aids: InputAids, pointer: { readonly alt?: boolean }): boolean {
+  return aids.snapping && pointer.alt !== true;
+}
+
+/**
+ * The snap radius (Fangradius) in metres: that of `environment` on the screen at
+ * `pixelsPerMetre`; 0 without a scale.
+ */
+export function snapRadiusAt(
+  environment: WorkEnvironment,
+  pixelsPerMetre: number | undefined,
+): number {
+  return pixelsPerMetre !== undefined && pixelsPerMetre > 0
+    ? environment.snapPixels / pixelsPerMetre
+    : 0;
+}
+
+/**
  * The drawing aid (Zeichenhilfe), one for every tool that sets points: the point the pointer
  * of `input` sets among its walls. In this order it is a wall end it snaps to (see
- * {@link snapToWallEnd}), the middle of a wall (see {@link snapToMidpoint}), the crossing of
- * two reference lines (see {@link snapToIntersection}), a point on a reference line it snaps
- * to (see {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body
- * (see {@link snapToEdge}), or else the pointer to the millimetre, connected to nothing.
+ * {@link snapToWallEnd}), the user origin of `aids` (see {@link snapToUserOrigin}), the
+ * middle of a wall (see {@link snapToMidpoint}), the centre of an arc wall (see
+ * {@link snapToCenter}), a point of the special snap chosen in `aids.specialSnap` (Teilung,
+ * Abstand; see {@link snapToSpecial}), with its own hint text, e.g. „Teilung 1/3“, the
+ * crossing of two reference lines (see {@link snapToIntersection}), with `origin` the foot
+ * of the perpendicular from there onto a reference line (see {@link snapToPerpendicular})
+ * or the point of contact of a tangent from there to an arc wall (see
+ * {@link snapToTangent}), a point on a reference line it snaps to (see
+ * {@link snapToReferenceLine}), with `edges` a point on a long edge outside the body (see
+ * {@link snapToEdge}), the crossing of two track lines (Spurlinien) of `aids.track` and the
+ * user origin (see {@link trackLines}, {@link snapToTrackCrossing}), a point on one of them
+ * (see {@link snapToTrackLine}, shown as its guide line with its hint text, e.g. „0° von
+ * Endpunkt“), with „Rasterfang“ on a crossing of the construction grid, then a point on one
+ * of its lines (see {@link snapToGridPoint}, {@link snapToGridLine}), or else the pointer to
+ * the millimetre, connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
- * its hint text ({@link SNAP_TEXTS}). With the snap off (`snapping` false), it is always
- * the pointer to the millimetre.
+ * its hint text ({@link SNAP_TEXTS}). With the snap to points off (`aids.snapping` false),
+ * nothing up to the track lines snaps, only the grid with „Rasterfang“ on; with Alt held,
+ * no point snaps at all (see {@link snapsToPoints}).
  *
- * Beside every snap, with a point to go out from (`origin`), the snap on and without Alt
- * held, the direction from there to the pointer snaps onto 0°, 90°, 180° or 270°, or onto
- * the direction of a straight wall or its perpendicular, within {@link ANGLE_SNAP_DEGREES}
- * (see {@link snapToAngle}): the point lies on that direction at the distance of the pointer,
- * to the millimetre, and the preview shows a guide line through it along the direction, with
- * the angle or the wall as its hint text, e.g. „90°“ or „parallel zu wall-003“. Alt lifts
- * only the angle snap, not the snap to points.
+ * Without Shift the direction follows the pointer freely. With Shift and a point to go out
+ * from (`origin`), the direction from there to the pointer snaps, however far beside, onto
+ * the nearest direction of the angle list (`aids.environment.angles`, e.g. „30°“) or of a
+ * straight wall or its perpendicular („parallel zu wall-003“), the angle list on a tie (see
+ * {@link snapToAngle}); the preview shows a guide line along it through the point, with that
+ * hint text. The pointer is then projected onto the direction, its distance to the
+ * millimetre, and only points on the direction snap: the same kinds in the same order, a
+ * snap point only if it lies on the direction (within {@link ON_LINE_METRES}) and within the
+ * snap radius of the projected pointer, a line (reference line, edge, track line, grid line)
+ * where it crosses the direction (see {@link crossReferenceLine}, {@link crossEdge}). Beside
+ * every one, the point is the projected pointer. Shift and Alt together give the direction
+ * without any point. Shift does not depend on „Fang“.
  *
  * With an origin and units, the drawing aid also gives length and angle from the origin to
- * the point set ({@link DrawingAid.live}) and shows them in a label at that point.
+ * the point set ({@link DrawingAid.live}) and shows them in a label at that point. It always
+ * gives the values of the tracker there ({@link DrawingAid.tracker}).
  */
 export function drawingAid(input: DrawingAidInput): DrawingAid {
-  const aid = snappedAid(input);
-  const { origin, units } = input;
+  const { origin, units, aids = DEFAULT_INPUT_AIDS } = input;
+  const snapped = snappedAid(input);
+  const aid = { ...snapped, tracker: trackerValues(snapped.point.point, origin, aids.userOrigin) };
   if (origin === undefined || units === undefined) {
     return aid;
   }
@@ -476,51 +1028,118 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
   };
 }
 
+/** A kind of snap and how it looks for its snap point, lazily. */
+type SnapCandidate = readonly [SnapKind, () => Found | null];
+
 /** The point the pointer of `input` sets and its snap marker, without the live display. */
-function snappedAid(input: DrawingAidInput): DrawingAid {
-  const { pointer, walls, snapping = true } = input;
+function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
+  const { pointer, walls, origin, aids = DEFAULT_INPUT_AIDS } = input;
+  const { environment, track, specialSnap } = aids;
   const { point: at, pixelsPerMetre } = pointer;
-  const radius =
-    input.snapRadius ?? (pixelsPerMetre === undefined ? 0 : SNAP_PIXELS / pixelsPerMetre);
-  const snapped: [SnapKind, ConnectedPoint | null][] = snapping
-    ? [
-        ["endpoint", snapToWallEnd(at, radius, walls)],
-        ["midpoint", snapToMidpoint(at, radius, walls)],
-        ["intersection", snapToIntersection(at, radius, walls)],
-        ["referenceLine", snapToReferenceLine(at, radius, walls)],
-        ["edge", input.edges === true ? snapToEdge(at, radius, walls) : null],
-      ]
-    : [];
-  for (const [snap, point] of snapped) {
-    if (point !== null) {
-      return {
-        point,
-        snap,
-        angle: null,
-        preview: [{ kind: "snapMarker", snap, point: point.point, text: SNAP_TEXTS[snap] }],
-        live: null,
-      };
+  // With Shift, the direction first: then the points are looked for around the pointer
+  // projected onto it, only on it, and lines snap where they cross it.
+  const angled =
+    pointer.shift === true && origin !== undefined
+      ? snapToAngle(at, origin, environment.angles, walls)
+      : null;
+  const line: DirectedLine | null =
+    angled === null || origin === undefined ? null : { origin, direction: angled.angle.direction };
+  const target: SnapTarget = {
+    point: angled?.point ?? at,
+    radius: input.snapRadius ?? snapRadiusAt(environment, pixelsPerMetre),
+    line,
+  };
+  const free: ConnectedPoint = {
+    point: angled?.point ?? pointToMillimetres(at),
+    connections: [],
+  };
+  const lines = trackLines(track, aids.userOrigin, environment.angles, walls);
+  // The kinds of snap to points in their order of precedence; the first that snaps wins.
+  const pointKinds: SnapCandidate[] = [
+    ["endpoint", () => snapToWallEnd(target, walls)],
+    ["userOrigin", () => snapToUserOrigin(target, aids.userOrigin)],
+    ["midpoint", () => snapToMidpoint(target, walls)],
+    ["center", () => snapToCenter(target, walls)],
+    ...(specialSnap === null
+      ? []
+      : [
+          [
+            specialSnap.kind,
+            () => snapToSpecial(target, walls, specialSnap, input.units ?? DEFAULT_UNITS),
+          ] as const,
+        ]),
+    ["intersection", () => snapToIntersection(target, walls)],
+    ["perpendicular", () => snapToPerpendicular(target, walls, origin)],
+    ["tangent", () => snapToTangent(target, walls, origin)],
+    [
+      "referenceLine",
+      () =>
+        line === null
+          ? snapToReferenceLine(target.point, target.radius, walls)
+          : crossReferenceLine(line, target, walls),
+    ],
+    [
+      "edge",
+      () =>
+        input.edges !== true
+          ? null
+          : line === null
+            ? snapToEdge(target.point, target.radius, walls)
+            : crossEdge(line, target, walls),
+    ],
+    ["guideCrossing", () => snapToTrackCrossing(target, lines)],
+    ["guideLine", () => snapToTrackLine(target, lines)],
+  ];
+  // The grid snap has its own switch („Rasterfang“), apart from „Fang“; Alt lifts it too.
+  const gridKinds: SnapCandidate[] = [
+    ["gridPoint", () => snapToGridPoint(target, aids, pixelsPerMetre)],
+    ["gridLine", () => snapToGridLine(target, aids, pixelsPerMetre)],
+  ];
+  const kinds = [
+    ...(snapsToPoints(aids, pointer) ? pointKinds : []),
+    ...(pointer.alt === true ? [] : gridKinds),
+  ];
+  let snapped: {
+    snap: SnapKind;
+    point: ConnectedPoint;
+    text: string;
+    guides: readonly PreviewShape[];
+  } | null = null;
+  for (const [snap, snapTo] of kinds) {
+    const found = snapTo();
+    if (found !== null) {
+      const { text = SNAP_TEXTS[snap], guides = [], ...point } = found;
+      snapped = { snap, point, text, guides };
+      break;
     }
   }
-  const angled =
-    input.origin === undefined || input.angleSnap === false || pointer.alt === true || !snapping
-      ? null
-      : snapToAngle(at, input.origin, walls);
+  const point = snapped?.point ?? free;
+  const preview: PreviewShape[] = [];
+  // A point on a track line shows its guide line alone, a crossing of two its marker as well.
+  if (snapped !== null && snapped.snap !== "guideLine") {
+    const { snap, text } = snapped;
+    preview.push({
+      kind: "snapMarker",
+      snap,
+      point: point.point,
+      text,
+    });
+  }
+  preview.push(...(snapped?.guides ?? []));
   if (angled !== null) {
-    const { angle, point } = angled;
-    return {
-      point: { point, connections: [] },
-      snap: null,
-      angle,
-      preview: [{ kind: "guideLine", point, direction: angle.direction, text: angle.text }],
-      live: null,
-    };
+    const { angle } = angled;
+    preview.push({
+      kind: "guideLine",
+      point: point.point,
+      direction: angle.direction,
+      text: angle.text,
+    });
   }
   return {
-    point: { point: pointToMillimetres(at), connections: [] },
-    snap: null,
-    angle: null,
-    preview: [],
+    point,
+    snap: snapped?.snap ?? null,
+    angle: angled?.angle ?? null,
+    preview,
     live: null,
   };
 }

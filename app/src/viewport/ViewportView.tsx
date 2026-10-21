@@ -4,6 +4,7 @@ import {
   Viewport,
   type PreviewShape,
   type ViewportDrag,
+  type ViewportGrid,
   type ViewportHotspot,
   type ViewportLineWeight,
   type ViewportPointer,
@@ -22,6 +23,8 @@ export interface ViewportViewProps {
   highlighted?: ReadonlySet<string>;
   /** See {@link Viewport.setLineWeight}; without it, the pens' widths. */
   lineWeight?: ViewportLineWeight;
+  /** See {@link Viewport.setGrid}; without it, no grid. */
+  grid?: ViewportGrid | null;
   /** See {@link ViewportOptions.onPick}. */
   onPick?: (
     entityId: string | null,
@@ -43,7 +46,8 @@ const NO_PREVIEW: readonly PreviewShape[] = [];
 
 /**
  * The {@link Viewport} as a React component: fills its parent, shows `scene`, `preview` and
- * the components in `highlighted` highlighted, the plan's outlines in `lineWeight`, and
+ * the components in `highlighted` highlighted, the plan's outlines in `lineWeight`, the
+ * construction grid `grid` under everything, and
  * reports clicks, drags and the pointer. When it is mounted it shows the whole scene; a
  * later scene keeps the view as it is, so a new wall does not move the plan. It draws where
  * the browser has WebGL 2 and otherwise only reports.
@@ -54,6 +58,7 @@ export function ViewportView({
   preview = NO_PREVIEW,
   highlighted = NOTHING_HIGHLIGHTED,
   lineWeight = "pen",
+  grid = null,
   onPick,
   onDoublePick,
   onPointer,
@@ -92,6 +97,10 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setLineWeight(lineWeight);
   }, [lineWeight]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setGrid(grid);
+  }, [grid]);
 
   useLayoutEffect(() => {
     viewport.current?.setScene(scene);

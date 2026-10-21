@@ -94,6 +94,52 @@ export function hatchSegments(
   return segments;
 }
 
+/**
+ * A construction grid (Konstruktionsraster): two families of lines through the project
+ * origin, one in the direction `angle` (degrees, counter-clockwise from x) and one square to
+ * it, every `major` metres a major line and every `minor` metres a minor line in between.
+ */
+export interface PlanGrid {
+  readonly major: number;
+  readonly minor: number;
+  readonly angle: number;
+}
+
+/**
+ * Lines of the grid closer than this on the screen, in px, are not drawn: below it, the
+ * minor lines go, and further out the major lines too.
+ */
+export const GRID_MIN_PIXELS = 4;
+
+/**
+ * The major and minor lines of `grid` inside the convex `area` (e.g. the visible area), at
+ * `pixelsPerMetre`: each family only while its lines are at least {@link GRID_MIN_PIXELS}
+ * apart on the screen, and the minor lines without those on a major line. The lines of a
+ * family lie at whole multiples of its spacing across its direction, in the grid's turned
+ * axes `angle` and `angle + 90°`; a grid snap can round to the same multiples.
+ */
+export function gridSegments(
+  grid: PlanGrid,
+  area: readonly PlanCoordinates[],
+  pixelsPerMetre: number,
+): { major: PlanSegment[]; minor: PlanSegment[] } {
+  const shown = (spacing: number) => spacing > 0 && spacing * pixelsPerMetre >= GRID_MIN_PIXELS;
+  const onMajorLine = ([[x, y]]: PlanSegment, angle: number) => {
+    const radians = (angle * Math.PI) / 180;
+    const lines = (-x * Math.sin(radians) + y * Math.cos(radians)) / grid.major;
+    return Math.abs(lines - Math.round(lines)) < 1e-6;
+  };
+  const family = (spacing: number, minor: boolean) =>
+    shown(spacing)
+      ? [grid.angle, grid.angle + 90].flatMap((angle) =>
+          hatchSegments(area, angle, spacing, 0).filter(
+            (segment) => !minor || !onMajorLine(segment, angle),
+          ),
+        )
+      : [];
+  return { major: family(grid.major, false), minor: family(grid.minor, true) };
+}
+
 /** The edges of the closed `polygon`, from each corner to the next and back to the first. */
 export function edges(polygon: readonly PlanCoordinates[]): PlanSegment[] {
   return polygon.map((point, index) => [point, polygon[(index + 1) % polygon.length]]);

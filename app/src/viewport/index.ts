@@ -24,11 +24,14 @@ export {
   type PreviewRectangle,
   type PreviewShape,
   type PreviewSnapMarker,
+  type PreviewUserOrigin,
   type ProjectPoint,
   type SnapKind,
   type ViewportContent,
   type ViewportCutPolygon,
   type ViewportHatchPattern,
+  type ViewportGrid,
+  type ViewportGridLine,
   type ViewportLineWeight,
   type ViewportOutline,
   type ViewportPen,
@@ -43,6 +46,7 @@ export {
   type ViewportScene,
   type ViewportWall,
 } from "./Viewport";
+export { GRID_MIN_PIXELS } from "./PlanGeometry";
 export { ViewportView, type ViewportViewProps } from "./ViewportView";
 export {
   boxMappingUvs,

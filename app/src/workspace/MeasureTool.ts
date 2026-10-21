@@ -12,6 +12,7 @@ import {
   wallLength,
 } from "../plan/WallPlan";
 import { drawingAid, lineCrossing } from "./DrawingAid";
+import type { InputAids } from "./InputAids";
 import {
   angleText,
   areaSymbol,
@@ -122,13 +123,16 @@ export interface MeasureTool {
 export function useMeasureTool({
   active,
   walls,
-  snapping,
+  aids,
+  onMeasured,
 }: {
   active: boolean;
   /** The walls of the Storey, whose ends and reference lines the points snap to. */
   walls: readonly SceneWall[];
-  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
-  snapping: boolean;
+  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
+  aids: InputAids;
+  /** Called once a measurement stands, the end of the tool (Abschluss). */
+  onMeasured?: () => void;
 }): MeasureTool {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -181,7 +185,7 @@ export function useMeasureTool({
     if (!active) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, snapping, edges: true });
+    const aid = drawingAid({ pointer: event, walls, origin: first ?? undefined, aids, edges: true });
     setAidPreview(aid.preview);
     if (event.kind === "move" && first !== null) {
       setPointer(aid.point.point);
@@ -192,17 +196,19 @@ export function useMeasureTool({
     if (!active) {
       return;
     }
-    const aid = drawingAid({ pointer: event, walls, snapping, edges: true });
+    const aid = drawingAid({ pointer: event, walls, origin: first ?? undefined, aids, edges: true });
     const { point } = aid.point;
     const wall = walls.find((candidate) => candidate.entityId === entityId);
     if (first === null && aid.snap === null && wall !== undefined) {
       if (lastWall !== null && lastWall.entityId !== wall.entityId) {
         setMeasurements((standing) => [...standing, betweenWalls(lastWall, wall, reference)]);
         setLastWall(null);
+        onMeasured?.();
         return;
       }
       setMeasurements((standing) => [...standing, ofWall(wall, reference)]);
       setLastWall(wall);
+      onMeasured?.();
       return;
     }
     setLastWall(null);
@@ -214,6 +220,7 @@ export function useMeasureTool({
     setMeasurements((standing) => [...standing, { kind: "points", start: first, end: point }]);
     setFirst(null);
     setPointer(null);
+    onMeasured?.();
   };
 
   // The standing measurements and the begun one, last.

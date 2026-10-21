@@ -1,14 +1,16 @@
-import { useEffect, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useState, type PointerEvent } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import {
   ViewportView,
+  type PreviewShape,
   type ProjectPoint,
   type ViewportLineWeight,
   type ViewportPointer,
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { fromUserOrigin, type InputAids } from "./InputAids";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PointerInput } from "./PointerInput";
 import { useTools } from "./Tools";
@@ -26,19 +28,26 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
- * project coordinates, in the length unit of the project. A double click on a wall or Strg+T with a
+ * project coordinates from the user origin of `aids` (Benutzerursprung, the project zero
+ * point without one), in the length unit of the project; the user origin shows in the plan
+ * as a preview shape of its own, and the tools set it anew through `onUserOriginChange`
+ * (the action „Benutzerursprung setzen“, see {@link useTools}), which the caller keeps for
+ * every tab. A double click on a wall or Strg+T with a
  * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
  * lines in `lineWeight`; the switch „Dünne Linien“ hands the other one to
  * `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
- * keeps it while the tab is not shown and nothing goes to the backend. Its tools snap while
- * `snapping` is on (Schalter „Fang“, which the caller holds for every tab). The Eingabefeld
+ * keeps it while the tab is not shown and nothing goes to the backend. Its tools hand the
+ * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
+ * tab) on unchanged to the drawing aid; it draws the construction grid of their working
+ * environment while it is visible. The Eingabefeld
  * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
  */
 export function FloorPlan({
   storey,
   scene,
   cancelInputSignal,
-  snapping,
+  aids,
+  onUserOriginChange,
   handleChange,
   onOpenSettings,
   lineWeight,
@@ -47,7 +56,8 @@ export function FloorPlan({
   storey: ProjectStorey;
   scene: StoreyScene;
   cancelInputSignal: number;
-  snapping: boolean;
+  aids: InputAids;
+  onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
   lineWeight: ViewportLineWeight;
@@ -59,7 +69,8 @@ export function FloorPlan({
     storeyId: storey.id,
     scene,
     cancelInputSignal,
-    snapping,
+    aids,
+    onUserOriginChange,
     handleChange,
     onOpenSettings,
   });
@@ -71,8 +82,20 @@ export function FloorPlan({
     pressed: lineWeight === "thin",
     run: () => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin"),
   });
+  // The last pointer over the plan, whose coordinates the status bar shows from the user
+  // origin: anew with every move and at once when the user origin changes.
+  const [lastPoint, setLastPoint] = useState<ProjectPoint | null>(null);
+  const { userOrigin } = aids;
+  useEffect(() => {
+    if (lastPoint !== null) {
+      contract.setStatus(
+        "coordinates",
+        formatCoordinates(fromUserOrigin(lastPoint, userOrigin), units),
+      );
+    }
+  }, [contract, lastPoint, userOrigin, units]);
   const followPointer = (pointer: ViewportPointer) => {
-    contract.setStatus("coordinates", formatCoordinates(pointer.point, units));
+    setLastPoint(pointer.point);
     tools.onPointer(pointer);
   };
   // Where the pointer is over the plan, in px from its top left corner, for the field there.
@@ -81,6 +104,14 @@ export function FloorPlan({
     const bounds = event.currentTarget.getBoundingClientRect();
     setPointerAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
   };
+  // The user origin, if set, in the preview of every tool.
+  const preview = useMemo(
+    (): readonly PreviewShape[] =>
+      userOrigin === null
+        ? tools.preview
+        : [{ kind: "userOrigin", point: userOrigin }, ...tools.preview],
+    [userOrigin, tools.preview],
+  );
   // The coordinates hold only while the plan is there.
   useEffect(() => () => contract.setStatus("coordinates", null), [contract]);
 
@@ -89,9 +120,10 @@ export function FloorPlan({
       <ViewportView
         label={floorPlanTitle(storey)}
         scene={scene}
-        preview={tools.preview}
+        preview={preview}
         highlighted={tools.highlighted}
         lineWeight={lineWeight}
+        grid={aids.environment.grid.visible ? aids.environment.grid : null}
         onPick={tools.onPick}
         onDoublePick={tools.onDoublePick}
         onPointer={followPointer}

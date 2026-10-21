@@ -503,3 +503,118 @@ function expectPointer(
   expect(pointer.point.x).toBeCloseTo(point.x, 9);
   expect(pointer.point.y).toBeCloseTo(point.y, 9);
 }
+
+/*
+ * Das Konstruktionsraster (#124): Haupt- und Nebenlinien unter allem anderen, nur im
+ * sichtbaren Bereich und erst ab einem Mindestabstand in Pixeln.
+ */
+
+type GridLine = readonly [{ x: number; y: number }, { x: number; y: number }];
+
+/**
+ * The lines of `lines` in the direction `angle` (degrees), each as its distance from the
+ * project origin across that direction (to the left), rounded to the millimetre, sorted.
+ */
+function offsetsAlong(lines: readonly GridLine[], angle: number): number[] {
+  const radians = (angle * Math.PI) / 180;
+  const along = { x: Math.cos(radians), y: Math.sin(radians) };
+  return lines
+    .filter(([start, end]) => {
+      const length = Math.hypot(end.x - start.x, end.y - start.y);
+      const cross = ((end.x - start.x) * along.y - (end.y - start.y) * along.x) / length;
+      return Math.abs(cross) < 1e-9;
+    })
+    .map(([start]) => Math.round((start.x * -along.y + start.y * along.x) * 1000) / 1000 + 0)
+    .sort((a, b) => a - b);
+}
+
+/** The whole numbers from `from` to `to`. */
+function steps(from: number, to: number): number[] {
+  return Array.from({ length: to - from + 1 }, (_, index) => from + index);
+}
+
+/**
+ * `offsets` strictly between `from` and `to`: a line on the edge of the view shows nothing,
+ * so whether it is drawn is up to rounding.
+ */
+function inside(offsets: readonly number[], from: number, to: number): number[] {
+  return offsets.filter((offset) => offset > from && offset < to);
+}
+
+test("the grid shows its major and minor lines across the visible area, and none before it is set", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene({ meshes: [wall001] });
+  expect(viewportContent(host)?.grid).toBeNull();
+
+  viewport.setGrid({ major: 1, minor: 0.1, angle: 0 });
+  const grid = viewportContent(host)?.grid;
+  // 800 × 600 px at 50 px per metre show x from −8 to 8 and y from −6 to 6.
+  const vertical = offsetsAlong(grid?.major ?? [], 90);
+  const horizontal = offsetsAlong(grid?.major ?? [], 0);
+  expect(inside(vertical, -8, 8)).toEqual(steps(-7, 7));
+  expect(inside(horizontal, -6, 6)).toEqual(steps(-5, 5));
+  expect(vertical.length + horizontal.length).toBe(grid?.major.length);
+  expect(vertical.every((offset) => offset >= -8 && offset <= 8)).toBe(true);
+  expect(horizontal.every((offset) => offset >= -6 && offset <= 6)).toBe(true);
+  for (const [start, end] of grid?.major ?? []) {
+    // Each line spans the view.
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    expect([12, 16]).toContain(Math.round(length * 1e6) / 1e6);
+  }
+  // The minor lines every 0.1 m (5 px), without those on a major line.
+  const minorAcross = inside(offsetsAlong(grid?.minor ?? [], 0), -6, 6);
+  expect(minorAcross).toHaveLength(119 - 11);
+  expect(minorAcross).toContain(0.1);
+  expect(minorAcross).toContain(-5.9);
+  expect(minorAcross).not.toContain(1);
+  expect(inside(offsetsAlong(grid?.minor ?? [], 90), -8, 8)).toHaveLength(159 - 15);
+
+  viewport.setGrid(null);
+  expect(viewportContent(host)?.grid).toBeNull();
+});
+
+test("a grid of 2 m turned by 30° draws its lines 2 m apart in the directions 30° and 120°", () => {
+  const { viewport, host } = openViewport();
+  viewport.setGrid({ major: 2, minor: 0.5, angle: 30 });
+  const major = viewportContent(host)?.grid?.major ?? [];
+
+  const along30 = offsetsAlong(major, 30);
+  const along120 = offsetsAlong(major, 120);
+  expect(along30.length + along120.length).toBe(major.length);
+  expect(along30).toContain(0);
+  expect(along120).toContain(0);
+  for (const offsets of [along30, along120]) {
+    expect(offsets.length).toBeGreaterThan(3);
+    offsets.forEach((offset, index) => {
+      if (index > 0) {
+        expect(offset - offsets[index - 1]).toBeCloseTo(2, 6);
+      }
+    });
+  }
+});
+
+test("the grid follows the view, and zoomed out the minor lines vanish first, then the major ones", () => {
+  const { viewport, host } = openViewport();
+  viewport.setGrid({ major: 1, minor: 0.1, angle: 0 });
+
+  // The middle button drags the plan 100 px to the left: x from −6 to 10, which lie −x to
+  // the left of the direction 90°.
+  fireEvent.pointerDown(host, { button: 1, buttons: 4, clientX: 500, clientY: 300, pointerId: 1 });
+  fireEvent.pointerMove(host, { buttons: 4, clientX: 400, clientY: 300, pointerId: 1 });
+  fireEvent.pointerUp(host, { button: 1, clientX: 400, clientY: 300, pointerId: 1 });
+  const vertical = offsetsAlong(viewportContent(host)?.grid?.major ?? [], 90);
+  expect(inside(vertical, -10, 6)).toEqual(steps(-9, 5));
+
+  // About 37 px per metre: the minor lines, 3.7 px apart, are gone; the major lines stay.
+  fireEvent.wheel(host, { deltaY: 200, clientX: 400, clientY: 300 });
+  let content = viewportContent(host);
+  expect(content?.pixelsPerMetre).toBeCloseTo(37, 0);
+  expect(content?.grid?.minor).toEqual([]);
+  expect(content?.grid?.major.length).toBeGreaterThan(0);
+
+  // About 3.4 px per metre: no lines at all.
+  fireEvent.wheel(host, { deltaY: 1600, clientX: 400, clientY: 300 });
+  content = viewportContent(host);
+  expect(content?.pixelsPerMetre).toBeCloseTo(3.4, 1);
+  expect(content?.grid).toEqual({ major: [], minor: [] });
+});

@@ -4,8 +4,11 @@ import type { ChangeHandler } from "./Changes";
 import { useHistoryActions } from "./History";
 import { useModelCommitAction } from "./ModelCommitDialog";
 import { useProjectSettingsAction } from "./ProjectSettingsDialog";
+import type { SpecialSnap } from "./SpecialSnap";
+import { useSpecialSnapAction } from "./SpecialSnapDialog";
 import { useStoreysAction } from "./StoreysDialog";
 import { useThreeDAction } from "./ThreeDView";
+import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
 
 /**
  * The actions of the open project itself, not of a tab, offered through the layout
@@ -13,8 +16,13 @@ import { useThreeDAction } from "./ThreeDView";
  * and „Wiederholen“ with the names of the next Undo Steps `undo` and `redo` (see
  * {@link useHistoryActions}, which gets `onHistoryStep` and `handleChange`), „Model Commit“,
  * „Projekt-Einstellungen“ and „Geschosse“ (both of the menu „Projekt“), the attribute
- * editors (menu „Attribute“), „3D“ and the switch „Fang“, pressed while `snapping` is on,
- * which hands the other state to `onSnappingChange`. It shows nothing itself.
+ * editors (menu „Attribute“), „Arbeitsumgebung“ (menu „Einstellungen“), „3D“ and the switch
+ * „Fang“, pressed while `snapping` is on, which hands the other state to `onSnappingChange`,
+ * and the switch „Raster“, pressed while the construction grid is shown (`gridVisible`),
+ * which hands the other state to `onGridVisibleChange`, the switch „Rasterfang“, pressed
+ * while points snap to the grid (`gridSnap`), which hands the other state to
+ * `onGridSnapChange`, and „Sonderfang“, pressed while `specialSnap` is chosen, which opens
+ * its dialog. It shows nothing itself.
  */
 export function ProjectActions({
   undo,
@@ -23,6 +31,11 @@ export function ProjectActions({
   handleChange,
   snapping,
   onSnappingChange,
+  gridVisible,
+  onGridVisibleChange,
+  gridSnap,
+  onGridSnapChange,
+  specialSnap,
 }: {
   undo: string | null;
   redo: string | null;
@@ -30,6 +43,11 @@ export function ProjectActions({
   handleChange: ChangeHandler;
   snapping: boolean;
   onSnappingChange: (snapping: boolean) => void;
+  gridVisible: boolean;
+  onGridVisibleChange: (visible: boolean) => void;
+  gridSnap: boolean;
+  onGridSnapChange: (snap: boolean) => void;
+  specialSnap: SpecialSnap | null;
 }): null {
   useHistoryActions({ undo, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction();
@@ -37,12 +55,30 @@ export function ProjectActions({
   useStoreysAction();
   useAttributeActions();
   useThreeDAction();
+  useWorkEnvironmentAction();
   useAction({
     id: "snapping",
     label: "Fang",
-    title: "Fang: Punkte rasten an Wandenden und Bezugslinien ein",
+    title:
+      "Punktfang: Punkte rasten an Wandenden, Mitten, Schnittpunkten und Bezugslinien ein. Shift rastet die Richtung ein, Alt hebt den Punktfang auf.",
     pressed: snapping,
     run: () => onSnappingChange(!snapping),
   });
+  useAction({
+    id: "grid",
+    label: "Raster",
+    title: "Raster: Konstruktionsraster im Grundriss zeigen",
+    pressed: gridVisible,
+    run: () => onGridVisibleChange(!gridVisible),
+  });
+  useAction({
+    id: "grid-snap",
+    label: "Rasterfang",
+    title:
+      "Rasterfang: Punkte rasten an Kreuzungen und Linien des Konstruktionsrasters ein, nach allen Fangpunkten an Bauteilen. Alt hebt ihn auf.",
+    pressed: gridSnap,
+    run: () => onGridSnapChange(!gridSnap),
+  });
+  useSpecialSnapAction(specialSnap);
   return null;
 }

@@ -58,7 +58,15 @@ import {
   type PlanWall,
   type WallEnd,
 } from "../plan/WallPlan";
-import { edges, hatchLength, hatchSegments, penWidth, type PlanSegment } from "./PlanGeometry";
+import {
+  edges,
+  gridSegments,
+  hatchLength,
+  hatchSegments,
+  penWidth,
+  type PlanGrid,
+  type PlanSegment,
+} from "./PlanGeometry";
 
 /** A point in project coordinates, in metres. In the floor plan x points right, y up. */
 export interface ProjectPoint {
@@ -175,6 +183,17 @@ export interface ViewportPlanArea {
  */
 export type ViewportLineWeight = "pen" | "thin";
 
+/**
+ * The construction grid (Konstruktionsraster) the floor plan draws under everything else:
+ * major lines every `major` metres and minor lines every `minor` metres between them, in
+ * the direction `angle` (degrees, counter-clockwise from x) and square to it, through the
+ * project origin. See {@link Viewport.setGrid}.
+ */
+export type ViewportGrid = PlanGrid;
+
+/** A line of the grid as drawn, from one edge of the visible area to the other. */
+export type ViewportGridLine = readonly [ProjectPoint, ProjectPoint];
+
 /** An outline as the floor plan draws it, for tests ({@link ViewportContent}). */
 export interface ViewportPlanLine {
   readonly entityId: string;
@@ -254,11 +273,36 @@ export interface PreviewOutlines {
  * The kind of a snap (Fangart), which picks the symbol of its marker: a wall end
  * (`"endpoint"`, „Endpunkt“), the middle of the reference line of a wall (`"midpoint"`,
  * „Mitte“), the point where the reference lines of two walls cross, extended beyond their
- * ends (`"intersection"`, „Schnittpunkt“), or a point on the reference line of a wall
+ * ends (`"intersection"`, „Schnittpunkt“), or the foot of the perpendicular from the point a
+ * tool goes out from onto the reference line of a wall (`"perpendicular"`, „Lot“),
+ * or a point on the reference line of a wall
  * between its ends (`"referenceLine"`, „Auf Bezugslinie“), or a point on a long edge of a
- * wall (`"edge"`, „Kante“). A new kind is a new value here and a symbol in the viewport.
+ * wall (`"edge"`, „Kante“), or the user origin (`"userOrigin"`, „Benutzerursprung“), or the
+ * centre of an arc wall (`"center"`, „Zentrum“), or the point of contact of a tangent to an
+ * arc wall (`"tangent"`, „Tangente“), or a
+ * point of the special snap (Sonderfang) on a reference line: a division point
+ * (`"division"`, „Teilung 1/3“) or a point at a distance from an end (`"distance"`, „Abstand
+ * 1.20 m“), or a crossing of the construction grid (`"gridPoint"`, „Rasterpunkt“) or a point
+ * on one of its lines (`"gridLine"`, „Rasterlinie“), or the crossing of two track lines
+ * (`"guideCrossing"`, „Schnitt zweier Spurlinien“) or a point on a track line
+ * (`"guideLine"`, „Spurlinie“). A new kind is a new value here and a symbol in the viewport.
  */
-export type SnapKind = "endpoint" | "midpoint" | "intersection" | "referenceLine" | "edge";
+export type SnapKind =
+  | "endpoint"
+  | "midpoint"
+  | "center"
+  | "intersection"
+  | "perpendicular"
+  | "tangent"
+  | "referenceLine"
+  | "edge"
+  | "userOrigin"
+  | "division"
+  | "distance"
+  | "guideCrossing"
+  | "guideLine"
+  | "gridPoint"
+  | "gridLine";
 
 /**
  * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the
@@ -311,6 +355,15 @@ export interface PreviewLabel {
 }
 
 /**
+ * The user origin (Benutzerursprung), the temporary zero point of the coordinates: two short
+ * arrows from `point` along +x and +y, the same size on the screen at every zoom.
+ */
+export interface PreviewUserOrigin {
+  readonly kind: "userOrigin";
+  readonly point: ProjectPoint;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -322,7 +375,8 @@ export type PreviewShape =
   | PreviewSnapMarker
   | PreviewGuideLine
   | PreviewDimension
-  | PreviewLabel;
+  | PreviewLabel
+  | PreviewUserOrigin;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -441,12 +495,23 @@ export interface ViewportContent {
     readonly areas: readonly ViewportPlanArea[];
     readonly lines: readonly ViewportPlanLine[];
   } | null;
+  /**
+   * The lines of the construction grid as drawn in the visible area at the current zoom,
+   * major and minor (without those on a major line); a family closer than a few pixels is
+   * empty. `null` without a grid (see {@link Viewport.setGrid}).
+   */
+  readonly grid: {
+    readonly major: readonly ViewportGridLine[];
+    readonly minor: readonly ViewportGridLine[];
+  } | null;
 }
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
 const HANDLE_PIXELS = 7;
 /** Size of the symbol of a snap marker, in px on the screen. */
 const SNAP_MARKER_PIXELS = 10;
+/** Length of the arrows of the user origin, in px on the screen. */
+const USER_ORIGIN_PIXELS = 24;
 /**
  * How far a text in the preview stands from its point, in px on the screen, right of it and
  * below or above it: clear of the symbol of a snap marker.
@@ -455,11 +520,13 @@ const LABEL_OFFSET_PIXELS = SNAP_MARKER_PIXELS / 2 + 4;
 /** Length of the tick across each end of a dimension line, in px on the screen. */
 const DIMENSION_TICK_PIXELS = 10;
 /**
- * The kinds of preview shape drawn anew at every zoom: snap markers and ticks keep their
- * size, guide lines span the view, and texts keep their place on the screen.
+ * The kinds of preview shape drawn anew at every zoom: snap markers, ticks and the user
+ * origin keep their size, guide lines span the view, and texts keep their place on the
+ * screen.
  */
 const SCREEN_BOUND_PREVIEW: ReadonlySet<PreviewShape["kind"]> = new Set([
   "snapMarker",
+  "userOrigin",
   "guideLine",
   "dimension",
   "label",
@@ -556,6 +623,14 @@ export class Viewport {
   #planContent: ViewportContent["plan"] = null;
   /** How the plan draws its outlines, see {@link setLineWeight}. */
   #lineWeight: ViewportLineWeight = "pen";
+  /** The construction grid, see {@link setGrid}; `null`: none. */
+  #grid: ViewportGrid | null = null;
+  /** The lines of the grid, under everything else. */
+  readonly #gridShapes = new Group();
+  readonly #gridMajorMaterial: LineBasicMaterial;
+  readonly #gridMinorMaterial: LineBasicMaterial;
+  /** What the grid draws, as plain data. */
+  #gridContent: ViewportContent["grid"] = null;
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -644,7 +719,18 @@ export class Viewport {
       sizeAttenuation: false,
       depthTest: false,
     });
-    this.#scene.add(this.#objects, this.#referenceShapes, this.#previewShapes);
+    // The grid in the colour of borders, its minor lines paler; it neither hides nor is hit.
+    const gridMaterial = (opacity: number) =>
+      new LineBasicMaterial({
+        color: colour("--border", "#d2d2d7"),
+        transparent: true,
+        opacity,
+        depthTest: false,
+        depthWrite: false,
+      });
+    this.#gridMajorMaterial = gridMaterial(1);
+    this.#gridMinorMaterial = gridMaterial(0.45);
+    this.#scene.add(this.#gridShapes, this.#objects, this.#referenceShapes, this.#previewShapes);
 
     this.#listen();
     this.#resizeObserver =
@@ -736,6 +822,27 @@ export class Viewport {
   }
 
   /**
+   * Draws the construction grid `grid` under everything else, `null`: none. It draws only
+   * the visible area, anew whenever the view moves or zooms, and only lines at least a few
+   * pixels apart: zoomed out, first the minor lines go, then the major ones. It holds for
+   * later scenes too and changes nothing but the picture; a click never hits it.
+   */
+  setGrid(grid: ViewportGrid | null): void {
+    const same =
+      grid === null || this.#grid === null
+        ? grid === this.#grid
+        : grid.major === this.#grid.major &&
+          grid.minor === this.#grid.minor &&
+          grid.angle === this.#grid.angle;
+    if (same) {
+      return;
+    }
+    this.#grid = grid === null ? null : { major: grid.major, minor: grid.minor, angle: grid.angle };
+    this.#drawGrid();
+    this.#requestRender();
+  }
+
+  /**
    * Moves and zooms the view so that it shows the whole scene, in the middle. An empty
    * scene leaves the view as it is; before the element has a size, it waits for one.
    */
@@ -781,6 +888,7 @@ export class Viewport {
         .filter((id) => this.#highlighted.has(id)),
       referenceLines: this.#referenceLines(),
       plan: this.#planContent,
+      grid: this.#gridContent,
     };
   }
 
@@ -798,6 +906,9 @@ export class Viewport {
     this.#clearPreview();
     this.#previewMaterial.dispose();
     this.#guideMaterial.dispose();
+    this.#clearGrid();
+    this.#gridMajorMaterial.dispose();
+    this.#gridMinorMaterial.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();
@@ -1190,6 +1301,8 @@ export class Viewport {
     camera.position.set(this.#centre.x, this.#centre.y, CAMERA_HEIGHT);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    // The grid covers the visible area only, so it follows every move.
+    this.#drawGrid();
     if (this.#plan !== null && this.#planScale !== this.#pixelsPerMetre) {
       this.#drawPlan();
     } else if (this.#preview.some((shape) => SCREEN_BOUND_PREVIEW.has(shape.kind))) {
@@ -1360,6 +1473,62 @@ export class Viewport {
     this.#requestRender();
   }
 
+  /**
+   * Draws the lines of {@link setGrid} across the visible area at the current zoom, instead
+   * of those before, under everything else (render order −1).
+   */
+  #drawGrid(): void {
+    this.#clearGrid();
+    const grid = this.#grid;
+    if (grid === null) {
+      this.#gridContent = null;
+      return;
+    }
+    const halfWidth = this.#width / 2 / this.#pixelsPerMetre;
+    const halfHeight = this.#height / 2 / this.#pixelsPerMetre;
+    const { x, y } = this.#centre;
+    const area: PlanSegment[0][] =
+      halfWidth > 0 && halfHeight > 0
+        ? [
+            [x - halfWidth, y - halfHeight],
+            [x + halfWidth, y - halfHeight],
+            [x + halfWidth, y + halfHeight],
+            [x - halfWidth, y + halfHeight],
+          ]
+        : [];
+    const { major, minor } = gridSegments(grid, area, this.#pixelsPerMetre);
+    const draw = (segments: readonly PlanSegment[], material: LineBasicMaterial, order: number) => {
+      if (segments.length === 0) {
+        return;
+      }
+      const lines = new LineSegments(
+        new BufferGeometry().setFromPoints(
+          segments.flatMap((segment) => segment.map(([px, py]) => new Vector3(px, py, 0))),
+        ),
+        material,
+      );
+      lines.renderOrder = order;
+      this.#gridShapes.add(lines);
+    };
+    draw(minor, this.#gridMinorMaterial, -2);
+    draw(major, this.#gridMajorMaterial, -1);
+    this.#gridShapes.updateMatrixWorld();
+    const lineOf = ([[startX, startY], [endX, endY]]: PlanSegment): ViewportGridLine => [
+      { x: startX, y: startY },
+      { x: endX, y: endY },
+    ];
+    this.#gridContent = { major: major.map(lineOf), minor: minor.map(lineOf) };
+  }
+
+  #clearGrid(): void {
+    for (const lines of this.#gridShapes.children) {
+      if (lines instanceof LineSegments) {
+        lines.geometry.dispose();
+      }
+    }
+    this.#gridShapes.clear();
+  }
+
   /** Draws the shapes of {@link setPreview} with the components of the scene. */
   #drawPreview(): void {
     this.#clearPreview();
@@ -1384,6 +1553,10 @@ export class Viewport {
       }
       if (shape.kind === "guideLine") {
         this.#drawGuideLine(shape);
+        continue;
+      }
+      if (shape.kind === "userOrigin") {
+        this.#drawUserOrigin(shape);
         continue;
       }
       if (shape.kind === "dimension") {
@@ -1430,6 +1603,21 @@ export class Viewport {
       LABEL_OFFSET_PIXELS,
       LABEL_OFFSET_PIXELS,
     );
+  }
+
+  /**
+   * Draws the user origin `origin` at the current zoom: its arrows along +x and +y,
+   * {@link USER_ORIGIN_PIXELS} long on the screen.
+   */
+  #drawUserOrigin(origin: PreviewUserOrigin): void {
+    const length = USER_ORIGIN_PIXELS / this.#pixelsPerMetre;
+    const { x, y } = origin.point;
+    const segments = USER_ORIGIN_SYMBOL.map(([[startX, startY], [endX, endY]]) => [
+      new Vector3(x + startX * length, y + startY * length, 0),
+      new Vector3(x + endX * length, y + endY * length, 0),
+    ]);
+    const geometry = new BufferGeometry().setFromPoints(segments.flat());
+    this.#previewShapes.add(overScene(new LineSegments(geometry, this.#previewMaterial)));
   }
 
   /**
@@ -1655,9 +1843,26 @@ function overScene<T extends Line | Points>(shape: T): T {
 }
 
 /**
+ * The corners of a circle around (`x`, `y`) with `radius`, as a polygon of twelve corners
+ * for a symbol of a snap marker.
+ */
+function circleCorners(x: number, y: number, radius: number): [number, number][] {
+  return Array.from({ length: 12 }, (_, index): [number, number] => {
+    const angle = (index * Math.PI) / 6;
+    return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)];
+  });
+}
+
+/**
  * The symbol of a snap marker of the kind `snap`, as line pieces around its point, from −1
- * to 1 for half its size: a square on a wall end, a triangle on a middle, a diamond on an
- * intersection, a cross on a reference line, two parallel bars on an edge.
+ * to 1 for half its size: a square on a wall end, a triangle on a middle, a circle with a
+ * small cross on a centre, a diamond on an intersection, the sign ⊥ on the foot of a
+ * perpendicular, a circle resting on a bar on a tangent point, a cross on a reference line,
+ * two parallel bars on an edge, an upright
+ * cross in a square on the user origin, a bar across a line through the point for a division
+ * point, a bar with a short arrow tip for a point at a distance, a small upright cross on a
+ * grid crossing, a short bar with a tick on a grid line, an upright cross in an octagon on
+ * the crossing of two track lines, a short dash on a track line (whose guide line shows it).
  */
 function snapSymbol(snap: SnapKind): PlanSegment[] {
   switch (snap) {
@@ -1674,6 +1879,18 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
         [1, -1],
         [0, 1],
       ]);
+    case "center":
+      return [
+        ...edges(circleCorners(0, 0, 1)),
+        [
+          [-0.4, 0],
+          [0.4, 0],
+        ],
+        [
+          [0, -0.4],
+          [0, 0.4],
+        ],
+      ];
     case "intersection":
       return edges([
         [0, -1],
@@ -1681,6 +1898,25 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
         [0, 1],
         [-1, 0],
       ]);
+    case "perpendicular":
+      return [
+        [
+          [-1, -1],
+          [1, -1],
+        ],
+        [
+          [0, -1],
+          [0, 1],
+        ],
+      ];
+    case "tangent":
+      return [
+        ...edges(circleCorners(0, 0.5, 0.5)),
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+      ];
     case "referenceLine":
       return [
         [
@@ -1703,8 +1939,144 @@ function snapSymbol(snap: SnapKind): PlanSegment[] {
           [1, 0.5],
         ],
       ];
+    case "userOrigin":
+      return [
+        ...edges([
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ]),
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [0, -1],
+          [0, 1],
+        ],
+      ];
+    case "division":
+      return [
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [0, -1],
+          [0, 1],
+        ],
+        [
+          [-0.5, -1],
+          [0.5, -1],
+        ],
+        [
+          [-0.5, 1],
+          [0.5, 1],
+        ],
+      ];
+    case "distance":
+      return [
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [1, -1],
+          [1, 1],
+        ],
+        [
+          [1, 0],
+          [0.4, 0.5],
+        ],
+        [
+          [1, 0],
+          [0.4, -0.5],
+        ],
+      ];
+    case "guideCrossing":
+      return [
+        ...edges([
+          [-0.5, -1],
+          [0.5, -1],
+          [1, -0.5],
+          [1, 0.5],
+          [0.5, 1],
+          [-0.5, 1],
+          [-1, 0.5],
+          [-1, -0.5],
+        ]),
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [0, -1],
+          [0, 1],
+        ],
+      ];
+    case "guideLine":
+      return [
+        [
+          [-0.5, 0],
+          [0.5, 0],
+        ],
+      ];
+    case "gridPoint":
+      return [
+        [
+          [-0.6, 0],
+          [0.6, 0],
+        ],
+        [
+          [0, -0.6],
+          [0, 0.6],
+        ],
+      ];
+    case "gridLine":
+      return [
+        [
+          [-1, 0],
+          [1, 0],
+        ],
+        [
+          [0, -0.5],
+          [0, 0.5],
+        ],
+      ];
   }
 }
+
+/**
+ * The symbol of the user origin, as line pieces from its point, 1 for the length of an
+ * arrow: an arrow along +x and one along +y, each with a head.
+ */
+const USER_ORIGIN_SYMBOL: readonly PlanSegment[] = [
+  [
+    [0, 0],
+    [1, 0],
+  ],
+  [
+    [1, 0],
+    [0.75, 0.15],
+  ],
+  [
+    [1, 0],
+    [0.75, -0.15],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+  ],
+  [
+    [0, 1],
+    [0.15, 0.75],
+  ],
+  [
+    [0, 1],
+    [-0.15, 0.75],
+  ],
+];
 
 /** The points of `shape` in the plan, in the order a line through them draws it. */
 function previewPoints(shape: PreviewLine | PreviewRectangle | PreviewPolygon): ProjectPoint[] {

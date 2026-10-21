@@ -1,11 +1,13 @@
 /**
  * End-to-end test of the „Fertig, wenn“ demo of M3.1 in the running desktop app (ADR 0001,
- * Seam D): new project → a first wall at 45° → while the second wall is drawn, the pointer
- * and the status bar show its length and angle, the direction snaps onto 90° with a guide
- * line, and Alt lifts that → typed „3,2 + 0,3“ in the Eingabefeld am Zeiger, Enter: the
- * wall is 3.5 m long → the third wall snaps parallel to the first, and Alt lifts that too →
- * „Messen“ between an end of the first and an end of the second wall shows distance, angle
- * and Δx/Δy in the plan and in the status bar, without an Undo Step; Escape drops it.
+ * Seam D), with Shift and Alt as M3.2 changed them after Archicad: new project → a first
+ * wall at 45° → while the second wall is drawn, the pointer and the status bar show its
+ * length and angle, the direction follows the pointer freely and snaps onto 90° with a guide
+ * line only with Shift → typed „3,2 + 0,3“ in the Eingabefeld am Zeiger, Enter: the wall is
+ * 3.5 m long → the third wall snaps with Shift onto 45°, parallel to the first → „Messen“
+ * between an end of the first and an end of the second wall, where Alt lifts the snap to
+ * points, shows distance, angle and Δx/Δy in the plan and in the status bar, without an Undo
+ * Step; Escape drops it.
  *
  * Outside the app it reads the `object.json` of the walls (the typed length, the direction
  * snapped parallel) and checks that measuring left the project folder as it was: the same
@@ -47,8 +49,8 @@ const FIRST_END = { x: -50, y: -50 };
 
 /**
  * The second wall starts at (0, -1 m). The pointer 3 m above and 0.1 m right of it lies
- * 1.9° beside 90°: the direction snaps onto 90°, with Alt it stays at 88.1°. The length is
- * typed.
+ * 1.9° beside 90°: without Shift the direction stays at 88.1°, with Shift it snaps onto 90°.
+ * The length is typed.
  */
 const SECOND_START = { x: 0, y: 50 };
 const SECOND_POINTER = { x: 5, y: -100 };
@@ -57,15 +59,16 @@ const SECOND_LENGTH = 3.5;
 
 /**
  * The third wall starts at (2 m, -1 m). The pointer 2 m away from it at 47° lies 2° beside
- * the direction of the first wall: the direction snaps parallel to it, with Alt it stays at
- * 47°.
+ * the direction of the first wall: without Shift it stays at 47°, with Shift it snaps onto
+ * 45°, parallel to the first wall. 45° of the angle list and „parallel zu wall-001“ tie, and
+ * the angle list wins, so the guide line says „45°“.
  */
 const THIRD_START = { x: 100, y: 50 };
 const THIRD_END = { x: 168, y: -23 };
 
 /**
  * The measurement goes from the end of the first wall to the end of the second, each
- * clicked 2 px beside it, which the points snap to (Fang, 10 px).
+ * clicked 2 px beside it, which the points snap to (Fang, 10 px); with Alt nothing snaps there.
  */
 const MEASURE_START = { x: -48, y: -52 };
 const MEASURE_END = { x: 2, y: -123 };
@@ -102,7 +105,7 @@ afterAll(async () => {
   }
 });
 
-test("the demo of M3.1: length and angle at the pointer and in the status bar, a typed „3,2 + 0,3“ as length, the angle snapped onto 90° and parallel to a wall and lifted with Alt, and „Messen“ between two wall ends without an Undo Step and without a change in the project folder", async () => {
+test("the demo of M3.1: length and angle at the pointer and in the status bar, a typed „3,2 + 0,3“ as length, the angle free without Shift and snapped with Shift onto 90° and 45°, Alt without the snap to points, and „Messen“ between two wall ends without an Undo Step and without a change in the project folder", async () => {
   await step("„Neues Projekt“ creates the project with the floor plan of its Erdgeschoss", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
@@ -120,28 +123,27 @@ test("the demo of M3.1: length and angle at the pointer and in the status bar, a
     expect(directionDegrees(wallRecord(FIRST_WALL))).toBeCloseTo(45, 0);
   });
 
-  await step("while the second wall is drawn, the pointer and the status bar show its length and angle, the direction snapped onto 90° with a guide line", async () => {
+  await step("while the second wall is drawn, the pointer and the status bar show its length and angle; without Shift the direction follows the pointer freely, without a guide line", async () => {
     const plan = await floorPlan();
     await plan.click(SECOND_START);
     await expectHint(/Endpunkt klicken/);
     await movePointer(plan, SECOND_POINTER);
-    await expectGuide("90°");
-    const live = await expectLive();
-    expect(live.angle).toBe(`${(90).toFixed(ANGLE_DECIMALS)}`);
-    expect(live.length).toBeCloseTo(3, 1);
-  });
-
-  await step("with Alt held, the direction follows the pointer freely, without a guide line", async () => {
-    const plan = await floorPlan();
-    await movePointer(plan, SECOND_POINTER, { alt: true });
     await expectGuide(null);
     const live = await expectLive();
     expect(Number(live.angle)).toBeGreaterThan(85);
     expect(Number(live.angle)).toBeLessThan(89.5);
-    await releaseAlt();
-    // A pointer move without Alt snaps onto 90° again.
-    await movePointer(plan, { x: SECOND_POINTER.x - 1, y: SECOND_POINTER.y });
+    expect(live.length).toBeCloseTo(3, 1);
+  });
+
+  await step("with Shift held, the direction snaps onto 90° with a guide line", async () => {
+    const plan = await floorPlan();
+    await movePointer(plan, SECOND_POINTER, { hold: Key.Shift });
     await expectGuide("90°");
+    const live = await expectLive();
+    expect(live.angle).toBe(`${(90).toFixed(ANGLE_DECIMALS)}`);
+    expect(live.length).toBeCloseTo(3, 1);
+    // Let go before typing; the direction snapped stays until the pointer moves.
+    await release(Key.Shift);
   });
 
   await step("typed „3,2 + 0,3“ opens the Eingabefeld am Zeiger, the Live-Anzeige shows 3.50 m, and Enter creates the wall 3.5 m long at 90°", async () => {
@@ -162,22 +164,23 @@ test("the demo of M3.1: length and angle at the pointer and in the status bar, a
     expectPointCloseTo(end, [startX, startY + SECOND_LENGTH, startZ]);
   });
 
-  await step("the third wall snaps parallel to the first, with a guide line, and Alt lifts that", async () => {
+  await step("the third wall follows the pointer at 47° without Shift, and with Shift snaps onto 45°, parallel to the first", async () => {
     const plan = await floorPlan();
     await plan.click(THIRD_START);
     await movePointer(plan, THIRD_END);
-    await expectGuide(`parallel zu ${FIRST_WALL}`);
-    const snapped = await expectLive();
-    expect(Number(snapped.angle)).toBeCloseTo(45, 0);
-
-    await movePointer(plan, THIRD_END, { alt: true });
     await expectGuide(null);
     const free = await expectLive();
     expect(Number(free.angle)).toBeCloseTo(47, 0);
-    await releaseAlt();
 
-    // Without Alt, the click snaps parallel again.
-    await plan.click(THIRD_END);
+    await movePointer(plan, THIRD_END, { hold: Key.Shift });
+    // 45° of the angle list ties with „parallel zu wall-001“: the angle list wins.
+    await expectGuide("45°");
+    const snapped = await expectLive();
+    expect(snapped.angle).toBe(`${(45).toFixed(ANGLE_DECIMALS)}`);
+
+    // The click with Shift held sets the end on 45°.
+    await clickPointer(plan, THIRD_END);
+    await release(Key.Shift);
     await expectWallCount(3);
     const parallel = crossOfDirections(wallRecord(FIRST_WALL), wallRecord(THIRD_WALL));
     expect(Math.abs(parallel), "the sine between the first and the third wall").toBeLessThan(1e-6);
@@ -191,6 +194,10 @@ test("the demo of M3.1: length and angle at the pointer and in the status bar, a
     await chooseTool("Messen");
     await expectHint("Messen: Anfangspunkt klicken.");
     const plan = await floorPlan();
+    // With Alt held, nothing snaps at the end of the first wall.
+    await movePointer(plan, MEASURE_START, { hold: Key.Alt });
+    await expectSnapLabel(null);
+    await release(Key.Alt);
     await movePointer(plan, MEASURE_START);
     await expectSnapLabel("Endpunkt");
     await plan.click(MEASURE_START);
@@ -252,15 +259,15 @@ async function chooseTool(label: string): Promise<void> {
 }
 
 /**
- * Moves the pointer without a click `offset` px from the middle of `plan`, with Alt held
- * if `alt`: then Alt stays held until {@link releaseAlt}. The coordinates in the status bar
- * follow the pointer a moment later, so this waits until they show the same twice (as
- * `pointerPoint` in the demo of M2).
+ * Moves the pointer without a click `offset` px from the middle of `plan`, with the key
+ * `hold` (Shift or Alt) held if given: then it stays held until {@link release}. The
+ * coordinates in the status bar follow the pointer a moment later, so this waits until they
+ * show the same twice (as `pointerPoint` in the demo of M2).
  */
 async function movePointer(
   plan: WebdriverIO.Element,
   offset: { x: number; y: number },
-  { alt = false }: { alt?: boolean } = {},
+  { hold }: { hold?: string } = {},
 ): Promise<void> {
   const coordinates = browser().$(".statusbar-coordinates");
   const before = await coordinates.getText();
@@ -270,11 +277,11 @@ async function movePointer(
     .move({ origin: plan, x: offset.x + 1, y: offset.y })
     .pause(50)
     .move({ origin: plan, x: offset.x, y: offset.y });
-  if (alt) {
-    // Without releasing it, Alt stays held for the moves after it.
-    await browser().action("key").down(Key.Alt).perform(true);
+  if (hold !== undefined) {
+    // Without releasing it, the key stays held for the moves after it.
+    await browser().action("key").down(hold).perform(true);
   }
-  await pointer.perform(alt);
+  await pointer.perform(hold !== undefined);
   // Back at the same place as before, they show the same again, after a moment.
   let last = before;
   let reads = 0;
@@ -290,9 +297,26 @@ async function movePointer(
   );
 }
 
-/** Lets go of Alt, held since {@link movePointer} with `alt`. */
-async function releaseAlt(): Promise<void> {
-  await browser().action("key").up(Key.Alt).perform();
+/**
+ * Clicks `offset` px from the middle of `plan` through the actions of the pointer, so a key
+ * held since {@link movePointer} goes with the click (Shift on a click sets the point on the
+ * snapped direction).
+ */
+async function clickPointer(
+  plan: WebdriverIO.Element,
+  offset: { x: number; y: number },
+): Promise<void> {
+  await browser()
+    .action("pointer")
+    .move({ origin: plan, x: offset.x, y: offset.y })
+    .down()
+    .up()
+    .perform(true);
+}
+
+/** Lets go of the key `key`, held since {@link movePointer} with `hold`. */
+async function release(key: string): Promise<void> {
+  await browser().action("key").up(key).perform();
 }
 
 /**

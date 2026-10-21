@@ -11,6 +11,7 @@ import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid, type ConnectedPoint } from "./DrawingAid";
+import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
@@ -84,15 +85,15 @@ export function useWallTool({
   active,
   storeyId,
   walls,
-  snapping,
+  aids,
   handleChange,
 }: {
   active: boolean;
   storeyId: string;
   /** The walls of the Storey, whose ends the points snap to. */
   walls: readonly SceneWall[];
-  /** Whether the snap is on (Schalter „Fang“, see {@link drawingAid}). */
-  snapping: boolean;
+  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
+  aids: InputAids;
   handleChange: ChangeHandler;
 }): WallTool {
   const backend = useBackend();
@@ -148,15 +149,18 @@ export function useWallTool({
     }
   }, [active]);
 
-  // The Eingabefeld am Zeiger; Enter creates the wall like a click at the typed end point.
+  // The tracker; Enter sets the first point or creates the wall like a click at the typed point.
   const typing = usePointerField({
+    active,
     origin: active && first !== null ? first.point : null,
     pointer,
     walls,
-    snapping,
+    aids,
     onEnter: (typed) => {
       if (first !== null) {
         finish(first, typed.point);
+      } else {
+        begin(typed.point);
       }
     },
   });
@@ -166,8 +170,10 @@ export function useWallTool({
   const hint = !active
     ? null
     : field !== null && drawing
-      ? `${startValues}. Enter legt die Wand an, Tab wechselt zum Winkel, Escape schließt das Feld.`
-      : drawing
+      ? `${startValues}. Enter legt die Wand an, Tab wechselt das Feld, Escape schließt das Feld.`
+      : field !== null
+        ? `${startValues}. Enter setzt den Anfangspunkt, Tab wechselt das Feld, Escape schließt das Feld.`
+        : drawing
         ? `${startValues}. Endpunkt klicken, Escape bricht ab.`
         : `${startValues}. Anfangspunkt klicken.`;
 
@@ -195,22 +201,26 @@ export function useWallTool({
       return;
     }
     lastPointer.current = event;
-    const aid = drawingAid({ pointer: event, walls, origin: first?.point, snapping, units });
+    const aid = drawingAid({ pointer: event, walls, origin: first?.point, aids, units });
     const { point } = aid;
     setAidPreview(aid.preview);
     setLive(aid.live?.text ?? null);
     if (event.kind === "move") {
-      if (drawing) {
-        setPointer(point.point);
-      }
-      return;
-    }
-    if (first === null) {
-      setFirst(point);
       setPointer(point.point);
       return;
     }
+    if (first === null) {
+      begin(point);
+      return;
+    }
     finish(first, point);
+  };
+
+  /** Sets `point` as the first point of the wall; the tracker closes. */
+  const begin = (point: ConnectedPoint) => {
+    setFirst(point);
+    setPointer(point.point);
+    typing.close();
   };
 
   /**
@@ -222,7 +232,7 @@ export function useWallTool({
     setPointer(null);
     typing.close();
     const last = lastPointer.current;
-    setAidPreview(last === null ? [] : drawingAid({ pointer: last, walls, snapping }).preview);
+    setAidPreview(last === null ? [] : drawingAid({ pointer: last, walls, aids }).preview);
     void createWall(start, end);
   };
 
