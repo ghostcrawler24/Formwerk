@@ -8,7 +8,7 @@ import { lengthSymbol, lengthText, useUnits } from "./Units";
 export const SPECIAL_SNAP_DIALOG = "special-snap";
 
 /**
- * Offers „Sonderfang“ as a button of the topbar while the calling component is mounted,
+ * Offers „Sonderfang“ as an input aid (group `snap`) while the calling component is mounted,
  * pressed while `specialSnap` is chosen, its title naming it: it opens the dialog registered
  * as {@link SPECIAL_SNAP_DIALOG}.
  */
@@ -22,6 +22,8 @@ export function useSpecialSnapAction(specialSnap: SpecialSnap | null): void {
       specialSnap === null
         ? "Sonderfang: Teilung oder Abstand auf der Bezugslinie wählen"
         : `Sonderfang: ${specialSnapText(specialSnap, units)}`,
+    group: "snap",
+    icon: "special-snap",
     pressed: specialSnap !== null,
     run: () => contract.openDialog(SPECIAL_SNAP_DIALOG),
   });

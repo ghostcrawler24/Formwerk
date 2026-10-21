@@ -1,7 +1,7 @@
 import { fireEvent } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
+import { mockSceneWall, mockStoreyScene, mockWallMesh } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
 
 // Two walls of 4 m along x, 3 m apart: wall-001 on y = 0, wall-002 on y = 3.
@@ -460,6 +460,213 @@ test("the pointer arrives in project coordinates with the scale of the view, als
   // Turned back as far, the scale is 50 px per metre again.
   fireEvent.wheel(host, { deltaY: 100, clientX: 400, clientY: 200 });
   expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });
+});
+
+test("the scale goes to onScale when the viewport opens and after each zoom; moving the view keeps it and reports nothing (#87)", () => {
+  const onScale = vi.fn();
+  const { host } = openViewport({ onScale });
+  expect(onScale).toHaveBeenCalledTimes(1);
+  expect(onScale).toHaveBeenLastCalledWith(50);
+
+  // Ten notches closer: about 224 px per metre.
+  fireEvent.wheel(host, { deltaY: -1000, clientX: 400, clientY: 300 });
+  expect(onScale).toHaveBeenCalledTimes(2);
+  expect(onScale).toHaveBeenLastCalledWith(expect.closeTo(224.08, 2));
+  expect(viewportContent(host)?.pixelsPerMetre).toBeCloseTo(224.08, 2);
+
+  // Ten notches further away again: 50 px per metre.
+  fireEvent.wheel(host, { deltaY: 1000, clientX: 400, clientY: 300 });
+  expect(onScale).toHaveBeenLastCalledWith(expect.closeTo(50, 6));
+
+  // Moving the view keeps the scale: no new report.
+  const reports = onScale.mock.calls.length;
+  fireEvent.pointerDown(host, { button: 1, buttons: 4, clientX: 400, clientY: 300, pointerId: 1 });
+  fireEvent.pointerMove(host, { buttons: 4, clientX: 300, clientY: 300, pointerId: 1 });
+  fireEvent.pointerUp(host, { button: 1, clientX: 300, clientY: 300, pointerId: 1 });
+  expect(onScale).toHaveBeenCalledTimes(reports);
+});
+
+test("a right click reports the component and the hotspots under the pointer as onContextPick, not as onPick or onPointer, and keeps the browser's menu shut", () => {
+  const onPick = vi.fn();
+  const onPointer = vi.fn();
+  const onContextPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onPointer, onContextPick });
+  viewport.setScene({ meshes: [wall001, wall002] });
+
+  // (2, 3) on wall-002; (2, 1.5) between the walls.
+  const onWall = fireEvent.contextMenu(host, { button: 2, clientX: 500, clientY: 150 });
+  const beside = fireEvent.contextMenu(host, { button: 2, clientX: 500, clientY: 225 });
+
+  // fireEvent gives false when the default, the browser's menu, was prevented.
+  expect([onWall, beside]).toEqual([false, false]);
+  expect(onPick).not.toHaveBeenCalled();
+  expect(onPointer).not.toHaveBeenCalled();
+  expect(onContextPick.mock.calls.map(([entityId]) => entityId)).toEqual(["wall-002", null]);
+  const [, pointer, hotspots] = onContextPick.mock.calls[0];
+  expectPointer(pointer, "click", { x: 2, y: 3 });
+  expect(hotspots).toEqual([{ kind: "body", entityId: "wall-002" }]);
+  expect(onContextPick.mock.calls[1][2]).toEqual([]);
+});
+
+/*
+ * Durchscheinen (#85): der Storey darunter blass unter der Szene, nicht treffbar.
+ */
+
+test("the pale underlay of the Storey below is in its data apart from the scene, and a click, a drag or a hotspot never finds it", () => {
+  const onPick = vi.fn();
+  const onDrag = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onDrag });
+  // The floor plan below: wall-101 on y = 1.5, where the scene has nothing.
+  const below = mockStoreyScene("storey-below", [
+    { entityId: "wall-101", start: { x: 0, y: 1.5 }, end: { x: 4, y: 1.5 } },
+  ]);
+  viewport.setScene(
+    mockStoreyScene("storey-here", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  );
+  viewport.setUnderlay(below);
+
+  expect(viewportContent(host)).toMatchObject({
+    objectIds: ["wall-001"],
+    underlayIds: ["wall-101"],
+    highlightedIds: [],
+  });
+
+  // A click on (2, 1.5) and on its end point (0, 1.5) finds nothing.
+  fireEvent.click(host, { clientX: 500, clientY: 225 });
+  fireEvent.click(host, { clientX: 400, clientY: 225 });
+  expect(onPick.mock.calls.map(([entityId, , hotspots]) => [entityId, hotspots])).toEqual([
+    [null, []],
+    [null, []],
+  ]);
+
+  // A drag from (1, 1) to (3, 2) over it touches nothing.
+  press(host, 450, 250);
+  moveHeld(host, 550, 200);
+  release(host, 550, 200);
+  expect(onDrag.mock.lastCall?.[0]).toMatchObject({ kind: "end", entityIds: [] });
+
+  // Highlighting its ID highlights nothing.
+  viewport.setHighlighted(new Set(["wall-101"]));
+  expect(viewportContent(host)?.highlightedIds).toEqual([]);
+
+  // A new scene keeps the underlay; none removes it.
+  viewport.setScene({ meshes: [wall002] });
+  expect(viewportContent(host)?.underlayIds).toEqual(["wall-101"]);
+  viewport.setUnderlay(null);
+  expect(viewportContent(host)?.underlayIds).toEqual([]);
+});
+
+test("an underlay without a floor plan shows its meshes pale, one object per component", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene({ meshes: [wall001] });
+
+  viewport.setUnderlay({ meshes: [wall002, wall002, wall001] });
+  expect(viewportContent(host)?.underlayIds).toEqual(["wall-002", "wall-001"]);
+});
+
+/*
+ * Navigation (#86): Leertaste + Ziehen mit der linken Maustaste verschiebt, Strg+Mausrad
+ * (Pinch am Trackpad) zoomt.
+ */
+
+test("with Space held the pointer is the hand, and a drag with the primary button moves the view: no pick, no drag, no pointer", () => {
+  const onPick = vi.fn();
+  const onDoublePick = vi.fn();
+  const onPointer = vi.fn();
+  const onDrag = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onDoublePick, onPointer, onDrag });
+  viewport.setScene({ meshes: [wall001, wall002] });
+  const canvas = host.querySelector("canvas")!;
+  expect(canvas.style.cursor).toBe("");
+
+  fireEvent.keyDown(window, { key: " " });
+  expect(canvas.style.cursor).toBe("grab");
+
+  // From (2, 3) on wall-002, 100 px to the left and 50 px down.
+  press(host, 500, 150);
+  expect(canvas.style.cursor).toBe("grabbing");
+  moveHeld(host, 450, 175);
+  moveHeld(host, 400, 200);
+  release(host, 400, 200);
+  expect(canvas.style.cursor).toBe("grab");
+  // A double click with Space held opens nothing either.
+  fireEvent.dblClick(host, { button: 0, clientX: 400, clientY: 200 });
+  fireEvent.keyUp(window, { key: " " });
+  expect(canvas.style.cursor).toBe("");
+
+  expect(onPick).not.toHaveBeenCalled();
+  expect(onDoublePick).not.toHaveBeenCalled();
+  expect(onDrag).not.toHaveBeenCalled();
+  expect(onPointer).not.toHaveBeenCalled();
+  // wall-002 went along with the plan: (2, 3) now lies at (400, 200).
+  fireEvent.click(host, { clientX: 400, clientY: 200 });
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-002");
+  expectPointer(onPointer.mock.lastCall?.[0], "click", { x: 2, y: 3 });
+});
+
+test("Space typed into an input field or with a dialog open is no hand; released anywhere, the hand is gone", () => {
+  const { host } = openViewport();
+  const canvas = host.querySelector("canvas")!;
+  const input = document.createElement("input");
+  document.body.append(input);
+
+  fireEvent.keyDown(input, { key: " " });
+  expect(canvas.style.cursor).toBe("");
+
+  const dialog = document.createElement("dialog");
+  dialog.open = true;
+  document.body.append(dialog);
+  fireEvent.keyDown(window, { key: " " });
+  expect(canvas.style.cursor).toBe("");
+  dialog.remove();
+
+  // Held over the plan, then the focus went into the field (e.g. the tracker opened).
+  fireEvent.keyDown(window, { key: " " });
+  expect(canvas.style.cursor).toBe("grab");
+  fireEvent.keyUp(input, { key: " " });
+  expect(canvas.style.cursor).toBe("");
+  input.remove();
+});
+
+test("Space held over the plan does nothing else, e.g. it presses no focused button; elsewhere it does", () => {
+  const { host } = openViewport();
+  const button = document.createElement("button");
+  document.body.append(button);
+
+  fireEvent.pointerMove(host, { clientX: 400, clientY: 300, pointerId: 1 });
+  expect(fireEvent.keyDown(button, { key: " " })).toBe(false);
+  expect(fireEvent.keyUp(button, { key: " " })).toBe(false);
+
+  fireEvent.pointerLeave(host, { pointerId: 1 });
+  expect(fireEvent.keyDown(button, { key: " " })).toBe(true);
+  expect(fireEvent.keyUp(button, { key: " " })).toBe(true);
+  button.remove();
+});
+
+test("the wheel with Ctrl, as the browser reports a pinch on the trackpad, zooms about the pointer like the wheel", () => {
+  const onPointer = vi.fn();
+  const { viewport, host } = openViewport({ onPointer });
+  viewport.setScene({ meshes: [wall001, wall002] });
+  const pointerAt = (clientX: number, clientY: number) => {
+    onPointer.mockClear();
+    fireEvent.pointerMove(host, { clientX, clientY, pointerId: 1 });
+    return onPointer.mock.calls[0][0];
+  };
+
+  const notCancelled = fireEvent.wheel(host, {
+    deltaY: -100,
+    ctrlKey: true,
+    clientX: 500,
+    clientY: 150,
+  });
+  // The browser does not zoom the page.
+  expect(notCancelled).toBe(false);
+  expectPointer(pointerAt(500, 150), "move", { x: 2, y: 3 });
+  const zoomedIn = pointerAt(600, 150);
+  expect(zoomedIn.pixelsPerMetre).toBeGreaterThan(50);
+  expect(zoomedIn.point.x).toBeCloseTo(2 + 100 / zoomedIn.pixelsPerMetre, 9);
 });
 
 /** The keys held during a pointer event. */

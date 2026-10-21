@@ -27,6 +27,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp, type DesktopAppOptions } from "./desktopApp";
 import { step } from "./step";
+import { toolButton, type ToolName } from "./shellButtons";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -436,8 +437,8 @@ async function drawWall(plan: WebdriverIO.Element): Promise<void> {
   await chooseTool("Auswahl");
 }
 
-async function chooseTool(label: string): Promise<void> {
-  const tool = browser().$(`button=${label}`);
+async function chooseTool(label: ToolName): Promise<void> {
+  const tool = toolButton(browser(), label);
   await tool.click();
   expect(await tool.getAttribute("aria-pressed")).toBe("true");
 }

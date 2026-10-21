@@ -1,6 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import type { ProjectDiagnostic, ProjectState, StoreyScene } from "../backend/BackendClient";
+import type {
+  ProjectDiagnostic,
+  ProjectState,
+  ProjectStorey,
+  StoreyScene,
+} from "../backend/BackendClient";
 import type { ModelDisplayMode, ViewportLineWeight } from "../viewport";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
@@ -22,6 +27,7 @@ import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSetting
 import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
+import { floorPlanId } from "./StoreySwitcher";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
 import { UnitsProvider } from "./Units";
@@ -138,7 +144,7 @@ export function Workspace({
  * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
- * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the topbar, whose working
+ * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the snap palette, whose working
  * environment (Arbeitsumgebung) the dialog of that name and whose user origin the floor
  * plans change with `setInputAids`.
  */
@@ -186,6 +192,7 @@ function workspaceRegistrations({
         <>
           <ProjectActions
             undo={project.undo}
+            undoSteps={project.undoSteps}
             redo={project.redo}
             onHistoryStep={cancelInput}
             handleChange={handleChange}
@@ -213,14 +220,16 @@ function workspaceRegistrations({
     },
     ...project.storeys.map(
       (storey): Registration => ({
-        id: `floor-plan:${storey.id}`,
+        id: floorPlanId(storey.id),
         title: floorPlanTitle(storey),
         place: "center",
         component: (
-          <FloorPlanTab id={`floor-plan:${storey.id}`} onShown={viewSwitch.floorPlanShown}>
+          <FloorPlanTab id={floorPlanId(storey.id)} onShown={viewSwitch.floorPlanShown}>
             <FloorPlan
               storey={storey}
+              storeys={project.storeys}
               scene={sceneOf(project, storey.id)}
+              sceneBelow={sceneBelow(project, storey)}
               cancelInputSignal={cancelInputSignal}
               aids={inputAids}
               onUserOriginChange={(userOrigin) =>
@@ -352,6 +361,21 @@ function countersText(diagnostics: readonly ProjectDiagnostic[]): string {
   const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
   const warnings = diagnostics.length - errors;
   return `${errors} Fehler · ${warnings} ${warnings === 1 ? "Warnung" : "Warnungen"}`;
+}
+
+/**
+ * The scene of the Storey directly below `storey` by elevation, whatever the order in the
+ * file; `null` for the lowest.
+ */
+function sceneBelow(project: ProjectState, storey: ProjectStorey): StoreyScene | null {
+  const below = project.storeys
+    .filter((other) => other.elevation < storey.elevation)
+    .reduce<ProjectStorey | null>(
+      (highest, other) =>
+        highest === null || other.elevation > highest.elevation ? other : highest,
+      null,
+    );
+  return below === null ? null : sceneOf(project, below.id);
 }
 
 /** The scene of the Storey `storeyId`; empty if the project state has none for it. */

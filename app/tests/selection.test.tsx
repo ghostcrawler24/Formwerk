@@ -13,6 +13,7 @@ import {
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { Workspace } from "../src/workspace/Workspace";
+import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -85,7 +86,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   return plan;
 }
 
@@ -281,13 +282,12 @@ test("after a change of the project only the IDs still in the scene stay selecte
 
 /**
  * Expects the tool `name` on and the other one off, as the buttons of their actions in the
- * topbar show it. The topbar shows an action only once the plan offers it, after the plan
+ * toolbar show it. The toolbar shows an action only once the plan offers it, after the plan
  * itself, so the buttons are waited for.
  */
 async function expectTool(name: "Auswahl" | "Wand"): Promise<void> {
-  const banner = screen.getByRole("banner");
-  for (const tool of ["Auswahl", "Wand"]) {
-    expect(await within(banner).findByRole("button", { name: tool })).toHaveAttribute(
+  for (const tool of ["Auswahl", "Wand"] as const) {
+    expect(await findToolButton(tool)).toHaveAttribute(
       "aria-pressed",
       String(tool === name),
     );

@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   BackendClient,
+  ErrorMessage,
   ParameterDefinition,
   ParameterSetting,
+  Result,
   ProjectUnits,
   SceneWall,
 } from "../backend/BackendClient";
@@ -39,10 +41,18 @@ export interface WallTool {
   readonly cancel: () => boolean;
   /** Loads the Werkzeug-Voreinstellungen anew, e.g. after they were saved. */
   readonly reloadPresets: () => void;
+  /** The Werkzeug-Voreinstellungen the next wall takes, once loaded; `null` before. */
+  readonly presets: WallPresets | null;
+  /**
+   * Saves `settings` into the Werkzeug-Voreinstellungen (`saveToolPresets`, no change to the
+   * project and no Undo Step) and, once saved, loads them anew; resolves with the answer of
+   * `saveToolPresets` once the new presets are shown.
+   */
+  readonly savePresets: (settings: ParameterSetting[]) => Promise<Result<null, ErrorMessage>>;
 }
 
 /** The presets of the wall and the parameter list, which names their Assemblies. */
-interface Presets {
+export interface WallPresets {
   readonly parameters: readonly ParameterSetting[];
   readonly list: readonly ParameterDefinition[];
 }
@@ -66,7 +76,8 @@ interface Presets {
  * walls, parallel or at right angles, with a guide line, unless Alt is held
  * (Winkel-Einrasten, see {@link drawingAid}). Every wall gets the Storey
  * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
- * whenever it is switched on and with {@link WallTool.reloadPresets}; its hint names their
+ * whenever it is switched on, with {@link WallTool.reloadPresets} and after
+ * {@link WallTool.savePresets}; its hint names their
  * thickness or Assembly and height in the units of the project. The answer of the backend
  * goes to `handleChange`, so the new wall appears at once, and a wall the kernel blocks, a
  * preset that fell back, or an error of the backend, shows its message.
@@ -108,11 +119,11 @@ export function useWallTool({
   const lastPointer = useRef<ViewportPointer | null>(null);
   const drawing = first !== null;
   const [reloads, setReloads] = useState(0);
-  const [presets, setPresets] = useState<Presets | null>(null);
+  const [presets, setPresets] = useState<WallPresets | null>(null);
   // The presets being loaded, which the next wall waits for.
-  const loading = useRef<Promise<Presets> | null>(null);
+  const loading = useRef<Promise<WallPresets> | null>(null);
   // The presets once loaded, until they are loaded anew.
-  const loadedPresets = useRef<Presets | null>(null);
+  const loadedPresets = useRef<WallPresets | null>(null);
 
   useEffect(() => {
     if (!active) {
@@ -257,6 +268,21 @@ export function useWallTool({
     onPointer,
     cancel,
     reloadPresets: () => setReloads((count) => count + 1),
+    presets,
+    savePresets: async (settings) => {
+      const saved = await backend.saveToolPresets("wall", settings);
+      if (saved.status === "ok") {
+        const load = loadPresets(backend);
+        loading.current = load;
+        loadedPresets.current = null;
+        const loaded = await load;
+        if (loading.current === load) {
+          loadedPresets.current = loaded;
+        }
+        setPresets(loaded);
+      }
+      return saved;
+    },
   };
 }
 
@@ -264,7 +290,7 @@ export function useWallTool({
  * The presets of the wall and its parameter list from `backend`; none if the backend has
  * none, so the kernel decides.
  */
-async function loadPresets(backend: BackendClient): Promise<Presets> {
+async function loadPresets(backend: BackendClient): Promise<WallPresets> {
   const [parameters, list] = await Promise.all([
     backend.toolPresets("wall"),
     backend.parameterList("wall"),
@@ -279,7 +305,7 @@ async function loadPresets(backend: BackendClient): Promise<Presets> {
  * The start values of the hint, e.g. „Dicke 0.24 m · Höhe 2.80 m“ or „Aufbau Innenwand ·
  * Höhe 2.80 m“, lengths in `units`.
  */
-function startValuesText(presets: Presets, units: ProjectUnits): string {
+function startValuesText(presets: WallPresets, units: ProjectUnits): string {
   const value = (key: string) => presets.parameters.find((setting) => setting.key === key)?.value;
   const length = (key: string) => {
     const metres = value(key);

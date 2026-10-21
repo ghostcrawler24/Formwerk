@@ -9,7 +9,8 @@
  * It is a floor plan: an orthographic view from above, looking down along Z. A scene with
  * the floor plan's cut (`outlines`, since M3) shows its cut areas with their hatch patterns
  * and pens and its outlines; a scene without shows the meshes from above. The middle mouse
- * button moves the view, the wheel zooms about the pointer.
+ * button moves the view, and so does the primary button while Space is held; the wheel
+ * zooms about the pointer, also with Ctrl, as the browser reports a pinch on the trackpad.
  * It draws components highlighted when told their IDs, e.g. those of the selection, whose
  * logic it does not know; of a highlighted wall it also shows the reference line (the axis)
  * with its end points as handles. A drag with the primary button it reports as a rectangle and,
@@ -58,6 +59,7 @@ import {
   type PlanWall,
   type WallEnd,
 } from "../plan/WallPlan";
+import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
   edges,
   gridSegments,
@@ -445,12 +447,27 @@ export interface ViewportOptions {
    */
   readonly onDoublePick?: (entityId: string | null) => void;
   /**
+   * A right click: built like `onPick`, with the component and the hotspots under the
+   * pointer, but no `onPick` and no `onPointer`, e.g. for a context menu. The browser's
+   * own menu does not open.
+   */
+  readonly onContextPick?: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => void;
+  /**
    * The pointer moved or clicked; not while the middle button moves the view. During a
    * drag it moves, but there is no click.
    */
   readonly onPointer?: (pointer: ViewportPointer) => void;
   /** A drag with the primary button, each move after `onPointer`. */
   readonly onDrag?: (drag: ViewportDrag) => void;
+  /**
+   * The scale of the view, in px per metre: once when the viewport is created and after
+   * every change, e.g. by zooming; moving the view keeps it.
+   */
+  readonly onScale?: (pixelsPerMetre: number) => void;
 }
 
 /**
@@ -475,6 +492,11 @@ export interface ViewportContent {
   readonly pixelsPerMetre: number;
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
+  /**
+   * The IDs of the pale underlay (see {@link Viewport.setUnderlay}), one per component, in
+   * its order; `[]` without one.
+   */
+  readonly underlayIds: readonly string[];
   /**
    * The shapes of the preview as last set, in their order; none without a preview. Outlines
    * name only the IDs of shown components, in the order of the scene.
@@ -557,6 +579,12 @@ const ZOOM_PER_WHEEL_PIXEL = 0.0015;
 const WHEEL_LINE_PIXELS = 16;
 /** The share of width or height the scene fills after {@link Viewport.showAll}. */
 const SHOW_ALL_FILL = 0.8;
+/** How opaque the fills of the underlay are: pale beside the scene. */
+const UNDERLAY_OPACITY = 0.3;
+/** How opaque the lines of the underlay are: thin, so a little stronger than its fills. */
+const UNDERLAY_LINE_OPACITY = 0.5;
+/** The underlay is drawn after the grid (−2, −1) and before the scene (0 and up). */
+const UNDERLAY_ORDER = -0.5;
 /** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
 const CAMERA_HEIGHT = 5_000;
 
@@ -631,6 +659,13 @@ export class Viewport {
   readonly #gridMinorMaterial: LineBasicMaterial;
   /** What the grid draws, as plain data. */
   #gridContent: ViewportContent["grid"] = null;
+  /**
+   * The pale underlay, see {@link setUnderlay}: one group per component, between the grid
+   * and the scene; nothing in it can be hit.
+   */
+  readonly #underlay = new Group();
+  readonly #underlayFillMaterial: MeshBasicMaterial;
+  readonly #underlayLineMaterial: LineBasicMaterial;
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -642,11 +677,17 @@ export class Viewport {
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
   #pixelsPerMetre = DEFAULT_PIXELS_PER_METRE;
+  /** The scale last reported to {@link ViewportOptions.onScale}. */
+  #reportedScale: number | null = null;
   #width = 0;
   #height = 0;
   /** {@link showAll} waits for the element to get a size. */
   #showAllPending = false;
-  /** While the middle button moves the view: its pointer and where it was last. */
+  /** Whether Space is held: then the primary button moves the view. */
+  #spaceHeld = false;
+  /** Whether the pointer is over the view: then Space does nothing else, e.g. press a button. */
+  #pointerOver = false;
+  /** While a button moves the view: its pointer and where it was last. */
   #pan: { pointerId: number; x: number; y: number } | null = null;
   /**
    * While the primary button is down: its pointer, where it went down (in px and in project
@@ -730,13 +771,35 @@ export class Viewport {
       });
     this.#gridMajorMaterial = gridMaterial(1);
     this.#gridMinorMaterial = gridMaterial(0.45);
-    this.#scene.add(this.#gridShapes, this.#objects, this.#referenceShapes, this.#previewShapes);
+    // The underlay pale in `--dim`, without writing depth: the components cover it, and
+    // the meshes of a scene without a floor plan, which lie higher, hide it.
+    this.#underlayFillMaterial = new MeshBasicMaterial({
+      color: colour("--dim", "#86868b"),
+      side: DoubleSide,
+      transparent: true,
+      opacity: UNDERLAY_OPACITY,
+      depthWrite: false,
+    });
+    this.#underlayLineMaterial = new LineBasicMaterial({
+      color: colour("--dim", "#86868b"),
+      transparent: true,
+      opacity: UNDERLAY_LINE_OPACITY,
+      depthWrite: false,
+    });
+    this.#scene.add(
+      this.#gridShapes,
+      this.#underlay,
+      this.#objects,
+      this.#referenceShapes,
+      this.#previewShapes,
+    );
 
     this.#listen();
     this.#resizeObserver =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.#resize());
     this.#resizeObserver?.observe(host);
     this.#resize();
+    this.#reportScale();
     live.set(host, this);
   }
 
@@ -784,6 +847,55 @@ export class Viewport {
     // Outlines in the preview follow the new scene.
     this.#drawPreview();
     this.#scene.updateMatrixWorld();
+    this.#requestRender();
+  }
+
+  /**
+   * Shows `underlay` pale under the scene, e.g. the scene of the Storey below
+   * („Durchscheinen“), instead of the previous one; `null`: none. Like {@link setScene} it
+   * draws the floor plan's cut where it has `outlines`: each outline as a thin pale line,
+   * without fills, hatches and pens; otherwise its meshes, pale filled and outlined. A
+   * click, a drag, a hotspot or a highlight never finds it, and a new scene keeps it.
+   */
+  setUnderlay(underlay: Pick<ViewportScene, "meshes" | "outlines"> | null): void {
+    this.#clearUnderlay();
+    const byId = new Map<string, Group>();
+    const objectOf = (entityId: string): Group => {
+      let object = byId.get(entityId);
+      if (object === undefined) {
+        object = new Group();
+        object.name = entityId;
+        byId.set(entityId, object);
+        this.#underlay.add(object);
+      }
+      return object;
+    };
+    if (underlay?.outlines !== undefined) {
+      for (const outline of underlay.outlines) {
+        const line = new LineSegments(
+          new BufferGeometry().setFromPoints(
+            edges(outline.points).flatMap((segment) =>
+              segment.map(([x, y]) => new Vector3(x, y, 0)),
+            ),
+          ),
+          this.#underlayLineMaterial,
+        );
+        line.renderOrder = UNDERLAY_ORDER;
+        objectOf(outline.entityId).add(line);
+      }
+    } else {
+      for (const mesh of underlay?.meshes ?? []) {
+        const geometry = new BufferGeometry();
+        geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
+        geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
+        geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+        const fill = new Mesh(geometry, this.#underlayFillMaterial);
+        const line = new LineSegments(new EdgesGeometry(geometry), this.#underlayLineMaterial);
+        fill.renderOrder = line.renderOrder = UNDERLAY_ORDER;
+        objectOf(mesh.entityId).add(fill, line);
+      }
+    }
+    this.#underlay.updateMatrixWorld();
     this.#requestRender();
   }
 
@@ -878,6 +990,7 @@ export class Viewport {
     return {
       pixelsPerMetre: this.#pixelsPerMetre,
       objectIds: this.#objects.children.map((object) => object.name),
+      underlayIds: this.#underlay.children.map((object) => object.name),
       preview: this.#preview.map((shape) =>
         shape.kind === "outlines"
           ? { ...shape, entityIds: this.#shownOf(shape.entityIds).map((object) => object.name) }
@@ -909,6 +1022,9 @@ export class Viewport {
     this.#clearGrid();
     this.#gridMajorMaterial.dispose();
     this.#gridMinorMaterial.dispose();
+    this.#clearUnderlay();
+    this.#underlayFillMaterial.dispose();
+    this.#underlayLineMaterial.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();
@@ -924,6 +1040,12 @@ export class Viewport {
     host.addEventListener(
       "pointerdown",
       (event) => {
+        if (event.button === 0 && this.#spaceHeld) {
+          // Moves the view; the click the browser sends on release is none.
+          this.#swallowClick = true;
+          this.#startPan(event);
+          return;
+        }
         if (event.button === 0) {
           this.#swallowClick = false;
           const start = this.#toProject(event);
@@ -941,10 +1063,7 @@ export class Viewport {
         }
         if (event.button === 1) {
           event.preventDefault();
-          this.#showAllPending = false;
-          this.#pan = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-          // Keeps the pointer while the view moves, also beyond the element.
-          host.setPointerCapture?.(event.pointerId);
+          this.#startPan(event);
         }
       },
       options,
@@ -962,6 +1081,7 @@ export class Viewport {
     host.addEventListener(
       "pointermove",
       (event) => {
+        this.#pointerOver = true;
         const pan = this.#pan;
         if (pan !== null && pan.pointerId === event.pointerId) {
           // The plan moves with the pointer.
@@ -990,6 +1110,7 @@ export class Viewport {
     const endPan = (event: PointerEvent) => {
       if (this.#pan?.pointerId === event.pointerId) {
         this.#pan = null;
+        this.#showCursor();
       }
     };
     host.addEventListener(
@@ -1025,13 +1146,30 @@ export class Viewport {
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
-          const meshes = this.#pick(event);
-          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
-          this.#options.onPick?.(bodies[0] ?? null, pointer, [
-            ...this.#endpoints(point),
-            ...this.#referenceLinesAt(point),
-            ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
-          ]);
+          const hit = this.#hitAt(event, point);
+          this.#options.onPick?.(hit.entityId, pointer, hit.hotspots);
+        }
+      },
+      options,
+    );
+    host.addEventListener(
+      "contextmenu",
+      (event) => {
+        event.preventDefault();
+        const point = this.#toProject(event);
+        if (point !== null) {
+          const hit = this.#hitAt(event, point);
+          this.#options.onContextPick?.(
+            hit.entityId,
+            {
+              kind: "click",
+              point,
+              shift: event.shiftKey,
+              alt: event.altKey,
+              pixelsPerMetre: this.#pixelsPerMetre,
+            },
+            hit.hotspots,
+          );
         }
       },
       options,
@@ -1039,12 +1177,45 @@ export class Viewport {
     host.addEventListener(
       "dblclick",
       (event) => {
-        const point = event.button === 0 ? this.#toProject(event) : null;
+        // With Space held a double click opens nothing: it belongs to moving the view.
+        const point = event.button === 0 && !this.#spaceHeld ? this.#toProject(event) : null;
         if (point !== null) {
-          const meshes = this.#pick(event);
-          const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
-          this.#options.onDoublePick?.(bodies[0] ?? null);
+          this.#options.onDoublePick?.(this.#hitAt(event, point).entityId);
         }
+      },
+      options,
+    );
+    host.addEventListener(
+      "pointerleave",
+      () => {
+        this.#pointerOver = false;
+      },
+      options,
+    );
+    // Space, not typed into an input field or a dialog, makes the primary button move the
+    // view; released anywhere, it no longer does (the focus may have gone into a field).
+    const followSpace = (event: KeyboardEvent) => {
+      if (event.key !== " ") {
+        return;
+      }
+      const down = event.type === "keydown";
+      if (down && leavesKeysAlone(event.target)) {
+        return;
+      }
+      if (this.#pointerOver && (down || this.#spaceHeld)) {
+        // Over the view Space is only the hand: it presses no focused button.
+        event.preventDefault();
+      }
+      this.#spaceHeld = down;
+      this.#showCursor();
+    };
+    window.addEventListener("keydown", followSpace, options);
+    window.addEventListener("keyup", followSpace, options);
+    window.addEventListener(
+      "blur",
+      () => {
+        this.#spaceHeld = false;
+        this.#showCursor();
       },
       options,
     );
@@ -1062,6 +1233,20 @@ export class Viewport {
       },
       { ...options, passive: false },
     );
+  }
+
+  /** Starts moving the view with the pointer of `event`. */
+  #startPan(event: PointerEvent): void {
+    this.#showAllPending = false;
+    this.#pan = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    // Keeps the pointer while the view moves, also beyond the element.
+    this.#host.setPointerCapture?.(event.pointerId);
+    this.#showCursor();
+  }
+
+  /** The pointer: a closed hand while the view moves, an open one while Space is held. */
+  #showCursor(): void {
+    this.#canvas.style.cursor = this.#pan !== null ? "grabbing" : this.#spaceHeld ? "grab" : "";
   }
 
   /**
@@ -1158,6 +1343,27 @@ export class Viewport {
     }
     const point = new Vector3(device.x, device.y, 0).unproject(this.#camera);
     return { x: point.x, y: point.y };
+  }
+
+  /**
+   * What a click at `point` (from `event`) hits: the topmost component, or none, and every
+   * hotspot there: end points, reference lines and the bodies, a display mesh under the
+   * pointer or else a long edge beside it.
+   */
+  #hitAt(
+    event: MouseEvent,
+    point: ProjectPoint,
+  ): { entityId: string | null; hotspots: ViewportHotspot[] } {
+    const meshes = this.#pick(event);
+    const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
+    return {
+      entityId: bodies[0] ?? null,
+      hotspots: [
+        ...this.#endpoints(point),
+        ...this.#referenceLinesAt(point),
+        ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
+      ],
+    };
   }
 
   /**
@@ -1308,7 +1514,16 @@ export class Viewport {
     } else if (this.#preview.some((shape) => SCREEN_BOUND_PREVIEW.has(shape.kind))) {
       this.#drawPreview();
     }
+    this.#reportScale();
     this.#requestRender();
+  }
+
+  /** Reports the scale to {@link ViewportOptions.onScale} if it changed since last time. */
+  #reportScale(): void {
+    if (this.#reportedScale !== this.#pixelsPerMetre) {
+      this.#reportedScale = this.#pixelsPerMetre;
+      this.#options.onScale?.(this.#pixelsPerMetre);
+    }
   }
 
   /** Draws once at the next frame, if there is a renderer. */
@@ -1518,6 +1733,17 @@ export class Viewport {
       { x: endX, y: endY },
     ];
     this.#gridContent = { major: major.map(lineOf), minor: minor.map(lineOf) };
+  }
+
+  #clearUnderlay(): void {
+    for (const object of this.#underlay.children) {
+      for (const part of object.children) {
+        if (part instanceof Mesh || part instanceof LineSegments) {
+          part.geometry.dispose();
+        }
+      }
+    }
+    this.#underlay.clear();
   }
 
   #clearGrid(): void {

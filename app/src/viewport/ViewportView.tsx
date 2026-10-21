@@ -16,6 +16,11 @@ export interface ViewportViewProps {
   label: string;
   scene: ViewportScene;
   /**
+   * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
+   * (see {@link Viewport.setUnderlay}); without it, none.
+   */
+  underlay?: Pick<ViewportScene, "meshes" | "outlines"> | null;
+  /**
    * The shapes of the preview, e.g. a line, a rectangle or moved outlines; without it, none.
    */
   preview?: readonly PreviewShape[];
@@ -33,10 +38,20 @@ export interface ViewportViewProps {
   ) => void;
   /** See {@link ViewportOptions.onDoublePick}. */
   onDoublePick?: (entityId: string | null) => void;
+  /** See {@link ViewportOptions.onContextPick}. */
+  onContextPick?: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => void;
   /** See {@link ViewportOptions.onPointer}. */
   onPointer?: (pointer: ViewportPointer) => void;
   /** See {@link ViewportOptions.onDrag}. */
   onDrag?: (drag: ViewportDrag) => void;
+  /** See {@link ViewportOptions.onScale}. */
+  onScale?: (pixelsPerMetre: number) => void;
+  /** Each new value shows the whole scene again (see {@link Viewport.showAll}). */
+  showAllSignal?: number;
 }
 
 /** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -45,32 +60,39 @@ const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
 const NO_PREVIEW: readonly PreviewShape[] = [];
 
 /**
- * The {@link Viewport} as a React component: fills its parent, shows `scene`, `preview` and
+ * The {@link Viewport} as a React component: fills its parent, shows `scene` over the pale
+ * `underlay`, `preview` and
  * the components in `highlighted` highlighted, the plan's outlines in `lineWeight`, the
  * construction grid `grid` under everything, and
  * reports clicks, drags and the pointer. When it is mounted it shows the whole scene; a
- * later scene keeps the view as it is, so a new wall does not move the plan. It draws where
+ * later scene keeps the view as it is, so a new wall does not move the plan. Each new value
+ * of `showAllSignal` shows the whole scene again. It draws where
  * the browser has WebGL 2 and otherwise only reports.
  */
 export function ViewportView({
   label,
   scene,
+  underlay = null,
   preview = NO_PREVIEW,
   highlighted = NOTHING_HIGHLIGHTED,
   lineWeight = "pen",
   grid = null,
   onPick,
   onDoublePick,
+  onContextPick,
   onPointer,
   onDrag,
+  onScale,
+  showAllSignal = 0,
 }: ViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<Viewport | null>(null);
   const showAll = useRef(false);
+  const shownAllSignal = useRef(showAllSignal);
   // The latest handlers, so that new functions on every render reach the same viewport.
-  const handlers = useRef({ onPick, onDoublePick, onPointer, onDrag });
+  const handlers = useRef({ onPick, onDoublePick, onContextPick, onPointer, onDrag, onScale });
   useLayoutEffect(() => {
-    handlers.current = { onPick, onDoublePick, onPointer, onDrag };
+    handlers.current = { onPick, onDoublePick, onContextPick, onPointer, onDrag, onScale };
   });
 
   useLayoutEffect(() => {
@@ -82,8 +104,11 @@ export function ViewportView({
       onPick: (entityId, pointer, hotspots) =>
         handlers.current.onPick?.(entityId, pointer, hotspots),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),
+      onContextPick: (entityId, pointer, hotspots) =>
+        handlers.current.onContextPick?.(entityId, pointer, hotspots),
       onPointer: (pointer) => handlers.current.onPointer?.(pointer),
       onDrag: (drag) => handlers.current.onDrag?.(drag),
+      onScale: (pixelsPerMetre) => handlers.current.onScale?.(pixelsPerMetre),
     });
     viewport.current = created;
     showAll.current = true;
@@ -109,6 +134,17 @@ export function ViewportView({
       viewport.current?.showAll();
     }
   }, [scene]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setUnderlay(underlay);
+  }, [underlay]);
+
+  useLayoutEffect(() => {
+    if (shownAllSignal.current !== showAllSignal) {
+      shownAllSignal.current = showAllSignal;
+      viewport.current?.showAll();
+    }
+  }, [showAllSignal]);
 
   useLayoutEffect(() => {
     viewport.current?.setPreview(preview);

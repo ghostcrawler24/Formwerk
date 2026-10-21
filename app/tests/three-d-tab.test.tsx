@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
+import { findToolButton, queryToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -57,7 +58,7 @@ async function openMusterhaus(backend = musterhausBackend()): Promise<void> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
 }
 
 /** The selected tab of the middle. */
@@ -115,8 +116,7 @@ test("in 3D a click selects a wall, shown highlighted with its ID in the hint te
 
   expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-001"]);
   expect(statusbar).toHaveTextContent("wall-001");
-  const banner = within(screen.getByRole("banner"));
-  expect(banner.queryByRole("button", { name: "Wand" })).toBeNull();
+  expect(queryToolButton("Wand")).toBeNull();
 
   fireEvent.click(view, { clientX: 5, clientY: 5 });
   expect(modelViewportContent(view)?.highlightedIds).toEqual([]);
@@ -172,7 +172,47 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Projekt schließen" }));
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await within(screen.getByRole("banner")).findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   view = await openThreeD();
   expect(modelViewportContent(view)?.displayMode).toBe("shaded");
+});
+
+test("the tab 3D closes with its × like any tab; the action „3D“ opens it again, active and in the display mode chosen before", async () => {
+  await openMusterhaus();
+  await openThreeD();
+  fireEvent.click(screen.getByRole("radio", { name: "Voll gerendert" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "3D schließen" }));
+
+  expect(screen.queryByRole("tab", { name: "3D" })).toBeNull();
+  expect(screen.queryByRole("img", { name: "3D" })).toBeNull();
+  // 3D is the last tab, so the one to its left becomes active.
+  expect(selectedTab()).toBe("Grundriss Obergeschoss");
+
+  const view = await openThreeD();
+
+  expect(selectedTab()).toBe("3D");
+  expect(modelViewportContent(view)?.displayMode).toBe("rendered");
+});
+
+test("with the tab 3D closed, Tab in the floor plan opens it again", async () => {
+  await openMusterhaus();
+  fireEvent.click(screen.getByRole("button", { name: "3D schließen" }));
+
+  fireEvent.keyDown(document.body, { key: "Tab" });
+
+  await screen.findByRole("img", { name: "3D" });
+  expect(selectedTab()).toBe("3D");
+});
+
+test("Tab in 3D opens the floor plan shown last again, also when its tab was closed", async () => {
+  await openMusterhaus();
+  await openThreeD();
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss schließen" }));
+  expect(screen.queryByRole("tab", { name: "Grundriss Erdgeschoss" })).toBeNull();
+
+  fireEvent.keyDown(document.body, { key: "Tab" });
+
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  expect(selectedTab()).toBe("Grundriss Erdgeschoss");
 });

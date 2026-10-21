@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton, snapButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -42,9 +43,7 @@ async function openWallTool(backend: MockBackendClient): Promise<HTMLElement> {
     name: "Grundriss Erdgeschoss",
   });
   fireEvent.click(
-    await within(screen.getByRole("banner")).findByRole("button", {
-      name: "Wand",
-    }),
+    await findToolButton("Wand"),
   );
   return plan;
 }
@@ -335,7 +334,7 @@ test("with the switch „Fang“ off, the end follows the pointer freely, and Sh
   const backend = emptyBackend();
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openWallTool(backend);
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Fang" }));
+  fireEvent.click(snapButton("Fang"));
 
   // First point (0, 0); the pointer at (0.2, 4), 2.9° right of vertical.
   fireEvent.click(plan, { clientX: 400, clientY: 300 });

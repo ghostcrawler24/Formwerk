@@ -11,6 +11,8 @@ import type {
   ViewportPointer,
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import type { ContextMenuItem } from "./ContextMenu";
+import { useContextPick } from "./ContextPick";
 import { useCornerMode } from "./CornerMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useJoinCornersAction } from "./CornerJoin";
@@ -30,6 +32,7 @@ import { useSplitMode } from "./SplitMode";
 import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginMode } from "./UserOriginMode";
+import { useWallInfobox } from "./WallInfobox";
 import { useWallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
@@ -66,6 +69,17 @@ export interface Tools {
   readonly onDrag: (drag: ViewportDrag) => void;
   /** Hands the tools the ID of a double-clicked component, `null` beside every one. */
   readonly onDoublePick: (entityId: string | null) => void;
+  /**
+   * Hands the tools a right click, like {@link onPick}. Whether the context menu opens,
+   * with {@link contextMenu} for the selection.
+   */
+  readonly onContextPick: (
+    entityId: string | null,
+    pointer: ViewportPointer,
+    hotspots: readonly ViewportHotspot[],
+  ) => boolean;
+  /** The entries of the context menu: „Löschen“, „Bezugsseite“ and „Eigenschaften“. */
+  readonly contextMenu: readonly ContextMenuItem[];
 }
 
 /**
@@ -121,6 +135,16 @@ export interface Tools {
  * track lines. Escape clears the kept points first (after cancelling „Benutzerursprung
  * setzen“), and so do the end of a tool (a change to the project, a measurement) and
  * choosing a tool; a new tab starts without them. With Alt or „Fang“ off nothing is kept.
+ *
+ * A right click cancels at once what Escape would take back step by step of a begun action
+ * („Benutzerursprung setzen“, the first point of a measurement, a mode of „Auswahl“, the
+ * first point of a wall) and then does nothing else; the standing measurements stay.
+ * Otherwise, with „Auswahl“ on a component, it opens the context menu (see
+ * {@link useContextPick}); with „Wand“ or „Messen“ on it opens nothing.
+ *
+ * With exactly one wall selected, the infobox shows its thickness, height and Reference
+ * Side, and a change there cancels a begun mode first; with „Wand“ on, those of the next
+ * wall from the Werkzeug-Voreinstellungen (see {@link useWallInfobox}).
  */
 export function useTools({
   storeyId,
@@ -282,6 +306,8 @@ export function useTools({
     id: "selection-tool",
     label: "Auswahl",
     title: "Auswahl (Q)",
+    group: "tool",
+    icon: "select",
     pressed: tool === "selection",
     run: () => switchTo("selection"),
   });
@@ -289,6 +315,8 @@ export function useTools({
     id: "wall-tool",
     label: "Wand",
     title: "Wand (W)",
+    group: "tool",
+    icon: "wall",
     pressed: tool === "wall",
     run: () => switchTo(tool === "wall" ? "selection" : "wall"),
     // After the two clicks, which switched it on and off again.
@@ -301,6 +329,8 @@ export function useTools({
     id: "measure-tool",
     label: "Messen",
     title: "Messen (M)",
+    group: "tool",
+    icon: "measure",
     pressed: tool === "measure",
     run: () => switchTo(tool === "measure" ? "selection" : "measure"),
   });
@@ -308,6 +338,8 @@ export function useTools({
     id: "set-user-origin",
     label: "Benutzerursprung setzen",
     title: "Benutzerursprung setzen: der nächste Klick wird zum Nullpunkt",
+    group: "snap",
+    icon: "user-origin",
     pressed: userOrigin.active,
     run: () => (userOrigin.active ? userOrigin.cancel() : userOrigin.start()),
   });
@@ -315,6 +347,8 @@ export function useTools({
     id: "reset-user-origin",
     label: "Benutzerursprung zurücksetzen",
     title: "Benutzerursprung zurücksetzen: zurück zum Projekt-Nullpunkt",
+    group: "snap",
+    icon: "user-origin-reset",
     disabled: tracked.userOrigin === null,
     run: () => {
       userOrigin.cancel();
@@ -371,9 +405,14 @@ export function useTools({
       }
     },
   });
-  useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
+  const deletion = useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
   useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
-  useReferenceSideAction({ selection, walls: scene.walls, onSwitch: cancelEdit, handleChange });
+  const referenceSide = useReferenceSideAction({
+    selection,
+    walls: scene.walls,
+    onSwitch: cancelEdit,
+    handleChange,
+  });
 
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {
@@ -382,6 +421,26 @@ export function useTools({
     cancelEdit();
     userOrigin.cancel();
   }, [cancelInputSignal]);
+
+  const contextPick = useContextPick({
+    cancels: [userOrigin.cancel, measureTool.cancel, cancelEdit, wallTool.cancel],
+    clearTrack,
+    selecting: tool === "selection",
+    selection,
+    deletion,
+    referenceSide,
+    openSettings,
+  });
+
+  // The fields of the infobox for the selected wall, or with „Wand“ on for the next wall.
+  useWallInfobox({
+    selection,
+    walls: scene.walls,
+    wallTool: tool === "wall" ? wallTool : null,
+    onChange: cancelEdit,
+    switchReferenceSide: referenceSide.run,
+    handleChange,
+  });
 
   // A mode on the selection, the wall tool and the measure tool are never on together.
   const hint =
@@ -460,5 +519,7 @@ export function useTools({
         selection.drag(drag);
       }
     },
+    onContextPick: contextPick.onContextPick,
+    contextMenu: contextPick.contextMenu,
   };
 }

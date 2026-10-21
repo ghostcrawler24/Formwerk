@@ -4,9 +4,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
- * Der Sonderfang Teilung und Abstand (#122): über „Sonderfang“ in der Topbar wählt man
+ * Der Sonderfang Teilung und Abstand (#122): über „Sonderfang“ in der Fang-Palette wählt man
  * „Teilung“ mit n oder „Abstand“ mit einer Länge; dann fangen auf der Bezugslinie der Wand
  * die Teilungspunkte bzw. die Punkte im Abstand von beiden Enden.
  */
@@ -35,17 +36,12 @@ function wallsBackend(walls: Parameters<typeof mockStoreyScene>[1] = []): MockBa
   });
 }
 
-/** Queries within the topbar. */
-function topbar() {
-  return within(screen.getByRole("banner"));
-}
-
 /** Opens Musterhaus and returns the plan of the Erdgeschoss once its tools listen. */
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await topbar().findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   return plan;
 }
 
@@ -68,9 +64,9 @@ async function drawWall(
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toHaveLength(count));
 }
 
-/** Opens „Sonderfang“ from the topbar and returns the dialog. */
+/** Opens „Sonderfang“ and returns the dialog. */
 async function openSpecialSnap(): Promise<HTMLElement> {
-  fireEvent.click(topbar().getByRole("button", { name: "Sonderfang" }));
+  fireEvent.click(snapButton("Sonderfang"));
   return screen.findByRole("dialog", { name: "Sonderfang" });
 }
 
@@ -103,11 +99,11 @@ test("„Teilung 3“ over a 6 m wall near 2 m: the new wall starts 2 m from its
   const backend = wallsBackend();
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   await drawWall(plan, [0, 0], [6, 0], 1);
 
   await chooseSpecialSnap("Teilung", "3");
-  expect(topbar().getByRole("button", { name: "Sonderfang" })).toHaveAttribute(
+  expect(snapButton("Sonderfang")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -134,7 +130,7 @@ test("„Teilung 3“ over a 6 m wall near 2 m: the new wall starts 2 m from its
 
 test("„Abstand 1,2“ over a 5 m wall: the points 1.2 m from both ends snap; a distance beyond the length gives none", async () => {
   const plan = await openPlan(wallsBackend());
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   await drawWall(plan, [0, 0], [5, 0], 1);
 
   await chooseSpecialSnap("Abstand", "1,2");
@@ -168,7 +164,7 @@ test("„Teilung 3“ on an arc wall divides the length of the arc", async () =>
     ]),
   );
   await chooseSpecialSnap("Teilung", "3");
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   // The plan shows all: the footprint from (−0.12, 0) to (4.12, 2.12) fills it around (2, 1.06).
   const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
   const pixel = (x: number, y: number) => ({
@@ -218,7 +214,7 @@ test("n = 1, „abc“ or a distance of 0 or less are invalid: OK is greyed out,
   fireEvent.click(ok);
   fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
   expect(screen.queryByRole("dialog", { name: "Sonderfang" })).toBeNull();
-  expect(topbar().getByRole("button", { name: "Sonderfang" })).toHaveAttribute(
+  expect(snapButton("Sonderfang")).toHaveAttribute(
     "aria-pressed",
     "false",
   );
@@ -231,7 +227,7 @@ test("the special snap stays chosen over several walls until it is chosen off; A
   const watched = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
   await chooseSpecialSnap("Teilung", "3");
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   await drawWall(plan, [0, 0], [6, 0], 1);
   await drawWall(plan, [0, 2], [6, 2], 2);
   expect(watched).toHaveBeenCalledTimes(2);
@@ -252,7 +248,7 @@ test("the special snap stays chosen over several walls until it is chosen off; A
 
   // Chosen off, the pointer snaps onto the reference line again.
   await chooseSpecialSnap("Kein Sonderfang");
-  expect(topbar().getByRole("button", { name: "Sonderfang" })).toHaveAttribute(
+  expect(snapButton("Sonderfang")).toHaveAttribute(
     "aria-pressed",
     "false",
   );

@@ -73,6 +73,15 @@ impl History {
         self.next(direction).map(|step| step.name)
     }
 
+    /// The names of the steps in `direction`, the next one first.
+    pub(crate) fn names(&self, direction: Direction) -> Vec<String> {
+        self.stack(direction)
+            .iter()
+            .rev()
+            .map(|step| step.name.to_string())
+            .collect()
+    }
+
     /// Moves the step that went in `direction` to the other stack.
     pub(crate) fn stepped(&mut self, direction: Direction) {
         let step = self.stack_mut(direction).pop();

@@ -40,7 +40,7 @@ export interface InputAids {
    */
   readonly track: Track;
   /**
-   * The special snap (Sonderfang) chosen in the dialog „Sonderfang“ of the topbar: „Teilung“
+   * The special snap (Sonderfang) chosen in the dialog „Sonderfang“ (snap palette): „Teilung“
    * with *n* parts or „Abstand“ with a length; `null` for none. It stays chosen over every
    * wall and tab until the user chooses none; Alt lifts it, like every snap to points.
    */

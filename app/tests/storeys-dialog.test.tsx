@@ -10,6 +10,7 @@ import {
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -321,6 +322,24 @@ test("after OK the tab that was shown stays shown, also with a new Storey below 
   expect(screen.getByRole("img", { name: "Grundriss Erdgeschoss" })).toBeInTheDocument();
 });
 
+test("with all tabs closed, a new Storey brings its tab open and active; the closed ones stay closed", async () => {
+  await openMusterhaus(backendWith(musterhaus({ upper: true })));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Obergeschoss schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "3D schließen" }));
+  expect(screen.getByText("Keine View geöffnet.")).toBeInTheDocument();
+  const dialog = openStoreysAgain();
+  click(dialog, "Darüber einfügen");
+
+  click(dialog, "OK");
+
+  // 3D stays closed as well: the only tab is the new floor plan.
+  await waitFor(() =>
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Grundriss Neues Geschoss"]),
+  );
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Neues Geschoss");
+});
+
 test("a blocked result keeps the popup open with the message and its list", async () => {
   const backend = backendWith(musterhaus());
   const message = "Die Geschosse wurden nicht geändert: Storey storey-002 must have a name that is not blank.";
@@ -450,7 +469,7 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
 
   expect(calls()).toEqual([]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
-  expect(topbarButton("Wand")).toHaveAttribute("aria-pressed", "false");
+  expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("an elevation that is no number marks its field and greys out OK and inserting until it is one again", async () => {
@@ -561,6 +580,19 @@ test("OK after „Löschen“ sends the list without the row; accepted, the Stor
     { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
   ]);
   expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+});
+
+test("the tab of a deleted Storey that was closed does not come back", async () => {
+  await openMusterhaus(backendWith(musterhaus({ upper: true })));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Obergeschoss schließen" }));
+  const dialog = openStoreysAgain();
+
+  click(dialog, "Löschen");
+  click(dialog, "OK");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Erdgeschoss");
 });
 
 test("deleting a Storey with a wall on it is blocked: the popup stays open with the message, and nothing is deleted", async () => {

@@ -2,11 +2,11 @@
  * The layout contract (Layout-Vertrag): how a component of the UI gets onto the screen
  * without knowing where. A component is registered with an id, a title and the place it
  * would like to be at; the shell arranges what is registered. The component is never told
- * its place. Whatever it wants of the shell goes through {@link useLayoutContract} and
- * {@link useAction}, which work the same at every place.
+ * its place. Whatever it wants of the shell goes through {@link useLayoutContract},
+ * {@link useAction} and {@link useInfobox}, which work the same at every place.
  *
- * The shell of M1 (`Shell.tsx`) fulfils the contract with a fixed arrangement; M4L and M4
- * replace the shell, not the contract and not the components. A shell checks the
+ * The shell of M4L (`Shell.tsx`, which replaced the fixed shell of M1) fulfils the
+ * contract; M4 replaces the shell, not the contract and not the components. A shell checks the
  * registrations with {@link registrationsById} and wraps what it renders in
  * `LayoutContractProvider`. See "Layout-Vertrag" in app/README.md.
  */
@@ -14,6 +14,7 @@
 import type { ReactElement } from "react";
 
 export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutContractProvider";
+export { useInfobox, useInfoboxFields } from "./LayoutContractProvider";
 
 /**
  * The places of the layout: the bar at the top, the panels on the left and on the right,
@@ -53,7 +54,10 @@ export interface LayoutContract {
   openDialog(id: string): void;
   /** Closes the dialog registered as `id` if it is open; otherwise nothing happens. */
   closeDialog(id: string): void;
-  /** Shows the tab registered as `id` (place `center`) and makes it the active one. */
+  /**
+   * Shows the tab registered as `id` (place `center`), opening it again if it was closed,
+   * and makes it the active one.
+   */
   openTab(id: string): void;
   /**
    * Writes `text` into the field `field` of the status bar, or with `null` gives the field
@@ -64,12 +68,13 @@ export interface LayoutContract {
 }
 
 /**
- * The fields of the status bar: the coordinates of the pointer, the Live-Anzeige (length
- * and angle of the wall being drawn, e.g. "3.50 m · 90.0°"), the hint text, the counters
+ * The fields of the status bar: the coordinates of the pointer, the scale of the view
+ * (e.g. "1:76"), the Live-Anzeige (length and angle of the wall being drawn, e.g.
+ * "3.50 m · 90.0°"), the hint text, the counters
  * (e.g. "1 Fehler · 0 Warnungen") and the values of a measurement, apart by " · "
  * (e.g. "5.00 m · 53.1° · Δx 3.00 · Δy 4.00"), each of which the status bar copies on a click.
  */
-export type StatusField = "coordinates" | "live" | "hint" | "counters" | "measurement";
+export type StatusField = "coordinates" | "scale" | "live" | "hint" | "counters" | "measurement";
 
 /** What is written into the status bar, by field; `null` where nothing is written. */
 export type Status = Readonly<Record<StatusField, string | null>>;
@@ -89,9 +94,10 @@ export const MENUS: readonly { readonly menu: Menu; readonly label: string }[] =
 
 /**
  * Something a component offers the user to do, with {@link useAction}, e.g. a tool to
- * switch on or a command. A registered component shows the offered actions with
- * {@link useActions} (the topbar: those with a {@link Menu} as an entry of that menu, the
- * others as buttons); the component that offers one does not know where.
+ * switch on or a command. The shell shows the offered actions ({@link useActions}), by
+ * their {@link ActionGroup} and {@link Menu}; the component that offers one does not know
+ * where. Where a shell places them is told by the shell (see "Shell in M4L" in
+ * app/README.md).
  */
 export interface Action {
   /** Unique among the actions offered at the same time. */
@@ -106,6 +112,26 @@ export interface Action {
   readonly pressed?: boolean;
   /** Whether it cannot be done right now. */
   readonly disabled?: boolean;
+  /** What kind of action it is (see {@link ActionGroup}). Without it: `command`. */
+  readonly group?: ActionGroup;
+  /**
+   * The key of a symbol from the shell's set ({@link ActionIcon}); the component gives no
+   * graphic. Without it, the shell shows the `label`.
+   */
+  readonly icon?: ActionIcon;
+  /**
+   * Entries the shell folds out as a list beside the button, e.g. the history of
+   * Rückgängig, in this order; with an empty list the fold-out button is greyed out.
+   * Without it, there is no fold-out button. Choosing an entry runs it and folds the list
+   * in. (Not to be confused with {@link Action.menu}, the topbar menu the action is an
+   * entry of.)
+   */
+  readonly items?: readonly ActionItem[];
+  /**
+   * The name of the list of {@link items} and of the button that folds it out, e.g.
+   * „Rückgängig-Verlauf“. Without it: „‹label›-Liste“.
+   */
+  readonly itemsLabel?: string;
   /** Does it. */
   readonly run: () => void;
   /**
@@ -114,6 +140,35 @@ export interface Action {
    */
   readonly doubleRun?: () => void;
 }
+
+/** An entry of {@link Action.items}. */
+export interface ActionItem {
+  /** Unique among the entries of the action. */
+  readonly id: string;
+  /** Text of the entry. */
+  readonly label: string;
+  /** Does it. */
+  readonly run: () => void;
+}
+
+/**
+ * What kind of action an {@link Action} is: `tool` a tool to switch on, of which exactly one
+ * is on; `snap` an input aid (Eingabehilfe) like snapping or the grid, which helps whatever
+ * tool is on; `command` anything else, done once.
+ */
+export type ActionGroup = "tool" | "snap" | "command";
+
+/** The symbols the shell has for {@link Action.icon}. */
+export type ActionIcon =
+  | "select"
+  | "wall"
+  | "measure"
+  | "snap"
+  | "grid"
+  | "grid-snap"
+  | "special-snap"
+  | "user-origin"
+  | "user-origin-reset";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its
@@ -130,4 +185,81 @@ export function registrationsById(
     byId.set(registration.id, registration);
   }
   return byId;
+}
+
+/**
+ * A field a component offers the infobox with {@link useInfobox}, like the info box of
+ * ArchiCAD: a parameter of the active tool or of the selected component, changeable without
+ * a dialog. A new kind of field is a further member of this union, with its handling in
+ * `infoboxKinds.ts` and its view in the infobox of the shell.
+ */
+export type InfoboxField = InfoboxLengthField | InfoboxCycleField | InfoboxChoiceField;
+
+/**
+ * How a length is shown and typed, in the units of the project: the component that offers
+ * the field knows them, the shell does not.
+ */
+export interface LengthFormat {
+  /** The symbol of the unit shown after the field, e.g. „cm“. */
+  readonly symbol: string;
+  /** `metres` as the field shows it, without the symbol, e.g. „24.0“. */
+  readonly text: (metres: number) => string;
+  /** The length typed as `text`, in metres; `null` if it is no number. */
+  readonly parse: (text: string) => number | null;
+}
+
+/**
+ * A length, shown and typed as `format` says. Enter or leaving the field commits what was
+ * typed, rounded to millimetres, to `onCommit` if it is a number greater than 0 and another
+ * than `value`; anything else marks the field and commits nothing. Escape drops what was
+ * typed. A field with `readOnly` only shows `value`.
+ */
+export interface InfoboxLengthField {
+  readonly kind: "length";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Dicke“. */
+  readonly label: string;
+  /** The value of the project, in metres. */
+  readonly value: number;
+  readonly format: LengthFormat;
+  /** Whether it cannot be changed here; `note` then says why, e.g. „Dicke aus dem Aufbau“. */
+  readonly readOnly?: boolean;
+  readonly note?: string;
+  /**
+   * Changes the value to `metres`. The field keeps showing what was typed until the promise
+   * settles, then the value of the project.
+   */
+  readonly onCommit: (metres: number) => void | Promise<void>;
+}
+
+/** A value with a button that switches it to the next one, e.g. the Reference Side. */
+export interface InfoboxCycleField {
+  readonly kind: "cycle";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Bezugsseite“. */
+  readonly label: string;
+  /** The value of the project as shown, e.g. „Mitte“. */
+  readonly value: string;
+  /** Switches to the next value; until the promise settles, the button sends nothing more. */
+  readonly onNext: () => void | Promise<void>;
+}
+
+/** One of `options` to choose, e.g. the Assembly of a wall. */
+export interface InfoboxChoiceField {
+  readonly kind: "choice";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Aufbau“. */
+  readonly label: string;
+  /** The value of the project, one of `options` (or none of them, then nothing is chosen). */
+  readonly value: string;
+  /** What can be chosen, in this order: the value and how it is shown. */
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+  /**
+   * Changes the value to `value`, another than the value of the project. The field shows
+   * `value` until the promise settles and sends nothing more, then the value of the project.
+   */
+  readonly onChoose: (value: string) => void | Promise<void>;
 }

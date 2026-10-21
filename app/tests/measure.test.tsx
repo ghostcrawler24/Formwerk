@@ -9,6 +9,13 @@ import {
   type MockWall,
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import {
+  expectMeasureReference,
+  findToolButton,
+  queryMeasureReference,
+  switchMeasureReference,
+  toolButton,
+} from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -64,7 +71,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   const plan = await screen.findByRole("img", {
     name: "Grundriss Erdgeschoss",
   });
-  await action("Messen");
+  await findToolButton("Messen");
   return plan;
 }
 
@@ -137,8 +144,8 @@ test("M and two clicks on wall ends measure between them: dimension line and sta
   const undo = spies[spies.length - 2];
 
   fireEvent.keyDown(document.body, { key: "m" });
-  expect(await action("Messen")).toHaveAttribute("aria-pressed", "true");
-  expect(await action("Messen")).toHaveAttribute("title", "Messen (M)");
+  expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "true");
+  expect(await findToolButton("Messen")).toHaveAttribute("title", "Messen (M)");
   // A little beside each end: the drawing aid snaps onto it.
   fireEvent.click(plan, { clientX: 403, clientY: 302 });
   fireEvent.pointerMove(plan, { clientX: 552, clientY: 103, pointerId: 1 });
@@ -179,7 +186,7 @@ test("two measurements stay; Escape drops a begun one first, then all, then swit
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
 
-  fireEvent.click(await action("Messen"));
+  fireEvent.click(await findToolButton("Messen"));
   fireEvent.click(plan, at(0, 0));
   fireEvent.click(plan, at(3, 4));
   fireEvent.click(plan, at(0, 0));
@@ -205,18 +212,18 @@ test("two measurements stay; Escape drops a begun one first, then all, then swit
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   await waitFor(() => expect(dimensions(plan)).toHaveLength(2));
-  expect(await action("Messen")).toHaveAttribute("aria-pressed", "true");
+  expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "true");
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   await waitFor(() => expect(dimensions(plan)).toEqual([]));
-  expect(await action("Messen")).toHaveAttribute("aria-pressed", "true");
+  expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "true");
   expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   await waitFor(async () =>
-    expect(await action("Messen")).toHaveAttribute("aria-pressed", "false"),
+    expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "false"),
   );
-  expect(await action("Auswahl")).toHaveAttribute("aria-pressed", "true");
+  expect(await findToolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a click on a value of the measurement copies it, as a number in the length unit of the project", async () => {
@@ -250,13 +257,13 @@ test("switching to „Wand“ removes the measurements", async () => {
   fireEvent.click(plan, at(3, 4));
   await waitFor(() => expect(dimensions(plan)).toHaveLength(1));
 
-  fireEvent.click(await action("Wand"));
+  fireEvent.click(await findToolButton("Wand"));
   await waitFor(() => expect(dimensions(plan)).toEqual([]));
   expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
 
   // Back to „Messen“, nothing of before is there.
   fireEvent.keyDown(document.body, { key: "m" });
-  await waitFor(async () => expect(await action("Messen")).toHaveAttribute("aria-pressed", "true"));
+  await waitFor(async () => expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "true"));
   expect(dimensions(plan)).toEqual([]);
 });
 
@@ -276,13 +283,13 @@ test("switching to another Storey removes the measurements, also when coming bac
 
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
   const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
-  await action("Messen");
+  await findToolButton("Messen");
   expect(dimensions(upper)).toEqual([]);
   expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
 
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
   const ground = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await action("Messen");
+  await findToolButton("Messen");
   expect(dimensions(ground)).toEqual([]);
   expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
 });
@@ -358,6 +365,34 @@ function onPlan(plan: HTMLElement, centre: { x: number; y: number }, x: number, 
   return { clientX: 400 + scale * (x - centre.x), clientY: 300 - scale * (y - centre.y) };
 }
 
+test("the reference of „Messen“ stands only while „Messen“ is on, as the field „Bezug“ of the infobox and not in the topbar, and goes Bezugslinie → Innenkante → Außenkante → Mitte and back", async () => {
+  await openPlan(musterhausBackend());
+  const banner = within(screen.getByRole("banner"));
+  expect(queryMeasureReference()).toBeNull();
+  expect(banner.queryByRole("button", { name: /^Bezug:/ })).toBeNull();
+  // „Messen“ is only a tool of the toolbar.
+  expect(banner.queryByRole("button", { name: "Messen" })).toBeNull();
+
+  fireEvent.click(toolButton("Messen"));
+  await expectMeasureReference("Bezugslinie");
+  expect(banner.queryByRole("button", { name: /^Bezug:/ })).toBeNull();
+  await switchMeasureReference("Bezugslinie");
+  await switchMeasureReference("Innenkante");
+  await switchMeasureReference("Außenkante");
+  await switchMeasureReference("Mitte");
+  await switchMeasureReference("Bezugslinie");
+
+  // Escape switches „Messen“ back to „Auswahl“: the field goes, the reference stays.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(queryMeasureReference()).toBeNull());
+  expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(document.body, { key: "m" });
+  await expectMeasureReference("Innenkante");
+  // A second click on „Messen“ switches it off again.
+  fireEvent.click(toolButton("Messen"));
+  await waitFor(() => expect(queryMeasureReference()).toBeNull());
+});
+
 test("clicks with „Messen“ on two parallel walls show the perpendicular distance of the chosen reference, the axes or the clear width between the inner edges, with its abbreviation", async () => {
   // Axes 4 m apart, 0.24 m thick, reference side in the middle.
   const backend = wallsBackend([
@@ -370,7 +405,7 @@ test("clicks with „Messen“ on two parallel walls show the perpendicular dist
   const centre = { x: 2, y: 2 };
 
   fireEvent.keyDown(document.body, { key: "m" });
-  expect(await action("Bezug: Bezugslinie")).toBeEnabled();
+  await expectMeasureReference("Bezugslinie");
   // On each body, beside every snap point.
   fireEvent.click(plan, onPlan(plan, centre, 1, 0.1));
   fireEvent.click(plan, onPlan(plan, centre, 1, 3.9));
@@ -389,8 +424,8 @@ test("clicks with „Messen“ on two parallel walls show the perpendicular dist
   );
   expect(labels).toContain("BL · Abstand 4.00 m · Winkel 0.0°");
 
-  fireEvent.click(await action("Bezug: Bezugslinie"));
-  expect(await action("Bezug: Innenkante")).toBeEnabled();
+  await switchMeasureReference("Bezugslinie");
+  await expectMeasureReference("Innenkante");
   fireEvent.click(plan, onPlan(plan, centre, 1, 0.1));
   fireEvent.click(plan, onPlan(plan, centre, 1, 3.9));
 
@@ -472,7 +507,7 @@ test("clicks with „Messen“ on two walls at 90° show the angle between them 
 test("with Shift, the second point of „Messen“ snaps onto the direction of the angle list from the first", async () => {
   const plan = await openPlan(musterhausBackend());
   fireEvent.keyDown(document.body, { key: "m" });
-  expect(await action("Messen")).toHaveAttribute("aria-pressed", "true");
+  expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "true");
 
   // From (0, 0); the pointer at (4, 0.2), 2.9° above 0°: with Shift on 0°, (4, 0).
   fireEvent.click(plan, at(0, 0));

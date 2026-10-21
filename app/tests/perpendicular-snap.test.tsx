@@ -3,7 +3,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -14,6 +13,7 @@ import {
   mockStoreyScene,
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
 
 /*
  * Fang „Lot“ (#120): mit Ausgangspunkt fängt der Fußpunkt vom Ausgangspunkt auf die
@@ -65,9 +65,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 }
 
 function wallTool(): Promise<HTMLElement> {
-  return within(screen.getByRole("banner")).findByRole("button", {
-    name: "Wand",
-  });
+  return findToolButton("Wand");
 }
 
 /** The snap markers among the preview of `plan`. */

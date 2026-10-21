@@ -807,6 +807,12 @@ allStoreysScene: AllStoreysScene;
  */
 undo: string | null; 
 /**
+ * Names of all Undo Steps of Rückgängig, e.g. „Wand anlegen“, the one it takes back
+ * next first; at most 100, empty if there is none. Only to show them: Rückgängig takes
+ * back one step at a time.
+ */
+undoSteps: string[]; 
+/**
  * Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
  */
 redo: string | null }

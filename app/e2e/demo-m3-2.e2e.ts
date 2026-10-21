@@ -27,6 +27,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
+import { snapButton, toolButton, type ToolName } from "./shellButtons";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-2";
@@ -173,18 +174,18 @@ test("the demo of M3.2: a wall free without Shift, snapping only to points, with
     const folderBefore = folderContents();
     const gitBefore = git("status", "--porcelain", "--untracked-files=all");
 
-    await browser().$("button=Sonderfang").click();
+    await snapButton(browser(), "Sonderfang").click();
     const parts = browser().$('input[aria-label="Anzahl der Teile"]');
     await parts.waitForDisplayed();
     await parts.setValue("3");
     await browser().$("button=OK").click();
     await parts.waitForExist({ reverse: true });
     await expect
-      .poll(() => browser().$("button=Sonderfang").getAttribute("aria-pressed"), {
+      .poll(() => snapButton(browser(), "Sonderfang").getAttribute("aria-pressed"), {
         timeout: WAIT_TIMEOUT_MS,
       })
       .toBe("true");
-    expect(await browser().$("button=Sonderfang").getAttribute("title")).toBe(
+    expect(await snapButton(browser(), "Sonderfang").getAttribute("title")).toBe(
       "Sonderfang: Teilung 3",
     );
 
@@ -215,18 +216,18 @@ test("the demo of M3.2: a wall free without Shift, snapping only to points, with
     const folderBefore = folderContents();
     const gitBefore = git("status", "--porcelain", "--untracked-files=all");
 
-    await browser().$("button=Benutzerursprung setzen").click();
+    await snapButton(browser(), "Benutzerursprung setzen").click();
     await expectHint("Benutzerursprung klicken, Escape bricht ab.");
     const plan = await floorPlan();
     await movePointer(plan, BESIDE_SECOND_START);
     await expectSnapLabel("Endpunkt");
     await plan.click(BESIDE_SECOND_START);
     await expect
-      .poll(() => browser().$("button=Benutzerursprung zurücksetzen").isEnabled(), {
+      .poll(() => snapButton(browser(), "Benutzerursprung zurücksetzen").isEnabled(), {
         timeout: WAIT_TIMEOUT_MS,
       })
       .toBe(true);
-    expect(await browser().$("button=Benutzerursprung setzen").getAttribute("aria-pressed")).not.toBe(
+    expect(await snapButton(browser(), "Benutzerursprung setzen").getAttribute("aria-pressed")).not.toBe(
       "true",
     );
     await expectHint(/Anfangspunkt klicken/);
@@ -284,8 +285,8 @@ function floorPlan(): ChainablePromiseElement {
   return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
 }
 
-async function chooseTool(label: string): Promise<void> {
-  const tool = browser().$(`button=${label}`);
+async function chooseTool(label: ToolName): Promise<void> {
+  const tool = toolButton(browser(), label);
   await tool.click();
   expect(await tool.getAttribute("aria-pressed")).toBe("true");
 }

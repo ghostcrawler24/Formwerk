@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useLayoutContract } from "../layout/contract";
+import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
   type PreviewShape,
@@ -10,9 +11,11 @@ import {
   type ViewportPointer,
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { ContextMenu } from "./ContextMenu";
 import { fromUserOrigin, type InputAids } from "./InputAids";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PointerInput } from "./PointerInput";
+import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
@@ -23,7 +26,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
 
 /**
  * The floor plan of a Storey: its walls from above, as the display meshes of `scene`,
- * which comes with the project state from the backend. It is no Project Record. It holds
+ * which comes with the project state from the backend, over the floor plan of the Storey
+ * below in pale (`sceneBelow`, „Durchscheinen“), which nothing can select or snap to. It
+ * is no Project Record. It holds
  * the tools for its Storey (see {@link useTools}): „Auswahl“, whose selection it shows
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
  * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
@@ -34,17 +39,25 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * (the action „Benutzerursprung setzen“, see {@link useTools}), which the caller keeps for
  * every tab. A double click on a wall or Strg+T with a
  * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
- * lines in `lineWeight`; the switch „Dünne Linien“ hands the other one to
- * `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
+ * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
+ * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
  * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
+ * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
+ * in the middle again. The status bar shows the scale of the plan („1:n“ at 96 CSS px per
+ * inch), anew after every zoom. Over its top left corner the {@link StoreySwitcher} lists
+ * the `storeys` of the project. A right click on a component opens the context menu of the
+ * tools at the pointer (see {@link useTools}); it closes when the plan goes, e.g. with
+ * another tab.
  */
 export function FloorPlan({
   storey,
+  storeys,
   scene,
+  sceneBelow = null,
   cancelInputSignal,
   aids,
   onUserOriginChange,
@@ -54,7 +67,10 @@ export function FloorPlan({
   onLineWeightChange,
 }: {
   storey: ProjectStorey;
+  storeys: readonly ProjectStorey[];
   scene: StoreyScene;
+  /** The scene of the Storey below, shown pale under `scene`; `null` or left out: none. */
+  sceneBelow?: StoreyScene | null;
   cancelInputSignal: number;
   aids: InputAids;
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
@@ -73,14 +89,6 @@ export function FloorPlan({
     onUserOriginChange,
     handleChange,
     onOpenSettings,
-  });
-  // After the tools, so that it stands behind them in the topbar.
-  useAction({
-    id: "thin-lines",
-    label: "Dünne Linien",
-    title: "Dünne Linien: alle Linien 1 px statt der Stiftbreite",
-    pressed: lineWeight === "thin",
-    run: () => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin"),
   });
   // The last pointer over the plan, whose coordinates the status bar shows from the user
   // origin: anew with every move and at once when the user origin changes.
@@ -112,25 +120,99 @@ export function FloorPlan({
         : [{ kind: "userOrigin", point: userOrigin }, ...tools.preview],
     [userOrigin, tools.preview],
   );
-  // The coordinates hold only while the plan is there.
-  useEffect(() => () => contract.setStatus("coordinates", null), [contract]);
+  const followScale = (pixelsPerMetre: number) =>
+    contract.setStatus("scale", formatScale(pixelsPerMetre));
+  // The coordinates and the scale hold only while the plan is there.
+  useEffect(
+    () => () => {
+      contract.setStatus("coordinates", null);
+      contract.setStatus("scale", null);
+    },
+    [contract],
+  );
+  // „Alles zeigen“: the button at the plan and Pos1.
+  const [showAllSignal, setShowAllSignal] = useState(0);
+  const showAll = () => setShowAllSignal((signal) => signal + 1);
+  useShortcuts({ Home: showAll });
+  // Where the last right click was on the screen, and where the context menu is open.
+  const rightClick = useRef({ x: 0, y: 0 });
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   return (
-    <div className="floor-plan" onPointerMove={trackPointer}>
+    // A right click reaches this before the viewport, which reports it without its place on
+    // the screen.
+    <div
+      className="floor-plan"
+      onPointerMove={trackPointer}
+      onContextMenuCapture={(event) => {
+        rightClick.current = { x: event.clientX, y: event.clientY };
+      }}
+    >
       <ViewportView
         label={floorPlanTitle(storey)}
         scene={scene}
+        underlay={sceneBelow}
         preview={preview}
         highlighted={tools.highlighted}
         lineWeight={lineWeight}
         grid={aids.environment.grid.visible ? aids.environment.grid : null}
         onPick={tools.onPick}
         onDoublePick={tools.onDoublePick}
+        onContextPick={(entityId, pointer, hotspots) => {
+          if (tools.onContextPick(entityId, pointer, hotspots)) {
+            setMenu(rightClick.current);
+          }
+        }}
         onPointer={followPointer}
         onDrag={tools.onDrag}
+        onScale={followScale}
+        showAllSignal={showAllSignal}
       />
+      <div className="floor-plan-navigation">
+        <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
+          Alles zeigen
+        </button>
+        <ThinLinesSwitch
+          thin={lineWeight === "thin"}
+          onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
+        />
+      </div>
+      <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
+      {menu !== null && (
+        <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
+      )}
     </div>
+  );
+}
+
+/** CSS pixels per metre at 1:1: 96 per inch of 25.4 mm. */
+const SCREEN_PIXELS_PER_METRE = 96 / 0.0254;
+
+/** The scale of a view at `pixelsPerMetre` for the status bar, e.g. „1:76“ at 50 px per metre. */
+function formatScale(pixelsPerMetre: number): string {
+  return `1:${Math.round(SCREEN_PIXELS_PER_METRE / pixelsPerMetre)}`;
+}
+
+/**
+ * The switch „Dünne Linien“ at the plan: a symbol with the tooltip, pressed while every line
+ * is drawn 1 px wide. The symbol is a thin line over a wide one.
+ */
+function ThinLinesSwitch({ thin, onToggle }: { thin: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className="btn floor-plan-switch"
+      aria-label="Dünne Linien"
+      title="Dünne Linien: alle Linien 1 px statt der Stiftbreite"
+      aria-pressed={thin}
+      onClick={onToggle}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <line x1="2" y1="5" x2="14" y2="5" stroke="currentColor" strokeWidth="1" />
+        <line x1="2" y1="11" x2="14" y2="11" stroke="currentColor" strokeWidth="3" />
+      </svg>
+    </button>
   );
 }
 

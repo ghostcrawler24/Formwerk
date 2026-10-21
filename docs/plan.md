@@ -57,7 +57,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 | Wer | Was |
 | --- | --- |
 | **Pascal** | Alle Meilensteine außer den markierten |
-| **Partner** | M4 UI-Grundanordnung, unabhängig von allen Meilensteinen (seit 21.10.2026), mit allen Verbesserungen, die für M4L vorgesehen waren; außerdem die BMA-Dokumentation außerhalb dieses Repos |
+| **Partner** | M4 UI-Grundanordnung, unabhängig von allen Meilensteinen (seit 21.10.2026), mit den weiteren Verbesserungen der Gestaltung; die Bedienung des Grundrisses aus seinem M4L-Branch ist in M4L übernommen; außerdem die BMA-Dokumentation außerhalb dieses Repos |
 
 ## Regeln
 
@@ -81,7 +81,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M2 | Bearbeiten und Storeys | M1 | Werkzeuge | Pascal | fertig | [#36](https://github.com/ghostcrawler24/Formwerk/issues/36) |
 | M3 | Wand vollständig und CAD-Attribute | M2 | Werkzeuge | Pascal | fertig | [#61](https://github.com/ghostcrawler24/Formwerk/issues/61) |
 | M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | fertig | [#98](https://github.com/ghostcrawler24/Formwerk/issues/98) |
-| M4L | Minimal-Shell | M1 | UI | Pascal | offen | |
+| M4L | Minimal-Shell | M1 | UI | Pascal | in Arbeit | [#81](https://github.com/ghostcrawler24/Formwerk/issues/81) |
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3 | Werkzeuge | Pascal | offen | |
 | M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
@@ -166,9 +166,10 @@ flowchart TB
     classDef archicad fill:#e3f2fd,stroke:#1565c0,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
     classDef partner fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#455a64
-    class M0,P1,M1,M2,M3,M31 done
-    class M32,M33,M34,M18,M19,M20,M21,M22 archicad
-    class M4L,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17 open
+    class M0,P1,M1,M2,M3,M31,M32 done
+    class M4L doing
+    class M33,M34,M18,M19,M20,M21,M22 archicad
+    class M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17 open
     class M4 partner
     classDef strand fill:#fafafa,stroke:#b0bec5,color:#37474f
     class basis,ui,werkzeuge,archicad,git,kinodes,plaene strand
@@ -243,7 +244,7 @@ flowchart TB
 ### M3.3 – Bearbeiten und Auswahl nach Archicad
 
 - **Ziel:** Bearbeiten und Auswählen wie in Archicad (Bereiche C und E ohne Arbeiten im 3D).
-- **Umfang** ([UI](../Documentation/ui/ui-README.md#bearbeiten-nach-archicad)): Pet Palette neben der direkten Aktion; Konstruktionsmethoden am Zeiger und in der Infobox; Drehen, Spiegeln, Kopie mit Strg (auch mehrfach), Multiplizieren, Versetzen, Kante krümmen, Stutzen, Anpassen, Schnittpunkt, Teilen, Erhöhen, Größe ändern, Pipette/Spritze, auf Geschoss verschieben/kopieren; Auswahlrechteck mit Methode, Markierungsbereich, Panel *Suchen & Auswählen* mit Kriterien-Sets (`cad/criteria.json`, im Kernel ausgewertet), alle gleichen auswählen, überlagerte Elemente durchschalten, KI-Auswahl als Schnittstelle für M10.
+- **Umfang** ([UI](../Documentation/ui/ui-README.md#bearbeiten-nach-archicad)): Pet Palette neben der direkten Aktion; Konstruktionsmethoden am Zeiger und in der Infobox; Drehen, Spiegeln, Kopie mit Strg (auch mehrfach), Multiplizieren, Versetzen, Kante krümmen, Stutzen, Anpassen, Schnittpunkt, Teilen, Erhöhen, Größe ändern, Pipette/Spritze, auf Geschoss verschieben/kopieren; Auswahlrechteck mit Methode, Markierungsbereich, Panel *Suchen & Auswählen* mit Kriterien-Sets (`cad/criteria.json`, im Kernel ausgewertet), alle gleichen auswählen, überlagerte Elemente durchschalten, KI-Auswahl als Schnittstelle für M10. Dazu (Nachtrag 21.10.2026 aus dem E2E-Test von M4L): *Messen* misst bei einem Klick in den Wandkörper die Wand, auch wenn die Bezugslinie im Fangradius liegt ([#135](https://github.com/ghostcrawler24/Formwerk/issues/135)).
 - **Kernel anpassen:** Kriterien auswerten; Befehle mit vielen Bauteilen als eine Änderung mit einem Change Entry pro Bauteil.
 - **Vorher entscheiden:** Tasten für das Durchschalten (Tab ist belegt) und Strg+K gegen die Befehlsleiste aus M4.
 - **Fertig, wenn:** Eine Wand wird mit Strg+E um 90° gedreht, mit Strg+U dreimal im Abstand 3 m kopiert und zwei Wände über *Schnittpunkt* verknüpft; „alle Wände mit Aufbau Außenwand“ als Kriterien-Set wählt genau diese aus; jede Aktion ist ein Undo-Schritt.
@@ -261,7 +262,7 @@ flowchart TB
 - **Ziel:** Eine vereinfachte Grundanordnung, die den Layout-Vertrag erfüllt, damit M8, M10 und M11 ihre Panels einhängen können, ohne auf M4 zu warten.
 - **Wann:** Am 21.10.2026 nach M3.2, vor M3.3 und M3.4.
 - **Umfang:** Feste Grundanordnung (Topbar minimal, linkes Panel, Mitte mit Tabs, rechtes Panel, Statusleiste); Seitenpanels ein- und ausblenden; eine View pro Tab; Werkzeugleiste fest links; [Infobox](../Documentation/ui/ui-README.md#infobox) fest in der Topbar; Gestaltungsregeln und Eckradien.
-- **Seit 21.10.2026 nicht mehr drin:** Die Verbesserungen *Bedienung des Grundrisses* und alle weiteren Verbesserungen, die für M4L vorgesehen waren, setzt der Partner in **M4** um.
+- **Bedienung des Grundrisses (Nachtrag 21.10.2026):** Werkzeugleiste, Infobox, Rechtsklick-Menü, Rückgängig-Verlauf, Storey-Wechsler mit Durchscheinen, Navigation und Maßstab sind **wieder in M4L**. Der Partner hat sie im Branch `m4l-minimal-shell` (PR #97) gebaut, noch auf dem Stand vor M3; sie werden auf `main` portiert, das Backend bleibt auf dem Stand von M3.2 (einzige Ausnahme: die Namen der Undo-Schritte, nur lesend). Das Raster ist das Konstruktionsraster aus M3.2. Dazu kommen die Funktionen aus M3.1 und M3.2 in die neue UI: *Messen* in die Werkzeugleiste, Fang-Palette, Infobox nach Parameterliste ([#128](https://github.com/ghostcrawler24/Formwerk/issues/128)–[#132](https://github.com/ghostcrawler24/Formwerk/issues/132)). Die weitere Gestaltung bleibt in **M4** beim Partner.
 - **Pragmatisch:** Alles muss funktionieren, aber nicht visuell ansprechend sein. Dialoge sind Parameterlisten ohne visuelle Darstellung; die Gestaltung kommt mit M4.
 - **Nicht drin (bleibt für M4):** Snapping und Andock-Zonen, Anordnung pro Nutzer speichern, Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten.
 - **Fertig, wenn:** Ein Test-Panel lässt sich links und rechts einhängen, Tabs öffnen und schließen sich, und beide Seitenpanels lassen sich ein- und ausblenden; Storey-Popup (M2) und Einstellungsdialog (M3) laufen darin unverändert.
@@ -270,7 +271,7 @@ flowchart TB
 ### M4 – UI-Grundanordnung
 
 - **Ziel:** Die Oberfläche hat ihre volle Grundanordnung und lässt sich per Snapping umstellen. **Unabhängig von allen Meilensteinen** (beschlossen am 21.10.2026): Der Partner baut M4 parallel auf dem Layout-Vertrag aus M1; ist es fertig, ersetzt es die Shell aus M4L. Der Layout-Vertrag bleibt, sodass alle Panels unverändert weiterlaufen. Kein anderer Meilenstein wartet auf M4.
-- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Bedienung des Grundrisses** (bisher M4L, [UI](../Documentation/ui/ui-README.md#m4-bedienung-des-grundrisses)): Panels ein- und ausblenden als erstes Ticket; Werkzeugleiste mit Symbolen und Tooltips mit Kurzbefehl („Wand (W)“); Infobox mit Dicke, Höhe und Bezugsseite, änderbar; Rechtsklick-Menü am Bauteil (Löschen, Bezugsseite, Eigenschaften; die Einträge aus M3.3/M3.4 wie *Ebene sperren* kommen dazu); Rückgängig-Verlauf als Ausklappliste (nur lokal, nicht Git); Storey-Wechsler am Rand mit blassem Geschoss darunter; Navigation (Alles zeigen, Leertaste + Ziehen, Zoom-Anzeige, mitzoomendes Raster); normaler Mauszeiger statt Fadenkreuz. **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist. **Gestaltung** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): reduziertes Farbkonzept (Weiß und Schwarzgrau, Orange nur als Akzent), Linien statt Kästen mit 1 px, eigene Schrift und festes 4-px-Raster, einheitliche Linien-Icons für die Werkzeugleiste.
+- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Bedienung des Grundrisses** kommt seit dem Nachtrag vom 21.10.2026 aus M4L ([UI](../Documentation/ui/ui-README.md#m4l-bedienung-des-grundrisses)); M4 übernimmt sie über den Layout-Vertrag und ergänzt den normalen Mauszeiger statt Fadenkreuz sowie die Einträge aus M3.3/M3.4 im Rechtsklick-Menü (z. B. *Ebene sperren*). **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist. **Gestaltung** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): reduziertes Farbkonzept (Weiß und Schwarzgrau, Orange nur als Akzent), Linien statt Kästen mit 1 px, eigene Schrift und festes 4-px-Raster, einheitliche Linien-Icons für die Werkzeugleiste.
 - **Vorher entscheiden:** ob es eine Befehlsleiste (Strg+K) gibt; die UI-Doku schließt sie bisher aus.
 - **Nicht drin:** Flow Mode und Topbar-Design (werden überarbeitet).
 - **Fertig, wenn:** Das rechte Panel per Ziehen nach links docken, App neu starten, die Anordnung ist erhalten; „Grundanordnung“ stellt sie wieder her; alle bis dahin eingehängten Panels laufen ohne Änderung weiter; Doppelklick auf eine Wand öffnet das visuelle Popup mit 2D- und 3D-Vorschau, und Einschalten des Sockels blendet seinen Abschnitt ein.

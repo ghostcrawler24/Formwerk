@@ -611,11 +611,13 @@ function crossEdge(
 /**
  * A track line (Spurlinie): the line without end through `origin` along `direction`, a unit
  * vector, with its hint text, e.g. „45° von Endpunkt“. Lines of the same `source` all pass
- * through one point, so their crossings do not count.
+ * through one point, so their crossings with each other do not count apart from it; a line
+ * from a kept point or the user origin names it in `from`, e.g. „Rasterpunkt“.
  */
 interface TrackLine extends DirectedLine {
   readonly text: string;
   readonly source: number;
+  readonly from?: string;
 }
 
 /**
@@ -651,6 +653,7 @@ function trackLines(
       direction,
       text: `${text} von ${name}`,
       source,
+      from: name,
     })),
   );
   const wall = walls.find((candidate) => candidate.entityId === track.wall);
@@ -720,12 +723,18 @@ function snapToTrackLine(target: SnapTarget, lines: readonly TrackLine[]): Found
 }
 
 /**
- * The crossing of two of `lines` from different sources nearest to the point of `target`,
- * connected to nothing, with the guide lines of both through their origins; `null` if there
- * is none.
+ * The crossing of two of `lines` nearest to the point of `target`, connected to nothing: of
+ * two from different sources, with the guide lines of both through their origins; or the
+ * kept point (or user origin) the lines of one source go out from, where they all cross,
+ * exactly on it, with its own hint text, e.g. „Rasterpunkt“ (Spec #114). `null` if there is
+ * none.
  */
 function snapToTrackCrossing(target: SnapTarget, lines: readonly TrackLine[]): Found | null {
-  const crossings = lines.flatMap((line, first) =>
+  const crossings: {
+    crossing: readonly [number, number];
+    lines: readonly TrackLine[];
+    text?: string;
+  }[] = lines.flatMap((line, first) =>
     lines.slice(first + 1).flatMap((other) => {
       if (other.source === line.source) {
         return [];
@@ -734,13 +743,29 @@ function snapToTrackCrossing(target: SnapTarget, lines: readonly TrackLine[]): F
       return crossing === null ? [] : [{ crossing, lines: [line, other] }];
     }),
   );
+  const origins = lines.filter(
+    (line, index) =>
+      line.from !== undefined &&
+      lines.findIndex((earlier) => earlier.source === line.source) === index &&
+      lines.some((other) => other !== line && other.source === line.source),
+  );
+  crossings.unshift(
+    ...origins.map((line) => ({
+      crossing: [line.origin.x, line.origin.y] as const,
+      lines: [],
+      text: line.from,
+    })),
+  );
   const nearest = nearestTo(crossings, target, ({ crossing }) => crossing);
-  return nearest === null
-    ? null
-    : {
-        ...unconnected(nearest.crossing),
-        guides: nearest.lines.map((line) => guideOf(line, line.origin)),
-      };
+  if (nearest === null) {
+    return null;
+  }
+  const { crossing, text } = nearest;
+  return {
+    ...unconnected(crossing),
+    ...(text === undefined ? {} : { text }),
+    guides: nearest.lines.map((line) => guideOf(line, line.origin)),
+  };
 }
 
 /**

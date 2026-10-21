@@ -1,0 +1,99 @@
+/**
+ * Where the shell shows the buttons of the offered actions, for the tests: the only place
+ * the tests know it. When an action moves (e.g. the input aids into a snap palette, or the
+ * reference of „Messen“ into the infobox), only these helpers change.
+ *
+ * - Tools (`group: "tool"`) stand in the toolbar „Werkzeuge“ left of the middle.
+ * - The input aids (`group: "snap"`) stand in the snap palette „Fang-Palette“ below the
+ *   tools.
+ * - The reference of „Messen“ is the field „Bezug“ of the infobox, only while „Messen“ is
+ *   on, with the button „Bezug weiterschalten“.
+ * - Commands stay in the topbar (`getByRole("banner")`), which the tests query directly.
+ */
+
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect } from "vitest";
+
+/** The tools of the floor plan. */
+export type ToolName = "Auswahl" | "Wand" | "Messen";
+
+/** The input aids of M3.2: snapping, grid and user origin. */
+export type SnapName =
+  | "Fang"
+  | "Raster"
+  | "Rasterfang"
+  | "Sonderfang"
+  | "Benutzerursprung setzen"
+  | "Benutzerursprung zurücksetzen";
+
+const TOOLBAR = { name: "Werkzeuge" } as const;
+
+/** The button of the tool `name` in the toolbar; throws if it is not there. */
+export function toolButton(name: ToolName): HTMLElement {
+  return within(screen.getByRole("toolbar", TOOLBAR)).getByRole("button", { name });
+}
+
+/**
+ * Waits for the button of the tool `name` in the toolbar. The toolbar shows a tool only
+ * once the floor plan offers it, after the plan itself.
+ */
+export async function findToolButton(name: ToolName): Promise<HTMLElement> {
+  return within(await screen.findByRole("toolbar", TOOLBAR)).findByRole("button", { name });
+}
+
+/** The button of the tool `name` in the toolbar, or `null` (e.g. while no floor plan is shown). */
+export function queryToolButton(name: ToolName): HTMLElement | null {
+  const toolbar = screen.queryByRole("toolbar", TOOLBAR);
+  return toolbar === null ? null : within(toolbar).queryByRole("button", { name });
+}
+
+const SNAP_PALETTE = { name: "Fang-Palette" } as const;
+
+/** The button of the input aid `name` in the snap palette; throws if it is not there. */
+export function snapButton(name: SnapName): HTMLElement {
+  return within(screen.getByRole("toolbar", SNAP_PALETTE)).getByRole("button", { name });
+}
+
+/**
+ * Waits for the button of the input aid `name` in the snap palette. The user origin is
+ * there only once the floor plan offers it.
+ */
+export async function findSnapButton(name: SnapName): Promise<HTMLElement> {
+  return within(await screen.findByRole("toolbar", SNAP_PALETTE)).findByRole("button", { name });
+}
+
+/** The button of the input aid `name` in the snap palette, or `null`. */
+export function querySnapButton(name: SnapName): HTMLElement | null {
+  const palette = screen.queryByRole("toolbar", SNAP_PALETTE);
+  return palette === null ? null : within(palette).queryByRole("button", { name });
+}
+
+/**
+ * Waits until the reference of „Messen“ shows `name` (e.g. „Bezugslinie“) and can be
+ * switched on.
+ */
+export async function expectMeasureReference(name: string): Promise<void> {
+  const field = await measureReference();
+  await waitFor(() => expect(within(field).getByRole("status")).toHaveTextContent(name));
+  expect(within(field).getByRole("button", { name: "Bezug weiterschalten" })).toBeEnabled();
+}
+
+/** Switches the reference of „Messen“, which shows `name`, on to the next one. */
+export async function switchMeasureReference(name: string): Promise<void> {
+  await expectMeasureReference(name);
+  const field = await measureReference();
+  fireEvent.click(within(field).getByRole("button", { name: "Bezug weiterschalten" }));
+}
+
+/** The field „Bezug“ of the infobox, or `null` while it is not there (without „Messen“). */
+export function queryMeasureReference(): HTMLElement | null {
+  const infobox = screen.queryByRole("group", INFOBOX);
+  return infobox === null ? null : within(infobox).queryByRole("group", { name: "Bezug" });
+}
+
+const INFOBOX = { name: "Infobox" } as const;
+
+async function measureReference(): Promise<HTMLElement> {
+  const infobox = await screen.findByRole("group", INFOBOX);
+  return within(infobox).findByRole("group", { name: "Bezug" });
+}

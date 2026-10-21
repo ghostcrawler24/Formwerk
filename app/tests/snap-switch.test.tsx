@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -41,9 +42,9 @@ function topbar() {
   return within(screen.getByRole("banner"));
 }
 
-/** The switch „Fang“ in the topbar. */
+/** The switch „Fang“. */
 function snapSwitch(): HTMLElement {
-  return topbar().getByRole("button", { name: "Fang" });
+  return snapButton("Fang");
 }
 
 /** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
@@ -51,7 +52,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await topbar().findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   return plan;
 }
 
@@ -84,7 +85,7 @@ test("with „Fang“ off, a wall drawn from beside a wall end starts at the poi
     "Punktfang: Punkte rasten an Wandenden, Mitten, Schnittpunkten und Bezugslinien ein. Shift rastet die Richtung ein, Alt hebt den Punktfang auf.",
   );
   // wall-001 from (0, 0) to (4, 0).
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.click(plan, { clientX: 400, clientY: 300 });
   fireEvent.click(plan, { clientX: 600, clientY: 300 });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
@@ -147,11 +148,11 @@ test("„Fang“ holds for the session across every tab: off stays off in 3D and
 
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
   const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
-  await topbar().findByRole("button", { name: "Wand" });
+  await findToolButton("Wand");
   expect(snapSwitch()).toHaveAttribute("aria-pressed", "false");
 
   // Off there too: a wall from (0, 0) to (4, 0), then one from beside its end.
-  fireEvent.click(topbar().getByRole("button", { name: "Wand" }));
+  fireEvent.click(toolButton("Wand"));
   fireEvent.click(upper, { clientX: 400, clientY: 300 });
   fireEvent.click(upper, { clientX: 600, clientY: 300 });
   await waitFor(() => expect(viewportContent(upper)?.objectIds).toEqual(["wall-001"]));
