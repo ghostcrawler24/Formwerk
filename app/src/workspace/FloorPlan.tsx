@@ -43,7 +43,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * environment while it is visible. The Eingabefeld
  * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
- * in the middle again.
+ * in the middle again. The status bar shows the scale of the plan („1:n“ at 96 CSS px per
+ * inch), anew after every zoom.
  */
 export function FloorPlan({
   storey,
@@ -115,8 +116,16 @@ export function FloorPlan({
         : [{ kind: "userOrigin", point: userOrigin }, ...tools.preview],
     [userOrigin, tools.preview],
   );
-  // The coordinates hold only while the plan is there.
-  useEffect(() => () => contract.setStatus("coordinates", null), [contract]);
+  const followScale = (pixelsPerMetre: number) =>
+    contract.setStatus("scale", formatScale(pixelsPerMetre));
+  // The coordinates and the scale hold only while the plan is there.
+  useEffect(
+    () => () => {
+      contract.setStatus("coordinates", null);
+      contract.setStatus("scale", null);
+    },
+    [contract],
+  );
   // „Alles zeigen“: the button at the plan and Pos1.
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
@@ -135,6 +144,7 @@ export function FloorPlan({
         onDoublePick={tools.onDoublePick}
         onPointer={followPointer}
         onDrag={tools.onDrag}
+        onScale={followScale}
         showAllSignal={showAllSignal}
       />
       <div className="floor-plan-navigation">
@@ -145,6 +155,14 @@ export function FloorPlan({
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
     </div>
   );
+}
+
+/** CSS pixels per metre at 1:1: 96 per inch of 25.4 mm. */
+const SCREEN_PIXELS_PER_METRE = 96 / 0.0254;
+
+/** The scale of a view at `pixelsPerMetre` for the status bar, e.g. „1:76“ at 50 px per metre. */
+function formatScale(pixelsPerMetre: number): string {
+  return `1:${Math.round(SCREEN_PIXELS_PER_METRE / pixelsPerMetre)}`;
 }
 
 /**

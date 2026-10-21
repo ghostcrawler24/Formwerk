@@ -462,6 +462,30 @@ test("the pointer arrives in project coordinates with the scale of the view, als
   expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });
 });
 
+test("the scale goes to onScale when the viewport opens and after each zoom; moving the view keeps it and reports nothing (#87)", () => {
+  const onScale = vi.fn();
+  const { host } = openViewport({ onScale });
+  expect(onScale).toHaveBeenCalledTimes(1);
+  expect(onScale).toHaveBeenLastCalledWith(50);
+
+  // Ten notches closer: about 224 px per metre.
+  fireEvent.wheel(host, { deltaY: -1000, clientX: 400, clientY: 300 });
+  expect(onScale).toHaveBeenCalledTimes(2);
+  expect(onScale).toHaveBeenLastCalledWith(expect.closeTo(224.08, 2));
+  expect(viewportContent(host)?.pixelsPerMetre).toBeCloseTo(224.08, 2);
+
+  // Ten notches further away again: 50 px per metre.
+  fireEvent.wheel(host, { deltaY: 1000, clientX: 400, clientY: 300 });
+  expect(onScale).toHaveBeenLastCalledWith(expect.closeTo(50, 6));
+
+  // Moving the view keeps the scale: no new report.
+  const reports = onScale.mock.calls.length;
+  fireEvent.pointerDown(host, { button: 1, buttons: 4, clientX: 400, clientY: 300, pointerId: 1 });
+  fireEvent.pointerMove(host, { buttons: 4, clientX: 300, clientY: 300, pointerId: 1 });
+  fireEvent.pointerUp(host, { button: 1, clientX: 300, clientY: 300, pointerId: 1 });
+  expect(onScale).toHaveBeenCalledTimes(reports);
+});
+
 /*
  * Navigation (#86): Leertaste + Ziehen mit der linken Maustaste verschiebt, Strg+Mausrad
  * (Pinch am Trackpad) zoomt.

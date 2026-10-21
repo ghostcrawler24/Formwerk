@@ -694,6 +694,11 @@ body {
   color: var(--text);
 }
 
+.statusbar-scale {
+  flex: none;
+  color: var(--text);
+}
+
 /* The values of a measurement, each a button without a frame that copies it. */
 .statusbar-measurement {
   flex: none;

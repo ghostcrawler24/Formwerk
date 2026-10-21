@@ -453,6 +453,11 @@ export interface ViewportOptions {
   readonly onPointer?: (pointer: ViewportPointer) => void;
   /** A drag with the primary button, each move after `onPointer`. */
   readonly onDrag?: (drag: ViewportDrag) => void;
+  /**
+   * The scale of the view, in px per metre: once when the viewport is created and after
+   * every change, e.g. by zooming; moving the view keeps it.
+   */
+  readonly onScale?: (pixelsPerMetre: number) => void;
 }
 
 /**
@@ -644,6 +649,8 @@ export class Viewport {
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
   #pixelsPerMetre = DEFAULT_PIXELS_PER_METRE;
+  /** The scale last reported to {@link ViewportOptions.onScale}. */
+  #reportedScale: number | null = null;
   #width = 0;
   #height = 0;
   /** {@link showAll} waits for the element to get a size. */
@@ -743,6 +750,7 @@ export class Viewport {
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.#resize());
     this.#resizeObserver?.observe(host);
     this.#resize();
+    this.#reportScale();
     live.set(host, this);
   }
 
@@ -1368,7 +1376,16 @@ export class Viewport {
     } else if (this.#preview.some((shape) => SCREEN_BOUND_PREVIEW.has(shape.kind))) {
       this.#drawPreview();
     }
+    this.#reportScale();
     this.#requestRender();
+  }
+
+  /** Reports the scale to {@link ViewportOptions.onScale} if it changed since last time. */
+  #reportScale(): void {
+    if (this.#reportedScale !== this.#pixelsPerMetre) {
+      this.#reportedScale = this.#pixelsPerMetre;
+      this.#options.onScale?.(this.#pixelsPerMetre);
+    }
   }
 
   /** Draws once at the next frame, if there is a renderer. */
