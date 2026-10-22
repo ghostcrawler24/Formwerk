@@ -50,6 +50,7 @@ mod storey_move;
 mod tool_presets;
 mod transform;
 mod wall_creation;
+mod wall_offset;
 
 pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};
 pub use changes::{

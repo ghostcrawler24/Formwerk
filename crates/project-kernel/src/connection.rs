@@ -558,6 +558,12 @@ impl<'a> RecordEdits<'a> {
         Ok([[start_x, start_y], [end_x, end_y]])
     }
 
+    /// `placement.arcAngle` of the wall `wall_id` as edited so far, 0 for a straight wall;
+    /// `None` if it is no wall or the angle is unreadable.
+    pub(crate) fn arc_angle(&self, wall_id: &str) -> Option<f64> {
+        self.wall_json(wall_id).and_then(wall_arc_angle)
+    }
+
     /// Gives the axis point of the wall end `at` the plan position `point`; z stays. Nothing
     /// if the wall has no such axis point.
     pub(crate) fn set_plan_point(&mut self, at: &WallEndRef, point: [f64; 2]) {

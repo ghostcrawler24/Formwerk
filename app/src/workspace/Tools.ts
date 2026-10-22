@@ -27,6 +27,7 @@ import {
 import type { InputAids } from "./InputAids";
 import { useMeasureTool } from "./MeasureTool";
 import { useMoveMode } from "./MoveMode";
+import { useOffsetMode } from "./OffsetMode";
 import type { PetPaletteEntry } from "./PetPalette";
 import {
   OBJECT_SETTINGS_DIALOG,
@@ -160,7 +161,8 @@ export interface Tools {
  * between its ends a new point there, whose next click is its new place, which splits the
  * wall (see {@link useSplitMode}). Beside that click the Pet Palette opens with all actions
  * on the hotspot (see {@link Tools.petPalette}); choosing another there cancels the one on
- * and starts it from the same click, its reference point. It closes with the next click in
+ * and starts it from the same click, its reference point, e.g. „Versetzen“ on the body of
+ * one wall (see {@link useOffsetMode}). It closes with the next click in
  * the plan, the end of the action, every Escape and every cancel of the action. With „Wand“
  * two clicks make a wall (see
  * {@link useWallTool}); switching it on clears the selection. With „Messen“ each click sets a
@@ -321,6 +323,7 @@ export function useTools({
   });
   const corner = useCornerMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const split = useSplitMode({ walls: scene.walls, aids: tracked, handleChange: finished });
+  const offset = useOffsetMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const userOrigin = useUserOriginMode({
     walls: scene.walls,
     aids: tracked,
@@ -380,7 +383,7 @@ export function useTools({
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
    */
-  const modes: readonly EditMode[] = [move, rotate, corner, split];
+  const modes: readonly EditMode[] = [move, rotate, corner, split, offset];
   const editing = modes.find((mode) => mode.active);
   const [palette, setPalette] = useState<OpenPalette | null>(null);
   // The palette goes with the end of the action on, e.g. with Enter in the Eingabefeld.
@@ -442,7 +445,17 @@ export function useTools({
       },
       moving,
     ],
-    body: [moving, rotating],
+    body: [
+      moving,
+      rotating,
+      {
+        name: "Versetzen",
+        shortcut: null,
+        refusal: () =>
+          selection.ids.size === 1 ? null : "Nur eine Wand auf einmal lässt sich versetzen.",
+        start: (pointer, hotspot) => offset.start(pointer, hotspot),
+      },
+    ],
   };
 
   /** Cancels a begun mode, the Pet Palette left open. Whether one was on. */

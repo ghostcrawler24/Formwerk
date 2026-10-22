@@ -370,6 +370,19 @@ export interface BackendClient {
   switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
+   * „Versetzen“ (#149): the wall `wallId` goes `distance` metres across its axis, positive to
+   * its left seen from its start to its end, in parallel or, on an arc, concentrically with
+   * the same arc angle; the thickness stays. Straight neighbours connected at its corners
+   * that are not parallel follow to the new intersection and stay connected; other
+   * connections whose ends part and T joints whose end leaves the reference line dissolve.
+   * Accepted, it is the Undo Step „Versetzen“, unless the distance is 0; blocked, `message`
+   * reads „Die Wand wurde nicht versetzt: …“. An ID that is no wall, a distance that is not
+   * finite and an arc offset onto its centre are an error with the kernel's text
+   * („invalid change: …“), and nothing is written.
+   */
+  offsetWall(wallId: string, distance: number): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
    * „Auf Geschoss verschieben“ (`copy` false) of the components `entityIds` to the one
    * Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in
    * `storeys`. The plan and the offset from the Base Storey stay, z follows the new

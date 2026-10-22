@@ -69,8 +69,8 @@ pub(crate) fn join_corners(
 }
 
 /// Where the lines through the axes `a` and `b` cross; `None` if they are parallel (or an
-/// axis has no length).
-fn intersection(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<[f64; 2]> {
+/// axis has no length). Also the corner that „Versetzen“ moves a neighbour to.
+pub(crate) fn intersection(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<[f64; 2]> {
     let direction = |[start, end]: [[f64; 2]; 2]| [end[0] - start[0], end[1] - start[1]];
     let cross = |u: [f64; 2], v: [f64; 2]| u[0] * v[1] - u[1] * v[0];
     let (da, db) = (direction(a), direction(b));

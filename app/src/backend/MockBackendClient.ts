@@ -37,6 +37,7 @@ import type {
 } from "./BackendClient";
 import {
   WALL_ENDS,
+  axisArc,
   axisLength,
   axisPoint,
   endIndex,
@@ -2511,6 +2512,125 @@ export class MockBackendClient implements BackendClient {
       this.#wallCounters.set(folder, wallNumber);
     }
     const entries = this.#record({ name: "Stutzen", before: project, after: changed });
+    return accepted(this.#state(changed), entries);
+  }
+
+  /**
+   * Offsets the wall `wallId` like the kernel („Versetzen“): both axis points go `distance`
+   * across to its left (radially on an arc, which keeps its arc angle), rounded to 1e-9 m.
+   * At each end the straight neighbours follow to where their line crosses the new one (the
+   * first places the end; on an arc only a radial neighbour, through the new end) and stay
+   * connected; every other connection whose ends no longer meet dissolves, and so does
+   * every T joint on the body of the offset wall. Unlike the kernel, the T joints of its own
+   * ends stay. With the kernel's texts for the invalid changes; a distance of 0 is no Undo
+   * Step.
+   */
+  offsetWall(wallId: string, distance: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    if (!Number.isFinite(distance)) {
+      return error(
+        `invalid change: offsetting ${wallId} needs a finite distance, not ${distance}`,
+      );
+    }
+    const walls = project.scenes.flatMap((scene) => scene.walls);
+    const wall = walls.find((candidate) => candidate.entityId === wallId);
+    if (wall === undefined) {
+      return error(`invalid change: ${wallId} is no wall of the project`);
+    }
+    if (distance === 0) {
+      return accepted(this.#state(project));
+    }
+    const arc = axisArc(wall);
+    if (arc !== null && arc.radius - Math.sign(arc.sweep) * distance <= 1e-9) {
+      return error(
+        `invalid change: offsetting the arc wall ${wallId} by ${distance} m reaches the centre of its arc`,
+      );
+    }
+
+    const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
+    const lefts = leftAtEnds(wall);
+    const axis: SceneWall["axis"] = [
+      [round(wall.axis[0][0] + lefts[0].x * distance), round(wall.axis[0][1] + lefts[0].y * distance)],
+      [round(wall.axis[1][0] + lefts[1].x * distance), round(wall.axis[1][1] + lefts[1].y * distance)],
+    ];
+    // The new axes of the walls that change, the offset wall last.
+    const moved = new Map<string, SceneWall["axis"]>();
+    for (const end of WALL_ENDS) {
+      let placed = false;
+      for (const partner of wall.connections[end]) {
+        const other = walls.find((candidate) => candidate.entityId === partner.wallId);
+        if (other === undefined || other.entityId === wallId || (other.arcAngle ?? 0) !== 0) {
+          continue;
+        }
+        const point = axisPoint(axis, end);
+        const corner =
+          arc === null
+            ? intersection(axis, other.axis)
+            : onLineOfAxis(other.axis, point, 1e-6)
+              ? ([point[0], point[1]] as [number, number])
+              : null;
+        if (corner === null) {
+          continue;
+        }
+        if (!placed) {
+          axis[endIndex(end)] = corner;
+          placed = true;
+        }
+        const otherAxis = moved.get(other.entityId) ?? other.axis;
+        const next: SceneWall["axis"] = [otherAxis[0], otherAxis[1]];
+        next[endIndex(partner.end)] = corner;
+        moved.set(other.entityId, next);
+      }
+    }
+    moved.set(wallId, axis);
+
+    const pointOf = ({ wallId: id, end }: WallEndRef) => {
+      const found = walls.find((candidate) => candidate.entityId === id);
+      return found === undefined ? undefined : axisPoint(moved.get(id) ?? found.axis, end);
+    };
+    const meet = (own: WallEndRef, partner: WallEndRef) => {
+      const [a, b] = [pointOf(own), pointOf(partner)];
+      return a === undefined || b === undefined || Math.hypot(a[0] - b[0], a[1] - b[1]) <= 1e-9;
+    };
+    const changedWall = (other: SceneWall): SceneWall => {
+      const ends = (end: WallEnd) =>
+        other.connections[end].filter((partner) => meet({ wallId: other.entityId, end }, partner));
+      const { body, startOnBody, endOnBody } = other.connections;
+      const notOffset = (ids: string[]) => ids.filter((id) => id !== wallId);
+      return {
+        ...other,
+        axis: moved.get(other.entityId) ?? other.axis,
+        connections: {
+          start: ends("start"),
+          end: ends("end"),
+          ...(startOnBody === undefined ? {} : { startOnBody: notOffset(startOnBody) }),
+          ...(endOnBody === undefined ? {} : { endOnBody: notOffset(endOnBody) }),
+          ...(body === undefined || other.entityId === wallId ? {} : { body }),
+        },
+      };
+    };
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => {
+        const changedWalls = scene.walls.map(changedWall);
+        return {
+          ...scene,
+          walls: changedWalls,
+          meshes: scene.meshes.map((mesh) => {
+            const offset = changedWalls.find(({ entityId }) => entityId === mesh.entityId);
+            return offset === undefined || !moved.has(mesh.entityId)
+              ? mesh
+              : rebuiltMesh(mesh, offset);
+          }),
+        };
+      }),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    const entries = this.#record({ name: "Versetzen", before: project, after: changed });
     return accepted(this.#state(changed), entries);
   }
 

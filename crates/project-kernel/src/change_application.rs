@@ -23,6 +23,7 @@ use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::storey_move::move_to_storeys;
 use crate::transform::{ObjectTransform, transform_objects};
 use crate::wall_creation::{WallChain, create_wall, create_walls};
+use crate::wall_offset::offset_wall;
 use crate::wall_split::{WallSplit, split_wall};
 use crate::wall_trim::{WallTrim, trim_wall};
 use crate::writing::write_changed_records;
@@ -107,6 +108,15 @@ pub enum ProjectChange {
     /// the connected ends go along their axes to where the reference lines cross now. An ID that is no wall, or a wall
     /// without readable parameters or with an axis of length zero, is an invalid change.
     SwitchReferenceSides(Vec<String>),
+    /// „Versetzen“: the wall `wall_id` goes `distance` metres across its axis, positive to
+    /// its left (seen from its start to its end), in parallel or, on an arc, concentrically
+    /// with the same arc angle; z and the thickness stay. Straight neighbours connected at
+    /// its corners that are not parallel follow to the new intersection and stay connected;
+    /// other connections whose ends part and T joints whose end leaves the reference line
+    /// dissolve. A distance of 0 changes nothing. A distance that is not finite, an ID that
+    /// is no wall, an axis of length zero and an arc offset onto its centre are an invalid
+    /// change.
+    OffsetWall { wall_id: String, distance: f64 },
     /// „Auf Geschoss verschieben“ (`copy` false) of the 3D Objects `entity_ids` (at least
     /// one) to the one Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each
     /// Storey in `storeys` (at least one). The plan stays; `references.baseStorey` names the
@@ -336,6 +346,9 @@ pub fn apply_change(
         ProjectChange::ChangeStoreys(storeys) => change_storeys(&snapshot, storeys),
         ProjectChange::SwitchReferenceSides(wall_ids) => {
             switch_reference_sides(&snapshot, wall_ids).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::OffsetWall { wall_id, distance } => {
+            offset_wall(&snapshot, wall_id, *distance).map(|records| (Vec::new(), records))
         }
         ProjectChange::MoveToStoreys {
             entity_ids,

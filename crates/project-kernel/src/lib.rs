@@ -29,6 +29,7 @@ mod storey_move;
 mod transform;
 mod validation;
 mod wall_creation;
+mod wall_offset;
 mod wall_split;
 mod wall_trim;
 mod writing;

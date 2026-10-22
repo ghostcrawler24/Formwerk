@@ -408,6 +408,25 @@ pub fn switch_reference_sides(
         .map_err(ErrorMessage::from)
 }
 
+/// „Versetzen“: the wall `wall_id` of the open project goes `distance` metres across its
+/// axis, positive to its left seen from its start to its end, in parallel or, on an arc,
+/// concentrically. Straight neighbours at its corners follow to the new intersection and
+/// stay connected; T joints whose end leaves the reference line dissolve. An accepted
+/// change is the Undo Step „Versetzen“; a distance of 0 changes nothing and is none. An
+/// error means there is no open project, the ID names no wall, the distance is not finite
+/// or an arc would be offset onto its centre.
+#[tauri::command]
+#[specta::specta]
+pub fn offset_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_id: String,
+    distance: f64,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .offset_wall(&wall_id, distance)
+        .map_err(ErrorMessage::from)
+}
+
 /// „Auf Geschoss verschieben“ (`copy` false) of the components `entity_ids` to the one
 /// Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in
 /// `storeys`: the plan and the offset from the Base Storey stay, z follows the new

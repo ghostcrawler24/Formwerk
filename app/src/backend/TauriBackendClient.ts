@@ -137,6 +137,10 @@ export class TauriBackendClient implements BackendClient {
     return commands.transformObjects(transform);
   }
 
+  offsetWall(wallId: string, distance: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.offsetWall(wallId, distance);
+  }
+
   joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.joinCorners(wallIds);
   }
