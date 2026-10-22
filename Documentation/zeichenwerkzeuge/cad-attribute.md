@@ -11,7 +11,7 @@ Alle Längen in m, Winkel in Grad, Stiftdicken in mm auf dem Papier.
 
 | Datei | ID-Präfix | Felder eines Eintrags |
 | --- | --- | --- |
-| `cad/layers.json` | `layer-` | `id`, `name`, `visible` (`true`/`false`) |
+| `cad/layers.json` | `layer-` | `id`, `name`, `visible` (`true`/`false`); `wireframe` (`true`/`false`, fehlt = `false`, seit [#172](https://github.com/ghostcrawler24/Formwerk/issues/172)) |
 | `cad/pen-sets.json` | `pen-set-` | `id`, `name`, `pens: [{ number, color, width }]`: Nummer 1–255, im Stiftset eindeutig; Farbe `#rrggbb`; Dicke > 0. In M3 gibt es genau ein Stiftset „Standard“; weitere kommen mit den Saved Views (M14). |
 | `cad/hatch-patterns.json` | `hatch-` | `id`, `name`, `kind` (`solid` oder `lines`), `lines: [{ angle, spacing, offset }]` (nur bei `lines`, mindestens eine Linienschar, `spacing` > 0), `scale` (`paper`: Abstände in mm auf dem Papier; `model`: in m), `foregroundPen`, `backgroundPen` (Nummer oder `null` = transparent), `opacity` (0–100, Mischschraffur) |
 | `cad/surfaces.json` | `surface-` | `id`, `name`, `color` (`#rrggbb`), `texture` (`null` oder `builtin:<name>`), `textureSize: [w, h]` (> 0), `roughness`, `metalness`, `transparency` (je 0–1) |
@@ -85,7 +85,7 @@ Kriterien-Sets (`criteriaSet`, [#161](https://github.com/ghostcrawler24/Formwerk
 
 ## Layer
 
-**Stand:** Beschlossen am 21.10.2026 (EB1–EB7, [Archicad-Kernfunktionen](../archicad-funktionen.md)), nicht gebaut. Gebaut sind nur Name und `visible`.
+**Stand:** Beschlossen am 21.10.2026 (EB1–EB7, [Archicad-Kernfunktionen](../archicad-funktionen.md)), nicht gebaut. Gebaut sind nur Name und `visible`. Seit [#172](https://github.com/ghostcrawler24/Formwerk/issues/172) auch *3D als Drahtmodell* (`wireframe`).
 
 Wie in Archicad hat jeder Layer:
 
@@ -101,6 +101,7 @@ Wie in Archicad hat jeder Layer:
 - **Ebenen-Panel:** Im linken Navigator, dazu am Element per Rechtsklick „Layer ausblenden“, „Layer sperren“, „alle anderen ausblenden“ (siehe [UI](../ui/ui-README.md#linkes-panel-navigator-und-git)).
 - **Layer neuer Elemente:** kommt aus der Werkzeug-Voreinstellung (pro Nutzer). Als Option landen alle neuen Elemente auf einer **aktiven Ebene**; welche das ist, gilt nur lokal für den Nutzer. Damit entfällt die feste Regel „Wand anlegen setzt den Layer *Wand*“, sobald es Werkzeug-Voreinstellungen mit Layer gibt.
 - **Layouts** haben eigene Layer-Einstellungen, unabhängig vom Modell (mit M14).
+- **3D als Drahtmodell, wie gebaut** ([#172](https://github.com/ghostcrawler24/Formwerk/issues/172)): Feld `wireframe` in `cad/layers.json`, `true` oder `false`; fehlt es, gilt `false`, ein Projekt aus M3 bleibt ohne Umschreiben gültig (sonst `Layer layer-001 wireframe must be true or false`). Im Layer-Editor heißt es *3D als Drahtmodell*, ein neuer Layer beginnt mit `false`. Wände auf einem solchen Layer zeigt die *3D*-View in beiden Darstellungsarten nur als Kanten; der Grundriss bleibt gleich. Die Szene trägt den Wert an jedem Mesh der Wand (`wireframe`), aus dem Layer zur Zeit der Szene. Er steht nicht im Cache-Key der Wand, Umschalten schickt also keine Wand an die Geometry Engine.
 
 ## Linientypen
 

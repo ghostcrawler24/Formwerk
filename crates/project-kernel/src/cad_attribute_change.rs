@@ -85,6 +85,11 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
     match kind {
         CadAttributeKind::Layer => {
             list.push(parameter("visible", "Sichtbar", ParameterKind::Switch));
+            list.push(parameter(
+                "wireframe",
+                "3D als Drahtmodell",
+                ParameterKind::Switch,
+            ));
         }
         CadAttributeKind::PenSet => list.push(parameter(
             "pens",
@@ -301,6 +306,7 @@ pub fn new_cad_attribute_values(
             value: match parameter.key.as_str() {
                 "name" => text(name),
                 "visible" => Some(ParameterValue::Switch(true)),
+                "wireframe" => Some(ParameterValue::Switch(false)),
                 "pens" => Some(ParameterValue::Rows(vec![vec![
                     cell("number", number(1.0)),
                     cell("color", text("#000000")),
@@ -338,17 +344,27 @@ pub fn new_cad_attribute_values(
         .collect()
 }
 
-/// The values of `entry` for each parameter of the list of its kind, in its order; `None`
-/// where the entry has none.
+/// The values of `entry` for each parameter of the list of its kind, in its order; where the
+/// entry has none, the standard value of the field (see [`standard_value`]) or `None`.
 pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
     cad_attribute_parameter_list(entry.kind())
         .into_iter()
         .map(|parameter| ParameterSetting {
             value: field_at(entry.json(), parameter.key.split('.'))
-                .and_then(|value| value_of(value, &parameter.kind)),
+                .and_then(|value| value_of(value, &parameter.kind))
+                .or_else(|| standard_value(entry.kind(), &parameter.key)),
             key: parameter.key,
         })
         .collect()
+}
+
+/// The value the field `key` of an entry of `kind` has while the entry does not name it,
+/// e.g. a Layer's `wireframe`, `false`; `None` for a field without a standard value.
+fn standard_value(kind: CadAttributeKind, key: &str) -> Option<ParameterValue> {
+    match (kind, key) {
+        (CadAttributeKind::Layer, "wireframe") => Some(ParameterValue::Switch(false)),
+        _ => None,
+    }
 }
 
 /// The field at `path` (keys and array indices) below `json`.
@@ -450,17 +466,33 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
 /// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer that is hidden
 /// (`visible` false). They are left out of every scene.
 pub fn objects_on_hidden_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
-    let hidden: BTreeSet<&str> = snapshot
+    objects_on_layers_where(snapshot, "visible", false)
+}
+
+/// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer shown as wireframe
+/// (`wireframe` true; without it, false): the 3D view draws only their edges.
+pub fn objects_on_wireframe_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
+    objects_on_layers_where(snapshot, "wireframe", true)
+}
+
+/// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer with `field` equal to
+/// `value`.
+fn objects_on_layers_where(
+    snapshot: &ProjectSnapshot,
+    field: &str,
+    value: bool,
+) -> BTreeSet<String> {
+    let layers: BTreeSet<&str> = snapshot
         .cad_attributes()
         .iter()
         .filter(|entry| entry.kind() == CadAttributeKind::Layer)
-        .filter(|layer| layer.json().get("visible").and_then(Value::as_bool) == Some(false))
+        .filter(|layer| layer.json().get(field).and_then(Value::as_bool) == Some(value))
         .map(CadAttribute::id)
         .collect();
     snapshot
         .object_records()
         .filter_map(|record| record.json())
-        .filter(|json| string_field(json, "layerRef").is_some_and(|layer| hidden.contains(layer)))
+        .filter(|json| string_field(json, "layerRef").is_some_and(|layer| layers.contains(layer)))
         .filter_map(|json| string_field(json, "id").map(str::to_string))
         .collect()
 }

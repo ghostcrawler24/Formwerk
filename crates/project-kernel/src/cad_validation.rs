@@ -62,7 +62,7 @@ pub(crate) fn validate_cad_records(
             };
             check.string(entry, "name");
             match kind {
-                CadAttributeKind::Layer => check.boolean(entry, "visible"),
+                CadAttributeKind::Layer => check.layer(entry),
                 CadAttributeKind::PenSet => check.pen_set(entry),
                 CadAttributeKind::HatchPattern => check.hatch_pattern(entry),
                 CadAttributeKind::Surface => check.surface(entry),
@@ -231,6 +231,13 @@ impl EntryCheck<'_> {
         }
     }
 
+    /// Like [`Self::boolean`], but `field` may be missing: then it has its standard value.
+    fn optional_boolean(&mut self, entry: &Value, field: &str) {
+        if entry.get(field).is_some() {
+            self.boolean(entry, field);
+        }
+    }
+
     /// `field` is a number within `low..=high`.
     fn number_in(&mut self, entry: &Value, field: &str, low: f64, high: f64) {
         let valid = entry
@@ -288,6 +295,12 @@ impl EntryCheck<'_> {
             }
             Some(_) => {}
         }
+    }
+
+    /// A Layer: `visible`, and `wireframe` (standard `false`).
+    fn layer(&mut self, entry: &Value) {
+        self.boolean(entry, "visible");
+        self.optional_boolean(entry, "wireframe");
     }
 
     fn pen_set(&mut self, entry: &Value) {

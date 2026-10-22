@@ -47,7 +47,8 @@ fn a_layer_has_a_name_and_is_visible_or_not() {
         keys,
         [
             ("name", &ParameterKind::Text),
-            ("visible", &ParameterKind::Switch)
+            ("visible", &ParameterKind::Switch),
+            ("wireframe", &ParameterKind::Switch)
         ]
     );
 }
@@ -261,7 +262,15 @@ fn the_values_of_an_entry_follow_its_parameter_list() {
     let snapshot = load_project(fixture.path()).unwrap();
     let layer = &snapshot.cad_attributes()[0];
 
-    assert_eq!(cad_attribute_values(layer), [name("Wand"), visible(true)]);
+    assert_eq!(
+        cad_attribute_values(layer),
+        [
+            name("Wand"),
+            visible(true),
+            // The standard set writes no wireframe; without it, it is false (#172).
+            set("wireframe", ParameterValue::Switch(false))
+        ]
+    );
 }
 
 #[test]

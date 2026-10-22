@@ -5,18 +5,19 @@
 //! reference side, connections). For the floor plan it holds the walls' cut at the cut
 //! plane, with the tables of the Hatch Patterns and pens it is drawn with. For the 3D
 //! view, the scene of all Storeys holds the meshes of every Storey together.
-//! Components on a hidden Layer are left out of every scene.
+//! Components on a hidden Layer are left out of every scene. The meshes of components on a
+//! Layer shown as wireframe say so; the 3D view draws only their edges.
 //!
 //! Only changed walls are built again (ADR 0004): the meshes stay in memory under the
 //! kernel's cache key of the wall, and only a wall with a key the orchestrator does not
 //! know yet goes to the engine. `.cache/` on disk comes later.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, WallBody};
 use project_kernel::{
     ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_pens,
-    derive_surfaces, derive_wall_parameters, objects_on_hidden_layers,
+    derive_surfaces, derive_wall_parameters, objects_on_hidden_layers, objects_on_wireframe_layers,
 };
 use serde::{Deserialize, Serialize};
 
@@ -359,6 +360,10 @@ pub struct SceneMesh {
     /// ID of the Surface of the layer's Building Material (see the Storey's `surfaces`);
     /// `null` for a layer without one.
     pub surface_id: Option<String>,
+    /// Whether the 3D Object lies on a Layer shown as wireframe („3D als Drahtmodell“): the
+    /// 3D view then draws only the mesh's edges. The floor plan does not use it. It comes
+    /// from the Layer as it is now and is not part of the wall's cache key.
+    pub wireframe: bool,
 }
 
 /// Geometry hint: a wall the geometry engine could not turn into a display mesh. It
@@ -386,6 +391,16 @@ impl SceneMesh {
                 .get(layer_index)
                 .and_then(|layer| layer.surface())
                 .map(str::to_string),
+            wireframe: false,
+        }
+    }
+
+    /// A copy of the mesh, kept in memory under the wall's cache key, as the scene shows it
+    /// now: wireframe if its 3D Object is one of `wireframe_objects`.
+    fn as_shown(&self, wireframe_objects: &BTreeSet<String>) -> Self {
+        Self {
+            wireframe: wireframe_objects.contains(&self.entity_id),
+            ..self.clone()
         }
     }
 }
@@ -452,11 +467,12 @@ impl WallMeshes {
         }
 
         let built = |wall: &WallParameters| &self.built[cache_key(wall)];
+        let wireframe = objects_on_wireframe_layers(snapshot);
         let meshes_of = |walls: &mut dyn Iterator<Item = &WallParameters>| -> Vec<SceneMesh> {
             walls
                 .filter_map(|wall| built(wall).as_ref().ok())
                 .flatten()
-                .cloned()
+                .map(|mesh| mesh.as_shown(&wireframe))
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);

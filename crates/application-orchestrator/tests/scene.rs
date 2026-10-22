@@ -4,9 +4,10 @@
 use std::fs;
 
 use application_orchestrator::{
-    ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind, ProjectState,
-    SceneCutPolygon, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    SceneSurface, SceneWall, WallConnections, WallEnd, WallEndRef,
+    CadAttributeEdit, ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind,
+    ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneHatchLine,
+    SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall, WallConnections,
+    WallEnd, WallEndRef,
 };
 
 mod support;
@@ -37,6 +38,7 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             indices: vec![0, 1, 2],
             layer_index: 0,
             surface_id: None,
+            wireframe: false,
         },
         "the scene holds the engine's mesh as number sequences in project coordinates"
     );
@@ -732,6 +734,112 @@ fn walls_connected_at_an_l_corner_are_cut_on_it_and_a_change_of_one_builds_both_
     assert_eq!(
         outline_of(&state, "wall-001"),
         [[0.0, -0.12], [4.15, -0.12], [3.85, 0.12], [0.0, 0.12]]
+    );
+}
+
+#[test]
+fn the_meshes_of_a_wall_on_a_wireframe_layer_are_wireframe_and_switching_builds_no_wall() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    // wall-002 on the upper Storey lies on the Layer „Möbel“, shown as wireframe.
+    project.write(
+        "cad/layers.json",
+        r#"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    { "id": "layer-001", "name": "Wand", "visible": true },
+    { "id": "layer-002", "name": "Möbel", "visible": true, "wireframe": true }
+  ]
+}
+"#,
+    );
+    let wall_002 = fs::read_to_string(project.path().join("objects/wall-002/object.json")).unwrap();
+    project.write(
+        "objects/wall-002/object.json",
+        wall_002.replace("layer-001", "layer-002"),
+    );
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    let wireframe = |state: &ProjectState| -> Vec<(String, bool)> {
+        state
+            .all_storeys_scene
+            .meshes
+            .iter()
+            .chain(state.scenes.iter().flat_map(|scene| &scene.meshes))
+            .map(|mesh| (mesh.entity_id.clone(), mesh.wireframe))
+            .collect()
+    };
+    let plans = |state: &ProjectState| -> Vec<(Vec<SceneCutPolygon>, Vec<SceneOutline>)> {
+        state
+            .scenes
+            .iter()
+            .map(|scene| (scene.cut_polygons.clone(), scene.outlines.clone()))
+            .collect()
+    };
+
+    let opened = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(opened.diagnostics, []);
+    let wall = |id: &str, wireframe: bool| (id.to_string(), wireframe);
+    assert_eq!(
+        wireframe(&opened),
+        [
+            // The scene of all Storeys, then the ground and the upper Storey.
+            wall("wall-001", false),
+            wall("wall-002", true),
+            wall("wall-003", false),
+            wall("wall-001", false),
+            wall("wall-003", false),
+            wall("wall-002", true),
+        ]
+    );
+    let built = engine.built_walls();
+
+    let changed = orchestrator
+        .change_cad_attributes(&[
+            CadAttributeEdit::Change {
+                id: "layer-001".to_string(),
+                settings: vec![ParameterSetting {
+                    key: "wireframe".to_string(),
+                    value: Some(ParameterValue::Switch(true)),
+                }],
+            },
+            CadAttributeEdit::Change {
+                id: "layer-002".to_string(),
+                settings: vec![ParameterSetting {
+                    key: "wireframe".to_string(),
+                    value: Some(ParameterValue::Switch(false)),
+                }],
+            },
+        ])
+        .unwrap();
+
+    assert_eq!(
+        changed.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        changed.message
+    );
+    assert_eq!(
+        wireframe(&changed.state),
+        [
+            wall("wall-001", true),
+            wall("wall-002", false),
+            wall("wall-003", true),
+            wall("wall-001", true),
+            wall("wall-003", true),
+            wall("wall-002", false),
+        ]
+    );
+    assert_eq!(
+        engine.built_walls(),
+        built,
+        "switching the wireframe sends no wall to the engine"
+    );
+    assert_eq!(
+        plans(&changed.state),
+        plans(&opened),
+        "the floor plan stays as it is"
     );
 }
 

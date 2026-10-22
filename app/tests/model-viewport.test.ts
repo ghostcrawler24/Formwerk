@@ -76,9 +76,9 @@ test("the 3D view shows every component once, each layer in the colour of its Su
   expect(content?.projection).toBe("perspective");
   expect(content?.objectIds).toEqual(["wall-001", "wall-002"]);
   expect(content?.layers).toEqual([
-    { entityId: "wall-001", layerIndex: 0, color: "#f5f5f0" },
-    { entityId: "wall-001", layerIndex: 1, color: "#a6a6a6" },
-    { entityId: "wall-002", layerIndex: 0, color: MODEL_DEFAULT_COLOR },
+    { entityId: "wall-001", layerIndex: 0, color: "#f5f5f0", faces: true, edges: true },
+    { entityId: "wall-001", layerIndex: 1, color: "#a6a6a6", faces: true, edges: true },
+    { entityId: "wall-002", layerIndex: 0, color: MODEL_DEFAULT_COLOR, faces: true, edges: true },
   ]);
 });
 
@@ -225,12 +225,16 @@ test("fully rendered, each layer gets the PBR material of its Surface with textu
         metalness: 0,
         opacity: 1,
       },
+      faces: true,
+      edges: false,
     },
     {
       entityId: "wall-001",
       layerIndex: 1,
       color: "#8a8f96",
       material: { texture: null, textureSize: [1, 1], roughness: 0.3, metalness: 1, opacity: 0.5 },
+      faces: true,
+      edges: false,
     },
   ]);
 
@@ -253,6 +257,8 @@ test("the display mode stays for a new scene, and a Surface without material val
     layerIndex: 0,
     color: MODEL_DEFAULT_COLOR,
     material: { texture: null, textureSize: [1, 1], roughness: 1, metalness: 0, opacity: 1 },
+    faces: true,
+    edges: false,
   });
 });
 

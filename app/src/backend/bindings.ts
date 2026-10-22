@@ -1236,7 +1236,13 @@ layerIndex: number;
  * ID of the Surface of the layer's Building Material (see the Storey's `surfaces`);
  * `null` for a layer without one.
  */
-surfaceId: string | null }
+surfaceId: string | null; 
+/**
+ * Whether the 3D Object lies on a Layer shown as wireframe („3D als Drahtmodell“): the
+ * 3D view then draws only the mesh's edges. The floor plan does not use it. It comes
+ * from the Layer as it is now and is not part of the wall's cache key.
+ */
+wireframe: boolean }
 /**
  * A closed outline in the floor plan, drawn with a pen.
  */

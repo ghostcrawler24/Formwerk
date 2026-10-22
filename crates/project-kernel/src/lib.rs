@@ -42,7 +42,7 @@ mod writing;
 pub use axis_arc::AxisArc;
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
-    new_cad_attribute_values, objects_on_hidden_layers,
+    new_cad_attribute_values, objects_on_hidden_layers, objects_on_wireframe_layers,
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, wall_layer};
 pub use change_application::{

@@ -51,7 +51,8 @@ fn the_layers_come_with_their_parameter_list_values_and_usages() {
             .collect::<Vec<_>>(),
         [
             ("name", ParameterKind::Text),
-            ("visible", ParameterKind::Switch)
+            ("visible", ParameterKind::Switch),
+            ("wireframe", ParameterKind::Switch)
         ]
     );
     assert_eq!(layers.entries.len(), 1);

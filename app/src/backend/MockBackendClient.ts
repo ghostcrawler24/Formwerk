@@ -229,7 +229,11 @@ function mockAttributeParameters(
   const name = parameter("name", "Name", "text");
   switch (kind) {
     case "layer":
-      return [name, parameter("visible", "Sichtbar", "switch")];
+      return [
+        name,
+        parameter("visible", "Sichtbar", "switch"),
+        parameter("wireframe", "3D als Drahtmodell", "switch"),
+      ];
     case "penSet":
       return [
         name,
@@ -384,6 +388,14 @@ function withoutRowPositions(value: ParameterValue | null): ParameterValue | nul
   return Array.isArray(value) ? value.map((row) => row.filter(({ key }) => key !== ROW)) : value;
 }
 
+/**
+ * The value the field `key` of an entry of `kind` has while the entry does not name it, like
+ * the kernel's, e.g. a Layer's `wireframe`, `false`; `null`: none.
+ */
+function mockStandardAttributeValue(kind: CadAttributeKind, key: string): ParameterValue | null {
+  return kind === "layer" && key === "wireframe" ? false : null;
+}
+
 /** The values a new entry of `kind` starts with, like the kernel's. */
 function mockNewAttributeValues(
   kind: CadAttributeKind,
@@ -392,7 +404,7 @@ function mockNewAttributeValues(
   const first = (of: CadAttributeKind) => attributes[of][0]?.id ?? null;
   switch (kind) {
     case "layer":
-      return { name: "Neuer Layer", visible: true };
+      return { name: "Neuer Layer", visible: true, wireframe: false };
     case "penSet":
       return { name: "Neues Stiftset", pens: [mockRow({ number: 1, color: "#000000", width: 0.25 })] };
     case "hatchPattern":
@@ -1607,7 +1619,7 @@ export class MockBackendClient implements BackendClient {
     ): ObjectParameter[] =>
       mockAttributeParameters(kind, this.#attributes).map(({ key }) => ({
         key,
-        value: values[key] ?? null,
+        value: values[key] ?? mockStandardAttributeValue(kind, key),
         varied: false,
       }));
     return Promise.resolve({
@@ -3313,27 +3325,18 @@ export class MockBackendClient implements BackendClient {
    * Steps, the floor plan of each Storey (see {@link withMockPlan}) and the scene of all
    * Storeys made from its Storeys' scenes, for an answer. Walls on a hidden Layer are left
    * out of every scene, like in the core; the mock keeps them in `project`, so that they
-   * come back when the Layer is shown again.
+   * come back when the Layer is shown again. The meshes of walls on a Layer shown as
+   * wireframe are wireframe.
    */
   #state(project: ProjectState): ProjectState {
     const copy = structuredClone(project);
-    const hiddenLayers = new Set(
-      this.#attributes.layer
-        .filter((layer) => layer.values.visible === false)
-        .map((layer) => layer.id),
-    );
-    const hidden = new Set(
-      copy.scenes
-        .flatMap((scene) => scene.walls)
-        .map((wall) => wall.entityId)
-        .filter((id) => {
-          const layer = this.#wallParameters(project, id)?.layerRef;
-          return typeof layer === "string" && hiddenLayers.has(layer);
-        }),
-    );
+    const hidden = this.#wallsOnLayers(project, (layer) => layer.values.visible === false);
+    const wireframe = this.#wallsOnLayers(project, (layer) => layer.values.wireframe === true);
     const shown = copy.scenes.map((scene) => ({
       ...scene,
-      meshes: scene.meshes.filter((mesh) => !hidden.has(mesh.entityId)),
+      meshes: scene.meshes
+        .filter((mesh) => !hidden.has(mesh.entityId))
+        .map((mesh) => ({ ...mesh, wireframe: wireframe.has(mesh.entityId) })),
       walls: scene.walls.filter((wall) => !hidden.has(wall.entityId)),
     }));
     return {
@@ -3344,6 +3347,23 @@ export class MockBackendClient implements BackendClient {
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,
     };
+  }
+
+  /** The IDs of the walls of `project` on a Layer for which `which` holds. */
+  #wallsOnLayers(
+    project: ProjectState,
+    which: (layer: MockAttributeEntry) => boolean,
+  ): Set<string> {
+    const layers = new Set(this.#attributes.layer.filter(which).map((layer) => layer.id));
+    return new Set(
+      project.scenes
+        .flatMap((scene) => scene.walls)
+        .map((wall) => wall.entityId)
+        .filter((id) => {
+          const layer = this.#wallParameters(project, id)?.layerRef;
+          return typeof layer === "string" && layers.has(layer);
+        }),
+    );
   }
 
   /**
@@ -3631,6 +3651,7 @@ export function mockWallMesh(
     indices: [],
     layerIndex: 0,
     surfaceId: null,
+    wireframe: false,
   };
   const face = (corners: [number, number, number][], normal: [number, number, number]) => {
     const first = mesh.positions.length / 3;

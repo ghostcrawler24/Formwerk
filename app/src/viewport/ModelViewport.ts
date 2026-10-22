@@ -5,9 +5,10 @@
  * from the camera. Fully rendered (voll gerendert), each layer has the PBR material of its
  * Surface: the supplied texture by box mapping in the texture size, tinted by the colour,
  * with roughness, metalness and transparency, lit by the sun, which casts shadows on the
- * model and on the ground below it. Like the floor plan ({@link Viewport})
- * it is part of the viewport module, the only one that uses three.js, and it talks to the
- * rest of the UI in plain data.
+ * model and on the ground below it. A component on a Layer shown as wireframe („3D als
+ * Drahtmodell“) shows only its edges, in both display modes. Like the floor plan
+ * ({@link Viewport}) it is part of the viewport module, the only one that uses three.js,
+ * and it talks to the rest of the UI in plain data.
  *
  * The camera orbits around a target: a drag with the primary button turns it around the
  * target, the middle button moves the view, the wheel zooms towards the target. A click
@@ -65,6 +66,11 @@ export interface ModelMesh extends ViewportMesh {
   readonly layerIndex?: number;
   /** ID of the Surface the layer shows (see {@link ModelScene.surfaces}); `null`: none. */
   readonly surfaceId?: string | null;
+  /**
+   * Whether the component lies on a Layer shown as wireframe („3D als Drahtmodell“): then
+   * only its edges are drawn, in both display modes; left out: no.
+   */
+  readonly wireframe?: boolean;
 }
 
 /**
@@ -146,6 +152,10 @@ export interface ModelViewportContent {
     readonly color: string;
     /** Its PBR material when fully rendered; left out when simply shaded. */
     readonly material?: ModelMaterialContent;
+    /** Whether its faces are drawn: unless it is a wireframe (see {@link ModelMesh.wireframe}). */
+    readonly faces: boolean;
+    /** Whether its edges are drawn: when simply shaded, and always as a wireframe. */
+    readonly edges: boolean;
   }[];
   /** Where the camera stands and the point it looks at, in project coordinates (metres). */
   readonly camera: {
@@ -206,10 +216,17 @@ export class ModelViewport {
   readonly #raycaster = new Raycaster();
   /** One group per component, named by its ID. */
   readonly #objects = new Group();
-  /** The shaded meshes, which a click can hit, with the layer and the Surface of each. */
-  #fills: { mesh: Mesh; layerIndex: number; surface: ResolvedSurface }[] = [];
-  /** The edges of the meshes, drawn only when simply shaded. */
-  #edges: LineSegments[] = [];
+  /**
+   * The shaded meshes, which a click can hit, with the layer and the Surface of each, its
+   * edges, and whether it is a wireframe.
+   */
+  #fills: {
+    mesh: Mesh;
+    layerIndex: number;
+    surface: ResolvedSurface;
+    edges: LineSegments;
+    wireframe: boolean;
+  }[] = [];
   /** One material per colour of a Surface, when simply shaded. */
   readonly #materials = new Map<string, MeshLambertMaterial>();
   /** One PBR material per Surface, when fully rendered. */
@@ -334,8 +351,13 @@ export class ModelViewport {
         this.#objects.add(object);
       }
       object.add(fill, edges);
-      this.#fills.push({ mesh: fill, layerIndex: mesh.layerIndex ?? 0, surface });
-      this.#edges.push(edges);
+      this.#fills.push({
+        mesh: fill,
+        layerIndex: mesh.layerIndex ?? 0,
+        surface,
+        edges,
+        wireframe: mesh.wireframe ?? false,
+      });
     }
     this.#applyMaterials();
     this.#applyLights();
@@ -401,7 +423,7 @@ export class ModelViewport {
       highlightedIds: this.#objects.children
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
-      layers: this.#fills.map(({ mesh, layerIndex, surface }) => ({
+      layers: this.#fills.map(({ mesh, layerIndex, surface, edges }) => ({
         entityId: mesh.parent?.name ?? "",
         layerIndex,
         color: surface.color,
@@ -416,6 +438,8 @@ export class ModelViewport {
               },
             }
           : {}),
+        faces: mesh.visible,
+        edges: edges.visible,
       })),
       camera: { position: vector(this.#camera.position), target: vector(this.#target) },
     };
@@ -638,19 +662,19 @@ export class ModelViewport {
 
   /**
    * Gives every mesh the material of its Surface in the display mode, or of the highlight,
-   * and shows the edges only when simply shaded.
+   * and shows the edges only when simply shaded; a wireframe shows only its edges, in both
+   * display modes.
    */
   #applyMaterials(): void {
     const rendered = this.#displayMode === "rendered";
-    for (const { mesh, surface } of this.#fills) {
+    for (const { mesh, surface, edges, wireframe } of this.#fills) {
       mesh.material = this.#highlighted.has(mesh.parent?.name ?? "")
         ? this.#highlightMaterial
         : rendered
           ? this.#pbrMaterial(surface)
           : this.#material(surface.color);
-    }
-    for (const edges of this.#edges) {
-      edges.visible = !rendered;
+      mesh.visible = !wireframe;
+      edges.visible = wireframe || !rendered;
     }
   }
 
@@ -754,7 +778,6 @@ export class ModelViewport {
     }
     this.#objects.clear();
     this.#fills = [];
-    this.#edges = [];
     for (const material of this.#materials.values()) {
       material.dispose();
     }

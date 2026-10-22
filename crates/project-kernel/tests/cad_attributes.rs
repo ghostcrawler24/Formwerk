@@ -586,6 +586,26 @@ fn a_surface_may_name_only_a_supplied_texture_the_kernel_knows() {
 }
 
 #[test]
+fn a_layer_shows_as_wireframe_with_wireframe_true_or_false_and_without_it_as_before() {
+    let fixture = new_project();
+    // The standard set writes no wireframe: a layer without it stays valid (#172).
+    assert_eq!(error_messages(&fixture), Vec::<String>::new());
+
+    edit(&fixture, "cad/layers.json", |json| {
+        json["entries"][0]["wireframe"] = true.into();
+    });
+    assert_eq!(error_messages(&fixture), Vec::<String>::new());
+
+    edit(&fixture, "cad/layers.json", |json| {
+        json["entries"][0]["wireframe"] = "ja".into();
+    });
+    assert_eq!(
+        error_messages(&fixture),
+        ["Layer layer-001 wireframe must be true or false"]
+    );
+}
+
+#[test]
 fn a_cad_error_names_the_entry_as_its_project_entity() {
     let fixture = new_project();
     edit(&fixture, "cad/layers.json", |json| {
