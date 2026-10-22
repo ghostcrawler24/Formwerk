@@ -239,11 +239,16 @@ export type ViewportHotspot =
   | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd }
   | { readonly kind: "referenceLine"; readonly entityId: string; readonly point: ProjectPoint };
 
-/** A line of the preview, e.g. the axis of the wall the wall tool would create. */
+/**
+ * A line of the preview, e.g. the axis of the wall the wall tool would create; with an
+ * `arcAngle` other than 0 it runs on the arc between its ends, like the reference line of an
+ * arc wall (`placement.arcAngle`: degrees, positive bulging left).
+ */
 export interface PreviewLine {
   readonly kind: "line";
   readonly start: ProjectPoint;
   readonly end: ProjectPoint;
+  readonly arcAngle?: number;
 }
 
 /**
@@ -2506,7 +2511,13 @@ const USER_ORIGIN_SYMBOL: readonly PlanSegment[] = [
 function previewPoints(shape: PreviewLine | PreviewRectangle | PreviewPolygon): ProjectPoint[] {
   switch (shape.kind) {
     case "line":
-      return [shape.start, shape.end];
+      return referenceLinePoints({
+        axis: [
+          [shape.start.x, shape.start.y],
+          [shape.end.x, shape.end.y],
+        ],
+        arcAngle: shape.arcAngle ?? 0,
+      });
     case "polygon":
       return shape.points.length === 0 ? [] : [...shape.points, shape.points[0]];
     case "rectangle": {

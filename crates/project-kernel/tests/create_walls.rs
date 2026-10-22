@@ -327,3 +327,76 @@ fn undo_of_a_chain_removes_every_new_wall_and_restores_the_connected_walls_byte_
 
     assert_eq!(fixture.files(), files_after);
 }
+
+#[test]
+fn a_new_wall_with_the_parameter_arc_angle_is_an_arc_wall_connected_like_wand_anlegen() {
+    // The arcs of the wall tool (#157) send one wall with its two axis points and the arc
+    // angle among its parameters, e.g. a tangential arc from the end of wall-001 along +x
+    // to (6, 2): a quarter circle bulging right.
+    let fixture = ProjectFixture::empty_project();
+    let first = ProjectChange::CreateWall(new_wall(
+        [0.0, 0.0],
+        [4.0, 0.0],
+        WallConnections::default(),
+    ));
+    apply_change(fixture.path(), &first).unwrap();
+    let mut arc = new_wall(
+        [4.0, 0.0],
+        [6.0, 2.0],
+        WallConnections {
+            start: vec![wall_end("wall-001", WallEnd::End)],
+            ..WallConnections::default()
+        },
+    );
+    arc.parameters
+        .push(project_kernel::ParameterSetting::number("arcAngle", -90.0));
+
+    let outcome = apply_change(fixture.path(), &ProjectChange::CreateWall(arc)).unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(outcome.new_entity_ids(), ["wall-002"]);
+    // The arc angle lies in the placement, beside the axis, not among the parameters.
+    assert_eq!(
+        wall(&fixture, "wall-002")["placement"],
+        json!({
+            "coordinateFrame": "project",
+            "axis": [[4.0, 0.0, 0.0], [6.0, 2.0, 0.0]],
+            "arcAngle": -90.0,
+        })
+    );
+    assert!(wall(&fixture, "wall-002")["parameters"]["arcAngle"].is_null());
+    assert_eq!(
+        wall(&fixture, "wall-002")["references"]["connections"],
+        json!({ "start": [{ "wallRef": "wall-001", "end": "end" }] })
+    );
+    assert_eq!(
+        wall(&fixture, "wall-001")["references"]["connections"],
+        json!({ "end": [{ "wallRef": "wall-002", "end": "start" }] })
+    );
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+
+    // A full circle is no arc angle the project may have: blocked, nothing is written.
+    let files_before = fixture.files();
+    let mut full = new_wall([0.0, 2.0], [0.0, 4.0], WallConnections::default());
+    full.parameters
+        .push(project_kernel::ParameterSetting::number("arcAngle", 360.0));
+
+    let outcome = apply_change(fixture.path(), &ProjectChange::CreateWall(full)).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert_eq!(
+        outcome
+            .report()
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.message())
+            .collect::<Vec<_>>(),
+        ["wall wall-003 placement.arcAngle must be a number of degrees greater than -360 and less than 360"]
+    );
+    assert_eq!(fixture.files(), files_before);
+}

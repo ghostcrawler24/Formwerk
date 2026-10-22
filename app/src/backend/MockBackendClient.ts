@@ -894,7 +894,7 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * „Wand anlegen“ with the parameters `wall.parameters`, like the core: thickness or the
-   * thickness of the mock Assembly, height and Reference Side shape the mesh, the rest is
+   * thickness of the mock Assembly, height, Reference Side and arc angle shape the mesh, the rest is
    * kept as the wall's values. A Layer, Assembly or Building Material the mock lacks falls
    * back (first Layer; thickness 0.24 without Building Material; none), with the core's
    * notice.
@@ -915,6 +915,8 @@ export class MockBackendClient implements BackendClient {
           ? values.thickness
           : 0.24;
     const height = typeof values.height === "number" ? values.height : 2.8;
+    // Like the kernel, the arc angle goes into the placement: 0 or none is straight.
+    const arcAngle = typeof values.arcAngle === "number" ? values.arcAngle : 0;
     const referenceOffset =
       mockReferenceOffset(values, mockLayers(values, thickness)) ?? Math.round(thickness * 5e8) / 1e9;
     // The kernel's rules a wall from the wall tool can break, in its order and wording.
@@ -957,12 +959,12 @@ export class MockBackendClient implements BackendClient {
       entityId,
       { x: wall.start[0], y: wall.start[1] },
       { x: wall.end[0], y: wall.end[1] },
-      { thickness, height, elevation: storey.elevation, referenceOffset },
+      { thickness, height, elevation: storey.elevation, referenceOffset, arcAngle },
     );
     const newWall: SceneWall = {
       entityId,
       axis,
-      arcAngle: 0,
+      arcAngle,
       thickness,
       height,
       referenceOffset,

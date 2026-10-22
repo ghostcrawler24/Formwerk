@@ -11,14 +11,21 @@ import type {
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
-import { lengthSymbol, lengthText, useUnits } from "./Units";
-import { wallMethod, type PlannedWall, type WallMethod } from "./WallMethods";
+import { angleText, lengthSymbol, lengthText, lengthWithSymbol, useUnits } from "./Units";
+import {
+  wallMethod,
+  type PlannedWall,
+  type PlannedWalls,
+  type WallMethod,
+  type WallMethodContext,
+} from "./WallMethods";
 
 export type { PointerField } from "./PointerField";
 export type { WallMethod } from "./WallMethods";
@@ -34,7 +41,8 @@ export interface WallTool {
   readonly hint: string | null;
   /**
    * While a wall is being drawn, its length and angle up to the pointer as text for the
-   * status bar (Live-Anzeige), e.g. „3.50 m · 90.0°“; `null` otherwise.
+   * status bar (Live-Anzeige), e.g. „3.50 m · 90.0°“, or radius and arc angle of an arc,
+   * e.g. „2.00 m · -90.0°“; `null` otherwise.
    */
   readonly live: string | null;
   /**
@@ -94,7 +102,14 @@ export interface WallPresets {
  * opposite corner of four walls along the axes of the plan. With „Gedrehtes Rechteck“ two
  * clicks set one side and the third its depth, at right angles to the side as far as the
  * click lies from it (to its left or right); from the side on, the tracker goes out at right
- * angles to it and the live display shows the depth. Several walls go to the backend
+ * angles to it and the live display shows the depth. The arcs make one wall with the arc
+ * angle of their method as the parameter `arcAngle`: „Bogen: Mitte und Radius“ from the
+ * centre, the start and the end, following the way the pointer goes round the centre, „Bogen:
+ * drei Punkte“ through the start, a point on the arc and the end, and „Bogen: tangential“ from
+ * a wall end, which it refuses elsewhere with the hint „Tangentialer Bogen beginnt an einem
+ * Wandende.“, on in the direction of that wall; the preview shows the arc and the live display
+ * radius and arc angle. The hint names the points as the method does („Mittelpunkt
+ * klicken.“). Several walls go to the backend
  * as one change, „Wände anlegen“ (`createWalls`), connected end to start; the start of an
  * open chain and its end are connected to the walls there like a single wall. Until the
  * first point the palette of the methods shows at the pointer ({@link WallTool.palette}). Both points are rounded to millimetres, unless the pointer is within the
@@ -155,6 +170,11 @@ export function useWallTool({
   const [points, setPoints] = useState<readonly ConnectedPoint[]>([]);
   const last = points.at(-1) ?? null;
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
+  // The walls the method made for the pointer as it last moved since the last point, which
+  // an arc round its centre follows; and why the last first point was refused, until one is
+  // set or the pointer is at one the method takes.
+  const [pointerWalls, setPointerWalls] = useState<PlannedWalls | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   // The shapes of the drawing aid at the pointer, e.g. the snap marker, and its live display.
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const [live, setLive] = useState<string | null>(null);
@@ -190,6 +210,8 @@ export function useWallTool({
   const cancel = () => {
     setPoints([]);
     setPointer(null);
+    setPointerWalls(null);
+    setRefusal(null);
     typing.close();
     // Without a first point, the angle snap does not show.
     setAidPreview((shapes) => shapes.filter((shape) => shape.kind !== "guideLine"));
@@ -214,19 +236,54 @@ export function useWallTool({
   });
   const { typed, field } = typing;
 
+  const context: WallMethodContext = { walls, previous: pointerWalls };
+  // The end point the typed values set stands for the pointer in the preview.
+  const at = typed?.point.point ?? pointer;
+  // The walls of the method up to the pointer, for the preview and the live display.
+  const planned = useMemo(
+    () =>
+      points.length === 0 || at === null
+        ? null
+        : rule.walls([...points, { point: at, connections: [] }], false, {
+            walls,
+            previous: pointerWalls,
+          }),
+    [points, at, rule, walls, pointerWalls],
+  );
+  // Radius and arc angle of the arc up to the pointer, e.g. „2.00 m · -90.0°“; `null` for a
+  // straight wall.
+  const arcLive = useMemo(() => {
+    const wall = planned?.walls.at(-1);
+    if (wall?.arcAngle === undefined) {
+      return null;
+    }
+    const arc = axisArc({
+      axis: [
+        [wall.start.point.x, wall.start.point.y],
+        [wall.end.point.x, wall.end.point.y],
+      ],
+      arcAngle: wall.arcAngle,
+    });
+    return arc === null
+      ? null
+      : `${lengthWithSymbol(arc.radius, units)} · ${angleText(wall.arcAngle, units)}°`;
+  }, [planned, units]);
+
   const startValues = presets === null ? "Wand" : `Wand: ${startValuesText(presets, units)}`;
   // A chain (Polywand) has no last point; the other methods end with their number of points.
   const chain = rule.points === null;
   const ends = rule.points !== null && points.length + 1 >= rule.points;
+  // What to click first, and next: as the method says, e.g. „Mittelpunkt“, else the end
+  // point or the next one.
+  const first = rule.first ?? "Anfangspunkt";
+  const next = rule.steps?.[points.length - 1] ?? (ends ? "Endpunkt" : "Nächsten Punkt");
   const enter = !drawing
-    ? "Enter setzt den Anfangspunkt"
+    ? `Enter setzt den ${first}`
     : !ends
       ? "Enter setzt den nächsten Punkt"
-      : method === "single"
+      : planned?.walls.length === 1
         ? "Enter legt die Wand an"
         : "Enter legt die Wände an";
-  // What to click next: as the method says, e.g. „Tiefe“, else the end point or the next one.
-  const next = rule.steps?.[points.length - 1] ?? (ends ? "Endpunkt" : "Nächsten Punkt");
   const step = chain
     ? "Nächsten Punkt klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt, Backspace nimmt den letzten Punkt zurück, Escape bricht ab."
     : method === "rectangle"
@@ -238,7 +295,9 @@ export function useWallTool({
       ? `${startValues}. ${enter}, Tab wechselt das Feld, Escape schließt das Feld.`
       : drawing
         ? `${startValues}. ${step}`
-        : `${startValues}. Anfangspunkt klicken.`;
+        : refusal !== null
+          ? `${startValues}. ${refusal}.`
+          : `${startValues}. ${first} klicken.`;
 
   const onPointer = (event: ViewportPointer) => {
     if (!active) {
@@ -266,6 +325,14 @@ export function useWallTool({
     setLive(movedLive?.text ?? aid.live?.text ?? null);
     if (event.kind === "move") {
       setPointer(point.point);
+      if (points.length === 0) {
+        // At a point the method takes as its first, its refusal goes.
+        if ((rule.refusesStart?.(point) ?? null) === null) {
+          setRefusal(null);
+        }
+      } else {
+        setPointerWalls(rule.walls([...points, point], false, context));
+      }
       return;
     }
     if (closing !== null) {
@@ -292,11 +359,17 @@ export function useWallTool({
   /**
    * Sets `point` as the next point; the tracker closes. With as many points as the method
    * takes, its walls go to the backend. A point of a chain on the last one adds nothing, as
-   * the clicks of a double click.
+   * the clicks of a double click; a first point the method refuses neither, and the hint
+   * says why.
    */
   const add = (point: ConnectedPoint) => {
     typing.close();
     if (chain && last !== null && samePoint(last.point, point.point)) {
+      return;
+    }
+    const refused = points.length === 0 ? (rule.refusesStart?.(point) ?? null) : null;
+    setRefusal(refused);
+    if (refused !== null) {
       return;
     }
     const added = [...points, point];
@@ -306,6 +379,7 @@ export function useWallTool({
     }
     setPoints(added);
     setPointer(point.point);
+    setPointerWalls(null);
   };
 
   /**
@@ -316,25 +390,22 @@ export function useWallTool({
   const finish = (ended: readonly ConnectedPoint[], closed: boolean) => {
     setPoints([]);
     setPointer(null);
+    setPointerWalls(null);
     typing.close();
     const lastEvent = lastPointer.current;
     setAidPreview(lastEvent === null ? [] : drawingAid({ pointer: lastEvent, walls, aids }).preview);
-    const planned = rule.walls(ended, closed).walls;
-    if (planned.length > 0) {
-      void createWallsOf(planned, ended, closed);
+    const made = rule.walls(ended, closed, context);
+    if (made.walls.length > 0) {
+      void createWallsOf(made);
     }
   };
-  const createWallsOf = async (
-    planned: readonly PlannedWall[],
-    ended: readonly ConnectedPoint[],
-    closed: boolean,
-  ) => {
+  const createWallsOf = async ({ walls: made, chain: madeChain }: PlannedWalls) => {
     const loaded = loadedPresets.current ?? (await (loading.current ?? loadPresets(backend)));
-    const sent = planned.map(({ start, end }) => newWall(storeyId, start, end, loaded));
+    const sent = made.map((wall) => newWall(storeyId, wall, loaded));
     handleChange(
       sent.length === 1
         ? await backend.createWall(sent[0])
-        : await backend.createWalls(sent, rule.walls(ended, closed).chain),
+        : await backend.createWalls(sent, madeChain),
     );
   };
 
@@ -353,33 +424,40 @@ export function useWallTool({
           Enter: () => {
             end();
           },
-          Backspace: () => setPoints((set) => set.slice(0, -1)),
+          Backspace: () => {
+            setPoints((set) => set.slice(0, -1));
+            setPointerWalls(null);
+          },
         }
       : {},
   );
 
-  // The end point the typed values set stands for the pointer in the preview.
-  const at = typed?.point.point ?? pointer;
   const endPreview = typed?.preview ?? aidPreview;
   const preview = useMemo(
     (): readonly PreviewShape[] => [
-      ...(points.length === 0 || at === null
+      ...(planned?.walls ?? []).map(
+        ({ start, end: to, arcAngle }): PreviewShape => ({
+          kind: "line",
+          start: start.point,
+          end: to.point,
+          ...(arcAngle ? { arcAngle } : {}),
+        }),
+      ),
+      ...(planned?.guides ?? []).map(
+        ({ start, end: to }): PreviewShape => ({ kind: "line", start, end: to }),
+      ),
+      // Length and angle only while a wall is being drawn; radius and arc angle of an arc.
+      ...endPreview.filter((shape) => (drawing && arcLive === null) || shape.kind !== "label"),
+      ...(arcLive === null || at === null
         ? []
-        : rule
-            .walls([...points, { point: at, connections: [] }], false)
-            .walls.map(
-              ({ start, end: to }) =>
-                ({ kind: "line", start: start.point, end: to.point }) as const,
-            )),
-      // Length and angle only while a wall is being drawn.
-      ...endPreview.filter((shape) => drawing || shape.kind !== "label"),
+        : [{ kind: "label", point: at, text: arcLive } as const]),
     ],
-    [points, at, endPreview, drawing, rule],
+    [planned, endPreview, drawing, arcLive, at],
   );
   return {
     preview,
     hint,
-    live: drawing && active ? (typed?.live?.text ?? live) : null,
+    live: drawing && active ? (arcLive ?? typed?.live?.text ?? live) : null,
     field,
     takeLength: drawing ? (metres) => typing.open("length", lengthText(metres, units)) : null,
     onPointer,
@@ -409,18 +487,27 @@ export function useWallTool({
   };
 }
 
-/** The new wall from `start` to `end` on `storeyId` with the presets `loaded`, as sent. */
+/**
+ * The new wall `wall` on `storeyId` with the presets `loaded`, as sent; a wall with an arc
+ * angle of its method has that one instead of any of the presets (none for 0, straight).
+ */
 function newWall(
   storeyId: string,
-  start: ConnectedPoint,
-  end: ConnectedPoint,
+  { start, end, arcAngle }: PlannedWall,
   loaded: WallPresets,
 ): NewWall {
+  const parameters =
+    arcAngle === undefined
+      ? loaded.parameters
+      : [
+          ...loaded.parameters.filter(({ key }) => key !== "arcAngle"),
+          ...(arcAngle === 0 ? [] : [{ key: "arcAngle", value: arcAngle }]),
+        ];
   return {
     baseStorey: storeyId,
     start: [start.point.x, start.point.y],
     end: [end.point.x, end.point.y],
-    parameters: [...loaded.parameters],
+    parameters: [...parameters],
     connections: {
       start: [...start.connections],
       end: [...end.connections],

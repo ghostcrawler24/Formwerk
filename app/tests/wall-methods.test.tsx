@@ -115,6 +115,9 @@ test("until the first point the palette at the pointer offers the methods; its c
     ["Polywand", "false"],
     ["Rechteck", "false"],
     ["Gedrehtes Rechteck", "false"],
+    ["Bogen: Mitte und Radius", "false"],
+    ["Bogen: drei Punkte", "false"],
+    ["Bogen: tangential", "false"],
   ]);
   expect(field).toHaveDisplayValue("Einzeln");
 
