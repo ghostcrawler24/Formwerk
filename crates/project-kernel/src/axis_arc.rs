@@ -169,7 +169,8 @@ impl AxisArc {
         let foot = to_centre[0] * unit[0] + to_centre[1] * unit[1];
         let beside = unit[0] * to_centre[1] - unit[1] * to_centre[0];
         let half_chord_squared = self.radius * self.radius - beside * beside;
-        if !(half_chord_squared > 0.0) {
+        // Also for NaN: no crossing.
+        if half_chord_squared.is_nan() || half_chord_squared <= 0.0 {
             return Vec::new();
         }
         let half_chord = half_chord_squared.sqrt();

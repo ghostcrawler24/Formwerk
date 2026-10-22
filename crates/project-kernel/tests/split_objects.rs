@@ -381,7 +381,7 @@ fn an_arc_wall_the_line_crosses_twice_falls_into_three_parts_and_a_window_goes_i
     assert_eq!(window["references"]["hostRef"], json!("wall-002"));
     assert_close(
         &window["parameters"]["opening"]["centerDistanceAlongHost"],
-        3.141592654 - std::f64::consts::PI / 3.0,
+        std::f64::consts::PI - std::f64::consts::PI / 3.0,
         "centre of the window",
     );
     assert!(validate_project_path(fixture.path()).unwrap().is_success());
