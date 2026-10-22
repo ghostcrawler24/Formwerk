@@ -50,6 +50,26 @@ impl AxisArc {
         })
     }
 
+    /// The arc angle (degrees, as [`AxisArc::new`] takes it) of the arc from `start` to
+    /// `end` that runs through `point`: 360° less twice the angle at `point` between `start`
+    /// and `end` (inscribed angle), positive if `point` lies to the left of the chord. 0 for
+    /// a point on the line through `start` and `end`, through which no arc runs, and for an
+    /// axis of length zero; nearly 0 for a point near the chord between the ends, nearly
+    /// ±360° for one far away.
+    pub fn angle_through(start: [f64; 2], end: [f64; 2], point: [f64; 2]) -> f64 {
+        let chord = [end[0] - start[0], end[1] - start[1]];
+        let to_point = [point[0] - start[0], point[1] - start[1]];
+        let side = chord[0] * to_point[1] - chord[1] * to_point[0];
+        if side == 0.0 || !side.is_finite() {
+            return 0.0;
+        }
+        let [a, b] = [start, end].map(|p| [p[0] - point[0], p[1] - point[1]]);
+        let inscribed = (a[0] * b[1] - a[1] * b[0])
+            .abs()
+            .atan2(a[0] * b[0] + a[1] * b[1]);
+        (360.0 - 2.0 * inscribed.to_degrees()).copysign(side)
+    }
+
     pub fn centre(&self) -> [f64; 2] {
         self.centre
     }

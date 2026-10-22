@@ -25,6 +25,7 @@ use crate::storey_move::move_to_storeys;
 use crate::transform::{ObjectTransform, transform_objects};
 use crate::wall_creation::{WallChain, create_wall, create_walls};
 use crate::wall_offset::offset_wall;
+use crate::wall_curve::{WallCurve, curve_wall};
 use crate::wall_split::{WallSplit, split_wall};
 use crate::wall_trim::{WallTrim, trim_wall};
 use crate::writing::write_changed_records;
@@ -166,6 +167,14 @@ pub enum ProjectChange {
         entity_ids: Vec<String>,
         line: [[f64; 2]; 2],
     },
+    /// „Kante krümmen“: the wall runs on the arc through the two points of its axis and the
+    /// point the change names; `placement.arcAngle` follows from the three, and a point on
+    /// the chord makes the wall straight (the field goes). The axis points and the
+    /// connections at its ends stay; a T joint on its body whose end no longer lies on the
+    /// reference line dissolves. An ID that is no wall, an axis of length zero and a point on
+    /// the line of the axis outside its ends are an invalid change; an opening that no longer
+    /// fits is blocked.
+    CurveWall(WallCurve),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
     /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
@@ -374,6 +383,9 @@ pub fn apply_change(
         ProjectChange::TrimWall(trim) => trim_wall(&snapshot, trim),
         ProjectChange::SplitObjects { entity_ids, line } => {
             split_objects(&snapshot, entity_ids, *line)
+        }
+        ProjectChange::CurveWall(curve) => {
+            curve_wall(&snapshot, curve).map(|records| (Vec::new(), records))
         }
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))

@@ -41,6 +41,7 @@ import type {
   Transformation,
   WallChain,
   WallConnections,
+  WallCurve,
   WallEnd,
   WallEndRef,
   WallSplit,
@@ -90,6 +91,7 @@ export type {
   Transformation,
   WallChain,
   WallConnections,
+  WallCurve,
   WallEnd,
   WallEndRef,
   WallSplit,
@@ -494,4 +496,17 @@ export interface BackendClient {
     entityIds: string[],
     line: [[number, number], [number, number]],
   ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Kante krümmen“: bends the wall `wallCurve.wallId` so that it runs on the arc through the
+   * ends of its axis and `wallCurve.through`, `[x, y]` in metres in plan; the kernel sets
+   * `placement.arcAngle` from the three, and a point on the chord makes the wall straight.
+   * The ends and their connections stay; a T joint on its body whose end leaves the
+   * reference line dissolves. Accepted, it is the Undo Step „Kante krümmen“ (the same arc
+   * again is none); blocked (e.g. an opening that no longer fits), `message` reads „Die
+   * Kante wurde nicht gekrümmt: …“. An unknown ID, one that is no wall and a point on the
+   * line of the axis outside the wall are an error with the kernel's text („invalid change:
+   * …“), and nothing is written.
+   */
+  curveWall(wallCurve: WallCurve): Promise<Result<ChangeResult, ErrorMessage>>;
 }

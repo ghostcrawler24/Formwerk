@@ -179,6 +179,25 @@ export function axisArc(wall: PlanLine): PlanArc | null {
   };
 }
 
+/**
+ * The arc angle (degrees, as `arcAngle`) of the arc from the start to the end of `axis` that
+ * runs through `point`: 360° less twice the angle at `point` between the ends, positive if
+ * `point` lies to the left of the chord, like the Project Kernel (`AxisArc::angle_through`
+ * in `crates/project-kernel/src/axis_arc.rs`); change both together. 0 for a point on the
+ * line through the ends, through which no arc runs.
+ */
+export function arcAngleThrough(axis: PlanAxis, point: readonly [number, number]): number {
+  const [[startX, startY], [endX, endY]] = axis;
+  const side = (endX - startX) * (point[1] - startY) - (endY - startY) * (point[0] - startX);
+  if (side === 0 || !Number.isFinite(side)) {
+    return 0;
+  }
+  const [ax, ay] = [startX - point[0], startY - point[1]];
+  const [bx, by] = [endX - point[0], endY - point[1]];
+  const inscribed = Math.atan2(Math.abs(ax * by - ay * bx), ax * bx + ay * by);
+  return Math.sign(side) * (360 - (2 * inscribed * 180) / Math.PI);
+}
+
 /** The length of `wall`'s reference line in plan: of the arc, or of the straight axis. */
 export function wallLength(wall: PlanLine): number {
   const arc = axisArc(wall);

@@ -31,6 +31,7 @@ mod transform;
 mod validation;
 mod wall_creation;
 mod wall_offset;
+mod wall_curve;
 mod wall_split;
 mod wall_trim;
 mod writing;
@@ -82,6 +83,7 @@ pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };
 pub use wall_creation::WallChain;
+pub use wall_curve::WallCurve;
 pub use wall_split::WallSplit;
 pub use wall_trim::WallTrim;
 

@@ -566,6 +566,26 @@ pub fn split_objects(
         .map_err(ErrorMessage::from)
 }
 
+/// „Kante krümmen“: bends the wall `wallCurve.wallId` so that it runs on the arc through the
+/// ends of its axis and `wallCurve.through`, `[x, y]` in metres in plan (the Undo Step „Kante
+/// krümmen“); a point on the chord makes it straight. The ends and their connections stay; a
+/// T joint on its body whose end leaves the reference line dissolves. The Project Kernel
+/// validates the result and writes it unless it is blocked (e.g. an opening that no longer
+/// fits: „Die Kante wurde nicht gekrümmt: …“); the result holds the state of the project
+/// afterwards. An error means there is no open project, the ID names no wall, the point lies
+/// on the line of the axis outside the wall, or the project folder could not be read or
+/// written.
+#[tauri::command]
+#[specta::specta]
+pub fn curve_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_curve: application_orchestrator::WallCurve,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .curve_wall(&wall_curve)
+        .map_err(ErrorMessage::from)
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

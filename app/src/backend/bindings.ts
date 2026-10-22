@@ -526,6 +526,25 @@ async splitObjects(entityIds: string[], line: [([number, number]), ([number, num
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Kante krümmen“: bends the wall `wallCurve.wallId` so that it runs on the arc through the
+ * ends of its axis and `wallCurve.through`, `[x, y]` in metres in plan (the Undo Step „Kante
+ * krümmen“); a point on the chord makes it straight. The ends and their connections stay; a
+ * T joint on its body whose end leaves the reference line dissolves. The Project Kernel
+ * validates the result and writes it unless it is blocked (e.g. an opening that no longer
+ * fits: „Die Kante wurde nicht gekrümmt: …“); the result holds the state of the project
+ * afterwards. An error means there is no open project, the ID names no wall, the point lies
+ * on the line of the axis outside the wall, or the project folder could not be read or
+ * written.
+ */
+async curveWall(wallCurve: WallCurve) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("curve_wall", { wallCurve }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -1411,6 +1430,19 @@ endOnBody?: string[];
  * The ends of other walls that lie on the body of this one, as T.
  */
 body?: WallEndRef[] }
+/**
+ * Input of „Kante krümmen“, as the UI sends it; in metres.
+ */
+export type WallCurve = { 
+/**
+ * ID of the wall that is bent.
+ */
+wallId: string; 
+/**
+ * The point in plan, `[x, y]`, through which the arc runs afterwards; one on the chord
+ * between the ends makes the wall straight.
+ */
+through: [number, number] }
 /**
  * One end of a wall's axis.
  */

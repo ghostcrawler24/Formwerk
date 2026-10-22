@@ -18,6 +18,7 @@ import type {
   Result,
   StoreyEntry,
   WallChain,
+  WallCurve,
   WallSplit,
   WallTrim,
 } from "./BackendClient";
@@ -178,5 +179,9 @@ export class TauriBackendClient implements BackendClient {
     line: [[number, number], [number, number]],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.splitObjects(entityIds, line);
+  }
+
+  curveWall(wallCurve: WallCurve): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.curveWall(wallCurve);
   }
 }

@@ -14,6 +14,7 @@ import type { ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useContextPick } from "./ContextPick";
 import { useCornerMode } from "./CornerMode";
+import { useCurveMode } from "./CurveMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
@@ -61,8 +62,9 @@ type Tool = "selection" | "wall" | "measure";
 
 /**
  * What every mode of „Auswahl“ that an action on a hotspot starts gives the tools (see
- * {@link useMoveMode}, {@link useCornerMode}, {@link useSplitMode}): while it is on, its
- * preview, hint, Live-Anzeige and Eingabefeld am Zeiger are those of the tools, and its
+ * {@link useMoveMode}, {@link useCornerMode}, {@link useSplitMode}, {@link useCurveMode}):
+ * while it is on, its preview, hint, Live-Anzeige and Eingabefeld am Zeiger are those of the
+ * tools, and its
  * clicks are its points.
  */
 interface EditMode {
@@ -162,9 +164,10 @@ export interface Tools {
  * next click is the new end (see {@link useCornerMode}); on the reference line of a wall
  * between its ends a new point there, whose next click is its new place, which splits the
  * wall (see {@link useSplitMode}). Beside that click the Pet Palette opens with all actions
- * on the hotspot (see {@link Tools.petPalette}); choosing another there cancels the one on
- * and starts it from the same click, its reference point, e.g. „Versetzen“ on the body of
- * one wall (see {@link useOffsetMode}). It closes with the next click in
+ * on the hotspot (see {@link Tools.petPalette}), on the reference line also „Kante krümmen“
+ * (see {@link useCurveMode}); choosing another there cancels the one on and starts it from
+ * the same click, its reference point, e.g. „Versetzen“ on the body of one wall (see
+ * {@link useOffsetMode}). It closes with the next click in
  * the plan, the end of the action, every Escape and every cancel of the action. With „Wand“
  * two clicks make a wall (see
  * {@link useWallTool}); switching it on clears the selection. With „Messen“ each click sets a
@@ -335,6 +338,7 @@ export function useTools({
     onStart: () => cancelEdit(),
     handleChange: finished,
   });
+  const curve = useCurveMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const userOrigin = useUserOriginMode({
     walls: scene.walls,
     aids: tracked,
@@ -403,7 +407,7 @@ export function useTools({
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
    */
-  const modes: readonly EditMode[] = [move, rotate, mirror, corner, split, offset, splitLine];
+  const modes: readonly EditMode[] = [move, rotate, mirror, corner, split, offset, splitLine, curve];
   const editing = modes.find((mode) => mode.active);
   const [palette, setPalette] = useState<OpenPalette | null>(null);
   // The palette goes with the end of the action on, e.g. with Enter in the Eingabefeld.
@@ -477,6 +481,12 @@ export function useTools({
         shortcut: null,
         refusal: () => null,
         start: (_pointer, hotspot) => splitLine.start(hotspot.point),
+      },
+      {
+        name: "Kante krümmen",
+        shortcut: null,
+        refusal: () => null,
+        start: (_pointer, hotspot) => curve.start(hotspot),
       },
     ],
     body: [

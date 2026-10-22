@@ -51,6 +51,7 @@ mod tool_presets;
 mod transform;
 mod wall_creation;
 mod wall_offset;
+mod wall_curve;
 
 pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};
 pub use changes::{
@@ -77,6 +78,7 @@ pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStor
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use wall_creation::WallChain;
+pub use wall_curve::WallCurve;
 
 /// The Application Orchestrator with at most one open project.
 ///
