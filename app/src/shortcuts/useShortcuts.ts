@@ -22,8 +22,14 @@ export type Shortcuts = Readonly<Partial<Record<KeyCombination, () => void>>>;
  * Keys typed into an input field and all keys while a dialog is open are left alone, as are
  * those with Alt or Meta; a key with Ctrl counts only where the combination names Ctrl. A key
  * it runs something for does nothing else, e.g. Tab moves no focus and Strg+T opens no tab.
+ * With `overriding`, such a key reaches no other `useShortcuts` either, e.g. the shortcuts
+ * of the entries of the Pet Palette while it is open, which switch the action begun instead
+ * of starting one anew.
  */
-export function useShortcuts(shortcuts: Shortcuts): void {
+export function useShortcuts(
+  shortcuts: Shortcuts,
+  { overriding = false }: { readonly overriding?: boolean } = {},
+): void {
   const latest = useRef(shortcuts);
   useLayoutEffect(() => {
     latest.current = shortcuts;
@@ -37,12 +43,16 @@ export function useShortcuts(shortcuts: Shortcuts): void {
       const run = combination === null ? undefined : latest.current[combination as KeyCombination];
       if (run !== undefined) {
         event.preventDefault();
+        if (overriding) {
+          event.stopImmediatePropagation();
+        }
         run();
       }
     };
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
+    // Overriding, it listens before the others, which listen when the key bubbles up.
+    window.addEventListener("keydown", listener, { capture: overriding });
+    return () => window.removeEventListener("keydown", listener, { capture: overriding });
+  }, [overriding]);
 }
 
 /** The key combination of `event` as {@link KeyCombination} spells it; `null` with Alt or Meta. */

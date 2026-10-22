@@ -17,10 +17,16 @@ import { useCornerMode } from "./CornerMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
-import { actedHotspot, startHotspotAction, type HotspotActions } from "./HotspotActions";
+import {
+  actedHotspot,
+  offeredActions,
+  startHotspotAction,
+  type HotspotActions,
+} from "./HotspotActions";
 import type { InputAids } from "./InputAids";
 import { useMeasureTool } from "./MeasureTool";
 import { useMoveMode } from "./MoveMode";
+import type { PetPaletteEntry } from "./PetPalette";
 import {
   OBJECT_SETTINGS_DIALOG,
   TOOL_PRESETS_DIALOG,
@@ -56,6 +62,16 @@ interface EditMode {
   readonly cancel: () => boolean;
 }
 
+/**
+ * The Pet Palette open: the click on the hotspot that opened it, and which of the actions
+ * there is on, `null` for none.
+ */
+interface OpenPalette {
+  readonly pointer: ViewportPointer;
+  readonly hotspot: ViewportHotspot;
+  readonly active: number | null;
+}
+
 /** What the tools give the view: what to show besides the scene, and where the pointer goes. */
 export interface Tools {
   /** The IDs to show highlighted: the selection. */
@@ -72,6 +88,11 @@ export interface Tools {
    * (see {@link useWallTool}, {@link useMoveMode}, {@link useCornerMode}).
    */
   readonly pointerField: PointerField | null;
+  /**
+   * The entries of the Pet Palette while it is open, beside the click on a hotspot of the
+   * selection that opened it; `null` while it is closed.
+   */
+  readonly petPalette: readonly PetPaletteEntry[] | null;
   /** Hands the tools the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /**
@@ -112,7 +133,11 @@ export interface Tools {
  * {@link useMoveMode}); on an end point of a wall's axis the mode „Ecke verschieben“, whose
  * next click is the new end (see {@link useCornerMode}); on the reference line of a wall
  * between its ends a new point there, whose next click is its new place, which splits the
- * wall (see {@link useSplitMode}). With „Wand“ two clicks make a wall (see
+ * wall (see {@link useSplitMode}). Beside that click the Pet Palette opens with all actions
+ * on the hotspot (see {@link Tools.petPalette}); choosing another there cancels the one on
+ * and starts it from the same click, its reference point. It closes with the next click in
+ * the plan, the end of the action, every Escape and every cancel of the action. With „Wand“
+ * two clicks make a wall (see
  * {@link useWallTool}); switching it on clears the selection. With „Messen“ two clicks make
  * a measurement, which stays until Escape or until another tool is chosen (see
  * {@link useMeasureTool}); the selection stays. The answers of the backend to their changes
@@ -275,6 +300,25 @@ export function useTools({
    */
   const modes: readonly EditMode[] = [move, corner, split];
   const editing = modes.find((mode) => mode.active);
+  const [palette, setPalette] = useState<OpenPalette | null>(null);
+  // The palette goes with the end of the action on, e.g. with Enter in the Eingabefeld.
+  const editingOn = editing !== undefined;
+  useEffect(() => {
+    if (!editingOn) {
+      setPalette(null);
+    }
+  }, [editingOn]);
+
+  /**
+   * „Verschieben“ from the click on any hotspot as its reference point: like in ArchiCAD the
+   * Pet Palette offers it everywhere, e.g. to move a wall by its end onto another point.
+   */
+  const moving = {
+    name: "Verschieben",
+    shortcut: null,
+    refusal: () => null,
+    start: (pointer: ViewportPointer) => move.start(pointer),
+  };
 
   /** The actions on each kind of hotspot, the one a click on it starts first. */
   const hotspotActions: HotspotActions = {
@@ -285,6 +329,7 @@ export function useTools({
         refusal: () => null,
         start: (_pointer, hotspot) => corner.start(hotspot),
       },
+      moving,
     ],
     referenceLine: [
       {
@@ -293,16 +338,38 @@ export function useTools({
         refusal: () => null,
         start: (_pointer, hotspot) => split.start(hotspot),
       },
+      moving,
     ],
-    body: [
-      {
-        name: "Verschieben",
-        shortcut: null,
-        refusal: () => null,
-        start: (pointer) => move.start(pointer),
-      },
-    ],
+    body: [moving],
   };
+
+  /** Cancels a begun mode, the Pet Palette left open. Whether one was on. */
+  const cancelModes = () => modes.map((mode) => mode.cancel()).includes(true);
+
+  /**
+   * The entries of the open Pet Palette: the actions on its hotspot, from the click that
+   * opened it; choosing one cancels the one on and starts it from that click.
+   */
+  const petPalette =
+    palette === null
+      ? null
+      : offeredActions(hotspotActions, palette.pointer, palette.hotspot).map(
+          (offered, index): PetPaletteEntry => ({
+            name: offered.name,
+            shortcut: offered.shortcut,
+            possible: offered.possible,
+            reason: offered.reason,
+            active: index === palette.active,
+            choose: () => {
+              if (!offered.possible || index === palette.active) {
+                return;
+              }
+              cancelModes();
+              offered.start();
+              setPalette({ ...palette, active: index });
+            },
+          }),
+        );
 
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
   const openSettings = (entityIds: readonly string[]) => {
@@ -319,8 +386,11 @@ export function useTools({
     contract.openDialog(TOOL_PRESETS_DIALOG);
   };
 
-  /** Cancels a begun mode. Whether one was on. */
-  const cancelEdit = () => modes.map((mode) => mode.cancel()).includes(true);
+  /** Cancels a begun mode, and closes the Pet Palette. Whether one was on. */
+  const cancelEdit = () => {
+    setPalette(null);
+    return cancelModes();
+  };
 
   /**
    * Switches `next` on; what the tool switched off had begun is dropped. A begun mode ends
@@ -433,7 +503,11 @@ export function useTools({
     Q: () => switchTo("selection"),
     W: () => switchTo("wall"),
     M: () => switchTo("measure"),
-    Escape: () => escapeSteps.some((step) => step()),
+    // Escape closes the Pet Palette whichever step it takes back.
+    Escape: () => {
+      setPalette(null);
+      escapeSteps.some((step) => step());
+    },
     // The settings of the selection; without one the presets of the active tool, which
     // only the wall tool has in M3: with „Auswahl“ on there is nothing to open, as in 3D.
     "Ctrl+T": () => {
@@ -507,11 +581,16 @@ export function useTools({
           ? measureTool.preview
           : (editing?.preview ?? selection.preview),
     pointerField: tool === "wall" ? wallTool.field : (editing?.field ?? null),
+    petPalette,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     onPointer: (pointer) => {
       if (userOrigin.active) {
         userOrigin.onPointer(pointer);
         return;
+      }
+      // The next click closes the Pet Palette; it opens anew if that click starts an action.
+      if (pointer.kind === "click") {
+        setPalette(null);
       }
       trackPointer(pointer);
       wallTool.onPointer(pointer);
@@ -536,7 +615,8 @@ export function useTools({
       if (hotspot === null) {
         selection.click(entityId, pointer.shift);
       } else {
-        startHotspotAction(hotspotActions, pointer, hotspot);
+        const started = startHotspotAction(hotspotActions, pointer, hotspot);
+        setPalette({ pointer, hotspot, active: started ? 0 : null });
       }
     },
     // The two clicks before may have started a mode on the selection; the double click

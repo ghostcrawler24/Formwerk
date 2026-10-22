@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
@@ -14,6 +14,7 @@ import type { ChangeHandler } from "./Changes";
 import { ContextMenu } from "./ContextMenu";
 import { fromUserOrigin, type InputAids } from "./InputAids";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
+import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
@@ -45,7 +46,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
- * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
+ * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}),
+ * the Pet Palette of the tools beside the click that opened it (see {@link PetPalette}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
  * in the middle again. The status bar shows the scale of the plan („1:n“ at 96 CSS px per
  * inch), anew after every zoom. Over its top left corner the {@link StoreySwitcher} lists
@@ -112,6 +114,16 @@ export function FloorPlan({
     const bounds = event.currentTarget.getBoundingClientRect();
     setPointerAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
   };
+  // Where the last click in the plan was, in px from its top left corner, for the Pet
+  // Palette, which a click there opens; a click on the palette itself is none in the plan.
+  const [clickAt, setClickAt] = useState<{ left: number; top: number } | null>(null);
+  const trackClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest(".pet-palette") !== null) {
+      return;
+    }
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setClickAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
+  };
   // The user origin, if set, in the preview of every tool.
   const preview = useMemo(
     (): readonly PreviewShape[] =>
@@ -144,6 +156,7 @@ export function FloorPlan({
     <div
       className="floor-plan"
       onPointerMove={trackPointer}
+      onClickCapture={trackClick}
       onContextMenuCapture={(event) => {
         rightClick.current = { x: event.clientX, y: event.clientY };
       }}
@@ -179,6 +192,7 @@ export function FloorPlan({
       </div>
       <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
+      {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
       {menu !== null && (
         <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
       )}
