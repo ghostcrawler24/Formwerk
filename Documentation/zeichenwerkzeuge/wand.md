@@ -116,6 +116,24 @@ Im offenen Projekt legt der Application Orchestrator die Wand an (`create_wall`,
 
 In der App zeichnet man die Wand mit dem **Wandwerkzeug** im Grundriss ([#31](https://github.com/ghostcrawler24/Formwerk/issues/31)): Knopf „Wand“ in der Topbar oder Taste **W**, dann zwei Klicks für Anfangs- und Endpunkt, auf Millimeter gerundet; dazwischen zeigt eine Vorschaulinie die Achse, **Escape** bricht ab. Liegt ein Klick oder der Zeiger höchstens 10 px (auf dem Bildschirm) neben einem Wandende des Storeys, rastet der Punkt genau auf dieses Ende ein (Fangen, seit [#51](https://github.com/ghostcrawler24/Formwerk/issues/51)); die Vorschaulinie beginnt oder endet dann dort, und „Wand anlegen“ verknüpft die neue Wand mit diesem Ende und mit den Enden, die schon mit ihm verknüpft sind. Von mehreren Enden im Fangradius gewinnt das nächste. Liegt kein Ende im Fangradius, aber die **Bezugslinie** einer Wand des Storeys (gerade oder Bogen) höchstens 10 px entfernt und der Lotfußpunkt echt zwischen ihren Enden, rastet der Punkt auf die Bezugslinie ein (auf 1e-9 m gerundet), und „Wand anlegen“ verknüpft das Ende dort als **T** mit dem Körper dieser Wand (`connections.startOnBody`/`endOnBody`, seit [#72](https://github.com/ghostcrawler24/Formwerk/issues/72)). Die Startwerte kommen seit M3 aus den [Werkzeug-Voreinstellungen](../ui/ui-README.md#einstellungen) des Nutzers ([#76](https://github.com/ghostcrawler24/Formwerk/issues/76); in M1 und M2 fest Dicke 0.24 m und Höhe 2.80 m); der Hinweistext nennt Dicke oder Aufbau und Höhe in der Längeneinheit des Projekts. Seit M4L ([#92](https://github.com/ghostcrawler24/Formwerk/issues/92)) zeigt die [Infobox](../ui/ui-README.md#infobox) bei aktivem Werkzeug Dicke, Höhe und Bezugsseite der Voreinstellungen und speichert Änderungen dort. Fehlt ein Verweis der Voreinstellung im Projekt, ersetzt der Orchestrator ihn (Layer: der erste; Aufbau: Dicke 0,24 m ohne Baustoff; Baustoff: keiner), die Wand entsteht trotzdem, und der Hinweis erscheint als kurze Meldung. Eine blockierte Wand erscheint als kurze Meldung mit dem Text des Kernels. Im Code: *Viewport* in [`app/README.md`](../../app/README.md#viewport).
 
+### Wände anlegen: Polywand und Rechteck
+
+Gebaut mit [#141](https://github.com/ghostcrawler24/Formwerk/issues/141). Mehrere Wände eines Zugs legt der Kernel mit der Änderung **„Wände anlegen“** an (`ProjectChange::CreateWalls`, im Orchestrator `create_walls`, in der UI `createWalls(walls, chain)`): eine Liste neuer Wände, jede wie bei *Wand anlegen* (Base Storey, Start- und Endpunkt, Parameter, Verknüpfungen), und die Art des Zugs `chain`:
+
+- `open`: das Ende jeder Wand ist mit dem Anfang der nächsten verknüpft (Polywand);
+- `closed`: ebenso, und das Ende der letzten mit dem Anfang der ersten (geschlossene Polywand, Rechteck); mindestens drei Wände;
+- `unchained`: die Wände stehen für sich.
+
+Jede Wand bekommt ihre ID wie bei *Wand anlegen*, in der Reihenfolge der Liste, und die Verknüpfungen, die sie selbst nennt, gehen in beide Wände; das Wandwerkzeug nennt sie nur am Anfang der ersten und am Ende der letzten Wand eines offenen Zugs. Das Ergebnis nennt die neuen Wände, dann die angeschlossenen vorhandenen Wände, dann `id-counters.json`. Liegen die Enden eines Zugs nicht aufeinander, ist die Änderung blockiert („Die Wände wurden nicht angelegt: …“); keine Wand oder ein geschlossener Zug unter drei Wänden ist eine ungültige Änderung. Gespeichert werden nur die Wände mit ihren zwei Achspunkten, nicht die Methode; ein Rückgängig („Wände anlegen“) nimmt alle Wände des Zugs zurück. *Wand anlegen* bleibt für eine Wand.
+
+Im Wandwerkzeug wählt man die **Konstruktionsmethode** in der Palette am Zeiger, die bis zum ersten Punkt neben dem Zeiger steht, oder im Infobox-Feld **Methode** (Feld-ID `method`, Werte `single`, `polywall`, `rectangle`); beide zeigen dieselbe Wahl, sie gilt für die Sitzung in allen Grundrissen:
+
+- **Einzeln:** zwei Klicks, eine Wand mit *Wand anlegen*, wie bisher.
+- **Polywand:** jeder Klick setzt den nächsten Punkt; ein Doppelklick oder Enter beendet den Zug am letzten Punkt, ein Klick auf den ersten Punkt (im Fangradius, ab dem dritten Punkt) schließt ihn, Backspace nimmt den letzten Punkt zurück, Escape bricht den ganzen Zug ab. Die Vorschau zeigt die gesetzten Wände und die nächste bis zum Zeiger. Nur gerade Segmente.
+- **Rechteck:** zwei gegenüberliegende Ecken, vier Wände entlang der Planachsen, rundum verknüpft.
+
+Jeder Punkt geht über die Zeichenhilfe (Fang, Shift, Alt, Spurlinien, Tracker), Ausgangspunkt ist der zuletzt gesetzte. Ein Zug aus einer Wand geht als *Wand anlegen* an den Kernel.
+
 ## Wand verschieben
 
 Seit M2 verschiebt der Project Kernel Wände mit der Änderung **„Verschieben“** (`MoveObjects`, [#42](https://github.com/ghostcrawler24/Formwerk/issues/42)). Eingabe sind die IDs von 3D Objects (mindestens eine) und ein Versatz `[dx, dy]` in Metern im Grundriss. Der Kernel

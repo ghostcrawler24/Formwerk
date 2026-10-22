@@ -20,6 +20,8 @@ import type { SelectionMethod } from "./Selection";
 import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
+import { WallMethodPalette } from "./WallMethodPalette";
+import type { WallMethod } from "./WallMethods";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
@@ -49,7 +51,10 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
  * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}),
- * the Pet Palette of the tools beside the click that opened it (see {@link PetPalette}).
+ * and so does the palette of its Konstruktionsmethoden until its first point (see
+ * {@link WallMethodPalette}); `wallMethod` is the method, which the caller keeps for every
+ * tab and the session, and a new one goes to `onWallMethodChange`. The Pet Palette of the
+ * tools stands beside the click that opened it (see {@link PetPalette}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
  * in the middle again. The status bar shows the scale of the plan („1:n“ at 96 CSS px per
  * inch), anew after every zoom. Over its top left corner the {@link StoreySwitcher} lists
@@ -72,6 +77,8 @@ export function FloorPlan({
   onOpenStoreyMove,
   lineWeight,
   onLineWeightChange,
+  wallMethod,
+  onWallMethodChange,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -90,6 +97,9 @@ export function FloorPlan({
   onOpenStoreyMove: (target: StoreyMoveTarget) => void;
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
+  /** The Konstruktionsmethode of the wall tool, which the caller keeps for every tab. */
+  wallMethod: WallMethod;
+  onWallMethodChange: (method: WallMethod) => void;
 }) {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -104,6 +114,8 @@ export function FloorPlan({
     handleChange,
     onOpenSettings,
     onOpenStoreyMove,
+    wallMethod,
+    onWallMethodChange,
   });
   // The last pointer over the plan, whose coordinates the status bar shows from the user
   // origin: anew with every move and at once when the user origin changes.
@@ -207,6 +219,13 @@ export function FloorPlan({
       <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
       {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
+      {tools.methodPalette !== null && (
+        <WallMethodPalette
+          method={tools.methodPalette.method}
+          onChoose={tools.methodPalette.chooseMethod}
+          at={pointerAt}
+        />
+      )}
       {menu !== null && (
         <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
       )}

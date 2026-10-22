@@ -7,30 +7,26 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
-
 use crate::cad_attribute_change::{CadAttributeEdit, change_cad_attributes};
-use crate::cad_attributes::{complete_cad_attributes, wall_layer};
+use crate::cad_attributes::complete_cad_attributes;
 use crate::change_summary::{ChangeEntry, change_summary};
-use crate::connection::{RecordEdits, WallConnections, WallEndRef};
+use crate::connection::WallConnections;
 use crate::corner_join::join_corners;
 use crate::corner_move::{CornerMove, move_corner};
 use crate::deletion::delete_objects;
-use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
-use crate::object_parameters::{ParameterSetting, change_object_parameters, write_new_wall};
+use crate::object_parameters::{ParameterSetting, change_object_parameters};
 use crate::project_settings::change_project_settings;
 use crate::reference_side_switch::switch_reference_sides;
-use crate::representation::block_record_path;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::storey_move::move_to_storeys;
 use crate::transform::{ObjectTransform, transform_objects};
-use crate::validation::RECORD_SCHEMA_VERSION;
+use crate::wall_creation::{WallChain, create_wall, create_walls};
 use crate::wall_split::{WallSplit, split_wall};
 use crate::writing::write_changed_records;
 use crate::{
-    ProjectKernelError, ProjectSnapshot, RecordRestoration, Storey, ValidationDiagnostic,
+    ProjectKernelError, ProjectSnapshot, RecordRestoration, ValidationDiagnostic,
     ValidationReport, ValidationSeverity, load_project, validate_project,
 };
 
@@ -144,6 +140,16 @@ pub enum ProjectChange {
     /// It mends errors and makes none: other Validation Errors the project has already do
     /// not block it, only one it would add.
     CompleteCadAttributes,
+    /// „Wände anlegen“: the new straight walls `walls` (at least one) in one change, in
+    /// their order, each as with „Wand anlegen“ and with the connections it names. In an
+    /// [`WallChain::Open`] or [`WallChain::Closed`] chain each wall's end is connected to the
+    /// next one's start, closed the last one's end to the first one's start as well; ends
+    /// that do not meet are a Validation Error. A closed chain of fewer than three walls is
+    /// an invalid change. The method that drew them (Polywand, Rechteck) is not stored.
+    CreateWalls {
+        walls: Vec<NewWall>,
+        chain: WallChain,
+    },
 }
 
 /// Input of „Wand anlegen“, in metres.
@@ -332,6 +338,7 @@ pub fn apply_change(
         ProjectChange::CompleteCadAttributes => {
             Ok((Vec::new(), complete_cad_attributes(&snapshot)))
         }
+        ProjectChange::CreateWalls { walls, chain } => create_walls(&snapshot, walls, *chain),
     }?;
 
     let after = snapshot.with_changes(&changed_records);
@@ -382,94 +389,4 @@ fn adds_errors(before: &ValidationReport, after: &ValidationReport) -> bool {
     after
         .diagnostics_of(ValidationSeverity::Error)
         .any(|diagnostic| !known.contains(&key(diagnostic)))
-}
-
-/// „Wand anlegen“: the ID of the new wall, its object record, the records of the walls it
-/// is connected to, each with the connection back, and `id-counters.json` with the counter
-/// of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the wall for its
-/// missing Storey. Numbers that are not finite are written as `null`, which validation
-/// blocks as well. The parameters go into the record as [`NewWall::parameters`] says; without
-/// `layerRef` the wall goes on the Layer „Wand“, else on the first Layer, and without any
-/// Layer it has no `layerRef`, which validation blocks.
-fn create_wall(
-    snapshot: &ProjectSnapshot,
-    wall: &NewWall,
-) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
-    let mut ids = IdAssignment::new(snapshot);
-    let id = ids.next_id("wall");
-    let z = snapshot
-        .first_storey(&wall.base_storey)
-        .map_or(0.0, Storey::elevation);
-    let [start_x, start_y] = wall.start;
-    let [end_x, end_y] = wall.end;
-
-    let mut json = serde_json::to_value(WallRecordJson {
-        id: &id,
-        record_schema_version: RECORD_SCHEMA_VERSION,
-        record_type: "wall",
-        role: "block",
-        name: "Wand",
-        layer_ref: wall_layer(snapshot),
-        references: WallReferencesJson {
-            base_storey: &wall.base_storey,
-        },
-        placement: WallPlacementJson {
-            coordinate_frame: "project",
-            axis: [[start_x, start_y, z], [end_x, end_y, z]],
-        },
-        parameters: serde_json::Map::new(),
-    })
-    .expect("the wall record struct serializes to JSON");
-    write_new_wall(snapshot, &mut json, &id, &wall.parameters)?;
-    let mut edits = RecordEdits::new(snapshot);
-    edits.add(&id, block_record_path(&id), json);
-    for (end, partner) in wall.connections.iter() {
-        let own = WallEndRef {
-            wall_id: id.clone(),
-            end,
-        };
-        edits.connect(&own, partner);
-    }
-    for (end, through) in wall.connections.on_bodies() {
-        let own = WallEndRef {
-            wall_id: id.clone(),
-            end,
-        };
-        edits.connect_to_body(&own, through);
-    }
-    for butting in &wall.connections.body {
-        edits.connect_to_body(butting, &id);
-    }
-    let mut records = edits.into_changed_records();
-    records.extend(ids.changed_record());
-    Ok((vec![id], records))
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WallRecordJson<'a> {
-    id: &'a str,
-    record_schema_version: i64,
-    #[serde(rename = "type")]
-    record_type: &'static str,
-    role: &'static str,
-    name: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    layer_ref: Option<String>,
-    references: WallReferencesJson<'a>,
-    placement: WallPlacementJson,
-    parameters: serde_json::Map<String, serde_json::Value>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WallReferencesJson<'a> {
-    base_storey: &'a str,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WallPlacementJson {
-    coordinate_frame: &'static str,
-    axis: [[f64; 3]; 2],
 }

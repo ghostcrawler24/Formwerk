@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeList, ChangeResult, CornerMove, Criterion, ErrorMessage,
     ModelCommit, NewWall, ObjectParameter, Orchestrator, ParameterDefinition, ParameterSetting,
-    ProjectSettings, ProjectState, RecentProject, WallSplit,
+    ProjectSettings, ProjectState, RecentProject, WallChain, WallSplit,
 };
 use tauri::{State, Window};
 
@@ -482,6 +482,25 @@ pub fn transform_objects(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .transform_objects(&transform)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Wände anlegen“: creates the straight walls `walls` (at least one) of a Polywand or
+/// Rechteck in one change, each like `create_wall`, connected end to start as `chain` says
+/// (`open`, `closed` with the last to the first, or `unchained`) and as each wall names.
+/// The Project Kernel validates them and writes them unless they are blocked; the result
+/// holds the state of the project afterwards, and accepted walls are the one Undo Step
+/// „Wände anlegen“. An error means there is no open project, no wall, a closed chain of
+/// fewer than three walls, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn create_walls(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    walls: Vec<NewWall>,
+    chain: WallChain,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .create_walls(&walls, chain)
         .map_err(ErrorMessage::from)
 }
 

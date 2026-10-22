@@ -452,6 +452,23 @@ async transformObjects(transform: ObjectTransform) : Promise<Result<ChangeResult
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Wände anlegen“: creates the straight walls `walls` (at least one) of a Polywand or
+ * Rechteck in one change, each like `create_wall`, connected end to start as `chain` says
+ * (`open`, `closed` with the last to the first, or `unchained`) and as each wall names.
+ * The Project Kernel validates them and writes them unless they are blocked; the result
+ * holds the state of the project afterwards, and accepted walls are the one Undo Step
+ * „Wände anlegen“. An error means there is no open project, no wall, a closed chain of
+ * fewer than three walls, or the project folder could not be read or written.
+ */
+async createWalls(walls: NewWall[], chain: WallChain) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_walls", { walls, chain }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -1289,6 +1306,23 @@ export type Transformation =
  * The unit of volumes: cubic metres.
  */
 export type VolumeUnit = "m3"
+/**
+ * How the walls of „Wände anlegen“ hang together, as the UI sends it.
+ */
+export type WallChain = 
+/**
+ * A row: each wall's end is connected to the start of the next one (Polywand).
+ */
+"open" | 
+/**
+ * A ring of at least three walls: also the last wall's end to the first one's start
+ * (Polywand closed on its first point, Rechteck).
+ */
+"closed" | 
+/**
+ * Each wall on its own, connected only as it names.
+ */
+"unchained"
 /**
  * Per end of a wall's axis, the wall ends it is connected to (L) and the walls on whose
  * body it lies (T), and the wall ends on the wall's own body (T); an end without

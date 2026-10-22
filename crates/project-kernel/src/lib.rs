@@ -28,6 +28,7 @@ mod storey_change;
 mod storey_move;
 mod transform;
 mod validation;
+mod wall_creation;
 mod wall_split;
 mod writing;
 
@@ -77,6 +78,7 @@ pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };
+pub use wall_creation::WallChain;
 pub use wall_split::WallSplit;
 
 pub fn validate_project_path(

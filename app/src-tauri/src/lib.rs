@@ -101,5 +101,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::spray_tool_presets,
         commands::select_by_criteria,
         commands::transform_objects,
+        commands::create_walls,
     ])
 }

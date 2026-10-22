@@ -33,6 +33,7 @@ import { floorPlanId } from "./StoreySwitcher";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
 import { UnitsProvider } from "./Units";
+import type { WallMethod } from "./WallMethods";
 import { WORK_ENVIRONMENT_DIALOG, WorkEnvironmentDialog } from "./WorkEnvironmentDialog";
 import { ValidationPanel } from "./ValidationPanel";
 
@@ -83,6 +84,8 @@ export function Workspace({
   // How a rectangle of „Auswahl“ selects, for every floor plan and the session; not in the
   // project. „berührt“ at the start.
   const [selectionMethod, setSelectionMethod] = useState<SelectionMethod>("touched");
+  // The Konstruktionsmethode of the wall tool, for every tab and the session; not stored.
+  const [wallMethod, setWallMethod] = useState<WallMethod>("single");
   // The tab of the floor plan shown last, for F2 in 3D.
   const lastFloorPlan = useRef<string | null>(null);
   const viewSwitch = useMemo(
@@ -121,6 +124,8 @@ export function Workspace({
         openSettings: setSettingsTarget,
         storeyMoveTarget,
         openStoreyMove: setStoreyMoveTarget,
+        wallMethod,
+        setWallMethod,
       }),
     [
       project,
@@ -138,6 +143,7 @@ export function Workspace({
       selectionMethod,
       settingsTarget,
       storeyMoveTarget,
+      wallMethod,
     ],
   );
   return (
@@ -159,7 +165,8 @@ export function Workspace({
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
  * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the snap palette, whose working
  * environment (Arbeitsumgebung) the dialog of that name and whose user origin the floor
- * plans change with `setInputAids`.
+ * plans change with `setInputAids`; `wallMethod` the Konstruktionsmethode of the wall tool of
+ * all floor plans, which they change with `setWallMethod`.
  */
 function workspaceRegistrations({
   project,
@@ -182,6 +189,8 @@ function workspaceRegistrations({
   openSettings,
   storeyMoveTarget,
   openStoreyMove,
+  wallMethod,
+  setWallMethod,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -203,6 +212,8 @@ function workspaceRegistrations({
   openSettings: (target: SettingsTarget) => void;
   storeyMoveTarget: StoreyMoveTarget;
   openStoreyMove: (target: StoreyMoveTarget) => void;
+  wallMethod: WallMethod;
+  setWallMethod: (method: WallMethod) => void;
 }): Registration[] {
   return [
     {
@@ -263,6 +274,8 @@ function workspaceRegistrations({
               onOpenStoreyMove={openStoreyMove}
               lineWeight={lineWeights.get(storey.id) ?? "pen"}
               onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
+              wallMethod={wallMethod}
+              onWallMethodChange={setWallMethod}
             />
           </FloorPlanTab>
         ),

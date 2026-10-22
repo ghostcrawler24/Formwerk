@@ -17,6 +17,7 @@ import type {
   RecentProject,
   Result,
   StoreyEntry,
+  WallChain,
   WallSplit,
 } from "./BackendClient";
 import { commands } from "./bindings";
@@ -157,5 +158,9 @@ export class TauriBackendClient implements BackendClient {
 
   sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.sprayToolPresets(entityId);
+  }
+
+  createWalls(walls: NewWall[], chain: WallChain): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.createWalls(walls, chain);
   }
 }

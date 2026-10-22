@@ -49,7 +49,7 @@ import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginMode } from "./UserOriginMode";
 import { useWallInfobox } from "./WallInfobox";
-import { useWallTool } from "./WallTool";
+import { useWallTool, type WallMethod, type WallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
 type Tool = "selection" | "wall" | "measure";
@@ -134,6 +134,11 @@ export interface Tools {
    * gleichen auswählen“ (see {@link useContextPick}).
    */
   readonly contextMenu: readonly ContextMenuItem[];
+  /**
+   * The palette of the Konstruktionsmethoden at the pointer while the wall tool waits for
+   * its first point; `null` otherwise.
+   */
+  readonly methodPalette: Pick<WallTool, "method" | "chooseMethod"> | null;
 }
 
 /**
@@ -214,10 +219,13 @@ export interface Tools {
  * {@link useContextPick}); with „Wand“ or „Messen“ on it opens nothing.
  *
  * With exactly one wall selected, the infobox shows its thickness, height and Reference
- * Side, and a change there cancels a begun mode first; with „Wand“ on, those of the next
- * wall from the Werkzeug-Voreinstellungen (see {@link useWallInfobox}). With „Auswahl“ on,
- * it shows first the field „Auswahlmethode“: how a rectangle selects, `selectionMethod`,
- * which the caller keeps for the session and changes on `onSelectionMethodChange`.
+ * Side, and a change there cancels a begun mode first; with „Wand“ on, the Konstruktionsmethode
+ * `wallMethod` and those of the next wall from the Werkzeug-Voreinstellungen (see
+ * {@link useWallInfobox}). A new method from the infobox or the palette at the pointer
+ * ({@link Tools.methodPalette}) goes to `onWallMethodChange`, which keeps it for the session.
+ * With „Auswahl“ on, it shows first the field „Auswahlmethode“: how a rectangle selects,
+ * `selectionMethod`, which the caller keeps for the session and changes on
+ * `onSelectionMethodChange`.
  */
 export function useTools({
   storeyId,
@@ -230,6 +238,8 @@ export function useTools({
   handleChange,
   onOpenSettings,
   onOpenStoreyMove,
+  wallMethod,
+  onWallMethodChange,
 }: {
   storeyId: string;
   scene: SelectableScene & { readonly walls: readonly SceneWall[] };
@@ -248,6 +258,9 @@ export function useTools({
   onOpenSettings: (target: SettingsTarget) => void;
   /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
   onOpenStoreyMove: (target: StoreyMoveTarget) => void;
+  /** The Konstruktionsmethode of the wall tool, which the caller keeps for the session. */
+  wallMethod: WallMethod;
+  onWallMethodChange: (method: WallMethod) => void;
 }): Tools {
   const contract = useLayoutContract();
   const [tool, setTool] = useState<Tool>("selection");
@@ -285,6 +298,8 @@ export function useTools({
     walls: scene.walls,
     aids: tracked,
     handleChange: finished,
+    method: wallMethod,
+    onMethodChange: onWallMethodChange,
   });
   const measureTool = useMeasureTool({
     active: tool === "measure",
@@ -730,6 +745,10 @@ export function useTools({
     // The two clicks before may have started a mode on the selection; the double click
     // replaces it with the settings of the component, together with the selection it is in.
     onDoublePick: (entityId) => {
+      if (tool === "wall") {
+        wallTool.onDoubleClick();
+        return;
+      }
       if (tool !== "selection" || entityId === null) {
         return;
       }
@@ -750,5 +769,6 @@ export function useTools({
     },
     onContextPick: contextPick.onContextPick,
     contextMenu: contextPick.contextMenu,
+    methodPalette: tool === "wall" && wallTool.palette && !userOrigin.active ? wallTool : null,
   };
 }

@@ -39,6 +39,7 @@ import type {
   StoreyEntry,
   StoreyScene,
   Transformation,
+  WallChain,
   WallConnections,
   WallEnd,
   WallEndRef,
@@ -86,6 +87,7 @@ export type {
   StoreyEntry,
   StoreyScene,
   Transformation,
+  WallChain,
   WallConnections,
   WallEnd,
   WallEndRef,
@@ -427,4 +429,16 @@ export interface BackendClient {
    * axis or copies are an error with the kernel's text („invalid change: …“).
    */
   transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Wände anlegen“: creates the straight walls `walls` (at least one) of a Polywand or a
+   * Rechteck in one change, each like {@link createWall} with the connections it names, and
+   * connects them end to start as `chain` says: `open` in a row, `closed` in a ring of at
+   * least three (the last one's end to the first one's start as well), `unchained` not.
+   * Accepted, the walls are the one Undo Step „Wände anlegen“; blocked, e.g. because the
+   * ends of a chain do not meet, nothing is written and `message` reads „Die Wände wurden
+   * nicht angelegt: …“. No wall, or a closed chain of fewer than three, is an error with the
+   * kernel's text („invalid change: …“), and nothing is written.
+   */
+  createWalls(walls: NewWall[], chain: WallChain): Promise<Result<ChangeResult, ErrorMessage>>;
 }

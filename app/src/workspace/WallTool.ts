@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   BackendClient,
   ErrorMessage,
+  NewWall,
   ParameterDefinition,
   ParameterSetting,
   Result,
@@ -10,18 +11,24 @@ import type {
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import { drawingAid, type ConnectedPoint } from "./DrawingAid";
+import { drawingAid, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
+import { wallMethod, type PlannedWall, type WallMethod } from "./WallMethods";
 
 export type { PointerField } from "./PointerField";
+export type { WallMethod } from "./WallMethods";
 
 /** What the wall tool gives the tools of the floor plan. */
 export interface WallTool {
-  /** The preview: the axis of the wall being drawn, from its first point to the pointer. */
+  /**
+   * The preview: the axes of the walls being drawn, the last one up to the pointer, e.g.
+   * the four of a Rechteck.
+   */
   readonly preview: readonly PreviewShape[];
   /** While the tool is on, what the hint text says: the start values and the next step. */
   readonly hint: string | null;
@@ -37,8 +44,16 @@ export interface WallTool {
   readonly field: PointerField | null;
   /** Hands the tool the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
-  /** Drops the first point of the wall being drawn. Whether there was one. */
+  /** Hands the tool a double click in the viewport, which ends a Polywand. */
+  readonly onDoubleClick: () => void;
+  /** Drops every point of the walls being drawn. Whether there was one. */
   readonly cancel: () => boolean;
+  /** The Konstruktionsmethode the next walls are drawn with. */
+  readonly method: WallMethod;
+  /** Chooses the method of the next walls, for the session. */
+  readonly chooseMethod: (method: WallMethod) => void;
+  /** Whether the palette of the methods shows at the pointer: while on, until the first point. */
+  readonly palette: boolean;
   /** Loads the Werkzeug-Voreinstellungen anew, e.g. after they were saved. */
   readonly reloadPresets: () => void;
   /** The Werkzeug-Voreinstellungen the next wall takes, once loaded; `null` before. */
@@ -59,11 +74,20 @@ export interface WallPresets {
 
 /**
  * The wall tool of the floor plan of the Storey `storeyId`, outside the viewport: while
- * `active`, it turns two clicks into „Wand anlegen“ through `BackendClient`. Which tool is
- * on, and the keys, are up to the tools of the floor plan (see `useTools`).
+ * `active`, it turns clicks into walls through `BackendClient`, by the Konstruktionsmethode
+ * `method` (see {@link WALL_METHODS}), which `onMethodChange` changes for the session. Which
+ * tool is on, and the keys but Enter and Backspace, are up to the tools of the floor plan
+ * (see `useTools`).
  *
- * Its states: ready → first point → (second click) „Wand anlegen“ → ready again; it stays
- * on after a wall. Both points are rounded to millimetres, unless the pointer is within the
+ * Its states: ready → first point → … → walls → ready again; it stays on after them. With
+ * „Einzeln“ the second click makes one wall, „Wand anlegen“. With „Polywand“ each click sets
+ * the next point; a double click or Enter ends the chain at the last point, a click on its
+ * first point (within the snap radius, from the third point on) closes it, Backspace takes
+ * back the last point and Escape the whole chain. With „Rechteck“ the second click is the
+ * opposite corner of four walls along the axes of the plan. Several walls go to the backend
+ * as one change, „Wände anlegen“ (`createWalls`), connected end to start; the start of an
+ * open chain and its end are connected to the walls there like a single wall. Until the
+ * first point the palette of the methods shows at the pointer ({@link WallTool.palette}). Both points are rounded to millimetres, unless the pointer is within the
  * snap radius of an end of one of `walls` (see {@link drawingAid}): then the point is
  * exactly that end, the preview shows it with the snap marker of the drawing aid, before the
  * first point too, and the new wall is connected there to that end
@@ -98,6 +122,8 @@ export function useWallTool({
   walls,
   aids,
   handleChange,
+  method,
+  onMethodChange,
 }: {
   active: boolean;
   storeyId: string;
@@ -106,18 +132,24 @@ export function useWallTool({
   /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
   aids: InputAids;
   handleChange: ChangeHandler;
+  /** The Konstruktionsmethode, which the caller keeps for the session. */
+  method: WallMethod;
+  onMethodChange: (method: WallMethod) => void;
 }): WallTool {
   const backend = useBackend();
   const units = useUnits();
-  // The first point of the wall being drawn, and the pointer since.
-  const [first, setFirst] = useState<ConnectedPoint | null>(null);
+  const rule = wallMethod(method);
+  // The points of the walls being drawn, the last one the origin of the next, and the
+  // pointer since.
+  const [points, setPoints] = useState<readonly ConnectedPoint[]>([]);
+  const last = points.at(-1) ?? null;
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   // The shapes of the drawing aid at the pointer, e.g. the snap marker, and its live display.
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const [live, setLive] = useState<string | null>(null);
   // The last pointer, for the drawing aid once a typed wall is created.
   const lastPointer = useRef<ViewportPointer | null>(null);
-  const drawing = first !== null;
+  const drawing = last !== null;
   const [reloads, setReloads] = useState(0);
   const [presets, setPresets] = useState<WallPresets | null>(null);
   // The presets being loaded, which the next wall waits for.
@@ -145,7 +177,7 @@ export function useWallTool({
   }, [active, reloads, backend]);
 
   const cancel = () => {
-    setFirst(null);
+    setPoints([]);
     setPointer(null);
     typing.close();
     // Without a first point, the angle snap does not show.
@@ -163,102 +195,164 @@ export function useWallTool({
   // The tracker; Enter sets the first point or creates the wall like a click at the typed point.
   const typing = usePointerField({
     active,
-    origin: active && first !== null ? first.point : null,
+    origin: active && last !== null ? last.point : null,
     pointer,
     walls,
     aids,
-    onEnter: (typed) => {
-      if (first !== null) {
-        finish(first, typed.point);
-      } else {
-        begin(typed.point);
-      }
-    },
+    onEnter: (typed) => add(typed.point),
   });
   const { typed, field } = typing;
 
   const startValues = presets === null ? "Wand" : `Wand: ${startValuesText(presets, units)}`;
+  // A chain (Polywand) has no last point; the other methods end with their number of points.
+  const chain = rule.points === null;
+  const ends = rule.points !== null && points.length + 1 >= rule.points;
+  const enter = !drawing
+    ? "Enter setzt den Anfangspunkt"
+    : !ends
+      ? "Enter setzt den nächsten Punkt"
+      : method === "single"
+        ? "Enter legt die Wand an"
+        : "Enter legt die Wände an";
+  const step = chain
+    ? "Nächsten Punkt klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt, Backspace nimmt den letzten Punkt zurück, Escape bricht ab."
+    : method === "rectangle"
+      ? "Gegenüberliegende Ecke klicken, Escape bricht ab."
+      : `${ends ? "Endpunkt" : "Nächsten Punkt"} klicken, Escape bricht ab.`;
   const hint = !active
     ? null
-    : field !== null && drawing
-      ? `${startValues}. Enter legt die Wand an, Tab wechselt das Feld, Escape schließt das Feld.`
-      : field !== null
-        ? `${startValues}. Enter setzt den Anfangspunkt, Tab wechselt das Feld, Escape schließt das Feld.`
-        : drawing
-        ? `${startValues}. Endpunkt klicken, Escape bricht ab.`
+    : field !== null
+      ? `${startValues}. ${enter}, Tab wechselt das Feld, Escape schließt das Feld.`
+      : drawing
+        ? `${startValues}. ${step}`
         : `${startValues}. Anfangspunkt klicken.`;
-
-  async function createWall(start: ConnectedPoint, end: ConnectedPoint): Promise<void> {
-    // Sent at once with the presets shown, else once they are there.
-    const loaded = loadedPresets.current ?? (await (loading.current ?? loadPresets(backend)));
-    handleChange(
-      await backend.createWall({
-        baseStorey: storeyId,
-        start: [start.point.x, start.point.y],
-        end: [end.point.x, end.point.y],
-        parameters: [...loaded.parameters],
-        connections: {
-          start: [...start.connections],
-          end: [...end.connections],
-          ...(start.bodies?.length ? { startOnBody: [...start.bodies] } : {}),
-          ...(end.bodies?.length ? { endOnBody: [...end.bodies] } : {}),
-        },
-      }),
-    );
-  }
 
   const onPointer = (event: ViewportPointer) => {
     if (!active) {
       return;
     }
     lastPointer.current = event;
-    const aid = drawingAid({ pointer: event, walls, origin: first?.point, aids, units });
-    const { point } = aid;
-    setAidPreview(aid.preview);
+    const aid = drawingAid({ pointer: event, walls, origin: last?.point, aids, units });
+    // Back on the first point, a Polywand of three points or more closes.
+    const closing = closesOn(event);
+    const point = closing ?? aid.point;
+    setAidPreview(
+      closing === null
+        ? aid.preview
+        : [{ kind: "snapMarker", snap: "endpoint", point: closing.point, text: "Zug schließen" }],
+    );
     setLive(aid.live?.text ?? null);
     if (event.kind === "move") {
       setPointer(point.point);
       return;
     }
-    if (first === null) {
-      begin(point);
+    if (closing !== null) {
+      finish(points, true);
       return;
     }
-    finish(first, point);
-  };
-
-  /** Sets `point` as the first point of the wall; the tracker closes. */
-  const begin = (point: ConnectedPoint) => {
-    setFirst(point);
-    setPointer(point.point);
-    typing.close();
+    add(point);
   };
 
   /**
-   * Creates the wall from `start` to `end`. Ready for the next wall at once, while the
-   * backend creates this one: without a first point, the angle snap does not show.
+   * The first point, if the Polywand has three points or more and `event` lies on it,
+   * within the snap radius; `null` otherwise.
    */
-  const finish = (start: ConnectedPoint, end: ConnectedPoint) => {
-    setFirst(null);
-    setPointer(null);
-    typing.close();
-    const last = lastPointer.current;
-    setAidPreview(last === null ? [] : drawingAid({ pointer: last, walls, aids }).preview);
-    void createWall(start, end);
+  const closesOn = (event: ViewportPointer): ConnectedPoint | null => {
+    const first = points[0];
+    if (!chain || points.length < 3 || first === undefined) {
+      return null;
+    }
+    const radius = snapRadiusAt(aids.environment, event.pixelsPerMetre);
+    const distance = Math.hypot(event.point.x - first.point.x, event.point.y - first.point.y);
+    return distance <= radius ? first : null;
   };
 
+  /**
+   * Sets `point` as the next point; the tracker closes. With as many points as the method
+   * takes, its walls go to the backend. A point of a chain on the last one adds nothing, as
+   * the clicks of a double click.
+   */
+  const add = (point: ConnectedPoint) => {
+    typing.close();
+    if (chain && last !== null && samePoint(last.point, point.point)) {
+      return;
+    }
+    const added = [...points, point];
+    if (rule.points !== null && added.length >= rule.points) {
+      finish(added, false);
+      return;
+    }
+    setPoints(added);
+    setPointer(point.point);
+  };
+
+  /**
+   * Creates the walls of the method through `ended`, a closed chain with `closed`. Ready for
+   * the next walls at once, while the backend creates these: without a first point, the
+   * angle snap does not show.
+   */
+  const finish = (ended: readonly ConnectedPoint[], closed: boolean) => {
+    setPoints([]);
+    setPointer(null);
+    typing.close();
+    const lastEvent = lastPointer.current;
+    setAidPreview(lastEvent === null ? [] : drawingAid({ pointer: lastEvent, walls, aids }).preview);
+    const planned = rule.walls(ended, closed).walls;
+    if (planned.length > 0) {
+      void createWallsOf(planned, ended, closed);
+    }
+  };
+  const createWallsOf = async (
+    planned: readonly PlannedWall[],
+    ended: readonly ConnectedPoint[],
+    closed: boolean,
+  ) => {
+    const loaded = loadedPresets.current ?? (await (loading.current ?? loadPresets(backend)));
+    const sent = planned.map(({ start, end }) => newWall(storeyId, start, end, loaded));
+    handleChange(
+      sent.length === 1
+        ? await backend.createWall(sent[0])
+        : await backend.createWalls(sent, rule.walls(ended, closed).chain),
+    );
+  };
+
+  /** Ends a chain of two points or more at its last point; whether it did. */
+  const end = (): boolean => {
+    if (!active || !chain || points.length < 2) {
+      return false;
+    }
+    finish(points, false);
+    return true;
+  };
+  // Only while a chain is being drawn, so that Enter goes to a focused button otherwise.
+  useShortcuts(
+    active && chain && drawing
+      ? {
+          Enter: () => {
+            end();
+          },
+          Backspace: () => setPoints((set) => set.slice(0, -1)),
+        }
+      : {},
+  );
+
   // The end point the typed values set stands for the pointer in the preview.
-  const end = typed?.point.point ?? pointer;
+  const at = typed?.point.point ?? pointer;
   const endPreview = typed?.preview ?? aidPreview;
   const preview = useMemo(
     (): readonly PreviewShape[] => [
-      ...(first === null || end === null
+      ...(points.length === 0 || at === null
         ? []
-        : [{ kind: "line", start: first.point, end } as const]),
+        : rule
+            .walls([...points, { point: at, connections: [] }], false)
+            .walls.map(
+              ({ start, end: to }) =>
+                ({ kind: "line", start: start.point, end: to.point }) as const,
+            )),
       // Length and angle only while a wall is being drawn.
       ...endPreview.filter((shape) => drawing || shape.kind !== "label"),
     ],
-    [first, end, endPreview, drawing],
+    [points, at, endPreview, drawing, rule],
   );
   return {
     preview,
@@ -266,7 +360,13 @@ export function useWallTool({
     live: drawing && active ? (typed?.live?.text ?? live) : null,
     field,
     onPointer,
+    onDoubleClick: () => {
+      end();
+    },
     cancel,
+    method,
+    chooseMethod: onMethodChange,
+    palette: active && !drawing,
     reloadPresets: () => setReloads((count) => count + 1),
     presets,
     savePresets: async (settings) => {
@@ -284,6 +384,32 @@ export function useWallTool({
       return saved;
     },
   };
+}
+
+/** The new wall from `start` to `end` on `storeyId` with the presets `loaded`, as sent. */
+function newWall(
+  storeyId: string,
+  start: ConnectedPoint,
+  end: ConnectedPoint,
+  loaded: WallPresets,
+): NewWall {
+  return {
+    baseStorey: storeyId,
+    start: [start.point.x, start.point.y],
+    end: [end.point.x, end.point.y],
+    parameters: [...loaded.parameters],
+    connections: {
+      start: [...start.connections],
+      end: [...end.connections],
+      ...(start.bodies?.length ? { startOnBody: [...start.bodies] } : {}),
+      ...(end.bodies?.length ? { endOnBody: [...end.bodies] } : {}),
+    },
+  };
+}
+
+/** Whether `a` and `b` are the same point, to the millimetre the points are rounded to. */
+function samePoint(a: ProjectPoint, b: ProjectPoint): boolean {
+  return Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9;
 }
 
 /**

@@ -49,6 +49,7 @@ mod storey_change;
 mod storey_move;
 mod tool_presets;
 mod transform;
+mod wall_creation;
 
 pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};
 pub use changes::{
@@ -73,6 +74,7 @@ pub use scene::{
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
+pub use wall_creation::WallChain;
 
 /// The Application Orchestrator with at most one open project.
 ///

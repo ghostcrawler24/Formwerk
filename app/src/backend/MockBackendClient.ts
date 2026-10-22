@@ -29,6 +29,7 @@ import type {
   StoreyEntry,
   StoreyScene,
   Transformation,
+  WallChain,
   WallEnd,
   WallEndRef,
   WallSplit,
@@ -2309,6 +2310,81 @@ export class MockBackendClient implements BackendClient {
     this.#folders.set(folder, { project: changed, workingChanges: true });
     const entries = this.#record({ name: "Drehen", before: project, after: changed });
     return accepted(this.#state(changed), entries);
+  }
+
+  /**
+   * „Wände anlegen“ like the core: each wall as with {@link createWall}, in their order, and
+   * in a chain connected end to start (closed, the last one to the first one as well), all
+   * as the one Undo Step „Wände anlegen“. Blocked as a whole, with the errors of the first
+   * wall that is blocked, and then nothing changes.
+   */
+  async createWalls(
+    walls: NewWall[],
+    chain: WallChain,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    // The kernel's invalid changes, in its wording.
+    if (walls.length === 0) {
+      return error("invalid change: creating walls needs at least one wall");
+    }
+    if (chain === "closed" && walls.length < 3) {
+      return error(`invalid change: a closed chain needs at least three walls, not ${walls.length}`);
+    }
+    const { folder, project } = open;
+    const undoSteps = [...this.#undoSteps];
+    const redoSteps = this.#redoSteps;
+    const counter = this.#wallCounters.get(folder);
+    const parameters = this.#parameters;
+    const ids: string[] = [];
+    let notice: string | null = null;
+    for (const [index, wall] of walls.entries()) {
+      // Each wall back to the one before, and the last one to the first one: the mock
+      // writes the connection back into the partner, which is there already.
+      const chained = chain !== "unchained";
+      const start = [
+        ...(wall.connections?.start ?? []),
+        ...(chained && index > 0 ? [{ wallId: ids[index - 1], end: "end" as const }] : []),
+      ];
+      const end = [
+        ...(wall.connections?.end ?? []),
+        ...(chain === "closed" && index === walls.length - 1
+          ? [{ wallId: ids[0], end: "start" as const }]
+          : []),
+      ];
+      const current = this.#openProject()?.project ?? project;
+      ids.push(this.#nextWall(folder, current).wallId);
+      const answer = await this.createWall({
+        ...wall,
+        connections: { ...wall.connections, start, end },
+      });
+      if (answer.status === "error" || answer.data.status === "blocked") {
+        this.#folders.set(folder, { project, workingChanges: open.workingChanges });
+        this.#undoSteps = undoSteps;
+        this.#redoSteps = redoSteps;
+        if (counter === undefined) {
+          this.#wallCounters.delete(folder);
+        } else {
+          this.#wallCounters.set(folder, counter);
+        }
+        this.#parameters = parameters;
+        if (answer.status === "error") {
+          return answer;
+        }
+        return blocked(
+          this.#state(project),
+          "Die Wände wurden nicht angelegt",
+          answer.data.report.slice(project.diagnostics.length),
+        );
+      }
+      notice ??= answer.data.notice ?? null;
+    }
+    const changed = this.#openProject()?.project ?? project;
+    this.#undoSteps = undoSteps;
+    const entries = this.#record({ name: "Wände anlegen", before: project, after: changed });
+    return accepted(this.#state(changed), entries, notice);
   }
 
   /**
