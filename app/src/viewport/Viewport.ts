@@ -17,7 +17,7 @@
  * once released, with the components the rectangle touches. Over the scene it shows the
  * preview of a tool: lines, rectangles, closed outlines, the outlines of components at an
  * offset, snap markers with their hint text, guide lines with theirs, dimension lines
- * with their text and labels at the pointer.
+ * with their text, labels at the pointer and temporary grey areas.
  */
 
 import {
@@ -382,6 +382,16 @@ export interface PreviewUserOrigin {
 }
 
 /**
+ * A temporary area (Fläche) of the preview: the polygon through `points`, back to the first,
+ * filled in a pale grey without outline or text, e.g. the area „Messen“ measures between its
+ * points and the pointer. Its corners may cross; it is filled as given.
+ */
+export interface PreviewArea {
+  readonly kind: "area";
+  readonly points: readonly ProjectPoint[];
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -394,7 +404,8 @@ export type PreviewShape =
   | PreviewGuideLine
   | PreviewDimension
   | PreviewLabel
-  | PreviewUserOrigin;
+  | PreviewUserOrigin
+  | PreviewArea;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -592,6 +603,8 @@ const SCREEN_BOUND_PREVIEW: ReadonlySet<PreviewShape["kind"]> = new Set([
   "dimension",
   "label",
 ]);
+/** How opaque the temporary area of the preview is, 0 to 1. */
+const AREA_OPACITY = 0.25;
 /** The dashes of a dashed preview rectangle and the gaps between them, in px on the screen. */
 export const DASH_PIXELS = 6;
 export const GAP_PIXELS = 4;
@@ -676,6 +689,8 @@ export class Viewport {
   /** One line per shape of the preview, for outlines a group of them. */
   readonly #previewShapes = new Group();
   readonly #previewMaterial: LineBasicMaterial;
+  /** The fill of a temporary area of the preview, pale grey. */
+  readonly #areaMaterial: MeshBasicMaterial;
   /** Guide lines: the colour of the preview, paler, so the line being drawn stands out. */
   readonly #guideMaterial: LineBasicMaterial;
   /** Dashed preview rectangles: the colour of the preview, dashes as long at every zoom. */
@@ -788,6 +803,14 @@ export class Viewport {
     this.#previewMaterial = new LineBasicMaterial({
       color: colour("--accent", "#0a84ff"),
       depthTest: false,
+    });
+    this.#areaMaterial = new MeshBasicMaterial({
+      color: colour("--dim", "#86868b"),
+      transparent: true,
+      opacity: AREA_OPACITY,
+      depthTest: false,
+      depthWrite: false,
+      side: DoubleSide,
     });
     this.#dashedPreviewMaterial = new LineDashedMaterial({
       color: colour("--accent", "#0a84ff"),
@@ -1068,6 +1091,7 @@ export class Viewport {
     this.#highlightOutlineMaterial.dispose();
     this.#clearPreview();
     this.#previewMaterial.dispose();
+    this.#areaMaterial.dispose();
     this.#guideMaterial.dispose();
     this.#dashedPreviewMaterial.dispose();
     this.#clearGrid();
@@ -1881,6 +1905,19 @@ export class Viewport {
         this.#drawDimension(shape);
         continue;
       }
+      if (shape.kind === "area") {
+        if (shape.points.length >= 3) {
+          const area = new Mesh(
+            shapeOf(shape.points.map(({ x, y }) => [x, y] as const)),
+            this.#areaMaterial,
+          );
+          area.frustumCulled = false;
+          // Under the lines of the preview.
+          area.renderOrder = 1;
+          this.#previewShapes.add(area);
+        }
+        continue;
+      }
       if (shape.kind === "label") {
         // Right of and above the point, clear of the hint text of a snap marker below it.
         this.#addLabel(
@@ -2069,7 +2106,7 @@ export class Viewport {
   /** Removes the preview; the geometry of moved outlines belongs to the scene. */
   #clearPreview(): void {
     for (const shape of this.#previewShapes.children) {
-      if (shape instanceof Line) {
+      if (shape instanceof Line || shape instanceof Mesh) {
         shape.geometry.dispose();
       }
     }

@@ -91,9 +91,9 @@ function guides(plan: HTMLElement): PreviewShape[] {
   return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "guideLine");
 }
 
-/** The dimension lines of „Messen“ in the preview of `plan`. */
-function dimensions(plan: HTMLElement): PreviewShape[] {
-  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "dimension");
+/** The segments of „Messen“ (lines) in the preview of `plan`. */
+function segments(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "line");
 }
 
 test("a right click on a wall not selected selects it and opens the menu at the pointer; „Löschen“ deletes it like Entf, in one Undo Step", async () => {
@@ -206,20 +206,19 @@ test("a right click drops the first point of a wall like Escape and opens no men
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
 });
 
-test("a right click drops the first point of a measurement like Escape and opens no menu; the standing measurement stays", async () => {
+test("a right click ends the measurement like Escape and opens no menu; „Messen“ stays on", async () => {
   const plan = await openPlan(musterhausBackend());
   fireEvent.keyDown(document.body, { key: "m" });
   fireEvent.click(plan, at(plan, 0, 1));
   fireEvent.click(plan, at(plan, 3, 1));
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(1));
-  fireEvent.click(plan, at(plan, 1, 2));
-  fireEvent.pointerMove(plan, { ...at(plan, 2, 2), pointerId: 1 });
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(2));
+  fireEvent.pointerMove(plan, { ...at(plan, 3, 2), pointerId: 1 });
+  await waitFor(() => expect(segments(plan)).toHaveLength(2));
 
   rightClick(plan, ON_WALL_001);
 
   expect(screen.queryByRole("menu")).toBeNull();
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(1));
+  await waitFor(() => expect(segments(plan)).toEqual([]));
+  expect(document.querySelector(".statusbar-measurement")).toBeNull();
   expect(toolButton("Messen")).toHaveAttribute("aria-pressed", "true");
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
 });

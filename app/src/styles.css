@@ -800,6 +800,11 @@ body {
   font-size: 11px;
 }
 
+/* Only showing values („Messen“), the tracker takes no clicks: they go on to the plan. */
+.pointer-input-read-only {
+  pointer-events: none;
+}
+
 .pointer-input label {
   display: flex;
   align-items: center;

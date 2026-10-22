@@ -84,18 +84,19 @@ interface OpenPalette {
 
 /** What the tools give the view: what to show besides the scene, and where the pointer goes. */
 export interface Tools {
-  /** The IDs to show highlighted: the selection. */
+  /** The IDs to show highlighted: the selection, and the walls „Messen“ measures. */
   readonly highlighted: ReadonlySet<string>;
   /**
-   * The preview of the tool that is on: the axis of the wall being drawn, the dimension
-   * lines of „Messen“, or with „Auswahl“
+   * The preview of the tool that is on: the axis of the wall being drawn, the segments and
+   * the grey area of „Messen“, or with „Auswahl“
    * the rectangle being dragged, the line and outlines of a move, the walls with the new
    * end of a corner move or the two halves of a wall being split.
    */
   readonly preview: readonly PreviewShape[];
   /**
    * The Eingabefeld am Zeiger of the wall being drawn, of a move or of a corner move, if open
-   * (see {@link useWallTool}, {@link useMoveMode}, {@link useCornerMode}).
+   * (see {@link useWallTool}, {@link useMoveMode}, {@link useCornerMode}), or the tracker of
+   * „Messen“ while it measures (see {@link useMeasureTool}).
    */
   readonly pointerField: PointerField | null;
   /**
@@ -158,9 +159,10 @@ export interface Tools {
  * and starts it from the same click, its reference point. It closes with the next click in
  * the plan, the end of the action, every Escape and every cancel of the action. With „Wand“
  * two clicks make a wall (see
- * {@link useWallTool}); switching it on clears the selection. With „Messen“ two clicks make
- * a measurement, which stays until Escape or until another tool is chosen (see
- * {@link useMeasureTool}); the selection stays. The answers of the backend to their changes
+ * {@link useWallTool}); switching it on clears the selection. With „Messen“ each click sets a
+ * point of a temporary measurement in segments, which ends with Escape or when another tool
+ * is chosen, and a click on a wall measures it (see {@link useMeasureTool}); the selection
+ * stays, and the walls measured are highlighted besides it. The answers of the backend to their changes
  * go to `handleChange`.
  *
  * With „Auswahl“ on and no mode running, Alt+Klick on a wall is the Pipette, which takes its
@@ -175,12 +177,12 @@ export interface Tools {
  * which the next click selects instead of starting an action (see {@link useStepThrough}).
  * Choosing a tool, „Auswahl“ included, cancels a begun action (a move, „Ecke verschieben“
  * or „Wand teilen“), which is a mode of „Auswahl“; the selection stays. Escape takes back
- * one step, the first in its order that does something: the first point of a measurement,
- * then the standing measurements, then such an action, then the first point of a wall, then
+ * one step, the first in its order that does something: the measurement,
+ * then such an action, then the first point of a wall, then
  * „Wand“ or „Messen“ back to „Auswahl“, then the selection. Each new value of
  * `cancelInputSignal` (with each Rückgängig and Wiederholen) cancels such an action and
- * drops the first point of a wall, so none goes on on another state, and drops the first
- * point of a measurement. The hint text of the status bar shows the hint of the tool or the
+ * drops the first point of a wall, so none goes on on another state, and ends the
+ * measurement. The hint text of the status bar shows the hint of the tool or the
  * action that is on, otherwise that of the selection.
  *
  * A double click on „Wand“ switches the wall tool on and opens its Werkzeug-Voreinstellungen,
@@ -209,12 +211,12 @@ export interface Tools {
  * `Track.ts`): resting 500 ms on a snap point keeps it (at most two), going over a straight
  * wall marks it; the drawing aid of every tool gets them with `aids` and snaps onto their
  * track lines. Escape clears the kept points first (after cancelling „Benutzerursprung
- * setzen“), and so do the end of a tool (a change to the project, a measurement) and
+ * setzen“), and so do the end of a tool (a change to the project, a measurement of walls) and
  * choosing a tool; a new tab starts without them. With Alt or „Fang“ off nothing is kept.
  *
  * A right click cancels at once what Escape would take back step by step of a begun action
- * („Benutzerursprung setzen“, the first point of a measurement, a mode of „Auswahl“, the
- * first point of a wall) and then does nothing else; the standing measurements stay.
+ * („Benutzerursprung setzen“, the measurement, a mode of „Auswahl“, the first point of a
+ * wall) and then does nothing else.
  * Otherwise, with „Auswahl“ on a component, it opens the context menu (see
  * {@link useContextPick}); with „Wand“ or „Messen“ on it opens nothing.
  *
@@ -503,7 +505,6 @@ export function useTools({
     }
     wallTool.cancel();
     measureTool.cancel();
-    measureTool.clear();
     if (next === "wall") {
       selection.clear();
     }
@@ -577,7 +578,7 @@ export function useTools({
 
   /**
    * What Escape takes back, in this order: „Benutzerursprung setzen“; the kept points of the
-   * track; the first point of a measurement; the standing measurements; a begun mode; the
+   * track; the measurement; a begun mode; the
    * first point of a wall; „Wand“ or „Messen“, back to „Auswahl“; the selection. Each says
    * whether it did something. „Benutzerursprung setzen“ comes first, as a mode that takes
    * every click, so Escape never leaves it on while it clears something else.
@@ -586,7 +587,6 @@ export function useTools({
     userOrigin.cancel,
     clearTrack,
     measureTool.cancel,
-    measureTool.clear,
     cancelEdit,
     wallTool.cancel,
     () => {
@@ -664,6 +664,15 @@ export function useTools({
     handleChange,
   });
 
+  // With „Messen“ on, the walls it measures are highlighted besides the selection.
+  const measured = useMemo(
+    (): ReadonlySet<string> =>
+      measureTool.highlighted.size === 0
+        ? selection.ids
+        : new Set([...selection.ids, ...measureTool.highlighted]),
+    [selection.ids, measureTool.highlighted],
+  );
+
   // A mode on the selection, the wall tool and the measure tool are never on together.
   const hint =
     userOrigin.hint ??
@@ -685,7 +694,7 @@ export function useTools({
   }, [contract, live]);
 
   return {
-    highlighted: selection.ids,
+    highlighted: measured,
     preview: userOrigin.active
       ? userOrigin.preview
       : tool === "wall"
@@ -694,7 +703,12 @@ export function useTools({
           ? measureTool.preview
           : (editing?.preview ??
             (stepThrough.stepped === null ? selection.preview : stepThrough.preview)),
-    pointerField: tool === "wall" ? wallTool.field : (editing?.field ?? null),
+    pointerField:
+      tool === "wall"
+        ? wallTool.field
+        : tool === "measure"
+          ? measureTool.field
+          : (editing?.field ?? null),
     petPalette,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     onPointer: (pointer) => {

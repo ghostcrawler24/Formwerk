@@ -29,6 +29,17 @@ const GROUPS: Readonly<Record<TrackerField, "polar" | "relative" | "absolute">> 
   y: "absolute",
 };
 
+/**
+ * A value the tracker only shows, which cannot be typed (Anzeigefeld), e.g. „Summe“ and
+ * „Fläche“ of „Messen“: its name, its value as text in the units of the project, and its
+ * unit symbol.
+ */
+export interface TrackerReadout {
+  readonly name: string;
+  readonly text: string;
+  readonly unit: string;
+}
+
 /** The text of every field, `""` for one not typed. */
 export type TrackerTexts = Readonly<Record<TrackerField, string>>;
 
@@ -62,6 +73,13 @@ export interface PointerField {
   readonly onEnter: () => void;
   /** Escape: closes the tracker; the point hangs on at the pointer. */
   readonly onEscape: () => void;
+  /** The values it only shows, after its fields; none if missing. */
+  readonly readouts?: readonly TrackerReadout[];
+  /**
+   * Whether it only shows its values, typed into nothing yet: its fields take no focus and
+   * no keys, which go on to the tools; a key that opens the tracker opens it for typing.
+   */
+  readonly readOnly?: boolean;
 }
 
 /** The state of the tracker, without what its keys do. */

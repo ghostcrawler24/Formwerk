@@ -115,6 +115,24 @@ function measurement(): HTMLElement {
   return field;
 }
 
+/** The temporary grey areas of „Messen“ among the preview of `plan`. */
+function areas(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "area");
+}
+
+/** The lines among the preview of `plan`: the segments of „Messen“. */
+function lines(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "line");
+}
+
+/** The field `name` of the tracker at the pointer. */
+function trackerField(name: string): HTMLInputElement {
+  const field = within(document.querySelector<HTMLElement>(".pointer-input")!).getByRole("textbox", {
+    name,
+  });
+  return field as HTMLInputElement;
+}
+
 /** Spies on every method of `backend` that changes the project. */
 function changes(backend: MockBackendClient) {
   return [
@@ -136,7 +154,57 @@ function changes(backend: MockBackendClient) {
   ];
 }
 
-test("M and two clicks on wall ends measure between them: dimension line and status bar show distance, angle, Δx and Δy, the backend changes nothing, and Rückgängig still takes back the wall", async () => {
+test("each click of „Messen“ begins a new segment: after two clicks the tracker and the status bar show length, angle, Δx and Δy of the segment to the pointer, the sum of all segments and the area of the polygon, which the plan shows as a grey area, without dimension lines (#163)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const spies = changes(backend);
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(4, 0));
+  fireEvent.pointerMove(plan, { ...at(4, 3), pointerId: 1 });
+
+  const text = "3.00 m · 90.0° · Δx 0.00 · Δy 3.00 · Summe 7.00 m · Fläche 6.00 m²";
+  await waitFor(() => expect(measurement()).toHaveTextContent(text));
+  expect(dimensions(plan)).toEqual([]);
+  expect(areas(plan)).toEqual([
+    {
+      kind: "area",
+      points: [
+        { x: 0, y: 0 },
+        { x: 4, y: 0 },
+        { x: 4, y: 3 },
+      ],
+    },
+  ]);
+  expect(lines(plan)).toEqual([
+    { kind: "line", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    { kind: "line", start: { x: 4, y: 0 }, end: { x: 4, y: 3 } },
+  ]);
+  expect(trackerField("Länge")).toHaveAttribute("placeholder", "3.00");
+  expect(trackerField("Winkel")).toHaveAttribute("placeholder", "90.0");
+  expect(trackerField("Δx")).toHaveAttribute("placeholder", "0.00");
+  expect(trackerField("Δy")).toHaveAttribute("placeholder", "3.00");
+  expect(trackerField("Summe")).toHaveValue("7.00");
+  expect(trackerField("Summe")).toHaveAttribute("readonly");
+  expect(trackerField("Fläche")).toHaveValue("6.00");
+  expect(trackerField("Fläche")).toHaveAttribute("readonly");
+  for (const spy of spies) {
+    expect(spy).not.toHaveBeenCalled();
+  }
+});
+
+/** The IDs `plan` shows highlighted. */
+function highlighted(plan: HTMLElement): readonly string[] {
+  return viewportContent(plan)?.highlightedIds ?? [];
+}
+
+/** Whether the status bar shows no measurement. */
+function noMeasurement(): boolean {
+  return document.querySelector(".statusbar-measurement") === null;
+}
+
+test("M and two clicks on wall ends measure between them: the segment to the pointer in the status bar, then its length as the sum; the backend changes nothing, and Rückgängig still takes back the wall", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   await drawWall(plan);
@@ -149,30 +217,21 @@ test("M and two clicks on wall ends measure between them: dimension line and sta
   // A little beside each end: the drawing aid snaps onto it.
   fireEvent.click(plan, { clientX: 403, clientY: 302 });
   fireEvent.pointerMove(plan, { clientX: 552, clientY: 103, pointerId: 1 });
-  // Between the clicks the preview shows the dimension line to the snapped point.
+  // Between the clicks the preview shows the segment to the snapped point.
   await waitFor(() =>
-    expect(dimensions(plan)).toEqual([
-      {
-        kind: "dimension",
-        start: { x: 0, y: 0 },
-        end: { x: 3, y: 4 },
-        text: FIVE_METRES,
-      },
-    ]),
-  );
-  fireEvent.click(plan, { clientX: 552, clientY: 103 });
-
-  await waitFor(() =>
-    expect(dimensions(plan)).toEqual([
-      {
-        kind: "dimension",
-        start: { x: 0, y: 0 },
-        end: { x: 3, y: 4 },
-        text: FIVE_METRES,
-      },
-    ]),
+    expect(lines(plan)).toEqual([{ kind: "line", start: { x: 0, y: 0 }, end: { x: 3, y: 4 } }]),
   );
   expect(measurement()).toHaveTextContent(FIVE_METRES);
+  fireEvent.click(plan, { clientX: 552, clientY: 103 });
+
+  // The next segment begins at the second point; the sum is the first.
+  await waitFor(() =>
+    expect(measurement()).toHaveTextContent(
+      "0.00 m · 0.0° · Δx 0.00 · Δy 0.00 · Summe 5.00 m · Fläche 0.00 m²",
+    ),
+  );
+  expect(lines(plan)).toEqual([{ kind: "line", start: { x: 0, y: 0 }, end: { x: 3, y: 4 } }]);
+  expect(dimensions(plan)).toEqual([]);
   for (const spy of spies) {
     expect(spy).not.toHaveBeenCalled();
   }
@@ -182,48 +241,82 @@ test("M and two clicks on wall ends measure between them: dimension line and sta
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
 });
 
-test("two measurements stay; Escape drops a begun one first, then all, then switches back to „Auswahl“", async () => {
-  const backend = musterhausBackend();
-  const plan = await openPlan(backend);
+test("Escape ends the measurement and nothing of it stays; the next Escape switches back to „Auswahl“ (#163)", async () => {
+  const plan = await openPlan(musterhausBackend());
 
   fireEvent.click(await findToolButton("Messen"));
   fireEvent.click(plan, at(0, 0));
-  fireEvent.click(plan, at(3, 4));
-  fireEvent.click(plan, at(0, 0));
-  fireEvent.click(plan, at(-2, 0));
-  // A third, begun.
-  fireEvent.click(plan, at(1, 1));
-  fireEvent.pointerMove(plan, { ...at(1, 2), pointerId: 1 });
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(3));
-  expect(dimensions(plan).slice(0, 2)).toEqual([
-    {
-      kind: "dimension",
-      start: { x: 0, y: 0 },
-      end: { x: 3, y: 4 },
-      text: FIVE_METRES,
-    },
-    {
-      kind: "dimension",
-      start: { x: 0, y: 0 },
-      end: { x: -2, y: 0 },
-      text: "2.00 m · 180.0° · Δx -2.00 · Δy 0.00",
-    },
-  ]);
+  fireEvent.click(plan, at(4, 0));
+  fireEvent.pointerMove(plan, { ...at(4, 3), pointerId: 1 });
+  await waitFor(() => expect(areas(plan)).toHaveLength(1));
+  expect(screen.getByText(/Messen: nächsten Punkt klicken/)).toBeInTheDocument();
 
   fireEvent.keyDown(document.body, { key: "Escape" });
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(2));
+  await waitFor(() => expect(lines(plan)).toEqual([]));
+  expect(areas(plan)).toEqual([]);
+  expect(dimensions(plan)).toEqual([]);
+  expect(noMeasurement()).toBe(true);
+  expect(document.querySelector(".pointer-input")).toBeNull();
   expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "true");
-
-  fireEvent.keyDown(document.body, { key: "Escape" });
-  await waitFor(() => expect(dimensions(plan)).toEqual([]));
-  expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "true");
-  expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
+  expect(screen.getByText("Messen: Anfangspunkt klicken.")).toBeInTheDocument();
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   await waitFor(async () =>
     expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "false"),
   );
   expect(await findToolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Backspace takes back the last point of „Messen“, one after the other, and deletes nothing selected (#163)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await drawStraightWall(plan);
+  fireEvent.keyDown(document.body, { key: "q" });
+  fireEvent.click(plan, at(1.5, 0.1));
+  await waitFor(() => expect(highlighted(plan)).toEqual(["wall-001"]));
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  fireEvent.click(plan, at(0, 2));
+  fireEvent.click(plan, at(4, 2));
+  fireEvent.click(plan, at(4, 5));
+  fireEvent.pointerMove(plan, { ...at(0, 5), pointerId: 1 });
+  await waitFor(() =>
+    expect(measurement()).toHaveTextContent(
+      "4.00 m · 180.0° · Δx -4.00 · Δy 0.00 · Summe 11.00 m · Fläche 12.00 m²",
+    ),
+  );
+
+  fireEvent.keyDown(document.body, { key: "Backspace" });
+  await waitFor(() =>
+    expect(measurement()).toHaveTextContent(
+      "5.00 m · 143.1° · Δx -4.00 · Δy 3.00 · Summe 9.00 m · Fläche 6.00 m²",
+    ),
+  );
+  expect(areas(plan)).toEqual([
+    {
+      kind: "area",
+      points: [
+        { x: 0, y: 2 },
+        { x: 4, y: 2 },
+        { x: 0, y: 5 },
+      ],
+    },
+  ]);
+
+  fireEvent.keyDown(document.body, { key: "Backspace" });
+  await waitFor(() =>
+    expect(measurement()).toHaveTextContent(/^3\.00 m · 90\.0° · Δx 0\.00 · Δy 3\.00$/),
+  );
+  expect(areas(plan)).toEqual([]);
+  expect(lines(plan)).toEqual([{ kind: "line", start: { x: 0, y: 2 }, end: { x: 0, y: 5 } }]);
+  expect(document.querySelector(".pointer-input input[aria-label='Summe']")).toBeNull();
+
+  fireEvent.keyDown(document.body, { key: "Backspace" });
+  await waitFor(() => expect(noMeasurement()).toBe(true));
+  expect(lines(plan)).toEqual([]);
+  expect(deleteObjects).not.toHaveBeenCalled();
+  expect(highlighted(plan)).toEqual(["wall-001"]);
 });
 
 test("a click on a value of the measurement copies it, as a number in the length unit of the project", async () => {
@@ -237,37 +330,43 @@ test("a click on a value of the measurement copies it, as a number in the length
 
   fireEvent.keyDown(document.body, { key: "m" });
   fireEvent.click(plan, at(0, 0));
-  fireEvent.click(plan, at(3, 4));
-  await waitFor(() => expect(measurement()).toHaveTextContent(FIVE_METRES));
+  fireEvent.click(plan, at(4, 0));
+  fireEvent.pointerMove(plan, { ...at(4, 3), pointerId: 1 });
+  await waitFor(() => expect(measurement()).toHaveTextContent("Summe 7.00 m"));
 
-  fireEvent.click(within(measurement()).getByRole("button", { name: "5.00 m" }));
-  expect(writeText).toHaveBeenLastCalledWith("5.00");
-  fireEvent.click(within(measurement()).getByRole("button", { name: "53.1°" }));
-  expect(writeText).toHaveBeenLastCalledWith("53.1");
-  fireEvent.click(within(measurement()).getByRole("button", { name: "Δy 4.00" }));
-  expect(writeText).toHaveBeenLastCalledWith("4.00");
+  fireEvent.click(within(measurement()).getByRole("button", { name: "3.00 m" }));
+  expect(writeText).toHaveBeenLastCalledWith("3.00");
+  fireEvent.click(within(measurement()).getByRole("button", { name: "90.0°" }));
+  expect(writeText).toHaveBeenLastCalledWith("90.0");
+  fireEvent.click(within(measurement()).getByRole("button", { name: "Δy 3.00" }));
+  expect(writeText).toHaveBeenLastCalledWith("3.00");
+  fireEvent.click(within(measurement()).getByRole("button", { name: "Summe 7.00 m" }));
+  expect(writeText).toHaveBeenLastCalledWith("7.00");
+  fireEvent.click(within(measurement()).getByRole("button", { name: "Fläche 6.00 m²" }));
+  expect(writeText).toHaveBeenLastCalledWith("6.00");
 });
 
-test("switching to „Wand“ removes the measurements", async () => {
+test("switching to „Wand“ ends the measurement", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
 
   fireEvent.keyDown(document.body, { key: "m" });
   fireEvent.click(plan, at(0, 0));
   fireEvent.click(plan, at(3, 4));
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(1));
+  await waitFor(() => expect(lines(plan)).toHaveLength(1));
 
   fireEvent.click(await findToolButton("Wand"));
-  await waitFor(() => expect(dimensions(plan)).toEqual([]));
-  expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
+  await waitFor(() => expect(lines(plan)).toEqual([]));
+  expect(noMeasurement()).toBe(true);
 
   // Back to „Messen“, nothing of before is there.
   fireEvent.keyDown(document.body, { key: "m" });
   await waitFor(async () => expect(await findToolButton("Messen")).toHaveAttribute("aria-pressed", "true"));
-  expect(dimensions(plan)).toEqual([]);
+  expect(lines(plan)).toEqual([]);
+  expect(noMeasurement()).toBe(true);
 });
 
-test("switching to another Storey removes the measurements, also when coming back", async () => {
+test("switching to another Storey ends the measurement, also when coming back", async () => {
   const project = mockProject(FOLDER, "Musterhaus");
   project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 });
   const backend = new MockBackendClient({
@@ -278,23 +377,23 @@ test("switching to another Storey removes the measurements, also when coming bac
 
   fireEvent.keyDown(document.body, { key: "m" });
   fireEvent.click(plan, at(0, 0));
-  fireEvent.click(plan, at(3, 4));
+  fireEvent.pointerMove(plan, { ...at(3, 4), pointerId: 1 });
   await waitFor(() => expect(measurement()).toHaveTextContent(FIVE_METRES));
 
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
   const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   await findToolButton("Messen");
-  expect(dimensions(upper)).toEqual([]);
-  expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
+  expect(lines(upper)).toEqual([]);
+  expect(noMeasurement()).toBe(true);
 
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
   const ground = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Messen");
-  expect(dimensions(ground)).toEqual([]);
-  expect(within(screen.getByRole("contentinfo")).queryByText(/Δx/)).toBeNull();
+  expect(lines(ground)).toEqual([]);
+  expect(noMeasurement()).toBe(true);
 });
 
-test("a click with „Messen“ on the body of a wall, beside every snap point, shows its length, thickness, height, area and place, and changes nothing", async () => {
+test("a click with „Messen“ on the body of a wall, beside every snap point, highlights it and shows its length, thickness, height, area and place in the status bar and with its reference in the tracker, without a dimension line, and changes nothing", async () => {
   const backend = wallsBackend([
     {
       entityId: "wall-001",
@@ -314,16 +413,24 @@ test("a click with „Messen“ on the body of a wall, beside every snap point, 
 
   const text =
     "Länge 4.00 m · Dicke 0.24 m · Höhe 2.80 m · Fläche 11.20 m² · Anfang 0.00, 0.00 · Ende 4.00, 0.00";
-  await waitFor(() =>
-    expect(dimensions(plan)).toEqual([
-      { kind: "dimension", start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, text, reference: "BL" },
-    ]),
-  );
-  expect(measurement()).toHaveTextContent(text);
+  await waitFor(() => expect(measurement()).toHaveTextContent(text));
+  expect(highlighted(plan)).toEqual(["wall-001"]);
+  expect(dimensions(plan)).toEqual([]);
+  expect(trackerField("Bezug")).toHaveValue("BL");
+  expect(trackerField("Länge")).toHaveValue("4.00");
+  expect(trackerField("Dicke")).toHaveValue("0.24");
+  expect(trackerField("Höhe")).toHaveValue("2.80");
+  expect(trackerField("Fläche")).toHaveValue("11.20");
   for (const spy of spies) {
     expect(spy).not.toHaveBeenCalled();
   }
   expect(await action("Rückgängig")).toBeDisabled();
+
+  // Escape ends it: the wall is no longer highlighted.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(highlighted(plan)).toEqual([]));
+  expect(noMeasurement()).toBe(true);
+  expect(document.querySelector(".pointer-input")).toBeNull();
 });
 
 test("a click with „Messen“ on the body of an arc wall shows the length along the arc", async () => {
@@ -347,16 +454,11 @@ test("a click with „Messen“ on the body of an arc wall shows the length alon
   fireEvent.click(plan, { clientX: 400 + scale * (x - 2), clientY: 300 - scale * (y - 1.125) });
 
   await waitFor(() =>
-    expect(dimensions(plan)).toEqual([
-      {
-        kind: "dimension",
-        start: { x: 0, y: 0 },
-        end: { x: 4, y: 0 },
-        text: "Länge 6.28 m · Dicke 0.50 m · Höhe 2.50 m · Fläche 15.71 m² · Anfang 0.00, 0.00 · Ende 4.00, 0.00",
-        reference: "BL",
-      },
-    ]),
+    expect(measurement()).toHaveTextContent(
+      "Länge 6.28 m · Dicke 0.50 m · Höhe 2.50 m · Fläche 15.71 m² · Anfang 0.00, 0.00 · Ende 4.00, 0.00",
+    ),
   );
+  expect(dimensions(plan)).toEqual([]);
 });
 
 /** The point (x, y) of the project on `plan`, whose view shows `centre` in its middle. */
@@ -393,7 +495,7 @@ test("the reference of „Messen“ stands only while „Messen“ is on, as the
   await waitFor(() => expect(queryMeasureReference()).toBeNull());
 });
 
-test("clicks with „Messen“ on two parallel walls show the perpendicular distance of the chosen reference, the axes or the clear width between the inner edges, with its abbreviation", async () => {
+test("clicks with „Messen“ on two parallel walls highlight both and show the perpendicular distance of the chosen reference, the axes or the clear width between the inner edges, with its abbreviation in the tracker", async () => {
   // Axes 4 m apart, 0.24 m thick, reference side in the middle.
   const backend = wallsBackend([
     { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
@@ -410,33 +512,20 @@ test("clicks with „Messen“ on two parallel walls show the perpendicular dist
   fireEvent.click(plan, onPlan(plan, centre, 1, 0.1));
   fireEvent.click(plan, onPlan(plan, centre, 1, 3.9));
 
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(2));
-  expect(dimensions(plan)[1]).toEqual({
-    kind: "dimension",
-    start: { x: 2, y: 0 },
-    end: { x: 2, y: 4 },
-    text: "Abstand 4.00 m · Winkel 0.0°",
-    reference: "BL",
-  });
-  expect(measurement()).toHaveTextContent("Abstand 4.00 m · Winkel 0.0°");
-  const labels = [...document.querySelectorAll(".viewport-dimension-label")].map(
-    (label) => label.textContent,
-  );
-  expect(labels).toContain("BL · Abstand 4.00 m · Winkel 0.0°");
+  await waitFor(() => expect(measurement()).toHaveTextContent("Abstand 4.00 m · Winkel 0.0°"));
+  expect([...highlighted(plan)].sort()).toEqual(["wall-001", "wall-002"]);
+  expect(trackerField("Bezug")).toHaveValue("BL");
+  expect(trackerField("Abstand")).toHaveValue("4.00");
+  expect(trackerField("Winkel")).toHaveValue("0.0");
+  expect(dimensions(plan)).toEqual([]);
 
   await switchMeasureReference("Bezugslinie");
   await expectMeasureReference("Innenkante");
   fireEvent.click(plan, onPlan(plan, centre, 1, 0.1));
   fireEvent.click(plan, onPlan(plan, centre, 1, 3.9));
 
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(4));
-  expect(dimensions(plan)[3]).toEqual({
-    kind: "dimension",
-    start: { x: 2, y: 0.12 },
-    end: { x: 2, y: 3.88 },
-    text: "Abstand 3.76 m · Winkel 0.0°",
-    reference: "IK",
-  });
+  await waitFor(() => expect(measurement()).toHaveTextContent("Abstand 3.76 m · Winkel 0.0°"));
+  expect(trackerField("Bezug")).toHaveValue("IK");
   for (const spy of spies) {
     expect(spy).not.toHaveBeenCalled();
   }
@@ -465,17 +554,11 @@ test("with „Messen“ a point beside the body of a wall snaps onto its long ed
   );
 
   fireEvent.click(plan, onPlan(plan, centre, 1, 0.16));
-  fireEvent.click(plan, onPlan(plan, centre, 1, 1));
+  fireEvent.pointerMove(plan, { ...onPlan(plan, centre, 1, 1), pointerId: 1 });
   await waitFor(() =>
-    expect(dimensions(plan)).toEqual([
-      {
-        kind: "dimension",
-        start: { x: 1, y: 0.12 },
-        end: { x: 1, y: 1 },
-        text: "0.88 m · 90.0° · Δx 0.00 · Δy 0.88",
-      },
-    ]),
+    expect(lines(plan)).toEqual([{ kind: "line", start: { x: 1, y: 0.12 }, end: { x: 1, y: 1 } }]),
   );
+  expect(measurement()).toHaveTextContent("0.88 m · 90.0° · Δx 0.00 · Δy 0.88");
 });
 
 test("clicks with „Messen“ on two walls at 90° show the angle between them and no distance", async () => {
@@ -491,17 +574,11 @@ test("clicks with „Messen“ on two walls at 90° show the angle between them 
   fireEvent.click(plan, onPlan(plan, centre, 1, 0.1));
   fireEvent.click(plan, onPlan(plan, centre, 5.1, 2.5));
 
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(2));
-  // On the crossing of the two reference lines, extended.
-  expect(dimensions(plan)[1]).toEqual({
-    kind: "dimension",
-    start: { x: 5, y: 0 },
-    end: { x: 5, y: 0 },
-    text: "Winkel 90.0°",
-    reference: "BL",
-  });
-  expect(measurement()).toHaveTextContent("Winkel 90.0°");
+  await waitFor(() => expect(measurement()).toHaveTextContent("Winkel 90.0°"));
   expect(measurement()).not.toHaveTextContent("Abstand");
+  expect(trackerField("Winkel")).toHaveValue("90.0");
+  expect(document.querySelector(".pointer-input input[aria-label='Abstand']")).toBeNull();
+  expect(dimensions(plan)).toEqual([]);
 });
 
 test("with Shift, the second point of „Messen“ snaps onto the direction of the angle list from the first", async () => {
@@ -518,13 +595,12 @@ test("with Shift, the second point of „Messen“ snaps onto the direction of t
     direction: { x: 1, y: 0 },
     text: "0°",
   });
+  await waitFor(() =>
+    expect(lines(plan)).toEqual([{ kind: "line", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } }]),
+  );
   fireEvent.click(plan, { ...at(4, 0.2), shiftKey: true });
 
-  await waitFor(() =>
-    expect(dimensions(plan)).toEqual([
-      expect.objectContaining({ start: { x: 0, y: 0 }, end: { x: 4, y: 0 } }),
-    ]),
-  );
+  await waitFor(() => expect(measurement()).toHaveTextContent("Summe 4.00 m"));
 });
 
 /** Draws wall-001 from (0, 0) to (4, 0), 0.24 m thick around its axis, at 50 px per metre. */
@@ -548,49 +624,33 @@ test("at 50 px per metre, a click with „Messen“ into the body of a 0.24-m wa
   // In the body, 0.1 m (5 px) beside the reference line: within the snap radius of 10 px.
   fireEvent.click(plan, at(1.5, 0.1));
 
-  await waitFor(() =>
-    expect(dimensions(plan)).toEqual([
-      {
-        kind: "dimension",
-        start: { x: 0, y: 0 },
-        end: { x: 4, y: 0 },
-        text: STRAIGHT_WALL,
-        reference: "BL",
-      },
-    ]),
-  );
-  expect(measurement()).toHaveTextContent(STRAIGHT_WALL);
+  await waitFor(() => expect(measurement()).toHaveTextContent(STRAIGHT_WALL));
+  expect(highlighted(plan)).toEqual(["wall-001"]);
+  expect(lines(plan)).toEqual([]);
 });
 
-test("with „Messen“ a click into the body near a wall end still begins a measurement between two points at the end point, and a click just beside the body one on its reference line (#135)", async () => {
+test("with „Messen“ a click into the body near a wall end still sets a point at the end point, and a click just beside the body one on its reference line (#135)", async () => {
   const plan = await openPlan(musterhausBackend());
   await drawStraightWall(plan);
   fireEvent.keyDown(document.body, { key: "m" });
 
   // In the body, 5.6 px from the start (0, 0): the end point goes before the body.
   fireEvent.click(plan, at(0.1, 0.05));
-  fireEvent.click(plan, at(0, 2));
+  fireEvent.pointerMove(plan, { ...at(0, 2), pointerId: 1 });
   await waitFor(() =>
-    expect(dimensions(plan)).toEqual([
-      {
-        kind: "dimension",
-        start: { x: 0, y: 0 },
-        end: { x: 0, y: 2 },
-        text: "2.00 m · 90.0° · Δx 0.00 · Δy 2.00",
-      },
-    ]),
+    expect(lines(plan)).toEqual([{ kind: "line", start: { x: 0, y: 0 }, end: { x: 0, y: 2 } }]),
   );
+  expect(measurement()).toHaveTextContent("2.00 m · 90.0° · Δx 0.00 · Δy 2.00");
+  expect(highlighted(plan)).toEqual([]);
+  fireEvent.keyDown(document.body, { key: "Backspace" });
+  await waitFor(() => expect(lines(plan)).toEqual([]));
 
   // 2 px beside the left long face at y = 0.12, which the click hits as the edge of the
   // body; outside the body the reference line, 8 px away, still snaps.
   fireEvent.click(plan, at(1.5, 0.16));
-  fireEvent.click(plan, at(1.5, 1));
+  fireEvent.pointerMove(plan, { ...at(1.5, 1), pointerId: 1 });
   await waitFor(() =>
-    expect(dimensions(plan).at(-1)).toEqual({
-      kind: "dimension",
-      start: { x: 1.5, y: 0 },
-      end: { x: 1.5, y: 1 },
-      text: "1.00 m · 90.0° · Δx 0.00 · Δy 1.00",
-    }),
+    expect(lines(plan)).toEqual([{ kind: "line", start: { x: 1.5, y: 0 }, end: { x: 1.5, y: 1 } }]),
   );
+  expect(measurement()).toHaveTextContent("1.00 m · 90.0° · Δx 0.00 · Δy 1.00");
 });
