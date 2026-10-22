@@ -296,6 +296,74 @@ fn hosted_openings_rotate_with_their_wall_and_their_files_stay_unchanged() {
     }
 }
 
+/// A Block in the coordinate frame of a host, but without one (`references.hostRef`).
+const BLOCK_IN_HOST_FRAME: &str = r#"{
+  "id": "column-001",
+  "recordSchemaVersion": 1,
+  "type": "column",
+  "role": "block",
+  "name": "Column without host",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "host",
+    "axis": [
+      [1.0, 1.0, 0.0],
+      [1.0, 1.0, 2.8]
+    ]
+  },
+  "parameters": {
+    "height": 2.8
+  }
+}
+"#;
+
+#[test]
+fn a_subblock_is_a_3d_object_with_a_host_for_every_change_of_a_list_of_components() {
+    let fixture = project_with_hosted_openings();
+    fixture.write("objects/column-001/object.json", BLOCK_IN_HOST_FRAME);
+
+    // A host makes a Subblock, not the coordinate frame: the column has none, so it is no
+    // Subblock but a component without an axis in the project's frame.
+    for (change, reason) in [
+        (
+            rotate(&["column-001"], [0.0, 0.0], 90.0),
+            "column-001 has no axis in plan to rotate",
+        ),
+        (
+            ProjectChange::MoveObjects {
+                entity_ids: vec!["column-001".to_string()],
+                offset: [1.0, 0.0],
+            },
+            "column-001 has no axis in plan to move",
+        ),
+        (
+            ProjectChange::MoveObjects {
+                entity_ids: vec!["window-001".to_string()],
+                offset: [1.0, 0.0],
+            },
+            "window-001 is a Subblock of wall-001 and moves only with its host",
+        ),
+        (
+            ProjectChange::MoveToStoreys {
+                entity_ids: vec!["door-001".to_string()],
+                storeys: vec!["storey-ground".to_string()],
+                copy: false,
+            },
+            "door-001 is a Subblock of wall-001 and goes to another storey only with its host",
+        ),
+    ] {
+        let error = apply_change(fixture.path(), &change).unwrap_err();
+
+        assert!(
+            matches!(&error, ProjectKernelError::InvalidChange { reason: actual } if actual == reason),
+            "{change:?}: {error:?}"
+        );
+    }
+}
+
 #[test]
 fn rotating_a_subblock_alone_a_component_without_axis_an_unknown_id_or_nothing_is_an_invalid_change()
  {

@@ -65,8 +65,8 @@ pub(crate) fn create_walls(
     for index in 0..links {
         let next = (index + 1) % new_ids.len();
         edits.connect(
-            &wall_end(&new_ids[index], WallEnd::End),
-            &wall_end(&new_ids[next], WallEnd::Start),
+            &WallEndRef::new(&new_ids[index], WallEnd::End),
+            &WallEndRef::new(&new_ids[next], WallEnd::Start),
         );
     }
     let mut records = edits.into_changed_records();
@@ -123,20 +123,13 @@ fn new_wall_record(
 /// Writes the connections the new wall `id` names, [`NewWall::connections`], into both walls.
 fn connect_as_named(edits: &mut RecordEdits<'_>, id: &str, wall: &NewWall) {
     for (end, partner) in wall.connections.iter() {
-        edits.connect(&wall_end(id, end), partner);
+        edits.connect(&WallEndRef::new(id, end), partner);
     }
     for (end, through) in wall.connections.on_bodies() {
-        edits.connect_to_body(&wall_end(id, end), through);
+        edits.connect_to_body(&WallEndRef::new(id, end), through);
     }
     for butting in &wall.connections.body {
         edits.connect_to_body(butting, id);
-    }
-}
-
-fn wall_end(wall_id: &str, end: WallEnd) -> WallEndRef {
-    WallEndRef {
-        wall_id: wall_id.to_string(),
-        end,
     }
 }
 

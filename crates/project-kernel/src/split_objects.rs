@@ -230,10 +230,6 @@ fn split_at(
     cuts: &[Cut],
     parts: &[String],
 ) -> Result<(), ProjectKernelError> {
-    let end_of = |wall_id: &str, end| WallEndRef {
-        wall_id: wall_id.to_string(),
-        end,
-    };
     let mut copy = edits
         .object_mut(wall_id)
         .ok_or_else(|| {
@@ -258,10 +254,13 @@ fn split_at(
         .collect::<Vec<_>>();
     for (index, part) in walls.iter().enumerate() {
         if index > 0 {
-            edits.set_plan_point(&end_of(part, WallEnd::Start), cuts[index - 1].point);
+            edits.set_plan_point(
+                &WallEndRef::new(part, WallEnd::Start),
+                cuts[index - 1].point,
+            );
         }
         if let Some(cut) = cuts.get(index) {
-            edits.set_plan_point(&end_of(part, WallEnd::End), cut.point);
+            edits.set_plan_point(&WallEndRef::new(part, WallEnd::End), cut.point);
         }
         if let Some(angle) = geometry.arc_angle_between(boundaries[index], boundaries[index + 1])
             && let Some(arc_angle) = edits
@@ -273,7 +272,10 @@ fn split_at(
     }
 
     let last = walls[walls.len() - 1];
-    edits.transfer_connections(&end_of(wall_id, WallEnd::End), &end_of(last, WallEnd::End));
+    edits.transfer_connections(
+        &WallEndRef::new(wall_id, WallEnd::End),
+        &WallEndRef::new(last, WallEnd::End),
+    );
     // The ends on the body go to the part they lie on.
     for butting in edits.connections(wall_id).body {
         let Ok(axis) = edits.plan_axis(&butting.wall_id) else {
@@ -288,8 +290,8 @@ fn split_at(
     }
     for pair in walls.windows(2) {
         edits.connect(
-            &end_of(pair[0], WallEnd::End),
-            &end_of(pair[1], WallEnd::Start),
+            &WallEndRef::new(pair[0], WallEnd::End),
+            &WallEndRef::new(pair[1], WallEnd::Start),
         );
     }
     edits.dissolve_detached_tees(walls.iter().copied());

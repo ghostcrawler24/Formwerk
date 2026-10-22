@@ -108,7 +108,7 @@ pub(crate) fn offset_wall(
     }
 
     for own in WallEnd::BOTH {
-        edits.set_plan_point(&wall_end(wall_id, own), axis[own.index()]);
+        edits.set_plan_point(&WallEndRef::new(wall_id, own), axis[own.index()]);
     }
     let mut moved = vec![wall_id.to_string()];
     for (partner, corner) in &followers {
@@ -130,7 +130,7 @@ pub(crate) fn offset_wall(
             edits
                 .connections(id)
                 .iter()
-                .map(|(end, partner)| (wall_end(id, end), partner.clone()))
+                .map(|(end, partner)| (WallEndRef::new(id, end), partner.clone()))
                 .collect::<Vec<_>>()
         })
         .filter(|(own, partner)| !meet(&edits, own, partner))
@@ -140,13 +140,6 @@ pub(crate) fn offset_wall(
     }
     edits.dissolve_detached_tees(moved.iter().map(String::as_str));
     Ok(edits.into_changed_records())
-}
-
-fn wall_end(wall_id: &str, end: WallEnd) -> WallEndRef {
-    WallEndRef {
-        wall_id: wall_id.to_string(),
-        end,
-    }
 }
 
 /// Whether the wall ends `a` and `b` lie at the same point as edited so far; a side that is

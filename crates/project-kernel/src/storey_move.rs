@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use crate::component_copies::copy_round;
+use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_base_offset};
@@ -99,32 +100,16 @@ struct Component<'a> {
     top: Option<usize>,
 }
 
-/// The components among `entity_ids`, each once and in their order; a Subblock whose host
-/// is listed too drops out.
+/// The components among `entity_ids` (see [`listed_components`]), each with its Base Storey
+/// and Top Storey.
 fn components<'a>(
     snapshot: &'a ProjectSnapshot,
     entity_ids: &[String],
     order: &StoreyOrder,
 ) -> Result<Vec<Component<'a>>, ProjectKernelError> {
     let mut components = Vec::<Component>::new();
-    for id in entity_ids {
-        let object = snapshot.first_object(id).ok_or_else(|| {
-            ProjectKernelError::invalid_change(format!("{id} is no 3D Object of the project"))
-        })?;
-        if components
-            .iter()
-            .any(|component| component.object.id() == id)
-        {
-            continue;
-        }
-        if let Some(host) = object.host_reference() {
-            if entity_ids.iter().any(|id| id == host) {
-                continue;
-            }
-            return Err(ProjectKernelError::invalid_change(format!(
-                "{id} is a Subblock of {host} and goes to another storey only with its host"
-            )));
-        }
+    for object in listed_components(snapshot, entity_ids, "goes to another storey")? {
+        let id = object.id();
         let json = snapshot
             .record(object.record_path())
             .and_then(ProjectRecord::json)

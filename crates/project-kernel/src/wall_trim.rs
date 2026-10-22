@@ -96,10 +96,6 @@ pub(crate) fn trim_wall(
             .filter(move |crossing| (crossing.along - along).abs() <= CONNECTION_TOLERANCE)
             .map(|crossing| crossing.wall_id.as_str())
     };
-    let end_of = |wall_id: &str, end| WallEndRef {
-        wall_id: wall_id.to_string(),
-        end,
-    };
 
     match (before, beyond) {
         (None, None) => Err(ProjectKernelError::invalid_change(format!(
@@ -107,7 +103,7 @@ pub(crate) fn trim_wall(
              so there is nothing to trim"
         ))),
         (Some(cut), None) | (None, Some(cut)) => {
-            let own = end_of(
+            let own = WallEndRef::new(
                 wall_id,
                 if beyond.is_none() {
                     WallEnd::End
@@ -132,9 +128,9 @@ pub(crate) fn trim_wall(
             let mut ids = IdAssignment::new(snapshot);
             let new_id = ids.next_id("wall");
             let (old_end, new_start, new_end) = (
-                end_of(wall_id, WallEnd::End),
-                end_of(&new_id, WallEnd::Start),
-                end_of(&new_id, WallEnd::End),
+                WallEndRef::new(wall_id, WallEnd::End),
+                WallEndRef::new(&new_id, WallEnd::Start),
+                WallEndRef::new(&new_id, WallEnd::End),
             );
             let mut copy = edits
                 .object_mut(wall_id)

@@ -28,6 +28,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use crate::component_copies::copy_round;
+use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_axis_length};
@@ -176,14 +177,7 @@ pub(crate) fn transform_objects(
             wording.gerund
         )));
     }
-    let objects = entity_ids
-        .iter()
-        .map(|id| {
-            snapshot.first_object(id).ok_or_else(|| {
-                ProjectKernelError::invalid_change(format!("{id} is no 3D Object of the project"))
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let listed = listed_components(snapshot, entity_ids, wording.third_person)?;
     if let Transformation::Mirror { axis: [from, to] } = transformation {
         if from == to {
             return Err(ProjectKernelError::invalid_change(
@@ -196,7 +190,7 @@ pub(crate) fn transform_objects(
             ));
         }
     }
-    let components = components(snapshot, objects, entity_ids, transformation)?;
+    let components = components(snapshot, listed, transformation)?;
 
     if *copies > 0 {
         return Ok(copy_components(
@@ -215,41 +209,22 @@ pub(crate) fn transform_objects(
     ))
 }
 
-/// The components among `objects`, the 3D Objects of `entity_ids`, each once and in their
-/// order; a Subblock whose host is listed too drops out. A Subblock alone, a component
+/// `listed` (see [`listed_components`]) as the components of `transformation`. A component
 /// without an axis in the project's coordinate frame and, for „Erhöhen“, one without
 /// `parameters` are a [`ProjectKernelError::InvalidChange`] naming it.
 fn components<'a>(
     snapshot: &ProjectSnapshot,
-    objects: Vec<&'a Object3d>,
-    entity_ids: &[String],
+    listed: Vec<&'a Object3d>,
     transformation: &Transformation,
 ) -> Result<Vec<&'a Object3d>, ProjectKernelError> {
     let wording = transformation.wording();
-    let mut components = Vec::<&Object3d>::new();
-    for object in objects {
-        if components.iter().any(|known| known.id() == object.id()) {
-            continue;
-        }
+    for object in &listed {
         let json = snapshot
             .record(object.record_path())
             .and_then(ProjectRecord::json);
         let frame = json
             .and_then(|json| json.pointer("/placement/coordinateFrame"))
             .and_then(Value::as_str);
-        if frame == Some("host") {
-            if is_transformed_host(object, entity_ids) {
-                continue;
-            }
-            let what = match object.host_reference() {
-                Some(host) => format!("{} is a Subblock of {host}", object.id()),
-                None => format!("{} is a Subblock", object.id()),
-            };
-            return Err(ProjectKernelError::invalid_change(format!(
-                "{what} and {} only with its host",
-                wording.third_person
-            )));
-        }
         let axis = json
             .and_then(|json| json.pointer("/placement/axis"))
             .and_then(Value::as_array);
@@ -265,9 +240,8 @@ fn components<'a>(
                 wording.infinitive
             )));
         }
-        components.push(object);
     }
-    Ok(components)
+    Ok(listed)
 }
 
 /// The records of `components` gone through `transformation`, and of the walls that lose a
@@ -388,13 +362,6 @@ fn raise_record(json: &mut Value, difference: f64) -> Option<()> {
         }
     }
     Some(())
-}
-
-/// Whether the host of the Subblock `object` is among `entity_ids`.
-fn is_transformed_host(object: &Object3d, entity_ids: &[String]) -> bool {
-    object
-        .host_reference()
-        .is_some_and(|host| entity_ids.iter().any(|id| id == host))
 }
 
 /// Where `point` goes when mirrored at the line through the two points of `axis`, which

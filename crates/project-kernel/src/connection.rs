@@ -81,6 +81,16 @@ pub struct WallEndRef {
     pub end: WallEnd,
 }
 
+impl WallEndRef {
+    /// The end `end` of the wall `wall_id`.
+    pub(crate) fn new(wall_id: &str, end: WallEnd) -> Self {
+        Self {
+            wall_id: wall_id.to_string(),
+            end,
+        }
+    }
+}
+
 /// The wall ends each end of one wall is connected to (L), the walls on whose body each of
 /// its ends lies (T, as the butting wall) and the wall ends on its own body (T, as the
 /// through wall).
