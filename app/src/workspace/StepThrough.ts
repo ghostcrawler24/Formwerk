@@ -16,8 +16,8 @@ export interface StepThrough {
   readonly hint: string | null;
   /** Takes the IDs of the components under the pointer, as the viewport reports them on a move. */
   readonly onHover: (entityIds: readonly string[]) => void;
-  /** Drops the highlighted component, e.g. once a click took it. */
-  readonly clear: () => void;
+  /** Drops the highlighted component, e.g. once a click took it. Whether there was one. */
+  readonly clear: () => boolean;
 }
 
 const NO_PREVIEW: readonly PreviewShape[] = [];
@@ -27,7 +27,8 @@ const NO_PREVIEW: readonly PreviewShape[] = [];
  * components under the pointer, the topmost first, round and round. The first Tab goes on
  * from the topmost, which a click hits anyway, to the one below it; with one component under
  * the pointer it highlights that one, beside every one nothing. Moving onto other components
- * drops the highlight, and so does `active` going off. Tab never does anything else here, e.g.
+ * drops the highlight, and so do `active` going off and {@link StepThrough.clear}, e.g. with
+ * Escape. Tab never does anything else here, e.g.
  * it moves no focus; in an input field it is left alone (see {@link useShortcuts}).
  */
 export function useStepThrough({ active }: { active: boolean }): StepThrough {
@@ -65,6 +66,9 @@ export function useStepThrough({ active }: { active: boolean }): StepThrough {
       setUnder(entityIds);
       setIndex(null);
     },
-    clear: () => setIndex(null),
+    clear: () => {
+      setIndex(null);
+      return stepped !== null;
+    },
   };
 }

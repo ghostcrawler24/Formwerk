@@ -57,6 +57,8 @@ export interface WallTool {
    * no value.
    */
   readonly takeLength: ((metres: number) => void) | null;
+  /** Whether a wall is being drawn: from its first point until it is created or cancelled. */
+  readonly drawing: boolean;
   /** Hands the tool the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Hands the tool a double click in the viewport, which ends a Polywand. */
@@ -460,6 +462,7 @@ export function useWallTool({
     live: drawing && active ? (arcLive ?? typed?.live?.text ?? live) : null,
     field,
     takeLength: drawing ? (metres) => typing.open("length", lengthText(metres, units)) : null,
+    drawing,
     onPointer,
     onDoubleClick: () => {
       end();

@@ -178,6 +178,23 @@ test("Strg+Klick between two crossing walls trims the middle piece, and the wall
   ]);
 });
 
+test("after the middle piece is trimmed, both parts of the wall are selected instead of the selection (US 132)", async () => {
+  const backend = musterhausBackend(crossingAt("wall-003", 1), crossingAt("wall-004", 3));
+  const plan = await openPlan(backend);
+  // wall-002 selected, by a click on its body left of its axis.
+  fireEvent.click(plan, at(3.88, 0.4));
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
+
+  fireEvent.click(plan, { ...at(2, -0.05), ctrlKey: true });
+
+  await waitFor(() =>
+    expect([...(viewportContent(plan)?.highlightedIds ?? [])].sort()).toEqual([
+      "wall-001",
+      "wall-005",
+    ]),
+  );
+});
+
 test("without a crossing wall, Strg over the wall shows a hint instead of a preview, and Strg+Klick changes nothing", async () => {
   const backend = musterhausBackend();
   const trimWall = vi.spyOn(backend, "trimWall");

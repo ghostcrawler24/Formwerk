@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { Transformation } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 
@@ -33,9 +34,11 @@ export interface Copying {
  * Strg once switches a copy on, which the next click makes instead of moving, rotating or
  * mirroring the selection („+“ at the pointer); pressing it again switches it off. Strg+Alt
  * (pressed together, in either order) switches on a copy per click until Escape („++“), and
- * off again. A key pressed while Strg is down, e.g. Strg+Z or Strg+V in the Eingabefeld am
- * Zeiger, undoes what that Strg switched, so a shortcut switches nothing. Keys are left
- * alone while a dialog is open. The copies the backend creates go to `onCopied`.
+ * off again. A key pressed while Strg is down, e.g. Strg+Z or Strg+V, undoes what that Strg
+ * switched, so a shortcut switches nothing. Like the shortcuts
+ * (see `leavesKeysAlone` of `useShortcuts`), keys typed into an input field, the Eingabefeld
+ * am Zeiger included, and all keys while a dialog is open are left alone (US 134). The copies
+ * the backend creates go to `onCopied`.
  */
 export function useCopying({
   active,
@@ -61,7 +64,7 @@ export function useCopying({
       return;
     }
     const down = (event: KeyboardEvent) => {
-      if (event.repeat || document.querySelector("dialog[open]") !== null) {
+      if (event.repeat || leavesKeysAlone(event.target)) {
         return;
       }
       const modifier = event.key === "Control" || event.key === "Alt";

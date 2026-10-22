@@ -232,13 +232,9 @@ test("the demo of M3.1: length and angle at the pointer and in the status bar, a
 
     // Measuring is no change of the project.
     await expectHistory({ undo: "Wand anlegen", redo: null });
-    // Resting on a wall end, the pointer may have kept it in the track, which the first
-    // Escape clears before it ends the measurement.
+    // One Escape ends the measurement, also if the pointer rested on a wall end and the
+    // track kept it (US 141).
     await browser().keys(Key.Escape);
-    await browser().pause(500);
-    if (await browser().$(".statusbar-measurement").isExisting()) {
-      await browser().keys(Key.Escape);
-    }
     await browser().$(".statusbar-measurement").waitForExist({ reverse: true });
     await browser().$(".pointer-input").waitForExist({ reverse: true });
     await expectHint("Messen: Anfangspunkt klicken.");

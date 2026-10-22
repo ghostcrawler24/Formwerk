@@ -144,3 +144,55 @@ test("with two walls selected, „Versetzen“ is greyed out with the reason in 
     "Versetzen: Nur eine Wand auf einmal lässt sich versetzen.",
   );
 });
+
+test("the preview shows the neighbours that follow at the corners, as the kernel takes them along", async () => {
+  // wall-001 from (0, 0) to (4, 0) and wall-002 from (4, 0) up to (4, 0.62), its body left of
+  // its axis, connected at (4, 0): the plan shows (x, y) at (400 + 160·(x − 2),
+  // 300 − 160·(y − 0.25)) px.
+  const project = mockProject(FOLDER, "Musterhaus");
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    {
+      entityId: "wall-002",
+      start: { x: 4, y: 0 },
+      end: { x: 4, y: 0.62 },
+      measures: { referenceOffset: 0.24 },
+    },
+  ]);
+  scene.walls[0].connections.end.push({ wallId: "wall-002", end: "start" });
+  scene.walls[1].connections.start.push({ wallId: "wall-001", end: "end" });
+  project.scenes = [scene];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const plan = await openPlan(backend);
+  // (1, 0.0375) on the body of wall-001; the reference point snaps onto its reference line.
+  const onBody = { clientX: 240, clientY: 334 };
+  fireEvent.click(plan, onBody);
+  fireEvent.click(plan, onBody);
+  fireEvent.click(paletteEntry("Versetzen"));
+
+  // To (1, −0.3): 0.3 m to the right of wall-001.
+  fireEvent.pointerMove(plan, { clientX: 240, clientY: 388, pointerId: 1 });
+
+  const polygons = (viewportContent(plan)?.preview ?? []).flatMap((shape) =>
+    shape.kind === "polygon" ? [shape.points] : [],
+  );
+  const span = (points: readonly { x: number; y: number }[], axis: "x" | "y") => [
+    Math.min(...points.map((point) => point[axis])),
+    Math.max(...points.map((point) => point[axis])),
+  ];
+  expect(polygons.map((points) => [span(points, "x"), span(points, "y")])).toEqual([
+    // wall-002 from the corner (4, −0.3) up to (4, 0.62), its body left of its axis.
+    [
+      [expect.closeTo(3.76, 9), expect.closeTo(4, 9)],
+      [expect.closeTo(-0.3, 9), expect.closeTo(0.62, 9)],
+    ],
+    // wall-001 on y = −0.3, up to the corner at x = 4.
+    [
+      [expect.closeTo(0, 9), expect.closeTo(4, 9)],
+      [expect.closeTo(-0.42, 9), expect.closeTo(-0.18, 9)],
+    ],
+  ]);
+});

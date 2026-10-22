@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 
 import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { alongAndAcross, footprint, leftAtEnds, pointBeside } from "../plan/WallPlan";
+import { offsetAxes } from "../plan/WallOffset";
+import { alongAndAcross, footprint, pointBeside } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid } from "./DrawingAid";
@@ -18,8 +19,9 @@ export interface OffsetMode {
   readonly active: boolean;
   /**
    * The preview while an offset is on: the line from the reference point to the pointer,
-   * the plan of the wall at its new place as a closed outline, and the shapes of the drawing
-   * aid at the pointer.
+   * the plan of the wall at its new place and of the neighbours that follow at its corners
+   * (see {@link offsetAxes}) as closed outlines, and the shapes of the drawing aid at the
+   * pointer.
    */
   readonly preview: readonly PreviewShape[];
   /** What the hint text says: the next step of an offset; `null` without one. */
@@ -62,7 +64,8 @@ interface Offset {
  * counts. Typing a distance opens the Eingabefeld am Zeiger (see {@link usePointerField}): the
  * wall goes that far to the side of the pointer, and Enter offsets it. The distance goes to
  * the millimetre through `BackendClient.offsetWall`, positive to the left of the wall; the
- * kernel takes the neighbours at its corners along. A distance of 0 changes nothing.
+ * kernel takes the neighbours at its corners along, and so does the preview. A distance of 0
+ * changes nothing.
  * Afterwards the mode is off and the selection stays. The answer of the backend goes to
  * `handleChange`. When the mode is started and the keys are up to the tools of the floor
  * plan (see `useTools`).
@@ -156,18 +159,18 @@ export function useOffsetMode({
     if (offset === null || target === null || distance === null) {
       return [];
     }
-    const { wall } = offset;
-    const lefts = leftAtEnds(wall);
-    const axis: SceneWall["axis"] = [
-      [wall.axis[0][0] + lefts[0].x * distance, wall.axis[0][1] + lefts[0].y * distance],
-      [wall.axis[1][0] + lefts[1].x * distance, wall.axis[1][1] + lefts[1].y * distance],
-    ];
-    return [
-      { kind: "line", start: offset.reference, end: target },
-      { kind: "polygon", points: footprint({ ...wall, axis }) },
-      ...targetPreview,
-    ];
-  }, [offset, target, distance, targetPreview]);
+    // The wall at its new place and the neighbours that follow, as the kernel takes them.
+    const moved = [...offsetAxes(offset.wall, distance, walls)].map(
+      ([id, axis]): PreviewShape => ({
+        kind: "polygon",
+        points: footprint({
+          ...(walls.find(({ entityId }) => entityId === id) ?? offset.wall),
+          axis,
+        }),
+      }),
+    );
+    return [{ kind: "line", start: offset.reference, end: target }, ...moved, ...targetPreview];
+  }, [offset, target, distance, targetPreview, walls]);
 
   const hint = !active
     ? null

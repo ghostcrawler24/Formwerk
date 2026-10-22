@@ -161,6 +161,31 @@ test("a click on the line of the axis beyond the wall changes nothing", async ()
   expect(curveWall).not.toHaveBeenCalled();
 });
 
+test("typing opens the tracker from the click on the reference line, its point shows the arc, and Enter bends the wall through it (US 131)", async () => {
+  const backend = musterhausBackend();
+  const curveWall = vi.spyOn(backend, "curveWall");
+  const plan = await openPlan(backend);
+  const statusbar = screen.getByRole("contentinfo");
+  startCurving(plan);
+  fireEvent.pointerMove(plan, { ...ABOVE_MIDDLE, pointerId: 1 });
+
+  // 1 m at 90° from (2.5, 0): the arc through (2.5, 1).
+  fireEvent.keyDown(plan, { key: "1" });
+  const length = screen.getByRole("textbox", { name: "Länge" });
+  expect(length).toHaveValue("1");
+  fireEvent.keyDown(length, { key: "Tab" });
+  const angle = screen.getByRole("textbox", { name: "Winkel" });
+  fireEvent.change(angle, { target: { value: "90" } });
+  expect(statusbar).toHaveTextContent("Enter krümmt, Tab wechselt das Feld, Escape schließt das Feld.");
+  // The circle through (0, 0), (2.5, 1) and (4, 0): centre (2, −1.375), radius 2.43 m.
+  expect(statusbar).toHaveTextContent("2.43 m");
+  fireEvent.keyDown(angle, { key: "Enter" });
+
+  expect(curveWall).toHaveBeenCalledExactlyOnceWith({ wallId: "wall-001", through: [2.5, 1] });
+  expect(screen.queryByRole("textbox", { name: "Länge" })).toBeNull();
+  await waitFor(async () => expect((await wallsOf(backend))[0].arcAngle).not.toBe(0));
+});
+
 test("Escape cancels the bend and changes nothing", async () => {
   const backend = musterhausBackend();
   const curveWall = vi.spyOn(backend, "curveWall");

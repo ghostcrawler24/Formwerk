@@ -159,6 +159,26 @@ test("Strg a second time switches the copy off again, and Strg together with ano
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], OFFSET);
 });
 
+test("Strg in an input field switches no copy, like every shortcut (US 134)", async () => {
+  const backend = musterhausBackend();
+  const moveObjects = vi.spyOn(backend, "moveObjects");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_002);
+  const thickness = await within(
+    within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" }),
+  ).findByRole("textbox", { name: "Dicke" });
+  fireEvent.click(plan, REFERENCE);
+
+  thickness.focus();
+  fireEvent.keyDown(thickness, { key: "Control", ctrlKey: true });
+  fireEvent.keyUp(thickness, { key: "Control" });
+  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+
+  expect(viewportContent(plan)?.preview.map((shape) => shape.kind)).not.toContain("copySign");
+  fireEvent.click(plan, TARGET);
+  expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], OFFSET);
+});
+
 test("Strg+Alt while rotating sets a copy of the selection per click until Escape, „++“ at the pointer, each copy its own Undo Step „Kopieren“ and selected", async () => {
   const backend = musterhausBackend();
   const transformObjects = vi.spyOn(backend, "transformObjects");

@@ -43,6 +43,15 @@ export interface PlanWall {
   readonly referenceOffset: number;
 }
 
+/**
+ * `metres` rounded to 1e-9 m like a coordinate the Project Kernel writes
+ * (`round_coordinate` in `crates/project-kernel/src/numerical_interpretation.rs`), without
+ * a negative zero.
+ */
+export function roundCoordinate(metres: number): number {
+  return Math.round(metres * 1e9) / 1e9 + 0;
+}
+
 /** The index of the point of `end` in an axis: 0 for the start, 1 for the end. */
 export function endIndex(end: WallEnd): 0 | 1 {
   return end === "start" ? 0 : 1;

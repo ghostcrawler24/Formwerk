@@ -5,7 +5,7 @@ import { useBackend } from "../backend/BackendContext";
 import { footprint } from "../plan/WallPlan";
 import { trimmedPart, type TrimRefusal, type TrimmedPart } from "../plan/WallTrim";
 import type { PreviewShape, ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
+import { createdIds, type ChangeHandler } from "./Changes";
 import { wallUnder } from "./Track";
 
 /** What „Stutzen“ gives the tools of the floor plan. */
@@ -46,19 +46,24 @@ const REFUSALS: Record<TrimRefusal, string> = {
  * marks the part around the pointer between the nearest crossing walls, or from the nearest
  * one up to its end (see {@link trimmedPart}), and the hint says that a click cuts it off; a
  * click with Strg on it trims the wall through `BackendClient` (the Undo Step „Stutzen“),
- * whether it is selected or not, and selects nothing. Without a crossing wall the hint says
- * so instead of a preview, and the click changes nothing; so does an arc wall, which cannot be
- * trimmed yet. With Alt as well, Strg is the Spritze's (`useEyedropper`) and nothing
- * is trimmed. The answer of the backend goes to `handleChange`.
+ * whether it is selected or not; the click selects nothing. A wall that falls into two, its
+ * middle piece trimmed, goes with its new part to `onParts`, e.g. to select both (US 132).
+ * Without a crossing wall the hint says so instead of a preview, and the click changes
+ * nothing; so does an arc wall, which cannot be trimmed yet. With Alt as well, Strg is the
+ * Spritze's (`useEyedropper`) and nothing is trimmed. The answer of the backend goes to
+ * `handleChange`.
  */
 export function useTrim({
   active,
   walls,
   handleChange,
+  onParts,
 }: {
   active: boolean;
   walls: readonly SceneWall[];
   handleChange: ChangeHandler;
+  /** Takes the IDs of the two parts of a wall whose middle piece was trimmed. */
+  onParts: (entityIds: readonly string[]) => void;
 }): Trim {
   const backend = useBackend();
   const [target, setTarget] = useState<Target | null>(null);
@@ -96,9 +101,13 @@ export function useTrim({
       return picked !== null;
     }
     setTarget(null);
-    void backend
-      .trimWall({ wallId: picked.wall.entityId, point: picked.point })
-      .then(handleChange);
+    const wallId = picked.wall.entityId;
+    void backend.trimWall({ wallId, point: picked.point }).then((result) => {
+      const parts = createdIds(result);
+      if (handleChange(result) === "accepted" && parts.length > 0) {
+        onParts([wallId, ...parts]);
+      }
+    });
     return true;
   };
 

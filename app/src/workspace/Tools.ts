@@ -197,8 +197,10 @@ export interface Tools {
  *
  * With „Auswahl“ on and no mode running, Alt+Klick on a wall is the Pipette, which takes its
  * settings into the Werkzeug-Voreinstellungen and switches „Wand“ on, and Strg+Alt+Klick the
- * Spritze, which gives it the Werkzeug-Voreinstellungen (see {@link useEyedropper}). While a
- * mode runs, or with „Wand“ or „Messen“ on, Alt only turns off the point snap.
+ * Spritze, which gives it the Werkzeug-Voreinstellungen (see {@link useEyedropper}); so are
+ * they with „Wand“ on before the first point of a wall, which they do not set. While a mode
+ * runs or a wall is being drawn, with „Messen“ on and beside every wall, Alt only turns off
+ * the point snap.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
  * „Auswahl“, „Wand“, „Messen“ and „Markierungsbereich“ (once more on one goes back to
@@ -213,9 +215,10 @@ export interface Tools {
  * which the next click selects instead of starting an action (see {@link useStepThrough}).
  * Choosing a tool, „Auswahl“ included, cancels a begun action (a move, „Ecke verschieben“
  * or „Wand teilen“), which is a mode of „Auswahl“; the selection stays. Escape takes back
- * one step, the first in its order that does something: „Messen“ over „Wand“, the measurement,
- * then such an action, then the first point of a wall, then
- * „Wand“ or „Messen“ back to „Auswahl“, then the selection. Each new value of
+ * one step, the first in its order that does something: „Messen“ over „Wand“, the measurement
+ * (each with the track at once), then such an action, then the first point of a wall, then
+ * „Wand“ or „Messen“ back to „Auswahl“, then the component Tab highlighted, then the
+ * selection. Each new value of
  * `cancelInputSignal` (with each Rückgängig and Wiederholen) cancels such an action and
  * drops the first point of a wall, so none goes on on another state, and ends the
  * measurement. The hint text of the status bar shows the hint of the tool or the
@@ -261,8 +264,8 @@ export interface Tools {
  * `Track.ts`): resting 500 ms on a snap point keeps it (at most two), going over a straight
  * wall marks it; the drawing aid of every tool gets them with `aids` and snaps onto their
  * track lines. Escape clears the kept points first (after cancelling „Benutzerursprung
- * setzen“), and so do the end of a tool (a change to the project, a measurement of walls) and
- * choosing a tool; a new tab starts without them. With Alt or „Fang“ off nothing is kept.
+ * setzen“; ending „Messen“ clears them with it), and so do the end of a tool (a change to the
+ * project, a measurement of walls) and choosing a tool; a new tab starts without them. With Alt or „Fang“ off nothing is kept.
  *
  * A right click cancels at once what Escape would take back step by step of a begun action
  * („Benutzerursprung setzen“, the measurement, a mode of „Auswahl“, the first point of a
@@ -456,6 +459,7 @@ export function useTools({
     aids: tracked,
     onStart: () => cancelEdit(),
     handleChange: finished,
+    onSplit: selection.selectNew,
   });
   const curve = useCurveMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const userOrigin = useUserOriginMode({
@@ -645,6 +649,7 @@ export function useTools({
     active: tool === "selection" && editing === undefined && !userOrigin.active,
     walls: scene.walls,
     handleChange: finished,
+    onParts: selection.selectNew,
   });
 
   /** The actions on each kind of hotspot, the one a click on it starts first. */
@@ -859,18 +864,32 @@ export function useTools({
   });
 
   /**
-   * What Escape takes back, in this order: „Benutzerursprung setzen“; the kept points of the
-   * track; „Messen“ over „Wand“, back to the wall; the measurement; a begun mode; the
+   * `step` of Escape that ends „Messen“, and the track with it, so that Escape ends it at
+   * once, also after the pointer rested on a snap point (US 141). Whether it did something.
+   */
+  const endingMeasure = (step: () => boolean) => () => {
+    if (!step()) {
+      return false;
+    }
+    clearTrack();
+    return true;
+  };
+
+  /**
+   * What Escape takes back, in this order: „Benutzerursprung setzen“; „Messen“ over „Wand“,
+   * back to the wall; the measurement; each of these with the kept points of the track; then
+   * the kept points of the track; a begun mode; the
    * first point of a wall; the area of a Markierungsbereich being drawn; „Wand“, „Messen“
-   * or „Markierungsbereich“, back to „Auswahl“; the selection; the Markierungsbereich. Each
+   * or „Markierungsbereich“, back to „Auswahl“; the component Tab highlighted; the
+   * selection; the Markierungsbereich. Each
    * says whether it did something. „Benutzerursprung setzen“ comes first, as a mode that
    * takes every click, so Escape never leaves it on while it clears something else.
    */
   const escapeSteps: (() => boolean)[] = [
     userOrigin.cancel,
+    endingMeasure(endMeasureOver),
+    endingMeasure(measureTool.cancel),
     clearTrack,
-    endMeasureOver,
-    measureTool.cancel,
     cancelEdit,
     wallTool.cancel,
     marqueeTool.cancel,
@@ -881,6 +900,7 @@ export function useTools({
       switchTo("selection");
       return true;
     },
+    stepThrough.clear,
     selection.clear,
     () => {
       if (marquee === null) {
@@ -1052,7 +1072,16 @@ export function useTools({
         setPalette(null);
       }
       trackPointer(pointer);
-      wallTool.onPointer(pointer);
+      // Before the first point of a wall, Alt+Klick on a wall is the Pipette (Strg+Alt+Klick
+      // the Spritze), as in Archicad, and sets no point; beside every wall and once a wall is
+      // being drawn, Alt only turns off the point snap.
+      const picked =
+        tool === "wall" && !overWall && !wallTool.drawing && pointer.kind === "click" && pointer.alt
+          ? (wallUnder(pointer.point, 0, scene.walls, true) ?? null)
+          : null;
+      if (picked === null || !eyedropper.onPick(picked, pointer)) {
+        wallTool.onPointer(pointer);
+      }
       measureTool.onPointer(pointer);
       marqueeTool.onPointer(pointer);
       for (const mode of modes) {

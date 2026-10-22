@@ -151,6 +151,22 @@ test("moving onto other walls ends the highlight; Tab on a single wall highlight
   );
 });
 
+test("Escape takes back the highlight first and keeps the selection; the next Escape clears the selection (#159)", async () => {
+  const plan = await openPlan();
+  moveTo(plan, ON_BOTH);
+  fireEvent.click(plan, ON_BOTH);
+  tab();
+  expect(stepped(plan)).toEqual(["wall-002"]);
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+
+  expect(stepped(plan)).toEqual([]);
+  expect(hint()).not.toContain("hervorgehoben");
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(viewportContent(plan)?.highlightedIds).toEqual([]);
+});
+
 test("Tab steps through with „Auswahl“ only: with „Wand“ on it highlights nothing (#159)", async () => {
   const plan = await openPlan();
   fireEvent.click(toolButton("Wand"));

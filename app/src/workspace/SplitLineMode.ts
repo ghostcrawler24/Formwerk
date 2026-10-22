@@ -6,11 +6,13 @@ import { useAction } from "../layout/contract";
 import { lineCuts, wallParts } from "../plan/LineCuts";
 import { alongAndAcross, axisArc, footprint, leftOfAxis } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
+import { createdIds, type ChangeHandler } from "./Changes";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { pointToMillimetres } from "./Millimetres";
+import { usePointerField, type PointerField } from "./PointerField";
 import type { Selection } from "./Selection";
+import { useUnits } from "./Units";
 
 /** What the mode „Teilen“ gives the tools of the floor plan. */
 export interface SplitLineMode {
@@ -23,6 +25,13 @@ export interface SplitLineMode {
   readonly preview: readonly PreviewShape[];
   /** What the hint text says: the next step of „Teilen“; `null` while it is off. */
   readonly hint: string | null;
+  /**
+   * From the first point on, length and angle of the line from it to the pointer as text for
+   * the status bar (Live-Anzeige), e.g. „1.91 m · 42.9°“; `null` otherwise.
+   */
+  readonly live: string | null;
+  /** From the first point on, while the second is typed, the Eingabefeld am Zeiger. */
+  readonly field: PointerField | null;
   /**
    * Starts „Teilen“ on the selection: with `first`, e.g. the click on a reference line from
    * which the Pet Palette offers it, as the first point of the line; with `null` waiting for
@@ -46,12 +55,16 @@ interface Started {
  * drawing aid with every snap and rounded to the millimetre („Ersten Punkt der Teilungslinie
  * klicken oder auf die Bezugslinie einer ausgewählten Wand, …“, then „Zweiten Punkt der
  * Teilungslinie klicken, …“). Every selected wall whose reference line the line without end
- * crosses falls apart there (see {@link lineCuts}); the preview shows the line and the parts.
- * As the first click, a click that snaps onto the reference line of a selected wall splits
+ * crosses falls apart there (see {@link lineCuts}); the preview shows the line and the parts,
+ * and length and angle from the first point stand at the pointer and in
+ * {@link SplitLineMode.live}. Typing a length (and an angle) opens the Eingabefeld am Zeiger
+ * for the second point (see {@link usePointerField}), and Enter splits there. As the first
+ * click, a click that snaps onto the reference line of a selected wall splits
  * that wall alone there, at the line across it (radial on an arc). The change goes to the
  * backend in one Undo Step „Teilen“; its answer goes to `handleChange`, which shows the
  * message of a split the kernel refuses, e.g. a line that crosses no selected wall.
- * Afterwards the mode is off and the selection stays.
+ * Afterwards the mode is off, and the walls sent and their new parts go to `onSplit`, e.g.
+ * to select them (US 132).
  *
  * While the calling component is mounted, it offers the action „Teilen“, greyed out without
  * a selected wall, which first calls `onStart`, so that a begun mode stops, and starts it
@@ -64,6 +77,7 @@ export function useSplitLineMode({
   aids,
   onStart,
   handleChange,
+  onSplit,
 }: {
   selection: Selection;
   walls: readonly SceneWall[];
@@ -71,13 +85,19 @@ export function useSplitLineMode({
   aids: InputAids;
   onStart: () => void;
   handleChange: ChangeHandler;
+  /** Takes the IDs of the walls of an accepted split and of their new parts. */
+  onSplit: (entityIds: readonly string[]) => void;
 }): SplitLineMode {
   const backend = useBackend();
+  const units = useUnits();
   const [started, setStarted] = useState<Started | null>(null);
-  // Where the pointer would set the second point, and the shapes of the drawing aid there.
+  // Where the pointer would set the second point, the shapes of the drawing aid there and
+  // its live display.
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
+  const [live, setLive] = useState<string | null>(null);
   const active = started !== null;
+  const first = started?.first ?? null;
   const selectedWalls = useMemo(
     () => walls.filter((wall) => selection.ids.has(wall.entityId)),
     [walls, selection.ids],
@@ -87,12 +107,15 @@ export function useSplitLineMode({
     setStarted(null);
     setPointer(null);
     setAidPreview([]);
+    setLive(null);
+    typing.close();
     return active;
   };
-  const start = (first: ProjectPoint | null) => {
-    setStarted({ first: first === null ? null : pointToMillimetres(first) });
+  const start = (from: ProjectPoint | null) => {
+    setStarted({ first: from === null ? null : pointToMillimetres(from) });
     setPointer(null);
     setAidPreview([]);
+    setLive(null);
   };
 
   useAction({
@@ -108,24 +131,53 @@ export function useSplitLineMode({
   });
 
   async function split(entityIds: string[], from: ProjectPoint, to: ProjectPoint): Promise<void> {
-    handleChange(
-      await backend.splitObjects(entityIds, [
-        [from.x, from.y],
-        [to.x, to.y],
-      ]),
-    );
+    const result = await backend.splitObjects(entityIds, [
+      [from.x, from.y],
+      [to.x, to.y],
+    ]);
+    if (handleChange(result) === "accepted") {
+      onSplit([...entityIds, ...createdIds(result)]);
+    }
   }
+
+  /** Splits the selection at the line from `from` to `to`; a second point on the first sets none. */
+  const finish = (from: ProjectPoint, to: ProjectPoint) => {
+    if (to.x === from.x && to.y === from.y) {
+      return;
+    }
+    cancel();
+    void split(
+      selectedWalls.map((wall) => wall.entityId),
+      from,
+      to,
+    );
+  };
+
+  // The Eingabefeld am Zeiger for the second point; Enter splits there like a click.
+  const typing = usePointerField({
+    active: first !== null,
+    origin: first,
+    pointer,
+    walls,
+    aids,
+    onEnter: (typed) => {
+      if (first !== null) {
+        finish(first, pointToMillimetres(typed.point.point));
+      }
+    },
+  });
+  const { typed } = typing;
 
   const onPointer = (event: ViewportPointer) => {
     if (started === null) {
       return;
     }
-    const { first } = started;
-    const aid = drawingAid({ pointer: event, walls, origin: first ?? undefined, aids });
+    const aid = drawingAid({ pointer: event, walls, origin: first ?? undefined, aids, units });
     const at = pointToMillimetres(aid.point.point);
     if (event.kind === "move") {
       setPointer(at);
       setAidPreview(aid.preview);
+      setLive(first === null ? null : (aid.live?.text ?? null));
       return;
     }
     if (first === null) {
@@ -139,29 +191,23 @@ export function useSplitLineMode({
       void split([onLine.entityId], at, { x: at.x + across.x, y: at.y + across.y });
       return;
     }
-    if (at.x === first.x && at.y === first.y) {
-      return;
-    }
-    cancel();
-    void split(
-      selectedWalls.map((wall) => wall.entityId),
-      first,
-      at,
-    );
+    finish(first, at);
   };
 
-  const first = started?.first ?? null;
+  // The second point the typed values set stands for the pointer in the preview.
+  const target = typed === null ? pointer : pointToMillimetres(typed.point.point);
+  const targetPreview = typed?.preview ?? aidPreview;
   const preview = useMemo((): readonly PreviewShape[] => {
-    if (first === null || pointer === null) {
-      return aidPreview;
+    if (first === null || target === null) {
+      return targetPreview;
     }
-    const [dx, dy] = [pointer.x - first.x, pointer.y - first.y];
+    const [dx, dy] = [target.x - first.x, target.y - first.y];
     const length = Math.hypot(dx, dy);
     if (length === 0) {
-      return aidPreview;
+      return targetPreview;
     }
     const from: [number, number] = [first.x, first.y];
-    const to: [number, number] = [pointer.x, pointer.y];
+    const to: [number, number] = [target.x, target.y];
     const parts = selectedWalls.flatMap((wall) => {
       const cuts = lineCuts(wall, from, to);
       return cuts.length === 0
@@ -181,17 +227,28 @@ export function useSplitLineMode({
         text: "Teilen",
       },
       ...parts,
-      ...aidPreview,
+      ...targetPreview,
     ];
-  }, [first, pointer, aidPreview, selectedWalls]);
+  }, [first, target, targetPreview, selectedWalls]);
 
   const hint =
     started === null
       ? null
       : started.first === null
         ? "Ersten Punkt der Teilungslinie klicken oder auf die Bezugslinie einer ausgewählten Wand, Escape bricht ab."
-        : "Zweiten Punkt der Teilungslinie klicken, Escape bricht ab.";
-  return { active, preview, hint, start, onPointer, cancel };
+        : typing.field !== null
+          ? "Enter teilt, Tab wechselt das Feld, Escape schließt das Feld."
+          : "Zweiten Punkt der Teilungslinie klicken, Escape bricht ab.";
+  return {
+    active,
+    preview,
+    hint,
+    live: first === null ? null : (typed?.live?.text ?? live),
+    field: typing.field,
+    start,
+    onPointer,
+    cancel,
+  };
 }
 
 /**

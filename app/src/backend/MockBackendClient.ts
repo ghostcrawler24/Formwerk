@@ -53,6 +53,7 @@ import {
 } from "../plan/WallPlan";
 import { lineCuts, wallParts } from "../plan/LineCuts";
 import { adjustedWalls, intersection, nearerEnd } from "../plan/WallAdjust";
+import { offsetAxes } from "../plan/WallOffset";
 import { trimmedPart, type TrimCut } from "../plan/WallTrim";
 
 /** What the mock starts with; whatever is left out starts empty. */
@@ -2676,42 +2677,18 @@ export class MockBackendClient implements BackendClient {
       );
     }
 
-    const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
-    const lefts = leftAtEnds(wall);
-    const axis: SceneWall["axis"] = [
-      [round(wall.axis[0][0] + lefts[0].x * distance), round(wall.axis[0][1] + lefts[0].y * distance)],
-      [round(wall.axis[1][0] + lefts[1].x * distance), round(wall.axis[1][1] + lefts[1].y * distance)],
-    ];
     // The new axes of the walls that change, the offset wall last.
-    const moved = new Map<string, SceneWall["axis"]>();
-    for (const end of WALL_ENDS) {
-      let placed = false;
-      for (const partner of wall.connections[end]) {
-        const other = walls.find((candidate) => candidate.entityId === partner.wallId);
-        if (other === undefined || other.entityId === wallId || (other.arcAngle ?? 0) !== 0) {
-          continue;
-        }
-        const point = axisPoint(axis, end);
-        const corner =
-          arc === null
-            ? intersection(axis, other.axis)
-            : onLineOfAxis(other.axis, point, 1e-6)
-              ? ([point[0], point[1]] as [number, number])
-              : null;
-        if (corner === null) {
-          continue;
-        }
-        if (!placed) {
-          axis[endIndex(end)] = corner;
-          placed = true;
-        }
-        const otherAxis = moved.get(other.entityId) ?? other.axis;
-        const next: SceneWall["axis"] = [otherAxis[0], otherAxis[1]];
-        next[endIndex(partner.end)] = corner;
-        moved.set(other.entityId, next);
-      }
-    }
-    moved.set(wallId, axis);
+    const moved = new Map(
+      [...offsetAxes(wall, distance, walls)].map(
+        ([id, [[startX, startY], [endX, endY]]]): [string, SceneWall["axis"]] => [
+          id,
+          [
+            [startX, startY],
+            [endX, endY],
+          ],
+        ],
+      ),
+    );
 
     const pointOf = ({ wallId: id, end }: WallEndRef) => {
       const found = walls.find((candidate) => candidate.entityId === id);

@@ -117,6 +117,34 @@ test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die Voreinstellung auf 
   await waitFor(async () => expect(await field("Dicke")).toHaveValue("0.24"));
 });
 
+test("im Werkzeug „Wand“ nimmt Alt+Klick auf eine Wand vor dem ersten Punkt deren Einstellungen auf, ohne einen Punkt zu setzen (wie Archicad)", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+  fireEvent.click(toolButton("Wand"));
+  expect(await field("Dicke")).toHaveValue("0.30");
+
+  fireEvent.click(plan, { ...ON_WALL_001, altKey: true });
+
+  await waitFor(async () => expect(await field("Dicke")).toHaveValue("0.24"));
+  expect(await field("Höhe")).toHaveValue("2.80");
+  expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("contentinfo")).toHaveTextContent("Anfangspunkt klicken.");
+  expect(command("Rückgängig")).toBeDisabled();
+  // The next wall takes them, from (0, 1.5) to (4, 1.5).
+  fireEvent.click(plan, { clientX: 104, clientY: 300 });
+  fireEvent.click(plan, { clientX: 696, clientY: 300 });
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  // The Alt+Klick on wall-001, at y = 0, set no point.
+  expect(createWall.mock.calls[0][0]).toMatchObject({
+    start: [expect.closeTo(0, 2), 1.5],
+    end: [expect.closeTo(4, 2), 1.5],
+  });
+  expect(createWall.mock.calls[0][0].parameters).toEqual(
+    expect.arrayContaining([{ key: "thickness", value: 0.24 }]),
+  );
+});
+
 test("in einer laufenden Aktion hebt Alt nur den Punktfang auf: weder Pipette noch Spritze", async () => {
   const backend = musterhausBackend();
   const saveToolPresets = vi.spyOn(backend, "saveToolPresets");

@@ -19,6 +19,7 @@ import type { ChangeHandler } from "./Changes";
 import { drawingAid } from "./DrawingAid";
 import type { HotspotOf } from "./HotspotActions";
 import type { InputAids } from "./InputAids";
+import { usePointerField, type PointerField } from "./PointerField";
 import { angleText, lengthWithSymbol, useUnits } from "./Units";
 
 /** What the mode „Kante krümmen“ gives the tools of the floor plan. */
@@ -39,6 +40,8 @@ export interface CurveMode {
    * otherwise.
    */
   readonly live: string | null;
+  /** While a bend is on and its point is typed, the Eingabefeld am Zeiger; `null` otherwise. */
+  readonly field: PointerField | null;
   /**
    * Starts a bend of the wall whose reference line the click `hotspot` hit; the reference
    * line of a wall not in the scene starts nothing.
@@ -63,10 +66,14 @@ interface Bend {
  * {@link drawingAid}), so that it snaps e.g. onto the centre of an arc wall („Punkt klicken,
  * durch den der Bogen gehen soll, Escape bricht ab.“, with the wall on the arc through the
  * pointer as preview and radius and arc angle in {@link CurveMode.live}, → click). The wall
- * keeps its ends; the click bends it through `BackendClient`. A point within the strip of the
- * reference line on the screen ({@link REFERENCE_LINE_PIXELS}) around the chord between the
- * ends lies on the chord and makes the wall straight; one on the line of the axis beyond its
- * ends, Escape and any other cancel change nothing. Afterwards the mode is off and the
+ * keeps its ends; the click bends it through `BackendClient`. The point goes out from the
+ * click on the reference line that started the bend: the drawing aid measures from there, and
+ * typing a length (and an angle) or coordinates opens the Eingabefeld am Zeiger for it (see
+ * {@link usePointerField}), whose point shows the arc and Enter bends through it. A clicked
+ * point within the strip of the reference line on the screen ({@link REFERENCE_LINE_PIXELS})
+ * around the chord between the ends lies on the chord and makes the wall straight, a typed
+ * one only exactly on it; one on the line of the axis beyond its ends, Escape and any other
+ * cancel change nothing. Afterwards the mode is off and the
  * selection stays. The answer of the backend goes to `handleChange`, which shows the message
  * of a bend the kernel blocks or of an error. When the mode is started and the keys are up to
  * the tools of the floor plan (see `useTools`).
@@ -83,20 +90,22 @@ export function useCurveMode({
 }): CurveMode {
   const backend = useBackend();
   const units = useUnits();
-  // The wall being bent; `null` without a bend.
-  const [wall, setWall] = useState<SceneWall | null>(null);
-  // The arc through the point the pointer sets; `null` on the line beyond the ends.
-  const [bend, setBend] = useState<Bend | null>(null);
+  // The wall being bent and the click on its reference line that started the bend; `null`
+  // without a bend.
+  const [bent, setBent] = useState<{ wall: SceneWall; from: ProjectPoint } | null>(null);
+  const wall = bent?.wall ?? null;
+  // The point the pointer sets, and the shapes of the drawing aid there, e.g. the snap marker.
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
-  // The shapes of the drawing aid at the pointer, e.g. the snap marker.
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
-  const active = wall !== null;
+  // The strip of the reference line on the screen, in metres at the last pointer.
+  const [strip, setStrip] = useState(COLLINEAR_TOLERANCE);
+  const active = bent !== null;
 
   const cancel = () => {
-    setWall(null);
-    setBend(null);
+    setBent(null);
     setPointer(null);
     setAidPreview([]);
+    typing.close();
     return active;
   };
   const start = (hotspot: HotspotOf<"referenceLine">) => {
@@ -104,9 +113,8 @@ export function useCurveMode({
     if (hit === undefined) {
       return;
     }
-    setWall(hit);
     // The click lies on the reference line: the arc it has now.
-    setBend({ through: [hotspot.point.x, hotspot.point.y], arcAngle: hit.arcAngle });
+    setBent({ wall: hit, from: hotspot.point });
     setPointer(hotspot.point);
   };
 
@@ -114,24 +122,54 @@ export function useCurveMode({
     handleChange(await backend.curveWall({ wallId, through }));
   }
 
-  const onPointer = (event: ViewportPointer) => {
-    if (wall === null) {
-      return;
-    }
-    const aid = drawingAid({ pointer: event, walls, aids });
-    const strip = Math.max(REFERENCE_LINE_PIXELS / event.pixelsPerMetre, COLLINEAR_TOLERANCE);
-    const next = bendThrough(wall, aid.point.point, strip);
-    if (event.kind === "move") {
-      setBend(next);
-      setPointer(aid.point.point);
-      setAidPreview(aid.preview);
-      return;
-    }
+  /** Ends the bend through `point`; one on the line of the axis beyond the ends bends nothing. */
+  const finish = (bending: SceneWall, point: ProjectPoint, within: number) => {
     cancel();
+    const next = bendThrough(bending, point, within);
     if (next !== null) {
-      void curveWall(wall.entityId, next.through);
+      void curveWall(bending.entityId, next.through);
     }
   };
+
+  // The Eingabefeld am Zeiger from the click on the reference line; Enter bends like a click.
+  const typing = usePointerField({
+    active,
+    origin: bent?.from ?? null,
+    pointer,
+    walls,
+    aids,
+    onEnter: (typed) => {
+      if (wall !== null) {
+        finish(wall, typed.point.point, COLLINEAR_TOLERANCE);
+      }
+    },
+  });
+  const { typed } = typing;
+
+  const onPointer = (event: ViewportPointer) => {
+    if (bent === null) {
+      return;
+    }
+    const aid = drawingAid({ pointer: event, walls, origin: bent.from, aids, units });
+    const within = Math.max(REFERENCE_LINE_PIXELS / event.pixelsPerMetre, COLLINEAR_TOLERANCE);
+    if (event.kind === "move") {
+      setPointer(aid.point.point);
+      setAidPreview(aid.preview);
+      setStrip(within);
+      return;
+    }
+    finish(bent.wall, aid.point.point, within);
+  };
+
+  // The point the typed values set stands for the pointer; it lies exactly where typed.
+  const target = typed?.point.point ?? pointer;
+  const bend = useMemo(
+    (): Bend | null =>
+      wall === null || target === null
+        ? null
+        : bendThrough(wall, target, typed === null ? strip : COLLINEAR_TOLERANCE),
+    [wall, target, typed, strip],
+  );
 
   const live = useMemo((): string | null => {
     if (wall === null || bend === null) {
@@ -143,19 +181,36 @@ export function useCurveMode({
       : `${lengthWithSymbol(arc.radius, units)} · ${angleText(bend.arcAngle, units)}°`;
   }, [wall, bend, units]);
 
+  // The shapes of the drawing aid, without its length and angle: radius and arc angle stand
+  // at the pointer instead.
+  const targetPreview = typed?.preview ?? aidPreview;
   const preview = useMemo((): readonly PreviewShape[] => {
-    if (wall === null || bend === null || pointer === null || live === null) {
-      return aidPreview;
+    const shapes = targetPreview.filter((shape) => shape.kind !== "label");
+    if (wall === null || bend === null || target === null || live === null) {
+      return shapes;
     }
     return [
       { kind: "polygon", points: footprint({ ...wall, arcAngle: bend.arcAngle }) },
-      ...aidPreview,
-      { kind: "label", point: pointer, text: live },
+      ...shapes,
+      { kind: "label", point: target, text: live },
     ];
-  }, [wall, bend, pointer, live, aidPreview]);
+  }, [wall, bend, target, live, targetPreview]);
 
-  const hint = active ? "Punkt klicken, durch den der Bogen gehen soll, Escape bricht ab." : null;
-  return { active, preview, hint, live: active ? live : null, start, onPointer, cancel };
+  const hint = !active
+    ? null
+    : typing.field !== null
+      ? "Enter krümmt, Tab wechselt das Feld, Escape schließt das Feld."
+      : "Punkt klicken, durch den der Bogen gehen soll, Escape bricht ab.";
+  return {
+    active,
+    preview,
+    hint,
+    live: active ? live : null,
+    field: typing.field,
+    start,
+    onPointer,
+    cancel,
+  };
 }
 
 /**

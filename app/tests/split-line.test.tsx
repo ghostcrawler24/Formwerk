@@ -169,6 +169,76 @@ test("the command „Teilen“ splits every selected wall the line from two clic
   await waitFor(async () => expect(await axes(backend)).toHaveLength(4));
 });
 
+test("from the first point of the line, length and angle to the pointer stand in the status bar, and the second point can be typed in the tracker: Enter splits there (US 131)", async () => {
+  const backend = musterhausBackend();
+  const splitObjects = vi.spyOn(backend, "splitObjects");
+  const plan = await openPlan(backend);
+  const live = within(screen.getByRole("contentinfo")).getByLabelText("Länge und Winkel");
+  fireEvent.click(plan, ON_BODY);
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(await actionWhen("Teilen", true));
+  fireEvent.click(plan, FIRST);
+
+  fireEvent.pointerMove(plan, { ...SECOND, pointerId: 1 });
+  // From (3, −0.5) to (4.4, 0.8).
+  expect(live).toHaveTextContent("1.91 m · 42.9°");
+
+  fireEvent.keyDown(plan, { key: "2" });
+  const length = screen.getByRole("textbox", { name: "Länge" });
+  expect(length).toHaveValue("2");
+  expect(screen.getByRole("contentinfo")).toHaveTextContent(
+    "Enter teilt, Tab wechselt das Feld, Escape schließt das Feld.",
+  );
+  fireEvent.keyDown(length, { key: "Tab" });
+  const angle = screen.getByRole("textbox", { name: "Winkel" });
+  fireEvent.change(angle, { target: { value: "90" } });
+  expect(live).toHaveTextContent("2.00 m · 90.0°");
+  fireEvent.keyDown(angle, { key: "Enter" });
+
+  expect(splitObjects).toHaveBeenCalledExactlyOnceWith(
+    ["wall-001", "wall-002"],
+    [
+      [3, -0.5],
+      [3, 1.5],
+    ],
+  );
+  expect(screen.queryByRole("textbox", { name: "Länge" })).toBeNull();
+  await waitFor(async () => expect(await axes(backend)).toHaveLength(3));
+});
+
+test("after „Teilen“ the walls split and their new parts are selected (US 132)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_BODY);
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(await actionWhen("Teilen", true));
+
+  fireEvent.click(plan, FIRST);
+  fireEvent.click(plan, SECOND);
+
+  await waitFor(() =>
+    expect([...(viewportContent(plan)?.highlightedIds ?? [])].sort()).toEqual([
+      "wall-001",
+      "wall-002",
+      "wall-003",
+      "wall-004",
+    ]),
+  );
+
+  // A single click on the reference line at (1.5, 0): the wall and its new part.
+  fireEvent.click(plan, BESIDE);
+  fireEvent.click(plan, ON_BODY);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  fireEvent.click(await actionWhen("Teilen", true));
+  fireEvent.click(plan, { clientX: 320, clientY: 340 });
+  await waitFor(() =>
+    expect([...(viewportContent(plan)?.highlightedIds ?? [])].sort()).toEqual([
+      "wall-001",
+      "wall-005",
+    ]),
+  );
+});
+
 test("with the command, a single click on the reference line of a selected wall splits it there, at the line across it", async () => {
   const backend = musterhausBackend();
   const splitObjects = vi.spyOn(backend, "splitObjects");
