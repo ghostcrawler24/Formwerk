@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { ProjectUnits, SceneWall } from "../backend/BackendClient";
 import { useInfobox, useLayoutContract } from "../layout/contract";
-import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
+import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
 import {
+  alongAndAcross,
   axisArc,
   axisLength,
   facesAcrossAxis,
@@ -101,12 +102,13 @@ export interface MeasureTool {
  * The measure tool (Messen) of the floor plan, outside the viewport: while `active`, two
  * clicks make a measurement from the first point to the second, both set by the drawing aid
  * among `walls` (see {@link drawingAid}), which here also snaps onto the long edges of the
- * walls from outside their bodies (Fangart „Kante“). A click on the body of a wall, which
- * snaps to no point, measures the wall instead, at the reference chosen in the field „Bezug“
- * of the infobox (see {@link MEASURE_REFERENCES}), which stands there while the tool is on:
- * its length along the line of the reference
- * (along the arc for an arc wall), thickness, height, area (length × height, without
- * openings until M5) and place (see {@link measurementText}). Such a click right after one
+ * walls from outside their bodies (Fangart „Kante“). A click on the body of a wall that snaps
+ * to no point, or into the body onto its reference line or another snap that gives way to the
+ * body (see {@link measuresWall}), measures the wall instead, at the reference chosen in the
+ * field „Bezug“ of the infobox (see {@link MEASURE_REFERENCES}), which stands there while the
+ * tool is on: its length along the line of the reference (along the arc for an arc wall),
+ * thickness, height, area (length × height, without openings until M5) and place (see
+ * {@link measurementText}). Such a click right after one
  * on another wall measures between the two instead (see {@link betweenWalls}): the
  * perpendicular distance of their references if they are parallel, else the angle between
  * them. The dimension line of a measurement of walls carries the abbreviation of its
@@ -209,7 +211,7 @@ export function useMeasureTool({
     const aid = drawingAid({ pointer: event, walls, origin: first ?? undefined, aids, edges: true });
     const { point } = aid.point;
     const wall = walls.find((candidate) => candidate.entityId === entityId);
-    if (first === null && aid.snap === null && wall !== undefined) {
+    if (first === null && wall !== undefined && measuresWall(wall, event.point, aid.snap)) {
       if (lastWall !== null && lastWall.entityId !== wall.entityId) {
         setMeasurements((standing) => [...standing, betweenWalls(lastWall, wall, reference)]);
         setLastWall(null);
@@ -273,6 +275,43 @@ export function useMeasureTool({
     [shown, aidPreview, units],
   );
   return { preview, hint, onPointer, onPick, cancel, clear };
+}
+
+/**
+ * The kinds of snap (Fangarten) that go before the body of a wall when „Messen“ is clicked
+ * into it: a click there that snaps to one of these begins a measurement between two points.
+ * All after them, the reference line, the edge, the track lines and the grid, give way to the
+ * body (#135): at 50 px per metre the reference line of a wall up to 0.4 m thick lies within
+ * the snap radius from everywhere on its body.
+ */
+const SNAPS_BEFORE_BODY: ReadonlySet<SnapKind> = new Set<SnapKind>([
+  "endpoint",
+  "userOrigin",
+  "midpoint",
+  "center",
+  "division",
+  "distance",
+  "intersection",
+  "perpendicular",
+  "tangent",
+]);
+
+/**
+ * Whether a click of „Messen“ at `pointer` on `wall`, which the drawing aid snapped as
+ * `snap`, measures the wall: without a snap, or with one that gives way to the body (see
+ * {@link SNAPS_BEFORE_BODY}) if the pointer lies in the body, between its ends and its long
+ * faces. Beside the body, e.g. on its edge from outside, the snap stays.
+ */
+function measuresWall(wall: SceneWall, pointer: ProjectPoint, snap: SnapKind | null): boolean {
+  if (snap === null) {
+    return true;
+  }
+  if (SNAPS_BEFORE_BODY.has(snap)) {
+    return false;
+  }
+  const { along, across, length } = alongAndAcross(wall, pointer);
+  const [right, left] = facesAcrossAxis(wall);
+  return along >= 0 && along <= length && across >= right && across <= left;
 }
 
 /**

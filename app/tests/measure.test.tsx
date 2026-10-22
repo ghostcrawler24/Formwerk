@@ -526,3 +526,71 @@ test("with Shift, the second point of „Messen“ snaps onto the direction of t
     ]),
   );
 });
+
+/** Draws wall-001 from (0, 0) to (4, 0), 0.24 m thick around its axis, at 50 px per metre. */
+async function drawStraightWall(plan: HTMLElement): Promise<void> {
+  fireEvent.keyDown(document.body, { key: "w" });
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(4, 0));
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  expect(viewportContent(plan)?.pixelsPerMetre).toBe(50);
+}
+
+/** What „Messen“ shows for the wall of {@link drawStraightWall}. */
+const STRAIGHT_WALL =
+  "Länge 4.00 m · Dicke 0.24 m · Höhe 2.80 m · Fläche 11.20 m² · Anfang 0.00, 0.00 · Ende 4.00, 0.00";
+
+test("at 50 px per metre, a click with „Messen“ into the body of a 0.24-m wall measures the wall without Alt, though its reference line lies within the snap radius (#135)", async () => {
+  const plan = await openPlan(musterhausBackend());
+  await drawStraightWall(plan);
+  fireEvent.keyDown(document.body, { key: "m" });
+
+  // In the body, 0.1 m (5 px) beside the reference line: within the snap radius of 10 px.
+  fireEvent.click(plan, at(1.5, 0.1));
+
+  await waitFor(() =>
+    expect(dimensions(plan)).toEqual([
+      {
+        kind: "dimension",
+        start: { x: 0, y: 0 },
+        end: { x: 4, y: 0 },
+        text: STRAIGHT_WALL,
+        reference: "BL",
+      },
+    ]),
+  );
+  expect(measurement()).toHaveTextContent(STRAIGHT_WALL);
+});
+
+test("with „Messen“ a click into the body near a wall end still begins a measurement between two points at the end point, and a click just beside the body one on its reference line (#135)", async () => {
+  const plan = await openPlan(musterhausBackend());
+  await drawStraightWall(plan);
+  fireEvent.keyDown(document.body, { key: "m" });
+
+  // In the body, 5.6 px from the start (0, 0): the end point goes before the body.
+  fireEvent.click(plan, at(0.1, 0.05));
+  fireEvent.click(plan, at(0, 2));
+  await waitFor(() =>
+    expect(dimensions(plan)).toEqual([
+      {
+        kind: "dimension",
+        start: { x: 0, y: 0 },
+        end: { x: 0, y: 2 },
+        text: "2.00 m · 90.0° · Δx 0.00 · Δy 2.00",
+      },
+    ]),
+  );
+
+  // 2 px beside the left long face at y = 0.12, which the click hits as the edge of the
+  // body; outside the body the reference line, 8 px away, still snaps.
+  fireEvent.click(plan, at(1.5, 0.16));
+  fireEvent.click(plan, at(1.5, 1));
+  await waitFor(() =>
+    expect(dimensions(plan).at(-1)).toEqual({
+      kind: "dimension",
+      start: { x: 1.5, y: 0 },
+      end: { x: 1.5, y: 1 },
+      text: "1.00 m · 90.0° · Δx 0.00 · Δy 1.00",
+    }),
+  );
+});

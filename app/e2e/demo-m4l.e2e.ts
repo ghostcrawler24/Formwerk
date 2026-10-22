@@ -72,9 +72,10 @@ const PARALLEL_START = { x: -100, y: -100 };
 const PARALLEL_END = { x: 100, y: -100 };
 
 /**
- * „Messen“ clicks on the bodies 0.1 m beside the axes, 0.6 m right of their middles, with
- * Alt held: at 50 px per metre the axis lies within the 10 px of the snap from everywhere on
- * the body, and only a click that snaps to nothing measures the wall.
+ * „Messen“ clicks on the bodies 0.1 m beside the axes, 0.6 m right of their middles, without
+ * Alt: at 50 px per metre the axis lies within the 10 px of the snap from everywhere on the
+ * body, but a click into the body goes before the snap on the reference line and measures
+ * the wall (#135).
  */
 const ON_FIRST_BODY = { x: 30, y: 5 };
 const ON_PARALLEL_BODY = { x: 30, y: -95 };
@@ -290,15 +291,15 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await expect.poll(() => reference.value.getText(), { timeout: WAIT_TIMEOUT_MS }).toBe("Bezugslinie");
     // From the axis of the first wall to the one of the second, both drawn without a snap.
     const axes = Math.abs(axisOf(PARALLEL_WALL)[0][1] - axisOf(WALL)[0][1]);
-    await altClick(plan, ON_FIRST_BODY);
-    await altClick(plan, ON_PARALLEL_BODY);
+    await plan.click(ON_FIRST_BODY);
+    await plan.click(ON_PARALLEL_BODY);
     await expectMeasurement(`Abstand ${axes.toFixed(2)} m · Winkel 0.0°`);
 
     await reference.next.click();
     await expect.poll(() => reference.value.getText(), { timeout: WAIT_TIMEOUT_MS }).toBe("Innenkante");
     // The axes lie in the middle of the bodies: half of 0.30 m and half of 0.24 m less.
-    await altClick(plan, ON_FIRST_BODY);
-    await altClick(plan, ON_PARALLEL_BODY);
+    await plan.click(ON_FIRST_BODY);
+    await plan.click(ON_PARALLEL_BODY);
     await expectMeasurement(`Abstand ${(axes - NEW_THICKNESS / 2 - DRAWN_THICKNESS / 2).toFixed(2)} m · Winkel 0.0°`);
 
     await chooseTool("Auswahl");
@@ -526,22 +527,6 @@ async function movePointer(plan: WebdriverIO.Element, offset: { x: number; y: nu
     },
     { interval: 100, timeoutMsg: "the status bar does not show where the pointer is" },
   );
-}
-
-/**
- * Clicks `offset` px from the middle of `plan` with Alt held, which lifts every snap (as in
- * the demo of M3.2).
- */
-async function altClick(plan: WebdriverIO.Element, offset: { x: number; y: number }): Promise<void> {
-  // Without releasing it, the key stays held for the click after it.
-  await browser().action("key").down(Key.Alt).perform(true);
-  await browser()
-    .action("pointer")
-    .move({ origin: plan, x: offset.x, y: offset.y })
-    .down()
-    .up()
-    .perform(true);
-  await browser().action("key").up(Key.Alt).perform();
 }
 
 /** The coordinates of the pointer in the status bar, „x 1.00 m · y -2.00 m“, in metres. */
