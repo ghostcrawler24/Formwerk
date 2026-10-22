@@ -5,8 +5,7 @@
 
 use project_kernel::{
     ChangeOperation, ChangeOutcome, ChangeStatus, NewWall, ParameterSetting, ProjectChange,
-    ProjectKernelError, WallConnections, WallEnd, WallEndRef, apply_change,
-    validate_project_path,
+    ProjectKernelError, WallConnections, WallEnd, WallEndRef, apply_change, validate_project_path,
 };
 use serde_json::{Value, json};
 
@@ -116,7 +115,9 @@ fn assert_accepted(outcome: &ChangeOutcome) {
 }
 
 fn assert_close(actual: &Value, expected: f64, what: &str) {
-    let actual = actual.as_f64().unwrap_or_else(|| panic!("{what}: {actual}"));
+    let actual = actual
+        .as_f64()
+        .unwrap_or_else(|| panic!("{what}: {actual}"));
     assert!(
         (actual - expected).abs() < 1e-6,
         "{what}: {actual} is not {expected}"
@@ -179,8 +180,7 @@ fn a_line_across_a_straight_wall_splits_it_there_and_the_connections_of_its_old_
 }
 
 #[test]
-fn a_line_across_two_selected_walls_splits_each_and_the_new_part_of_the_first_takes_its_corner()
-{
+fn a_line_across_two_selected_walls_splits_each_and_the_new_part_of_the_first_takes_its_corner() {
     let fixture = project_with_corner();
 
     // y = x − 3 crosses wall-001 at (3, 0) and wall-002 at (4, 1).
@@ -299,8 +299,7 @@ fn a_wall_end_on_the_body_beyond_the_cut_goes_to_the_body_of_the_new_part() {
 }
 
 #[test]
-fn an_arc_wall_is_split_where_the_line_crosses_its_arc_and_each_part_gets_its_share_of_the_angle()
-{
+fn an_arc_wall_is_split_where_the_line_crosses_its_arc_and_each_part_gets_its_share_of_the_angle() {
     // A half circle over (0, 0)–(4, 0) through (2, 2); x = 1 crosses it at (1, √3), a third
     // of the way along it.
     let fixture = project_with_arc_wall(180.0);
@@ -326,7 +325,7 @@ fn an_arc_wall_is_split_where_the_line_crosses_its_arc_and_each_part_gets_its_sh
 
 #[test]
 fn an_arc_wall_the_line_crosses_twice_falls_into_three_parts_and_a_window_goes_into_the_middle_one()
- {
+{
     let fixture = project_with_arc_wall(180.0);
     // A window 1 m wide at the top of the arc, π m along it.
     fixture.write(
@@ -358,7 +357,11 @@ fn an_arc_wall_the_line_crosses_twice_falls_into_three_parts_and_a_window_goes_i
         2.0 + 3f64.sqrt(),
         "x of the second cut",
     );
-    assert_close(&placement(WALL_002)["axis"][1][1], 1.0, "y of the second cut");
+    assert_close(
+        &placement(WALL_002)["axis"][1][1],
+        1.0,
+        "y of the second cut",
+    );
     assert_eq!(
         placement(WALL_002)["axis"][1],
         placement(WALL_003)["axis"][0]

@@ -282,7 +282,12 @@ pub(crate) fn connect_at(
 /// Keeps the windows and doors of the wall `wall_id` in place in plan when its start moves
 /// `by` metres along the axis: their `parameters.opening.centerDistanceAlongHost` shrinks by
 /// `by`, rounded to 1e-9 m. One without a readable centre stays as it is.
-pub(crate) fn shift_openings(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, wall_id: &str, by: f64) {
+pub(crate) fn shift_openings(
+    snapshot: &ProjectSnapshot,
+    edits: &mut RecordEdits,
+    wall_id: &str,
+    by: f64,
+) {
     for object in snapshot
         .objects()
         .iter()

@@ -33,10 +33,22 @@ fn splitting_two_walls_at_a_line_is_one_undo_step_teilen_with_an_entry_per_wall(
 
     assert_eq!(split.status, ChangeStatus::Accepted, "{:?}", split.message);
     assert_eq!(split.state.undo.as_deref(), Some("Teilen"));
-    assert_eq!(wall_of(&split.state, "wall-001").axis, [[0.0, 0.0], [3.0, 0.0]]);
-    assert_eq!(wall_of(&split.state, "wall-004").axis, [[3.0, 0.0], [4.0, 0.0]]);
-    assert_eq!(wall_of(&split.state, "wall-003").axis, [[4.0, 0.0], [4.0, 1.0]]);
-    assert_eq!(wall_of(&split.state, "wall-005").axis, [[4.0, 1.0], [4.0, 3.0]]);
+    assert_eq!(
+        wall_of(&split.state, "wall-001").axis,
+        [[0.0, 0.0], [3.0, 0.0]]
+    );
+    assert_eq!(
+        wall_of(&split.state, "wall-004").axis,
+        [[3.0, 0.0], [4.0, 0.0]]
+    );
+    assert_eq!(
+        wall_of(&split.state, "wall-003").axis,
+        [[4.0, 0.0], [4.0, 1.0]]
+    );
+    assert_eq!(
+        wall_of(&split.state, "wall-005").axis,
+        [[4.0, 1.0], [4.0, 3.0]]
+    );
     let entries = split
         .entries
         .iter()

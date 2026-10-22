@@ -2,9 +2,7 @@
 //! wall and the point the arc runs through on to the Project Kernel, keeps the change as the
 //! Undo Step „Kante krümmen“ and reloads the scenes.
 
-use application_orchestrator::{
-    ChangeOperation, ChangeStatus, ProjectState, SceneWall, WallCurve,
-};
+use application_orchestrator::{ChangeOperation, ChangeStatus, ProjectState, SceneWall, WallCurve};
 
 mod support;
 use support::{FakeEngine, UserDataFolder, orchestrator_with};
@@ -32,14 +30,22 @@ fn a_curved_wall_runs_on_its_arc_in_the_scene_is_the_undo_step_kante_kruemmen_an
         .curve_wall(&wall_curve("wall-001", [2.0, 2.0]))
         .unwrap();
 
-    assert_eq!(curved.status, ChangeStatus::Accepted, "{:?}", curved.message);
+    assert_eq!(
+        curved.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        curved.message
+    );
     assert_eq!(curved.state.undo.as_deref(), Some("Kante krümmen"));
     let wall = wall_of(&curved.state, "wall-001");
     assert_eq!(wall.arc_angle, 180.0);
     assert_eq!(wall.axis, [[0.0, 0.0], [4.0, 0.0]]);
     assert!(
-        curved.entries.iter().any(|entry| entry.entity_id == "wall-001"
-            && entry.operation == ChangeOperation::Updated),
+        curved
+            .entries
+            .iter()
+            .any(|entry| entry.entity_id == "wall-001"
+                && entry.operation == ChangeOperation::Updated),
         "{:?}",
         curved.entries
     );

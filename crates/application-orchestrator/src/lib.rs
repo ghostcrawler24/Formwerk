@@ -51,8 +51,8 @@ mod tool_presets;
 mod transform;
 mod wall_adjust;
 mod wall_creation;
-mod wall_offset;
 mod wall_curve;
+mod wall_offset;
 
 pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};
 pub use changes::{

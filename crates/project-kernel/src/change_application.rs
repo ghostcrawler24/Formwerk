@@ -25,14 +25,14 @@ use crate::storey_move::move_to_storeys;
 use crate::transform::{ObjectTransform, transform_objects};
 use crate::wall_adjust::{WallAdjust, adjust_walls};
 use crate::wall_creation::{WallChain, create_wall, create_walls};
-use crate::wall_offset::offset_wall;
 use crate::wall_curve::{WallCurve, curve_wall};
+use crate::wall_offset::offset_wall;
 use crate::wall_split::{WallSplit, split_wall};
 use crate::wall_trim::{WallTrim, trim_wall};
 use crate::writing::write_changed_records;
 use crate::{
-    ProjectKernelError, ProjectSnapshot, RecordRestoration, ValidationDiagnostic,
-    ValidationReport, ValidationSeverity, load_project, validate_project,
+    ProjectKernelError, ProjectSnapshot, RecordRestoration, ValidationDiagnostic, ValidationReport,
+    ValidationSeverity, load_project, validate_project,
 };
 
 /// A change to a project, one variant per kind of change.

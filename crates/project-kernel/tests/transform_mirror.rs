@@ -63,7 +63,7 @@ fn connections(fixture: &ProjectFixture, path: &str) -> Value {
 
 #[test]
 fn a_wall_mirrored_at_its_own_axis_gets_its_ends_swapped_so_that_its_layers_lie_on_the_other_side()
- {
+{
     let fixture = ProjectFixture::empty_project();
     // From (0, 0) to (4, 0), its reference line on the left face: the wall lies right of
     // the axis, below it (−y), with its first layer on the outside at the reference line.
@@ -94,7 +94,10 @@ fn a_wall_mirrored_at_its_own_axis_gets_its_ends_swapped_so_that_its_layers_lie_
             "parameters": { "height": 2.8, "thickness": 0.24, "referenceSide": "left" }
         })
     );
-    assert!(outcome.new_entity_ids().is_empty(), "mirroring gives out no ID");
+    assert!(
+        outcome.new_entity_ids().is_empty(),
+        "mirroring gives out no ID"
+    );
 }
 
 #[test]

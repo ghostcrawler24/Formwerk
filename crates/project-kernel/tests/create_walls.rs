@@ -5,8 +5,8 @@
 //! „Wand anlegen“.
 
 use project_kernel::{
-    ChangeOperation, ChangeStatus, NewWall, ProjectChange, ProjectKernelError, WallChain, WallConnections, WallEnd,
-    WallEndRef, apply_change, validate_project_path,
+    ChangeOperation, ChangeStatus, NewWall, ProjectChange, ProjectKernelError, WallChain,
+    WallConnections, WallEnd, WallEndRef, apply_change, validate_project_path,
 };
 use serde_json::json;
 
@@ -32,7 +32,10 @@ fn new_wall(start: [f64; 2], end: [f64; 2], connections: WallConnections) -> New
 /// „Wände anlegen“ of the walls through `points`, one wall from each point to the next, as
 /// the chain `chain`; closed, the last wall runs back to the first point.
 fn create_walls(points: &[[f64; 2]], chain: WallChain) -> ProjectChange {
-    let mut ends = points.windows(2).map(|pair| (pair[0], pair[1])).collect::<Vec<_>>();
+    let mut ends = points
+        .windows(2)
+        .map(|pair| (pair[0], pair[1]))
+        .collect::<Vec<_>>();
     if chain == WallChain::Closed {
         ends.push((points[points.len() - 1], points[0]));
     }
@@ -149,15 +152,17 @@ fn a_closed_chain_of_four_walls_is_one_change_connected_all_round() {
 }
 
 #[test]
-fn an_open_chain_connects_its_walls_in_a_row_and_its_first_start_and_last_end_to_existing_walls()
- {
+fn an_open_chain_connects_its_walls_in_a_row_and_its_first_start_and_last_end_to_existing_walls() {
     let fixture = ProjectFixture::empty_project();
     // wall-001 from (0, 0) to (0, 3) and wall-002 from (6, -1) to (6, 3).
     for (start, end) in [([0.0, 0.0], [0.0, 3.0]), ([6.0, -1.0], [6.0, 3.0])] {
         let change = ProjectChange::CreateWall(new_wall(start, end, WallConnections::default()));
         apply_change(fixture.path(), &change).unwrap();
     }
-    let mut change = create_walls(&[[0.0, 3.0], [3.0, 3.0], [3.0, 1.0], [6.0, 1.0]], WallChain::Open);
+    let mut change = create_walls(
+        &[[0.0, 3.0], [3.0, 3.0], [3.0, 1.0], [6.0, 1.0]],
+        WallChain::Open,
+    );
     let ProjectChange::CreateWalls { walls, .. } = &mut change else {
         unreachable!()
     };
@@ -320,7 +325,10 @@ fn undo_of_a_chain_removes_every_new_wall_and_restores_the_connected_walls_byte_
             .filter(|(path, _)| path != "id-counters.json")
             .collect::<Vec<_>>()
     };
-    assert_eq!(without_counter(fixture.files()), without_counter(files_before));
+    assert_eq!(
+        without_counter(fixture.files()),
+        without_counter(files_before)
+    );
     assert!(!fixture.path().join("objects/wall-002").exists());
 
     apply_change(fixture.path(), outcome.redo().unwrap()).unwrap();
@@ -334,11 +342,8 @@ fn a_new_wall_with_the_parameter_arc_angle_is_an_arc_wall_connected_like_wand_an
     // angle among its parameters, e.g. a tangential arc from the end of wall-001 along +x
     // to (6, 2): a quarter circle bulging right.
     let fixture = ProjectFixture::empty_project();
-    let first = ProjectChange::CreateWall(new_wall(
-        [0.0, 0.0],
-        [4.0, 0.0],
-        WallConnections::default(),
-    ));
+    let first =
+        ProjectChange::CreateWall(new_wall([0.0, 0.0], [4.0, 0.0], WallConnections::default()));
     apply_change(fixture.path(), &first).unwrap();
     let mut arc = new_wall(
         [4.0, 0.0],
@@ -396,7 +401,9 @@ fn a_new_wall_with_the_parameter_arc_angle_is_an_arc_wall_connected_like_wand_an
             .iter()
             .map(|diagnostic| diagnostic.message())
             .collect::<Vec<_>>(),
-        ["wall wall-003 placement.arcAngle must be a number of degrees greater than -360 and less than 360"]
+        [
+            "wall wall-003 placement.arcAngle must be a number of degrees greater than -360 and less than 360"
+        ]
     );
     assert_eq!(fixture.files(), files_before);
 }

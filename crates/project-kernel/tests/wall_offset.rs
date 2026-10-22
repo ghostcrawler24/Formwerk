@@ -120,7 +120,8 @@ fn project_with_two_corners() -> ProjectFixture {
 #[test]
 fn a_straight_wall_goes_across_in_parallel_and_its_neighbours_follow_to_the_new_corners() {
     let fixture = project_with_two_corners();
-    let connections_before = [WALL_001, WALL_002, WALL_003].map(|path| connections_of(&fixture, path));
+    let connections_before =
+        [WALL_001, WALL_002, WALL_003].map(|path| connections_of(&fixture, path));
 
     // 0.5 m to the left of wall-001, which runs along +x: up to y = 0.5.
     let outcome = accept(&fixture, &offset_wall("wall-001", 0.5));
@@ -137,7 +138,10 @@ fn a_straight_wall_goes_across_in_parallel_and_its_neighbours_follow_to_the_new_
         axis_of(&fixture, WALL_003),
         json!([[0.0, 3.0, 0.0], [0.0, 0.5, 0.0]])
     );
-    for (path, before) in [WALL_001, WALL_002, WALL_003].into_iter().zip(connections_before) {
+    for (path, before) in [WALL_001, WALL_002, WALL_003]
+        .into_iter()
+        .zip(connections_before)
+    {
         assert_ne!(before, Value::Null, "{path}");
         assert_eq!(connections_of(&fixture, path), before, "{path}");
     }
@@ -257,7 +261,12 @@ fn a_t_joint_on_the_body_of_the_offset_wall_dissolves_and_the_butting_wall_stays
 #[test]
 fn a_t_joint_whose_end_stays_on_the_reference_line_of_the_through_wall_stays() {
     let fixture = ProjectFixture::empty_project();
-    create_wall(&fixture, [4.0, -3.0], [4.0, 3.0], WallConnections::default());
+    create_wall(
+        &fixture,
+        [4.0, -3.0],
+        [4.0, 3.0],
+        WallConnections::default(),
+    );
     // wall-002 butts with its end against the body of wall-001 at (4, 0).
     create_wall(
         &fixture,

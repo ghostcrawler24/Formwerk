@@ -23,11 +23,21 @@ fn an_offset_wall_takes_its_corner_along_is_one_undo_step_versetzen_and_rueckgae
     let joined = orchestrator
         .join_corners(&ids(&["wall-001", "wall-003"]))
         .unwrap();
-    assert_eq!(joined.status, ChangeStatus::Accepted, "{:?}", joined.message);
+    assert_eq!(
+        joined.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        joined.message
+    );
 
     let offset = orchestrator.offset_wall("wall-001", 0.5).unwrap();
 
-    assert_eq!(offset.status, ChangeStatus::Accepted, "{:?}", offset.message);
+    assert_eq!(
+        offset.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        offset.message
+    );
     assert_eq!(offset.state.undo.as_deref(), Some("Versetzen"));
     assert_eq!(offset.state.undo_steps, ["Versetzen", "Schnittpunkt"]);
     assert_eq!(

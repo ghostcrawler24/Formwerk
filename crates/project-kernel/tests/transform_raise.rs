@@ -132,7 +132,10 @@ fn raising_a_wall_changes_its_base_offset_and_the_z_of_its_axis_by_the_differenc
 "#
     );
     assert_eq!(changed_paths(&outcome), [WALL_001]);
-    assert!(outcome.new_entity_ids().is_empty(), "raising gives out no ID");
+    assert!(
+        outcome.new_entity_ids().is_empty(),
+        "raising gives out no ID"
+    );
     assert!(validate_project_path(fixture.path()).unwrap().is_success());
 }
 
@@ -197,7 +200,11 @@ fn a_raised_wall_keeps_every_connection_also_to_walls_that_are_not_raised() {
     let outcome = apply_change(fixture.path(), &raise(&["wall-002"], -0.5)).unwrap();
 
     assert_accepted(&outcome);
-    assert_eq!(changed_paths(&outcome), [WALL_002], "only the raised wall changes");
+    assert_eq!(
+        changed_paths(&outcome),
+        [WALL_002],
+        "only the raised wall changes"
+    );
     let after = |path| json_of(&fixture, path)["references"].clone();
     assert_eq!(
         [after(WALL_001), after(WALL_002), after(WALL_003)],
@@ -311,8 +318,7 @@ fn raising_whose_result_has_a_validation_error_is_blocked_and_writes_nothing() {
 fn undo_of_raising_restores_every_file_byte_for_byte_and_redo_raises_again() {
     let fixture = project_with_three_walls();
     let files_before = fixture.files();
-    let outcome =
-        apply_change(fixture.path(), &raise(&["wall-001", "wall-002"], 0.25)).unwrap();
+    let outcome = apply_change(fixture.path(), &raise(&["wall-001", "wall-002"], 0.25)).unwrap();
     assert_accepted(&outcome);
     let files_after = fixture.files();
 

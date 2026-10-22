@@ -131,7 +131,10 @@ fn rotating_a_wall_by_90_degrees_turns_x_and_y_of_its_axis_about_the_centre_roun
 "#
     );
     assert_eq!(changed_paths(&outcome), [WALL_001]);
-    assert!(outcome.new_entity_ids().is_empty(), "rotating gives out no ID");
+    assert!(
+        outcome.new_entity_ids().is_empty(),
+        "rotating gives out no ID"
+    );
 }
 
 #[test]
@@ -142,8 +145,7 @@ fn an_arc_wall_keeps_its_arc_angle_when_rotated() {
         r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0.0,0.0,0.0],[4.0,0.0,0.0]],"arcAngle":90.0},"parameters":{"height":2.8,"thickness":0.24}}"#,
     );
 
-    let outcome =
-        apply_change(fixture.path(), &rotate(&["wall-001"], [0.0, 0.0], -30.0)).unwrap();
+    let outcome = apply_change(fixture.path(), &rotate(&["wall-001"], [0.0, 0.0], -30.0)).unwrap();
 
     assert_accepted(&outcome);
     let wall = json_of(&fixture, WALL_001);
@@ -280,8 +282,7 @@ fn hosted_openings_rotate_with_their_wall_and_their_files_stay_unchanged() {
         let fixture = project_with_hosted_openings();
         let files_before = fixture.files();
 
-        let outcome =
-            apply_change(fixture.path(), &rotate(&entity_ids, [0.0, 0.0], 45.0)).unwrap();
+        let outcome = apply_change(fixture.path(), &rotate(&entity_ids, [0.0, 0.0], 45.0)).unwrap();
 
         assert_accepted(&outcome);
         assert_eq!(changed_paths(&outcome), [WALL_001], "{entity_ids:?}");
@@ -338,8 +339,8 @@ fn a_rotation_whose_result_has_a_validation_error_is_blocked_and_writes_nothing(
     let fixture = ProjectFixture::new();
     let files_before = fixture.files();
 
-    let outcome = apply_change(fixture.path(), &rotate(&["wall-001"], [0.0, 0.0], f64::NAN))
-        .unwrap();
+    let outcome =
+        apply_change(fixture.path(), &rotate(&["wall-001"], [0.0, 0.0], f64::NAN)).unwrap();
 
     assert_eq!(outcome.status(), ChangeStatus::Blocked);
     assert!(outcome.changed_records().is_empty());

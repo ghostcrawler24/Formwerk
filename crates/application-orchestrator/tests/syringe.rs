@@ -71,14 +71,24 @@ fn the_syringe_gives_the_wall_the_presets_but_keeps_its_axis_arc_and_storeys() {
             set("thickness", number(0.3)),
         ]))
         .unwrap();
-    assert_eq!(created.status, ChangeStatus::Accepted, "{:?}", created.message);
+    assert_eq!(
+        created.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        created.message
+    );
     let wall_id = "wall-004";
     let before = record(folder.path(), wall_id);
     orchestrator.save_tool_presets("wall", &presets()).unwrap();
 
     let result = orchestrator.spray_tool_presets(wall_id).unwrap();
 
-    assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.message);
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
     let after = record(folder.path(), wall_id);
     assert_eq!(after["parameters"]["height"], json!(3.1));
     assert_eq!(after["parameters"]["thickness"], json!(0.175));
@@ -107,14 +117,24 @@ fn a_wall_with_a_top_storey_keeps_it_and_takes_no_height_of_the_presets() {
             set("thickness", number(0.3)),
         ]))
         .unwrap();
-    assert_eq!(created.status, ChangeStatus::Accepted, "{:?}", created.message);
+    assert_eq!(
+        created.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        created.message
+    );
     let wall_id = "wall-004";
     let before = record(folder.path(), wall_id);
     orchestrator.save_tool_presets("wall", &presets()).unwrap();
 
     let result = orchestrator.spray_tool_presets(wall_id).unwrap();
 
-    assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.message);
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
     let after = record(folder.path(), wall_id);
     assert_eq!(after["parameters"]["thickness"], json!(0.175));
     assert_eq!(after["parameters"].get("height"), None);

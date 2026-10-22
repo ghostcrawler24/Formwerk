@@ -32,7 +32,12 @@ fn a_mirrored_wall_lies_mirrored_in_the_scene_as_the_undo_step_spiegeln_and_ruec
         .transform_objects(&mirroring(&["wall-003"], [5.0, 0.0], [5.0, 1.0]))
         .unwrap();
 
-    assert_eq!(mirrored.status, ChangeStatus::Accepted, "{:?}", mirrored.message);
+    assert_eq!(
+        mirrored.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        mirrored.message
+    );
     assert_eq!(mirrored.state.undo.as_deref(), Some("Spiegeln"));
     assert_eq!(
         mesh_of(&mirrored.state, "wall-003").positions,

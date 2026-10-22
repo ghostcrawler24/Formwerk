@@ -32,7 +32,12 @@ fn a_raised_wall_goes_up_in_the_scene_of_its_storey_as_the_undo_step_erhoehen_an
         .transform_objects(&raising(&["wall-003"], 0.5))
         .unwrap();
 
-    assert_eq!(raised.status, ChangeStatus::Accepted, "{:?}", raised.message);
+    assert_eq!(
+        raised.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        raised.message
+    );
     assert_eq!(raised.state.undo.as_deref(), Some("Erhöhen"));
     assert_eq!(
         mesh_of(&raised.state, "wall-003").positions,

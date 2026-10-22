@@ -231,7 +231,9 @@ fn components<'a>(
         if components.iter().any(|known| known.id() == object.id()) {
             continue;
         }
-        let json = snapshot.record(object.record_path()).and_then(ProjectRecord::json);
+        let json = snapshot
+            .record(object.record_path())
+            .and_then(ProjectRecord::json);
         let frame = json
             .and_then(|json| json.pointer("/placement/coordinateFrame"))
             .and_then(Value::as_str);
@@ -370,7 +372,10 @@ fn transform_point(transformation: &Transformation, point: &mut [Value]) {
 /// `parameters` or an axis.
 fn raise_record(json: &mut Value, difference: f64) -> Option<()> {
     let parameters = json.get_mut("parameters")?.as_object_mut()?;
-    if let Some(offset) = parameters.get("baseOffset").map_or(Some(0.0), Value::as_f64) {
+    if let Some(offset) = parameters
+        .get("baseOffset")
+        .map_or(Some(0.0), Value::as_f64)
+    {
         parameters.insert(
             "baseOffset".to_string(),
             json_number(round_coordinate(offset + difference)),
@@ -423,11 +428,11 @@ fn mirror_records(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, mirrored:
     }
     edits.swap_ends(mirrored);
 
-    for opening in snapshot
-        .objects()
-        .iter()
-        .filter(|object| object.host_reference().is_some_and(|host| mirrored.contains(host)))
-    {
+    for opening in snapshot.objects().iter().filter(|object| {
+        object
+            .host_reference()
+            .is_some_and(|host| mirrored.contains(host))
+    }) {
         let Some(length) = opening
             .host_reference()
             .and_then(|host| snapshot.first_object(host))

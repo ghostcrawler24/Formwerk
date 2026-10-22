@@ -273,7 +273,10 @@ impl Orchestrator {
     /// A change the kernel blocks is a result with [`crate::ChangeStatus::Blocked`] („Die
     /// Voreinstellung wurde nicht übertragen: …“). An error means there is no open project,
     /// `entity_id` names no wall, or the project folder could not be read or written.
-    pub fn spray_tool_presets(&mut self, entity_id: &str) -> Result<ChangeResult, OrchestratorError> {
+    pub fn spray_tool_presets(
+        &mut self,
+        entity_id: &str,
+    ) -> Result<ChangeResult, OrchestratorError> {
         let presets = self.tool_presets("wall")?;
         let snapshot = &self.current_project()?.snapshot;
         let list = project_kernel::parameter_list("wall").expect("the wall has a parameter list");

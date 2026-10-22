@@ -29,7 +29,10 @@ impl Orchestrator {
     /// [`crate::ChangeStatus::Blocked`] („Die Kante wurde nicht gekrümmt: …“). An error means
     /// there is no open project, the ID names no wall, the point lies on the line of the axis
     /// outside the wall, or the kernel could not read or write the project folder.
-    pub fn curve_wall(&mut self, wall_curve: &WallCurve) -> Result<ChangeResult, OrchestratorError> {
+    pub fn curve_wall(
+        &mut self,
+        wall_curve: &WallCurve,
+    ) -> Result<ChangeResult, OrchestratorError> {
         let change = ProjectChange::CurveWall(project_kernel::WallCurve {
             wall_id: wall_curve.wall_id.clone(),
             through: wall_curve.through,

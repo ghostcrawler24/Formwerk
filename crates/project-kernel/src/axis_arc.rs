@@ -176,7 +176,10 @@ impl AxisArc {
         let half_chord = half_chord_squared.sqrt();
         let mut alongs = [foot - half_chord, foot + half_chord]
             .into_iter()
-            .map(|at| self.locate([point[0] + at * unit[0], point[1] + at * unit[1]]).0)
+            .map(|at| {
+                self.locate([point[0] + at * unit[0], point[1] + at * unit[1]])
+                    .0
+            })
             .filter(|along| *along > 0.0 && *along < self.length())
             .collect::<Vec<_>>();
         alongs.sort_by(f64::total_cmp);

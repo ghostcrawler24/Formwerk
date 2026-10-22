@@ -73,10 +73,7 @@ pub(crate) fn split_objects(
         if cuts.is_empty() {
             continue;
         }
-        let parts = cuts
-            .iter()
-            .map(|_| ids.next_id("wall"))
-            .collect::<Vec<_>>();
+        let parts = cuts.iter().map(|_| ids.next_id("wall")).collect::<Vec<_>>();
         split_at(&mut edits, wall_id, &geometry, &cuts, &parts)?;
         let starts = cuts
             .iter()
@@ -193,10 +190,7 @@ impl WallGeometry {
                 if sine.abs() <= PARALLEL_SINE {
                     Vec::new()
                 } else {
-                    let offset = [
-                        line.point[0] - self.start[0],
-                        line.point[1] - self.start[1],
-                    ];
+                    let offset = [line.point[0] - self.start[0], line.point[1] - self.start[1]];
                     vec![(line.unit[0] * offset[1] - line.unit[1] * offset[0]) / sine]
                 }
             }
@@ -293,7 +287,10 @@ fn split_at(
         }
     }
     for pair in walls.windows(2) {
-        edits.connect(&end_of(pair[0], WallEnd::End), &end_of(pair[1], WallEnd::Start));
+        edits.connect(
+            &end_of(pair[0], WallEnd::End),
+            &end_of(pair[1], WallEnd::Start),
+        );
     }
     edits.dissolve_detached_tees(walls.iter().copied());
     Ok(())

@@ -33,7 +33,12 @@ fn a_rotated_wall_turns_in_the_scene_of_its_storey_as_the_undo_step_drehen_and_r
         .transform_objects(&rotation(&["wall-003"], [4.0, 0.0], 90.0))
         .unwrap();
 
-    assert_eq!(rotated.status, ChangeStatus::Accepted, "{:?}", rotated.message);
+    assert_eq!(
+        rotated.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        rotated.message
+    );
     assert_eq!(rotated.state.undo.as_deref(), Some("Drehen"));
     assert_eq!(
         mesh_of(&rotated.state, "wall-003").positions,
