@@ -5,6 +5,7 @@ import { useBackend } from "../backend/BackendContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
@@ -17,7 +18,7 @@ export interface MirrorMode {
   /**
    * The preview while a mirroring is on: the snap marker of the point being set, and from
    * the first point on the axis to the pointer and the outlines of the selection mirrored
-   * at it.
+   * at it; while a copy is on, its sign „+“ or „++“ at the pointer.
    */
   readonly preview: readonly PreviewShape[];
   /** What the hint text says: the next point of the axis; `null` without a mirroring. */
@@ -59,6 +60,12 @@ type Phase =
  * point on the first sets no axis. The preview shows the axis and the outlines mirrored.
  * The answer of the backend goes to `handleChange`. `onStart` runs before Strg+M starts it,
  * e.g. to cancel another mode.
+ *
+ * „Kopie mit Strg“ (see {@link useCopying}): after Strg the second click makes a mirrored
+ * copy of the selection instead (the change „Transformieren“ with one copy, the Undo Step
+ * „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each second point makes one
+ * more, at an axis from the same first point, until Escape. The mode mirrors or copies the
+ * components selected when it started.
  */
 export function useMirrorMode({
   selection,
@@ -67,6 +74,7 @@ export function useMirrorMode({
   startable,
   onStart,
   handleChange,
+  onCopied,
 }: {
   selection: ReadonlySet<string>;
   /** The walls of the Storey, which the points snap to. */
@@ -77,6 +85,8 @@ export function useMirrorMode({
   startable: boolean;
   onStart: () => void;
   handleChange: ChangeHandler;
+  /** Takes the IDs of the copies of an accepted copy, e.g. to select them. */
+  onCopied: (entityIds: readonly string[]) => void;
 }): MirrorMode {
   const backend = useBackend();
   const units = useUnits();
@@ -85,7 +95,10 @@ export function useMirrorMode({
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const [live, setLive] = useState<string | null>(null);
+  // The components selected when the mirroring started, which it mirrors or copies.
+  const [subjects, setSubjects] = useState<readonly string[]>([]);
   const active = phase !== null;
+  const copying = useCopying({ active, handleChange, onCopied });
   const first = phase?.step === "second" ? phase.first : null;
 
   const cancel = () => {
@@ -94,12 +107,14 @@ export function useMirrorMode({
     setAidPreview([]);
     setLive(null);
     typing.close();
+    copying.reset();
     return active;
   };
   const start = (event: ViewportPointer) => {
     const { point } = drawingAid({ pointer: event, walls, aids }).point;
     setPhase({ step: "second", first: point });
     setPointer(point);
+    setSubjects([...selection]);
   };
   useShortcuts({
     "Ctrl+M": () => {
@@ -111,6 +126,7 @@ export function useMirrorMode({
       setAidPreview([]);
       setLive(null);
       setPhase({ step: "first" });
+      setSubjects([...selection]);
     },
   });
 
@@ -130,13 +146,29 @@ export function useMirrorMode({
     );
   }
 
-  /** Ends the mirroring at the axis from `from` to `to`; equal points set no axis. */
+  /**
+   * Ends the mirroring at the axis from `from` to `to`, or copies at it; equal points set no
+   * axis. With a copy per click, the mode stays on.
+   */
   const finish = (from: ProjectPoint, to: ProjectPoint) => {
     if (from.x === to.x && from.y === to.y) {
       return;
     }
+    const transformation = {
+      kind: "mirror" as const,
+      axis: [
+        [from.x, from.y],
+        [to.x, to.y],
+      ] as [[number, number], [number, number]],
+    };
+    if (copying.kind === "several") {
+      typing.close();
+      void copying.copy(subjects, transformation);
+      return;
+    }
+    const copy = copying.kind === "one";
     cancel();
-    void mirror([...selection], from, to);
+    void (copy ? copying.copy(subjects, transformation) : mirror([...subjects], from, to));
   };
 
   // The tracker of the second point; Enter takes the typed point.
@@ -183,7 +215,7 @@ export function useMirrorMode({
       return [];
     }
     if (first === null || target === null) {
-      return aidPreview;
+      return [...aidPreview, ...copying.preview(pointer)];
     }
     const axis: PreviewShape[] =
       target.x === first.x && target.y === first.y
@@ -192,13 +224,13 @@ export function useMirrorMode({
             { kind: "line", start: first, end: target },
             {
               kind: "outlines",
-              entityIds: [...selection],
+              entityIds: [...subjects],
               offset: { x: 0, y: 0 },
               mirror: { start: first, end: target },
             },
           ];
-    return [...axis, ...targetPreview];
-  }, [phase, first, target, aidPreview, targetPreview, selection]);
+    return [...axis, ...targetPreview, ...copying.preview(target)];
+  }, [phase, first, target, pointer, aidPreview, targetPreview, subjects, copying.kind]);
 
   const hint =
     phase === null

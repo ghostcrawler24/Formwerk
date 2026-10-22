@@ -485,14 +485,16 @@ pub fn select_by_criteria(
         .map_err(ErrorMessage::from)
 }
 
-/// „Transformieren“ of the components `transform.entityIds`, for now „Drehen“: turns their
+/// „Transformieren“ of the components `transform.entityIds`, e.g. „Drehen“: turns their
 /// axes about `transformation.centre` by `transformation.angle` degrees counter-clockwise in
 /// plan (the Undo Step „Drehen“); the arc angle stays, Subblocks go along, and connections
-/// to walls not turned dissolve. A rotation by 0° changes nothing and is no Undo Step. The
-/// Project Kernel validates the result and writes it unless it is blocked („Die Bauteile
-/// wurden nicht gedreht: …“); the result holds the state of the project afterwards. An error
-/// means there is no open project, an ID names no component with an axis, copies are asked
-/// for (they come later), or the project folder could not be read or written.
+/// to walls not turned dissolve. A rotation by 0° changes nothing and is no Undo Step. With
+/// `copies` ≥ 1 the components stay and that many copies are made, the Undo Step
+/// „Kopieren“. The Project Kernel validates the result and writes it unless it is blocked
+/// („Die Bauteile wurden nicht gedreht: …“); the result holds the state of the project
+/// afterwards. An error means there is no open project, an ID names no component with an
+/// axis, more than one mirrored copy is asked for, or the project folder could not be read
+/// or written.
 #[tauri::command]
 #[specta::specta]
 pub fn transform_objects(

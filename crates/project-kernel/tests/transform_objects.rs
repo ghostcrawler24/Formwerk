@@ -296,7 +296,7 @@ fn hosted_openings_rotate_with_their_wall_and_their_files_stay_unchanged() {
 }
 
 #[test]
-fn rotating_a_subblock_alone_a_component_without_axis_an_unknown_id_nothing_or_with_copies_is_an_invalid_change()
+fn rotating_a_subblock_alone_a_component_without_axis_an_unknown_id_or_nothing_is_an_invalid_change()
  {
     let fixture = project_with_hosted_openings();
     fixture.write(
@@ -304,14 +304,6 @@ fn rotating_a_subblock_alone_a_component_without_axis_an_unknown_id_nothing_or_w
         include_str!("../../../fixtures/valid-thickness-rules/objects/slab-direct-001/object.json"),
     );
     let files_before = fixture.files();
-    let with_copies = ProjectChange::TransformObjects(ObjectTransform {
-        entity_ids: vec!["wall-001".to_string()],
-        transformation: Transformation::Rotate {
-            centre: [0.0, 0.0],
-            angle: 90.0,
-        },
-        copies: 1,
-    });
 
     for (change, reason) in [
         (
@@ -330,7 +322,6 @@ fn rotating_a_subblock_alone_a_component_without_axis_an_unknown_id_nothing_or_w
             rotate(&[], [0.0, 0.0], 90.0),
             "rotating needs at least one 3D Object",
         ),
-        (with_copies, "copies of a rotation come later"),
     ] {
         let error = apply_change(fixture.path(), &change).unwrap_err();
 

@@ -11,8 +11,14 @@
 //! `parameters.baseOffset` and the z of the axis instead, and every connection stays.
 //!
 //! A new transformation is one more variant of [`Transformation`] with its wording, its
-//! point mapping and whether it is the identity. The number of copies is part of the input
-//! ([`ObjectTransform::copies`]); until copies come, only 0 is accepted.
+//! point mapping, whether it is the identity and what it is applied `n` times over.
+//!
+//! Copies (#147): with [`ObjectTransform::copies`] `n` ≥ 1 the components stay as they are,
+//! and `n` copies of them are written instead, copy `i` as the transformation applied `i`
+//! times leaves them (a mirroring at most once). Each component goes with its Subblocks,
+//! each with a new ID through `id-counters.json` (see `component_copies.rs`); connections
+//! among the components go over to the copies of the same round, so no copy is connected
+//! to an original.
 //!
 //! „Spiegeln“ (#145) changes more than x and y: it also reverses each axis, swaps the ends
 //! of the connections and counts the openings of a mirrored wall from its new start.
@@ -21,8 +27,11 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
+use crate::component_copies::copy_round;
 use crate::connection::RecordEdits;
+use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_axis_length};
+use crate::writing::format_project_record;
 use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// Input of `TransformObjects`: which components, how, and into how many copies.
@@ -32,14 +41,18 @@ pub struct ObjectTransform {
     pub entity_ids: Vec<String>,
     /// What happens to them in plan.
     pub transformation: Transformation,
-    /// 0 transforms the components themselves; copies (`n` ≥ 1) come later, and until then
-    /// are an invalid change.
+    /// 0 transforms the components themselves; `n` ≥ 1 leaves them as they are and writes
+    /// `n` copies of them instead, copy `i` with the transformation applied `i` times. A
+    /// mirroring has at most one copy.
     pub copies: u32,
 }
 
 /// A transformation of `TransformObjects` in plan.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Transformation {
+    /// „Verschieben“: by `offset`, `[dx, dy]` in metres, like `MoveObjects`, e.g. for a copy
+    /// while moving. No offset changes nothing.
+    Move { offset: [f64; 2] },
     /// „Drehen“: about `centre`, `[x, y]` in metres, by `angle` degrees counter-clockwise.
     /// A multiple of 360° changes nothing.
     Rotate { centre: [f64; 2], angle: f64 },
@@ -60,30 +73,30 @@ struct Wording {
     third_person: &'static str,
     /// e.g. „rotate“.
     infinitive: &'static str,
-    /// e.g. „a rotation“.
-    noun: &'static str,
 }
 
 impl Transformation {
     fn wording(&self) -> Wording {
         match self {
+            Self::Move { .. } => Wording {
+                gerund: "moving",
+                third_person: "moves",
+                infinitive: "move",
+            },
             Self::Rotate { .. } => Wording {
                 gerund: "rotating",
                 third_person: "rotates",
                 infinitive: "rotate",
-                noun: "a rotation",
             },
             Self::Raise { .. } => Wording {
                 gerund: "raising",
                 third_person: "is raised",
                 infinitive: "raise",
-                noun: "raising",
             },
             Self::Mirror { .. } => Wording {
                 gerund: "mirroring",
                 third_person: "mirrors",
                 infinitive: "mirror",
-                noun: "a mirroring",
             },
         }
     }
@@ -91,6 +104,7 @@ impl Transformation {
     /// Whether it leaves every point where it is, so the change has no record.
     fn is_identity(&self) -> bool {
         match *self {
+            Self::Move { offset } => offset == [0.0, 0.0],
             Self::Rotate { angle, .. } => angle.rem_euclid(360.0) == 0.0,
             Self::Raise { difference } => difference == 0.0,
             Self::Mirror { .. } => false,
@@ -100,6 +114,7 @@ impl Transformation {
     /// Where the point `[x, y]` in plan goes, not rounded.
     fn plan_point(&self, [x, y]: [f64; 2]) -> [f64; 2] {
         match *self {
+            Self::Move { offset: [dx, dy] } => [x + dx, y + dy],
             Self::Rotate {
                 centre: [centre_x, centre_y],
                 angle,
@@ -115,15 +130,36 @@ impl Transformation {
             Self::Mirror { axis } => mirrored_point(axis, [x, y]),
         }
     }
+
+    /// It applied `count` times over, for copy `count` of a row: the offset, the angle or the
+    /// height difference that many times. A mirroring has at most one copy and stays as it is.
+    fn times(&self, count: u32) -> Self {
+        let count = f64::from(count);
+        match *self {
+            Self::Move { offset: [dx, dy] } => Self::Move {
+                offset: [dx * count, dy * count],
+            },
+            Self::Rotate { centre, angle } => Self::Rotate {
+                centre,
+                angle: angle * count,
+            },
+            Self::Raise { difference } => Self::Raise {
+                difference: difference * count,
+            },
+            Self::Mirror { axis } => Self::Mirror { axis },
+        }
+    }
 }
 
-/// The IDs `transform` gives out (none without copies) and the records of `transform`
-/// applied to its components, then those of the walls that lose
-/// a connection to a transformed wall because they stay where they are; none for a
-/// transformation that leaves everything where it is. An empty list, an ID that is no 3D
+/// The IDs `transform` gives out and the records it writes. Without copies, those of its
+/// components transformed, then those of the walls that lose a connection to a transformed
+/// wall because they stay where they are; none for a transformation that leaves everything
+/// where it is. With `n` copies, those of the copies (see [`copy_components`]) and
+/// `id-counters.json`, the originals as they were. An empty list, an ID that is no 3D
 /// Object, a Subblock without its host, a component without an axis in the project's
-/// coordinate frame and copies are a [`ProjectKernelError::InvalidChange`] naming the ID. A
-/// coordinate that is not finite afterwards is written as `null`, which validation blocks.
+/// coordinate frame and more than one mirrored copy are a
+/// [`ProjectKernelError::InvalidChange`] naming the reason. A coordinate that is not finite
+/// afterwards is written as `null`, which validation blocks.
 pub(crate) fn transform_objects(
     snapshot: &ProjectSnapshot,
     transform: &ObjectTransform,
@@ -148,22 +184,51 @@ pub(crate) fn transform_objects(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    if matches!(transformation, Transformation::Mirror { axis: [from, to] } if from == to) {
-        return Err(ProjectKernelError::invalid_change(
-            "mirroring needs an axis through two different points",
+    if let Transformation::Mirror { axis: [from, to] } = transformation {
+        if from == to {
+            return Err(ProjectKernelError::invalid_change(
+                "mirroring needs an axis through two different points",
+            ));
+        }
+        if *copies > 1 {
+            return Err(ProjectKernelError::invalid_change(
+                "mirroring makes at most one copy",
+            ));
+        }
+    }
+    let components = components(snapshot, objects, entity_ids, transformation)?;
+
+    if *copies > 0 {
+        return Ok(copy_components(
+            snapshot,
+            transformation,
+            &components,
+            *copies,
         ));
     }
-    if *copies != 0 {
-        return Err(ProjectKernelError::invalid_change(format!(
-            "copies of {} come later",
-            wording.noun
-        )));
+    if transformation.is_identity() {
+        return Ok((Vec::new(), Vec::new()));
     }
+    Ok((
+        Vec::new(),
+        transformed(snapshot, transformation, &components).into_changed_records(),
+    ))
+}
 
-    let mut edits = RecordEdits::new(snapshot);
-    let mut transformed_ids = Vec::<&str>::new();
+/// The components among `objects`, the 3D Objects of `entity_ids`, each once and in their
+/// order; a Subblock whose host is listed too drops out. A Subblock alone, a component
+/// without an axis in the project's coordinate frame and, for „Erhöhen“, one without
+/// `parameters` are a [`ProjectKernelError::InvalidChange`] naming it.
+fn components<'a>(
+    snapshot: &ProjectSnapshot,
+    objects: Vec<&'a Object3d>,
+    entity_ids: &[String],
+    transformation: &Transformation,
+) -> Result<Vec<&'a Object3d>, ProjectKernelError> {
+    let wording = transformation.wording();
+    let mut components = Vec::<&Object3d>::new();
     for object in objects {
-        if transformed_ids.contains(&object.id()) {
+        if components.iter().any(|known| known.id() == object.id()) {
             continue;
         }
         let json = snapshot.record(object.record_path()).and_then(ProjectRecord::json);
@@ -183,47 +248,63 @@ pub(crate) fn transform_objects(
                 wording.third_person
             )));
         }
-        let no_axis = || {
-            ProjectKernelError::invalid_change(format!(
+        let axis = json
+            .and_then(|json| json.pointer("/placement/axis"))
+            .and_then(Value::as_array);
+        // „Erhöhen“ changes `parameters.baseOffset` as well, so it needs them.
+        let parameters = json
+            .and_then(|json| json.get("parameters"))
+            .and_then(Value::as_object);
+        let raised = matches!(transformation, Transformation::Raise { .. });
+        if frame != Some("project") || axis.is_none() || (raised && parameters.is_none()) {
+            return Err(ProjectKernelError::invalid_change(format!(
                 "{} has no axis in plan to {}",
                 object.id(),
                 wording.infinitive
-            ))
-        };
-        if frame != Some("project") {
-            return Err(no_axis());
+            )));
         }
-        if transformation.is_identity() {
-            transformed_ids.push(object.id());
-            continue;
+        components.push(object);
+    }
+    Ok(components)
+}
+
+/// The records of `components` gone through `transformation`, and of the walls that lose a
+/// connection to one of them because they stay where they are; nothing edited for a
+/// transformation that leaves everything where it is.
+fn transformed<'a>(
+    snapshot: &'a ProjectSnapshot,
+    transformation: &Transformation,
+    components: &[&Object3d],
+) -> RecordEdits<'a> {
+    let mut edits = RecordEdits::new(snapshot);
+    if transformation.is_identity() {
+        return edits;
+    }
+    if let Transformation::Raise { difference } = *transformation {
+        for component in components {
+            if let Some(record) = edits.object_mut(component.id()) {
+                raise_record(record, difference);
+            }
         }
-        if let Transformation::Raise { difference } = *transformation {
-            let record = edits.object_mut(object.id()).ok_or_else(no_axis)?;
-            raise_record(record, difference).ok_or_else(no_axis)?;
-            transformed_ids.push(object.id());
-            continue;
-        }
-        let Some(axis) = edits
-            .object_mut(object.id())
+        // The plan stays as it was, and with it every connection.
+        return edits;
+    }
+    for component in components {
+        if let Some(axis) = edits
+            .object_mut(component.id())
             .and_then(|record| record.pointer_mut("/placement/axis"))
             .and_then(Value::as_array_mut)
-        else {
-            return Err(no_axis());
-        };
-        for point in axis.iter_mut().filter_map(Value::as_array_mut) {
-            transform_point(transformation, point);
+        {
+            for point in axis.iter_mut().filter_map(Value::as_array_mut) {
+                transform_point(transformation, point);
+            }
         }
-        transformed_ids.push(object.id());
-    }
-    if transformation.is_identity() {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    if let Transformation::Raise { .. } = transformation {
-        // The plan stays as it was, and with it every connection.
-        return Ok((Vec::new(), edits.into_changed_records()));
     }
 
-    let transformed_ids = transformed_ids.into_iter().collect::<BTreeSet<_>>();
+    let transformed_ids = components
+        .iter()
+        .map(|component| component.id())
+        .collect::<BTreeSet<_>>();
     edits.dissolve_connections(transformed_ids.iter().copied(), |_, partner| {
         !transformed_ids.contains(partner.wall_id.as_str())
     });
@@ -233,8 +314,39 @@ pub(crate) fn transform_objects(
     if let Transformation::Mirror { .. } = transformation {
         mirror_records(snapshot, &mut edits, &transformed_ids);
     }
-    // Copies will give out new IDs here.
-    Ok((Vec::new(), edits.into_changed_records()))
+    edits
+}
+
+/// `copies` rounds of copies of `components` (see `component_copies.rs`): the copies of
+/// round `i` are the components as `transformation` applied `i` times leaves them, each
+/// Block with its Subblocks and a new ID, connected among themselves as the originals are
+/// and to nothing else. The IDs round by round in the order of `components`, each Block
+/// before its Subblocks, and the records of the copies in that order, then
+/// `id-counters.json`.
+fn copy_components(
+    snapshot: &ProjectSnapshot,
+    transformation: &Transformation,
+    components: &[&Object3d],
+    copies: u32,
+) -> (Vec<String>, Vec<ChangedRecord>) {
+    let mut ids = IdAssignment::new(snapshot);
+    let mut new_ids = Vec::new();
+    let mut records = Vec::new();
+    for round in 1..=copies {
+        let edits = transformed(snapshot, &transformation.times(round), components);
+        for copy in copy_round(snapshot, components, &mut ids, |object| {
+            edits.object(object.id()).cloned()
+        }) {
+            records.push(ChangedRecord::new(
+                snapshot,
+                copy.path,
+                Some(format_project_record(&copy.json)),
+            ));
+            new_ids.push(copy.id);
+        }
+    }
+    records.extend(ids.changed_record());
+    (new_ids, records)
 }
 
 /// Gives the axis point `point`, `[x, y, z]`, its new x and y, rounded; z stays. A point

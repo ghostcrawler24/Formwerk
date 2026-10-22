@@ -736,15 +736,21 @@ impl<'a> RecordEdits<'a> {
     }
 
     /// The record of the wall `wall_id` as edited so far, `None` if it is no wall.
-    fn wall_json(&self, wall_id: &str) -> Option<&Value> {
-        let json = match self.position(wall_id) {
-            Some(index) => &self.edited[index].json,
+    /// The record of the 3D Object `entity_id` as edited so far, e.g. to copy it as a
+    /// transformation leaves it; `None` if there is no such object or its record is no JSON.
+    pub(crate) fn object(&self, entity_id: &str) -> Option<&Value> {
+        match self.position(entity_id) {
+            Some(index) => Some(&self.edited[index].json),
             None => {
-                let object = self.snapshot.first_object(wall_id)?;
-                self.snapshot.record(object.record_path())?.json()?
+                let object = self.snapshot.first_object(entity_id)?;
+                self.snapshot.record(object.record_path())?.json()
             }
-        };
-        (json.get("type").and_then(Value::as_str) == Some("wall")).then_some(json)
+        }
+    }
+
+    fn wall_json(&self, wall_id: &str) -> Option<&Value> {
+        self.object(wall_id)
+            .filter(|json| json.get("type").and_then(Value::as_str) == Some("wall"))
     }
 
     fn position(&self, entity_id: &str) -> Option<usize> {

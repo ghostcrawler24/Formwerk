@@ -136,12 +136,15 @@ pub enum ProjectChange {
         copy: bool,
     },
     /// „Transformieren“: the 3D Objects `entity_ids` (at least one) go through one
-    /// transformation in plan, for now „Drehen“ about a centre by an angle in degrees
+    /// transformation in plan, e.g. „Drehen“ about a centre by an angle in degrees
     /// counter-clockwise (see [`crate::Transformation`]). As with „Verschieben“, only x and y
     /// of their axes change, rounded to 1e-9 m, the arc angle stays, their Subblocks go
     /// along unchanged, and a connection to a wall not transformed dissolves in both walls.
-    /// A rotation by a multiple of 360° changes no record. A Subblock alone, a component
-    /// without an axis, an unknown ID and copies (which come later) are an invalid change.
+    /// A rotation by a multiple of 360° changes no record. With `copies` ≥ 1 the components
+    /// stay and that many copies are written, copy `i` transformed `i` times, with new IDs
+    /// and connected among themselves like the originals (see `transform.rs`). A Subblock
+    /// alone, a component without an axis, an unknown ID and more than one mirrored copy
+    /// are an invalid change.
     TransformObjects(ObjectTransform),
     /// „Stutzen“: the part of a straight wall around a point on it is cut off, between the
     /// nearest crossings of its reference line with the reference lines of other straight

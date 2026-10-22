@@ -5,6 +5,7 @@ import { useBackend } from "../backend/BackendContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField, type TrackerField } from "./PointerField";
@@ -17,7 +18,8 @@ export interface RotateMode {
   /**
    * The preview while a rotation is on: the snap marker of the point being set, the arms of
    * the start and the target direction from the centre, the outlines of the selection
-   * turned by the angle, and the angle as a label at the pointer.
+   * turned by the angle, and the angle as a label at the pointer; while a copy is on, its
+   * sign „+“ or „++“ at the pointer.
    */
   readonly preview: readonly PreviewShape[];
   /** What the hint text says: the next point of a rotation; `null` without one. */
@@ -66,6 +68,12 @@ const ROTATION_FIELDS: readonly TrackerField[] = ["angle"];
  * on the centre sets no direction. The preview shows the outlines turned, with the angle at
  * the pointer and in {@link RotateMode.live}. The answer of the backend goes to
  * `handleChange`. `onStart` runs before Strg+E starts it, e.g. to cancel another mode.
+ *
+ * „Kopie mit Strg“ (see {@link useCopying}): after Strg the target click makes a copy of the
+ * selection turned by the angle instead (the change „Transformieren“ with one copy, the Undo
+ * Step „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each target click makes
+ * one more, about the same centre from the same start direction, until Escape. The mode
+ * rotates or copies the components selected when it started.
  */
 export function useRotateMode({
   selection,
@@ -74,6 +82,7 @@ export function useRotateMode({
   startable,
   onStart,
   handleChange,
+  onCopied,
 }: {
   selection: ReadonlySet<string>;
   /** The walls of the Storey, which the points snap to. */
@@ -84,6 +93,8 @@ export function useRotateMode({
   startable: boolean;
   onStart: () => void;
   handleChange: ChangeHandler;
+  /** Takes the IDs of the copies of an accepted copy, e.g. to select them. */
+  onCopied: (entityIds: readonly string[]) => void;
 }): RotateMode {
   const backend = useBackend();
   const units = useUnits();
@@ -93,7 +104,10 @@ export function useRotateMode({
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const [pointerAngle, setPointerAngle] = useState<number | null>(null);
+  // The components selected when the rotation started, which it rotates or copies.
+  const [subjects, setSubjects] = useState<readonly string[]>([]);
   const active = phase !== null;
+  const copying = useCopying({ active, handleChange, onCopied });
   const centre = phase === null || phase.step === "centre" ? null : phase.centre;
   const startDirection =
     phase?.step === "target" ? directionOf(phase.centre, phase.start) : null;
@@ -104,10 +118,12 @@ export function useRotateMode({
     setAidPreview([]);
     setPointerAngle(null);
     typing.close();
+    copying.reset();
     return active;
   };
   const start = (event: ViewportPointer) => {
     setPhase({ step: "start", centre: drawingAid({ pointer: event, walls, aids }).point.point });
+    setSubjects([...selection]);
   };
   useShortcuts({
     "Ctrl+E": () => {
@@ -119,6 +135,7 @@ export function useRotateMode({
       setAidPreview([]);
       setPointerAngle(null);
       setPhase({ step: "centre" });
+      setSubjects([...selection]);
     },
   });
 
@@ -136,11 +153,27 @@ export function useRotateMode({
     );
   }
 
-  /** Ends the rotation about `about` by `angle`; 0° rotates nothing. */
+  /**
+   * Ends the rotation about `about` by `angle`, or copies by it; 0° rotates or copies
+   * nothing. With a copy per click, the mode stays on.
+   */
   const finish = (about: ProjectPoint, angle: number) => {
+    const transformation = {
+      kind: "rotate" as const,
+      centre: [about.x, about.y] as [number, number],
+      angle,
+    };
+    if (copying.kind === "several") {
+      typing.close();
+      if (angle !== 0) {
+        void copying.copy(subjects, transformation);
+      }
+      return;
+    }
+    const copy = copying.kind === "one";
     cancel();
     if (angle !== 0) {
-      void rotate([...selection], about, angle);
+      void (copy ? copying.copy(subjects, transformation) : rotate([...subjects], about, angle));
     }
   };
 
@@ -213,6 +246,7 @@ export function useRotateMode({
           ? [{ kind: "line" as const, start: phase.centre, end: pointer }]
           : []),
         ...aidPreview,
+        ...copying.preview(pointer),
       ];
     }
     const shapes: PreviewShape[] = [{ kind: "line", start: phase.centre, end: phase.start }];
@@ -232,7 +266,7 @@ export function useRotateMode({
         { kind: "line", start: phase.centre, end: arm },
         {
           kind: "outlines",
-          entityIds: [...selection],
+          entityIds: [...subjects],
           offset: { x: 0, y: 0 },
           rotation: { centre: phase.centre, angle },
         },
@@ -240,8 +274,8 @@ export function useRotateMode({
         { kind: "label", point: arm, text: `${directionText(angle, units)}°` },
       );
     }
-    return shapes;
-  }, [phase, pointer, aidPreview, angle, typedAngle, selection, units]);
+    return [...shapes, ...copying.preview(pointer)];
+  }, [phase, pointer, aidPreview, angle, typedAngle, subjects, units, copying.kind]);
 
   const hint =
     phase === null

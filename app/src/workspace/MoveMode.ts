@@ -4,6 +4,7 @@ import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { pointToMillimetres } from "./Millimetres";
@@ -17,7 +18,8 @@ export interface MoveMode {
   /**
    * The preview while a move is on: the line from the reference point to the pointer and
    * the outlines of the selection, moved by as much, with the shapes of the drawing aid at
-   * the pointer (snap marker or guide line, and the label with length and angle).
+   * the pointer (snap marker or guide line, and the label with length and angle), and while
+   * a copy is on its sign „+“ or „++“ there.
    */
   readonly preview: readonly PreviewShape[];
   /** What the hint text says: the next step of a move; `null` without one. */
@@ -58,12 +60,19 @@ export interface MoveMode {
  * answer of the backend goes to `handleChange`, which shows the message of a move the kernel
  * blocks or of an error. When the mode is started and the keys are up to the tools of the
  * floor plan (see `useTools`).
+ *
+ * „Kopie mit Strg“ (see {@link useCopying}): after Strg the target click copies the
+ * selection by the offset instead, in the change „Transformieren“ with one copy (the Undo
+ * Step „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each click copies it
+ * once more, from the same reference point, until Escape. The mode moves or copies the
+ * components selected when it started.
  */
 export function useMoveMode({
   selection,
   walls,
   aids,
   handleChange,
+  onCopied,
 }: {
   selection: ReadonlySet<string>;
   /** The walls of the Storey, which the points snap to. */
@@ -71,6 +80,8 @@ export function useMoveMode({
   /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
   aids: InputAids;
   handleChange: ChangeHandler;
+  /** Takes the IDs of the copies of an accepted copy, e.g. to select them. */
+  onCopied: (entityIds: readonly string[]) => void;
 }): MoveMode {
   const backend = useBackend();
   const units = useUnits();
@@ -80,7 +91,10 @@ export function useMoveMode({
   // The shapes of the drawing aid at the pointer, and its live display.
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const [live, setLive] = useState<string | null>(null);
+  // The components selected when the move started, which it moves or copies.
+  const [subjects, setSubjects] = useState<readonly string[]>([]);
   const active = reference !== null;
+  const copying = useCopying({ active, handleChange, onCopied });
 
   const cancel = () => {
     setReference(null);
@@ -88,24 +102,42 @@ export function useMoveMode({
     setAidPreview([]);
     setLive(null);
     typing.close();
+    copying.reset();
     return active;
   };
   const start = (event: ViewportPointer) => {
     const { point } = drawingAid({ pointer: event, walls, aids }).point;
     setReference(point);
     setPointer(point);
+    setSubjects([...selection]);
   };
 
   async function move(entityIds: string[], offset: ProjectPoint): Promise<void> {
     handleChange(await backend.moveObjects(entityIds, [offset.x, offset.y]));
   }
 
-  /** Ends the move to `target`; a target on the reference point `from` moves nothing. */
+  /**
+   * Ends the move to `target`, or copies to it; a target on the reference point `from`
+   * moves or copies nothing. With a copy per click, the mode stays on.
+   */
   const finish = (from: ProjectPoint, target: ProjectPoint) => {
-    cancel();
     const offset = difference(from, target);
-    if (offset.x !== 0 || offset.y !== 0) {
-      void move([...selection], offset);
+    const moves = offset.x !== 0 || offset.y !== 0;
+    const transformation = {
+      kind: "move" as const,
+      offset: [offset.x, offset.y] as [number, number],
+    };
+    if (copying.kind === "several") {
+      typing.close();
+      if (moves) {
+        void copying.copy(subjects, transformation);
+      }
+      return;
+    }
+    const copy = copying.kind === "one";
+    cancel();
+    if (moves) {
+      void (copy ? copying.copy(subjects, transformation) : move([...subjects], offset));
     }
   };
 
@@ -148,10 +180,11 @@ export function useMoveMode({
     }
     return [
       { kind: "line", start: reference, end: target },
-      { kind: "outlines", entityIds: [...selection], offset: difference(reference, target) },
+      { kind: "outlines", entityIds: [...subjects], offset: difference(reference, target) },
       ...targetPreview,
+      ...copying.preview(target),
     ];
-  }, [reference, target, targetPreview, selection]);
+  }, [reference, target, targetPreview, subjects, copying.kind]);
 
   const hint = !active
     ? null

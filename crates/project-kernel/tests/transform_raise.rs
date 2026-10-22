@@ -266,18 +266,13 @@ fn hosted_openings_are_raised_with_their_wall_and_their_files_stay_unchanged() {
 }
 
 #[test]
-fn raising_a_subblock_alone_a_component_without_axis_or_with_copies_is_an_invalid_change() {
+fn raising_a_subblock_alone_or_a_component_without_axis_is_an_invalid_change() {
     let fixture = project_with_hosted_openings();
     fixture.write(
         "objects/slab-direct-001/object.json",
         include_str!("../../../fixtures/valid-thickness-rules/objects/slab-direct-001/object.json"),
     );
     let files_before = fixture.files();
-    let with_copies = ProjectChange::TransformObjects(ObjectTransform {
-        entity_ids: vec!["wall-001".to_string()],
-        transformation: Transformation::Raise { difference: 1.0 },
-        copies: 1,
-    });
 
     for (change, reason) in [
         (
@@ -289,7 +284,6 @@ fn raising_a_subblock_alone_a_component_without_axis_or_with_copies_is_an_invali
             "slab-direct-001 has no axis in plan to raise",
         ),
         (raise(&[], 1.0), "raising needs at least one 3D Object"),
-        (with_copies, "copies of raising come later"),
     ] {
         let error = apply_change(fixture.path(), &change).unwrap_err();
 

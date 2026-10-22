@@ -212,7 +212,9 @@ export interface Tools {
  * the Pet Palette offers it on the body, with the click there as the centre. It is a mode
  * of „Auswahl“ like the others: Escape, Rückgängig and choosing a tool cancel it. Strg+M
  * starts „Spiegeln“ the same way (see {@link useMirrorMode}), whose two clicks are the axis;
- * from the Pet Palette on the body the click there is its first point.
+ * from the Pet Palette on the body the click there is its first point. Strg while moving,
+ * rotating or mirroring makes a copy instead, Strg+Alt one per click until Escape („Kopie
+ * mit Strg“, see `Copying.ts`); the copies are selected afterwards.
  *
  * The Pet Palette on the body offers „Erhöhen“ too (see {@link useRaiseMode}), which asks
  * for the height difference in the tracker and raises the selection by it with Enter.
@@ -352,6 +354,7 @@ export function useTools({
     walls: scene.walls,
     aids: tracked,
     handleChange: finished,
+    onCopied: selection.selectNew,
   });
   const corner = useCornerMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const split = useSplitMode({ walls: scene.walls, aids: tracked, handleChange: finished });
@@ -377,6 +380,7 @@ export function useTools({
     startable: tool === "selection" && !userOrigin.active,
     onStart: () => cancelEdit(),
     handleChange: finished,
+    onCopied: selection.selectNew,
   });
   const raise = useRaiseMode({ selection: selection.ids, handleChange: finished });
   // Strg+M starts „Spiegeln“ with „Auswahl“ on, after cancelling what is begun.
@@ -387,6 +391,7 @@ export function useTools({
     startable: tool === "selection" && !userOrigin.active,
     onStart: () => cancelEdit(),
     handleChange: finished,
+    onCopied: selection.selectNew,
   });
 
   // Once the pointer has rested long enough on its snap point, the track keeps it.

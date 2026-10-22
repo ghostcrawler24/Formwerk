@@ -313,7 +313,8 @@ fn windows_and_doors_keep_their_place_on_the_mirrored_wall_counted_from_the_new_
 }
 
 #[test]
-fn mirroring_at_an_axis_of_one_point_a_subblock_alone_or_with_copies_is_an_invalid_change() {
+fn mirroring_at_an_axis_of_one_point_a_subblock_alone_or_with_more_than_one_copy_is_an_invalid_change()
+ {
     let fixture = project_with_hosted_openings();
     let files_before = fixture.files();
     let with_copies = ProjectChange::TransformObjects(ObjectTransform {
@@ -321,7 +322,7 @@ fn mirroring_at_an_axis_of_one_point_a_subblock_alone_or_with_copies_is_an_inval
         transformation: Transformation::Mirror {
             axis: [[0.0, 0.0], [0.0, 1.0]],
         },
-        copies: 1,
+        copies: 2,
     });
 
     for (change, reason) in [
@@ -337,7 +338,7 @@ fn mirroring_at_an_axis_of_one_point_a_subblock_alone_or_with_copies_is_an_inval
             mirror(&[], [0.0, 0.0], [0.0, 1.0]),
             "mirroring needs at least one 3D Object",
         ),
-        (with_copies, "copies of a mirroring come later"),
+        (with_copies, "mirroring makes at most one copy"),
     ] {
         let error = apply_change(fixture.path(), &change).unwrap_err();
 

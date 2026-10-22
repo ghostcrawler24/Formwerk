@@ -20,6 +20,7 @@ export {
   type PreviewLine,
   type PreviewOutlines,
   type PreviewArea,
+  type PreviewCopySign,
   type PreviewRotation,
   type PreviewMirror,
   type PreviewDimension,

@@ -2316,8 +2316,10 @@ export class MockBackendClient implements BackendClient {
    * nothing and is no Undo Step, otherwise it is „Drehen“. „Spiegeln“ mirrors the axes at
    * the line and swaps start and end, connections included, and is „Spiegeln“. The kernel's
    * invalid changes the UI can send are errors in its wording; the mock knows walls only by
-   * their meshes, so it has neither Subblocks nor components without an axis. „Erhöhen“ goes
-   * to {@link #raiseObjects}.
+   * their meshes, so it has neither Subblocks nor components without an axis. „Verschieben“
+   * moves them by the offset and is „Verschieben“. „Erhöhen“ goes to {@link #raiseObjects}.
+   * With `copies` ≥ 1 the walls stay and copies are made instead, the Undo Step „Kopieren“
+   * (see {@link #copies}).
    */
   transformObjects({
     entityIds,
@@ -2336,7 +2338,7 @@ export class MockBackendClient implements BackendClient {
       project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
     );
     const unknown = entityIds.find((id) => !shown.has(id));
-    const { gerund, noun, step } = transformWording(transformation);
+    const { gerund, step } = transformWording(transformation);
     if (entityIds.length === 0) {
       return error(`invalid change: ${gerund} needs at least one 3D Object`);
     }
@@ -2344,7 +2346,10 @@ export class MockBackendClient implements BackendClient {
       return error(`invalid change: ${unknown} is no 3D Object of the project`);
     }
     if (copies !== 0) {
-      return error(`invalid change: copies of ${noun} come later`);
+      if (transformation.kind === "mirror" && copies > 1) {
+        return error("invalid change: mirroring makes at most one copy");
+      }
+      return this.#copies(folder, project, entityIds, transformation, copies);
     }
     if (isIdentity(transformation)) {
       return accepted(this.#state(project));
@@ -2394,7 +2399,8 @@ export class MockBackendClient implements BackendClient {
    * „Erhöhen“ like the kernel: the meshes of the walls `entityIds` go up by `difference`
    * metres (down if negative), z rounded to 1e-9 m, and their base offset changes by it; the
    * plan and every connection stay. 0 changes nothing and is no Undo Step, otherwise it is
-   * „Erhöhen“. The kernel's invalid changes the UI can send are errors in its wording.
+   * „Erhöhen“. With `copies` ≥ 1 the walls stay and raised copies are made instead (see
+   * {@link #copies}). The kernel's invalid changes the UI can send are errors in its wording.
    */
   #raiseObjects(
     entityIds: string[],
@@ -2420,7 +2426,7 @@ export class MockBackendClient implements BackendClient {
       after.set(id, { ...values, baseOffset: roundedMetres(offset + difference) });
     }
     if (copies !== 0) {
-      return error("invalid change: copies of raising come later");
+      return this.#copies(folder, project, entityIds, { kind: "raise", difference }, copies);
     }
     if (difference === 0) {
       return accepted(this.#state(project));
@@ -2845,6 +2851,78 @@ export class MockBackendClient implements BackendClient {
     this.#undoSteps = undoSteps;
     const entries = this.#record({ name: "Wände anlegen", before: project, after: changed });
     return accepted(this.#state(changed), entries, notice);
+  }
+
+  /**
+   * The copies of „Transformieren“ like the kernel (#147): `copies` rounds of copies of the
+   * walls `entityIds` in `project`, round `i` with `transformation` applied `i` times, each
+   * copy with the next wall ID, round by round in the order of `entityIds`. Connections
+   * among the originals go over to the copies of the same round, every other one is left
+   * out. The originals stay as they are; the Undo Step is „Kopieren“.
+   */
+  #copies(
+    folder: string,
+    project: ProjectState,
+    entityIds: readonly string[],
+    transformation: Transformation,
+    copies: number,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    let wallNumber = highestNumber(
+      entityIdsOf(project),
+      "wall",
+      this.#wallCounters.get(folder) ?? 0,
+    );
+    const rounds = Array.from({ length: copies }, (_, index) => ({
+      step: timesOver(transformation, index + 1),
+      renamed: new Map(
+        entityIds.map((id) => {
+          wallNumber += 1;
+          return [id, `wall-${String(wallNumber).padStart(3, "0")}`] as const;
+        }),
+      ),
+    }));
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => {
+        const walls: SceneWall[] = [];
+        const meshes: SceneMesh[] = [];
+        for (const { step, renamed } of rounds) {
+          const rename = (ends: readonly WallEndRef[]) =>
+            ends.flatMap(({ wallId, end }) => {
+              const copied = renamed.get(wallId);
+              return copied === undefined ? [] : [{ wallId: copied, end }];
+            });
+          for (const wall of scene.walls) {
+            const id = renamed.get(wall.entityId);
+            if (id === undefined) {
+              continue;
+            }
+            const copy = transformedWall(wall, step);
+            walls.push({
+              ...copy,
+              entityId: id,
+              connections: {
+                start: rename(copy.connections.start),
+                end: rename(copy.connections.end),
+              },
+            });
+            const mesh = scene.meshes.find((candidate) => candidate.entityId === wall.entityId);
+            if (mesh !== undefined) {
+              meshes.push({ ...transformedMesh(mesh, wall, step), entityId: id });
+            }
+          }
+        }
+        return {
+          ...scene,
+          walls: [...scene.walls, ...walls],
+          meshes: [...scene.meshes, ...meshes],
+        };
+      }),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    this.#wallCounters.set(folder, wallNumber);
+    const entries = this.#record({ name: "Kopieren", before: project, after: changed });
+    return accepted(this.#state(changed), entries);
   }
 
   /**
@@ -3721,6 +3799,9 @@ function isIdentity(transformation: Exclude<Transformation, { kind: "raise" }>):
   if (transformation.kind === "mirror") {
     return false;
   }
+  if (transformation.kind === "move") {
+    return transformation.offset[0] === 0 && transformation.offset[1] === 0;
+  }
   return ((transformation.angle % 360) + 360) % 360 === 0;
 }
 
@@ -3731,6 +3812,9 @@ function transformedPoint(
   y: number,
 ): [number, number] {
   const rounded = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
+  if (transformation.kind === "move") {
+    return [rounded(x + transformation.offset[0]), rounded(y + transformation.offset[1])];
+  }
   if (transformation.kind === "mirror") {
     const [[fromX, fromY], [toX, toY]] = transformation.axis;
     const [directionX, directionY] = [toX - fromX, toY - fromY];
@@ -3757,12 +3841,75 @@ function transformedPoint(
  */
 function transformWording(transformation: Transformation): {
   gerund: string;
-  noun: string;
   step: string;
 } {
   return transformation.kind === "mirror"
-    ? { gerund: "mirroring", noun: "a mirroring", step: "Spiegeln" }
-    : { gerund: "rotating", noun: "a rotation", step: "Drehen" };
+    ? { gerund: "mirroring", step: "Spiegeln" }
+    : transformation.kind === "move"
+      ? { gerund: "moving", step: "Verschieben" }
+      : transformation.kind === "raise"
+        ? { gerund: "raising", step: "Erhöhen" }
+        : { gerund: "rotating", step: "Drehen" };
+}
+
+/**
+ * `transformation` applied `count` times over, like the kernel for copy `count` of a row:
+ * the offset, the angle or the height difference that many times; a mirroring stays as it is.
+ */
+function timesOver(transformation: Transformation, count: number): Transformation {
+  switch (transformation.kind) {
+    case "move":
+      return {
+        ...transformation,
+        offset: [transformation.offset[0] * count, transformation.offset[1] * count],
+      };
+    case "rotate":
+      return { ...transformation, angle: transformation.angle * count };
+    case "raise":
+      return { ...transformation, difference: transformation.difference * count };
+    default:
+      return transformation;
+  }
+}
+
+/** `wall` gone through `transformation` like the kernel does it, its connections as they are. */
+function transformedWall(wall: SceneWall, transformation: Transformation): SceneWall {
+  if (transformation.kind === "raise") {
+    // The plan stays.
+    return wall;
+  }
+  const point = ([x, y]: readonly number[]) => transformedPoint(transformation, x, y);
+  return transformation.kind === "mirror"
+    ? mirroredWall(wall, point)
+    : { ...wall, axis: [point(wall.axis[0]), point(wall.axis[1])] };
+}
+
+/** The display mesh `mesh` of `wall` gone through `transformation`. */
+function transformedMesh(
+  mesh: SceneMesh,
+  wall: SceneWall,
+  transformation: Transformation,
+): SceneMesh {
+  if (transformation.kind === "mirror") {
+    return rebuiltMesh(mesh, transformedWall(wall, transformation));
+  }
+  if (transformation.kind === "raise") {
+    return {
+      ...mesh,
+      positions: mesh.positions.map((value, index) =>
+        index % 3 === 2 ? roundedMetres(value + transformation.difference) : value,
+      ),
+    };
+  }
+  const positions = [...mesh.positions];
+  for (let index = 0; index + 1 < positions.length; index += 3) {
+    [positions[index], positions[index + 1]] = transformedPoint(
+      transformation,
+      positions[index],
+      positions[index + 1],
+    );
+  }
+  return { ...mesh, positions };
 }
 
 /**

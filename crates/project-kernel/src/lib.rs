@@ -8,6 +8,7 @@ mod cad_attributes;
 mod cad_validation;
 mod change_application;
 mod change_summary;
+mod component_copies;
 mod connection;
 mod corner_join;
 mod corner_move;

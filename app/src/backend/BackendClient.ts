@@ -443,8 +443,8 @@ export interface BackendClient {
    * stay; windows and doors go along. Connections between the components turned stay, those
    * to walls not turned dissolve. Accepted, it is the Undo Step „Drehen“; a rotation by 0°
    * changes nothing and is none. Blocked, `message` reads „Die Bauteile wurden nicht
-   * gedreht: …“. `copies` must be 0 for now. No ID, an unknown one, a component without an
-   * axis or copies are an error with the kernel's text („invalid change: …“).
+   * gedreht: …“. No ID, an unknown one or a component without an axis are an error with
+   * the kernel's text („invalid change: …“).
    *
    * „Spiegeln“ (`transformation.kind: "mirror"`, #145) mirrors the axes at the line through
    * the two points of `axis`, `[[x, y], [x, y]]` in metres, and swaps start and end, so that
@@ -458,6 +458,16 @@ export interface BackendClient {
    * the z of their axes by `difference` metres (negative lowers them), rounded to 1e-9 m;
    * the plan and every connection stay. Accepted, it is the Undo Step „Erhöhen“; 0 changes
    * nothing and is none. Blocked, `message` reads „Die Bauteile wurden nicht erhöht: …“.
+   *
+   * „Verschieben“ (`transformation.kind: "move"`, #147) moves the axes by `offset`, `[dx,
+   * dy]` in metres, like {@link moveObjects}; it is the Undo Step „Verschieben“.
+   *
+   * With `copies` ≥ 1 (#147) the components stay as they are and that many copies of them
+   * are made, copy `i` with the transformation applied `i` times, each with a new ID, its
+   * windows and doors along, and connected among the copies of its round as the originals
+   * are, to no original. Accepted, it is the one Undo Step „Kopieren“, with a Change Entry
+   * „created“ (`entries`) per copy; blocked, „Die Bauteile wurden nicht kopiert: …“. More
+   * than one mirrored copy is an error („invalid change: mirroring makes at most one copy“).
    */
   transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
 

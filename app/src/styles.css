@@ -683,6 +683,19 @@ body {
   pointer-events: none;
 }
 
+/* The sign „+“ (or „++“) of a copy left of and above the pointer (#147); the viewport
+   places it in px. It lets the pointer through to the canvas. */
+.viewport-copy-sign {
+  position: absolute;
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: bold;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--accent);
+  pointer-events: none;
+}
+
 /* The floor plan: the viewport fills it, the Eingabefeld am Zeiger floats over it. */
 .floor-plan {
   position: relative;

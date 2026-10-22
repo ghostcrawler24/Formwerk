@@ -57,6 +57,12 @@ export interface Selection {
    * (`"add"`) or takes them out of it (`"remove"`).
    */
   readonly select: (entityIds: readonly string[], how?: SelectionUpdate) => void;
+  /**
+   * Selects the components `entityIds` a change has just created instead of the selection,
+   * e.g. the copies of „Kopie mit Strg“ (#147): the scene does not show them yet, so they
+   * stay selected as far as the next scene shows them.
+   */
+  readonly selectNew: (entityIds: readonly string[]) => void;
 }
 
 /**
@@ -124,6 +130,7 @@ export function useSelection(
         how === "remove" ? taken(current, hit) : added(how === "add" ? current : NOTHING, hit),
       );
     },
+    selectNew: (entityIds) => setIds(new Set(entityIds)),
   };
 }
 

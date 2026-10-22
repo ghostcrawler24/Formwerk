@@ -405,6 +405,17 @@ export interface PreviewArea {
 }
 
 /**
+ * The sign of a copy at the pointer (Kopie, #147): „+“ left of and above `point`, the same
+ * size on the screen at every zoom, while a move, a rotation or a mirroring makes a copy
+ * instead of moving the selection; „++“ with `several`, while each click makes one more.
+ */
+export interface PreviewCopySign {
+  readonly kind: "copySign";
+  readonly point: ProjectPoint;
+  readonly several: boolean;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -418,7 +429,8 @@ export type PreviewShape =
   | PreviewDimension
   | PreviewLabel
   | PreviewUserOrigin
-  | PreviewArea;
+  | PreviewArea
+  | PreviewCopySign;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -615,6 +627,7 @@ const SCREEN_BOUND_PREVIEW: ReadonlySet<PreviewShape["kind"]> = new Set([
   "guideLine",
   "dimension",
   "label",
+  "copySign",
 ]);
 /** How opaque the temporary area of the preview is, 0 to 1. */
 const AREA_OPACITY = 0.25;
@@ -1942,6 +1955,17 @@ export class Viewport {
           shape.text,
           shape.point,
           LABEL_OFFSET_PIXELS,
+          -LABEL_OFFSET_PIXELS - 16,
+        );
+        continue;
+      }
+      if (shape.kind === "copySign") {
+        // Left of and above the point, clear of the label at the pointer right of it.
+        this.#addLabel(
+          "viewport-copy-sign",
+          shape.several ? "++" : "+",
+          shape.point,
+          -LABEL_OFFSET_PIXELS - 16,
           -LABEL_OFFSET_PIXELS - 16,
         );
         continue;

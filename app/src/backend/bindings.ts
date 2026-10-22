@@ -453,14 +453,16 @@ async selectByCriteria(criteria: Criterion[], storey: string | null) : Promise<R
 }
 },
 /**
- * „Transformieren“ of the components `transform.entityIds`, for now „Drehen“: turns their
+ * „Transformieren“ of the components `transform.entityIds`, e.g. „Drehen“: turns their
  * axes about `transformation.centre` by `transformation.angle` degrees counter-clockwise in
  * plan (the Undo Step „Drehen“); the arc angle stays, Subblocks go along, and connections
- * to walls not turned dissolve. A rotation by 0° changes nothing and is no Undo Step. The
- * Project Kernel validates the result and writes it unless it is blocked („Die Bauteile
- * wurden nicht gedreht: …“); the result holds the state of the project afterwards. An error
- * means there is no open project, an ID names no component with an axis, copies are asked
- * for (they come later), or the project folder could not be read or written.
+ * to walls not turned dissolve. A rotation by 0° changes nothing and is no Undo Step. With
+ * `copies` ≥ 1 the components stay and that many copies are made, the Undo Step
+ * „Kopieren“. The Project Kernel validates the result and writes it unless it is blocked
+ * („Die Bauteile wurden nicht gedreht: …“); the result holds the state of the project
+ * afterwards. An error means there is no open project, an ID names no component with an
+ * axis, more than one mirrored copy is asked for, or the project folder could not be read
+ * or written.
  */
 async transformObjects(transform: ObjectTransform) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
@@ -868,7 +870,8 @@ entityIds: string[];
  */
 transformation: Transformation; 
 /**
- * 0 transforms the components themselves; copies come later and are an error until then.
+ * 0 transforms the components themselves; `n` ≥ 1 leaves them and makes `n` copies,
+ * copy `i` with the transformation applied `i` times (a mirroring at most one).
  */
 copies: number }
 /**
@@ -1381,6 +1384,10 @@ pens: ScenePen[] }
  * A transformation in plan, as the UI sends it, by its `kind`.
  */
 export type Transformation = 
+/**
+ * „Verschieben“: by `offset`, `[dx, dy]` in metres, e.g. for a copy while moving.
+ */
+{ kind: "move"; offset: [number, number] } | 
 /**
  * „Drehen“: about `centre`, `[x, y]` in metres, by `angle` degrees counter-clockwise.
  */

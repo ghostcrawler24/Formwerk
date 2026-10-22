@@ -10,14 +10,15 @@
 //! Storey are connected among themselves as their originals are, and no copy is connected
 //! to an original.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::connection::{RecordEdits, rename_connections};
-use crate::id_counters::{IdAssignment, id_prefix};
+use crate::component_copies::copy_round;
+use crate::connection::RecordEdits;
+use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_base_offset};
-use crate::representation::{block_folder_path, block_record_path, string_field};
+use crate::representation::string_field;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -279,99 +280,32 @@ fn copy_to_storeys(
     let mut ids = IdAssignment::new(snapshot);
     let mut new_ids = Vec::new();
     let mut records = Vec::new();
+    let objects = components
+        .iter()
+        .map(|component| component.object)
+        .collect::<Vec<_>>();
     for &target in targets {
-        // Each component and the Subblocks in it, at any depth, by its original ID.
-        let mut copies = Vec::<(&Object3d, String)>::new();
-        for component in components {
-            for object in with_hosted(snapshot, component.object) {
-                let prefix = id_prefix(object.id()).unwrap_or(object.object_type());
-                copies.push((object, ids.next_id(prefix)));
-            }
-        }
-        let renamed = copies
-            .iter()
-            .map(|(object, id)| (object.id(), id.as_str()))
-            .collect::<BTreeMap<_, _>>();
-        for (object, id) in &copies {
-            let Some(mut json) = snapshot
+        let round = copy_round(snapshot, &objects, &mut ids, |object| {
+            snapshot
                 .record(object.record_path())
                 .and_then(ProjectRecord::json)
                 .cloned()
-            else {
-                continue;
-            };
-            if let Some(fields) = json.as_object_mut() {
-                fields.insert("id".into(), Value::from(id.as_str()));
+        });
+        for mut copy in round {
+            if let Some(component) = components
+                .iter()
+                .find(|component| component.object.id() == copy.original.id())
+            {
+                order.put_on(&mut copy.json, component, target)?;
             }
-            let path = match object.host_reference() {
-                Some(host) => {
-                    if let Some(host_ref) = json.pointer_mut("/references/hostRef") {
-                        *host_ref = Value::from(renamed.get(host).copied().unwrap_or(host));
-                    }
-                    let block = block_of(snapshot, object);
-                    let block = renamed.get(block).copied().unwrap_or(block);
-                    block_folder_path(block, &format!("{id}.json"))
-                }
-                None => {
-                    if let Some(component) = components
-                        .iter()
-                        .find(|component| component.object.id() == object.id())
-                    {
-                        order.put_on(&mut json, component, target)?;
-                    }
-                    block_record_path(id)
-                }
-            };
-            rename_connections(&mut json, |wall_id| {
-                renamed.get(wall_id).map(|id| id.to_string())
-            });
             records.push(ChangedRecord::new(
                 snapshot,
-                path,
-                Some(format_project_record(&json)),
+                copy.path,
+                Some(format_project_record(&copy.json)),
             ));
-            new_ids.push(id.clone());
+            new_ids.push(copy.id);
         }
     }
     records.extend(ids.changed_record());
     Ok((new_ids, records))
-}
-
-/// `block` and every 3D Object that sits in it through `references.hostRef`, at any depth,
-/// level by level in the order of the snapshot.
-fn with_hosted<'a>(snapshot: &'a ProjectSnapshot, block: &'a Object3d) -> Vec<&'a Object3d> {
-    let mut all = vec![block];
-    let mut level = vec![block.id()];
-    while !level.is_empty() {
-        let hosted = snapshot
-            .objects()
-            .iter()
-            .filter(|object| {
-                object
-                    .host_reference()
-                    .is_some_and(|host| level.contains(&host))
-            })
-            .filter(|object| !all.iter().any(|known| known.id() == object.id()))
-            .collect::<Vec<_>>();
-        level = hosted.iter().map(|object| object.id()).collect();
-        all.extend(hosted);
-    }
-    all
-}
-
-/// ID of the Block whose folder holds the Subblock `object`: its host, or that host's
-/// Block, up to a 3D Object without host.
-fn block_of<'a>(snapshot: &'a ProjectSnapshot, object: &'a Object3d) -> &'a str {
-    let mut current = object;
-    let mut seen = BTreeSet::new();
-    while let Some(host) = current.host_reference() {
-        if !seen.insert(current.id()) {
-            break;
-        }
-        match snapshot.first_object(host) {
-            Some(next) => current = next,
-            None => return host,
-        }
-    }
-    current.id()
 }
