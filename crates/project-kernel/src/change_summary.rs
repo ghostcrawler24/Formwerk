@@ -11,6 +11,7 @@
 //!   before-snapshot diagnostics, attributed by Project Record path;
 //! - wording and ordering are compatibility policies because callers render them directly.
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -23,8 +24,17 @@ pub fn summarize_project_change(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
 ) -> ChangeSummary {
-    let before_report = validate_project(before);
-    let after_report = validate_project(after);
+    change_summary(before, after, &validate_project(after))
+}
+
+/// [`summarize_project_change`] with the validation `after_report` of `after` already at
+/// hand, as „Änderung anwenden“ has it; `before` is validated only for a deleted entry.
+pub(crate) fn change_summary(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+    after_report: &ValidationReport,
+) -> ChangeSummary {
+    let before_report = OnceCell::new();
     let mut entity_ids = BTreeSet::new();
 
     for entry in before
@@ -54,9 +64,12 @@ pub fn summarize_project_change(
             .expect("change operation has entry");
         let diagnostics = match operation {
             ChangeOperation::Created | ChangeOperation::Updated => {
-                diagnostics_for_entry(&after_report, entry)
+                diagnostics_for_entry(after_report, entry)
             }
-            ChangeOperation::Deleted => diagnostics_for_entry(&before_report, entry),
+            ChangeOperation::Deleted => diagnostics_for_entry(
+                before_report.get_or_init(|| validate_project(before)),
+                entry,
+            ),
         };
 
         entries.push(ChangeEntry {
@@ -95,6 +108,10 @@ impl ChangeSummary {
 
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    pub(crate) fn into_entries(self) -> Vec<ChangeEntry> {
+        self.entries
     }
 }
 

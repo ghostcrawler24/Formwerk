@@ -9,9 +9,10 @@ import { directionText, lengthText, parseLength, parseNumber, useUnits } from ".
 
 /**
  * A field of the tracker (Tracker): length and angle from the origin (polar), the offset Δx,
- * Δy from it (relative), and X, Y from the user origin (absolute).
+ * Δy from it (relative), and X, Y from the user origin (absolute); besides them the height
+ * difference of „Erhöhen“ (`dz`), which sets no point.
  */
-export type TrackerField = "length" | "angle" | "dx" | "dy" | "x" | "y";
+export type TrackerField = "length" | "angle" | "dx" | "dy" | "x" | "y" | "dz";
 
 /** The fields of the tracker in the order Tab goes through them. */
 const FIELDS: readonly TrackerField[] = ["length", "angle", "dx", "dy", "x", "y"];
@@ -20,14 +21,26 @@ const FIELDS: readonly TrackerField[] = ["length", "angle", "dx", "dy", "x", "y"
 const ABSOLUTE_FIELDS: readonly TrackerField[] = ["x", "y"];
 
 /** The group of each field; typing in one group drops what is typed in the others. */
-const GROUPS: Readonly<Record<TrackerField, "polar" | "relative" | "absolute">> = {
+const GROUPS: Readonly<Record<TrackerField, "polar" | "relative" | "absolute" | "height">> = {
   length: "polar",
   angle: "polar",
   dx: "relative",
   dy: "relative",
   x: "absolute",
   y: "absolute",
+  dz: "height",
 };
+
+/**
+ * A value the tracker only shows, which cannot be typed (Anzeigefeld), e.g. „Summe“ and
+ * „Fläche“ of „Messen“: its name, its value as text in the units of the project, and its
+ * unit symbol.
+ */
+export interface TrackerReadout {
+  readonly name: string;
+  readonly text: string;
+  readonly unit: string;
+}
 
 /** The text of every field, `""` for one not typed. */
 export type TrackerTexts = Readonly<Record<TrackerField, string>>;
@@ -62,6 +75,13 @@ export interface PointerField {
   readonly onEnter: () => void;
   /** Escape: closes the tracker; the point hangs on at the pointer. */
   readonly onEscape: () => void;
+  /** The values it only shows, after its fields; none if missing. */
+  readonly readouts?: readonly TrackerReadout[];
+  /**
+   * Whether it only shows its values, typed into nothing yet: its fields take no focus and
+   * no keys, which go on to the tools; a key that opens the tracker opens it for typing.
+   */
+  readonly readOnly?: boolean;
 }
 
 /** The state of the tracker, without what its keys do. */
@@ -77,7 +97,15 @@ const OPENING_KEY = /^[0-9(\-−]$/;
 const TYPED_SNAP_METRES = 0.001;
 
 /** No field typed. */
-const EMPTY_TEXTS: TrackerTexts = { length: "", angle: "", dx: "", dy: "", x: "", y: "" };
+export const EMPTY_TEXTS: TrackerTexts = {
+  length: "",
+  angle: "",
+  dx: "",
+  dy: "",
+  x: "",
+  y: "",
+  dz: "",
+};
 
 /** What {@link usePointerField} gives a tool. */
 export interface TypedPoint {
@@ -91,6 +119,11 @@ export interface TypedPoint {
   readonly typed: DrawingAid | null;
   /** Closes the tracker, e.g. when the tool sets its point or is cancelled. */
   readonly close: () => void;
+  /**
+   * Opens the tracker with `text` typed into `field` and the focus there, as if typed, e.g. a
+   * length measured with „Messen“ (#164). While the tool sets no point, it shows once it does.
+   */
+  readonly open: (field: TrackerField, text: string) => void;
 }
 
 /**
@@ -112,6 +145,11 @@ export interface TypedPoint {
  * hands it to `onEnter`, unless a value is no number or the length is 0: then that field is
  * marked and nothing is set; with nothing typed, the field with the focus. Escape closes the
  * tracker only.
+ *
+ * A tool may offer fewer fields with an origin (`fields`, e.g. only the angle for „Drehen“),
+ * the first of them opened by typing, and count the angle from another direction than +x
+ * (`angleFrom`, in degrees counter-clockwise, e.g. the start direction of a rotation): the
+ * typed angle and its live value are then measured from there.
  */
 export function usePointerField({
   active,
@@ -120,6 +158,8 @@ export function usePointerField({
   walls,
   aids,
   onEnter,
+  fields: offered = FIELDS,
+  angleFrom = 0,
 }: {
   /** Whether the tool sets a point now: else the tracker is closed. */
   active: boolean;
@@ -130,10 +170,14 @@ export function usePointerField({
   aids: InputAids;
   /** Sets the point the typed values set, like a click there. */
   onEnter: (typed: DrawingAid) => void;
+  /** The fields offered with an origin, in the order of Tab; left out, all six. */
+  fields?: readonly TrackerField[];
+  /** The direction the angle counts from, in degrees counter-clockwise from +x; left out, 0. */
+  angleFrom?: number;
 }): TypedPoint {
   const units = useUnits();
   const [field, setField] = useState<FieldState | null>(null);
-  const fields = origin === null ? ABSOLUTE_FIELDS : FIELDS;
+  const fields = origin === null ? ABSOLUTE_FIELDS : offered;
 
   // Typing opens the tracker while the tool sets a point and none is open.
   const opens = active && field === null;
@@ -183,20 +227,22 @@ export function usePointerField({
         snapRadius: TYPED_SNAP_METRES,
         units,
       });
-    const point = pointOf(values, origin, base, zero);
+    const point = pointOf(values, origin, base, zero, angleFrom);
     const typed = point === null ? null : aidAt(point);
     return { typed, shown: typed ?? aidAt(base) };
-  }, [values, origin, pointer, walls, aids, units]);
+  }, [values, origin, pointer, walls, aids, units, angleFrom]);
 
   const close = () => setField(null);
+  const open = (name: TrackerField, text: string) =>
+    setField({ texts: { ...EMPTY_TEXTS, [name]: text }, focus: name, invalid: new Set() });
   if (field === null || !active || shown === null || values === null) {
-    return { field: null, typed: null, close };
+    return { field: null, typed: null, close, open };
   }
   const focus = fields.includes(field.focus) ? field.focus : first;
   const pointerField: PointerField = {
     fields,
     texts: field.texts,
-    live: liveTexts(shown.tracker, units),
+    live: liveTexts(shown.tracker, units, angleFrom),
     focus,
     invalid: field.invalid,
     onChange: (name, text) => {
@@ -222,7 +268,7 @@ export function usePointerField({
     },
     onEscape: close,
   };
-  return { field: pointerField, typed, close };
+  return { field: pointerField, typed, close, open };
 }
 
 /** The typed value of each field of `fields` typed in `texts`; `null` for no number. */
@@ -246,14 +292,15 @@ function typedValues(
 
 /**
  * The point `values` set, the values not typed taken from `base`: X, Y from `zero`, Δx, Δy
- * from `origin`, length and angle from `origin`. `null` if nothing is typed, a value is no
- * number or the length is 0.
+ * from `origin`, length and angle from `origin`, the angle counted from `angleFrom`. `null`
+ * if nothing is typed, a value is no number or the length is 0.
  */
 function pointOf(
   values: TypedValues,
   origin: ProjectPoint | null,
   base: ProjectPoint,
   zero: ProjectPoint,
+  angleFrom: number,
 ): ProjectPoint | null {
   const typed = Object.values(values);
   if (typed.length === 0 || typed.includes(null) || values.length === 0) {
@@ -278,7 +325,7 @@ function pointOf(
       ? base.x === origin.x && base.y === origin.y
         ? 0
         : Math.atan2(base.y - origin.y, base.x - origin.x)
-      : (angle * Math.PI) / 180;
+      : ((angle + angleFrom) * Math.PI) / 180;
   return {
     x: origin.x + distance * Math.cos(radians),
     y: origin.y + distance * Math.sin(radians),
@@ -301,15 +348,19 @@ function invalidFields(values: TypedValues, focus: TrackerField): ReadonlySet<Tr
   );
 }
 
-/** The values of `tracker` as texts in `units`, `""` for none. */
-function liveTexts(tracker: TrackerValues, units: ProjectUnits): TrackerTexts {
+/** The values of `tracker` as texts in `units`, `""` for none, the angle from `angleFrom`. */
+function liveTexts(tracker: TrackerValues, units: ProjectUnits, angleFrom: number): TrackerTexts {
   const length = (metres: number | null) => (metres === null ? "" : lengthText(metres, units));
   return {
     length: length(tracker.length),
-    angle: tracker.angle === null ? "" : directionText(tracker.angle, units),
+    angle:
+      tracker.angle === null
+        ? ""
+        : directionText((((tracker.angle - angleFrom) % 360) + 360) % 360, units),
     dx: length(tracker.dx),
     dy: length(tracker.dy),
     x: length(tracker.x),
     y: length(tracker.y),
+    dz: "",
   };
 }

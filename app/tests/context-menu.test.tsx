@@ -9,7 +9,9 @@ import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
  * Rechtsklick-Menü am Bauteil (#84): ein Rechtsklick auf ein Bauteil öffnet am Zeiger
- * *Löschen*, *Bezugsseite* und *Eigenschaften* (öffnet seit #96 den Einstellungsdialog aus M3);
+ * *Löschen*, *Bezugsseite*, *Schnittpunkt* (seit #151) und *Eigenschaften* (öffnet seit #96
+ * den Einstellungsdialog aus M3), seit #142 auch *Alle gleichen auswählen* (siehe
+ * `select-same.test.tsx`);
  * eine begonnene Aktion
  * bricht er ab wie Escape, ohne Menü.
  */
@@ -90,9 +92,9 @@ function guides(plan: HTMLElement): PreviewShape[] {
   return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "guideLine");
 }
 
-/** The dimension lines of „Messen“ in the preview of `plan`. */
-function dimensions(plan: HTMLElement): PreviewShape[] {
-  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "dimension");
+/** The segments of „Messen“ (lines) in the preview of `plan`. */
+function segments(plan: HTMLElement): PreviewShape[] {
+  return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "line");
 }
 
 test("a right click on a wall not selected selects it and opens the menu at the pointer; „Löschen“ deletes it like Entf, in one Undo Step", async () => {
@@ -107,7 +109,15 @@ test("a right click on a wall not selected selects it and opens the menu at the 
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   expect(menu).toHaveStyle({ left: "400px", top: "528px" });
   const items = within(menu).getAllByRole("menuitem");
-  expect(items.map((item) => item.textContent)).toEqual(["Löschen", "Bezugsseite", "Eigenschaften"]);
+  expect(items.map((item) => item.textContent)).toEqual([
+    "Löschen",
+    "Bezugsseite",
+    "Schnittpunkt",
+    "Eigenschaften",
+    "Alle gleichen auswählen: gleicher Typ",
+    "Alle gleichen auswählen: gleicher Aufbau",
+    "Alle gleichen auswählen: gleicher Layer",
+  ]);
   expect(within(menu).getByRole("menuitem", { name: "Eigenschaften" })).not.toHaveAttribute(
     "aria-disabled",
   );
@@ -198,20 +208,19 @@ test("a right click drops the first point of a wall like Escape and opens no men
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
 });
 
-test("a right click drops the first point of a measurement like Escape and opens no menu; the standing measurement stays", async () => {
+test("a right click ends the measurement like Escape and opens no menu; „Messen“ stays on", async () => {
   const plan = await openPlan(musterhausBackend());
   fireEvent.keyDown(document.body, { key: "m" });
   fireEvent.click(plan, at(plan, 0, 1));
   fireEvent.click(plan, at(plan, 3, 1));
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(1));
-  fireEvent.click(plan, at(plan, 1, 2));
-  fireEvent.pointerMove(plan, { ...at(plan, 2, 2), pointerId: 1 });
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(2));
+  fireEvent.pointerMove(plan, { ...at(plan, 3, 2), pointerId: 1 });
+  await waitFor(() => expect(segments(plan)).toHaveLength(2));
 
   rightClick(plan, ON_WALL_001);
 
   expect(screen.queryByRole("menu")).toBeNull();
-  await waitFor(() => expect(dimensions(plan)).toHaveLength(1));
+  await waitFor(() => expect(segments(plan)).toEqual([]));
+  expect(document.querySelector(".statusbar-measurement")).toBeNull();
   expect(toolButton("Messen")).toHaveAttribute("aria-pressed", "true");
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
 });
@@ -287,9 +296,9 @@ test("Escape, a click beside and switching the tab close the menu without a chan
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
 
   rightClick(plan, ON_WALL_001);
-  // Tab, pressed in the menu, switches to the tab 3D.
+  // F3, pressed in the menu, switches to the tab 3D.
   fireEvent.keyDown(within(await screen.findByRole("menu")).getAllByRole("menuitem")[0], {
-    key: "Tab",
+    key: "F3",
   });
   await screen.findByRole("img", { name: "3D" });
   expect(screen.queryByRole("menu")).toBeNull();
@@ -314,10 +323,16 @@ test("the arrow keys move between the entries and go round at the ends, Enter ru
   press("ArrowDown");
   expect(entry("Eigenschaften")).toHaveFocus();
   press("ArrowDown");
+  expect(entry("Alle gleichen auswählen: gleicher Typ")).toHaveFocus();
+  press("ArrowUp");
+  press("ArrowUp");
+  press("ArrowUp");
   expect(entry("Löschen")).toHaveFocus();
   press("ArrowUp");
-  expect(entry("Eigenschaften")).toHaveFocus();
-  press("ArrowUp");
+  expect(entry("Alle gleichen auswählen: gleicher Layer")).toHaveFocus();
+  press("ArrowDown");
+  expect(entry("Löschen")).toHaveFocus();
+  press("ArrowDown");
   expect(entry("Bezugsseite")).toHaveFocus();
 
   press("Enter");
@@ -377,7 +392,7 @@ test("a blocked deletion from the menu shows its message as a toast, and the sel
   const message = "Die Bauteile wurden nicht gelöscht: wall wall-001 must declare parameters.height.";
   vi.spyOn(backend, "deleteObjects").mockResolvedValueOnce({
     status: "ok",
-    data: { status: "blocked", report: [], message, state: before.data },
+    data: { status: "blocked", report: [], message, state: before.data, entries: [] },
   });
 
   rightClick(plan, ON_WALL_001);

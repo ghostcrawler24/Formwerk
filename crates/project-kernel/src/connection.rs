@@ -81,6 +81,16 @@ pub struct WallEndRef {
     pub end: WallEnd,
 }
 
+impl WallEndRef {
+    /// The end `end` of the wall `wall_id`.
+    pub(crate) fn new(wall_id: &str, end: WallEnd) -> Self {
+        Self {
+            wall_id: wall_id.to_string(),
+            end,
+        }
+    }
+}
+
 /// The wall ends each end of one wall is connected to (L), the walls on whose body each of
 /// its ends lies (T, as the butting wall) and the wall ends on its own body (T, as the
 /// through wall).
@@ -231,6 +241,44 @@ pub(crate) fn on_reference_line(point: [f64; 2], through: &Value) -> bool {
     round_coordinate(across.abs()) <= CONNECTION_TOLERANCE
         && round_coordinate(along) > CONNECTION_TOLERANCE
         && round_coordinate(length - along) > CONNECTION_TOLERANCE
+}
+
+/// Renames the walls the wall record `json` is connected to, for a copy: each connection to
+/// a wall for which `renamed` gives a new ID names that one instead, every other connection
+/// is removed. Nothing if `json` is no wall or its connections are unreadable.
+pub(crate) fn rename_connections(json: &mut Value, renamed: impl Fn(&str) -> Option<String>) {
+    if json.get("type").and_then(Value::as_str) != Some("wall") {
+        return;
+    }
+    let Ok(connections) = wall_connections(json) else {
+        return;
+    };
+    let ends = |ends: &[WallEndRef]| {
+        ends.iter()
+            .filter_map(|partner| {
+                Some(WallEndRef {
+                    wall_id: renamed(&partner.wall_id)?,
+                    end: partner.end,
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let walls = |walls: &[String]| {
+        walls
+            .iter()
+            .filter_map(|wall_id| renamed(wall_id))
+            .collect::<Vec<_>>()
+    };
+    let copied = WallConnections {
+        start: ends(&connections.start),
+        end: ends(&connections.end),
+        start_on_body: walls(&connections.start_on_body),
+        end_on_body: walls(&connections.end_on_body),
+        body: ends(&connections.body),
+    };
+    if copied != connections {
+        set_wall_connections(json, &copied);
+    }
 }
 
 /// Writes `connections` into the wall record `json`: `references.connections` in its
@@ -467,6 +515,52 @@ impl<'a> RecordEdits<'a> {
         }
     }
 
+    /// Swaps the roles of start and end of the walls `wall_ids` in every connection, in both
+    /// walls, e.g. because their axes were reversed: each of them keeps under `start` what
+    /// it kept under `end` and the other way round, at an end and at a T joint alike, and
+    /// every partner, among them or not, names the other end of theirs where it named one.
+    pub(crate) fn swap_ends(&mut self, wall_ids: &BTreeSet<&str>) {
+        let swapped = |end: &mut WallEndRef| {
+            if wall_ids.contains(end.wall_id.as_str()) {
+                end.end = match end.end {
+                    WallEnd::Start => WallEnd::End,
+                    WallEnd::End => WallEnd::Start,
+                };
+            }
+        };
+        let mut partners = BTreeSet::<String>::new();
+        for wall_id in wall_ids {
+            partners.extend(self.connections(wall_id).partner_ids().map(str::to_string));
+        }
+        for wall_id in wall_ids {
+            partners.remove(*wall_id);
+            self.edit_wall_connections(wall_id, |connections| {
+                std::mem::swap(&mut connections.start, &mut connections.end);
+                std::mem::swap(&mut connections.start_on_body, &mut connections.end_on_body);
+                for end in connections
+                    .start
+                    .iter_mut()
+                    .chain(&mut connections.end)
+                    .chain(&mut connections.body)
+                {
+                    swapped(end);
+                }
+            });
+        }
+        for partner in &partners {
+            self.edit_wall_connections(partner, |connections| {
+                for end in connections
+                    .start
+                    .iter_mut()
+                    .chain(&mut connections.end)
+                    .chain(&mut connections.body)
+                {
+                    swapped(end);
+                }
+            });
+        }
+    }
+
     /// Removes every connection to the walls `wall_ids` from their partners outside
     /// `wall_ids`, which stay connected to nothing there; the records of `wall_ids`
     /// themselves stay as they are, e.g. because they are deleted.
@@ -518,6 +612,12 @@ impl<'a> RecordEdits<'a> {
                 ProjectKernelError::invalid_change(format!("{wall_id} has no axis in plan"))
             })?;
         Ok([[start_x, start_y], [end_x, end_y]])
+    }
+
+    /// `placement.arcAngle` of the wall `wall_id` as edited so far, 0 for a straight wall;
+    /// `None` if it is no wall or the angle is unreadable.
+    pub(crate) fn arc_angle(&self, wall_id: &str) -> Option<f64> {
+        self.wall_json(wall_id).and_then(wall_arc_angle)
     }
 
     /// Gives the axis point of the wall end `at` the plan position `point`; z stays. Nothing
@@ -646,15 +746,21 @@ impl<'a> RecordEdits<'a> {
     }
 
     /// The record of the wall `wall_id` as edited so far, `None` if it is no wall.
-    fn wall_json(&self, wall_id: &str) -> Option<&Value> {
-        let json = match self.position(wall_id) {
-            Some(index) => &self.edited[index].json,
+    /// The record of the 3D Object `entity_id` as edited so far, e.g. to copy it as a
+    /// transformation leaves it; `None` if there is no such object or its record is no JSON.
+    pub(crate) fn object(&self, entity_id: &str) -> Option<&Value> {
+        match self.position(entity_id) {
+            Some(index) => Some(&self.edited[index].json),
             None => {
-                let object = self.snapshot.first_object(wall_id)?;
-                self.snapshot.record(object.record_path())?.json()?
+                let object = self.snapshot.first_object(entity_id)?;
+                self.snapshot.record(object.record_path())?.json()
             }
-        };
-        (json.get("type").and_then(Value::as_str) == Some("wall")).then_some(json)
+        }
+    }
+
+    fn wall_json(&self, wall_id: &str) -> Option<&Value> {
+        self.object(wall_id)
+            .filter(|json| json.get("type").and_then(Value::as_str) == Some("wall"))
     }
 
     fn position(&self, entity_id: &str) -> Option<usize> {

@@ -67,6 +67,10 @@ function musterhaus(): ProjectState {
 const ON_WALL_001 = { clientX: 357, clientY: 508 };
 const ON_WALL_002 = { clientX: 703, clientY: 231 };
 const ON_WALL_003 = { clientX: 357, clientY: 92 };
+/** (4.5, 0.5), the start of wall-002, which a click on it snaps to. */
+const AT_START_OF_WALL_002 = { clientX: 703, clientY: 438 };
+/** (4, 3), the end of wall-003, away from wall-002. */
+const AT_END_OF_WALL_003 = { clientX: 634, clientY: 92 };
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -109,35 +113,35 @@ async function axes(backend: MockBackendClient): Promise<Record<string, SceneWal
   );
 }
 
-test("„Ecken zusammenfügen“ is on only with exactly two selected walls whose axes are not parallel", async () => {
+test("„Schnittpunkt“ is on only with exactly two selected walls whose axes are not parallel", async () => {
   const plan = await openPlan(musterhausBackend());
 
-  await actionWhen("Ecken zusammenfügen", false);
+  await actionWhen("Schnittpunkt", false);
   fireEvent.click(plan, ON_WALL_001);
-  await actionWhen("Ecken zusammenfügen", false);
+  await actionWhen("Schnittpunkt", false);
   fireEvent.click(plan, { ...ON_WALL_003, shiftKey: true });
-  await actionWhen("Ecken zusammenfügen", false);
+  await actionWhen("Schnittpunkt", false);
   fireEvent.click(plan, ON_WALL_002);
   fireEvent.click(plan, { ...ON_WALL_003, shiftKey: true });
-  await actionWhen("Ecken zusammenfügen", true);
+  await actionWhen("Schnittpunkt", true);
   fireEvent.click(plan, { ...ON_WALL_001, shiftKey: true });
-  await actionWhen("Ecken zusammenfügen", false);
+  await actionWhen("Schnittpunkt", false);
 });
 
-test("„Ecken zusammenfügen“ sends both walls, which then end in their corner, and Strg+Z takes it back", async () => {
+test("„Schnittpunkt“ sends both walls, which then end in their corner, and Strg+Z takes it back", async () => {
   const backend = musterhausBackend();
   const joinCorners = vi.spyOn(backend, "joinCorners");
   const plan = await openPlan(backend);
 
   fireEvent.click(plan, ON_WALL_001);
   fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
-  fireEvent.click(await actionWhen("Ecken zusammenfügen", true));
+  fireEvent.click(await actionWhen("Schnittpunkt", true));
 
   expect(joinCorners).toHaveBeenCalledOnce();
   expect(joinCorners).toHaveBeenCalledWith(["wall-001", "wall-002"]);
   expect(
     await actionWhen("Rückgängig", true).then((button) => button.getAttribute("title")),
-  ).toBe("Rückgängig: Ecken zusammenfügen (Strg+Z)");
+  ).toBe("Rückgängig: Schnittpunkt (Strg+Z)");
   expect(await axes(backend)).toMatchObject({
     "wall-001": [
       [0, 0],
@@ -167,4 +171,103 @@ test("„Ecken zusammenfügen“ sends both walls, which then end in their corne
       ],
     }),
   );
+});
+
+/** The Pet Palette, if open. */
+function palette(): HTMLElement | null {
+  return screen.queryByRole("toolbar", { name: "Pet Palette" });
+}
+
+/** The entry `name` of the open Pet Palette. */
+function paletteEntry(name: string): HTMLElement {
+  const open = palette();
+  if (open === null) {
+    throw new Error("no Pet Palette is open");
+  }
+  return within(open).getByRole("button", { name });
+}
+
+test("at an end of two selected walls the Pet Palette offers „Schnittpunkt“ last; choosing it joins both instead of moving the corner and closes the palette", async () => {
+  const backend = musterhausBackend();
+  const joinCorners = vi.spyOn(backend, "joinCorners");
+  const moveCorner = vi.spyOn(backend, "moveCorner");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+
+  fireEvent.click(plan, AT_START_OF_WALL_002);
+  const open = palette();
+  expect(open).not.toBeNull();
+  expect(
+    within(open as HTMLElement)
+      .getAllByRole("button")
+      .map((entry) => entry.getAttribute("aria-label")),
+  ).toEqual(["Ecke verschieben", "Verschieben", "Anpassen", "Schnittpunkt"]);
+  expect(paletteEntry("Schnittpunkt")).not.toHaveAttribute("aria-disabled");
+
+  fireEvent.click(paletteEntry("Schnittpunkt"));
+
+  expect(joinCorners).toHaveBeenCalledExactlyOnceWith(["wall-001", "wall-002"]);
+  expect(palette()).toBeNull();
+  expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Escape bricht ab.");
+  expect(
+    await actionWhen("Rückgängig", true).then((button) => button.getAttribute("title")),
+  ).toBe("Rückgängig: Schnittpunkt (Strg+Z)");
+  expect(moveCorner).not.toHaveBeenCalled();
+  expect((await axes(backend))["wall-002"]).toEqual([
+    [4.5, 0],
+    [4.5, 3],
+  ]);
+});
+
+test("in the Pet Palette „Schnittpunkt“ is greyed out with the reason in its title: with one wall selected, and with two parallel ones", async () => {
+  const backend = musterhausBackend();
+  const joinCorners = vi.spyOn(backend, "joinCorners");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, ON_WALL_002);
+
+  fireEvent.click(plan, AT_START_OF_WALL_002);
+  expect(paletteEntry("Schnittpunkt")).toHaveAttribute("aria-disabled", "true");
+  expect(paletteEntry("Schnittpunkt")).toHaveAttribute(
+    "title",
+    "Schnittpunkt: Schnittpunkt braucht genau zwei ausgewählte Wände.",
+  );
+  fireEvent.click(paletteEntry("Schnittpunkt"));
+  expect(joinCorners).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+
+  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, { ...ON_WALL_003, shiftKey: true });
+  fireEvent.click(plan, AT_END_OF_WALL_003);
+  expect(paletteEntry("Schnittpunkt")).toHaveAttribute(
+    "title",
+    "Schnittpunkt: Die beiden Wände sind parallel und haben keinen Schnittpunkt.",
+  );
+  fireEvent.click(paletteEntry("Schnittpunkt"));
+  expect(joinCorners).not.toHaveBeenCalled();
+});
+
+test("the context menu offers „Schnittpunkt“ for two selected walls, greyed out for one", async () => {
+  const backend = musterhausBackend();
+  const joinCorners = vi.spyOn(backend, "joinCorners");
+  const plan = await openPlan(backend);
+
+  fireEvent.contextMenu(plan, { button: 2, ...ON_WALL_001 });
+  let menu = await screen.findByRole("menu");
+  expect(within(menu).getByRole("menuitem", { name: "Schnittpunkt" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.contextMenu(plan, { button: 2, ...ON_WALL_002 });
+  menu = await screen.findByRole("menu");
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Schnittpunkt" }));
+
+  expect(joinCorners).toHaveBeenCalledExactlyOnceWith(["wall-001", "wall-002"]);
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(
+    await actionWhen("Rückgängig", true).then((button) => button.getAttribute("title")),
+  ).toBe("Rückgängig: Schnittpunkt (Strg+Z)");
 });

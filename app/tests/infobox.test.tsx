@@ -37,8 +37,12 @@ function musterhaus(units: Partial<ProjectUnits> = {}): ProjectState {
   return project;
 }
 
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
-const ON_WALL_002 = { clientX: 400, clientY: 78 };
+/**
+ * On the walls, about 0.7 m left of their middles: no snap point (Fangpunkt) lies under the pointer,
+ * so resting there keeps none in the track, which Escape would clear before the selection.
+ */
+const ON_WALL_001 = { clientX: 300, clientY: 522 };
+const ON_WALL_002 = { clientX: 300, clientY: 78 };
 
 function musterhausBackend(units: Partial<ProjectUnits> = {}): MockBackendClient {
   return new MockBackendClient({
@@ -200,7 +204,7 @@ test("a blocked thickness and an error of the backend show their message as a to
   vi.spyOn(backend, "changeObjectParameters")
     .mockResolvedValueOnce({
       status: "ok",
-      data: { status: "blocked", report: [], message, state: before.data },
+      data: { status: "blocked", report: [], message, state: before.data, entries: [] },
     })
     .mockResolvedValueOnce({ status: "error", error: { message: "no project is open" } });
   fireEvent.click(plan, ON_WALL_001);
@@ -326,7 +330,7 @@ test("the height field marks no number, takes Escape back and shows a blocked he
     "Die Einstellungen wurden nicht geändert: wall wall-001 parameters.height is too large";
   const change = vi.spyOn(backend, "changeObjectParameters").mockResolvedValueOnce({
     status: "ok",
-    data: { status: "blocked", report: [], message, state: before.data },
+    data: { status: "blocked", report: [], message, state: before.data, entries: [] },
   });
   fireEvent.click(plan, ON_WALL_001);
   const field = await heightField();
@@ -622,7 +626,7 @@ test("an Assembly the core blocks shows its message as a toast, and the field th
     "Die Einstellungen wurden nicht geändert: wall wall-001 parameters.assemblyRef is unknown";
   vi.spyOn(backend, "changeObjectParameters").mockResolvedValueOnce({
     status: "ok",
-    data: { status: "blocked", report: [], message, state: before.data },
+    data: { status: "blocked", report: [], message, state: before.data, entries: [] },
   });
   const field = await assemblyField();
 

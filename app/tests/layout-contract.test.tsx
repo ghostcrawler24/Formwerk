@@ -276,6 +276,9 @@ test("opening an id that is not registered as a dialog or tab is an error", () =
   expect(() => contract.closeDialog("Probe Z")).toThrow(
     'Layout contract: nothing is registered as "Probe Z"',
   );
+  expect(() => contract.showPanel("Probe B")).toThrow(
+    'Layout contract: "Probe B" is registered for center, not left or right',
+  );
 });
 
 test("a duplicate id is an error, even at different places", () => {

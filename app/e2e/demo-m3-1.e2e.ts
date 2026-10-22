@@ -6,8 +6,8 @@
  * line only with Shift → typed „3,2 + 0,3“ in the Eingabefeld am Zeiger, Enter: the wall is
  * 3.5 m long → the third wall snaps with Shift onto 45°, parallel to the first → „Messen“
  * between an end of the first and an end of the second wall, where Alt lifts the snap to
- * points, shows distance, angle and Δx/Δy in the plan and in the status bar, without an Undo
- * Step; Escape drops it.
+ * points, shows distance, angle and Δx/Δy in the tracker and in the status bar, then the
+ * sum, without a dimension line (#163) and without an Undo Step; Escape ends it.
  *
  * Outside the app it reads the `object.json` of the walls (the typed length, the direction
  * snapped parallel) and checks that measuring left the project folder as it was: the same
@@ -188,7 +188,7 @@ test("the demo of M3.1: length and angle at the pointer and in the status bar, a
     await expectHistory({ undo: "Wand anlegen", redo: null });
   });
 
-  await step("„Messen“ between the end of the first and the end of the second wall shows distance, angle and Δx/Δy in the plan and in the status bar, without an Undo Step", async () => {
+  await step("„Messen“ between the end of the first and the end of the second wall shows distance, angle and Δx/Δy of the segment in the tracker and in the status bar, then its length as the sum, without a dimension line and without an Undo Step", async () => {
     const folderBefore = folderContents();
     const gitBefore = git("status", "--porcelain", "--untracked-files=all");
 
@@ -202,25 +202,41 @@ test("the demo of M3.1: length and angle at the pointer and in the status bar, a
     await movePointer(plan, MEASURE_START);
     await expectSnapLabel("Endpunkt");
     await plan.click(MEASURE_START);
-    await expectHint("Messen: Endpunkt klicken, Escape bricht ab.");
-    await plan.click(MEASURE_END);
-    await expectHint("Messen: Anfangspunkt klicken, Escape verwirft die Messungen.");
+    await expectHint(/^Messen: nächsten Punkt klicken/);
+    await movePointer(plan, MEASURE_END);
+    await expectSnapLabel("Endpunkt");
 
     // From the files: the points snapped exactly onto both wall ends.
-    const expected = measurementText(
-      wallRecord(FIRST_WALL).placement.axis[1]!,
-      wallRecord(SECOND_WALL).placement.axis[1]!,
-    );
+    const start = wallRecord(FIRST_WALL).placement.axis[1]!;
+    const end = wallRecord(SECOND_WALL).placement.axis[1]!;
+    const expected = measurementText(start, end);
     await expect
       .poll(() => browser().$(".statusbar-measurement").getText(), { timeout: WAIT_TIMEOUT_MS })
       .toBe(expected);
-    expect(await browser().$(".viewport-dimension-label").getText()).toBe(expected);
+    // The tracker shows the same values at the pointer, and no dimension line stands.
+    const [length, angle, dx, dy] = expected.split(" · ");
+    expect(await trackerValue("Länge")).toBe(length!.replace(" m", ""));
+    expect(await trackerValue("Winkel")).toBe(angle!.replace("°", ""));
+    expect(await trackerValue("Δx")).toBe(dx!.replace("Δx ", ""));
+    expect(await trackerValue("Δy")).toBe(dy!.replace("Δy ", ""));
+    expect(await browser().$(".viewport-dimension-label").isExisting()).toBe(false);
+
+    // The second click begins the next segment; the first is the sum.
+    await plan.click(MEASURE_END);
+    const distance = fixed(Math.hypot(end[0] - start[0], end[1] - start[1]), LENGTH_DECIMALS);
+    await expect
+      .poll(() => browser().$(".statusbar-measurement").getText(), { timeout: WAIT_TIMEOUT_MS })
+      .toContain(`Summe ${distance} m`);
+    expect(await browser().$('.pointer-input input[aria-label="Summe"]').getValue()).toBe(distance);
+    expect(await browser().$(".viewport-dimension-label").isExisting()).toBe(false);
 
     // Measuring is no change of the project.
     await expectHistory({ undo: "Wand anlegen", redo: null });
+    // One Escape ends the measurement, also if the pointer rested on a wall end and the
+    // track kept it (US 141).
     await browser().keys(Key.Escape);
-    await browser().$(".viewport-dimension-label").waitForExist({ reverse: true });
     await browser().$(".statusbar-measurement").waitForExist({ reverse: true });
+    await browser().$(".pointer-input").waitForExist({ reverse: true });
     await expectHint("Messen: Anfangspunkt klicken.");
     await expectHistory({ undo: "Wand anlegen", redo: null });
 
@@ -234,6 +250,11 @@ test("the demo of M3.1: length and angle at the pointer and in the status bar, a
 
   passed = true;
 });
+
+/** The placeholder of the field `name` of the tracker, which shows its live value. */
+async function trackerValue(name: string): Promise<string | null> {
+  return browser().$(`.pointer-input input[aria-label="${name}"]`).getAttribute("placeholder");
+}
 
 /** The window of the app. */
 function browser(): WebdriverIO.Browser {

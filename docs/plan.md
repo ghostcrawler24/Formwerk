@@ -98,7 +98,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M16 | Import | M7, M12 | Werkzeuge | Pascal | offen | |
 | M17 | Formwerk-Konto | M10, M4L | Basis | Pascal | offen | |
 | M3.2 | Eingabehilfen nach Archicad | M3.1 | Werkzeuge | Pascal | fertig | [#114](https://github.com/ghostcrawler24/Formwerk/issues/114) |
-| M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | offen | |
+| M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | in Arbeit | [#136](https://github.com/ghostcrawler24/Formwerk/issues/136) |
 | M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | offen | |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
@@ -243,9 +243,9 @@ flowchart TB
 ### M3.3 – Bearbeiten und Auswahl nach Archicad
 
 - **Ziel:** Bearbeiten und Auswählen wie in Archicad (Bereiche C und E ohne Arbeiten im 3D).
-- **Umfang** ([UI](../Documentation/ui/ui-README.md#bearbeiten-nach-archicad)): Pet Palette neben der direkten Aktion; Konstruktionsmethoden am Zeiger und in der Infobox; Drehen, Spiegeln, Kopie mit Strg (auch mehrfach), Multiplizieren, Versetzen, Kante krümmen, Stutzen, Anpassen, Schnittpunkt, Teilen, Erhöhen, Größe ändern, Pipette/Spritze, auf Geschoss verschieben/kopieren; Auswahlrechteck mit Methode, Markierungsbereich, Panel *Suchen & Auswählen* mit Kriterien-Sets (`cad/criteria.json`, im Kernel ausgewertet), alle gleichen auswählen, überlagerte Elemente durchschalten, KI-Auswahl als Schnittstelle für M10. Dazu (Nachtrag 21.10.2026 aus dem E2E-Test von M4L): *Messen* misst bei einem Klick in den Wandkörper die Wand, auch wenn die Bezugslinie im Fangradius liegt ([#135](https://github.com/ghostcrawler24/Formwerk/issues/135)).
+- **Umfang** ([UI](../Documentation/ui/ui-README.md#bearbeiten-nach-archicad)): Pet Palette neben der direkten Aktion; Konstruktionsmethoden am Zeiger und in der Infobox; Drehen, Spiegeln, Kopie mit Strg (auch mehrfach), Multiplizieren, Versetzen, Kante krümmen, Stutzen, Anpassen, Schnittpunkt, Teilen, Erhöhen, Pipette/Spritze, auf Geschoss verschieben/kopieren; Auswahlrechteck mit Methode, Markierungsbereich, Panel *Suchen & Auswählen* mit Kriterien-Sets (`cad/criteria.json`, im Kernel ausgewertet), alle gleichen auswählen, überlagerte Elemente durchschalten, KI-Auswahl als Schnittstelle für M10. Dazu (Nachtrag 21.10.2026 aus dem E2E-Test von M4L): *Messen* misst bei einem Klick in den Wandkörper die Wand, auch wenn die Bezugslinie im Fangradius liegt ([#135](https://github.com/ghostcrawler24/Formwerk/issues/135)). Dazu (Nachtrag 21.10.2026 aus `verbesserungen_PW.md`): **Messen wie in Archicad**, ohne Maßlinien und vollständig temporär: Segmente mit Summe und Fläche, Aufruf mitten in einem anderen Werkzeug mit Übernahme in den Tracker ([UI](../Documentation/ui/ui-README.md#m31-messen)).
 - **Kernel anpassen:** Kriterien auswerten; Befehle mit vielen Bauteilen als eine Änderung mit einem Change Entry pro Bauteil.
-- **Vorher entscheiden:** Tasten für das Durchschalten (Tab ist belegt) und Strg+K gegen die Befehlsleiste aus M4.
+- **Entschieden im Spec (#136, 21.10.2026):** Tab schaltet überlagerte Elemente durch wie in Archicad, Grundriss und *3D* wechseln dafür über F2/F3; *Größe ändern* (Strg+K) wandert nach M13, weil es bisher nur Wände gibt, Strg+K bleibt bis zur Befehlsleiste aus M4 frei; alle sieben Konstruktionsmethoden der Wand (Polywand ohne Bogensegmente).
 - **Fertig, wenn:** Eine Wand wird mit Strg+E um 90° gedreht, mit Strg+U dreimal im Abstand 3 m kopiert und zwei Wände über *Schnittpunkt* verknüpft; „alle Wände mit Aufbau Außenwand“ als Kriterien-Set wählt genau diese aus; jede Aktion ist ein Undo-Schritt.
 
 ### M3.4 – Attribute nach Archicad
@@ -411,6 +411,6 @@ flowchart TB
 | --- | --- | --- |
 | M11 | Profile aus dem Node *Profil*, Symbollinie aus Nodes | [Profile](../Documentation/zeichenwerkzeuge/cad-attribute.md#profile) |
 | M12 | Bibliothek mit rund 30 Objekten als Freiformen, Gravitation; *Wand an Dach anpassen* wandert nach M20 | [Objekt](../Documentation/zeichenwerkzeuge/objekt.md) |
-| M13 | Beschriftung (Label), Radius-, Winkel- und Höhenkote, automatische Bemaßung, Autotext, dauerhafte Hilfslinien, Änderungswolke, Zauberstab für 2D-Konturen | [2D-Annotationen](../Documentation/zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
+| M13 | *Größe ändern* (aus M3.3, seit dem Spec #136), Beschriftung (Label), Radius-, Winkel- und Höhenkote, automatische Bemaßung, Autotext, dauerhafte Hilfslinien, Änderungswolke, Zauberstab für 2D-Konturen | [2D-Annotationen](../Documentation/zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
 | M14 | Modellansichtsoptionen, Override-Regeln, Umbau-Status und -Filter, Darstellen auf Geschossen, Schnitthöhe, Trace & Reference, 3D-Schnitt, Weißmodell, verdeckte Linien, Sonnenschatten, Marker, Masterlayout, Zeichnungstitel, Änderungsliste aus Git, Layer im Layout, Vektorschraffur der Oberfläche | [Pläne](../Documentation/plaene/plaene-README.md#darstellung-nach-archicad) |
 | M15 | Ausgabe über Plansets; Stiftsets als JSON | [Plansets](../Documentation/plaene/plaene-README.md#plansets) |

@@ -180,7 +180,7 @@ test("a blocked deletion and an error of the backend show their message as a toa
     .spyOn(backend, "deleteObjects")
     .mockResolvedValueOnce({
       status: "ok",
-      data: { status: "blocked", report: [], message, state: before.data },
+      data: { status: "blocked", report: [], message, state: before.data, entries: [] },
     })
     .mockResolvedValueOnce({
       status: "error",

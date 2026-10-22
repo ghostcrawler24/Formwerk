@@ -141,8 +141,17 @@ impl OcctConfig {
         // Add path to builtin OCCT
         #[cfg(feature = "builtin")]
         {
-            occt_sys::build_occt();
-            std::env::set_var("DEP_OCCT_ROOT", occt_sys::occt_path().as_os_str());
+            // Formwerk: FORMWERK_OCCT_ROOT names an OpenCascade that is already built, so a
+            // fresh target directory (one per worktree) does not build it again. Unset, occt-sys
+            // builds it as upstream does (CI).
+            println!("cargo:rerun-if-env-changed=FORMWERK_OCCT_ROOT");
+            match std::env::var_os("FORMWERK_OCCT_ROOT") {
+                Some(root) => std::env::set_var("DEP_OCCT_ROOT", root),
+                None => {
+                    occt_sys::build_occt();
+                    std::env::set_var("DEP_OCCT_ROOT", occt_sys::occt_path().as_os_str());
+                }
+            }
         }
 
         let dst =

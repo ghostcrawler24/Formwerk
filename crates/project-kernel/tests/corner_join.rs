@@ -1,4 +1,4 @@
-//! „Ecken zusammenfügen“ (`JoinCorners`): two walls whose axes are not parallel are
+//! „Schnittpunkt“ (`JoinCorners`): two walls whose axes are not parallel are
 //! lengthened or shortened, each at the end nearer to the intersection of their axes, up to
 //! that point, and connected there (Verknüpfung, see `wall_connections.rs`).
 

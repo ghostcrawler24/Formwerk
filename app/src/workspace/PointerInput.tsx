@@ -12,15 +12,18 @@ const LABELS: Readonly<Record<TrackerField, string>> = {
   dy: "Δy",
   x: "X",
   y: "Y",
+  dz: "Höhenunterschied",
 };
 
 /**
  * The tracker (Tracker, Eingabefeld am Zeiger) of `field` over the viewport, at `at` in px
  * from its top left corner, beside the pointer: one input for each field it offers, named
- * „Länge“, „Winkel“, „Δx“, „Δy“, „X“ and „Y“, lengths in the length unit of the project and
- * the angle in degrees, the one with the focus focused. A field holds what is typed; one not
+ * „Länge“, „Winkel“, „Δx“, „Δy“, „X“ and „Y“ (or „Höhenunterschied“ for „Erhöhen“),
+ * lengths in the length unit of the project and the angle in degrees, the one with the focus focused. A field holds what is typed; one not
  * typed shows its live value as placeholder. Enter, Tab, Shift+Tab and Escape go to `field`;
- * Tab moves no focus of the page. A field marked invalid says so to screen readers.
+ * Tab moves no focus of the page. A field marked invalid says so to screen readers. After the
+ * fields stand its readouts (see {@link PointerField.readouts}), read-only inputs named by
+ * them. A `readOnly` tracker focuses nothing and its fields take no keys.
  */
 export function PointerInput({
   field,
@@ -31,9 +34,12 @@ export function PointerInput({
 }) {
   const units = useUnits();
   const inputs = useRef<Partial<Record<TrackerField, HTMLInputElement | null>>>({});
+  const readOnly = field.readOnly === true;
   useLayoutEffect(() => {
-    inputs.current[field.focus]?.focus();
-  }, [field.focus]);
+    if (!readOnly) {
+      inputs.current[field.focus]?.focus();
+    }
+  }, [field.focus, readOnly]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
@@ -50,7 +56,7 @@ export function PointerInput({
 
   return (
     <div
-      className="pointer-input"
+      className={readOnly ? "pointer-input pointer-input-read-only" : "pointer-input"}
       style={at === null ? undefined : { left: `${at.left}px`, top: `${at.top}px` }}
     >
       {field.fields.map((name) => (
@@ -65,12 +71,28 @@ export function PointerInput({
             inputMode="decimal"
             aria-label={LABELS[name]}
             aria-invalid={field.invalid.has(name)}
+            readOnly={readOnly}
+            tabIndex={readOnly ? -1 : undefined}
             value={field.texts[name]}
             placeholder={field.live[name]}
             onChange={(event) => field.onChange(name, event.target.value)}
             onKeyDown={onKeyDown}
           />
           <span>{name === "angle" ? "°" : lengthSymbol(units)}</span>
+        </label>
+      ))}
+      {(field.readouts ?? []).map((readout) => (
+        <label key={readout.name} className="pointer-input-readout">
+          <span className="pointer-input-name">{readout.name}</span>
+          <input
+            className="field-input"
+            type="text"
+            aria-label={readout.name}
+            readOnly
+            tabIndex={-1}
+            value={readout.text}
+          />
+          <span>{readout.unit}</span>
         </label>
       ))}
     </div>

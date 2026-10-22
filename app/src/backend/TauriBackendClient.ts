@@ -4,10 +4,12 @@ import type {
   CadAttributeList,
   ChangeResult,
   CornerMove,
+  Criterion,
   ErrorMessage,
   ModelCommit,
   NewWall,
   ObjectParameter,
+  ObjectTransform,
   ParameterDefinition,
   ParameterSetting,
   ProjectSettings,
@@ -15,7 +17,11 @@ import type {
   RecentProject,
   Result,
   StoreyEntry,
+  WallAdjust,
+  WallChain,
+  WallCurve,
   WallSplit,
+  WallTrim,
 } from "./BackendClient";
 import { commands } from "./bindings";
 
@@ -122,6 +128,21 @@ export class TauriBackendClient implements BackendClient {
     return commands.switchReferenceSides(wallIds);
   }
 
+  selectByCriteria(
+    criteria: Criterion[],
+    storey: string | null,
+  ): Promise<Result<string[], ErrorMessage>> {
+    return commands.selectByCriteria(criteria, storey);
+  }
+
+  transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.transformObjects(transform);
+  }
+
+  offsetWall(wallId: string, distance: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.offsetWall(wallId, distance);
+  }
+
   joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.joinCorners(wallIds);
   }
@@ -132,5 +153,44 @@ export class TauriBackendClient implements BackendClient {
 
   changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.changeStoreys(storeys);
+  }
+
+  moveToStoreys(
+    entityIds: string[],
+    storeys: string[],
+    copy: boolean,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.moveToStoreys(entityIds, storeys, copy);
+  }
+
+  sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.sprayToolPresets(entityId);
+  }
+
+  createWalls(walls: NewWall[], chain: WallChain): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.createWalls(walls, chain);
+  }
+
+  trimWall(wallTrim: WallTrim): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.trimWall(wallTrim);
+  }
+
+  splitObjects(
+    entityIds: string[],
+    line: [[number, number], [number, number]],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.splitObjects(entityIds, line);
+  }
+
+  curveWall(wallCurve: WallCurve): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.curveWall(wallCurve);
+  }
+
+  adjustWalls(wallAdjust: WallAdjust): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.adjustWalls(wallAdjust);
+  }
+
+  multiplyObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.multiplyObjects(transform);
   }
 }

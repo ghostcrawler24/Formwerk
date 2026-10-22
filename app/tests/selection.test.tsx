@@ -76,6 +76,15 @@ const ACROSS_WALL_002 = [
   { clientX: 300, clientY: 40 },
   { clientX: 500, clientY: 120 },
 ] as const;
+/** Rectangles from corner to corner, 640 × 80 px, around the whole of one wall each. */
+const AROUND_WALL_001 = [
+  { clientX: 80, clientY: 480 },
+  { clientX: 720, clientY: 560 },
+] as const;
+const AROUND_WALL_002 = [
+  { clientX: 80, clientY: 40 },
+  { clientX: 720, clientY: 120 },
+] as const;
 
 /**
  * Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools
@@ -169,7 +178,38 @@ test("a rectangle selects the walls it touches instead of the selection, with Sh
   expect(called()).toEqual([]);
 });
 
-test("while dragging, the plan previews the rectangle; once released or cancelled, it does not", async () => {
+test("with the Auswahlmethode „vollständig enthalten“ a rectangle selects only the walls it contains, with Shift in addition; „berührt“ is the start", async () => {
+  const plan = await openPlan(musterhausBackend());
+  const method = await selectionMethodField();
+  expect(method).toHaveDisplayValue("berührt");
+  expect(within(method).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "berührt",
+    "vollständig enthalten",
+  ]);
+
+  fireEvent.change(method, { target: { value: "contained" } });
+  expect(await selectionMethodField()).toHaveDisplayValue("vollständig enthalten");
+
+  // Across the middle of wall-001 it only touches it: nothing is selected.
+  fireEvent.click(plan, ON_WALL_002);
+  drag(plan, ...ACROSS_WALL_001);
+  expect(viewportContent(plan)?.highlightedIds).toEqual([]);
+
+  drag(plan, ...AROUND_WALL_001);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  drag(plan, ...AROUND_WALL_002, { shiftKey: true });
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
+  // With Shift, a rectangle that contains nothing leaves the selection as it is.
+  drag(plan, ...ACROSS_WALL_001, { shiftKey: true });
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
+
+  // Back on „berührt“, the rectangle across the middle selects the wall again.
+  fireEvent.change(await selectionMethodField(), { target: { value: "touched" } });
+  drag(plan, ...ACROSS_WALL_001);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+});
+
+test("while dragging, the plan previews the rectangle, dashed with „berührt“ and solid with „vollständig enthalten“; once released or cancelled, it does not", async () => {
   await openPlan(musterhausBackend());
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
   // The Obergeschoss has no walls: its plan shows the project origin in its middle at
@@ -180,11 +220,11 @@ test("while dragging, the plan previews the rectangle; once released or cancelle
   fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, clientX: 450, clientY: 350 });
   fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, clientX: 500, clientY: 200 });
   expect(viewportContent(plan)?.preview).toEqual([
-    { kind: "rectangle", corners: [near(1, -1), near(2, 2)] },
+    { kind: "rectangle", corners: [near(1, -1), near(2, 2)], dashed: true },
   ]);
   fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, clientX: 550, clientY: 100 });
   expect(viewportContent(plan)?.preview).toEqual([
-    { kind: "rectangle", corners: [near(1, -1), near(3, 4)] },
+    { kind: "rectangle", corners: [near(1, -1), near(3, 4)], dashed: true },
   ]);
   fireEvent.pointerUp(plan, { button: 0, buttons: 0, pointerId: 1, clientX: 550, clientY: 100 });
   fireEvent.click(plan, { button: 0, clientX: 550, clientY: 100 });
@@ -196,6 +236,15 @@ test("while dragging, the plan previews the rectangle; once released or cancelle
   expect(viewportContent(plan)?.preview).toHaveLength(1);
   fireEvent.pointerCancel(plan, { pointerId: 1, clientX: 500, clientY: 200 });
   expect(viewportContent(plan)?.preview).toEqual([]);
+
+  // The method holds for every floor plan: chosen here, the rectangle is solid.
+  fireEvent.change(await selectionMethodField(), { target: { value: "contained" } });
+  fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, clientX: 450, clientY: 350 });
+  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, clientX: 500, clientY: 200 });
+  expect(viewportContent(plan)?.preview).toEqual([
+    { kind: "rectangle", corners: [near(1, -1), near(2, 2)], dashed: false },
+  ]);
+  fireEvent.pointerCancel(plan, { pointerId: 1, clientX: 500, clientY: 200 });
 });
 
 test("Q switches to „Auswahl“ and W to „Wand“, but not in an input field, in a dialog or with Ctrl; Escape at „Wand“ without a wall begun goes back to „Auswahl“", async () => {
@@ -292,6 +341,14 @@ async function expectTool(name: "Auswahl" | "Wand"): Promise<void> {
       String(tool === name),
     );
   }
+}
+
+/** The field „Auswahlmethode“ of the infobox, once it is there. */
+async function selectionMethodField(): Promise<HTMLSelectElement> {
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  return (await within(infobox).findByRole("combobox", {
+    name: "Auswahlmethode",
+  })) as HTMLSelectElement;
 }
 
 /** A point on the screen, as pointer events give it. */

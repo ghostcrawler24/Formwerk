@@ -50,6 +50,26 @@ impl AxisArc {
         })
     }
 
+    /// The arc angle (degrees, as [`AxisArc::new`] takes it) of the arc from `start` to
+    /// `end` that runs through `point`: 360° less twice the angle at `point` between `start`
+    /// and `end` (inscribed angle), positive if `point` lies to the left of the chord. 0 for
+    /// a point on the line through `start` and `end`, through which no arc runs, and for an
+    /// axis of length zero; nearly 0 for a point near the chord between the ends, nearly
+    /// ±360° for one far away.
+    pub fn angle_through(start: [f64; 2], end: [f64; 2], point: [f64; 2]) -> f64 {
+        let chord = [end[0] - start[0], end[1] - start[1]];
+        let to_point = [point[0] - start[0], point[1] - start[1]];
+        let side = chord[0] * to_point[1] - chord[1] * to_point[0];
+        if side == 0.0 || !side.is_finite() {
+            return 0.0;
+        }
+        let [a, b] = [start, end].map(|p| [p[0] - point[0], p[1] - point[1]]);
+        let inscribed = (a[0] * b[1] - a[1] * b[0])
+            .abs()
+            .atan2(a[0] * b[0] + a[1] * b[1]);
+        (360.0 - 2.0 * inscribed.to_degrees()).copysign(side)
+    }
+
     pub fn centre(&self) -> [f64; 2] {
         self.centre
     }
@@ -136,6 +156,34 @@ impl AxisArc {
         let turned = (self.sweep.signum() * (angle - self.start_angle)).rem_euclid(2.0 * PI);
         let across = (self.radius - offset[0].hypot(offset[1])) * self.sweep.signum();
         (turned * self.radius, across)
+    }
+
+    /// Where the infinite line through `point` in the direction `direction` (not zero)
+    /// crosses the arc: how far along the arc from its start (as [`AxisArc::point`] takes
+    /// it), strictly between 0 and its length, in increasing order; none for a line beside
+    /// the circle or touching it.
+    pub fn line_crossings(&self, point: [f64; 2], direction: [f64; 2]) -> Vec<f64> {
+        let length = direction[0].hypot(direction[1]);
+        let unit = [direction[0] / length, direction[1] / length];
+        let to_centre = [self.centre[0] - point[0], self.centre[1] - point[1]];
+        let foot = to_centre[0] * unit[0] + to_centre[1] * unit[1];
+        let beside = unit[0] * to_centre[1] - unit[1] * to_centre[0];
+        let half_chord_squared = self.radius * self.radius - beside * beside;
+        // Also for NaN: no crossing.
+        if half_chord_squared.is_nan() || half_chord_squared <= 0.0 {
+            return Vec::new();
+        }
+        let half_chord = half_chord_squared.sqrt();
+        let mut alongs = [foot - half_chord, foot + half_chord]
+            .into_iter()
+            .map(|at| {
+                self.locate([point[0] + at * unit[0], point[1] + at * unit[1]])
+                    .0
+            })
+            .filter(|along| *along > 0.0 && *along < self.length())
+            .collect::<Vec<_>>();
+        alongs.sort_by(f64::total_cmp);
+        alongs
     }
 
     fn angle_at(&self, along: f64) -> f64 {

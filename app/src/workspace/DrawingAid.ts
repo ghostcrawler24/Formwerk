@@ -5,7 +5,10 @@ import {
   axisArc,
   axisPoint,
   facesAcrossAxis,
+  lineCrossing,
+  PARALLEL_SINE,
   pointBeside,
+  roundCoordinate,
   wallLength,
   type PlanAxis,
 } from "../plan/WallPlan";
@@ -260,7 +263,7 @@ function snapToEdge(
  * within its tolerance; `+ 0` turns −0 into 0.
  */
 function toNanometres([x, y]: readonly [number, number]): ProjectPoint {
-  return { x: Math.round(x * 1e9) / 1e9 + 0, y: Math.round(y * 1e9) / 1e9 + 0 };
+  return { x: roundCoordinate(x), y: roundCoordinate(y) };
 }
 
 /**
@@ -385,30 +388,6 @@ function snapToPerpendicular(
   });
   const nearest = nearestTo(feet, target, ({ at }) => at);
   return nearest === null ? null : onBody(nearest);
-}
-
-/**
- * Parallel within this sine of the angle between two lines, for the intersection snap and
- * for „Messen“ between two walls.
- */
-export const PARALLEL_SINE = 1e-9;
-
-/**
- * Where the straight lines through the points of `a` and of `b`, e.g. the axes of two walls,
- * extended without end, cross, as [x, y]; `null` for lines parallel within
- * {@link PARALLEL_SINE}.
- */
-export function lineCrossing(a: PlanAxis, b: PlanAxis): [number, number] | null {
-  const [[ax, ay], [aEndX, aEndY]] = a;
-  const [[bx, by], [bEndX, bEndY]] = b;
-  const [adx, ady] = [aEndX - ax, aEndY - ay];
-  const [bdx, bdy] = [bEndX - bx, bEndY - by];
-  const cross = adx * bdy - ady * bdx;
-  if (Math.abs(cross) <= PARALLEL_SINE * Math.hypot(adx, ady) * Math.hypot(bdx, bdy)) {
-    return null;
-  }
-  const share = ((bx - ax) * bdy - (by - ay) * bdx) / cross;
-  return [ax + share * adx, ay + share * ady];
 }
 
 /**
@@ -965,7 +944,11 @@ function trackerValues(
  * Length and angle from `origin` to `point` in `units`: the angle counter-clockwise from +x
  * in [0°, 360°), 0° for no length, and one that is written as 360° is written as 0°.
  */
-function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUnits): LiveValues {
+export function liveValues(
+  origin: ProjectPoint,
+  point: ProjectPoint,
+  units: ProjectUnits,
+): LiveValues {
   const dx = point.x - origin.x;
   const dy = point.y - origin.y;
   const length = Math.hypot(dx, dy);

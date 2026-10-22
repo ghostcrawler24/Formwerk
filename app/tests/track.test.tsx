@@ -270,6 +270,26 @@ test("Escape first clears the kept points, then goes on in its order; „Benutze
   expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("Escape ends the measurement at once, also after resting on a snap point, and clears the track with it (US 141)", async () => {
+  const plan = await openPlan();
+  fireEvent.click(toolButton("Messen"));
+  fireEvent.click(plan, at(6, -3));
+  const lines = () =>
+    (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "line");
+
+  dwell(plan, NEAR_END);
+  expect(lines()).toHaveLength(1);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+
+  expect(lines()).toEqual([]);
+  expect(screen.getByRole("contentinfo")).toHaveTextContent("Messen: Anfangspunkt klicken.");
+  move(plan, { clientX: 650, clientY: 295 });
+  expect(guides(plan)).toEqual([]);
+  expect(toolButton("Messen")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("with Alt, no track line snaps", async () => {
   const plan = await openPlan();
 

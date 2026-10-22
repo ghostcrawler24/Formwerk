@@ -1,0 +1,620 @@
+import { useEffect, useRef, useState } from "react";
+
+import type {
+  CadAttributeEdit,
+  CadAttributeEntry,
+  CadAttributeKind,
+  CadAttributeList,
+  Criterion,
+  ParameterSetting,
+  ProjectState,
+  ProjectUnits,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { useAction, useLayoutContract } from "../layout/contract";
+import { createdIds, type ChangeHandler } from "./Changes";
+import type { SelectionUpdate } from "./Selection";
+import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
+
+/** The id of the panel *Suchen & Auswählen* in the layout contract. */
+export const FIND_SELECT_PANEL = "find-select";
+
+/** Title of the panel *Suchen & Auswählen*. */
+export const FIND_SELECT_TITLE = "Suchen & Auswählen";
+
+/** The fields of a criterion (see `Criterion` in the kernel). */
+type CriterionField =
+  | "type"
+  | "layer"
+  | "assembly"
+  | "buildingMaterial"
+  | "storey"
+  | "height"
+  | "thickness"
+  | "name";
+
+/** The operators of a criterion. */
+type CriterionOperator = "is" | "isNot" | "lessThan" | "greaterThan" | "contains";
+
+/**
+ * What the value of a field is: a type, an entry of a kind of CAD Attribute (or none), a
+ * Storey, a length in the units of the project or a text.
+ */
+type ValueKind =
+  | { readonly kind: "type" }
+  | { readonly kind: "attribute"; readonly attribute: CadAttributeKind }
+  | { readonly kind: "storey" }
+  | { readonly kind: "length" }
+  | { readonly kind: "text" };
+
+/** The fields in the order the panel offers them, with their names, operators and values. */
+const FIELDS: readonly {
+  readonly field: CriterionField;
+  readonly label: string;
+  readonly operators: readonly CriterionOperator[];
+  readonly value: ValueKind;
+}[] = [
+  { field: "type", label: "Typ", operators: ["is", "isNot"], value: { kind: "type" } },
+  {
+    field: "layer",
+    label: "Layer",
+    operators: ["is", "isNot"],
+    value: { kind: "attribute", attribute: "layer" },
+  },
+  {
+    field: "assembly",
+    label: "Aufbau",
+    operators: ["is", "isNot"],
+    value: { kind: "attribute", attribute: "assembly" },
+  },
+  {
+    field: "buildingMaterial",
+    label: "Baustoff",
+    operators: ["is", "isNot"],
+    value: { kind: "attribute", attribute: "buildingMaterial" },
+  },
+  { field: "storey", label: "Geschoss", operators: ["is", "isNot"], value: { kind: "storey" } },
+  {
+    field: "height",
+    label: "Höhe",
+    operators: ["is", "isNot", "lessThan", "greaterThan"],
+    value: { kind: "length" },
+  },
+  {
+    field: "thickness",
+    label: "Dicke",
+    operators: ["is", "isNot", "lessThan", "greaterThan"],
+    value: { kind: "length" },
+  },
+  { field: "name", label: "Name", operators: ["is", "isNot", "contains"], value: { kind: "text" } },
+];
+
+const OPERATOR_LABELS: Readonly<Record<CriterionOperator, string>> = {
+  is: "ist",
+  isNot: "ist nicht",
+  lessThan: "kleiner als",
+  greaterThan: "größer als",
+  contains: "enthält",
+};
+
+/** The object types a criterion on `type` can name: every component of M3.3 is a wall. */
+const TYPES: readonly { readonly value: string; readonly label: string }[] = [
+  { value: "wall", label: "Wand" },
+];
+
+/** The option for none of a kind of CAD Attribute, value `null` (e.g. direct thickness). */
+const NONE = "";
+
+/**
+ * One row of the panel: a criterion as it is being edited. `value` is the chosen option (an
+ * ID, `NONE` for none, a type, a Storey) or the typed text (a length, a name).
+ */
+interface CriterionRow {
+  readonly key: number;
+  readonly field: CriterionField;
+  readonly operator: CriterionOperator;
+  readonly value: string;
+}
+
+/** The criteria the panel starts with: „Typ ist Wand“. */
+const START: readonly Criterion[] = [{ field: "type", operator: "is", value: "wall" }];
+
+/** The choices of the rows: the entries of the CAD Attributes and the Storeys. */
+interface Choices {
+  readonly attributes: readonly CadAttributeList[];
+  readonly storeys: ProjectState["storeys"];
+}
+
+/**
+ * The panel *Suchen & Auswählen* (#160), like *Suchen & Auswählen* of Archicad: criteria as
+ * rows of field, operator (Vergleich) and value, which all hold together; a row is added
+ * with „Kriterium hinzufügen“ and taken out with its „Entfernen“. The values of Layer,
+ * Aufbau and Baustoff are chosen from the entries of the project (`cadAttributes`, loaded
+ * anew with every new `project`, so they follow „Attribute ändern“), with „keiner“ for
+ * none; those of Geschoss from its Storeys; Höhe and Dicke are typed in the length unit of
+ * the project, Name as a text.
+ *
+ * „Auswählen“, „Hinzufügen“ and „Abziehen“ send the criteria to „nach Kriterien
+ * auswählen“ (`selectByCriteria`), which the core evaluates, for the Storey of the view
+ * shown (every Storey in 3D), and replace the selection of that view with the hits, add
+ * them to it or take them out of it; the panel then shows how many components were hit.
+ * With a Markierungsbereich (#162), only the hits that touch it count, in 3D those it shows
+ * (see `SelectionTarget.within`).
+ * It is a selection, no change and no Undo Step. A value that is no length marks its field
+ * and sends nothing; an error of the backend goes to `handleChange`, which shows its
+ * message, and the selection stays. While the backend works on it, a second run sends
+ * nothing. Without a view shown, the buttons are greyed out.
+ *
+ * Above the rows, the criteria can be kept as a Kriterien-Set (#161), an entry of
+ * `cad/criteria.json`: choosing a set from „Kriterien-Set“ puts its name into „Name des
+ * Sets“ and its criteria into the rows; „Neues Set“ keeps the rows. „Set speichern“ saves
+ * the rows under the name, into the chosen set or as a new one, which is then chosen; „Set
+ * umbenennen“ gives the chosen set the name, „Set löschen“ deletes it. Each is one
+ * `changeCadAttributes`, the Undo Step „Attribute ändern“, its answer goes to
+ * `handleChange`. Without a name, nothing is saved or renamed; a value that is no length
+ * marks its field and saves nothing.
+ *
+ * It offers the command „Suchen & Auswählen“, which shows the panel (and its side, if
+ * hidden) and goes to its first field.
+ */
+export function FindSelectPanel({
+  project,
+  targets,
+  handleChange,
+}: {
+  project: ProjectState;
+  targets: SelectionTargets;
+  handleChange: ChangeHandler;
+}) {
+  const backend = useBackend();
+  const contract = useLayoutContract();
+  useAction({
+    id: "find-select",
+    label: FIND_SELECT_TITLE,
+    title: "Suchen & Auswählen: nach Eigenschaften auswählen",
+    group: "command",
+    run: () => contract.showPanel(FIND_SELECT_PANEL),
+  });
+  const units = useUnits();
+  const target = useCurrentSelectionTarget(targets);
+  const attributes = useCadAttributes(project);
+  const choices: Choices = { attributes, storeys: project.storeys };
+  const nextKey = useRef(0);
+  const newKey = () => nextKey.current++;
+  const [rows, setRows] = useState<readonly CriterionRow[]>(() =>
+    rowsOf(START, units, newKey),
+  );
+  // Whether a run found invalid values: from then on, every invalid one is marked.
+  const [tried, setTried] = useState(false);
+  const [hits, setHits] = useState<number | null>(null);
+  const running = useRef(false);
+  const sets = attributes.find((list) => list.kind === "criteriaSet")?.entries ?? [];
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  // A set that is gone, e.g. after Rückgängig, is no longer chosen.
+  const chosen = sets.find((set) => set.id === chosenId) ?? null;
+  const [name, setName] = useState("");
+  const named = name.trim();
+  const saving = useRef(false);
+
+  const change = (key: number, update: (row: CriterionRow) => CriterionRow) =>
+    setRows((current) => current.map((row) => (row.key === key ? update(row) : row)));
+
+  function choose(id: string): void {
+    const set = sets.find((candidate) => candidate.id === id) ?? null;
+    setChosenId(set?.id ?? null);
+    setName(set?.name ?? "");
+    if (set !== null) {
+      setRows(rowsOf(criteriaOf(set), units, newKey));
+      setTried(false);
+      setHits(null);
+    }
+  }
+
+  /** Sends `edit` as „Attribute ändern“; accepted, `then` gets the IDs it created. */
+  async function sendEdit(
+    edit: CadAttributeEdit,
+    then: (created: string[]) => void,
+  ): Promise<void> {
+    if (saving.current) {
+      return;
+    }
+    saving.current = true;
+    try {
+      const result = await backend.changeCadAttributes([edit]);
+      if (handleChange(result) === "accepted") {
+        then(createdIds(result));
+      }
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  function save(): void {
+    const criteria = rows.map((row) => criterionOf(row, units));
+    if (named === "") {
+      return;
+    }
+    if (criteria.some((criterion) => criterion === null)) {
+      setTried(true);
+      return;
+    }
+    const settings: ParameterSetting[] = [
+      { key: "name", value: named },
+      { key: "criteria", value: criteriaRows(criteria as Criterion[]) },
+    ];
+    void sendEdit(
+      chosen === null
+        ? { action: "create", kind: "criteriaSet", settings }
+        : { action: "change", id: chosen.id, settings },
+      (created) => {
+        if (created.length > 0) {
+          setChosenId(created[0]);
+        }
+      },
+    );
+  }
+
+  async function run(how: SelectionUpdate): Promise<void> {
+    if (target === null || running.current) {
+      return;
+    }
+    const criteria = rows.map((row) => criterionOf(row, units));
+    if (criteria.some((criterion) => criterion === null)) {
+      setTried(true);
+      return;
+    }
+    running.current = true;
+    try {
+      const found = await backend.selectByCriteria(criteria as Criterion[], target.storeyId);
+      if (found.status === "error") {
+        handleChange(found);
+        return;
+      }
+      // In a floor plan with a Markierungsbereich, only the hits that touch it.
+      const kept = target.within(found.data);
+      target.select(kept, how);
+      setHits(kept.length);
+    } finally {
+      running.current = false;
+    }
+  }
+
+  return (
+    <div className="find-select">
+      <div className="find-select-set">
+        <select
+          className="field-input"
+          aria-label="Kriterien-Set"
+          value={chosen?.id ?? ""}
+          onChange={(event) => choose(event.target.value)}
+        >
+          <option value="">Neues Set</option>
+          {sets.map((set) => (
+            <option key={set.id} value={set.id}>
+              {set.name}
+            </option>
+          ))}
+        </select>
+        <input
+          className="field-input"
+          aria-label="Name des Sets"
+          placeholder="Name des Sets"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <div className="find-select-buttons">
+          <button type="button" className="btn" disabled={named === ""} onClick={save}>
+            Set speichern
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={chosen === null || named === ""}
+            onClick={() =>
+              chosen !== null &&
+              void sendEdit(
+                { action: "change", id: chosen.id, settings: [{ key: "name", value: named }] },
+                () => {},
+              )
+            }
+          >
+            Set umbenennen
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={chosen === null}
+            onClick={() =>
+              chosen !== null &&
+              void sendEdit({ action: "delete", id: chosen.id }, () => {
+                setChosenId(null);
+                setName("");
+              })
+            }
+          >
+            Set löschen
+          </button>
+        </div>
+      </div>
+      <ol className="find-select-rows" aria-label="Kriterien">
+        {rows.map((row) => (
+          <li key={row.key} className="find-select-row">
+            <CriterionEditor
+              row={row}
+              choices={choices}
+              units={units}
+              marked={(tried || row.value !== "") && criterionOf(row, units) === null}
+              onChange={(update) => change(row.key, update)}
+            />
+            <button
+              type="button"
+              className="btn"
+              aria-label="Kriterium entfernen"
+              title="Kriterium entfernen"
+              onClick={() => setRows((current) => current.filter((other) => other.key !== row.key))}
+            >
+              ×
+            </button>
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        className="btn"
+        onClick={() =>
+          setRows((current) => [...current, newRow("type", newKey(), choices, target)])
+        }
+      >
+        Kriterium hinzufügen
+      </button>
+      <div className="find-select-buttons">
+        {(
+          [
+            ["replace", "Auswählen"],
+            ["add", "Hinzufügen"],
+            ["remove", "Abziehen"],
+          ] as const
+        ).map(([how, label]) => (
+          <button
+            key={how}
+            type="button"
+            className={how === "replace" ? "btn primary" : "btn"}
+            disabled={target === null}
+            onClick={() => void run(how)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="find-select-hits" role="status">
+        {hits === null ? "" : `${hits} Treffer`}
+      </p>
+    </div>
+  );
+}
+
+/** The field, operator and value of one row. */
+function CriterionEditor({
+  row,
+  choices,
+  units,
+  marked,
+  onChange,
+}: {
+  row: CriterionRow;
+  choices: Choices;
+  units: ProjectUnits;
+  marked: boolean;
+  onChange: (update: (row: CriterionRow) => CriterionRow) => void;
+}) {
+  const field = fieldOf(row.field);
+  const value = field.value;
+  return (
+    <>
+      <select
+        className="field-input"
+        aria-label="Feld"
+        value={row.field}
+        onChange={(event) => {
+          const chosen = event.target.value as CriterionField;
+          onChange((current) => newRow(chosen, current.key, choices, null));
+        }}
+      >
+        {FIELDS.map(({ field: name, label }) => (
+          <option key={name} value={name}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <select
+        className="field-input"
+        aria-label="Vergleich"
+        value={row.operator}
+        onChange={(event) => {
+          const operator = event.target.value as CriterionOperator;
+          onChange((current) => ({ ...current, operator }));
+        }}
+      >
+        {field.operators.map((operator) => (
+          <option key={operator} value={operator}>
+            {OPERATOR_LABELS[operator]}
+          </option>
+        ))}
+      </select>
+      {value.kind === "length" || value.kind === "text" ? (
+        <span className="find-select-value">
+          <input
+            className="field-input"
+            aria-label="Wert"
+            aria-invalid={marked}
+            value={row.value}
+            onChange={(event) => {
+              const text = event.target.value;
+              onChange((current) => ({ ...current, value: text }));
+            }}
+          />
+          {value.kind === "length" ? <span>{lengthSymbol(units)}</span> : null}
+        </span>
+      ) : (
+        <select
+          className="field-input"
+          aria-label="Wert"
+          value={row.value}
+          onChange={(event) => {
+            const chosen = event.target.value;
+            onChange((current) => ({ ...current, value: chosen }));
+          }}
+        >
+          {optionsOf(value, choices).map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </>
+  );
+}
+
+function fieldOf(field: CriterionField): (typeof FIELDS)[number] {
+  return FIELDS.find((entry) => entry.field === field) ?? FIELDS[0];
+}
+
+/** What can be chosen as the value of a field that offers a list. */
+function optionsOf(
+  value: ValueKind,
+  choices: Choices,
+): readonly { readonly value: string; readonly label: string }[] {
+  switch (value.kind) {
+    case "type":
+      return TYPES;
+    case "storey":
+      return choices.storeys.map((storey) => ({ value: storey.id, label: storey.name }));
+    case "attribute":
+      return [
+        ...(choices.attributes.find((list) => list.kind === value.attribute)?.entries ?? []).map(
+          (entry) => ({ value: entry.id, label: entry.name }),
+        ),
+        { value: NONE, label: "keiner" },
+      ];
+    default:
+      return [];
+  }
+}
+
+/**
+ * A new row on `field` with `is` and its first value: the type „Wand“, the first entry (or
+ * none), the Storey of the view `target` (or the first), an empty text.
+ */
+function newRow(
+  field: CriterionField,
+  key: number,
+  choices: Choices,
+  target: { readonly storeyId: string | null } | null,
+): CriterionRow {
+  const value = fieldOf(field).value;
+  const first =
+    value.kind === "storey" && target?.storeyId != null
+      ? target.storeyId
+      : (optionsOf(value, choices)[0]?.value ?? "");
+  return { key, field, operator: "is", value: first };
+}
+
+/**
+ * `criteria` as rows, e.g. those the panel starts with; a length in the units of the
+ * project, `null` as none.
+ */
+function rowsOf(
+  criteria: readonly Criterion[],
+  units: ProjectUnits,
+  newKey: () => number,
+): CriterionRow[] {
+  return criteria.map((criterion) => {
+    const field = fieldOf(criterion.field as CriterionField);
+    const value =
+      criterion.value === null
+        ? NONE
+        : field.value.kind === "length" && typeof criterion.value === "number"
+          ? lengthText(criterion.value, units)
+          : String(criterion.value);
+    return {
+      key: newKey(),
+      field: field.field,
+      operator: criterion.operator as CriterionOperator,
+      value,
+    };
+  });
+}
+
+/** The criterion of `row`; `null` if its value is invalid (a length that is no number). */
+function criterionOf(row: CriterionRow, units: ProjectUnits): Criterion | null {
+  const value = fieldOf(row.field).value;
+  switch (value.kind) {
+    case "length": {
+      const metres = parseLength(row.value, units);
+      return metres === null ? null : { field: row.field, operator: row.operator, value: metres };
+    }
+    case "attribute":
+      return {
+        field: row.field,
+        operator: row.operator,
+        value: row.value === NONE ? null : row.value,
+      };
+    default:
+      return { field: row.field, operator: row.operator, value: row.value };
+  }
+}
+
+/**
+ * The criteria of the Kriterien-Set `set`, from the rows of its parameter `criteria` (a row
+ * of field, operator and value per criterion, see `criteriaRows`).
+ */
+function criteriaOf(set: CadAttributeEntry): Criterion[] {
+  const rows = set.values.find((value) => value.key === "criteria")?.value;
+  if (!Array.isArray(rows)) {
+    return [];
+  }
+  return rows.map((row) => {
+    const cell = (key: string) => row.find((setting) => setting.key === key)?.value ?? null;
+    const value = cell("value");
+    return {
+      field: String(cell("field")),
+      operator: String(cell("operator")),
+      value: typeof value === "number" || typeof value === "string" ? value : null,
+    };
+  });
+}
+
+/**
+ * `criteria` as the value of the parameter `criteria` of a Kriterien-Set; the panel makes
+ * values of numbers, texts and `null` only, so another kind of JSON value stays empty.
+ */
+function criteriaRows(criteria: readonly Criterion[]): ParameterSetting[][] {
+  return criteria.map(({ field, operator, value }) => [
+    { key: "field", value: field },
+    { key: "operator", value: operator },
+    { key: "value", value: typeof value === "number" || typeof value === "string" ? value : null },
+  ]);
+}
+
+/**
+ * The CAD Attributes of the open project (`cadAttributes`), loaded anew with every new
+ * `project`; none until loaded or if the backend cannot give them.
+ */
+function useCadAttributes(project: ProjectState): readonly CadAttributeList[] {
+  const backend = useBackend();
+  const [attributes, setAttributes] = useState<readonly CadAttributeList[]>([]);
+  useEffect(() => {
+    let current = true;
+    void backend.cadAttributes().then((loaded) => {
+      if (current) {
+        setAttributes(loaded.status === "ok" ? loaded.data : []);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project]);
+  return attributes;
+}

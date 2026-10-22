@@ -146,6 +146,12 @@ impl<'a> IdAssignment<'a> {
 
 /// Prefix and number of an ID of the form `<prefix>-<digits>`, e.g. `("wall", 7)` for
 /// `wall-007`; `None` for any other ID, such as `storey-ground`.
+/// The prefix of an ID of the form `<prefix>-<digits>`, e.g. `wall` of `wall-007`; `None`
+/// for an ID of another form.
+pub(crate) fn id_prefix(id: &str) -> Option<&str> {
+    numbered_id(id).map(|(prefix, _)| prefix)
+}
+
 fn numbered_id(id: &str) -> Option<(&str, u64)> {
     let (prefix, digits) = id.rsplit_once('-')?;
     if prefix.is_empty() || digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {

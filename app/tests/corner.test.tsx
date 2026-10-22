@@ -54,9 +54,9 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   return plan;
 }
 
-/** The Pet Palette, were one open; there is none any more. */
+/** The Pet Palette beside the click on a hotspot, if open (#143). */
 function palette(): HTMLElement | null {
-  return screen.queryByRole("menu", { name: "Pet Palette" });
+  return screen.queryByRole("toolbar", { name: "Pet Palette" });
 }
 
 /** Selects wall-002 and clicks at its end, which starts „Ecke verschieben“ directly. */
@@ -65,17 +65,18 @@ function startAtEnd(plan: HTMLElement): void {
   fireEvent.click(plan, AT_END_OF_WALL_002);
 }
 
-test("a click on an end point of a selected wall starts „Ecke verschieben“ directly, without a palette; a click on its body starts a move", async () => {
+test("a click on an end point of a selected wall starts „Ecke verschieben“ directly, the Pet Palette beside it; a click on its body starts a move", async () => {
   const plan = await openPlan(musterhausBackend());
   const statusbar = screen.getByRole("contentinfo");
 
   startAtEnd(plan);
-  expect(palette()).toBeNull();
+  expect(palette()).not.toBeNull();
   expect(statusbar).toHaveTextContent("Neues Ende klicken, Escape bricht ab.");
 
   fireEvent.keyDown(document.body, { key: "Escape" });
-  fireEvent.click(plan, ON_WALL_002);
   expect(palette()).toBeNull();
+  fireEvent.click(plan, ON_WALL_002);
+  expect(palette()).not.toBeNull();
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
 });
 
@@ -86,7 +87,7 @@ test("a click on the end and one more click move the end to the click to the mil
   const statusbar = screen.getByRole("contentinfo");
   startAtEnd(plan);
 
-  expect(palette()).toBeNull();
+  expect(palette()).not.toBeNull();
   expect(statusbar).toHaveTextContent("Neues Ende klicken, Escape bricht ab.");
   fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
   // The outline of wall-002 from (2, 0) to the pointer, 0.24 m thick around its axis.

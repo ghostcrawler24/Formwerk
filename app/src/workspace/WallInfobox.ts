@@ -12,13 +12,15 @@ import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
 import type { ChangeHandler } from "./Changes";
 import type { Selection } from "./Selection";
+import { WALL_METHODS, type WallMethod } from "./WallMethods";
 import type { WallPresets, WallTool } from "./WallTool";
 import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
 
 /**
  * The infobox of a view while the calling component is mounted. With `wallTool` (while the
- * tool „Wand“ is on), even without a selection, the fields of {@link wallFields} for the
- * next wall it draws, from its Werkzeug-Voreinstellungen (see {@link presetSource}); a change
+ * tool „Wand“ is on), even without a selection, first the field „Methode“ (a choice of the
+ * Konstruktionsmethoden, see {@link methodField}), then the fields of {@link wallFields} for
+ * the next wall it draws, from its Werkzeug-Voreinstellungen (see {@link presetSource}); a change
  * there saves the presets (`saveToolPresets`), changes nothing in the project and is no Undo
  * Step, and an error of the backend goes to `handleChange`. Otherwise, with exactly one component
  * selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in the
@@ -40,7 +42,7 @@ export function useWallInfobox({
 }: {
   selection: Selection;
   walls: readonly SceneWall[];
-  wallTool: Pick<WallTool, "presets" | "savePresets"> | null;
+  wallTool: Pick<WallTool, "presets" | "savePresets" | "method" | "chooseMethod"> | null;
   onChange: () => void;
   switchReferenceSide: () => void;
   handleChange: ChangeHandler;
@@ -56,8 +58,8 @@ export function useWallInfobox({
   const fields =
     wallTool !== null
       ? presets === null
-        ? []
-        : wallFields(presetSource(presets, assemblies), format, {
+        ? [methodField(wallTool.method, wallTool.chooseMethod)]
+        : [methodField(wallTool.method, wallTool.chooseMethod), ...wallFields(presetSource(presets, assemblies), format, {
             parameter: async (key, value) => {
               const saved = await wallTool.savePresets([{ key, value }]);
               if (saved.status === "error") {
@@ -75,7 +77,7 @@ export function useWallInfobox({
                 handleChange(saved);
               }
             },
-          })
+          })]
       : wall === undefined || loaded === null
         ? []
         : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded }, format, {
@@ -86,6 +88,27 @@ export function useWallInfobox({
           referenceSide: switchReferenceSide,
         });
   useInfobox(fields);
+}
+
+/**
+ * The field „Methode“ of the wall tool: a choice of the Konstruktionsmethoden in the order of
+ * the palette at the pointer, `method` chosen; a new one goes to `onChoose`, for the session,
+ * not to the project.
+ */
+function methodField(method: WallMethod, onChoose: (method: WallMethod) => void): InfoboxField {
+  return {
+    kind: "choice",
+    id: "method",
+    label: "Methode",
+    value: method,
+    options: WALL_METHODS.map(({ value, label }) => ({ value, label })),
+    onChoose: (value) => {
+      const chosen = WALL_METHODS.find((rule) => rule.value === value);
+      if (chosen !== undefined) {
+        onChoose(chosen.value);
+      }
+    },
+  };
 }
 
 /** The parameter list of the wall and the values of one wall, from the backend. */

@@ -1,17 +1,18 @@
-//! „Ecken zusammenfügen“: two walls whose axes are not parallel in plan are lengthened or
-//! shortened up to the intersection of their axes and connected there (Verknüpfung, see
-//! `connection.rs`). Each wall moves the end of its axis nearer to the intersection, x and
-//! y only, rounded to 1e-9 m; z and everything else in its record stay. A moved end leaves
-//! the walls it was connected to, so those connections dissolve, in both walls.
+//! „Schnittpunkt“ (until M3.3 „Ecken zusammenfügen“): two walls whose axes are not parallel
+//! in plan are lengthened or shortened up to the intersection of their axes and connected
+//! there (Verknüpfung, see `connection.rs`). Each wall moves the end of its axis nearer to
+//! the intersection, x and y only, rounded to 1e-9 m; z and everything else in its record
+//! stay. A moved end leaves the walls it was connected to, so those connections dissolve,
+//! in both walls.
 
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
 use crate::numerical_interpretation::round_coordinate;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// Below this sine of the angle between the two axes they count as parallel. The UI greys
-/// „Ecken zusammenfügen“ out by the same rule (`PARALLEL_SINE` in
+/// „Schnittpunkt“ out by the same rule (`PARALLEL_SINE` in
 /// `app/src/workspace/CornerJoin.ts`); change both together.
-const PARALLEL_SINE: f64 = 1e-9;
+pub(crate) const PARALLEL_SINE: f64 = 1e-9;
 
 /// The records of the walls `wall_ids` joined at the intersection of their axes: the two
 /// walls in the order given, then those of the walls that lose a connection to a moved end.
@@ -69,8 +70,9 @@ pub(crate) fn join_corners(
 }
 
 /// Where the lines through the axes `a` and `b` cross; `None` if they are parallel (or an
-/// axis has no length).
-fn intersection(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<[f64; 2]> {
+/// axis has no length). Also the corner that „Versetzen“ moves a neighbour to, and where
+/// „Anpassen“ moves an end.
+pub(crate) fn intersection(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<[f64; 2]> {
     let direction = |[start, end]: [[f64; 2]; 2]| [end[0] - start[0], end[1] - start[1]];
     let cross = |u: [f64; 2], v: [f64; 2]| u[0] * v[1] - u[1] * v[0];
     let (da, db) = (direction(a), direction(b));
@@ -83,7 +85,7 @@ fn intersection(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<[f64; 2]> {
 }
 
 /// The end of `axis` nearer to `point`; at the same distance the end.
-fn nearer_end(axis: [[f64; 2]; 2], point: [f64; 2]) -> WallEnd {
+pub(crate) fn nearer_end(axis: [[f64; 2]; 2], point: [f64; 2]) -> WallEnd {
     let distance = |end: WallEnd| {
         let [x, y] = axis[end.index()];
         (x - point[0]).hypot(y - point[1])

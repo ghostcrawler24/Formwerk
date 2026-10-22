@@ -72,9 +72,10 @@ const PARALLEL_START = { x: -100, y: -100 };
 const PARALLEL_END = { x: 100, y: -100 };
 
 /**
- * „Messen“ clicks on the bodies 0.1 m beside the axes, 0.6 m right of their middles, with
- * Alt held: at 50 px per metre the axis lies within the 10 px of the snap from everywhere on
- * the body, and only a click that snaps to nothing measures the wall.
+ * „Messen“ clicks on the bodies 0.1 m beside the axes, 0.6 m right of their middles, without
+ * Alt: at 50 px per metre the axis lies within the 10 px of the snap from everywhere on the
+ * body, but a click into the body goes before the snap on the reference line and measures
+ * the wall (#135).
  */
 const ON_FIRST_BODY = { x: 30, y: 5 };
 const ON_PARALLEL_BODY = { x: 30, y: -95 };
@@ -282,7 +283,7 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     expect(axisOf(PARALLEL_WALL)[0][1]).toBeCloseTo(axisOf(PARALLEL_WALL)[1][1], 9);
   });
 
-  await step("„Messen“ from the toolbar shows the field „Bezug“ in the infobox; clicks on both walls measure the distance of their reference lines, and after „Bezug weiterschalten“ the clear width between their inner edges, without an Undo Step", async () => {
+  await step("„Messen“ from the toolbar shows the field „Bezug“ in the infobox; clicks on both walls measure the distance of their reference lines, and after „Bezug weiterschalten“ the clear width between their inner edges, in the status bar and the tracker without a dimension line, without an Undo Step", async () => {
     const plan = await floorPlan("Erdgeschoss");
     const reference = measureReference(browser());
     expect(await reference.value.isExisting()).toBe(false);
@@ -290,16 +291,21 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await expect.poll(() => reference.value.getText(), { timeout: WAIT_TIMEOUT_MS }).toBe("Bezugslinie");
     // From the axis of the first wall to the one of the second, both drawn without a snap.
     const axes = Math.abs(axisOf(PARALLEL_WALL)[0][1] - axisOf(WALL)[0][1]);
-    await altClick(plan, ON_FIRST_BODY);
-    await altClick(plan, ON_PARALLEL_BODY);
+    await plan.click(ON_FIRST_BODY);
+    await plan.click(ON_PARALLEL_BODY);
     await expectMeasurement(`Abstand ${axes.toFixed(2)} m · Winkel 0.0°`);
+    // Without a dimension line (#163): the values and the reference stand in the tracker.
+    expect(await trackerReadout("Bezug")).toBe("BL");
+    expect(await trackerReadout("Abstand")).toBe(axes.toFixed(2));
+    expect(await browser().$(".viewport-dimension-label").isExisting()).toBe(false);
 
     await reference.next.click();
     await expect.poll(() => reference.value.getText(), { timeout: WAIT_TIMEOUT_MS }).toBe("Innenkante");
     // The axes lie in the middle of the bodies: half of 0.30 m and half of 0.24 m less.
-    await altClick(plan, ON_FIRST_BODY);
-    await altClick(plan, ON_PARALLEL_BODY);
+    await plan.click(ON_FIRST_BODY);
+    await plan.click(ON_PARALLEL_BODY);
     await expectMeasurement(`Abstand ${(axes - NEW_THICKNESS / 2 - DRAWN_THICKNESS / 2).toFixed(2)} m · Winkel 0.0°`);
+    expect(await trackerReadout("Bezug")).toBe("IK");
 
     await chooseTool("Auswahl");
     await reference.value.waitForExist({ reverse: true });
@@ -528,22 +534,6 @@ async function movePointer(plan: WebdriverIO.Element, offset: { x: number; y: nu
   );
 }
 
-/**
- * Clicks `offset` px from the middle of `plan` with Alt held, which lifts every snap (as in
- * the demo of M3.2).
- */
-async function altClick(plan: WebdriverIO.Element, offset: { x: number; y: number }): Promise<void> {
-  // Without releasing it, the key stays held for the click after it.
-  await browser().action("key").down(Key.Alt).perform(true);
-  await browser()
-    .action("pointer")
-    .move({ origin: plan, x: offset.x, y: offset.y })
-    .down()
-    .up()
-    .perform(true);
-  await browser().action("key").up(Key.Alt).perform();
-}
-
 /** The coordinates of the pointer in the status bar, „x 1.00 m · y -2.00 m“, in metres. */
 async function coordinates(): Promise<{ x: number; y: number }> {
   const text = await browser().$(".statusbar-coordinates").getText();
@@ -567,6 +557,11 @@ async function expectHint(text: string): Promise<void> {
   await expect
     .poll(() => browser().$(".statusbar-hint").getText(), { timeout: WAIT_TIMEOUT_MS })
     .toBe(text);
+}
+
+/** The value of the read-only field `name` of the tracker of „Messen“. */
+async function trackerReadout(name: string): Promise<string> {
+  return browser().$(`.pointer-input input[aria-label="${name}"]`).getValue();
 }
 
 /** Waits until the field „Messung“ of the status bar shows `text`. */

@@ -4,10 +4,13 @@ import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { pointToMillimetres } from "./Millimetres";
+import { rowOf, rowPreview, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField } from "./PointerField";
+import { endTransformation } from "./Transforming";
 import { useUnits } from "./Units";
 
 /** What the mode „Verschieben“ gives the tools of the floor plan. */
@@ -17,7 +20,8 @@ export interface MoveMode {
   /**
    * The preview while a move is on: the line from the reference point to the pointer and
    * the outlines of the selection, moved by as much, with the shapes of the drawing aid at
-   * the pointer (snap marker or guide line, and the label with length and angle).
+   * the pointer (snap marker or guide line, and the label with length and angle), and while
+   * a copy is on its sign „+“ or „++“ there.
    */
   readonly preview: readonly PreviewShape[];
   /** What the hint text says: the next step of a move; `null` without one. */
@@ -34,6 +38,12 @@ export interface MoveMode {
    * reference point, that click as the drawing aid sets it.
    */
   readonly start: (reference: ViewportPointer) => void;
+  /**
+   * „Multiplizieren“ with Verschieben after its dialog: a move of `entityIds` whose target
+   * click lays out the row instead, from the click `from` as the reference point, or from
+   * the next click without one.
+   */
+  readonly multiply: StartRow;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a move, with its reference point; the selection stays. Whether one was on. */
@@ -58,12 +68,26 @@ export interface MoveMode {
  * answer of the backend goes to `handleChange`, which shows the message of a move the kernel
  * blocks or of an error. When the mode is started and the keys are up to the tools of the
  * floor plan (see `useTools`).
+ *
+ * „Kopie mit Strg“ (see {@link useCopying}): after Strg the target click copies the
+ * selection by the offset instead, in the change „Transformieren“ with one copy (the Undo
+ * Step „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each click copies it
+ * once more, from the same reference point, until Escape. The mode moves or copies the
+ * components selected when it started.
+ *
+ * „Multiplizieren“ (see {@link MoveMode.multiply}): after the dialog the reference point is
+ * the click on the Pet Palette or, after Strg+U, the next click („Bezugspunkt klicken,
+ * Escape bricht ab.“), and the target click lays out the row the dialog sets with the way
+ * from the reference point (see {@link rowOf}), in the change „Multiplizieren“ (one Undo
+ * Step), the copies to `onCopied`. The preview shows the outlines of every copy of the row;
+ * Strg makes no copy then.
  */
 export function useMoveMode({
   selection,
   walls,
   aids,
   handleChange,
+  onCopied,
 }: {
   selection: ReadonlySet<string>;
   /** The walls of the Storey, which the points snap to. */
@@ -71,6 +95,8 @@ export function useMoveMode({
   /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
   aids: InputAids;
   handleChange: ChangeHandler;
+  /** Takes the IDs of the copies of an accepted copy, e.g. to select them. */
+  onCopied: (entityIds: readonly string[]) => void;
 }): MoveMode {
   const backend = useBackend();
   const units = useUnits();
@@ -80,38 +106,71 @@ export function useMoveMode({
   // The shapes of the drawing aid at the pointer, and its live display.
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const [live, setLive] = useState<string | null>(null);
-  const active = reference !== null;
+  // The components selected when the move started, which it moves or copies.
+  const [subjects, setSubjects] = useState<readonly string[]>([]);
+  // The row of „Multiplizieren“ the target click lays out; `null` for a move.
+  const [multiplication, setMultiplication] = useState<Multiplication | null>(null);
+  const active = reference !== null || multiplication !== null;
+  const copying = useCopying({ active: active && multiplication === null, handleChange, onCopied });
+  const multiplyRow = useMultiplying({ handleChange, onCopied });
 
   const cancel = () => {
     setReference(null);
+    setMultiplication(null);
     setPointer(null);
     setAidPreview([]);
     setLive(null);
     typing.close();
+    copying.reset();
     return active;
   };
   const start = (event: ViewportPointer) => {
     const { point } = drawingAid({ pointer: event, walls, aids }).point;
     setReference(point);
     setPointer(point);
+    setSubjects([...selection]);
+  };
+  const multiply: StartRow = (row, entityIds, from) => {
+    const point = from === null ? null : drawingAid({ pointer: from, walls, aids }).point.point;
+    setMultiplication(row);
+    setReference(point);
+    setPointer(point);
+    setAidPreview([]);
+    setLive(null);
+    setSubjects(entityIds);
   };
 
   async function move(entityIds: string[], offset: ProjectPoint): Promise<void> {
     handleChange(await backend.moveObjects(entityIds, [offset.x, offset.y]));
   }
 
-  /** Ends the move to `target`; a target on the reference point `from` moves nothing. */
+  /**
+   * Ends the move to `target`, or copies to it; a target on the reference point `from`
+   * moves or copies nothing. With a copy per click, the mode stays on.
+   */
   const finish = (from: ProjectPoint, target: ProjectPoint) => {
-    cancel();
     const offset = difference(from, target);
-    if (offset.x !== 0 || offset.y !== 0) {
-      void move([...selection], offset);
-    }
+    const moves = offset.x !== 0 || offset.y !== 0;
+    const transformation = {
+      kind: "move" as const,
+      offset: [offset.x, offset.y] as [number, number],
+    };
+    endTransformation({
+      transformation,
+      subjects,
+      changes: moves,
+      multiplication,
+      copying,
+      multiplyRow,
+      end: cancel,
+      keepOn: typing.close,
+      transform: () => move([...subjects], offset),
+    });
   };
 
   // The Eingabefeld am Zeiger; Enter moves to the typed target like a click there.
   const typing = usePointerField({
-    active,
+    active: reference !== null,
     origin: reference,
     pointer,
     walls,
@@ -126,6 +185,16 @@ export function useMoveMode({
 
   const onPointer = (event: ViewportPointer) => {
     if (reference === null) {
+      if (multiplication === null) {
+        return;
+      }
+      // The reference point of the row, with every snap.
+      const aid = drawingAid({ pointer: event, walls, aids, units });
+      setPointer(aid.point.point);
+      setAidPreview(event.kind === "move" ? aid.preview : []);
+      if (event.kind !== "move") {
+        setReference(aid.point.point);
+      }
       return;
     }
     const aid = drawingAid({ pointer: event, walls, origin: reference, aids, units });
@@ -144,27 +213,37 @@ export function useMoveMode({
   const targetPreview = typed?.preview ?? aidPreview;
   const preview = useMemo((): readonly PreviewShape[] => {
     if (reference === null || target === null) {
-      return [];
+      return multiplication === null ? [] : aidPreview;
     }
+    const offset = difference(reference, target);
     return [
       { kind: "line", start: reference, end: target },
-      { kind: "outlines", entityIds: [...selection], offset: difference(reference, target) },
+      ...(multiplication === null
+        ? [{ kind: "outlines" as const, entityIds: [...subjects], offset }]
+        : rowPreview(
+            subjects,
+            rowOf(multiplication, { kind: "move", offset: [offset.x, offset.y] }),
+          )),
       ...targetPreview,
+      ...copying.preview(target),
     ];
-  }, [reference, target, targetPreview, selection]);
+  }, [reference, target, targetPreview, aidPreview, subjects, copying.kind, multiplication]);
 
   const hint = !active
     ? null
-    : typing.field !== null
-      ? "Enter verschiebt, Tab wechselt das Feld, Escape schließt das Feld."
-      : "Zielpunkt klicken, Escape bricht ab.";
+    : reference === null
+      ? "Bezugspunkt klicken, Escape bricht ab."
+      : typing.field !== null
+        ? "Enter verschiebt, Tab wechselt das Feld, Escape schließt das Feld."
+        : "Zielpunkt klicken, Escape bricht ab.";
   return {
     active,
     preview,
     hint,
-    live: active ? (typed?.live?.text ?? live) : null,
+    live: reference !== null ? (typed?.live?.text ?? live) : null,
     field: typing.field,
     start,
+    multiply,
     onPointer,
     cancel,
   };

@@ -23,7 +23,7 @@ import { Toolbar } from "./Toolbar";
  * Two toggles at the top right of the topbar (like VS Code) hide and show the left and the
  * right panel. A hidden panel takes no space, but its components stay mounted and keep
  * their state. A side panel without registrations takes no space either, and its toggle
- * is greyed out. Which panels are shown lives only in memory (saving it per user comes
+ * is greyed out. `showPanel` shows the side of a panel and moves the focus into it. Which panels are shown lives only in memory (saving it per user comes
  * with M4).
  *
  * Where the offered actions stand, the shell decides: those of the group `tool` as symbols
@@ -50,6 +50,9 @@ export function Shell({ registrations }: { registrations: readonly Registration[
   const [closedTabIds, setClosedTabIds] = useState<ReadonlySet<string>>(() => new Set());
   const [leftShown, setLeftShown] = useState(true);
   const [rightShown, setRightShown] = useState(true);
+  // The panel `showPanel` went to last, to move the focus into it once it is shown; a new
+  // object for every call, so that the same panel gets the focus again.
+  const [focusedPanel, setFocusedPanel] = useState<{ readonly id: string } | null>(null);
 
   // The registrations as of the last render, for the methods of the layout contract.
   const current = useRef(byId);
@@ -57,14 +60,17 @@ export function Shell({ registrations }: { registrations: readonly Registration[
     current.current = byId;
   });
   const navigation = useMemo<ShellNavigation>(() => {
-    const require = (id: string, place: Place): void => {
+    const require = (id: string, ...places: Place[]): Place => {
       const registration = current.current.get(id);
       if (registration === undefined) {
         throw new Error(`Layout contract: nothing is registered as "${id}"`);
       }
-      if (registration.place !== place) {
-        throw new Error(`Layout contract: "${id}" is registered for ${registration.place}, not ${place}`);
+      if (!places.includes(registration.place)) {
+        throw new Error(
+          `Layout contract: "${id}" is registered for ${registration.place}, not ${places.join(" or ")}`,
+        );
       }
+      return registration.place;
     };
     return {
       openDialog(id) {
@@ -79,6 +85,11 @@ export function Shell({ registrations }: { registrations: readonly Registration[
         require(id, "center");
         setClosedTabIds((closed) => without(closed, id));
         setActiveTabId(id);
+      },
+      showPanel(id) {
+        const place = require(id, "left", "right");
+        (place === "left" ? setLeftShown : setRightShown)(true);
+        setFocusedPanel({ id });
       },
     };
   }, []);
@@ -148,6 +159,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           label="Linkes Panel"
           registrations={left}
           hidden={!leftVisible}
+          focused={focusedPanel}
         />
         <main className="shell-center">
           <Toolbar />
@@ -160,6 +172,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           label="Rechtes Panel"
           registrations={right}
           hidden={!rightVisible}
+          focused={focusedPanel}
         />
         <footer className="shell-statusbar">
           {at("statusbar").map((registration) => (
@@ -243,32 +256,57 @@ function PanelToggle({
 
 /**
  * A side panel: its components one below the other, each under its title. Hidden, it
- * takes no space and is not shown to screen readers, but its components stay mounted.
+ * takes no space and is not shown to screen readers, but its components stay mounted. The
+ * panel `focused` names (`showPanel`) gets the focus on its first field or button.
  */
 function SidePanel({
   className,
   label,
   registrations,
   hidden,
+  focused,
 }: {
   className: string;
   label: string;
   registrations: readonly Registration[];
   hidden: boolean;
+  focused: { readonly id: string } | null;
 }) {
   return (
     <aside className={`shell-side ${className}`} aria-label={label} hidden={hidden}>
       {registrations.map((registration) => (
-        <PanelSection key={registration.id} registration={registration} />
+        <PanelSection
+          key={registration.id}
+          registration={registration}
+          focused={focused?.id === registration.id ? focused : null}
+        />
       ))}
     </aside>
   );
 }
 
-function PanelSection({ registration }: { registration: Registration }) {
+/** What can take the focus in a panel, the first of which `showPanel` goes to. */
+const FOCUSABLE = "input, select, textarea, button, [tabindex]";
+
+function PanelSection({
+  registration,
+  focused,
+}: {
+  registration: Registration;
+  focused: { readonly id: string } | null;
+}) {
   const headingId = useId();
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focused !== null) {
+      section.current
+        ?.querySelector(".shell-panel-body")
+        ?.querySelector<HTMLElement>(FOCUSABLE)
+        ?.focus();
+    }
+  }, [focused]);
   return (
-    <section className="shell-panel" aria-labelledby={headingId}>
+    <section ref={section} className="shell-panel" aria-labelledby={headingId}>
       <h2 id={headingId} className="shell-panel-head">
         {registration.title}
       </h2>

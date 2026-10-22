@@ -4,15 +4,19 @@ import type {
   CadAttributeEntry,
   CadAttributeKind,
   CadAttributeList,
+  ChangeEntry,
+  ChangeOperation,
   ChangeResult,
   ChangeStatus,
   CornerMove,
+  Criterion,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
   ModelCommit,
   NewWall,
   ObjectParameter,
+  ObjectTransform,
   ParameterBound,
   ParameterCondition,
   ParameterDefinition,
@@ -33,10 +37,15 @@ import type {
   SceneWall,
   StoreyEntry,
   StoreyScene,
+  Transformation,
+  WallChain,
   WallConnections,
+  WallCurve,
   WallEnd,
   WallEndRef,
+  WallAdjust,
   WallSplit,
+  WallTrim,
 } from "./bindings";
 
 export type {
@@ -45,15 +54,19 @@ export type {
   CadAttributeEntry,
   CadAttributeKind,
   CadAttributeList,
+  ChangeEntry,
+  ChangeOperation,
   ChangeResult,
   ChangeStatus,
   CornerMove,
+  Criterion,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
   ModelCommit,
   NewWall,
   ObjectParameter,
+  ObjectTransform,
   ParameterBound,
   ParameterCondition,
   ParameterDefinition,
@@ -74,10 +87,15 @@ export type {
   SceneWall,
   StoreyEntry,
   StoreyScene,
+  Transformation,
+  WallChain,
   WallConnections,
+  WallCurve,
   WallEnd,
   WallEndRef,
+  WallAdjust,
   WallSplit,
+  WallTrim,
 };
 
 /**
@@ -260,7 +278,8 @@ export interface BackendClient {
 
   /**
    * The CAD Attributes of the open project for the attribute editors, one list per kind
-   * (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly): the parameter
+   * (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly, Criteria Set, the
+   * Kriterien-Sets of *Suchen & Auswählen* in `cad/criteria.json`): the parameter
    * list of an entry, the values a new entry starts with (`newValues`), and each entry with
    * its values and `usages`, how many components and other entries use it. An error without
    * an open project.
@@ -309,12 +328,12 @@ export interface BackendClient {
   deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
-   * „Ecken zusammenfügen“: lengthens or shortens the two walls `wallIds` of the open project
-   * up to the intersection of their axes, each at the end nearer to it, and connects them
-   * there (Verknüpfung) in one change, the Undo Step „Ecken zusammenfügen“. A connection of
+   * „Schnittpunkt“: lengthens or shortens the two walls `wallIds` of the open project up to
+   * the intersection of their axes, each at the end nearer to it, and connects them there
+   * (Verknüpfung) in one change, the Undo Step „Schnittpunkt“. A connection of
    * a moved end to another wall dissolves. The Project Kernel validates the change: a wall
    * without length or an opening that no longer fits is `blocked`, nothing is written, and
-   * `message` reads „Die Ecken wurden nicht zusammengefügt: …“. Not exactly two walls, an ID
+   * `message` reads „Die Wände wurden nicht zum Schnittpunkt geführt: …“. Not exactly two walls, an ID
    * that is no wall and parallel axes are an error with the kernel's text („invalid change:
    * …“), and nothing is written.
    */
@@ -352,4 +371,186 @@ export interface BackendClient {
    * and nothing is written.
    */
   switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Versetzen“ (#149): the wall `wallId` goes `distance` metres across its axis, positive to
+   * its left seen from its start to its end, in parallel or, on an arc, concentrically with
+   * the same arc angle; the thickness stays. Straight neighbours connected at its corners
+   * that are not parallel follow to the new intersection and stay connected; other
+   * connections whose ends part and T joints whose end leaves the reference line dissolve.
+   * Accepted, it is the Undo Step „Versetzen“, unless the distance is 0; blocked, `message`
+   * reads „Die Wand wurde nicht versetzt: …“. An ID that is no wall, a distance that is not
+   * finite and an arc offset onto its centre are an error with the kernel's text
+   * („invalid change: …“), and nothing is written.
+   */
+  offsetWall(wallId: string, distance: number): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Auf Geschoss verschieben“ (`copy` false) of the components `entityIds` to the one
+   * Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in
+   * `storeys`. The plan and the offset from the Base Storey stay, z follows the new
+   * elevation, a Top Storey goes along by as many Storeys, and windows and doors go with
+   * their wall. Moving dissolves the connections to walls that stay behind; copies get new
+   * IDs and are connected among themselves as their originals are. Accepted, it is the Undo
+   * Step „Auf Geschoss verschieben“ or „Auf Geschoss kopieren“; moving to the own Storey
+   * changes nothing and is none. Blocked, `message` reads „Die Auswahl wurde nicht auf das
+   * Geschoss verschoben: …“ (or „… nicht auf die Geschosse kopiert: …“). No ID, an unknown
+   * ID or Storey, not exactly one Storey to move to, and a Top Storey without a Storey to go
+   * to („the Top Storey of wall-001 cannot go along: the project has no storey 1 above
+   * storey-upper“) are an error with the kernel's text („invalid change: …“).
+   */
+  moveToStoreys(
+    entityIds: string[],
+    storeys: string[],
+    copy: boolean,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Spritze“: gives the wall `entityId` of the open project the Werkzeug-Voreinstellungen
+   * of the wall ({@link toolPresets}) like „Einstellungen ändern“, without its place and
+   * geometry: its axis, its arc angle and its Storeys with their offsets stay. A field that
+   * does not apply to the wall as it then is (e.g. the height of a wall with a Top Storey)
+   * is left out; a reference the project lacks falls back as for „Wand anlegen“, and
+   * `notice` says which. A new Reference Side keeps the body where it is. Accepted, it is the
+   * Undo Step „Spritze“, unless the wall already had the presets; blocked, `message` reads
+   * „Die Voreinstellung wurde nicht übertragen: …“. An error means there is no open project,
+   * the ID names no wall, or the project folder could not be read or written.
+   */
+  sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Nach Kriterien auswählen“: the IDs of the components of the open project that all of
+   * `criteria` hit (`{field, operator, value}`, as in `cad/criteria.json`), in the order of
+   * the project; none hit every component. With `storey`, only those whose Base Storey it is.
+   * The fields are `type`, `layer`, `assembly`, `buildingMaterial` (also in a layer of the
+   * Assembly), `storey`, `height`, `thickness` (metres) and `name`; the operators `is`,
+   * `isNot`, for `height`/`thickness` also `lessThan`/`greaterThan`, for `name` also
+   * `contains`. `null` as the value of `layer`, `assembly` or `buildingMaterial` means none
+   * (`assembly is null`: direct thickness). It changes nothing, is no Undo Step and writes
+   * no Provenance Log entry; *Suchen & Auswählen*, *Alle gleichen auswählen* and the AI of
+   * M10 use it. Invalid criteria are an error with the kernel's reason („invalid criteria:
+   * criterion 2: …“); a reference to a missing entry is none, it hits nothing.
+   */
+  selectByCriteria(
+    criteria: Criterion[],
+    storey: string | null,
+  ): Promise<Result<string[], ErrorMessage>>;
+
+  /**
+   * „Transformieren“ of the components `transform.entityIds` in plan, for now „Drehen“
+   * (`transformation.kind: "rotate"`): their axes turn about `centre`, `[x, y]` in metres,
+   * by `angle` degrees counter-clockwise, x and y rounded to 1e-9 m, z and the arc angle
+   * stay; windows and doors go along. Connections between the components turned stay, those
+   * to walls not turned dissolve. Accepted, it is the Undo Step „Drehen“; a rotation by 0°
+   * changes nothing and is none. Blocked, `message` reads „Die Bauteile wurden nicht
+   * gedreht: …“. No ID, an unknown one or a component without an axis are an error with
+   * the kernel's text („invalid change: …“).
+   *
+   * „Spiegeln“ (`transformation.kind: "mirror"`, #145) mirrors the axes at the line through
+   * the two points of `axis`, `[[x, y], [x, y]]` in metres, and swaps start and end, so that
+   * Reference Side, layers and arc angle come out as the mirror image; connections swap
+   * their ends along, in the partners too, and windows and doors keep their place on the
+   * wall. Accepted, it is the Undo Step „Spiegeln“; blocked, „Die Bauteile wurden nicht
+   * gespiegelt: …“. Two equal points are an error („invalid change: mirroring needs an axis
+   * through two different points“).
+   *
+   * „Erhöhen“ (`transformation.kind: "raise"`) changes the base offset of the components and
+   * the z of their axes by `difference` metres (negative lowers them), rounded to 1e-9 m;
+   * the plan and every connection stay. Accepted, it is the Undo Step „Erhöhen“; 0 changes
+   * nothing and is none. Blocked, `message` reads „Die Bauteile wurden nicht erhöht: …“.
+   *
+   * „Verschieben“ (`transformation.kind: "move"`, #147) moves the axes by `offset`, `[dx,
+   * dy]` in metres, like {@link moveObjects}; it is the Undo Step „Verschieben“.
+   *
+   * With `copies` ≥ 1 (#147) the components stay as they are and that many copies of them
+   * are made, copy `i` with the transformation applied `i` times, each with a new ID, its
+   * windows and doors along, and connected among the copies of its round as the originals
+   * are, to no original. Accepted, it is the one Undo Step „Kopieren“, with a Change Entry
+   * „created“ (`entries`) per copy; blocked, „Die Bauteile wurden nicht kopiert: …“. More
+   * than one mirrored copy is an error („invalid change: mirroring makes at most one copy“).
+   */
+  transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Wände anlegen“: creates the straight walls `walls` (at least one) of a Polywand or a
+   * Rechteck in one change, each like {@link createWall} with the connections it names, and
+   * connects them end to start as `chain` says: `open` in a row, `closed` in a ring of at
+   * least three (the last one's end to the first one's start as well), `unchained` not.
+   * Accepted, the walls are the one Undo Step „Wände anlegen“; blocked, e.g. because the
+   * ends of a chain do not meet, nothing is written and `message` reads „Die Wände wurden
+   * nicht angelegt: …“. No wall, or a closed chain of fewer than three, is an error with the
+   * kernel's text („invalid change: …“), and nothing is written.
+   */
+  createWalls(walls: NewWall[], chain: WallChain): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
+   * point `wallTrim.point`, between the nearest crossings of its reference line with those of
+   * other walls of its Storey, or from the nearest crossing up to its end. A middle piece
+   * leaves two walls (the second with a new ID, which takes over the connections of the old
+   * end); a new end strictly between the ends of the crossing wall is connected to it as a T,
+   * one on an end of it as a corner. Accepted, it is the Undo Step „Stutzen“; blocked (a
+   * window or door in the part cut off), `message` reads „Die Wand wurde nicht gestutzt: …“.
+   * An ID that is no straight wall, a point not between its ends and a wall that no other
+   * wall crosses are an error with the kernel's text, and nothing is written.
+   */
+  trimWall(wallTrim: WallTrim): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Teilen“: splits each of the walls `entityIds` that the infinite line through the two
+   * points `line`, `[[x, y], [x, y]]` in metres in plan, crosses, at each crossing of its
+   * reference line strictly between its ends; an arc wall where the line crosses its arc, each
+   * part with its share of the arc angle. Each wall keeps its ID up to its first cut, each
+   * further part is a new wall (e.g. `wall-004`); the parts are connected, the connections
+   * of the old end go over to the last part, as with {@link splitWall}. A wall the line
+   * does not cross stays. Accepted, it is the Undo Step „Teilen“ with a Change Entry per
+   * wall; blocked, `message` reads „Die Bauteile wurden nicht geteilt: …“. No ID, an ID that
+   * is no wall, a line of two same points and a line that crosses none of the walls are an
+   * error with the kernel's text („invalid change: …“), and nothing is written.
+   */
+  splitObjects(
+    entityIds: string[],
+    line: [[number, number], [number, number]],
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Kante krümmen“: bends the wall `wallCurve.wallId` so that it runs on the arc through the
+   * ends of its axis and `wallCurve.through`, `[x, y]` in metres in plan; the kernel sets
+   * `placement.arcAngle` from the three, and a point on the chord makes the wall straight.
+   * The ends and their connections stay; a T joint on its body whose end leaves the
+   * reference line dissolves. Accepted, it is the Undo Step „Kante krümmen“ (the same arc
+   * again is none); blocked (e.g. an opening that no longer fits), `message` reads „Die
+   * Kante wurde nicht gekrümmt: …“. An unknown ID, one that is no wall and a point on the
+   * line of the axis outside the wall are an error with the kernel's text („invalid change:
+   * …“), and nothing is written.
+   */
+  curveWall(wallCurve: WallCurve): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Anpassen“: lengthens or shortens each of the straight walls `wallAdjust.wallIds` at its
+   * end nearer to the straight wall `wallAdjust.targetWall`, up to the line through its
+   * reference line; the end is connected to the target as a T strictly between its ends, as
+   * a corner on one of its ends, else not at all, and leaves the walls it was connected to if
+   * it moves. Accepted, it is the Undo Step „Anpassen“; blocked (a window or door in the part
+   * cut off), `message` reads „Die Wände wurden nicht angepasst: …“. Walls parallel to the
+   * target stay as they are, and `notice` names them („Parallel zur Ziel-Wand und daher nicht
+   * angepasst: wall-005.“); with nothing else to do it is no Undo Step. No wall, the target
+   * among the walls, an ID that is no wall and an arc wall are an error with the kernel's
+   * text, and nothing is written.
+   */
+  adjustWalls(wallAdjust: WallAdjust): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Multiplizieren“ (#148): a row of `transform.copies` copies of the components
+   * `transform.entityIds` in one change, copy `i` with `transform.transformation`, the step
+   * of the row, applied `i` times, like the copies of {@link transformObjects} (new IDs,
+   * windows and doors along, connected among the copies of a round like the originals).
+   * The UI works out the step and the number from the method of the dialog (Abstand,
+   * Verteilen, Füllen); the kernel only knows „`n` copies with a step“. Accepted, it is the
+   * one Undo Step „Multiplizieren“, whatever the transformation, with a Change Entry
+   * „created“ per copy; blocked, `message` reads „Die Bauteile wurden nicht multipliziert:
+   * …“. No copies are an error („Multiplizieren braucht mindestens eine Kopie.“), as are
+   * the errors of {@link transformObjects}, and nothing is written.
+   */
+  multiplyObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
 }

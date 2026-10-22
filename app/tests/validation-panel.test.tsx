@@ -135,7 +135,7 @@ test("a new project state after a change replaces the list and the counters", as
   // The state of the project after the wall, as the core would answer.
   const createWall = vi.spyOn(backend, "createWall").mockResolvedValue({
     status: "ok",
-    data: { status: "accepted", report: after.diagnostics, message: null, state: after },
+    data: { status: "accepted", report: after.diagnostics, message: null, state: after, entries: [] },
   });
   await openMusterhaus(backend);
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });

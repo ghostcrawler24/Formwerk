@@ -8,10 +8,13 @@ mod cad_attributes;
 mod cad_validation;
 mod change_application;
 mod change_summary;
+mod component_copies;
+mod component_list;
 mod connection;
 mod corner_join;
 mod corner_move;
 mod creation;
+mod criteria;
 mod deletion;
 mod derivation;
 mod id_counters;
@@ -23,9 +26,17 @@ mod project_settings;
 mod reference_side_switch;
 mod representation;
 mod restoration;
+mod split_objects;
 mod storey_change;
+mod storey_move;
+mod transform;
 mod validation;
+mod wall_adjust;
+mod wall_creation;
+mod wall_curve;
+mod wall_offset;
 mod wall_split;
+mod wall_trim;
 mod writing;
 
 pub use axis_arc::AxisArc;
@@ -44,6 +55,7 @@ pub use change_summary::{
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
 pub use creation::create_project;
+pub use criteria::{Criterion, select_by_criteria};
 pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
     GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
@@ -69,10 +81,15 @@ pub use representation::{
 };
 pub use restoration::RecordRestoration;
 pub use storey_change::StoreyEntry;
+pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };
+pub use wall_adjust::{WallAdjust, parallel_to_target};
+pub use wall_creation::WallChain;
+pub use wall_curve::WallCurve;
 pub use wall_split::WallSplit;
+pub use wall_trim::WallTrim;
 
 pub fn validate_project_path(
     source: impl AsRef<Path>,

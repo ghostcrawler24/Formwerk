@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 
 import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
@@ -13,10 +13,18 @@ import {
 import type { ChangeHandler } from "./Changes";
 import { ContextMenu } from "./ContextMenu";
 import { fromUserOrigin, type InputAids } from "./InputAids";
+import { marqueeOutline, type Marquee, type MarqueeSettings } from "./Marquee";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
+import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
+import type { SelectionMethod } from "./Selection";
+import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import type { MultiplyTarget } from "./MultiplyDialog";
+import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
+import { WallMethodPalette } from "./WallMethodPalette";
+import type { WallMethod } from "./WallMethods";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
@@ -45,13 +53,25 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
- * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}).
+ * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}),
+ * and so does the palette of its Konstruktionsmethoden until its first point (see
+ * {@link WallMethodPalette}); `wallMethod` is the method, which the caller keeps for every
+ * tab and the session, and a new one goes to `onWallMethodChange`. The Pet Palette of the
+ * tools stands beside the click that opened it (see {@link PetPalette}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
  * in the middle again. The status bar shows the scale of the plan („1:n“ at 96 CSS px per
  * inch), anew after every zoom. Over its top left corner the {@link StoreySwitcher} lists
  * the `storeys` of the project. A right click on a component opens the context menu of the
  * tools at the pointer (see {@link useTools}); it closes when the plan goes, e.g. with
- * another tab.
+ * another tab. While it is shown, its selection is the one `selectionTargets` hands to
+ * the panel *Suchen & Auswählen*.
+ *
+ * Its Markierungsbereich `marquee`, which the caller keeps for the tab, shows dashed in the
+ * plan with every tool; the tools draw a new one and Escape removes it (see {@link useTools}),
+ * and so does the button „Markierungsbereich entfernen“ over the top right corner, there while
+ * it is; each hands the new one to `onMarqueeChange`. `marqueeSettings` are the fields of the
+ * tool „Markierungsbereich“, kept for every tab and the session. *Suchen & Auswählen* selects
+ * only what touches it.
  */
 export function FloorPlan({
   storey,
@@ -61,10 +81,21 @@ export function FloorPlan({
   cancelInputSignal,
   aids,
   onUserOriginChange,
+  selectionMethod,
+  onSelectionMethodChange,
   handleChange,
   onOpenSettings,
+  onOpenStoreyMove,
+  onOpenMultiply,
   lineWeight,
   onLineWeightChange,
+  wallMethod,
+  onWallMethodChange,
+  selectionTargets,
+  marquee,
+  onMarqueeChange,
+  marqueeSettings,
+  onMarqueeSettingsChange,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -74,10 +105,26 @@ export function FloorPlan({
   cancelInputSignal: number;
   aids: InputAids;
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
+  /** How a rectangle of „Auswahl“ selects (Auswahlmethode), kept for the session. */
+  selectionMethod: SelectionMethod;
+  onSelectionMethodChange: (method: SelectionMethod) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
+  /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
+  onOpenStoreyMove: (target: StoreyMoveTarget) => void;
+  /** Takes what OK in the dialog „Multiplizieren“ starts, before it opens. */
+  onOpenMultiply: (target: MultiplyTarget) => void;
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
+  /** The Konstruktionsmethode of the wall tool, which the caller keeps for every tab. */
+  wallMethod: WallMethod;
+  onWallMethodChange: (method: WallMethod) => void;
+  selectionTargets: SelectionTargets;
+  /** The Markierungsbereich of the tab; `null` for none. */
+  marquee: Marquee | null;
+  onMarqueeChange: (marquee: Marquee | null) => void;
+  marqueeSettings: MarqueeSettings;
+  onMarqueeSettingsChange: (settings: MarqueeSettings) => void;
 }) {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -87,9 +134,20 @@ export function FloorPlan({
     cancelInputSignal,
     aids,
     onUserOriginChange,
+    selectionMethod,
+    onSelectionMethodChange,
     handleChange,
     onOpenSettings,
+    onOpenStoreyMove,
+    onOpenMultiply,
+    wallMethod,
+    onWallMethodChange,
+    marquee,
+    onMarqueeChange,
+    marqueeSettings,
+    onMarqueeSettingsChange,
   });
+  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within);
   // The last pointer over the plan, whose coordinates the status bar shows from the user
   // origin: anew with every move and at once when the user origin changes.
   const [lastPoint, setLastPoint] = useState<ProjectPoint | null>(null);
@@ -112,13 +170,24 @@ export function FloorPlan({
     const bounds = event.currentTarget.getBoundingClientRect();
     setPointerAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
   };
-  // The user origin, if set, in the preview of every tool.
+  // Where the last click in the plan was, in px from its top left corner, for the Pet
+  // Palette, which a click there opens; a click on the palette itself is none in the plan.
+  const [clickAt, setClickAt] = useState<{ left: number; top: number } | null>(null);
+  const trackClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest(".pet-palette") !== null) {
+      return;
+    }
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setClickAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
+  };
+  // The user origin and the Markierungsbereich, if set, in the preview of every tool.
   const preview = useMemo(
-    (): readonly PreviewShape[] =>
-      userOrigin === null
-        ? tools.preview
-        : [{ kind: "userOrigin", point: userOrigin }, ...tools.preview],
-    [userOrigin, tools.preview],
+    (): readonly PreviewShape[] => [
+      ...(userOrigin === null ? [] : [{ kind: "userOrigin", point: userOrigin } as const]),
+      ...(marquee === null ? [] : [marqueeOutline(marquee.points)]),
+      ...tools.preview,
+    ],
+    [userOrigin, marquee, tools.preview],
   );
   const followScale = (pixelsPerMetre: number) =>
     contract.setStatus("scale", formatScale(pixelsPerMetre));
@@ -144,6 +213,7 @@ export function FloorPlan({
     <div
       className="floor-plan"
       onPointerMove={trackPointer}
+      onClickCapture={trackClick}
       onContextMenuCapture={(event) => {
         rightClick.current = { x: event.clientX, y: event.clientY };
       }}
@@ -164,6 +234,7 @@ export function FloorPlan({
           }
         }}
         onPointer={followPointer}
+        onHover={tools.onHover}
         onDrag={tools.onDrag}
         onScale={followScale}
         showAllSignal={showAllSignal}
@@ -176,9 +247,22 @@ export function FloorPlan({
           thin={lineWeight === "thin"}
           onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
         />
+        {marquee !== null && (
+          <button type="button" className="btn" onClick={() => onMarqueeChange(null)}>
+            Markierungsbereich entfernen
+          </button>
+        )}
       </div>
       <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
+      {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
+      {tools.methodPalette !== null && (
+        <WallMethodPalette
+          method={tools.methodPalette.method}
+          onChoose={tools.methodPalette.chooseMethod}
+          at={pointerAt}
+        />
+      )}
       {menu !== null && (
         <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
       )}

@@ -192,6 +192,7 @@ test("blocked Projekt-Einstellungen stay open with the core's message", async ()
       report: [],
       message: "Die Projekt-Einstellungen wurden nicht geändert: so nicht.",
       state: musterhaus(),
+      entries: [],
     },
   });
 

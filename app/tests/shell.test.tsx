@@ -91,19 +91,25 @@ test("the infobox is a row of its own at the end of the topbar, after the panel 
   const infobox = within(topbar).getByRole("group", { name: "Infobox" });
   const rightToggle = within(topbar).getByRole("button", { name: "Rechtes Panel" });
 
-  // Empty, but there: last in the topbar, below the commands and the toggles.
-  expect(infobox).toBeEmptyDOMElement();
+  // Last in the topbar, below the commands and the toggles; with „Auswahl“ on, it has the
+  // field „Auswahlmethode“.
   expect(infobox).toHaveClass("infobox");
   expect(topbar.lastElementChild).toBe(infobox);
   expect(rightToggle.compareDocumentPosition(infobox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    await within(infobox).findByRole("combobox", { name: "Auswahlmethode" }),
+  ).toBeInTheDocument();
 
   // „Wand“ fills it in the same place: the same row, not one more.
   fireEvent.click(await findToolButton("Wand"));
   expect(await within(infobox).findByRole("textbox", { name: "Höhe" })).toBeInTheDocument();
+  expect(within(infobox).queryByRole("combobox", { name: "Auswahlmethode" })).toBeNull();
   expect(within(topbar).getByRole("group", { name: "Infobox" })).toBe(infobox);
   expect(topbar.lastElementChild).toBe(infobox);
 
+  // The 3D view offers no field: empty, but there.
   fireEvent.click(toolButton("Auswahl"));
+  fireEvent.click(within(topbar).getByRole("button", { name: "3D" }));
   await waitFor(() => expect(infobox).toBeEmptyDOMElement());
   expect(topbar.lastElementChild).toBe(infobox);
 });

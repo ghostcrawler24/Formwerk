@@ -70,6 +70,9 @@ pub enum ParameterKind {
     /// A list of rows, each with a value per column, e.g. the pens of a Pen Set or the
     /// layers of an Assembly, in their order; its value is [`ParameterValue::Rows`].
     Table(Vec<ParameterDefinition>),
+    /// The value of a criterion of a Criteria Set: a number or a text, of the kind its field
+    /// takes (see [`crate::Criterion`]); validation checks that it fits.
+    CriterionValue,
 }
 
 /// One option of a [`ParameterKind::Choice`]: the value in the record and its label.
@@ -747,6 +750,9 @@ pub(crate) fn check_setting(
             ParameterValue::Text(_),
         ) => true,
         (ParameterKind::Switch, ParameterValue::Switch(_)) => true,
+        (ParameterKind::CriterionValue, ParameterValue::Number(_) | ParameterValue::Text(_)) => {
+            true
+        }
         (ParameterKind::Table(columns), ParameterValue::Rows(rows)) => {
             for row in rows {
                 for cell in row {
@@ -767,6 +773,7 @@ pub(crate) fn check_setting(
             | ParameterKind::Integer => "a number",
             ParameterKind::Switch => "on or off",
             ParameterKind::Table(_) => "a list of rows",
+            ParameterKind::CriterionValue => "a number or a text",
             _ => "a text",
         };
         Err(ProjectKernelError::invalid_change(format!(

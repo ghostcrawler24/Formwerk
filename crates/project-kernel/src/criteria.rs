@@ -1,0 +1,366 @@
+//! „Nach Kriterien auswählen“: which 3D Objects a list of criteria hits. A criterion is
+//! `{field, operator, value}` as in the entries of `cad/criteria.json`; all of a list hold
+//! together, an empty list hits every 3D Object. *Suchen & Auswählen*, *Alle gleichen
+//! auswählen* and the AI selection of M10 use this one evaluation; it changes nothing.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::cad_attributes::CadAttributeKind;
+use crate::derivation::wall_layers;
+use crate::numerical_interpretation::{resolved_wall_height, round_coordinate};
+use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, string_field};
+
+/// One condition on the 3D Objects, as it stands in `cad/criteria.json`.
+///
+/// - `field`: `type` (the object type, e.g. `wall`), `layer` (`layerRef`), `assembly`
+///   (`parameters.assemblyRef`), `buildingMaterial` (`parameters.materialRef` or the
+///   Building Material of a layer of the Assembly), `storey` (the Base Storey), `height`
+///   and `thickness` (the total thickness), both in metres, and `name`.
+/// - `operator`: `is` and `isNot` for every field; `lessThan` and `greaterThan` for
+///   `height` and `thickness`; `contains` for `name`.
+/// - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
+///   `buildingMaterial`, or `null` for none (e.g. `assembly is null`: direct thickness);
+///   a number for `height` and `thickness`.
+///
+/// A reference to an entry that does not exist is valid and hits nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Criterion {
+    pub field: String,
+    pub operator: String,
+    pub value: Value,
+}
+
+/// The fields of a criterion, in the order the reasons name them.
+pub(crate) const FIELDS: [&str; 8] = [
+    "type",
+    "layer",
+    "assembly",
+    "buildingMaterial",
+    "storey",
+    "height",
+    "thickness",
+    "name",
+];
+
+/// The operators of a criterion, in the order the reasons name them.
+pub(crate) const OPERATORS: [&str; 5] = ["is", "isNot", "lessThan", "greaterThan", "contains"];
+
+/// Lengths that differ by no more than this are equal (as the kernel rounds coordinates).
+const LENGTH_TOLERANCE: f64 = 1e-9;
+
+/// The IDs of the 3D Objects of `snapshot` that every one of `criteria` hits, in the order
+/// of the snapshot; with `storey`, only those whose Base Storey it is. No criteria hit every
+/// 3D Object. It reads the snapshot only: no change, no Undo Step, no Provenance Log entry.
+///
+/// An invalid criterion (an unknown field or operator, an operator the field does not
+/// have, a value of the wrong kind) is [`ProjectKernelError::InvalidCriteria`], whose
+/// reason names it by its position from 1, never an empty result.
+pub fn select_by_criteria(
+    snapshot: &ProjectSnapshot,
+    criteria: &[Criterion],
+    storey: Option<&str>,
+) -> Result<Vec<String>, ProjectKernelError> {
+    let conditions = criteria
+        .iter()
+        .enumerate()
+        .map(|(index, criterion)| {
+            Condition::parse(criterion).map_err(|reason| ProjectKernelError::InvalidCriteria {
+                reason: format!("criterion {}: {reason}", index + 1),
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(snapshot
+        .objects()
+        .iter()
+        .filter_map(|object| {
+            let properties = Properties::of(snapshot, object);
+            let hit = storey.is_none_or(|storey| properties.storey == Some(storey))
+                && conditions
+                    .iter()
+                    .all(|condition| condition.holds(&properties));
+            hit.then(|| object.id().to_string())
+        })
+        .collect())
+}
+
+/// What a valid criterion names that has to stand in the project: an entry of a kind of CAD
+/// Attribute (`layer`, `assembly`, `buildingMaterial`) or a Storey (`storey`).
+pub(crate) enum CriterionReference<'c> {
+    CadAttribute(CadAttributeKind, &'c str),
+    Storey(&'c str),
+}
+
+/// Why `criterion` is invalid, in the words of [`select_by_criteria`] (without its
+/// position); else what it names, if anything. Validation checks the criteria of
+/// `cad/criteria.json` with it.
+pub(crate) fn check_criterion(
+    criterion: &Criterion,
+) -> Result<Option<CriterionReference<'_>>, String> {
+    Condition::parse(criterion)?;
+    let Some(id) = criterion.value.as_str() else {
+        return Ok(None);
+    };
+    let attribute = |kind| Some(CriterionReference::CadAttribute(kind, id));
+    Ok(match criterion.field.as_str() {
+        "layer" => attribute(CadAttributeKind::Layer),
+        "assembly" => attribute(CadAttributeKind::Assembly),
+        "buildingMaterial" => attribute(CadAttributeKind::BuildingMaterial),
+        "storey" => Some(CriterionReference::Storey(id)),
+        _ => None,
+    })
+}
+
+/// What a criterion compares of a 3D Object.
+struct Properties<'a> {
+    object_type: &'a str,
+    layer: Option<&'a str>,
+    assembly: Option<&'a str>,
+    /// Its own Building Material and those of the layers of its Assembly.
+    materials: Vec<String>,
+    storey: Option<&'a str>,
+    height: Option<f64>,
+    thickness: Option<f64>,
+    name: Option<&'a str>,
+}
+
+impl<'a> Properties<'a> {
+    fn of(snapshot: &'a ProjectSnapshot, object: &'a Object3d) -> Self {
+        let json = snapshot
+            .record(object.record_path())
+            .and_then(|record| record.json());
+        let parameters = json.and_then(|json| json.get("parameters"));
+        let layers = json.and_then(|json| wall_layers(snapshot, json));
+        Self {
+            object_type: object.object_type(),
+            layer: json.and_then(|json| string_field(json, "layerRef")),
+            assembly: parameters.and_then(|parameters| string_field(parameters, "assemblyRef")),
+            materials: layers
+                .iter()
+                .flatten()
+                .filter_map(|layer| layer.material().map(str::to_string))
+                .collect(),
+            storey: json
+                .and_then(|json| json.get("references"))
+                .and_then(|references| string_field(references, "baseStorey")),
+            height: json.and_then(|json| resolved_wall_height(snapshot, json)),
+            thickness: layers
+                .map(|layers| round_coordinate(layers.iter().map(|layer| layer.thickness()).sum())),
+            name: object.name(),
+        }
+    }
+}
+
+/// A criterion checked against its field.
+enum Condition {
+    Text {
+        field: TextField,
+        operator: TextOperator,
+        value: String,
+    },
+    Reference {
+        field: ReferenceField,
+        negated: bool,
+        value: Option<String>,
+    },
+    Length {
+        field: LengthField,
+        operator: LengthOperator,
+        value: f64,
+    },
+}
+
+#[derive(Clone, Copy)]
+enum TextField {
+    Type,
+    Storey,
+    Name,
+}
+
+#[derive(Clone, Copy)]
+enum TextOperator {
+    Is,
+    IsNot,
+    Contains,
+}
+
+#[derive(Clone, Copy)]
+enum ReferenceField {
+    Layer,
+    Assembly,
+    BuildingMaterial,
+}
+
+#[derive(Clone, Copy)]
+enum LengthField {
+    Height,
+    Thickness,
+}
+
+#[derive(Clone, Copy)]
+enum LengthOperator {
+    Is,
+    IsNot,
+    LessThan,
+    GreaterThan,
+}
+
+impl Condition {
+    /// `criterion` as a condition, or why it is invalid.
+    fn parse(criterion: &Criterion) -> Result<Self, String> {
+        let field = criterion.field.as_str();
+        let operator = criterion.operator.as_str();
+        if !FIELDS.contains(&field) {
+            return Err(format!(
+                "unknown field {}; the fields are {}",
+                quoted(field),
+                FIELDS.join(", ")
+            ));
+        }
+        if !OPERATORS.contains(&operator) {
+            return Err(format!(
+                "unknown operator {}; the operators are {}",
+                quoted(operator),
+                OPERATORS.join(", ")
+            ));
+        }
+        let operators: &[&str] = match field {
+            "name" => &["is", "isNot", "contains"],
+            "height" | "thickness" => &["is", "isNot", "lessThan", "greaterThan"],
+            _ => &["is", "isNot"],
+        };
+        if !operators.contains(&operator) {
+            return Err(format!(
+                "the field {} has no operator {}; it has {}",
+                quoted(field),
+                quoted(operator),
+                operators.join(", ")
+            ));
+        }
+        let value = &criterion.value;
+        let wrong_value = |kind: &str| {
+            format!(
+                "the value of {} needs to be {kind}, not {value}",
+                quoted(field)
+            )
+        };
+        let reference = |field| {
+            let value = match value {
+                Value::Null => None,
+                Value::String(id) => Some(id.clone()),
+                _ => return Err(wrong_value("an ID or null")),
+            };
+            Ok(Condition::Reference {
+                field,
+                negated: operator == "isNot",
+                value,
+            })
+        };
+        let text = |field| {
+            let Value::String(text) = value else {
+                return Err(wrong_value("a text"));
+            };
+            let operator = match operator {
+                "is" => TextOperator::Is,
+                "isNot" => TextOperator::IsNot,
+                _ => TextOperator::Contains,
+            };
+            Ok(Condition::Text {
+                field,
+                operator,
+                value: text.clone(),
+            })
+        };
+        let length = |field| {
+            let Some(number) = value.as_f64() else {
+                return Err(wrong_value("a number in metres"));
+            };
+            let operator = match operator {
+                "is" => LengthOperator::Is,
+                "isNot" => LengthOperator::IsNot,
+                "lessThan" => LengthOperator::LessThan,
+                _ => LengthOperator::GreaterThan,
+            };
+            Ok(Condition::Length {
+                field,
+                operator,
+                value: number,
+            })
+        };
+        match field {
+            "type" => text(TextField::Type),
+            "storey" => text(TextField::Storey),
+            "name" => text(TextField::Name),
+            "layer" => reference(ReferenceField::Layer),
+            "assembly" => reference(ReferenceField::Assembly),
+            "buildingMaterial" => reference(ReferenceField::BuildingMaterial),
+            "height" => length(LengthField::Height),
+            _ => length(LengthField::Thickness),
+        }
+    }
+
+    /// Whether the 3D Object with `properties` meets the condition. A text or length it
+    /// lacks meets only `isNot`.
+    fn holds(&self, properties: &Properties) -> bool {
+        match self {
+            Condition::Text {
+                field,
+                operator,
+                value,
+            } => {
+                let actual = match field {
+                    TextField::Type => Some(properties.object_type),
+                    TextField::Storey => properties.storey,
+                    TextField::Name => properties.name,
+                };
+                match operator {
+                    TextOperator::Is => actual == Some(value.as_str()),
+                    TextOperator::IsNot => actual != Some(value.as_str()),
+                    TextOperator::Contains => actual.is_some_and(|actual| {
+                        actual.to_lowercase().contains(&value.to_lowercase())
+                    }),
+                }
+            }
+            Condition::Reference {
+                field,
+                negated,
+                value,
+            } => {
+                let hit = match field {
+                    ReferenceField::Layer => properties.layer == value.as_deref(),
+                    ReferenceField::Assembly => properties.assembly == value.as_deref(),
+                    ReferenceField::BuildingMaterial => match value {
+                        None => properties.materials.is_empty(),
+                        Some(material) => properties.materials.contains(material),
+                    },
+                };
+                hit != *negated
+            }
+            Condition::Length {
+                field,
+                operator,
+                value,
+            } => {
+                let actual = match field {
+                    LengthField::Height => properties.height,
+                    LengthField::Thickness => properties.thickness,
+                };
+                let Some(actual) = actual else {
+                    return matches!(operator, LengthOperator::IsNot);
+                };
+                let equal = (actual - value).abs() <= LENGTH_TOLERANCE;
+                match operator {
+                    LengthOperator::Is => equal,
+                    LengthOperator::IsNot => !equal,
+                    LengthOperator::LessThan => actual < *value && !equal,
+                    LengthOperator::GreaterThan => actual > *value && !equal,
+                }
+            }
+        }
+    }
+}
+
+/// `text` in double quotes, as JSON writes it.
+fn quoted(text: &str) -> String {
+    Value::from(text).to_string()
+}

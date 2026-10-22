@@ -385,9 +385,21 @@ test("a drag over two of three walls reports its corners and, when released, exa
 
   const corners = [near(1, -1), near(3, 4)];
   expect(onDrag.mock.calls.map(([drag]) => drag)).toEqual([
-    { kind: "move", corners: [near(1, -1), near(2, 2)], shift: true, entityIds: [] },
-    { kind: "move", corners, shift: true, entityIds: [] },
-    { kind: "end", corners, shift: true, entityIds: ["wall-001", "wall-002"] },
+    {
+      kind: "move",
+      corners: [near(1, -1), near(2, 2)],
+      shift: true,
+      entityIds: [],
+      containedEntityIds: [],
+    },
+    { kind: "move", corners, shift: true, entityIds: [], containedEntityIds: [] },
+    {
+      kind: "end",
+      corners,
+      shift: true,
+      entityIds: ["wall-001", "wall-002"],
+      containedEntityIds: [],
+    },
   ]);
   expect(onPick).not.toHaveBeenCalled();
   expect(onPointer.mock.calls.map(([pointer]) => pointer.kind)).not.toContain("click");
@@ -414,9 +426,166 @@ test("pointer events say whether Shift was held", () => {
   fireEvent.click(host, { clientX: 500, clientY: 150, shiftKey: true });
   expect(onPointer).toHaveBeenLastCalledWith(pointerOf("click", true));
   const hotspots = [{ kind: "body", entityId: "wall-002" }];
-  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", true), hotspots);
+  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", true), hotspots, [
+    "wall-002",
+  ]);
   fireEvent.click(host, { clientX: 500, clientY: 150 });
-  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", false), hotspots);
+  expect(onPick).toHaveBeenLastCalledWith("wall-002", pointerOf("click", false), hotspots, [
+    "wall-002",
+  ]);
+});
+
+/*
+ * Prefactor für M3.3 (#139): Strg am Zeiger, alle Bauteile unter dem Zeiger und die im
+ * Rechteck vollständig enthaltenen, an einem Grundriss mit zwei überlagerten Wänden.
+ */
+
+/**
+ * Two walls on y = 0 that overlap from x = 2 to 4: wall-001 from (0, 0) to (4, 0), 2.8 m
+ * high, and wall-002 from (2, 0) to (6, 0), 3.2 m high, so that it lies on top.
+ */
+function overlappingWalls() {
+  const lower = { height: 2.8 } as const;
+  const upper = { height: 3.2 } as const;
+  return {
+    meshes: [
+      mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, lower),
+      mockWallMesh("wall-002", { x: 2, y: 0 }, { x: 6, y: 0 }, upper),
+    ],
+    walls: [
+      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, lower),
+      mockSceneWall("wall-002", { x: 2, y: 0 }, { x: 6, y: 0 }, upper),
+    ],
+  };
+}
+
+test("pointer events say whether Ctrl was held: moves, clicks and right clicks (#139)", () => {
+  const onPick = vi.fn();
+  const onContextPick = vi.fn();
+  const onPointer = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onContextPick, onPointer });
+  viewport.setScene(overlappingWalls());
+  const ctrl = (held: boolean) => expect.objectContaining({ ctrl: held });
+
+  // (3, 0.05), where the two walls overlap.
+  fireEvent.pointerMove(host, { clientX: 550, clientY: 297.5, pointerId: 1, ctrlKey: true });
+  expect(onPointer).toHaveBeenLastCalledWith(ctrl(true));
+  fireEvent.pointerMove(host, { clientX: 550, clientY: 297.5, pointerId: 1 });
+  expect(onPointer).toHaveBeenLastCalledWith(ctrl(false));
+
+  fireEvent.click(host, { clientX: 550, clientY: 297.5, ctrlKey: true });
+  expect(onPointer).toHaveBeenLastCalledWith(ctrl(true));
+  expect(onPick.mock.lastCall?.[1]).toEqual(ctrl(true));
+  fireEvent.click(host, { clientX: 550, clientY: 297.5 });
+  expect(onPick.mock.lastCall?.[1]).toEqual(ctrl(false));
+
+  fireEvent.contextMenu(host, { clientX: 550, clientY: 297.5, ctrlKey: true });
+  expect(onContextPick.mock.lastCall?.[1]).toEqual(ctrl(true));
+  fireEvent.contextMenu(host, { clientX: 550, clientY: 297.5 });
+  expect(onContextPick.mock.lastCall?.[1]).toEqual(ctrl(false));
+});
+
+test("a hit names every component under the pointer, the one it hits first: the overlapping walls, topmost first, then a wall a long edge of which lies within 3 px (#139)", () => {
+  const onPick = vi.fn();
+  const onContextPick = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onContextPick });
+  // Beside the overlap, wall-003 from (0, 0.27) to (6, 0.27): its right long face lies at
+  // y = 0.15.
+  const scene = overlappingWalls();
+  viewport.setScene({
+    meshes: [...scene.meshes, mockWallMesh("wall-003", { x: 0, y: 0.27 }, { x: 6, y: 0.27 })],
+    walls: [...scene.walls, mockSceneWall("wall-003", { x: 0, y: 0.27 }, { x: 6, y: 0.27 })],
+  });
+
+  // (3, 0.1): on the bodies of wall-001 and wall-002, 2.5 px below wall-003.
+  fireEvent.click(host, { clientX: 550, clientY: 295 });
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-002");
+  expect(onPick.mock.lastCall?.[2]).toEqual([
+    { kind: "body", entityId: "wall-002" },
+    { kind: "body", entityId: "wall-001" },
+  ]);
+  expect(onPick.mock.lastCall?.[3]).toEqual(["wall-002", "wall-001", "wall-003"]);
+  fireEvent.contextMenu(host, { clientX: 550, clientY: 295 });
+  expect(onContextPick.mock.lastCall?.[0]).toBe("wall-002");
+  expect(onContextPick.mock.lastCall?.[3]).toEqual(["wall-002", "wall-001", "wall-003"]);
+
+  // (5, 0.1): on wall-002 only, beside the end of wall-001; (5, 2) beside everything.
+  fireEvent.click(host, { clientX: 650, clientY: 295 });
+  expect(onPick.mock.lastCall?.[3]).toEqual(["wall-002", "wall-003"]);
+  fireEvent.click(host, { clientX: 650, clientY: 200 });
+  expect(onPick.mock.lastCall?.[0]).toBeNull();
+  expect(onPick.mock.lastCall?.[3]).toEqual([]);
+
+  // (3.98, 0.02): the end point of wall-001 within 6 px and the reference lines come before
+  // the bodies in the hotspots; among the components the hit one still comes first.
+  fireEvent.click(host, { clientX: 599, clientY: 299 });
+  expect(onPick.mock.lastCall?.[2]?.[0]).toEqual({
+    kind: "endpoint",
+    entityId: "wall-001",
+    end: "end",
+  });
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-002");
+  expect(onPick.mock.lastCall?.[3]).toEqual(["wall-002", "wall-001"]);
+});
+
+test("moving the pointer names every component under it, as a hit does, each time they change, and none once it leaves the view (#159)", () => {
+  const onHover = vi.fn();
+  const { viewport, host } = openViewport({ onHover });
+  viewport.setScene(overlappingWalls());
+
+  // (3, 0.05), where the two walls overlap: the upper one first; a move within stays.
+  fireEvent.pointerMove(host, { clientX: 550, clientY: 297.5, pointerId: 1 });
+  expect(onHover.mock.calls).toEqual([[["wall-002", "wall-001"]]]);
+  fireEvent.pointerMove(host, { clientX: 551, clientY: 297.5, pointerId: 1 });
+  expect(onHover).toHaveBeenCalledTimes(1);
+
+  // (5, 0.05) on wall-002 only, (5, 2) beside both, then out of the view.
+  fireEvent.pointerMove(host, { clientX: 650, clientY: 297.5, pointerId: 1 });
+  expect(onHover).toHaveBeenLastCalledWith(["wall-002"]);
+  fireEvent.pointerMove(host, { clientX: 650, clientY: 200, pointerId: 1 });
+  expect(onHover).toHaveBeenLastCalledWith([]);
+  fireEvent.pointerMove(host, { clientX: 550, clientY: 297.5, pointerId: 1 });
+  fireEvent.pointerLeave(host, { pointerId: 1 });
+  expect(onHover.mock.calls.slice(3)).toEqual([[["wall-002", "wall-001"]], [[]]]);
+});
+
+test("the end of a drag names the components its rectangle touches and those it contains completely (#139)", () => {
+  const onDrag = vi.fn();
+  const { viewport, host } = openViewport({ onDrag });
+  viewport.setScene(overlappingWalls());
+
+  // From (−1, −1) to (4.5, 1): all of wall-001 and the start of wall-002.
+  press(host, 350, 350);
+  moveHeld(host, 625, 250);
+  release(host, 625, 250);
+  expect(onDrag.mock.calls.map(([drag]) => drag)).toEqual([
+    expect.objectContaining({ kind: "move", entityIds: [], containedEntityIds: [] }),
+    expect.objectContaining({
+      kind: "end",
+      entityIds: ["wall-001", "wall-002"],
+      containedEntityIds: ["wall-001"],
+    }),
+  ]);
+
+  // From (−1, −1) to (7, 1): both walls; from (1, −1) to (5, 1): both touched, none complete.
+  onDrag.mockClear();
+  press(host, 350, 350);
+  moveHeld(host, 750, 250);
+  release(host, 750, 250);
+  expect(onDrag.mock.lastCall?.[0].containedEntityIds).toEqual(["wall-001", "wall-002"]);
+  press(host, 450, 350);
+  moveHeld(host, 650, 250);
+  release(host, 650, 250);
+  expect(onDrag.mock.lastCall?.[0].entityIds).toEqual(["wall-001", "wall-002"]);
+  expect(onDrag.mock.lastCall?.[0].containedEntityIds).toEqual([]);
+
+  // Cancelled, it names none.
+  press(host, 350, 350);
+  moveHeld(host, 750, 250);
+  fireEvent.pointerCancel(host, { clientX: 750, clientY: 250, pointerId: 1 });
+  expect(onDrag.mock.lastCall?.[0]).toEqual(
+    expect.objectContaining({ kind: "cancel", entityIds: [], containedEntityIds: [] }),
+  );
 });
 
 test("the pointer arrives in project coordinates with the scale of the view, also after moving the view with the middle button and zooming", () => {
@@ -670,7 +839,7 @@ test("the wheel with Ctrl, as the browser reports a pinch on the trackpad, zooms
 });
 
 /** The keys held during a pointer event. */
-type Keys = { shiftKey?: boolean };
+type Keys = { shiftKey?: boolean; ctrlKey?: boolean };
 
 /** Presses the primary button at (`clientX`, `clientY`), as the browser reports it. */
 function press(host: HTMLElement, clientX: number, clientY: number, keys: Keys = {}) {

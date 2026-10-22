@@ -15,6 +15,18 @@ import type {
 export type ChangeHandler = (result: Result<ChangeResult, ErrorMessage>) => ChangeStatus | null;
 
 /**
+ * The IDs of the components the change of `result` created, by its Change Entries
+ * (`created`), e.g. the copies of „Kopieren“ or the new parts of „Teilen“; none for an error.
+ */
+export function createdIds(result: Result<ChangeResult, ErrorMessage>): string[] {
+  return result.status === "ok"
+    ? result.data.entries
+        .filter((entry) => entry.operation === "created")
+        .map((entry) => entry.entityId)
+    : [];
+}
+
+/**
  * The common end of every change to the open project: the project state afterwards goes to
  * `onChanged`, also when the core blocked the change; the core's message of a blocked
  * change, its notice beside an accepted one (e.g. a reference of the

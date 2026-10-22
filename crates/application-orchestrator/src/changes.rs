@@ -1,6 +1,6 @@
 //! Changes to the open project: „Wand anlegen“, „Verschieben“, „Ecke verschieben“, „Wand teilen“,
-//! „Löschen“, „Ecken zusammenfügen“, „Bezugsseite umschalten“, Rückgängig
-//! and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates
+//! „Löschen“, „Schnittpunkt“, „Bezugsseite umschalten“, „Stutzen“, „Teilen“,
+//! Rückgängig and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates
 //! it and decides whether it is written or blocked; the orchestrator passes the input on,
 //! keeps the Undo Steps and reloads the project through the kernel afterwards.
 //!
@@ -82,6 +82,16 @@ pub struct WallSplit {
     pub connections: Vec<WallEndRef>,
 }
 
+/// Input of „Stutzen“, as the UI sends it; in metres.
+#[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WallTrim {
+    /// ID of the straight wall that is trimmed.
+    pub wall_id: String,
+    /// The point clicked on the wall, `[x, y]` in plan: the part around it is cut off.
+    pub point: [f64; 2],
+}
+
 /// Whether a change reached the project folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -114,6 +124,52 @@ pub struct ChangeResult {
     /// State of the open project after the change, reloaded through the kernel; for a
     /// blocked change the state before it.
     pub state: ProjectState,
+    /// Change Entries of an accepted change, also of Rückgängig and Wiederholen: one per
+    /// Project Entity it created, updated or deleted, in the kernel's order (updated, then
+    /// created, then deleted, each by record path). Empty when blocked.
+    pub entries: Vec<ChangeEntry>,
+}
+
+/// A Project Entity that a change created, updated or deleted (Change Entry), e.g. one wall
+/// of „Verschieben“.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeEntry {
+    /// ID of the Project Entity, e.g. `wall-001`.
+    pub entity_id: String,
+    /// Created, updated or deleted.
+    pub operation: ChangeOperation,
+    /// Path of its Project Record relative to the project folder, joined with `/`: after
+    /// the change, for a deleted entity before it.
+    pub record_path: String,
+}
+
+/// What a change did to a Project Entity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChangeOperation {
+    Created,
+    Updated,
+    Deleted,
+}
+
+impl From<&project_kernel::ChangeEntry> for ChangeEntry {
+    fn from(entry: &project_kernel::ChangeEntry) -> Self {
+        let paths = entry.record_paths();
+        Self {
+            entity_id: entry.entity_id().to_string(),
+            operation: match entry.operation() {
+                project_kernel::ChangeOperation::Created => ChangeOperation::Created,
+                project_kernel::ChangeOperation::Updated => ChangeOperation::Updated,
+                project_kernel::ChangeOperation::Deleted => ChangeOperation::Deleted,
+            },
+            record_path: paths
+                .after()
+                .or(paths.before())
+                .map(format_project_record_path)
+                .unwrap_or_default(),
+        }
+    }
 }
 
 impl Orchestrator {
@@ -255,19 +311,19 @@ impl Orchestrator {
         self.apply(&change, "Löschen", "Die Bauteile wurden nicht gelöscht")
     }
 
-    /// „Ecken zusammenfügen“: lengthens or shortens the two walls `wall_ids` of the open
-    /// project up to the intersection of their axes, each at its nearer end, and connects
-    /// them there, in one change through the Project Kernel, then reloads the project.
-    /// Accepted, it is the Undo Step „Ecken zusammenfügen“; blocked (a wall without length,
-    /// an opening that no longer fits), the message is „Die Ecken wurden nicht
-    /// zusammengefügt: …“. Not exactly two walls, an ID that is no wall and parallel axes are
+    /// „Schnittpunkt“ (the change `JoinCorners`): lengthens or shortens the two walls
+    /// `wall_ids` of the open project up to the intersection of their axes, each at its
+    /// nearer end, and connects them there, in one change through the Project Kernel, then
+    /// reloads the project. Accepted, it is the Undo Step „Schnittpunkt“; blocked (a wall
+    /// without length, an opening that no longer fits), the message is „Die Wände wurden
+    /// nicht zum Schnittpunkt geführt: …“. Not exactly two walls, an ID that is no wall and parallel axes are
     /// an error with the kernel's text, and nothing is written.
     pub fn join_corners(&mut self, wall_ids: &[String]) -> Result<ChangeResult, OrchestratorError> {
         let change = ProjectChange::JoinCorners(wall_ids.to_vec());
         self.apply(
             &change,
-            "Ecken zusammenfügen",
-            "Die Ecken wurden nicht zusammengefügt",
+            "Schnittpunkt",
+            "Die Wände wurden nicht zum Schnittpunkt geführt",
         )
     }
 
@@ -291,6 +347,52 @@ impl Orchestrator {
             "Bezugsseite ändern",
             "Die Bezugsseite wurde nicht geändert",
         )
+    }
+
+    /// „Stutzen“: cuts off the part of the straight wall `trim.wall_id` of the open project
+    /// around `trim.point`, between the nearest crossings of its reference line with those of
+    /// other walls of its Storey, or from the nearest crossing up to its end, through „Änderung
+    /// anwenden“ of the Project Kernel. A middle piece leaves two walls; a new end strictly
+    /// between the ends of the crossing wall is connected to it as a T. An accepted trim is
+    /// the Undo Step „Stutzen“.
+    ///
+    /// A trim the kernel blocks (a window or door in the part cut off) is a result with
+    /// [`ChangeStatus::Blocked`] („Die Wand wurde nicht gestutzt: …“). An error means there is
+    /// no open project, the ID names no straight wall, the point does not lie between its
+    /// ends, no other wall crosses it, or the kernel could not read or write the project
+    /// folder.
+    pub fn trim_wall(&mut self, trim: &WallTrim) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::TrimWall(project_kernel::WallTrim {
+            wall_id: trim.wall_id.clone(),
+            point: trim.point,
+        });
+        self.apply(&change, "Stutzen", "Die Wand wurde nicht gestutzt")
+    }
+
+    /// „Teilen“: splits each of the walls `entity_ids` of the open project that the infinite
+    /// line through the two points `line` (`[[x, y]; 2]` in metres) crosses, at each
+    /// crossing of its reference line strictly between its ends, through „Änderung anwenden“
+    /// of the Project Kernel; an arc wall where the line crosses its arc, each part with its
+    /// share of the arc angle. Each wall keeps its ID up to its first cut, each further part
+    /// is a new wall; the parts are connected, the connections of the old end go over to the
+    /// last part, as with „Wand teilen“. An accepted split is one Undo Step „Teilen“ for all
+    /// of them, with a Change Entry per wall.
+    ///
+    /// A split the kernel blocks (e.g. an opening that no longer fits into its part) is a
+    /// result with [`ChangeStatus::Blocked`] („Die Bauteile wurden nicht geteilt: …“). An
+    /// error means there is no open project, no ID, an ID that names no wall, a line of two
+    /// same points, a line that crosses none of the walls, or the kernel could not read or
+    /// write the project folder.
+    pub fn split_objects(
+        &mut self,
+        entity_ids: &[String],
+        line: [[f64; 2]; 2],
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::SplitObjects {
+            entity_ids: entity_ids.to_vec(),
+            line,
+        };
+        self.apply(&change, "Teilen", "Die Bauteile wurden nicht geteilt")
     }
 
     /// The common path of every change to the open project: the kernel applies `change`;
@@ -340,6 +442,7 @@ impl Orchestrator {
                     )),
                     notice: None,
                     state: self.reload(&folder)?,
+                    entries: Vec::new(),
                 });
             }
             Err(error) => return Err(kernel_error(&folder, error)),
@@ -379,6 +482,7 @@ impl Orchestrator {
             message: (status == ChangeStatus::Blocked).then(|| blocked_message(not_done, outcome)),
             notice: None,
             state,
+            entries: outcome.entries().iter().map(ChangeEntry::from).collect(),
         })
     }
 

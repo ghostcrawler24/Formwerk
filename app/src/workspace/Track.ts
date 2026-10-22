@@ -109,16 +109,18 @@ function samePoint(a: ProjectPoint, b: ProjectPoint): boolean {
 /**
  * The straight wall of `walls` the pointer at `point` lies over: within its body or within
  * `radius` of it, strictly between its ends; the nearest to its reference line, the first
- * on a tie. `undefined` for none; arc walls give no track lines and do not count.
+ * on a tie. `undefined` for none; arc walls give no track lines and do not count, unless
+ * `withArcs`, e.g. to name an arc wall that cannot be the target of „Anpassen“.
  */
 export function wallUnder(
   point: ProjectPoint,
   radius: number,
   walls: readonly SceneWall[],
+  withArcs = false,
 ): string | undefined {
   let nearest: { wall: SceneWall; distance: number } | null = null;
   for (const wall of walls) {
-    if (axisArc(wall) !== null) {
+    if (!withArcs && axisArc(wall) !== null) {
       continue;
     }
     const { along, across, length } = alongAndAcross(wall, point);

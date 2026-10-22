@@ -43,6 +43,46 @@ export interface PlanWall {
   readonly referenceOffset: number;
 }
 
+/**
+ * `metres` rounded to 1e-9 m like a coordinate the Project Kernel writes
+ * (`round_coordinate` in `crates/project-kernel/src/numerical_interpretation.rs`), without
+ * a negative zero.
+ */
+export function roundCoordinate(metres: number): number {
+  return Math.round(metres * 1e9) / 1e9 + 0;
+}
+
+/** `point` with both coordinates rounded by {@link roundCoordinate}; `null` stays `null`. */
+export function roundedPoint(point: readonly [number, number] | null): [number, number] | null {
+  return point === null ? null : [roundCoordinate(point[0]), roundCoordinate(point[1])];
+}
+
+/**
+ * Parallel within this sine of the angle between two lines, as in the Project Kernel
+ * (`PARALLEL_SINE` in `crates/project-kernel/src/corner_join.rs`): for the intersection snap,
+ * „Messen“ between two walls, „Schnittpunkt“, „Anpassen“, „Versetzen“ and „Stutzen“.
+ */
+export const PARALLEL_SINE = 1e-9;
+
+/**
+ * Where the straight lines through the points of `a` and of `b`, e.g. the axes of two walls,
+ * extended without end, cross, as [x, y]; `null` for lines parallel within
+ * {@link PARALLEL_SINE} or an axis of length zero. Where the kernel puts a corner there, it
+ * rounds it (see {@link roundedPoint}).
+ */
+export function lineCrossing(a: PlanAxis, b: PlanAxis): [number, number] | null {
+  const [[ax, ay], [aEndX, aEndY]] = a;
+  const [[bx, by], [bEndX, bEndY]] = b;
+  const [adx, ady] = [aEndX - ax, aEndY - ay];
+  const [bdx, bdy] = [bEndX - bx, bEndY - by];
+  const cross = adx * bdy - ady * bdx;
+  if (Math.abs(cross) <= PARALLEL_SINE * Math.hypot(adx, ady) * Math.hypot(bdx, bdy)) {
+    return null;
+  }
+  const share = ((bx - ax) * bdy - (by - ay) * bdx) / cross;
+  return [ax + share * adx, ay + share * ady];
+}
+
 /** The index of the point of `end` in an axis: 0 for the start, 1 for the end. */
 export function endIndex(end: WallEnd): 0 | 1 {
   return end === "start" ? 0 : 1;
@@ -177,6 +217,25 @@ export function axisArc(wall: PlanLine): PlanArc | null {
     startAngle: Math.atan2(startY - centre.y, startX - centre.x),
     sweep: (-arcAngle * Math.PI) / 180,
   };
+}
+
+/**
+ * The arc angle (degrees, as `arcAngle`) of the arc from the start to the end of `axis` that
+ * runs through `point`: 360° less twice the angle at `point` between the ends, positive if
+ * `point` lies to the left of the chord, like the Project Kernel (`AxisArc::angle_through`
+ * in `crates/project-kernel/src/axis_arc.rs`); change both together. 0 for a point on the
+ * line through the ends, through which no arc runs.
+ */
+export function arcAngleThrough(axis: PlanAxis, point: readonly [number, number]): number {
+  const [[startX, startY], [endX, endY]] = axis;
+  const side = (endX - startX) * (point[1] - startY) - (endY - startY) * (point[0] - startX);
+  if (side === 0 || !Number.isFinite(side)) {
+    return 0;
+  }
+  const [ax, ay] = [startX - point[0], startY - point[1]];
+  const [bx, by] = [endX - point[0], endY - point[1]];
+  const inscribed = Math.atan2(Math.abs(ax * by - ay * bx), ax * bx + ay * by);
+  return Math.sign(side) * (360 - (2 * inscribed * 180) / Math.PI);
 }
 
 /** The length of `wall`'s reference line in plan: of the arc, or of the straight axis. */

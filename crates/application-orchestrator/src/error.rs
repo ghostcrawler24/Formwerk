@@ -52,6 +52,9 @@ pub enum OrchestratorError {
     NoParameterList { tool: String },
     /// The Werkzeug-Voreinstellungen could not be written to the user-local folder.
     ToolPresetsNotSaved { message: String },
+    /// „Multiplizieren“ with no copies, which would transform the components themselves;
+    /// nothing was written.
+    NoCopies,
 }
 
 impl fmt::Display for OrchestratorError {
@@ -106,6 +109,7 @@ impl fmt::Display for OrchestratorError {
                 formatter,
                 "Die Werkzeug-Voreinstellungen wurden nicht gespeichert: {message}"
             ),
+            Self::NoCopies => formatter.write_str("Multiplizieren braucht mindestens eine Kopie."),
         }
     }
 }

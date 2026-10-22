@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
-    CadAttributeEdit, CadAttributeList, ChangeResult, CornerMove, ErrorMessage, ModelCommit,
-    NewWall, ObjectParameter, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
-    ProjectState, RecentProject, WallSplit,
+    CadAttributeEdit, CadAttributeList, ChangeResult, CornerMove, Criterion, ErrorMessage,
+    ModelCommit, NewWall, ObjectParameter, Orchestrator, ParameterDefinition, ParameterSetting,
+    ProjectSettings, ProjectState, RecentProject, WallAdjust, WallChain, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -340,9 +340,9 @@ pub fn delete_objects(
         .map_err(ErrorMessage::from)
 }
 
-/// „Ecken zusammenfügen“: lengthens or shortens the two walls `wall_ids` of the open
-/// project up to the intersection of their axes, each at its nearer end, and connects them
-/// there, in one change, the Undo Step „Ecken zusammenfügen“. The Project Kernel validates
+/// „Schnittpunkt“: lengthens or shortens the two walls `wall_ids` of the open project up
+/// to the intersection of their axes, each at its nearer end, and connects them there, in
+/// one change, the Undo Step „Schnittpunkt“. The Project Kernel validates
 /// it: a wall without length or an opening that no longer fits is `blocked`. Not exactly
 /// two walls, an ID that is no wall and parallel axes are an error, and nothing is written.
 #[tauri::command]
@@ -405,6 +405,225 @@ pub fn switch_reference_sides(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .switch_reference_sides(&wall_ids)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Versetzen“: the wall `wall_id` of the open project goes `distance` metres across its
+/// axis, positive to its left seen from its start to its end, in parallel or, on an arc,
+/// concentrically. Straight neighbours at its corners follow to the new intersection and
+/// stay connected; T joints whose end leaves the reference line dissolve. An accepted
+/// change is the Undo Step „Versetzen“; a distance of 0 changes nothing and is none. An
+/// error means there is no open project, the ID names no wall, the distance is not finite
+/// or an arc would be offset onto its centre.
+#[tauri::command]
+#[specta::specta]
+pub fn offset_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_id: String,
+    distance: f64,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .offset_wall(&wall_id, distance)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Auf Geschoss verschieben“ (`copy` false) of the components `entity_ids` to the one
+/// Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in
+/// `storeys`: the plan and the offset from the Base Storey stay, z follows the new
+/// elevation, a Top Storey goes along by as many Storeys, and windows and doors go with
+/// their wall. Moving dissolves the connections to walls that stay behind; copies get new
+/// IDs and are connected among themselves as their originals are. The Project Kernel
+/// validates the change and writes it unless it is blocked; the result holds the state of
+/// the project afterwards, and an accepted change is the Undo Step of that name (none for
+/// moving to the own Storey). An error means there is no open project, the kernel cannot
+/// take what `entity_ids` and `storeys` name (e.g. a Top Storey without a Storey to go to),
+/// or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn move_to_storeys(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+    storeys: Vec<String>,
+    copy: bool,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .move_to_storeys(&entity_ids, &storeys, copy)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen of
+/// the wall, without its axis, arc and Storeys; the Undo Step „Spritze“. A change the kernel
+/// blocks is a result with the status `blocked` („Die Voreinstellung wurde nicht übertragen:
+/// …“); an error means there is no open project, the ID names no wall, or the project folder
+/// could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn spray_tool_presets(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_id: String,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .spray_tool_presets(&entity_id)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Nach Kriterien auswählen“: the IDs of the components of the open project that all of
+/// `criteria` hit (`{field, operator, value}`, as in `cad/criteria.json`), in the order of
+/// the project, none hitting every component; with `storey`, only those whose Base Storey it
+/// is. It changes nothing, is no Undo Step and writes no Provenance Log entry. An error
+/// without an open project, or for invalid criteria with the Project Kernel's reason
+/// („invalid criteria: criterion 2: …“).
+#[tauri::command]
+#[specta::specta]
+pub fn select_by_criteria(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    criteria: Vec<Criterion>,
+    storey: Option<String>,
+) -> Result<Vec<String>, ErrorMessage> {
+    lock(&orchestrator)
+        .select_by_criteria(&criteria, storey.as_deref())
+        .map_err(ErrorMessage::from)
+}
+
+/// „Transformieren“ of the components `transform.entityIds`, e.g. „Drehen“: turns their
+/// axes about `transformation.centre` by `transformation.angle` degrees counter-clockwise in
+/// plan (the Undo Step „Drehen“); the arc angle stays, Subblocks go along, and connections
+/// to walls not turned dissolve. A rotation by 0° changes nothing and is no Undo Step. With
+/// `copies` ≥ 1 the components stay and that many copies are made, the Undo Step
+/// „Kopieren“. The Project Kernel validates the result and writes it unless it is blocked
+/// („Die Bauteile wurden nicht gedreht: …“); the result holds the state of the project
+/// afterwards. An error means there is no open project, an ID names no component with an
+/// axis, more than one mirrored copy is asked for, or the project folder could not be read
+/// or written.
+#[tauri::command]
+#[specta::specta]
+pub fn transform_objects(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    transform: application_orchestrator::ObjectTransform,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .transform_objects(&transform)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Wände anlegen“: creates the straight walls `walls` (at least one) of a Polywand or
+/// Rechteck in one change, each like `create_wall`, connected end to start as `chain` says
+/// (`open`, `closed` with the last to the first, or `unchained`) and as each wall names.
+/// The Project Kernel validates them and writes them unless they are blocked; the result
+/// holds the state of the project afterwards, and accepted walls are the one Undo Step
+/// „Wände anlegen“. An error means there is no open project, no wall, a closed chain of
+/// fewer than three walls, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn create_walls(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    walls: Vec<NewWall>,
+    chain: WallChain,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .create_walls(&walls, chain)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
+/// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
+/// reference line with those of other walls of its Storey, or from the nearest crossing up to
+/// its end (the Undo Step „Stutzen“). A middle piece leaves two walls; a new end strictly
+/// between the ends of the crossing wall is connected to it as a T. The Project Kernel
+/// validates the result and writes it unless it is blocked (a window or door in the part cut
+/// off: „Die Wand wurde nicht gestutzt: …“). An error means there is no open project, the ID
+/// names no straight wall, the point does not lie between its ends, no other wall crosses
+/// it, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn trim_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_trim: WallTrim,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .trim_wall(&wall_trim)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Teilen“: splits each of the walls `entityIds` that the infinite line through the two
+/// points `line` (`[[x, y], [x, y]]` in metres in plan) crosses, at each crossing of its
+/// reference line strictly between its ends; an arc wall where the line crosses its arc, each
+/// part with its share of the arc angle (the Undo Step „Teilen“). Each wall keeps its ID up
+/// to its first cut, each further part is a new wall; the parts are connected, the
+/// connections of the old end go over to the last part, and windows and doors go into the
+/// part in which their centre lies. The Project Kernel validates the result and writes it
+/// unless it is blocked („Die Bauteile wurden nicht geteilt: …“); the result holds the state
+/// of the project afterwards and a Change Entry per wall. An error means there is no open
+/// project, no ID or one that names no wall, a line of two same points, a line that crosses
+/// none of the walls, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn split_objects(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+    line: [[f64; 2]; 2],
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .split_objects(&entity_ids, line)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Kante krümmen“: bends the wall `wallCurve.wallId` so that it runs on the arc through the
+/// ends of its axis and `wallCurve.through`, `[x, y]` in metres in plan (the Undo Step „Kante
+/// krümmen“); a point on the chord makes it straight. The ends and their connections stay; a
+/// T joint on its body whose end leaves the reference line dissolves. The Project Kernel
+/// validates the result and writes it unless it is blocked (e.g. an opening that no longer
+/// fits: „Die Kante wurde nicht gekrümmt: …“); the result holds the state of the project
+/// afterwards. An error means there is no open project, the ID names no wall, the point lies
+/// on the line of the axis outside the wall, or the project folder could not be read or
+/// written.
+#[tauri::command]
+#[specta::specta]
+pub fn curve_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_curve: application_orchestrator::WallCurve,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .curve_wall(&wall_curve)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Anpassen“: lengthens or shortens each of the straight walls `wallAdjust.wallIds` at its
+/// end nearer to the straight wall `wallAdjust.targetWall`, up to the line through its
+/// reference line, and connects that end to it as a T strictly between its ends or as a
+/// corner on one of its ends (the Undo Step „Anpassen“). Walls parallel to the target stay
+/// as they are; the notice of the result names them. The Project Kernel validates the result
+/// and writes it unless it is blocked („Die Wände wurden nicht angepasst: …“). An error means
+/// there is no open project, there are no walls, the target is among them, an ID names no
+/// wall, a wall is an arc wall, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn adjust_walls(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_adjust: WallAdjust,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .adjust_walls(&wall_adjust)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Multiplizieren“: a row of `transform.copies` copies of the components
+/// `transform.entityIds` in one change, copy `i` with `transform.transformation` applied `i`
+/// times (the step of the row, which the UI works out from Abstand, Verteilen or Füllen),
+/// each with a new ID and connected among the copies of its round like the originals. The
+/// Project Kernel validates the row and writes it unless it is blocked („Die Bauteile wurden
+/// nicht multipliziert: …“); accepted, it is the one Undo Step „Multiplizieren“ with a
+/// Change Entry „created“ per copy. An error means there is no open project, no copies are
+/// asked for, an ID names no component with an axis, more than one mirrored copy is asked
+/// for, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn multiply_objects(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    transform: application_orchestrator::ObjectTransform,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .multiply_objects(&transform)
         .map_err(ErrorMessage::from)
 }
 

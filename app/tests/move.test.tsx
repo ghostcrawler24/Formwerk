@@ -78,17 +78,17 @@ function selectBoth(plan: HTMLElement): void {
   fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
 }
 
-/** The Pet Palette, were one open; there is none any more. */
+/** The Pet Palette beside the click on a hotspot, if open (#143). */
 function palette(): HTMLElement | null {
-  return screen.queryByRole("menu", { name: "Pet Palette" });
+  return screen.queryByRole("toolbar", { name: "Pet Palette" });
 }
 
-/** Starts a move with a click at `at` on the selection: there is no Pet Palette any more. */
+/** Starts a move with a click at `at` on the selection, at once, with the Pet Palette beside it. */
 function startMove(plan: HTMLElement, at = REFERENCE): void {
   fireEvent.click(plan, at);
 }
 
-test("a click on the body of a selected wall starts the move directly, without a palette, and the target click moves the selection by the rounded offset; a click on a wall not selected selects it", async () => {
+test("a click on the body of a selected wall starts the move directly, the Pet Palette beside it, and the target click moves the selection by the rounded offset; a click on a wall not selected selects it", async () => {
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
@@ -102,7 +102,7 @@ test("a click on the body of a selected wall starts the move directly, without a
   expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
 
   fireEvent.click(plan, REFERENCE);
-  expect(palette()).toBeNull();
+  expect(palette()).not.toBeNull();
   expect(screen.queryByRole("menuitem")).toBeNull();
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
@@ -313,6 +313,7 @@ test("a move the kernel blocks and an error of the backend show their message as
         report: [],
         message: "Die Bauteile wurden nicht verschoben: wall wall-001 placement.axis is invalid.",
         state: state.data,
+        entries: [],
       },
     })
     .mockResolvedValueOnce({

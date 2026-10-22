@@ -320,9 +320,9 @@ async deleteObjects(entityIds: string[]) : Promise<Result<ChangeResult, ErrorMes
 }
 },
 /**
- * „Ecken zusammenfügen“: lengthens or shortens the two walls `wall_ids` of the open
- * project up to the intersection of their axes, each at its nearer end, and connects them
- * there, in one change, the Undo Step „Ecken zusammenfügen“. The Project Kernel validates
+ * „Schnittpunkt“: lengthens or shortens the two walls `wall_ids` of the open project up
+ * to the intersection of their axes, each at its nearer end, and connects them there, in
+ * one change, the Undo Step „Schnittpunkt“. The Project Kernel validates
  * it: a wall without length or an opening that no longer fits is `blocked`. Not exactly
  * two walls, an ID that is no wall and parallel axes are an error, and nothing is written.
  */
@@ -378,6 +378,208 @@ async changeStoreys(storeys: StoreyEntry[]) : Promise<Result<ChangeResult, Error
 async switchReferenceSides(wallIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("switch_reference_sides", { wallIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Versetzen“: the wall `wall_id` of the open project goes `distance` metres across its
+ * axis, positive to its left seen from its start to its end, in parallel or, on an arc,
+ * concentrically. Straight neighbours at its corners follow to the new intersection and
+ * stay connected; T joints whose end leaves the reference line dissolve. An accepted
+ * change is the Undo Step „Versetzen“; a distance of 0 changes nothing and is none. An
+ * error means there is no open project, the ID names no wall, the distance is not finite
+ * or an arc would be offset onto its centre.
+ */
+async offsetWall(wallId: string, distance: number) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("offset_wall", { wallId, distance }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Auf Geschoss verschieben“ (`copy` false) of the components `entity_ids` to the one
+ * Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in
+ * `storeys`: the plan and the offset from the Base Storey stay, z follows the new
+ * elevation, a Top Storey goes along by as many Storeys, and windows and doors go with
+ * their wall. Moving dissolves the connections to walls that stay behind; copies get new
+ * IDs and are connected among themselves as their originals are. The Project Kernel
+ * validates the change and writes it unless it is blocked; the result holds the state of
+ * the project afterwards, and an accepted change is the Undo Step of that name (none for
+ * moving to the own Storey). An error means there is no open project, the kernel cannot
+ * take what `entity_ids` and `storeys` name (e.g. a Top Storey without a Storey to go to),
+ * or the project folder could not be read or written.
+ */
+async moveToStoreys(entityIds: string[], storeys: string[], copy: boolean) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_to_storeys", { entityIds, storeys, copy }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen of
+ * the wall, without its axis, arc and Storeys; the Undo Step „Spritze“. A change the kernel
+ * blocks is a result with the status `blocked` („Die Voreinstellung wurde nicht übertragen:
+ * …“); an error means there is no open project, the ID names no wall, or the project folder
+ * could not be read or written.
+ */
+async sprayToolPresets(entityId: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("spray_tool_presets", { entityId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Nach Kriterien auswählen“: the IDs of the components of the open project that all of
+ * `criteria` hit (`{field, operator, value}`, as in `cad/criteria.json`), in the order of
+ * the project, none hitting every component; with `storey`, only those whose Base Storey it
+ * is. It changes nothing, is no Undo Step and writes no Provenance Log entry. An error
+ * without an open project, or for invalid criteria with the Project Kernel's reason
+ * („invalid criteria: criterion 2: …“).
+ */
+async selectByCriteria(criteria: Criterion[], storey: string | null) : Promise<Result<string[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("select_by_criteria", { criteria, storey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Transformieren“ of the components `transform.entityIds`, e.g. „Drehen“: turns their
+ * axes about `transformation.centre` by `transformation.angle` degrees counter-clockwise in
+ * plan (the Undo Step „Drehen“); the arc angle stays, Subblocks go along, and connections
+ * to walls not turned dissolve. A rotation by 0° changes nothing and is no Undo Step. With
+ * `copies` ≥ 1 the components stay and that many copies are made, the Undo Step
+ * „Kopieren“. The Project Kernel validates the result and writes it unless it is blocked
+ * („Die Bauteile wurden nicht gedreht: …“); the result holds the state of the project
+ * afterwards. An error means there is no open project, an ID names no component with an
+ * axis, more than one mirrored copy is asked for, or the project folder could not be read
+ * or written.
+ */
+async transformObjects(transform: ObjectTransform) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("transform_objects", { transform }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Wände anlegen“: creates the straight walls `walls` (at least one) of a Polywand or
+ * Rechteck in one change, each like `create_wall`, connected end to start as `chain` says
+ * (`open`, `closed` with the last to the first, or `unchained`) and as each wall names.
+ * The Project Kernel validates them and writes them unless they are blocked; the result
+ * holds the state of the project afterwards, and accepted walls are the one Undo Step
+ * „Wände anlegen“. An error means there is no open project, no wall, a closed chain of
+ * fewer than three walls, or the project folder could not be read or written.
+ */
+async createWalls(walls: NewWall[], chain: WallChain) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_walls", { walls, chain }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
+ * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
+ * reference line with those of other walls of its Storey, or from the nearest crossing up to
+ * its end (the Undo Step „Stutzen“). A middle piece leaves two walls; a new end strictly
+ * between the ends of the crossing wall is connected to it as a T. The Project Kernel
+ * validates the result and writes it unless it is blocked (a window or door in the part cut
+ * off: „Die Wand wurde nicht gestutzt: …“). An error means there is no open project, the ID
+ * names no straight wall, the point does not lie between its ends, no other wall crosses
+ * it, or the project folder could not be read or written.
+ */
+async trimWall(wallTrim: WallTrim) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("trim_wall", { wallTrim }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Teilen“: splits each of the walls `entityIds` that the infinite line through the two
+ * points `line` (`[[x, y], [x, y]]` in metres in plan) crosses, at each crossing of its
+ * reference line strictly between its ends; an arc wall where the line crosses its arc, each
+ * part with its share of the arc angle (the Undo Step „Teilen“). Each wall keeps its ID up
+ * to its first cut, each further part is a new wall; the parts are connected, the
+ * connections of the old end go over to the last part, and windows and doors go into the
+ * part in which their centre lies. The Project Kernel validates the result and writes it
+ * unless it is blocked („Die Bauteile wurden nicht geteilt: …“); the result holds the state
+ * of the project afterwards and a Change Entry per wall. An error means there is no open
+ * project, no ID or one that names no wall, a line of two same points, a line that crosses
+ * none of the walls, or the project folder could not be read or written.
+ */
+async splitObjects(entityIds: string[], line: [([number, number]), ([number, number])]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("split_objects", { entityIds, line }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Kante krümmen“: bends the wall `wallCurve.wallId` so that it runs on the arc through the
+ * ends of its axis and `wallCurve.through`, `[x, y]` in metres in plan (the Undo Step „Kante
+ * krümmen“); a point on the chord makes it straight. The ends and their connections stay; a
+ * T joint on its body whose end leaves the reference line dissolves. The Project Kernel
+ * validates the result and writes it unless it is blocked (e.g. an opening that no longer
+ * fits: „Die Kante wurde nicht gekrümmt: …“); the result holds the state of the project
+ * afterwards. An error means there is no open project, the ID names no wall, the point lies
+ * on the line of the axis outside the wall, or the project folder could not be read or
+ * written.
+ */
+async curveWall(wallCurve: WallCurve) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("curve_wall", { wallCurve }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Anpassen“: lengthens or shortens each of the straight walls `wallAdjust.wallIds` at its
+ * end nearer to the straight wall `wallAdjust.targetWall`, up to the line through its
+ * reference line, and connects that end to it as a T strictly between its ends or as a
+ * corner on one of its ends (the Undo Step „Anpassen“). Walls parallel to the target stay
+ * as they are; the notice of the result names them. The Project Kernel validates the result
+ * and writes it unless it is blocked („Die Wände wurden nicht angepasst: …“). An error means
+ * there is no open project, there are no walls, the target is among them, an ID names no
+ * wall, a wall is an arc wall, or the project folder could not be read or written.
+ */
+async adjustWalls(wallAdjust: WallAdjust) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("adjust_walls", { wallAdjust }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Multiplizieren“: a row of `transform.copies` copies of the components
+ * `transform.entityIds` in one change, copy `i` with `transform.transformation` applied `i`
+ * times (the step of the row, which the UI works out from Abstand, Verteilen or Füllen),
+ * each with a new ID and connected among the copies of its round like the originals. The
+ * Project Kernel validates the row and writes it unless it is blocked („Die Bauteile wurden
+ * nicht multipliziert: …“); accepted, it is the one Undo Step „Multiplizieren“ with a
+ * Change Entry „created“ per copy. An error means there is no open project, no copies are
+ * asked for, an ID names no component with an axis, more than one mirrored copy is asked
+ * for, or the project folder could not be read or written.
+ */
+async multiplyObjects(transform: ObjectTransform) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("multiply_objects", { transform }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -449,7 +651,12 @@ usages: number }
 /**
  * Kind of a CAD Attribute, one per file under `cad/`.
  */
-export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly"
+export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly" | 
+/**
+ * Saved criteria of *Suchen & Auswählen*, in `cad/criteria.json`: a name and the
+ * parameter `criteria`, a table of field, operator and value per criterion.
+ */
+"criteriaSet"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */
@@ -466,6 +673,28 @@ newValues: ObjectParameter[];
  * The entries, in the order of their file.
  */
 entries: CadAttributeEntry[] }
+/**
+ * A Project Entity that a change created, updated or deleted (Change Entry), e.g. one wall
+ * of „Verschieben“.
+ */
+export type ChangeEntry = { 
+/**
+ * ID of the Project Entity, e.g. `wall-001`.
+ */
+entityId: string; 
+/**
+ * Created, updated or deleted.
+ */
+operation: ChangeOperation; 
+/**
+ * Path of its Project Record relative to the project folder, joined with `/`: after
+ * the change, for a deleted entity before it.
+ */
+recordPath: string }
+/**
+ * What a change did to a Project Entity.
+ */
+export type ChangeOperation = "created" | "updated" | "deleted"
 /**
  * Result of a change to the open project.
  */
@@ -494,7 +723,13 @@ notice?: string | null;
  * State of the open project after the change, reloaded through the kernel; for a
  * blocked change the state before it.
  */
-state: ProjectState }
+state: ProjectState; 
+/**
+ * Change Entries of an accepted change, also of Rückgängig and Wiederholen: one per
+ * Project Entity it created, updated or deleted, in the kernel's order (updated, then
+ * created, then deleted, each by record path). Empty when blocked.
+ */
+entries: ChangeEntry[] }
 /**
  * Whether a change reached the project folder.
  */
@@ -530,6 +765,24 @@ connections?: WallEndRef[];
  * target, e.g. the wall the pointer snapped to; none if left out.
  */
 bodies?: string[] }
+/**
+ * One condition on the components, in the format of the entries of `cad/criteria.json`:
+ * `field` `operator` `value`, e.g. `assembly is assembly-exterior-wall`.
+ * 
+ * - `field`: `type` (the object type, e.g. `wall`), `layer` (Layer ID), `assembly`
+ * (Assembly ID), `buildingMaterial` (Building Material ID, directly or in a layer of the
+ * Assembly), `storey` (the Base Storey's ID), `height` and `thickness` (the total
+ * thickness), both in metres, and `name`.
+ * - `operator`: `is` and `isNot`; for `height` and `thickness` also `lessThan` and
+ * `greaterThan`; for `name` also `contains` (regardless of case).
+ * - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
+ * `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
+ * number for `height` and `thickness`. Any JSON value comes through to the Project
+ * Kernel, which names one of the wrong kind as the reason („invalid criteria: criterion
+ * 2: the value of "thickness" needs to be a number in metres, not true“), so that the AI
+ * of M10 learns why.
+ */
+export type Criterion = { field: string; operator: string; value: JsonValue }
 /**
  * Level of a [`ProjectDiagnostic`].
  */
@@ -588,6 +841,7 @@ export type HatchScale =
  * Metres in the model: the pattern has its true size.
  */
 "model"
+export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
 /**
  * The unit of lengths: metres, centimetres or millimetres.
  */
@@ -639,6 +893,24 @@ value: ParameterValue | null;
  * Whether the components have different values („verschieden“).
  */
 varied: boolean }
+/**
+ * Input of „Transformieren“, as the UI sends it: which components, how, and into how many
+ * copies.
+ */
+export type ObjectTransform = { 
+/**
+ * The 3D Objects to transform, at least one; their Subblocks go along.
+ */
+entityIds: string[]; 
+/**
+ * What happens to them in plan.
+ */
+transformation: Transformation; 
+/**
+ * 0 transforms the components themselves; `n` ≥ 1 leaves them and makes `n` copies,
+ * copy `i` with the transformation applied `i` times (a mirroring at most one).
+ */
+copies: number }
 /**
  * What an outline of the floor plan shows.
  */
@@ -722,9 +994,11 @@ export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | 
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
- * and off, a free text, a colour `#rrggbb`, or a table of rows with a value per column.
+ * and off, a free text, a colour `#rrggbb`, a table of rows with a value per column, or
+ * the value of a criterion of a Criteria Set (a number or a text, by its field; none for
+ * no entry).
  */
-export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table"
+export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table" | "criterionValue"
 /**
  * Something to choose: the value stored and its label.
  */
@@ -1144,9 +1418,60 @@ hatchPatterns: SceneHatchPattern[];
  */
 pens: ScenePen[] }
 /**
+ * A transformation in plan, as the UI sends it, by its `kind`.
+ */
+export type Transformation = 
+/**
+ * „Verschieben“: by `offset`, `[dx, dy]` in metres, e.g. for a copy while moving.
+ */
+{ kind: "move"; offset: [number, number] } | 
+/**
+ * „Drehen“: about `centre`, `[x, y]` in metres, by `angle` degrees counter-clockwise.
+ */
+{ kind: "rotate"; centre: [number, number]; angle: number } | 
+/**
+ * „Erhöhen“: by `difference` metres up, down if negative; the base offset and the z of
+ * the axis change by it, and every connection stays.
+ */
+{ kind: "raise"; difference: number } | 
+/**
+ * „Spiegeln“: at the line through the two points of `axis`, `[[x, y]; 2]` in metres,
+ * which must differ; start and end of each axis swap, connections swap along.
+ */
+{ kind: "mirror"; axis: [([number, number]), ([number, number])] }
+/**
  * The unit of volumes: cubic metres.
  */
 export type VolumeUnit = "m3"
+/**
+ * Input of „Anpassen“, as the UI sends it.
+ */
+export type WallAdjust = { 
+/**
+ * IDs of the straight walls that are lengthened or shortened, at least one.
+ */
+wallIds: string[]; 
+/**
+ * ID of the straight wall they go up to (Ziel-Wand), which is not one of them.
+ */
+targetWall: string }
+/**
+ * How the walls of „Wände anlegen“ hang together, as the UI sends it.
+ */
+export type WallChain = 
+/**
+ * A row: each wall's end is connected to the start of the next one (Polywand).
+ */
+"open" | 
+/**
+ * A ring of at least three walls: also the last wall's end to the first one's start
+ * (Polywand closed on its first point, Rechteck).
+ */
+"closed" | 
+/**
+ * Each wall on its own, connected only as it names.
+ */
+"unchained"
 /**
  * Per end of a wall's axis, the wall ends it is connected to (L) and the walls on whose
  * body it lies (T), and the wall ends on the wall's own body (T); an end without
@@ -1173,6 +1498,19 @@ endOnBody?: string[];
  * The ends of other walls that lie on the body of this one, as T.
  */
 body?: WallEndRef[] }
+/**
+ * Input of „Kante krümmen“, as the UI sends it; in metres.
+ */
+export type WallCurve = { 
+/**
+ * ID of the wall that is bent.
+ */
+wallId: string; 
+/**
+ * The point in plan, `[x, y]`, through which the arc runs afterwards; one on the chord
+ * between the ends makes the wall straight.
+ */
+through: [number, number] }
 /**
  * One end of a wall's axis.
  */
@@ -1219,6 +1557,18 @@ target: [number, number];
  * the pointer snapped to and the ends connected to it; none if left out.
  */
 connections?: WallEndRef[] }
+/**
+ * Input of „Stutzen“, as the UI sends it; in metres.
+ */
+export type WallTrim = { 
+/**
+ * ID of the straight wall that is trimmed.
+ */
+wallId: string; 
+/**
+ * The point clicked on the wall, `[x, y]` in plan: the part around it is cut off.
+ */
+point: [number, number] }
 
 /** tauri-specta globals **/
 

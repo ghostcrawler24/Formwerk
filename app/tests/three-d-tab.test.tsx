@@ -84,23 +84,47 @@ test("the action „3D“ opens the tab 3D, which shows the walls of every Store
   ]);
 });
 
-test("Tab switches between 3D and the floor plan shown last", async () => {
+test("F3 switches to 3D and F2 back to the floor plan shown last; Tab switches neither way (#159)", async () => {
   await openMusterhaus();
 
   fireEvent.keyDown(document.body, { key: "Tab" });
+  expect(selectedTab()).toBe("Grundriss Erdgeschoss");
+  fireEvent.keyDown(document.body, { key: "F3" });
   await screen.findByRole("img", { name: "3D" });
   expect(selectedTab()).toBe("3D");
 
   fireEvent.keyDown(document.body, { key: "Tab" });
+  expect(selectedTab()).toBe("3D");
+  fireEvent.keyDown(document.body, { key: "F2" });
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
 
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
   await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
-  fireEvent.keyDown(document.body, { key: "Tab" });
+  fireEvent.keyDown(document.body, { key: "F3" });
   await screen.findByRole("img", { name: "3D" });
-  fireEvent.keyDown(document.body, { key: "Tab" });
+  fireEvent.keyDown(document.body, { key: "F2" });
   const plan = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-002"]);
+});
+
+test("F3 in 3D and F2 in the floor plan leave the tab as it is and do nothing else, e.g. open no search of the browser (#159)", async () => {
+  await openMusterhaus();
+
+  expect(fireEvent.keyDown(document.body, { key: "F2" })).toBe(false);
+  expect(selectedTab()).toBe("Grundriss Erdgeschoss");
+  fireEvent.keyDown(document.body, { key: "F3" });
+  await screen.findByRole("img", { name: "3D" });
+  expect(fireEvent.keyDown(document.body, { key: "F3" })).toBe(false);
+  expect(selectedTab()).toBe("3D");
+});
+
+test("the action „3D“ names F3 as its key (#159)", async () => {
+  await openMusterhaus();
+
+  expect(within(screen.getByRole("banner")).getByRole("button", { name: "3D" })).toHaveAttribute(
+    "title",
+    "3D (F3)",
+  );
 });
 
 test("in 3D a click selects a wall, shown highlighted with its ID in the hint text, and offers no tool to edit it", async () => {
@@ -154,9 +178,9 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
   });
 
   // Away to the floor plan and back: the tab keeps its display mode.
-  fireEvent.keyDown(document.body, { key: "Tab" });
+  fireEvent.keyDown(document.body, { key: "F2" });
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  fireEvent.keyDown(document.body, { key: "Tab" });
+  fireEvent.keyDown(document.body, { key: "F3" });
   view = await screen.findByRole("img", { name: "3D" });
   expect(modelViewportContent(view)?.displayMode).toBe("rendered");
   expect(
@@ -195,23 +219,23 @@ test("the tab 3D closes with its × like any tab; the action „3D“ opens it a
   expect(modelViewportContent(view)?.displayMode).toBe("rendered");
 });
 
-test("with the tab 3D closed, Tab in the floor plan opens it again", async () => {
+test("with the tab 3D closed, F3 in the floor plan opens it again", async () => {
   await openMusterhaus();
   fireEvent.click(screen.getByRole("button", { name: "3D schließen" }));
 
-  fireEvent.keyDown(document.body, { key: "Tab" });
+  fireEvent.keyDown(document.body, { key: "F3" });
 
   await screen.findByRole("img", { name: "3D" });
   expect(selectedTab()).toBe("3D");
 });
 
-test("Tab in 3D opens the floor plan shown last again, also when its tab was closed", async () => {
+test("F2 in 3D opens the floor plan shown last again, also when its tab was closed", async () => {
   await openMusterhaus();
   await openThreeD();
   fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss schließen" }));
   expect(screen.queryByRole("tab", { name: "Grundriss Erdgeschoss" })).toBeNull();
 
-  fireEvent.keyDown(document.body, { key: "Tab" });
+  fireEvent.keyDown(document.body, { key: "F2" });
 
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(selectedTab()).toBe("Grundriss Erdgeschoss");

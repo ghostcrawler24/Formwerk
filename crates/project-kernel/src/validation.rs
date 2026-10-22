@@ -172,6 +172,19 @@ impl ValidationDiagnostic {
         Self::storey_error(record, entity_id, message)
     }
 
+    /// A warning about the Project Entity `entity_id` in `record`, like
+    /// [`Self::entity_error`].
+    pub(crate) fn entity_warning(
+        record: &ProjectRecord,
+        entity_id: &str,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            severity: ValidationSeverity::Warning,
+            ..Self::storey_error(record, Some(entity_id), message)
+        }
+    }
+
     /// [`Self::entity_error`] for the record at `path`.
     fn entity_error_at(path: &Path, entity_id: &str, message: impl Into<String>) -> Self {
         Self {

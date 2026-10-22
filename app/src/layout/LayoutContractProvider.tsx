@@ -21,11 +21,15 @@ import type {
 import { liveField, shownField } from "./infoboxKinds";
 
 /**
- * What a shell decides by itself: which dialog is open and which tab is shown. The rest of
+ * What a shell decides by itself: which dialog is open, which tab is shown and whether a
+ * side panel is shown. The rest of
  * the {@link LayoutContract} (status bar, actions) is the same in every shell and comes
  * from {@link LayoutContractProvider}.
  */
-export type ShellNavigation = Pick<LayoutContract, "openDialog" | "closeDialog" | "openTab">;
+export type ShellNavigation = Pick<
+  LayoutContract,
+  "openDialog" | "closeDialog" | "openTab" | "showPanel"
+>;
 
 /**
  * What components write for others to show: the fields of the status bar and the offered
@@ -149,6 +153,7 @@ export function LayoutContractProvider({
       openDialog: (id) => current.current.openDialog(id),
       closeDialog: (id) => current.current.closeDialog(id),
       openTab: (id) => current.current.openTab(id),
+      showPanel: (id) => current.current.showPanel(id),
       setStatus: (field, text) => board.setStatus(field, text),
     };
     return { contract, board };

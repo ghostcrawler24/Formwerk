@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type {
   ProjectDiagnostic,
@@ -13,9 +13,23 @@ import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
 import { ATTRIBUTE_EDITORS, AttributeEditor } from "./AttributeEditor";
 import { changeHandler, type ChangeHandler } from "./Changes";
+import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
+import {
+  DEFAULT_MARQUEE_SETTINGS,
+  touchedBy,
+  type Marquee,
+  type MarqueeSettings,
+} from "./Marquee";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
+import {
+  MULTIPLY_DIALOG,
+  MultiplyDialog,
+  NO_MULTIPLY_TARGET,
+  type MultiplyTarget,
+} from "./MultiplyDialog";
+import { DEFAULT_MULTIPLY_SETTINGS, type MultiplySettings } from "./Multiplying";
 import {
   OBJECT_SETTINGS_DIALOG,
   ObjectSettingsDialog,
@@ -24,13 +38,17 @@ import {
 } from "./ObjectSettingsDialog";
 import { ProjectActions } from "./ProjectActions";
 import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSettingsDialog";
+import type { SelectionMethod } from "./Selection";
+import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
 import { Statusbar } from "./Statusbar";
+import { STOREY_MOVE_DIALOG, StoreyMoveDialog, type StoreyMoveTarget } from "./StoreyMoveDialog";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { floorPlanId } from "./StoreySwitcher";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
 import { UnitsProvider } from "./Units";
+import type { WallMethod } from "./WallMethods";
 import { WORK_ENVIRONMENT_DIALOG, WorkEnvironmentDialog } from "./WorkEnvironmentDialog";
 import { ValidationPanel } from "./ValidationPanel";
 
@@ -60,6 +78,13 @@ export function Workspace({
   const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
   // The components the settings dialog shows, set before it opens.
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>(NO_SETTINGS_TARGET);
+  // The selection the popup „Auf Geschoss“ moves or copies, set before it opens.
+  const [storeyMoveTarget, setStoreyMoveTarget] = useState<StoreyMoveTarget>({ entityIds: [] });
+  // What OK in the dialog „Multiplizieren“ starts, set before it opens, and its values for
+  // the session; not in the project.
+  const [multiplyTarget, setMultiplyTarget] = useState<MultiplyTarget>(NO_MULTIPLY_TARGET);
+  const [multiplySettings, setMultiplySettings] =
+    useState<MultiplySettings>(DEFAULT_MULTIPLY_SETTINGS);
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
   // The display mode of the tab 3D, kept here while the tab is not shown; not in the project.
   const [threeDMode, setThreeDMode] = useState<ModelDisplayMode>("shaded");
@@ -76,16 +101,54 @@ export function Workspace({
   // The input aids (Eingabehilfen), e.g. the switch „Fang“, for every tab and the session;
   // not in the project, nor stored.
   const [inputAids, setInputAids] = useState<InputAids>(DEFAULT_INPUT_AIDS);
-  // The tab of the floor plan shown last, for Tab in 3D.
-  const lastFloorPlan = useRef<string | null>(null);
-  const viewSwitch = useMemo(
-    (): ViewSwitch => ({
-      floorPlanShown: (id) => {
-        lastFloorPlan.current = id;
-      },
-      lastFloorPlan: () => lastFloorPlan.current,
-    }),
+  // How a rectangle of „Auswahl“ selects, for every floor plan and the session; not in the
+  // project. „berührt“ at the start.
+  const [selectionMethod, setSelectionMethod] = useState<SelectionMethod>("touched");
+  // The Konstruktionsmethode of the wall tool, for every tab and the session; not stored.
+  const [wallMethod, setWallMethod] = useState<WallMethod>("single");
+  // The Markierungsbereich of each floor plan by Storey ID, kept here while its tab is not
+  // shown, and the fields of its tool for every tab and the session; not in the project.
+  const [marquees, setMarquees] = useState<ReadonlyMap<string, Marquee>>(() => new Map());
+  const setMarquee = useCallback(
+    (storeyId: string, marquee: Marquee | null) =>
+      setMarquees((current) => {
+        const next = new Map(current);
+        if (marquee === null) {
+          next.delete(storeyId);
+        } else {
+          next.set(storeyId, marquee);
+        }
+        return next;
+      }),
     [],
+  );
+  const [marqueeSettings, setMarqueeSettings] = useState<MarqueeSettings>(
+    DEFAULT_MARQUEE_SETTINGS,
+  );
+  // The selection of the view shown, for the panel „Suchen & Auswählen“.
+  const selectionTargets = useSelectionTargets();
+  // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
+  const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
+  const viewSwitch = useMemo(
+    (): ViewSwitch => ({ floorPlanShown: setLastFloorPlan, lastFloorPlan: () => lastFloorPlan }),
+    [lastFloorPlan],
+  );
+  // The Storey of that floor plan and what touches its Markierungsbereich, which 3D shows:
+  // with „einfach“ the components of that Storey, with „alle Geschosse“ those of every one.
+  const lastStoreyId =
+    project.storeys.find((storey) => floorPlanId(storey.id) === lastFloorPlan)?.id ?? null;
+  const lastMarquee = lastStoreyId === null ? null : (marquees.get(lastStoreyId) ?? null);
+  const markedInThreeD = useMemo(
+    () =>
+      lastStoreyId === null || lastMarquee === null
+        ? null
+        : touchedBy(
+            lastMarquee.points,
+            lastMarquee.scope === "single"
+              ? sceneOf(project, lastStoreyId).meshes
+              : project.allStoreysScene.meshes,
+          ),
+    [project, lastStoreyId, lastMarquee],
   );
   const closeProject = useCallback(async () => {
     await backend.closeProject();
@@ -108,8 +171,29 @@ export function Workspace({
         setLineWeight,
         inputAids,
         setInputAids,
+        selectionMethod,
+        setSelectionMethod,
         settingsTarget,
         openSettings: setSettingsTarget,
+        storeyMoveTarget,
+        openStoreyMove: setStoreyMoveTarget,
+        multiplyTarget,
+        openMultiply: setMultiplyTarget,
+        multiplySettings,
+        setMultiplySettings,
+        wallMethod,
+        setWallMethod,
+        selectionTargets,
+        marquees,
+        setMarquee,
+        marqueeSettings,
+        setMarqueeSettings,
+        markedInThreeD,
+        removeThreeDMarquee: () => {
+          if (lastStoreyId !== null) {
+            setMarquee(lastStoreyId, null);
+          }
+        },
       }),
     [
       project,
@@ -124,7 +208,18 @@ export function Workspace({
       lineWeights,
       setLineWeight,
       inputAids,
+      selectionMethod,
       settingsTarget,
+      storeyMoveTarget,
+      multiplyTarget,
+      multiplySettings,
+      wallMethod,
+      selectionTargets,
+      marquees,
+      setMarquee,
+      marqueeSettings,
+      markedInThreeD,
+      lastStoreyId,
     ],
   );
   return (
@@ -141,12 +236,22 @@ export function Workspace({
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
  * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
- * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
+ * the floor plan shown last, to which F2 in 3D goes back. `threeDMode` is the display mode
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
  * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the snap palette, whose working
  * environment (Arbeitsumgebung) the dialog of that name and whose user origin the floor
- * plans change with `setInputAids`.
+ * plans change with `setInputAids`; `wallMethod` the Konstruktionsmethode of the wall tool of
+ * all floor plans, which they change with `setWallMethod`. The view shown hands its
+ * selection to the panel *Suchen & Auswählen* through `selectionTargets`. `marquees` is the
+ * Markierungsbereich of each floor plan by Storey ID, which it changes with `setMarquee`
+ * (`null` removes it), and `marqueeSettings` the fields of its tool for all floor plans,
+ * which they change with `setMarqueeSettings`. `markedInThreeD` are the components that touch
+ * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
+ * (`null` without one); `removeThreeDMarquee` removes it. `multiplyTarget` is what OK in the
+ * dialog „Multiplizieren“ starts, which a floor plan sets with `openMultiply` before it opens
+ * it, and `multiplySettings` the values of that dialog for the session, which it changes
+ * with `setMultiplySettings`.
  */
 function workspaceRegistrations({
   project,
@@ -163,8 +268,25 @@ function workspaceRegistrations({
   setLineWeight,
   inputAids,
   setInputAids,
+  selectionMethod,
+  setSelectionMethod,
   settingsTarget,
   openSettings,
+  storeyMoveTarget,
+  openStoreyMove,
+  multiplyTarget,
+  openMultiply,
+  multiplySettings,
+  setMultiplySettings,
+  wallMethod,
+  setWallMethod,
+  selectionTargets,
+  marquees,
+  setMarquee,
+  marqueeSettings,
+  setMarqueeSettings,
+  markedInThreeD,
+  removeThreeDMarquee,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -180,8 +302,25 @@ function workspaceRegistrations({
   setLineWeight: (storeyId: string, lineWeight: ViewportLineWeight) => void;
   inputAids: InputAids;
   setInputAids: (update: (aids: InputAids) => InputAids) => void;
+  selectionMethod: SelectionMethod;
+  setSelectionMethod: (method: SelectionMethod) => void;
   settingsTarget: SettingsTarget;
   openSettings: (target: SettingsTarget) => void;
+  storeyMoveTarget: StoreyMoveTarget;
+  openStoreyMove: (target: StoreyMoveTarget) => void;
+  multiplyTarget: MultiplyTarget;
+  openMultiply: (target: MultiplyTarget) => void;
+  multiplySettings: MultiplySettings;
+  setMultiplySettings: (settings: MultiplySettings) => void;
+  wallMethod: WallMethod;
+  setWallMethod: (method: WallMethod) => void;
+  selectionTargets: SelectionTargets;
+  marquees: ReadonlyMap<string, Marquee>;
+  setMarquee: (storeyId: string, marquee: Marquee | null) => void;
+  marqueeSettings: MarqueeSettings;
+  setMarqueeSettings: (settings: MarqueeSettings) => void;
+  markedInThreeD: ReadonlySet<string> | null;
+  removeThreeDMarquee: () => void;
 }): Registration[] {
   return [
     {
@@ -235,10 +374,21 @@ function workspaceRegistrations({
               onUserOriginChange={(userOrigin) =>
                 setInputAids((aids) => ({ ...aids, userOrigin }))
               }
+              selectionMethod={selectionMethod}
+              onSelectionMethodChange={setSelectionMethod}
               handleChange={handleChange}
               onOpenSettings={openSettings}
+              onOpenStoreyMove={openStoreyMove}
+              onOpenMultiply={openMultiply}
               lineWeight={lineWeights.get(storey.id) ?? "pen"}
               onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
+              wallMethod={wallMethod}
+              onWallMethodChange={setWallMethod}
+              selectionTargets={selectionTargets}
+              marquee={marquees.get(storey.id) ?? null}
+              onMarqueeChange={(marquee) => setMarquee(storey.id, marquee)}
+              marqueeSettings={marqueeSettings}
+              onMarqueeSettingsChange={setMarqueeSettings}
             />
           </FloorPlanTab>
         ),
@@ -255,6 +405,9 @@ function workspaceRegistrations({
           displayMode={threeDMode}
           onDisplayModeChange={setThreeDMode}
           onOpenSettings={openSettings}
+          selectionTargets={selectionTargets}
+          marked={markedInThreeD}
+          onRemoveMarquee={removeThreeDMarquee}
         />
       ),
     },
@@ -337,6 +490,42 @@ function workspaceRegistrations({
         <ObjectSettingsDialog
           target={{ ...settingsTarget, entityIds: [] }}
           onChanged={onChanged}
+        />
+      ),
+    },
+    {
+      id: STOREY_MOVE_DIALOG,
+      title: "Auf Geschoss",
+      place: "dialog",
+      component: (
+        <StoreyMoveDialog
+          target={storeyMoveTarget}
+          storeys={project.storeys}
+          onChanged={onChanged}
+        />
+      ),
+    },
+    {
+      id: FIND_SELECT_PANEL,
+      title: FIND_SELECT_TITLE,
+      place: "right",
+      component: (
+        <FindSelectPanel
+          project={project}
+          targets={selectionTargets}
+          handleChange={handleChange}
+        />
+      ),
+    },
+    {
+      id: MULTIPLY_DIALOG,
+      title: "Multiplizieren",
+      place: "dialog",
+      component: (
+        <MultiplyDialog
+          target={multiplyTarget}
+          settings={multiplySettings}
+          onSettingsChange={setMultiplySettings}
         />
       ),
     },

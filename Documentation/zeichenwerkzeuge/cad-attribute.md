@@ -17,6 +17,7 @@ Alle Längen in m, Winkel in Grad, Stiftdicken in mm auf dem Papier.
 | `cad/surfaces.json` | `surface-` | `id`, `name`, `color` (`#rrggbb`), `texture` (`null` oder `builtin:<name>`), `textureSize: [w, h]` (> 0), `roughness`, `metalness`, `transparency` (je 0–1) |
 | `cad/building-materials.json` | `material-` | `id`, `name`, `cutHatchRef`, `cutForegroundPen`, `cutBackgroundPen` (Nummer oder `null`), `surfaceRef`, `priority` (ganze Zahl 0–999), optional `physical: { conductivity, density, heatCapacity }` (Zahlen ≥ 0) |
 | `cad/assemblies.json` | `assembly-` | `id`, `name`, `layers: [{ materialRef, thickness, core }]` von der linken zur rechten Fläche (gesehen vom Anfang zum Ende der Achse); mindestens eine Schicht, jede dicker als null, `core` `true`/`false`. Die Gesamtdicke wird berechnet. |
+| `cad/criteria.json` | `criteria-` | `id`, `name`, `criteria: [{ field, operator, value }]`, die alle zusammen gelten (leere Liste = alle Bauteile), im Format von „nach Kriterien auswählen“ (siehe [Auswahl nach Archicad](../ui/ui-README.md#auswahl-nach-archicad)); `value` `null` = „keiner“. Seit [#161](https://github.com/ghostcrawler24/Formwerk/issues/161), nicht im Standardsatz: ohne Datei hat das Projekt keine Kriterien-Sets. |
 
 ### Prüfungen
 
@@ -27,6 +28,7 @@ Der Project Kernel prüft die Dateien bei jedem Laden und vor jeder Änderung; j
 - **Verweise** müssen auf einen Eintrag der richtigen Art zeigen: `cutHatchRef` (Schraffur-Muster), `surfaceRef` (Oberfläche), `materialRef` jeder Aufbau-Schicht (Baustoff), am Bauteil `layerRef` (Layer), `parameters.materialRef` (Baustoff) und `parameters.assemblyRef` (Aufbau), z. B. `wall wall-001 parameters.assemblyRef references missing Assembly assembly-009`. Ein Eintrag, der noch verwendet wird, lässt sich deshalb nicht löschen.
 - **Mitgelieferte Texturen:** `texture` einer Oberfläche nennt einen Namen, den der Kernel kennt: `beton`, `ziegel`, `putz`, `holz`, `daemmung` oder `metall` (`Surface surface-003 texture builtin:marmor is no supplied texture (beton, ziegel, putz, holz, daemmung, metall)`, seit [#78](https://github.com/ghostcrawler24/Formwerk/issues/78)).
 - **Stiftnummern** (`foregroundPen`, `backgroundPen`, `cutForegroundPen`, `cutBackgroundPen`, am Bauteil `parameters.cutContourPen`) müssen im Stiftset stehen, in M3 im ersten Stiftset der Datei (`… cutForegroundPen 42 is missing in Pen Set pen-set-001`).
+- **Kriterien** eines Kriterien-Sets ([#161](https://github.com/ghostcrawler24/Formwerk/issues/161)): `criteria` ist eine Liste (`Criteria Set criteria-002 criteria must be a list of criteria`), jedes Kriterium ein Objekt mit `field`, `operator` und `value` (`… criterion 4 must be an object with field, operator and value`). Ein unbekanntes Feld, ein unbekannter Vergleich, ein Vergleich, der nicht zum Feld passt, oder ein Wert falscher Art ist ein Validation Error mit dem Grund von „nach Kriterien auswählen“, z. B. `Criteria Set criteria-001 criterion 3: the value of "thickness" needs to be a number in metres, not "dick"`. Ein Verweis auf einen fehlenden Layer, Aufbau, Baustoff oder ein fehlendes Geschoss ist nur eine **Validation Warning** (`Criteria Set criteria-001 criterion 2 references missing Assembly assembly-009`); das Set bleibt gültig und trifft dafür nichts. Kriterien-Sets zählen nicht als Verwendung: einen Eintrag, den nur ein Set nennt, kann man löschen.
 
 ### Standardsatz
 
@@ -57,6 +59,8 @@ Die Parameterliste jeder Art beschreibt der Kernel (`cad_attribute_parameter_lis
 | Oberflächen | Name, Farbe, Textur (leer oder eine mitgelieferte), Texturbreite und -höhe, Rauheit, Metall, Transparenz |
 | Baustoffe | Name, Schnittschraffur, Vorder- und Hintergrundstift, Oberfläche, Verschneidungspriorität, optional Wärmeleitfähigkeit, Rohdichte, Wärmekapazität |
 | Aufbauten | Name, Tabelle *Schichten* (Baustoff, Dicke, Kern) von links nach rechts; darunter die berechnete Gesamtdicke |
+
+Kriterien-Sets (`criteriaSet`, [#161](https://github.com/ghostcrawler24/Formwerk/issues/161)) haben keinen Editor im Menü *Attribute*; man speichert, benennt und löscht sie im Panel *Suchen & Auswählen*. Ihre Parameterliste ist *Name* und die Tabelle *Kriterien* (`criteria`) mit den Spalten *Feld* (`field`, Auswahl), *Vergleich* (`operator`, Auswahl) und *Wert* (`value`, Art `criterionValue`: Zahl oder Text, leer = `null`). Ein neues Set beginnt als „Neues Kriterien-Set“ ohne Kriterien.
 
 - Leere Felder: Ein Hintergrundstift oder eine Textur ohne Wert wird als `null` geschrieben, ein leerer physikalischer Wert fällt weg. Ein Muster, das Vollfläche wird, verliert seine Linienscharen.
 - Ein neuer Eintrag beginnt gültig, z. B. ein Baustoff mit dem ersten Muster und der ersten Oberfläche des Projekts, ein Aufbau mit einer Schicht aus dem ersten Baustoff.

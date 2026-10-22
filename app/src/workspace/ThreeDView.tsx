@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import type { AllStoreysScene } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
@@ -6,6 +6,7 @@ import { useShortcuts } from "../shortcuts/useShortcuts";
 import { ModelViewportView, type ModelDisplayMode } from "../viewport";
 import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
+import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 
 /** The id of the tab 3D in the layout contract. */
 export const THREE_D_VIEW = "3d";
@@ -31,7 +32,13 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * wall, or Strg+T with a selection, hands the walls to `onOpenSettings` and opens the
  * settings dialog: the whole selection if the wall is in it, otherwise the wall alone, which
  * it selects. Strg+T without a selection does nothing, as in the floor plan with „Auswahl“
- * on: the only tool here has no Werkzeug-Voreinstellungen.
+ * on: the only tool here has no Werkzeug-Voreinstellungen. While it is shown, its selection
+ * is the one `selectionTargets` hands to the panel *Suchen & Auswählen*, for every Storey.
+ *
+ * With a Markierungsbereich in the floor plan shown last (#162), it shows only the
+ * components that touch it, `marked`, whole; Strg+A selects every component it shows, and
+ * *Suchen & Auswählen* keeps to them. Escape, once nothing is selected, and the button
+ * „Markierungsbereich entfernen“ over the view hand on to `onRemoveMarquee`, which removes it.
  */
 export function ThreeDView({
   scene,
@@ -39,15 +46,32 @@ export function ThreeDView({
   displayMode,
   onDisplayModeChange,
   onOpenSettings,
+  selectionTargets,
+  marked,
+  onRemoveMarquee,
 }: {
   scene: AllStoreysScene;
   lastFloorPlan: () => string | null;
   displayMode: ModelDisplayMode;
   onDisplayModeChange: (mode: ModelDisplayMode) => void;
   onOpenSettings: (target: SettingsTarget) => void;
+  selectionTargets: SelectionTargets;
+  /** The IDs of the components in the Markierungsbereich; `null` without one: all. */
+  marked: ReadonlySet<string> | null;
+  onRemoveMarquee: () => void;
 }) {
   const contract = useLayoutContract();
-  const selection = useSelection(scene);
+  const shown = useMemo(
+    (): AllStoreysScene =>
+      marked === null
+        ? scene
+        : { ...scene, meshes: scene.meshes.filter((mesh) => marked.has(mesh.entityId)) },
+    [scene, marked],
+  );
+  const selection = useSelection(shown);
+  useSelectionTarget(selectionTargets, null, selection, (entityIds) =>
+    marked === null ? entityIds : entityIds.filter((id) => marked.has(id)),
+  );
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
   const openSettings = (entityIds: readonly string[]) => {
     onOpenSettings({ tool: "wall", entityIds });
@@ -59,13 +83,20 @@ export function ThreeDView({
         openSettings([...selection.ids]);
       }
     },
-    Tab: () => {
+    F2: () => {
       const floorPlan = lastFloorPlan();
       if (floorPlan !== null) {
         contract.openTab(floorPlan);
       }
     },
-    Escape: () => selection.clear(),
+    F3: () => {},
+    "Ctrl+A": () => selection.select(shown.meshes.map((mesh) => mesh.entityId)),
+    // As the last step, after the selection, the Markierungsbereich.
+    Escape: () => {
+      if (!selection.clear() && marked !== null) {
+        onRemoveMarquee();
+      }
+    },
   });
   useEffect(() => {
     contract.setStatus("hint", selection.hint);
@@ -76,7 +107,7 @@ export function ThreeDView({
     <div className="three-d-view">
       <ModelViewportView
         label={THREE_D_TITLE}
-        scene={scene}
+        scene={shown}
         highlighted={selection.ids}
         displayMode={displayMode}
         onPick={(entityId, { shift }) => selection.click(entityId, shift)}
@@ -103,13 +134,22 @@ export function ThreeDView({
           </button>
         ))}
       </div>
+      {marked !== null && (
+        <div className="three-d-marquee">
+          <button type="button" className="btn" onClick={onRemoveMarquee}>
+            Markierungsbereich entfernen
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
 /**
  * A floor plan as a tab: while it is shown, it is the floor plan shown last (`onShown`
- * gets its tab's `id`), and Tab switches to 3D.
+ * gets its tab's `id`), and F3 switches to 3D, as in Archicad; F2, the key of the floor
+ * plan, does nothing here. Tab belongs to the tools: it steps through the components under
+ * the pointer (see `StepThrough.ts`).
  */
 export function FloorPlanTab({
   id,
@@ -122,7 +162,7 @@ export function FloorPlanTab({
 }) {
   const contract = useLayoutContract();
   useEffect(() => onShown(id), [id, onShown]);
-  useShortcuts({ Tab: () => contract.openTab(THREE_D_VIEW) });
+  useShortcuts({ F3: () => contract.openTab(THREE_D_VIEW), F2: () => {} });
   return children;
 }
 
@@ -135,7 +175,7 @@ export function useThreeDAction(): void {
   useAction({
     id: "3d",
     label: THREE_D_TITLE,
-    title: "3D (Tab)",
+    title: "3D (F3)",
     run: () => contract.openTab(THREE_D_VIEW),
   });
 }

@@ -1,0 +1,143 @@
+//! „Spritze“ at Seam B (ADR 0001): the Werkzeug-Voreinstellungen of the wall go onto one
+//! wall of the open project as „Einstellungen ändern“, without its axis, arc and Storeys, and
+//! are one Undo Step „Spritze“.
+
+use std::fs;
+
+use application_orchestrator::{ChangeStatus, NewWall, ParameterSetting, ParameterValue};
+use serde_json::{Value, json};
+
+mod support;
+use support::{FakeEngine, UserDataFolder, fixture_project, orchestrator_with};
+
+fn set(key: &str, value: Option<ParameterValue>) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value,
+    }
+}
+
+fn number(value: f64) -> Option<ParameterValue> {
+    Some(ParameterValue::Number(value))
+}
+
+fn text(value: &str) -> Option<ParameterValue> {
+    Some(ParameterValue::Text(value.to_string()))
+}
+
+/// A wall from (0, 10) to (4, 10) on the ground storey with `parameters`.
+fn wall_with(parameters: Vec<ParameterSetting>) -> NewWall {
+    NewWall {
+        base_storey: "storey-ground".to_string(),
+        start: [0.0, 10.0],
+        end: [4.0, 10.0],
+        parameters,
+        connections: Default::default(),
+    }
+}
+
+fn record(folder: &std::path::Path, wall_id: &str) -> Value {
+    let text = fs::read_to_string(folder.join(format!("objects/{wall_id}/object.json"))).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+/// The presets of the test: other values for every field of the wall.
+fn presets() -> Vec<ParameterSetting> {
+    vec![
+        set("height", number(3.1)),
+        set("referenceSide", text("center")),
+        set("arcAngle", number(0.0)),
+        set("inclination", number(0.0)),
+        set("baseOffset", number(0.0)),
+        set("topStorey", None),
+        set("structure", text("thickness")),
+        set("thickness", number(0.175)),
+        set("layerRef", text("layer-001")),
+    ]
+}
+
+#[test]
+fn the_syringe_gives_the_wall_the_presets_but_keeps_its_axis_arc_and_storeys() {
+    let user_data = UserDataFolder::new();
+    let folder = fixture_project("valid-two-storeys");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(folder.path()).unwrap();
+    let created = orchestrator
+        .create_wall(&wall_with(vec![
+            set("height", number(2.5)),
+            set("referenceSide", text("center")),
+            set("arcAngle", number(30.0)),
+            set("baseOffset", number(0.2)),
+            set("thickness", number(0.3)),
+        ]))
+        .unwrap();
+    assert_eq!(
+        created.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        created.message
+    );
+    let wall_id = "wall-004";
+    let before = record(folder.path(), wall_id);
+    orchestrator.save_tool_presets("wall", &presets()).unwrap();
+
+    let result = orchestrator.spray_tool_presets(wall_id).unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    let after = record(folder.path(), wall_id);
+    assert_eq!(after["parameters"]["height"], json!(3.1));
+    assert_eq!(after["parameters"]["thickness"], json!(0.175));
+    // Axis, arc and the offset from the Base Storey stay.
+    assert_eq!(after["placement"], before["placement"]);
+    assert_eq!(after["placement"]["arcAngle"], json!(30.0));
+    assert_eq!(after["parameters"]["baseOffset"], json!(0.2));
+    assert_eq!(after["references"], before["references"]);
+    let state = orchestrator.project_state().unwrap();
+    assert_eq!(state.undo.as_deref(), Some("Spritze"));
+
+    orchestrator.undo().unwrap();
+    assert_eq!(record(folder.path(), wall_id), before);
+}
+
+#[test]
+fn a_wall_with_a_top_storey_keeps_it_and_takes_no_height_of_the_presets() {
+    let user_data = UserDataFolder::new();
+    let folder = fixture_project("valid-two-storeys");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(folder.path()).unwrap();
+    let created = orchestrator
+        .create_wall(&wall_with(vec![
+            set("topStorey", text("storey-upper")),
+            set("topOffset", number(-0.1)),
+            set("thickness", number(0.3)),
+        ]))
+        .unwrap();
+    assert_eq!(
+        created.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        created.message
+    );
+    let wall_id = "wall-004";
+    let before = record(folder.path(), wall_id);
+    orchestrator.save_tool_presets("wall", &presets()).unwrap();
+
+    let result = orchestrator.spray_tool_presets(wall_id).unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    let after = record(folder.path(), wall_id);
+    assert_eq!(after["parameters"]["thickness"], json!(0.175));
+    assert_eq!(after["parameters"].get("height"), None);
+    assert_eq!(after["parameters"]["topOffset"], json!(-0.1));
+    assert_eq!(after["references"], before["references"]);
+}

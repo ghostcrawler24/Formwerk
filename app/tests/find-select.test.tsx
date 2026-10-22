@@ -1,0 +1,338 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ProjectState } from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { modelViewportContent, viewportContent } from "../src/viewport";
+import { findToolButton } from "./shellButtons";
+
+/*
+ * Panel *Suchen & Auswählen* (#160): Kriterien als Zeilen aus Feld, Vergleich und Wert, die
+ * zusammen gelten; „Auswählen“, „Hinzufügen“ und „Abziehen“ ersetzen, erweitern oder
+ * verkleinern die Auswahl der gezeigten View über „nach Kriterien auswählen“
+ * (`selectByCriteria`), mit der Zahl der Treffer.
+ */
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * Musterhaus with the walls wall-001 on y = 0 and wall-002 on y = 3, each 4 m along x and
+ * 0.24 m thick, and wall-003 between them on y = 1.5, 3 m long and 0.3 m thick, all in the
+ * Erdgeschoss; and wall-004, 0.24 m thick, in the Obergeschoss.
+ */
+function musterhaus(): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys = [
+    ...project.storeys,
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+      {
+        entityId: "wall-003",
+        start: { x: 0.5, y: 1.5 },
+        end: { x: 3.5, y: 1.5 },
+        measures: { thickness: 0.3 },
+      },
+    ]),
+    mockStoreyScene("storey-upper", [
+      { entityId: "wall-004", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  ];
+  return project;
+}
+
+function musterhausBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+}
+
+/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  return plan;
+}
+
+/** The panel „Suchen & Auswählen“. */
+function panel(): HTMLElement {
+  return screen.getByRole("region", { name: "Suchen & Auswählen" });
+}
+
+test("the panel „Suchen & Auswählen“ stands on the right and selects every wall of the floor plan with „Typ ist Wand“, without an Undo Step", async () => {
+  const backend = musterhausBackend();
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  const plan = await openPlan(backend);
+
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const search = within(right).getByRole("region", { name: "Suchen & Auswählen" });
+  const rows = within(search).getAllByRole("listitem");
+  expect(rows).toHaveLength(1);
+  expect(within(rows[0]).getByRole("combobox", { name: "Feld" })).toHaveDisplayValue("Typ");
+  expect(within(rows[0]).getByRole("combobox", { name: "Vergleich" })).toHaveDisplayValue("ist");
+  expect(within(rows[0]).getByRole("combobox", { name: "Wert" })).toHaveDisplayValue("Wand");
+
+  fireEvent.click(within(search).getByRole("button", { name: "Auswählen" }));
+
+  expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
+    [{ field: "type", operator: "is", value: "wall" }],
+    "storey-ground",
+  );
+  // wall-004 lies in the Obergeschoss.
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+  expect(within(search).getByRole("status")).toHaveTextContent("3 Treffer");
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.undoSteps).toEqual([]);
+});
+
+/** Adds a row with „Kriterium hinzufügen“ and sets its field, operator and value. */
+function addRow(field: string, operator: string, value: string): HTMLElement {
+  fireEvent.click(within(panel()).getByRole("button", { name: "Kriterium hinzufügen" }));
+  const rows = within(panel()).getAllByRole("listitem");
+  const row = rows[rows.length - 1];
+  fireEvent.change(within(row).getByRole("combobox", { name: "Feld" }), {
+    target: { value: field },
+  });
+  fireEvent.change(within(row).getByRole("combobox", { name: "Vergleich" }), {
+    target: { value: operator },
+  });
+  const valueField =
+    within(row).queryByRole("textbox", { name: "Wert" }) ??
+    within(row).getByRole("combobox", { name: "Wert" });
+  fireEvent.change(valueField, { target: { value } });
+  return row;
+}
+
+test("all rows hold together, and a row can be taken out again", async () => {
+  const backend = musterhausBackend();
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  const plan = await openPlan(backend);
+
+  const thickness = addRow("thickness", "greaterThan", "0,25");
+  expect(within(thickness).getByRole("combobox", { name: "Vergleich" })).toHaveDisplayValue(
+    "größer als",
+  );
+  expect(within(thickness).getByText("m")).toBeInTheDocument();
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+
+  expect(selectByCriteria).toHaveBeenLastCalledWith(
+    [
+      { field: "type", operator: "is", value: "wall" },
+      { field: "thickness", operator: "greaterThan", value: 0.25 },
+    ],
+    "storey-ground",
+  );
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]));
+  expect(within(panel()).getByRole("status")).toHaveTextContent("1 Treffer");
+
+  fireEvent.click(within(thickness).getByRole("button", { name: "Kriterium entfernen" }));
+  expect(within(panel()).getAllByRole("listitem")).toHaveLength(1);
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+
+  expect(selectByCriteria).toHaveBeenLastCalledWith(
+    [{ field: "type", operator: "is", value: "wall" }],
+    "storey-ground",
+  );
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+});
+
+test("„Hinzufügen“ adds the hits to the selection, „Abziehen“ takes them out of it", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  // wall-001 selected with a click beside its axis.
+  fireEvent.click(plan, { clientX: 400, clientY: 528 });
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  const [row] = within(panel()).getAllByRole("listitem");
+  fireEvent.change(within(row).getByRole("combobox", { name: "Feld" }), {
+    target: { value: "thickness" },
+  });
+  fireEvent.change(within(row).getByRole("combobox", { name: "Vergleich" }), {
+    target: { value: "greaterThan" },
+  });
+  fireEvent.change(within(row).getByRole("textbox", { name: "Wert" }), {
+    target: { value: "0.25" },
+  });
+
+  fireEvent.click(within(panel()).getByRole("button", { name: "Hinzufügen" }));
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-003"]),
+  );
+  expect(within(panel()).getByRole("status")).toHaveTextContent("1 Treffer");
+
+  fireEvent.change(within(row).getByRole("combobox", { name: "Vergleich" }), {
+    target: { value: "lessThan" },
+  });
+  fireEvent.click(within(panel()).getByRole("button", { name: "Abziehen" }));
+
+  // wall-001 and wall-002 are thinner than 0.25 m.
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]));
+  expect(within(panel()).getByRole("status")).toHaveTextContent("2 Treffer");
+});
+
+test("with the tab 3D shown, it searches every Storey and selects in 3D", async () => {
+  const backend = musterhausBackend();
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  await openPlan(backend);
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
+  const view = await screen.findByRole("img", { name: "3D" });
+
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+
+  expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
+    [{ field: "type", operator: "is", value: "wall" }],
+    null,
+  );
+  await waitFor(() =>
+    expect(modelViewportContent(view)?.highlightedIds).toEqual([
+      "wall-001",
+      "wall-002",
+      "wall-003",
+      "wall-004",
+    ]),
+  );
+  expect(within(panel()).getByRole("status")).toHaveTextContent("4 Treffer");
+});
+
+test("an error of the backend shows as a short message and keeps the selection", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "selectByCriteria").mockResolvedValue({
+    status: "error",
+    error: { message: "Kein Projekt geöffnet." },
+  });
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, { clientX: 400, clientY: 528 });
+
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+
+  expect(await screen.findByText("Kein Projekt geöffnet.")).toBeInTheDocument();
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  expect(within(panel()).getByRole("status")).toHaveTextContent("");
+});
+
+test("without a view shown, its buttons are greyed out", async () => {
+  await openPlan(musterhausBackend());
+  const tabs = screen.getByRole("tablist");
+
+  for (const close of within(tabs).getAllByRole("button", { name: /schließen/ })) {
+    fireEvent.click(close);
+  }
+
+  for (const name of ["Auswählen", "Hinzufügen", "Abziehen"]) {
+    expect(within(panel()).getByRole("button", { name })).toBeDisabled();
+  }
+});
+
+test("the command „Suchen & Auswählen“ shows the hidden right panel and goes to the panel", async () => {
+  await openPlan(musterhausBackend());
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  fireEvent.click(screen.getByRole("button", { name: "Rechtes Panel" }));
+  expect(right).not.toBeVisible();
+
+  fireEvent.click(
+    within(screen.getByRole("banner")).getByRole("button", { name: "Suchen & Auswählen" }),
+  );
+
+  expect(right).toBeVisible();
+  // Its first field is the choice of a Kriterien-Set (#161), above the rows.
+  await waitFor(() =>
+    expect(within(panel()).getByRole("combobox", { name: "Kriterien-Set" })).toHaveFocus(),
+  );
+});
+
+/** The texts of the options of the value of `row`. */
+function valueOptions(row: HTMLElement): (string | null)[] {
+  return within(within(row).getByRole("combobox", { name: "Wert" }))
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+}
+
+/** Sets the field of `row` to `field`. */
+function chooseField(row: HTMLElement, field: string): void {
+  fireEvent.change(within(row).getByRole("combobox", { name: "Feld" }), {
+    target: { value: field },
+  });
+}
+
+test("Layer, Aufbau, Baustoff and Geschoss take their value from the entries of the project, with „keiner“ for none", async () => {
+  const backend = musterhausBackend();
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  await openPlan(backend);
+  const [row] = within(panel()).getAllByRole("listitem");
+  expect(
+    within(within(row).getByRole("combobox", { name: "Feld" }))
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name"]);
+
+  chooseField(row, "layer");
+  await waitFor(() => expect(valueOptions(row)).toEqual(["Wand", "keiner"]));
+  chooseField(row, "buildingMaterial");
+  expect(valueOptions(row)).toEqual(["Beton", "Mauerwerk", "keiner"]);
+  chooseField(row, "storey");
+  expect(valueOptions(row)).toEqual(["Erdgeschoss", "Obergeschoss"]);
+  // The Storey of the floor plan shown comes first.
+  expect(within(row).getByRole("combobox", { name: "Wert" })).toHaveDisplayValue("Erdgeschoss");
+  chooseField(row, "assembly");
+  expect(valueOptions(row)).toEqual(["Außenwand verputzt", "Innenwand", "keiner"]);
+  fireEvent.change(within(row).getByRole("combobox", { name: "Wert" }), {
+    target: { value: "" },
+  });
+
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+
+  expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
+    [{ field: "assembly", operator: "is", value: null }],
+    "storey-ground",
+  );
+  expect(await within(panel()).findByRole("status")).toHaveTextContent("3 Treffer");
+});
+
+test("a value that is no length is marked and sends nothing", async () => {
+  const backend = musterhausBackend();
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  const plan = await openPlan(backend);
+  const height = addRow("height", "lessThan", "drei");
+  const value = within(height).getByRole("textbox", { name: "Wert" });
+  expect(value).toHaveAttribute("aria-invalid", "true");
+
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+
+  expect(selectByCriteria).not.toHaveBeenCalled();
+  expect(viewportContent(plan)?.highlightedIds).toEqual([]);
+
+  // An empty length is marked once a run found it.
+  fireEvent.change(value, { target: { value: "" } });
+  expect(value).toHaveAttribute("aria-invalid", "true");
+  fireEvent.change(value, { target: { value: "2,5 + 1" } });
+  expect(value).toHaveAttribute("aria-invalid", "false");
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+  expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
+    [
+      { field: "type", operator: "is", value: "wall" },
+      { field: "height", operator: "lessThan", value: 3.5 },
+    ],
+    "storey-ground",
+  );
+});

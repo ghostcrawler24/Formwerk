@@ -7,6 +7,22 @@ export interface SelectableScene {
   readonly meshes: readonly { readonly entityId: string }[];
 }
 
+/**
+ * How a rectangle of „Auswahl“ selects (Auswahlmethode, like the selection method of
+ * ArchiCAD): the components it touches, also only in part (`"touched"`, „berührt“), or only
+ * those it contains completely (`"contained"`, „vollständig enthalten“).
+ */
+export type SelectionMethod = "touched" | "contained";
+
+/** The selection methods in the order the infobox offers them, with their names. */
+export const SELECTION_METHODS: readonly {
+  readonly value: SelectionMethod;
+  readonly label: string;
+}[] = [
+  { value: "touched", label: "berührt" },
+  { value: "contained", label: "vollständig enthalten" },
+];
+
 /** The selection of one view, as {@link useSelection} keeps it. */
 export interface Selection {
   /** The selected IDs; the same set as long as the selection does not change. */
@@ -25,15 +41,35 @@ export interface Selection {
   readonly click: (entityId: string | null, shift: boolean) => void;
   /**
    * A drag with the tool „Auswahl“, as the viewport reports it. While it lasts, its
-   * rectangle is the preview; released, it selects the components the rectangle touches
-   * instead of the selection, with Shift in addition to it.
+   * rectangle is the preview, dashed with the method „berührt“ and solid with „vollständig
+   * enthalten“; released, it selects the components the rectangle touches, or with
+   * „vollständig enthalten“ those it contains, instead of the selection, with Shift in
+   * addition to it.
    */
   readonly drag: (drag: ViewportDrag) => void;
-  /** The preview: the rectangle being dragged. */
+  /** The preview: the rectangle being dragged, drawn as the method says. */
   readonly preview: readonly PreviewShape[];
   /** Selects nothing and drops a rectangle being dragged. Whether something was selected. */
   readonly clear: () => boolean;
+  /**
+   * Selects those of `entityIds` the scene shows, e.g. the hits of „nach Kriterien
+   * auswählen“: instead of the selection (`"replace"`, the default), in addition to it
+   * (`"add"`) or takes them out of it (`"remove"`).
+   */
+  readonly select: (entityIds: readonly string[], how?: SelectionUpdate) => void;
+  /**
+   * Selects the components `entityIds` a change has just created instead of the selection,
+   * e.g. the copies of „Kopie mit Strg“ (#147): the scene does not show them yet, so they
+   * stay selected as far as the next scene shows them.
+   */
+  readonly selectNew: (entityIds: readonly string[]) => void;
 }
+
+/**
+ * How {@link Selection.select} changes the selection: replaces it, adds to it or takes out
+ * of it („Auswählen“, „Hinzufügen“, „Abziehen“ of *Suchen & Auswählen*).
+ */
+export type SelectionUpdate = "replace" | "add" | "remove";
 
 const NOTHING: ReadonlySet<string> = new Set();
 
@@ -41,16 +77,21 @@ const NOTHING: ReadonlySet<string> = new Set();
  * The selection of a view that shows `scene`, outside the viewport: which components the
  * next action applies to. It is no part of the project; selecting calls no backend and is
  * no Undo Step. It lives as long as the calling component; when `scene` changes, only the
- * IDs it still shows stay selected.
+ * IDs it still shows stay selected. A rectangle selects by `method`, by default „berührt“.
  */
-export function useSelection(scene: SelectableScene): Selection {
+export function useSelection(
+  scene: SelectableScene,
+  method: SelectionMethod = "touched",
+): Selection {
   const [ids, setIds] = useState(NOTHING);
   // The corners of the rectangle being dragged.
   const [rectangle, setRectangle] = useState<ViewportDrag["corners"] | null>(null);
   const preview = useMemo(
     (): readonly PreviewShape[] =>
-      rectangle === null ? [] : [{ kind: "rectangle", corners: rectangle }],
-    [rectangle],
+      rectangle === null
+        ? []
+        : [{ kind: "rectangle", corners: rectangle, dashed: method === "touched" }],
+    [rectangle, method],
   );
   // The scene `ids` belongs to. A new one drops the IDs it lacks before anything shows them.
   const [idsScene, setIdsScene] = useState(scene);
@@ -73,9 +114,8 @@ export function useSelection(scene: SelectableScene): Selection {
     drag: (drag) => {
       setRectangle(drag.kind === "move" ? drag.corners : null);
       if (drag.kind === "end") {
-        setIds((current) =>
-          drag.shift ? added(current, drag.entityIds) : added(NOTHING, drag.entityIds),
-        );
+        const hit = method === "contained" ? drag.containedEntityIds : drag.entityIds;
+        setIds((current) => (drag.shift ? added(current, hit) : added(NOTHING, hit)));
       }
     },
     preview,
@@ -84,12 +124,31 @@ export function useSelection(scene: SelectableScene): Selection {
       setRectangle(null);
       return ids.size > 0;
     },
+    select: (entityIds, how = "replace") => {
+      const hit = [...shownIn(new Set(entityIds), scene)];
+      setIds((current) =>
+        how === "remove" ? taken(current, hit) : added(how === "add" ? current : NOTHING, hit),
+      );
+    },
+    selectNew: (entityIds) => setIds(new Set(entityIds)),
   };
 }
 
 /** `ids` with `more` added; `ids` itself if it has all of them. */
 function added(ids: ReadonlySet<string>, more: readonly string[]): ReadonlySet<string> {
   return more.every((id) => ids.has(id)) ? ids : new Set([...ids, ...more]);
+}
+
+/** `ids` without `less`; `ids` itself if it has none of them. */
+function taken(ids: ReadonlySet<string>, less: readonly string[]): ReadonlySet<string> {
+  if (!less.some((id) => ids.has(id))) {
+    return ids;
+  }
+  const next = new Set(ids);
+  for (const id of less) {
+    next.delete(id);
+  }
+  return next;
 }
 
 /** `ids` with `id` added, or taken out if it is in. */

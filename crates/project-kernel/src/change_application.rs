@@ -7,28 +7,32 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
-
 use crate::cad_attribute_change::{CadAttributeEdit, change_cad_attributes};
-use crate::cad_attributes::{complete_cad_attributes, wall_layer};
-use crate::connection::{RecordEdits, WallConnections, WallEndRef};
+use crate::cad_attributes::complete_cad_attributes;
+use crate::change_summary::{ChangeEntry, change_summary};
+use crate::connection::WallConnections;
 use crate::corner_join::join_corners;
 use crate::corner_move::{CornerMove, move_corner};
 use crate::deletion::delete_objects;
-use crate::id_counters::IdAssignment;
 use crate::moving::move_objects;
-use crate::object_parameters::{ParameterSetting, change_object_parameters, write_new_wall};
+use crate::object_parameters::{ParameterSetting, change_object_parameters};
 use crate::project_settings::change_project_settings;
 use crate::reference_side_switch::switch_reference_sides;
-use crate::representation::block_record_path;
 use crate::restoration::{restore_records, undo_and_redo};
+use crate::split_objects::split_objects;
 use crate::storey_change::{StoreyEntry, change_storeys};
-use crate::validation::RECORD_SCHEMA_VERSION;
+use crate::storey_move::move_to_storeys;
+use crate::transform::{ObjectTransform, transform_objects};
+use crate::wall_adjust::{WallAdjust, adjust_walls};
+use crate::wall_creation::{WallChain, create_wall, create_walls};
+use crate::wall_curve::{WallCurve, curve_wall};
+use crate::wall_offset::offset_wall;
 use crate::wall_split::{WallSplit, split_wall};
+use crate::wall_trim::{WallTrim, trim_wall};
 use crate::writing::write_changed_records;
 use crate::{
-    ProjectKernelError, ProjectSnapshot, RecordRestoration, Storey, ValidationDiagnostic,
-    ValidationReport, ValidationSeverity, load_project, validate_project,
+    ProjectKernelError, ProjectSnapshot, RecordRestoration, ValidationDiagnostic, ValidationReport,
+    ValidationSeverity, load_project, validate_project,
 };
 
 /// A change to a project, one variant per kind of change.
@@ -92,9 +96,9 @@ pub enum ProjectChange {
     /// blocked by the reference that no longer resolves. An unknown ID, an unknown key and
     /// a value of the wrong kind are an invalid change.
     ChangeCadAttributes(Vec<CadAttributeEdit>),
-    /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
-    /// plan, are lengthened or shortened up to the intersection of their axes, each at its
-    /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall,
+    /// „Schnittpunkt“: the two walls with these IDs, whose axes are not parallel in plan,
+    /// are lengthened or shortened up to the intersection of their axes, each at its end
+    /// nearer to it, and connected there. Not exactly two walls, an ID that is no wall,
     /// an arc wall (comes later) and parallel axes are an invalid change.
     JoinCorners(Vec<String>),
     /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without
@@ -107,6 +111,74 @@ pub enum ProjectChange {
     /// the connected ends go along their axes to where the reference lines cross now. An ID that is no wall, or a wall
     /// without readable parameters or with an axis of length zero, is an invalid change.
     SwitchReferenceSides(Vec<String>),
+    /// „Versetzen“: the wall `wall_id` goes `distance` metres across its axis, positive to
+    /// its left (seen from its start to its end), in parallel or, on an arc, concentrically
+    /// with the same arc angle; z and the thickness stay. Straight neighbours connected at
+    /// its corners that are not parallel follow to the new intersection and stay connected;
+    /// other connections whose ends part and T joints whose end leaves the reference line
+    /// dissolve. A distance of 0 changes nothing. A distance that is not finite, an ID that
+    /// is no wall, an axis of length zero and an arc offset onto its centre are an invalid
+    /// change.
+    OffsetWall { wall_id: String, distance: f64 },
+    /// „Auf Geschoss verschieben“ (`copy` false) of the 3D Objects `entity_ids` (at least
+    /// one) to the one Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each
+    /// Storey in `storeys` (at least one). The plan stays; `references.baseStorey` names the
+    /// new Storey, the z of the axis is its elevation plus `parameters.baseOffset`, and a
+    /// `references.topStorey` goes up or down by as many Storeys in the order of
+    /// `storeys.json`. Subblocks go with their host. Moving dissolves the connections to
+    /// walls that do not go along, and a component on that Storey already stays as it is.
+    /// Copies get new IDs, in [`ChangeOutcome::new_entity_ids`], and the copies on one Storey
+    /// are connected among themselves as their originals are. An unknown ID or Storey, a
+    /// Subblock without its host, not exactly one Storey to move to and a Top Storey that
+    /// has no Storey to go to are an invalid change.
+    MoveToStoreys {
+        entity_ids: Vec<String>,
+        storeys: Vec<String>,
+        copy: bool,
+    },
+    /// „Transformieren“: the 3D Objects `entity_ids` (at least one) go through one
+    /// transformation in plan, e.g. „Drehen“ about a centre by an angle in degrees
+    /// counter-clockwise (see [`crate::Transformation`]). As with „Verschieben“, only x and y
+    /// of their axes change, rounded to 1e-9 m, the arc angle stays, their Subblocks go
+    /// along unchanged, and a connection to a wall not transformed dissolves in both walls.
+    /// A rotation by a multiple of 360° changes no record. With `copies` ≥ 1 the components
+    /// stay and that many copies are written, copy `i` transformed `i` times, with new IDs
+    /// and connected among themselves like the originals (see `transform.rs`). A Subblock
+    /// alone, a component without an axis, an unknown ID and more than one mirrored copy
+    /// are an invalid change.
+    TransformObjects(ObjectTransform),
+    /// „Stutzen“: the part of a straight wall around a point on it is cut off, between the
+    /// nearest crossings of its reference line with the reference lines of other straight
+    /// walls of its Base Storey, or from the nearest crossing up to its end (see
+    /// `wall_trim.rs`). A middle piece leaves two walls, the second with a new ID, which
+    /// takes over the connections of the old end and the windows and doors beyond it. A new
+    /// end strictly between the ends of the crossing wall is connected to it as a T, one on
+    /// an end of it as a corner. An ID that is no wall, an arc wall (comes later), a point
+    /// not between the ends and no crossing wall are an invalid change; a window or door in
+    /// the part cut off is blocked.
+    TrimWall(WallTrim),
+    /// „Teilen“: each wall of `entity_ids` (at least one) whose reference line the infinite
+    /// line through the two points `line` (`[[x, y]; 2]` in metres) crosses, strictly
+    /// between its ends, is split at each crossing; an arc wall where the line crosses its
+    /// arc, each part with its share of the arc angle. The wall keeps its ID up to the first
+    /// cut, each further part is a new wall with the same record. The rules at each cut are
+    /// those of [`ProjectChange::SplitWall`]: the parts are connected there, the connections
+    /// of the old end go over to the last part, windows and doors go into the part in which
+    /// their centre lies. A wall the line does not cross stays. No ID, an ID that is no wall,
+    /// a line of two same points and a line that crosses none of the walls are an invalid
+    /// change; an opening that no longer fits into its part is blocked.
+    SplitObjects {
+        entity_ids: Vec<String>,
+        line: [[f64; 2]; 2],
+    },
+    /// „Kante krümmen“: the wall runs on the arc through the two points of its axis and the
+    /// point the change names; `placement.arcAngle` follows from the three, and a point on
+    /// the chord makes the wall straight (the field goes). The axis points and the
+    /// connections at its ends stay; a T joint on its body whose end no longer lies on the
+    /// reference line dissolves. An ID that is no wall, an axis of length zero and a point on
+    /// the line of the axis outside its ends are an invalid change; an opening that no longer
+    /// fits is blocked.
+    CurveWall(WallCurve),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
     /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
@@ -117,6 +189,24 @@ pub enum ProjectChange {
     /// It mends errors and makes none: other Validation Errors the project has already do
     /// not block it, only one it would add.
     CompleteCadAttributes,
+    /// „Wände anlegen“: the new straight walls `walls` (at least one) in one change, in
+    /// their order, each as with „Wand anlegen“ and with the connections it names. In an
+    /// [`WallChain::Open`] or [`WallChain::Closed`] chain each wall's end is connected to the
+    /// next one's start, closed the last one's end to the first one's start as well; ends
+    /// that do not meet are a Validation Error. A closed chain of fewer than three walls is
+    /// an invalid change. The method that drew them (Polywand, Rechteck) is not stored.
+    CreateWalls {
+        walls: Vec<NewWall>,
+        chain: WallChain,
+    },
+    /// „Anpassen“: the straight walls `wall_ids` (at least one) are lengthened or shortened
+    /// up to the line through the reference line of the straight wall `target_wall`, each at
+    /// its end nearer to it, which is connected to the target as a T strictly between its
+    /// ends, as a corner on one of its ends, else not at all (see `wall_adjust.rs`). A moved
+    /// end leaves its connections. Walls parallel to the target stay as they are
+    /// ([`crate::parallel_to_target`] names them). No wall, the target among them, an ID that
+    /// is no wall and an arc wall (comes later) are an invalid change.
+    AdjustWalls(WallAdjust),
 }
 
 /// Input of „Wand anlegen“, in metres.
@@ -203,6 +293,7 @@ pub struct ChangeOutcome {
     report: ValidationReport,
     changed_records: Vec<ChangedRecord>,
     new_entity_ids: Vec<String>,
+    entries: Vec<ChangeEntry>,
     undo: Option<ProjectChange>,
     redo: Option<ProjectChange>,
 }
@@ -231,6 +322,13 @@ impl ChangeOutcome {
     /// IDs assigned to new Project Entities. Empty when blocked, because nothing was created.
     pub fn new_entity_ids(&self) -> &[String] {
         &self.new_entity_ids
+    }
+
+    /// Change Entries of an accepted change, as [`crate::summarize_project_change`] gives
+    /// them for the project before and after it: one entry per Project Entity it created,
+    /// updated or deleted, also for Rückgängig and Wiederholen. Empty when blocked.
+    pub fn entries(&self) -> &[ChangeEntry] {
+        &self.entries
     }
 
     /// Rückgängig of an accepted change: [`ProjectChange::RestoreRecords`], which expects
@@ -285,15 +383,36 @@ pub fn apply_change(
         ProjectChange::SwitchReferenceSides(wall_ids) => {
             switch_reference_sides(&snapshot, wall_ids).map(|records| (Vec::new(), records))
         }
+        ProjectChange::OffsetWall { wall_id, distance } => {
+            offset_wall(&snapshot, wall_id, *distance).map(|records| (Vec::new(), records))
+        }
+        ProjectChange::MoveToStoreys {
+            entity_ids,
+            storeys,
+            copy,
+        } => move_to_storeys(&snapshot, entity_ids, storeys, *copy),
+        ProjectChange::TransformObjects(transform) => transform_objects(&snapshot, transform),
+        ProjectChange::TrimWall(trim) => trim_wall(&snapshot, trim),
+        ProjectChange::SplitObjects { entity_ids, line } => {
+            split_objects(&snapshot, entity_ids, *line)
+        }
+        ProjectChange::CurveWall(curve) => {
+            curve_wall(&snapshot, curve).map(|records| (Vec::new(), records))
+        }
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
         }
         ProjectChange::CompleteCadAttributes => {
             Ok((Vec::new(), complete_cad_attributes(&snapshot)))
         }
+        ProjectChange::CreateWalls { walls, chain } => create_walls(&snapshot, walls, *chain),
+        ProjectChange::AdjustWalls(adjust) => {
+            adjust_walls(&snapshot, adjust).map(|records| (Vec::new(), records))
+        }
     }?;
 
-    let report = validate_project(&snapshot.with_changes(&changed_records));
+    let after = snapshot.with_changes(&changed_records);
+    let report = validate_project(&after);
     let blocked = match change {
         ProjectChange::CompleteCadAttributes => adds_errors(&validate_project(&snapshot), &report),
         _ => !report.is_success(),
@@ -304,11 +423,13 @@ pub fn apply_change(
             report,
             changed_records: Vec::new(),
             new_entity_ids: Vec::new(),
+            entries: Vec::new(),
             undo: None,
             redo: None,
         });
     }
 
+    let entries = change_summary(&snapshot, &after, &report).into_entries();
     write_changed_records(snapshot.root(), &changed_records)?;
     let (undo, redo) = undo_and_redo(&changed_records);
     Ok(ChangeOutcome {
@@ -316,6 +437,7 @@ pub fn apply_change(
         report,
         changed_records,
         new_entity_ids,
+        entries,
         undo: Some(undo),
         redo: Some(redo),
     })
@@ -337,94 +459,4 @@ fn adds_errors(before: &ValidationReport, after: &ValidationReport) -> bool {
     after
         .diagnostics_of(ValidationSeverity::Error)
         .any(|diagnostic| !known.contains(&key(diagnostic)))
-}
-
-/// „Wand anlegen“: the ID of the new wall, its object record, the records of the walls it
-/// is connected to, each with the connection back, and `id-counters.json` with the counter
-/// of the ID. An unknown Base Storey gives z = 0.0; validation then blocks the wall for its
-/// missing Storey. Numbers that are not finite are written as `null`, which validation
-/// blocks as well. The parameters go into the record as [`NewWall::parameters`] says; without
-/// `layerRef` the wall goes on the Layer „Wand“, else on the first Layer, and without any
-/// Layer it has no `layerRef`, which validation blocks.
-fn create_wall(
-    snapshot: &ProjectSnapshot,
-    wall: &NewWall,
-) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
-    let mut ids = IdAssignment::new(snapshot);
-    let id = ids.next_id("wall");
-    let z = snapshot
-        .first_storey(&wall.base_storey)
-        .map_or(0.0, Storey::elevation);
-    let [start_x, start_y] = wall.start;
-    let [end_x, end_y] = wall.end;
-
-    let mut json = serde_json::to_value(WallRecordJson {
-        id: &id,
-        record_schema_version: RECORD_SCHEMA_VERSION,
-        record_type: "wall",
-        role: "block",
-        name: "Wand",
-        layer_ref: wall_layer(snapshot),
-        references: WallReferencesJson {
-            base_storey: &wall.base_storey,
-        },
-        placement: WallPlacementJson {
-            coordinate_frame: "project",
-            axis: [[start_x, start_y, z], [end_x, end_y, z]],
-        },
-        parameters: serde_json::Map::new(),
-    })
-    .expect("the wall record struct serializes to JSON");
-    write_new_wall(snapshot, &mut json, &id, &wall.parameters)?;
-    let mut edits = RecordEdits::new(snapshot);
-    edits.add(&id, block_record_path(&id), json);
-    for (end, partner) in wall.connections.iter() {
-        let own = WallEndRef {
-            wall_id: id.clone(),
-            end,
-        };
-        edits.connect(&own, partner);
-    }
-    for (end, through) in wall.connections.on_bodies() {
-        let own = WallEndRef {
-            wall_id: id.clone(),
-            end,
-        };
-        edits.connect_to_body(&own, through);
-    }
-    for butting in &wall.connections.body {
-        edits.connect_to_body(butting, &id);
-    }
-    let mut records = edits.into_changed_records();
-    records.extend(ids.changed_record());
-    Ok((vec![id], records))
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WallRecordJson<'a> {
-    id: &'a str,
-    record_schema_version: i64,
-    #[serde(rename = "type")]
-    record_type: &'static str,
-    role: &'static str,
-    name: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    layer_ref: Option<String>,
-    references: WallReferencesJson<'a>,
-    placement: WallPlacementJson,
-    parameters: serde_json::Map<String, serde_json::Value>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WallReferencesJson<'a> {
-    base_storey: &'a str,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WallPlacementJson {
-    coordinate_frame: &'static str,
-    axis: [[f64; 3]; 2],
 }
