@@ -777,13 +777,12 @@ bodies?: string[] }
  * `greaterThan`; for `name` also `contains` (regardless of case).
  * - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
  * `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
- * number for `height` and `thickness`.
+ * number for `height` and `thickness`. Any JSON value comes through to the Project
+ * Kernel, which names one of the wrong kind as the reason („invalid criteria: criterion
+ * 2: the value of "thickness" needs to be a number in metres, not true“), so that the AI
+ * of M10 learns why.
  */
-export type Criterion = { field: string; operator: string; value: CriterionValue | null }
-/**
- * The value of a criterion: a number (metres) or a text (an ID, a type or a name).
- */
-export type CriterionValue = number | string
+export type Criterion = { field: string; operator: string; value: JsonValue }
 /**
  * Level of a [`ProjectDiagnostic`].
  */
@@ -842,6 +841,7 @@ export type HatchScale =
  * Metres in the model: the pattern has its true size.
  */
 "model"
+export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
 /**
  * The unit of lengths: metres, centimetres or millimetres.
  */

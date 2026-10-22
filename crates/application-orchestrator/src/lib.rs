@@ -59,7 +59,7 @@ pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
     WallTrim,
 };
-pub use criteria::{Criterion, CriterionValue};
+pub use criteria::Criterion;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use parameters::{

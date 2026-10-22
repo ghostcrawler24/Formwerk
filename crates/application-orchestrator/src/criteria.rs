@@ -19,21 +19,16 @@ use crate::{Orchestrator, OrchestratorError};
 ///   `greaterThan`; for `name` also `contains` (regardless of case).
 /// - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
 ///   `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
-///   number for `height` and `thickness`.
+///   number for `height` and `thickness`. Any JSON value comes through to the Project
+///   Kernel, which names one of the wrong kind as the reason („invalid criteria: criterion
+///   2: the value of "thickness" needs to be a number in metres, not true“), so that the AI
+///   of M10 learns why.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Criterion {
     pub field: String,
     pub operator: String,
-    pub value: Option<CriterionValue>,
-}
-
-/// The value of a criterion: a number (metres) or a text (an ID, a type or a name).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
-#[serde(untagged)]
-pub enum CriterionValue {
-    Number(f64),
-    Text(String),
+    pub value: serde_json::Value,
 }
 
 impl From<&Criterion> for project_kernel::Criterion {
@@ -41,11 +36,7 @@ impl From<&Criterion> for project_kernel::Criterion {
         Self {
             field: criterion.field.clone(),
             operator: criterion.operator.clone(),
-            value: match &criterion.value {
-                None => serde_json::Value::Null,
-                Some(CriterionValue::Number(number)) => serde_json::Value::from(*number),
-                Some(CriterionValue::Text(text)) => serde_json::Value::from(text.as_str()),
-            },
+            value: criterion.value.clone(),
         }
     }
 }

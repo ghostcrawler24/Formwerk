@@ -5,8 +5,7 @@
 
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeKind, ChangeEntry, ChangeOperation,
-    ChangeStatus, Criterion, CriterionValue, Orchestrator, ParameterKind, ParameterSetting,
-    ParameterValue,
+    ChangeStatus, Criterion, Orchestrator, ParameterKind, ParameterSetting, ParameterValue,
 };
 
 mod support;
@@ -82,9 +81,9 @@ fn criteria_of(set: &CadAttributeEntry) -> Vec<Criterion> {
                 field: text("field"),
                 operator: text("operator"),
                 value: match cell("value") {
-                    Some(ParameterValue::Text(text)) => Some(CriterionValue::Text(text)),
-                    Some(ParameterValue::Number(number)) => Some(CriterionValue::Number(number)),
-                    _ => None,
+                    Some(ParameterValue::Text(text)) => serde_json::Value::from(text),
+                    Some(ParameterValue::Number(number)) => serde_json::Value::from(number),
+                    _ => serde_json::Value::Null,
                 },
             }
         })

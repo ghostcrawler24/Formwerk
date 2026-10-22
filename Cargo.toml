@@ -20,7 +20,9 @@ rust-version = "1.85"
 [workspace.dependencies]
 # Typen von BackendClient für TypeScript (Orchestrator und Tauri-App). Exakt dieselbe
 # Version, die tauri-specta in app/src-tauri verlangt; specta 2 ist noch eine RC-Reihe.
-specta = { version = "=2.0.0-rc.22", features = ["derive"] }
+# `serde_json`: ein beliebiger JSON-Wert (`serde_json::Value`, in TypeScript `JsonValue`),
+# z. B. der Wert eines Kriteriums.
+specta = { version = "=2.0.0-rc.22", features = ["derive", "serde_json"] }
 
 # opencascade-rs 0.3.0 baut unter MSVC nicht; die gepatchten Kopien liegen in
 # third_party/ (siehe third_party/README.md).

@@ -590,12 +590,15 @@ function criteriaOf(set: CadAttributeEntry): Criterion[] {
   });
 }
 
-/** `criteria` as the value of the parameter `criteria` of a Kriterien-Set. */
+/**
+ * `criteria` as the value of the parameter `criteria` of a Kriterien-Set; the panel makes
+ * values of numbers, texts and `null` only, so another kind of JSON value stays empty.
+ */
 function criteriaRows(criteria: readonly Criterion[]): ParameterSetting[][] {
   return criteria.map(({ field, operator, value }) => [
     { key: "field", value: field },
     { key: "operator", value: operator },
-    { key: "value", value },
+    { key: "value", value: typeof value === "number" || typeof value === "string" ? value : null },
   ]);
 }
 
