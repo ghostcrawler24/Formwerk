@@ -135,6 +135,10 @@ Im Wandwerkzeug wählt man die **Konstruktionsmethode** in der Palette am Zeiger
 
 Jeder Punkt geht über die Zeichenhilfe (Fang, Shift, Alt, Spurlinien, Tracker), Ausgangspunkt ist der zuletzt gesetzte. Ein Zug aus einer Wand geht als *Wand anlegen* an den Kernel.
 
+### Messen beim Zeichnen
+
+Gebaut mit [#164](https://github.com/ghostcrawler24/Formwerk/issues/164). Während das Wandwerkzeug an ist, legt die Taste **M** *Messen* über die Wand (siehe [M3.1: Messen](../ui/ui-README.md#m31-messen)), z. B. nach dem ersten Punkt. Die Wand behält ihre Punkte, die Richtung zum Zeiger und die Methode; Klicks, Doppelklick, Enter, Backspace und Ziffern gehen solange an *Messen*. **Enter** beendet die Messung und kehrt zur Wand zurück: Mit einem ersten Punkt steht der gemessene Wert (die Summe der Segmente, bei einem Segment dessen Länge) im Feld **Länge** des Trackers der Wand, und Enter dort setzt den nächsten Punkt in Richtung des Zeigers, wie nach dem Tippen der Länge. Ohne ersten Punkt beendet Enter nur die Messung. **Escape** kehrt ohne Übernahme zur Wand mit unverändertem Zustand zurück. Q, Rückgängig und ein Rechtsklick verwerfen wie sonst auch die Punkte der Wand. In der UI: `WallTool.takeLength` (`null` ohne ersten Punkt), `useMeasureTool({ over })`.
+
 ## Wand verschieben
 
 Seit M2 verschiebt der Project Kernel Wände mit der Änderung **„Verschieben“** (`MoveObjects`, [#42](https://github.com/ghostcrawler24/Formwerk/issues/42)). Eingabe sind die IDs von 3D Objects (mindestens eine) und ein Versatz `[dx, dy]` in Metern im Grundriss. Der Kernel

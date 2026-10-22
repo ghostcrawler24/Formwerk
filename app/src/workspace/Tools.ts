@@ -184,11 +184,16 @@ export interface Tools {
  * While the calling component is mounted, the tools offer themselves as the actions
  * „Auswahl“, „Wand“ and „Messen“ (once more on either goes back to „Auswahl“) and listen to
  * the keys (see {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, M to „Messen“.
+ * With „Wand“ on, M lays „Messen“ over the wall tool instead, which keeps its state but takes
+ * no clicks and keys while it lies beneath (#164): Enter ends the measurement and goes back to
+ * the wall, with its value in the field „Länge“ of the tracker if the wall has a first point
+ * (see `MeasureOver` of {@link useMeasureTool}); Escape, W, „Wand“ and „Messen“ go back
+ * without it. Q, another tool, Rückgängig and a right click end it as they end the wall.
  * With „Auswahl“ and no mode on, Tab highlights the next of the components under the pointer,
  * which the next click selects instead of starting an action (see {@link useStepThrough}).
  * Choosing a tool, „Auswahl“ included, cancels a begun action (a move, „Ecke verschieben“
  * or „Wand teilen“), which is a mode of „Auswahl“; the selection stays. Escape takes back
- * one step, the first in its order that does something: the measurement,
+ * one step, the first in its order that does something: „Messen“ over „Wand“, the measurement,
  * then such an action, then the first point of a wall, then
  * „Wand“ or „Messen“ back to „Auswahl“, then the selection. Each new value of
  * `cancelInputSignal` (with each Rückgängig and Wiederholen) cancels such an action and
@@ -307,8 +312,11 @@ export function useTools({
     setTrack(EMPTY_TRACK);
     return handleChange(result);
   };
+  // M with „Wand“ on lays „Messen“ over the wall tool, which keeps its state (#164).
+  const [overWall, setOverWall] = useState(false);
+  const measuring = tool === "measure" || overWall;
   const wallTool = useWallTool({
-    active: tool === "wall",
+    active: tool === "wall" && !overWall,
     storeyId,
     walls: scene.walls,
     aids: tracked,
@@ -317,11 +325,23 @@ export function useTools({
     onMethodChange: onWallMethodChange,
   });
   const measureTool = useMeasureTool({
-    active: tool === "measure",
+    active: measuring,
     walls: scene.walls,
     aids: tracked,
     onMeasured: () => setTrack(EMPTY_TRACK),
+    over: overWall
+      ? { name: "Wand", takeLength: wallTool.takeLength, back: () => endMeasureOver() }
+      : null,
   });
+  /** Ends „Messen“ over „Wand“, back to the wall tool as it was. Whether it was on. */
+  const endMeasureOver = () => {
+    if (!overWall) {
+      return false;
+    }
+    measureTool.cancel();
+    setOverWall(false);
+    return true;
+  };
   const move = useMoveMode({
     selection: selection.ids,
     walls: scene.walls,
@@ -569,6 +589,7 @@ export function useTools({
     cancelEdit();
     userOrigin.cancel();
     clearTrack();
+    endMeasureOver();
     if (next === tool) {
       return;
     }
@@ -596,8 +617,8 @@ export function useTools({
     title: "Wand (W)",
     group: "tool",
     icon: "wall",
-    pressed: tool === "wall",
-    run: () => switchTo(tool === "wall" ? "selection" : "wall"),
+    pressed: tool === "wall" && !overWall,
+    run: () => switchTo(tool === "wall" && !overWall ? "selection" : "wall"),
     // After the two clicks, which switched it on and off again.
     doubleRun: () => {
       switchTo("wall");
@@ -610,8 +631,9 @@ export function useTools({
     title: "Messen (M)",
     group: "tool",
     icon: "measure",
-    pressed: tool === "measure",
-    run: () => switchTo(tool === "measure" ? "selection" : "measure"),
+    pressed: measuring,
+    run: () =>
+      overWall ? endMeasureOver() : switchTo(tool === "measure" ? "selection" : "measure"),
   });
   useAction({
     id: "set-user-origin",
@@ -647,7 +669,7 @@ export function useTools({
 
   /**
    * What Escape takes back, in this order: „Benutzerursprung setzen“; the kept points of the
-   * track; the measurement; a begun mode; the
+   * track; „Messen“ over „Wand“, back to the wall; the measurement; a begun mode; the
    * first point of a wall; „Wand“ or „Messen“, back to „Auswahl“; the selection. Each says
    * whether it did something. „Benutzerursprung setzen“ comes first, as a mode that takes
    * every click, so Escape never leaves it on while it clears something else.
@@ -655,6 +677,7 @@ export function useTools({
   const escapeSteps: (() => boolean)[] = [
     userOrigin.cancel,
     clearTrack,
+    endMeasureOver,
     measureTool.cancel,
     cancelEdit,
     wallTool.cancel,
@@ -670,7 +693,15 @@ export function useTools({
   useShortcuts({
     Q: () => switchTo("selection"),
     W: () => switchTo("wall"),
-    M: () => switchTo("measure"),
+    // With „Wand“ on, „Messen“ comes over it; „Benutzerursprung setzen“ ends, as with a tool.
+    M: () => {
+      if (tool === "wall") {
+        userOrigin.cancel();
+        setOverWall(true);
+      } else {
+        switchTo("measure");
+      }
+    },
     // Escape closes the Pet Palette whichever step it takes back.
     Escape: () => {
       setPalette(null);
@@ -700,6 +731,7 @@ export function useTools({
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {
     wallTool.cancel();
+    endMeasureOver();
     measureTool.cancel();
     cancelEdit();
     userOrigin.cancel();
@@ -712,7 +744,7 @@ export function useTools({
     handleChange,
   });
   const contextPick = useContextPick({
-    cancels: [userOrigin.cancel, measureTool.cancel, cancelEdit, wallTool.cancel],
+    cancels: [userOrigin.cancel, endMeasureOver, measureTool.cancel, cancelEdit, wallTool.cancel],
     clearTrack,
     selecting: tool === "selection",
     selection,
@@ -768,22 +800,21 @@ export function useTools({
     selection,
     preview: userOrigin.active
       ? userOrigin.preview
-      : tool === "wall"
-        ? wallTool.preview
-        : tool === "measure"
-          ? measureTool.preview
+      : measuring
+        ? measureTool.preview
+        : tool === "wall"
+          ? wallTool.preview
           : (editing?.preview ??
             (trim.preview.length > 0
               ? trim.preview
               : stepThrough.stepped === null
                 ? selection.preview
                 : stepThrough.preview)),
-    pointerField:
-      tool === "wall"
+    pointerField: measuring
+      ? measureTool.field
+      : tool === "wall"
         ? wallTool.field
-        : tool === "measure"
-          ? measureTool.field
-          : (editing?.field ?? null),
+        : (editing?.field ?? null),
     petPalette,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     onPointer: (pointer) => {
@@ -808,7 +839,7 @@ export function useTools({
       if (userOrigin.active) {
         return;
       }
-      if (tool === "measure") {
+      if (measuring) {
         measureTool.onPick(entityId, pointer);
         return;
       }
@@ -837,7 +868,9 @@ export function useTools({
     // replaces it with the settings of the component, together with the selection it is in.
     onDoublePick: (entityId) => {
       if (tool === "wall") {
-        wallTool.onDoubleClick();
+        if (!overWall) {
+          wallTool.onDoubleClick();
+        }
         return;
       }
       if (tool !== "selection" || entityId === null) {

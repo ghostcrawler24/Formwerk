@@ -654,3 +654,113 @@ test("with „Messen“ a click into the body near a wall end still sets a point
   );
   expect(measurement()).toHaveTextContent("1.00 m · 90.0° · Δx 0.00 · Δy 1.00");
 });
+
+/** Whether the tool button `name` is pressed, as its `aria-pressed`. */
+function pressed(name: "Auswahl" | "Wand" | "Messen"): string | null {
+  return toolButton(name).getAttribute("aria-pressed");
+}
+
+test("with „Wand“ and its first point set, M lays „Messen“ over the wall tool; Enter ends the measurement and puts its sum into the length of the tracker of the wall, and Enter there creates the wall with that length (#164)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const createWall = vi.spyOn(backend, "createWall");
+
+  fireEvent.keyDown(document.body, { key: "w" });
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.pointerMove(plan, { ...at(1, 0), pointerId: 1 });
+  await waitFor(() =>
+    expect(lines(plan)).toEqual([{ kind: "line", start: { x: 0, y: 0 }, end: { x: 1, y: 0 } }]),
+  );
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  await waitFor(() => expect(pressed("Messen")).toBe("true"));
+  // The clicks are points of the measurement, 3 m and 4 m apart, not of the wall.
+  fireEvent.click(plan, at(0, 3));
+  fireEvent.click(plan, at(3, 3));
+  fireEvent.click(plan, at(3, 7));
+  await waitFor(() => expect(measurement()).toHaveTextContent("Summe 7.00 m"));
+  expect(createWall).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  await waitFor(() => expect(pressed("Wand")).toBe("true"));
+  expect(pressed("Messen")).toBe("false");
+  expect(noMeasurement()).toBe(true);
+  expect(trackerField("Länge")).toHaveValue("7.00");
+  expect(trackerField("Länge")).toHaveFocus();
+  expect(createWall).not.toHaveBeenCalled();
+
+  // From the first point towards the pointer before M.
+  fireEvent.keyDown(trackerField("Länge"), { key: "Enter" });
+  await waitFor(() => expect(createWall).toHaveBeenCalledTimes(1));
+  expect(createWall.mock.calls[0][0]).toMatchObject({ start: [0, 0], end: [7, 0] });
+});
+
+test("Escape from „Messen“ over „Wand“ goes back to the wall tool as it was, its first point and the pointer kept and no length taken; its next click creates the wall (#164)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const createWall = vi.spyOn(backend, "createWall");
+
+  fireEvent.keyDown(document.body, { key: "w" });
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.pointerMove(plan, { ...at(2, 0), pointerId: 1 });
+  await waitFor(() => expect(lines(plan)).toHaveLength(1));
+
+  fireEvent.keyDown(document.body, { key: "m" });
+  await waitFor(() => expect(pressed("Messen")).toBe("true"));
+  fireEvent.click(plan, at(0, 3));
+  fireEvent.click(plan, at(3, 3));
+  fireEvent.pointerMove(plan, { ...at(3, 6), pointerId: 1 });
+  await waitFor(() => expect(measurement()).toHaveTextContent("Summe 6.00 m"));
+  expect(
+    screen.getByText(
+      "Messen: nächsten Punkt klicken, Backspace nimmt den letzten zurück, Enter übernimmt den Wert in die Länge von „Wand“, Escape kehrt ohne ihn zurück.",
+    ),
+  ).toBeInTheDocument();
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(pressed("Wand")).toBe("true"));
+  expect(pressed("Messen")).toBe("false");
+  expect(noMeasurement()).toBe(true);
+  expect(areas(plan)).toEqual([]);
+  expect(document.querySelector(".pointer-input")).toBeNull();
+  // The wall from its first point to the pointer before M, as before.
+  expect(lines(plan)).toEqual([{ kind: "line", start: { x: 0, y: 0 }, end: { x: 2, y: 0 } }]);
+  expect(createWall).not.toHaveBeenCalled();
+
+  fireEvent.click(plan, at(5, 0));
+  await waitFor(() => expect(createWall).toHaveBeenCalledTimes(1));
+  expect(createWall.mock.calls[0][0]).toMatchObject({ start: [0, 0], end: [5, 0] });
+});
+
+test("over „Wand“ without a first point, Enter only ends the measurement and goes back to the wall tool, which takes no value: its next two clicks make a wall (#164)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const createWall = vi.spyOn(backend, "createWall");
+
+  fireEvent.keyDown(document.body, { key: "w" });
+  fireEvent.keyDown(document.body, { key: "m" });
+  await waitFor(() => expect(pressed("Messen")).toBe("true"));
+  expect(
+    screen.getByText("Messen: Anfangspunkt klicken, Enter oder Escape kehrt zu „Wand“ zurück."),
+  ).toBeInTheDocument();
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(3, 4));
+  await waitFor(() => expect(measurement()).toHaveTextContent("Summe 5.00 m"));
+  expect(
+    screen.getByText(
+      "Messen: nächsten Punkt klicken, Backspace nimmt den letzten zurück, Enter oder Escape kehrt zu „Wand“ zurück.",
+    ),
+  ).toBeInTheDocument();
+
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  await waitFor(() => expect(pressed("Wand")).toBe("true"));
+  expect(noMeasurement()).toBe(true);
+  expect(document.querySelector(".pointer-input")).toBeNull();
+  expect(lines(plan)).toEqual([]);
+  expect(createWall).not.toHaveBeenCalled();
+
+  fireEvent.click(plan, at(0, 1));
+  fireEvent.click(plan, at(2, 1));
+  await waitFor(() => expect(createWall).toHaveBeenCalledTimes(1));
+  expect(createWall.mock.calls[0][0]).toMatchObject({ start: [0, 1], end: [2, 1] });
+});

@@ -42,6 +42,13 @@ export interface WallTool {
    * {@link PointerField}); `null` otherwise.
    */
   readonly field: PointerField | null;
+  /**
+   * While a wall is being drawn, types a length in metres into the field „Länge“ of its
+   * tracker, which opens with it, e.g. the value of „Messen“ laid over the tool (#164); Enter
+   * there sets the point as after typing it. `null` without a first point: then the tool takes
+   * no value.
+   */
+  readonly takeLength: ((metres: number) => void) | null;
   /** Hands the tool the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Hands the tool a double click in the viewport, which ends a Polywand. */
@@ -117,7 +124,8 @@ export interface WallPresets {
  * wall) within 1 mm, it snaps there like a click (see {@link usePointerField}). Enter creates
  * the wall like a click, unless a value is no number or the length is 0: then that field is
  * marked and nothing is created. Escape closes the field only, and the wall hangs on at the
- * pointer.
+ * pointer. A measured length comes into the field the same way ({@link WallTool.takeLength}),
+ * e.g. from „Messen“ laid over the tool while it is not `active`, which keeps its points.
  */
 export function useWallTool({
   active,
@@ -373,6 +381,7 @@ export function useWallTool({
     hint,
     live: drawing && active ? (typed?.live?.text ?? live) : null,
     field,
+    takeLength: drawing ? (metres) => typing.open("length", lengthText(metres, units)) : null,
     onPointer,
     onDoubleClick: () => {
       end();

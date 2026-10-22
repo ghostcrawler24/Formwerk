@@ -109,6 +109,11 @@ export interface TypedPoint {
   readonly typed: DrawingAid | null;
   /** Closes the tracker, e.g. when the tool sets its point or is cancelled. */
   readonly close: () => void;
+  /**
+   * Opens the tracker with `text` typed into `field` and the focus there, as if typed, e.g. a
+   * length measured with „Messen“ (#164). While the tool sets no point, it shows once it does.
+   */
+  readonly open: (field: TrackerField, text: string) => void;
 }
 
 /**
@@ -218,8 +223,10 @@ export function usePointerField({
   }, [values, origin, pointer, walls, aids, units, angleFrom]);
 
   const close = () => setField(null);
+  const open = (name: TrackerField, text: string) =>
+    setField({ texts: { ...EMPTY_TEXTS, [name]: text }, focus: name, invalid: new Set() });
   if (field === null || !active || shown === null || values === null) {
-    return { field: null, typed: null, close };
+    return { field: null, typed: null, close, open };
   }
   const focus = fields.includes(field.focus) ? field.focus : first;
   const pointerField: PointerField = {
@@ -251,7 +258,7 @@ export function usePointerField({
     },
     onEscape: close,
   };
-  return { field: pointerField, typed, close };
+  return { field: pointerField, typed, close, open };
 }
 
 /** The typed value of each field of `fields` typed in `texts`; `null` for no number. */

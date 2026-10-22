@@ -71,6 +71,17 @@ export type WallMeasurement =
       readonly reference: MeasureReference;
     };
 
+/**
+ * The tool „Messen“ lies over, called with M in the middle of it (#164): its name for the
+ * hint, e.g. „Wand“; how it takes a measured length into the field „Länge“ of its tracker,
+ * `null` while it takes none (without an origin); and how „Messen“ goes back to it.
+ */
+export interface MeasureOver {
+  readonly name: string;
+  readonly takeLength: ((metres: number) => void) | null;
+  readonly back: () => void;
+}
+
 /** What the measure tool gives the tools of the floor plan. */
 export interface MeasureTool {
   /**
@@ -127,6 +138,13 @@ export interface MeasureTool {
  * walls and shows its values with the abbreviation of its reference only in the tracker and
  * the status bar.
  *
+ * Laid `over` another tool (see {@link MeasureOver}), Enter ends the measurement and goes back
+ * to that tool, which takes its value into the field „Länge“ of its tracker if it has an
+ * origin: the sum of the segments, the one to the pointer included, which of one segment is
+ * its length (#164). Without a length, e.g. before the first point or with walls measured,
+ * Enter only goes back. Escape goes back without the value, which is up to the tools of the
+ * floor plan, like the hint names.
+ *
  * Measurements belong to the tool, not to the project: nothing of them goes through
  * `BackendClient`, into the history or into the Working Changes. Which tool is on, and the
  * other keys, are up to the tools of the floor plan (see `useTools`).
@@ -136,6 +154,7 @@ export function useMeasureTool({
   walls,
   aids,
   onMeasured,
+  over = null,
 }: {
   active: boolean;
   /** The walls of the Storey, whose ends and reference lines the points snap to. */
@@ -144,6 +163,8 @@ export function useMeasureTool({
   aids: InputAids;
   /** Called once walls are measured, the end of the tool (Abschluss). */
   onMeasured?: () => void;
+  /** The tool „Messen“ lies over; `null` or missing while it is a tool of its own. */
+  over?: MeasureOver | null;
 }): MeasureTool {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -266,6 +287,23 @@ export function useMeasureTool({
     [points, end],
   );
   const values = last === null || end === null ? null : chainValues(chain);
+  // What Enter hands on to the tool beneath: the sum, of one segment its length.
+  const value = values === null || values.sum === 0 ? null : values.sum;
+  const takesValue = over?.takeLength != null && value !== null;
+
+  // Laid over a tool, Enter goes back to it with the value.
+  useShortcuts(
+    active && over !== null
+      ? {
+          Enter: () => {
+            over.back();
+            if (value !== null) {
+              over.takeLength?.(value);
+            }
+          },
+        }
+      : {},
+  );
 
   const status = !active
     ? null
@@ -279,13 +317,22 @@ export function useMeasureTool({
     return () => contract.setStatus("measurement", null);
   }, [contract, status]);
 
+  // How the measurement ends: alone with Escape, over a tool with Enter or Escape back to it.
+  const ending =
+    over === null
+      ? "Escape beendet die Messung."
+      : takesValue
+        ? `Enter übernimmt den Wert in die Länge von „${over.name}“, Escape kehrt ohne ihn zurück.`
+        : `Enter oder Escape kehrt zu „${over.name}“ zurück.`;
   const hint = !active
     ? null
     : last !== null
-      ? "Messen: nächsten Punkt klicken, Backspace nimmt den letzten zurück, Escape beendet die Messung."
+      ? `Messen: nächsten Punkt klicken, Backspace nimmt den letzten zurück, ${ending}`
       : measured !== null
-        ? "Messen: Wand oder Anfangspunkt klicken, Escape beendet die Messung."
-        : "Messen: Anfangspunkt klicken.";
+        ? `Messen: Wand oder Anfangspunkt klicken, ${ending}`
+        : over === null
+          ? "Messen: Anfangspunkt klicken."
+          : `Messen: Anfangspunkt klicken, ${ending}`;
 
   const preview = useMemo((): readonly PreviewShape[] => {
     // Of no length, a segment shows nothing, e.g. the one to the point just set.
