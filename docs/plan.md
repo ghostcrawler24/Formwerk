@@ -166,8 +166,8 @@ flowchart TB
     classDef archicad fill:#e3f2fd,stroke:#1565c0,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
     classDef partner fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#455a64
-    class M0,P1,M1,M2,M3,M31,M32,M4L done
-    class M33,M34,M18,M19,M20,M21,M22 archicad
+    class M0,P1,M1,M2,M3,M31,M32,M33,M4L done
+    class M34,M18,M19,M20,M21,M22 archicad
     class M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17 open
     class M4 partner
     classDef strand fill:#fafafa,stroke:#b0bec5,color:#37474f
