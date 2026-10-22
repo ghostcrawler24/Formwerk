@@ -327,12 +327,12 @@ export interface BackendClient {
   deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
-   * „Ecken zusammenfügen“: lengthens or shortens the two walls `wallIds` of the open project
-   * up to the intersection of their axes, each at the end nearer to it, and connects them
-   * there (Verknüpfung) in one change, the Undo Step „Ecken zusammenfügen“. A connection of
+   * „Schnittpunkt“: lengthens or shortens the two walls `wallIds` of the open project up to
+   * the intersection of their axes, each at the end nearer to it, and connects them there
+   * (Verknüpfung) in one change, the Undo Step „Schnittpunkt“. A connection of
    * a moved end to another wall dissolves. The Project Kernel validates the change: a wall
    * without length or an opening that no longer fits is `blocked`, nothing is written, and
-   * `message` reads „Die Ecken wurden nicht zusammengefügt: …“. Not exactly two walls, an ID
+   * `message` reads „Die Wände wurden nicht zum Schnittpunkt geführt: …“. Not exactly two walls, an ID
    * that is no wall and parallel axes are an error with the kernel's text („invalid change:
    * …“), and nothing is written.
    */

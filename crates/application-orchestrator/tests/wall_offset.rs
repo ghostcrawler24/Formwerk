@@ -19,7 +19,7 @@ fn an_offset_wall_takes_its_corner_along_is_one_undo_step_versetzen_and_rueckgae
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
     // wall-001 from (0, 0) to (4, 0) and wall-003 from (4, 0) to (4, 3) meet there already;
-    // „Ecken zusammenfügen“ connects them.
+    // „Schnittpunkt“ connects them.
     let joined = orchestrator
         .join_corners(&ids(&["wall-001", "wall-003"]))
         .unwrap();
@@ -29,10 +29,7 @@ fn an_offset_wall_takes_its_corner_along_is_one_undo_step_versetzen_and_rueckgae
 
     assert_eq!(offset.status, ChangeStatus::Accepted, "{:?}", offset.message);
     assert_eq!(offset.state.undo.as_deref(), Some("Versetzen"));
-    assert_eq!(
-        offset.state.undo_steps,
-        ["Versetzen", "Ecken zusammenfügen"]
-    );
+    assert_eq!(offset.state.undo_steps, ["Versetzen", "Schnittpunkt"]);
     assert_eq!(
         mesh_of(&offset.state, "wall-001").positions,
         [0.0, 0.5, 0.0, 4.0, 0.5, 0.0, 4.0, 0.5, 2.8]
@@ -59,7 +56,7 @@ fn an_offset_wall_takes_its_corner_along_is_one_undo_step_versetzen_and_rueckgae
 
     assert_eq!(
         (undone.state.undo.as_deref(), undone.state.redo.as_deref()),
-        (Some("Ecken zusammenfügen"), Some("Versetzen"))
+        (Some("Schnittpunkt"), Some("Versetzen"))
     );
     assert_eq!(undone.state.scenes, joined.state.scenes);
 }

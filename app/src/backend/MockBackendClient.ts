@@ -1856,7 +1856,7 @@ export class MockBackendClient implements BackendClient {
       return accepted(this.#state(project));
     }
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    const entries = this.#record({ name: "Ecken zusammenfügen", before: project, after: changed });
+    const entries = this.#record({ name: "Schnittpunkt", before: project, after: changed });
     return accepted(this.#state(changed), entries);
   }
 

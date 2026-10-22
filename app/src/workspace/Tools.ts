@@ -16,7 +16,7 @@ import { useContextPick } from "./ContextPick";
 import { useCornerMode } from "./CornerMode";
 import { useCurveMode } from "./CurveMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
-import { useJoinCornersAction } from "./CornerJoin";
+import { intersectionRefusal, useIntersectionAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { useEyedropper } from "./Eyedropper";
 import {
@@ -140,8 +140,8 @@ export interface Tools {
     hotspots: readonly ViewportHotspot[],
   ) => boolean;
   /**
-   * The entries of the context menu: „Löschen“, „Bezugsseite“, „Eigenschaften“ and „Alle
-   * gleichen auswählen“ (see {@link useContextPick}).
+   * The entries of the context menu: „Löschen“, „Bezugsseite“, „Schnittpunkt“,
+   * „Eigenschaften“ and „Alle gleichen auswählen“ (see {@link useContextPick}).
    */
   readonly contextMenu: readonly ContextMenuItem[];
   /**
@@ -215,8 +215,9 @@ export interface Tools {
  *
  * The action „Löschen“, Entf and Backspace delete the selection and cancel such an action
  * (see {@link useDeleteAction}, which hands its answer to `handleChange` as well). The
- * action „Ecken zusammenfügen“ joins two selected walls in their corner and cancels such an
- * action as well (see {@link useJoinCornersAction}); the action „Bezugsseite“ switches the
+ * action „Schnittpunkt“ joins two selected walls in their corner and cancels such an
+ * action as well (see {@link useIntersectionAction}), also from the Pet Palette at an end
+ * and from the context menu; the action „Bezugsseite“ switches the
  * Reference Side of the selected walls, after the same (see {@link useReferenceSideAction}).
  *
  * The action „Benutzerursprung setzen“ makes the next click, with every snap, the user
@@ -449,6 +450,17 @@ export function useTools({
     start: (pointer: ViewportPointer) => move.start(pointer),
   };
 
+  /**
+   * „Schnittpunkt“ at an end of the selection: joins two selected walls at once, through
+   * the action below (see {@link useIntersectionAction}), which a choice in the palette runs.
+   */
+  const intersecting = {
+    name: "Schnittpunkt",
+    shortcut: null,
+    refusal: () => intersectionRefusal(selection.ids, scene.walls),
+    start: () => intersection.run(),
+  };
+
   /** „Drehen“ (Strg+E) from the click on the body as its centre. */
   const rotating = {
     name: "Drehen",
@@ -487,6 +499,7 @@ export function useTools({
         start: (_pointer, hotspot) => corner.start(hotspot),
       },
       moving,
+      intersecting,
     ],
     referenceLine: [
       {
@@ -545,8 +558,9 @@ export function useTools({
                 return;
               }
               cancelModes();
-              offered.start();
+              // An action done at once, like „Schnittpunkt“, closes the palette on starting.
               setPalette({ ...palette, active: index });
+              offered.start();
             },
           }),
         );
@@ -719,7 +733,12 @@ export function useTools({
     },
   });
   const deletion = useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
-  useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
+  const intersection = useIntersectionAction({
+    selection,
+    walls: scene.walls,
+    onJoin: cancelEdit,
+    handleChange,
+  });
   useStoreyMoveAction({ selection, before: cancelEdit, onOpen: onOpenStoreyMove });
   const referenceSide = useReferenceSideAction({
     selection,
@@ -750,6 +769,7 @@ export function useTools({
     selection,
     deletion,
     referenceSide,
+    intersection,
     openSettings,
     comparable,
     selectSame,

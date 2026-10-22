@@ -95,9 +95,9 @@ pub enum ProjectChange {
     /// blocked by the reference that no longer resolves. An unknown ID, an unknown key and
     /// a value of the wrong kind are an invalid change.
     ChangeCadAttributes(Vec<CadAttributeEdit>),
-    /// „Ecken zusammenfügen“: the two walls with these IDs, whose axes are not parallel in
-    /// plan, are lengthened or shortened up to the intersection of their axes, each at its
-    /// end nearer to it, and connected there. Not exactly two walls, an ID that is no wall,
+    /// „Schnittpunkt“: the two walls with these IDs, whose axes are not parallel in plan,
+    /// are lengthened or shortened up to the intersection of their axes, each at its end
+    /// nearer to it, and connected there. Not exactly two walls, an ID that is no wall,
     /// an arc wall (comes later) and parallel axes are an invalid change.
     JoinCorners(Vec<String>),
     /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without

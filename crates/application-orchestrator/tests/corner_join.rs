@@ -1,6 +1,6 @@
-//! „Ecken zusammenfügen“ in the open project, at Seam B (ADR 0001): the orchestrator passes
-//! the two walls on to the Project Kernel, keeps the change as the Undo Step „Ecken
-//! zusammenfügen“ and reloads the scenes.
+//! „Schnittpunkt“ (the change `JoinCorners`) in the open project, at Seam B (ADR 0001): the
+//! orchestrator passes the two walls on to the Project Kernel, keeps the change as the Undo
+//! Step „Schnittpunkt“ and reloads the scenes.
 
 use application_orchestrator::{
     ChangeStatus, ProjectState, SceneMesh, SceneWall, WallConnections, WallEnd, WallEndRef,
@@ -37,7 +37,7 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
         "{:?}",
         joined.message
     );
-    assert_eq!(joined.state.undo.as_deref(), Some("Ecken zusammenfügen"));
+    assert_eq!(joined.state.undo.as_deref(), Some("Schnittpunkt"));
     assert_eq!(
         mesh_of(&joined.state, "wall-001").positions,
         [0.0, 0.0, 0.0, 4.5, 0.0, 0.0, 4.5, 0.0, 2.8]
@@ -67,7 +67,7 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
     assert_eq!(undone.status, ChangeStatus::Accepted);
     assert_eq!(
         (undone.state.undo.as_deref(), undone.state.redo.as_deref()),
-        (Some("Verschieben"), Some("Ecken zusammenfügen"))
+        (Some("Verschieben"), Some("Schnittpunkt"))
     );
     assert_eq!(undone.state.scenes, moved.state.scenes);
 }
@@ -104,7 +104,7 @@ fn a_blocked_join_names_the_kernels_errors_and_is_no_undo_step() {
     assert_eq!(
         blocked.message.as_deref(),
         Some(
-            "Die Ecken wurden nicht zusammengefügt: window opening window-001 extends beyond host wall length 2.2."
+            "Die Wände wurden nicht zum Schnittpunkt geführt: window opening window-001 extends beyond host wall length 2.2."
         )
     );
     assert_eq!(blocked.state, opened);

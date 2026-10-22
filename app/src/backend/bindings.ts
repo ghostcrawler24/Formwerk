@@ -320,9 +320,9 @@ async deleteObjects(entityIds: string[]) : Promise<Result<ChangeResult, ErrorMes
 }
 },
 /**
- * „Ecken zusammenfügen“: lengthens or shortens the two walls `wall_ids` of the open
- * project up to the intersection of their axes, each at its nearer end, and connects them
- * there, in one change, the Undo Step „Ecken zusammenfügen“. The Project Kernel validates
+ * „Schnittpunkt“: lengthens or shortens the two walls `wall_ids` of the open project up
+ * to the intersection of their axes, each at its nearer end, and connects them there, in
+ * one change, the Undo Step „Schnittpunkt“. The Project Kernel validates
  * it: a wall without length or an opening that no longer fits is `blocked`. Not exactly
  * two walls, an ID that is no wall and parallel axes are an error, and nothing is written.
  */

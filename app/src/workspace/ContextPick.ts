@@ -13,8 +13,9 @@ export interface ContextPick {
    */
   readonly onContextPick: (entityId: string | null) => boolean;
   /**
-   * The entries of the context menu: „Löschen“, „Bezugsseite“, „Eigenschaften“ and „Alle
-   * gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and *gleicher Layer*.
+   * The entries of the context menu: „Löschen“, „Bezugsseite“, „Schnittpunkt“,
+   * „Eigenschaften“ and „Alle gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and
+   * *gleicher Layer*.
    */
   readonly contextMenu: readonly ContextMenuItem[];
 }
@@ -26,7 +27,8 @@ export interface ContextPick {
  * not keep the menu shut. If nothing was cancelled, with „Auswahl“ on (`selecting`) and on
  * a component, the context menu opens: on a component not selected after selecting exactly
  * it, on a selected one for the whole selection. Its entries run `deletion` („Löschen“),
- * `referenceSide` („Bezugsseite“) and `openSettings` („Eigenschaften“, the settings dialog
+ * `referenceSide` („Bezugsseite“), `intersection` („Schnittpunkt“, greyed out unless two
+ * selected walls can meet) and `openSettings` („Eigenschaften“, the settings dialog
  * for the selection, as with a double click), and „Alle gleichen auswählen“ with *gleicher
  * Typ*, *gleicher Aufbau* and *gleicher Layer* runs `selectSame` for the component right-
  * clicked (#142), greyed out where `comparable` says it cannot be compared. Beside every
@@ -39,6 +41,7 @@ export function useContextPick({
   selection,
   deletion,
   referenceSide,
+  intersection,
   openSettings,
   comparable,
   selectSame,
@@ -49,6 +52,7 @@ export function useContextPick({
   selection: Selection;
   deletion: ChangeCommand;
   referenceSide: ChangeCommand;
+  intersection: ChangeCommand;
   openSettings: (entityIds: readonly string[]) => void;
   comparable: (entityId: string) => boolean;
   selectSame: (entityId: string, sameness: Sameness) => void;
@@ -72,6 +76,12 @@ export function useContextPick({
     contextMenu: [
       { id: "delete", label: "Löschen", ...deletion },
       { id: "reference-side", label: "Bezugsseite", ...referenceSide },
+      {
+        id: "intersection",
+        label: "Schnittpunkt",
+        run: intersection.run,
+        disabled: intersection.disabled,
+      },
       // The settings dialog of M3, for the whole selection as with a double click.
       { id: "properties", label: "Eigenschaften", run: () => openSettings([...selection.ids]) },
       ...SAMENESS_LABELS.map(({ sameness, label }) => ({

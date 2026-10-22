@@ -9,8 +9,9 @@ import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
  * Rechtsklick-Menü am Bauteil (#84): ein Rechtsklick auf ein Bauteil öffnet am Zeiger
- * *Löschen*, *Bezugsseite* und *Eigenschaften* (öffnet seit #96 den Einstellungsdialog aus M3),
- * seit #142 auch *Alle gleichen auswählen* (siehe `select-same.test.tsx`);
+ * *Löschen*, *Bezugsseite*, *Schnittpunkt* (seit #151) und *Eigenschaften* (öffnet seit #96
+ * den Einstellungsdialog aus M3), seit #142 auch *Alle gleichen auswählen* (siehe
+ * `select-same.test.tsx`);
  * eine begonnene Aktion
  * bricht er ab wie Escape, ohne Menü.
  */
@@ -111,6 +112,7 @@ test("a right click on a wall not selected selects it and opens the menu at the 
   expect(items.map((item) => item.textContent)).toEqual([
     "Löschen",
     "Bezugsseite",
+    "Schnittpunkt",
     "Eigenschaften",
     "Alle gleichen auswählen: gleicher Typ",
     "Alle gleichen auswählen: gleicher Aufbau",

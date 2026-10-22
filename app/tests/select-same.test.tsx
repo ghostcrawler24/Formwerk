@@ -90,6 +90,7 @@ test("the context menu of a component offers „Alle gleichen auswählen“ with
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
     "Löschen",
     "Bezugsseite",
+    "Schnittpunkt",
     "Eigenschaften",
     "Alle gleichen auswählen: gleicher Typ",
     "Alle gleichen auswählen: gleicher Aufbau",

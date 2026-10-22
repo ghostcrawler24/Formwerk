@@ -1,15 +1,16 @@
-//! „Ecken zusammenfügen“: two walls whose axes are not parallel in plan are lengthened or
-//! shortened up to the intersection of their axes and connected there (Verknüpfung, see
-//! `connection.rs`). Each wall moves the end of its axis nearer to the intersection, x and
-//! y only, rounded to 1e-9 m; z and everything else in its record stay. A moved end leaves
-//! the walls it was connected to, so those connections dissolve, in both walls.
+//! „Schnittpunkt“ (until M3.3 „Ecken zusammenfügen“): two walls whose axes are not parallel
+//! in plan are lengthened or shortened up to the intersection of their axes and connected
+//! there (Verknüpfung, see `connection.rs`). Each wall moves the end of its axis nearer to
+//! the intersection, x and y only, rounded to 1e-9 m; z and everything else in its record
+//! stay. A moved end leaves the walls it was connected to, so those connections dissolve,
+//! in both walls.
 
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
 use crate::numerical_interpretation::round_coordinate;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// Below this sine of the angle between the two axes they count as parallel. The UI greys
-/// „Ecken zusammenfügen“ out by the same rule (`PARALLEL_SINE` in
+/// „Schnittpunkt“ out by the same rule (`PARALLEL_SINE` in
 /// `app/src/workspace/CornerJoin.ts`); change both together.
 pub(crate) const PARALLEL_SINE: f64 = 1e-9;
 

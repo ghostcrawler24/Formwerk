@@ -6,7 +6,7 @@
 //!
 //! At each end, the straight neighbours connected there (L corner) that are not parallel
 //! follow: the end of the offset wall and the neighbour's end go to where the two lines
-//! cross now, as with „Ecken zusammenfügen“, and stay connected. At an end of an arc wall
+//! cross now, as with „Schnittpunkt“, and stay connected. At an end of an arc wall
 //! the end stays where the arc puts it, and a straight neighbour follows only if its line
 //! runs through that point (radial). Any other connection whose ends no longer meet
 //! dissolves, in both walls, and so does each T joint whose end no longer lies on the
