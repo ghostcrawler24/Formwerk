@@ -1,0 +1,72 @@
+//! „Nach Kriterien auswählen“: the IDs of the components of the open project that a list of
+//! criteria hits, as the Project Kernel evaluates them. *Suchen & Auswählen*, *Alle gleichen
+//! auswählen* and the AI selection of M10 use this one operation. It reads the open project
+//! only: no change, no Undo Step, no Provenance Log entry, so it is allowed in Ask Mode.
+
+use serde::{Deserialize, Serialize};
+
+use crate::projects::kernel_error;
+use crate::{Orchestrator, OrchestratorError};
+
+/// One condition on the components, in the format of the entries of `cad/criteria.json`:
+/// `field` `operator` `value`, e.g. `assembly is assembly-exterior-wall`.
+///
+/// - `field`: `type` (the object type, e.g. `wall`), `layer` (Layer ID), `assembly`
+///   (Assembly ID), `buildingMaterial` (Building Material ID, directly or in a layer of the
+///   Assembly), `storey` (the Base Storey's ID), `height` and `thickness` (the total
+///   thickness), both in metres, and `name`.
+/// - `operator`: `is` and `isNot`; for `height` and `thickness` also `lessThan` and
+///   `greaterThan`; for `name` also `contains` (regardless of case).
+/// - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
+///   `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
+///   number for `height` and `thickness`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Criterion {
+    pub field: String,
+    pub operator: String,
+    pub value: Option<CriterionValue>,
+}
+
+/// The value of a criterion: a number (metres) or a text (an ID, a type or a name).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(untagged)]
+pub enum CriterionValue {
+    Number(f64),
+    Text(String),
+}
+
+impl From<&Criterion> for project_kernel::Criterion {
+    fn from(criterion: &Criterion) -> Self {
+        Self {
+            field: criterion.field.clone(),
+            operator: criterion.operator.clone(),
+            value: match &criterion.value {
+                None => serde_json::Value::Null,
+                Some(CriterionValue::Number(number)) => serde_json::Value::from(*number),
+                Some(CriterionValue::Text(text)) => serde_json::Value::from(text.as_str()),
+            },
+        }
+    }
+}
+
+impl Orchestrator {
+    /// „Nach Kriterien auswählen“: the IDs of the components of the open project that all of
+    /// `criteria` hit, in the order of the project (none: every component); with `storey`,
+    /// only those whose Base Storey it is. It changes nothing and is no Undo Step.
+    ///
+    /// An error without an open project, or for invalid criteria (an unknown field or
+    /// operator, an operator the field does not have, a value of the wrong kind) with the
+    /// kernel's reason („invalid criteria: criterion 2: …“). A Layer, Assembly, Building
+    /// Material or Storey that does not exist is no error; it hits nothing.
+    pub fn select_by_criteria(
+        &self,
+        criteria: &[Criterion],
+        storey: Option<&str>,
+    ) -> Result<Vec<String>, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let criteria: Vec<project_kernel::Criterion> = criteria.iter().map(Into::into).collect();
+        project_kernel::select_by_criteria(snapshot, &criteria, storey)
+            .map_err(|error| kernel_error(snapshot.root(), error))
+    }
+}

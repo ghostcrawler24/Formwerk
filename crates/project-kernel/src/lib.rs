@@ -12,6 +12,7 @@ mod connection;
 mod corner_join;
 mod corner_move;
 mod creation;
+mod criteria;
 mod deletion;
 mod derivation;
 mod id_counters;
@@ -45,6 +46,7 @@ pub use change_summary::{
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
 pub use creation::create_project;
+pub use criteria::{Criterion, select_by_criteria};
 pub use derivation::{
     BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
     GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,

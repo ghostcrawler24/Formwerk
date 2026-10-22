@@ -16,7 +16,8 @@
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
 //! `cad_attributes.rs` (the CAD Attributes and „Attribute ändern“, on the same path),
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
-//! `model_commit.rs` (the Model Commit). `scene.rs` builds the scene of each Storey and
+//! `model_commit.rs` (the Model Commit) and `criteria.rs` („nach Kriterien auswählen“,
+//! which changes nothing). `scene.rs` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory; `history.rs` keeps the Undo Steps of the open project.
 //!
@@ -34,6 +35,7 @@ use crate::scene::{ProjectScenes, WallMeshes};
 
 mod cad_attributes;
 mod changes;
+mod criteria;
 mod error;
 mod history;
 mod model_commit;
@@ -51,6 +53,7 @@ pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};
 pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
 };
+pub use criteria::{Criterion, CriterionValue};
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use parameters::{

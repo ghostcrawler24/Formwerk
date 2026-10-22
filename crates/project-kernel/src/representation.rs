@@ -856,6 +856,12 @@ pub enum ProjectKernelError {
     InvalidChange {
         reason: String,
     },
+    /// The criteria of „nach Kriterien auswählen“ are invalid (see
+    /// [`crate::select_by_criteria`]); `reason` names the criterion by its position from 1
+    /// and says what is wrong with it.
+    InvalidCriteria {
+        reason: String,
+    },
 }
 
 impl ProjectKernelError {
@@ -890,6 +896,9 @@ impl fmt::Display for ProjectKernelError {
             ProjectKernelError::InvalidChange { reason } => {
                 write!(formatter, "invalid change: {reason}")
             }
+            ProjectKernelError::InvalidCriteria { reason } => {
+                write!(formatter, "invalid criteria: {reason}")
+            }
         }
     }
 }
@@ -900,7 +909,8 @@ impl Error for ProjectKernelError {
             ProjectKernelError::NotDirectory { .. }
             | ProjectKernelError::DirectoryNotEmpty { .. }
             | ProjectKernelError::RestoreConflict { .. }
-            | ProjectKernelError::InvalidChange { .. } => None,
+            | ProjectKernelError::InvalidChange { .. }
+            | ProjectKernelError::InvalidCriteria { .. } => None,
             ProjectKernelError::ReadPath { source, .. }
             | ProjectKernelError::WritePath { source, .. } => Some(source),
         }

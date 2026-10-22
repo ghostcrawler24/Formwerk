@@ -34,6 +34,7 @@ import {
   type SettingsTarget,
 } from "./ObjectSettingsDialog";
 import { useReferenceSideAction } from "./ReferenceSide";
+import { useSelectSame } from "./SelectSame";
 import {
   SELECTION_METHODS,
   useSelection,
@@ -127,7 +128,10 @@ export interface Tools {
     pointer: ViewportPointer,
     hotspots: readonly ViewportHotspot[],
   ) => boolean;
-  /** The entries of the context menu: „Löschen“, „Bezugsseite“ and „Eigenschaften“. */
+  /**
+   * The entries of the context menu: „Löschen“, „Bezugsseite“, „Eigenschaften“ and „Alle
+   * gleichen auswählen“ (see {@link useContextPick}).
+   */
   readonly contextMenu: readonly ContextMenuItem[];
 }
 
@@ -594,6 +598,12 @@ export function useTools({
     userOrigin.cancel();
   }, [cancelInputSignal]);
 
+  const { comparable, selectSame } = useSelectSame({
+    storeyId,
+    walls: scene.walls,
+    selection,
+    handleChange,
+  });
   const contextPick = useContextPick({
     cancels: [userOrigin.cancel, measureTool.cancel, cancelEdit, wallTool.cancel],
     clearTrack,
@@ -602,6 +612,8 @@ export function useTools({
     deletion,
     referenceSide,
     openSettings,
+    comparable,
+    selectSame,
   });
 
   // The fields of the infobox for the selected wall, or with „Wand“ on for the next wall.

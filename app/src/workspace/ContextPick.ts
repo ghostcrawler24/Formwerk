@@ -1,5 +1,8 @@
+import { useState } from "react";
+
 import type { ChangeCommand } from "./ChangeAction";
 import type { ContextMenuItem } from "./ContextMenu";
+import { SAMENESS_LABELS, type Sameness } from "./SelectSame";
 import type { Selection } from "./Selection";
 
 /** What a right click in the floor plan does, and the context menu it may open. */
@@ -9,7 +12,10 @@ export interface ContextPick {
    * context menu opens, with {@link contextMenu} for the selection.
    */
   readonly onContextPick: (entityId: string | null) => boolean;
-  /** The entries of the context menu: „Löschen“, „Bezugsseite“ and „Eigenschaften“. */
+  /**
+   * The entries of the context menu: „Löschen“, „Bezugsseite“, „Eigenschaften“ and „Alle
+   * gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and *gleicher Layer*.
+   */
   readonly contextMenu: readonly ContextMenuItem[];
 }
 
@@ -21,8 +27,10 @@ export interface ContextPick {
  * a component, the context menu opens: on a component not selected after selecting exactly
  * it, on a selected one for the whole selection. Its entries run `deletion` („Löschen“),
  * `referenceSide` („Bezugsseite“) and `openSettings` („Eigenschaften“, the settings dialog
- * for the selection, as with a double click). Beside every component, and with „Wand“ or
- * „Messen“ on, it opens nothing and the selection stays.
+ * for the selection, as with a double click), and „Alle gleichen auswählen“ with *gleicher
+ * Typ*, *gleicher Aufbau* and *gleicher Layer* runs `selectSame` for the component right-
+ * clicked (#142), greyed out where `comparable` says it cannot be compared. Beside every
+ * component, and with „Wand“ or „Messen“ on, it opens nothing and the selection stays.
  */
 export function useContextPick({
   cancels,
@@ -32,6 +40,8 @@ export function useContextPick({
   deletion,
   referenceSide,
   openSettings,
+  comparable,
+  selectSame,
 }: {
   cancels: readonly (() => boolean)[];
   clearTrack: () => void;
@@ -40,7 +50,11 @@ export function useContextPick({
   deletion: ChangeCommand;
   referenceSide: ChangeCommand;
   openSettings: (entityIds: readonly string[]) => void;
+  comparable: (entityId: string) => boolean;
+  selectSame: (entityId: string, sameness: Sameness) => void;
 }): ContextPick {
+  // The component of the last right click that opened the menu.
+  const [picked, setPicked] = useState<string | null>(null);
   return {
     onContextPick: (entityId) => {
       // Every one is called: a right click cancels all that is begun at once.
@@ -52,6 +66,7 @@ export function useContextPick({
       if (!selection.ids.has(entityId)) {
         selection.click(entityId, false);
       }
+      setPicked(entityId);
       return true;
     },
     contextMenu: [
@@ -59,6 +74,16 @@ export function useContextPick({
       { id: "reference-side", label: "Bezugsseite", ...referenceSide },
       // The settings dialog of M3, for the whole selection as with a double click.
       { id: "properties", label: "Eigenschaften", run: () => openSettings([...selection.ids]) },
+      ...SAMENESS_LABELS.map(({ sameness, label }) => ({
+        id: `select-same-${sameness}`,
+        label,
+        disabled: picked === null || !comparable(picked),
+        run: () => {
+          if (picked !== null) {
+            selectSame(picked, sameness);
+          }
+        },
+      })),
     ],
   };
 }

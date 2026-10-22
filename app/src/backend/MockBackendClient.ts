@@ -7,6 +7,7 @@ import type {
   ChangeEntry,
   ChangeResult,
   CornerMove,
+  Criterion,
   ErrorMessage,
   ModelCommit,
   NewWall,
@@ -2193,6 +2194,53 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
+   * „Nach Kriterien auswählen“ like the core, on what the mock knows of each wall: its type
+   * `wall`, Layer, Assembly, Building Material (`materialRef`; the mock Assemblies have
+   * none), Base Storey, height and thickness; the mock walls have no name, so `name` hits
+   * only with `isNot`. Invalid criteria are an error in the kernel's words. Changes nothing.
+   */
+  selectByCriteria(
+    criteria: Criterion[],
+    storey: string | null,
+  ): Promise<Result<string[], ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    for (const [index, criterion] of criteria.entries()) {
+      const problem = criterionProblem(criterion);
+      if (problem !== null) {
+        return error(`invalid criteria: criterion ${index + 1}: ${problem}`);
+      }
+    }
+    const hits = open.project.scenes
+      .filter((scene) => storey === null || scene.storeyId === storey)
+      .flatMap((scene) =>
+        scene.walls
+          .filter((wall) => {
+            const values = this.#wallParameters(open.project, wall.entityId) ?? {};
+            const assembly = typeof values.assemblyRef === "string" ? values.assemblyRef : null;
+            const properties: CriterionProperties = {
+              type: "wall",
+              layer: typeof values.layerRef === "string" ? values.layerRef : null,
+              assembly,
+              buildingMaterial:
+                assembly === null && typeof values.materialRef === "string"
+                  ? values.materialRef
+                  : null,
+              storey: scene.storeyId,
+              height: typeof values.height === "number" ? values.height : null,
+              thickness: wall.thickness,
+              name: null,
+            };
+            return criteria.every((criterion) => criterionHolds(criterion, properties));
+          })
+          .map((wall) => wall.entityId),
+      );
+    return Promise.resolve({ status: "ok", data: hits });
+  }
+
+  /**
    * Puts the Undo Step of an accepted change on top of Rückgängig, where it lets the oldest
    * fall out beyond {@link MAX_UNDO_STEPS}, and empties Wiederholen; gives the Change Entries
    * of the change.
@@ -2984,6 +3032,81 @@ function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]):
     }
   }
   return errors;
+}
+
+/** What a criterion compares of a component, by field. */
+type CriterionProperties = Record<string, string | number | null>;
+
+/** The operators of each field of a criterion, as in the core. */
+const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
+  type: ["is", "isNot"],
+  layer: ["is", "isNot"],
+  assembly: ["is", "isNot"],
+  buildingMaterial: ["is", "isNot"],
+  storey: ["is", "isNot"],
+  height: ["is", "isNot", "lessThan", "greaterThan"],
+  thickness: ["is", "isNot", "lessThan", "greaterThan"],
+  name: ["is", "isNot", "contains"],
+};
+
+/** Why `criterion` is invalid, in the core's words; `null` if it is valid. */
+function criterionProblem({ field, operator, value }: Criterion): string | null {
+  const operators = CRITERION_OPERATORS[field];
+  if (operators === undefined) {
+    return `unknown field "${field}"; the fields are ${Object.keys(CRITERION_OPERATORS).join(", ")}`;
+  }
+  if (!["is", "isNot", "lessThan", "greaterThan", "contains"].includes(operator)) {
+    return `unknown operator "${operator}"; the operators are is, isNot, lessThan, greaterThan, contains`;
+  }
+  if (!operators.includes(operator)) {
+    return `the field "${field}" has no operator "${operator}"; it has ${operators.join(", ")}`;
+  }
+  const shown = JSON.stringify(value);
+  if (field === "height" || field === "thickness") {
+    return typeof value === "number"
+      ? null
+      : `the value of "${field}" needs to be a number in metres, not ${shown}`;
+  }
+  if (field === "layer" || field === "assembly" || field === "buildingMaterial") {
+    return typeof value === "string" || value === null
+      ? null
+      : `the value of "${field}" needs to be an ID or null, not ${shown}`;
+  }
+  return typeof value === "string"
+    ? null
+    : `the value of "${field}" needs to be a text, not ${shown}`;
+}
+
+/** Whether a component with `properties` meets the valid `criterion`, as in the core. */
+function criterionHolds(
+  { field, operator, value }: Criterion,
+  properties: CriterionProperties,
+): boolean {
+  const actual = properties[field] ?? null;
+  if (typeof value === "number") {
+    if (typeof actual !== "number") {
+      return operator === "isNot";
+    }
+    const equal = Math.abs(actual - value) <= 1e-9;
+    switch (operator) {
+      case "is":
+        return equal;
+      case "isNot":
+        return !equal;
+      case "lessThan":
+        return actual < value && !equal;
+      default:
+        return actual > value && !equal;
+    }
+  }
+  if (operator === "contains") {
+    return (
+      typeof actual === "string" &&
+      typeof value === "string" &&
+      actual.toLowerCase().includes(value.toLowerCase())
+    );
+  }
+  return (actual === value) === (operator === "is");
 }
 
 /** The Project Entities of a project state in the mock, by ID: their record and contents. */

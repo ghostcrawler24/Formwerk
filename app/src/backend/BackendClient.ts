@@ -9,6 +9,8 @@ import type {
   ChangeResult,
   ChangeStatus,
   CornerMove,
+  Criterion,
+  CriterionValue,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
@@ -52,6 +54,8 @@ export type {
   ChangeResult,
   ChangeStatus,
   CornerMove,
+  Criterion,
+  CriterionValue,
   DiagnosticSeverity,
   ErrorMessage,
   GeometryHint,
@@ -389,4 +393,22 @@ export interface BackendClient {
    * the ID names no wall, or the project folder could not be read or written.
    */
   sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Nach Kriterien auswählen“: the IDs of the components of the open project that all of
+   * `criteria` hit (`{field, operator, value}`, as in `cad/criteria.json`), in the order of
+   * the project; none hit every component. With `storey`, only those whose Base Storey it is.
+   * The fields are `type`, `layer`, `assembly`, `buildingMaterial` (also in a layer of the
+   * Assembly), `storey`, `height`, `thickness` (metres) and `name`; the operators `is`,
+   * `isNot`, for `height`/`thickness` also `lessThan`/`greaterThan`, for `name` also
+   * `contains`. `null` as the value of `layer`, `assembly` or `buildingMaterial` means none
+   * (`assembly is null`: direct thickness). It changes nothing, is no Undo Step and writes
+   * no Provenance Log entry; *Suchen & Auswählen*, *Alle gleichen auswählen* and the AI of
+   * M10 use it. Invalid criteria are an error with the kernel's reason („invalid criteria:
+   * criterion 2: …“); a reference to a missing entry is none, it hits nothing.
+   */
+  selectByCriteria(
+    criteria: Criterion[],
+    storey: string | null,
+  ): Promise<Result<string[], ErrorMessage>>;
 }

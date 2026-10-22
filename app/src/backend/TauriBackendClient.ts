@@ -4,6 +4,7 @@ import type {
   CadAttributeList,
   ChangeResult,
   CornerMove,
+  Criterion,
   ErrorMessage,
   ModelCommit,
   NewWall,
@@ -120,6 +121,13 @@ export class TauriBackendClient implements BackendClient {
 
   switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.switchReferenceSides(wallIds);
+  }
+
+  selectByCriteria(
+    criteria: Criterion[],
+    storey: string | null,
+  ): Promise<Result<string[], ErrorMessage>> {
+    return commands.selectByCriteria(criteria, storey);
   }
 
   joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {

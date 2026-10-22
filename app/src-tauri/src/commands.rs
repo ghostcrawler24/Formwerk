@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::{
-    CadAttributeEdit, CadAttributeList, ChangeResult, CornerMove, ErrorMessage, ModelCommit,
-    NewWall, ObjectParameter, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
-    ProjectState, RecentProject, WallSplit,
+    CadAttributeEdit, CadAttributeList, ChangeResult, CornerMove, Criterion, ErrorMessage,
+    ModelCommit, NewWall, ObjectParameter, Orchestrator, ParameterDefinition, ParameterSetting,
+    ProjectSettings, ProjectState, RecentProject, WallSplit,
 };
 use tauri::{State, Window};
 
@@ -445,6 +445,24 @@ pub fn spray_tool_presets(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .spray_tool_presets(&entity_id)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Nach Kriterien auswählen“: the IDs of the components of the open project that all of
+/// `criteria` hit (`{field, operator, value}`, as in `cad/criteria.json`), in the order of
+/// the project, none hitting every component; with `storey`, only those whose Base Storey it
+/// is. It changes nothing, is no Undo Step and writes no Provenance Log entry. An error
+/// without an open project, or for invalid criteria with the Project Kernel's reason
+/// („invalid criteria: criterion 2: …“).
+#[tauri::command]
+#[specta::specta]
+pub fn select_by_criteria(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    criteria: Vec<Criterion>,
+    storey: Option<String>,
+) -> Result<Vec<String>, ErrorMessage> {
+    lock(&orchestrator)
+        .select_by_criteria(&criteria, storey.as_deref())
         .map_err(ErrorMessage::from)
 }
 

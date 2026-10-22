@@ -99,5 +99,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::switch_reference_sides,
         commands::move_to_storeys,
         commands::spray_tool_presets,
+        commands::select_by_criteria,
     ])
 }

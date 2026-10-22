@@ -9,7 +9,8 @@ import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
  * Rechtsklick-Menü am Bauteil (#84): ein Rechtsklick auf ein Bauteil öffnet am Zeiger
- * *Löschen*, *Bezugsseite* und *Eigenschaften* (öffnet seit #96 den Einstellungsdialog aus M3);
+ * *Löschen*, *Bezugsseite* und *Eigenschaften* (öffnet seit #96 den Einstellungsdialog aus M3),
+ * seit #142 auch *Alle gleichen auswählen* (siehe `select-same.test.tsx`);
  * eine begonnene Aktion
  * bricht er ab wie Escape, ohne Menü.
  */
@@ -107,7 +108,14 @@ test("a right click on a wall not selected selects it and opens the menu at the 
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   expect(menu).toHaveStyle({ left: "400px", top: "528px" });
   const items = within(menu).getAllByRole("menuitem");
-  expect(items.map((item) => item.textContent)).toEqual(["Löschen", "Bezugsseite", "Eigenschaften"]);
+  expect(items.map((item) => item.textContent)).toEqual([
+    "Löschen",
+    "Bezugsseite",
+    "Eigenschaften",
+    "Alle gleichen auswählen: gleicher Typ",
+    "Alle gleichen auswählen: gleicher Aufbau",
+    "Alle gleichen auswählen: gleicher Layer",
+  ]);
   expect(within(menu).getByRole("menuitem", { name: "Eigenschaften" })).not.toHaveAttribute(
     "aria-disabled",
   );
@@ -314,10 +322,16 @@ test("the arrow keys move between the entries and go round at the ends, Enter ru
   press("ArrowDown");
   expect(entry("Eigenschaften")).toHaveFocus();
   press("ArrowDown");
+  expect(entry("Alle gleichen auswählen: gleicher Typ")).toHaveFocus();
+  press("ArrowUp");
+  press("ArrowUp");
+  press("ArrowUp");
   expect(entry("Löschen")).toHaveFocus();
   press("ArrowUp");
-  expect(entry("Eigenschaften")).toHaveFocus();
-  press("ArrowUp");
+  expect(entry("Alle gleichen auswählen: gleicher Layer")).toHaveFocus();
+  press("ArrowDown");
+  expect(entry("Löschen")).toHaveFocus();
+  press("ArrowDown");
   expect(entry("Bezugsseite")).toHaveFocus();
 
   press("Enter");

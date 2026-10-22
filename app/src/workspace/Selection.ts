@@ -51,6 +51,11 @@ export interface Selection {
   readonly preview: readonly PreviewShape[];
   /** Selects nothing and drops a rectangle being dragged. Whether something was selected. */
   readonly clear: () => boolean;
+  /**
+   * Selects exactly those of `entityIds` the scene shows, instead of the selection, e.g. the
+   * hits of „nach Kriterien auswählen“.
+   */
+  readonly select: (entityIds: readonly string[]) => void;
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
@@ -106,6 +111,7 @@ export function useSelection(
       setRectangle(null);
       return ids.size > 0;
     },
+    select: (entityIds) => setIds(shownIn(new Set(entityIds), scene)),
   };
 }
 

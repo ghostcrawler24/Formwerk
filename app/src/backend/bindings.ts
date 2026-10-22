@@ -418,6 +418,22 @@ async sprayToolPresets(entityId: string) : Promise<Result<ChangeResult, ErrorMes
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Nach Kriterien auswählen“: the IDs of the components of the open project that all of
+ * `criteria` hit (`{field, operator, value}`, as in `cad/criteria.json`), in the order of
+ * the project, none hitting every component; with `storey`, only those whose Base Storey it
+ * is. It changes nothing, is no Undo Step and writes no Provenance Log entry. An error
+ * without an open project, or for invalid criteria with the Project Kernel's reason
+ * („invalid criteria: criterion 2: …“).
+ */
+async selectByCriteria(criteria: Criterion[], storey: string | null) : Promise<Result<string[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("select_by_criteria", { criteria, storey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -594,6 +610,25 @@ connections?: WallEndRef[];
  * target, e.g. the wall the pointer snapped to; none if left out.
  */
 bodies?: string[] }
+/**
+ * One condition on the components, in the format of the entries of `cad/criteria.json`:
+ * `field` `operator` `value`, e.g. `assembly is assembly-exterior-wall`.
+ * 
+ * - `field`: `type` (the object type, e.g. `wall`), `layer` (Layer ID), `assembly`
+ * (Assembly ID), `buildingMaterial` (Building Material ID, directly or in a layer of the
+ * Assembly), `storey` (the Base Storey's ID), `height` and `thickness` (the total
+ * thickness), both in metres, and `name`.
+ * - `operator`: `is` and `isNot`; for `height` and `thickness` also `lessThan` and
+ * `greaterThan`; for `name` also `contains` (regardless of case).
+ * - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
+ * `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
+ * number for `height` and `thickness`.
+ */
+export type Criterion = { field: string; operator: string; value: CriterionValue | null }
+/**
+ * The value of a criterion: a number (metres) or a text (an ID, a type or a name).
+ */
+export type CriterionValue = number | string
 /**
  * Level of a [`ProjectDiagnostic`].
  */
