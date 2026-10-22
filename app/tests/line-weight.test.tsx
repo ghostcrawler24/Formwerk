@@ -79,7 +79,7 @@ function watchBackend(backend: MockBackendClient): () => string[] {
       .map(({ name }) => name);
 }
 
-test("„Dünne Linien“ draws every line of the floor plan 1 px wide, keeps the cut areas and hatches, and switches back to the pen widths", async () => {
+test("„Dünne Linien“ draws every line of the floor plan 1 px wide and switches back to the pen widths", async () => {
   const backend = musterhausBackend();
   const plan = await openMusterhaus(backend);
   const called = watchBackend(backend);

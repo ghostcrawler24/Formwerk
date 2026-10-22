@@ -179,11 +179,17 @@ export interface ViewportPlanArea {
   readonly spacings: readonly number[];
   /** How many line pieces lie in the area at the current zoom. */
   readonly segments: number;
+  /**
+   * Width of its lines in the model at the current zoom, in metres, like that of a
+   * {@link ViewportPlanLine}; `null` for a solid fill.
+   */
+  readonly width: number | null;
 }
 
 /**
- * How the floor plan draws its outlines: `"pen"` in the width of their pens, `"thin"` all
- * 1 px wide on the screen. Fills and hatches stay as they are either way.
+ * How the floor plan draws its lines, the outlines, view lines and the lines of hatches:
+ * `"pen"` in the width of their pens, `"thin"` all 1 px wide on the screen. Backgrounds and
+ * solid fills stay areas either way.
  */
 export type ViewportLineWeight = "pen" | "thin";
 
@@ -743,7 +749,7 @@ export class Viewport {
   #planScale = 0;
   /** What the plan draws, as plain data. */
   #planContent: ViewportContent["plan"] = null;
-  /** How the plan draws its outlines, see {@link setLineWeight}. */
+  /** How the plan draws its lines, see {@link setLineWeight}. */
   #lineWeight: ViewportLineWeight = "pen";
   /** The construction grid, see {@link setGrid}; `null`: none. */
   #grid: ViewportGrid | null = null;
@@ -1027,9 +1033,10 @@ export class Viewport {
   }
 
   /**
-   * Draws the outlines of the floor plan's cut in the width of their pens (`"pen"`, the
-   * default) or all 1 px wide (`"thin"`); fills and hatches stay. It holds for later scenes
-   * too and changes nothing but the picture.
+   * Draws the lines of the floor plan's cut, outlines, view lines and the lines of hatches,
+   * in the width of their pens (`"pen"`, the default) or all 1 px wide (`"thin"`);
+   * backgrounds and solid fills stay. It holds for later scenes too and changes nothing but
+   * the picture.
    */
   setLineWeight(lineWeight: ViewportLineWeight): void {
     if (lineWeight === this.#lineWeight) {
@@ -1731,7 +1738,11 @@ export class Viewport {
     const pens = new Map(plan.pens.map((pen) => [pen.number, pen]));
     const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
     const colourOf = (pen: number) => pens.get(pen)?.color ?? this.#penFallbackColour;
-    const widthOf = (pen: number) => penWidth(pens.get(pen)?.width ?? 0, pixelsPerMetre);
+    // One width for every line: that of its pen, with thin lines 1 px.
+    const widthOf = (pen: number) =>
+      this.#lineWeight === "thin"
+        ? 1 / pixelsPerMetre
+        : penWidth(pens.get(pen)?.width ?? 0, pixelsPerMetre);
     const byId = new Map<string, Group>();
     const objectOf = (entityId: string): Group => {
       let object = byId.get(entityId);
@@ -1792,6 +1803,7 @@ export class Viewport {
         opacity,
         spacings,
         segments: segments.length,
+        width: pattern.kind === "solid" ? null : widthOf(polygon.foregroundPen),
       });
     }
 
@@ -1801,7 +1813,7 @@ export class Viewport {
       const pick = planPart(new Mesh(shapeOf(outline.points), this.#pickMaterial), "pick", 0.5);
       this.#fills.push(pick);
       const color = colourOf(outline.pen);
-      const width = this.#lineWeight === "thin" ? 1 / pixelsPerMetre : widthOf(outline.pen);
+      const width = widthOf(outline.pen);
       const stroke = strokeOf(edges(outline.points), width);
       // The outline as thin lines, not drawn: what the preview moves.
       const hairline = new LineSegments(

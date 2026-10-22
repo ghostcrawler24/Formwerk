@@ -117,6 +117,8 @@ test("the floor plan draws each cut polygon with its hatch pattern and pens, and
       // Lines on y = −0.1 and y = 0 inside the area.
       spacings: [0.1],
       segments: 2,
+      // Pen 1, 0.13 mm, would be 0.65 px at 50 px per metre: its lines draw 1 px wide.
+      width: 1 / 50,
     },
     {
       entityId: "wall-001",
@@ -126,6 +128,7 @@ test("the floor plan draws each cut polygon with its hatch pattern and pens, and
       opacity: 0.5,
       spacings: [],
       segments: 0,
+      width: null,
     },
   ]);
   // Pen 3 is 0.25 mm on paper, at 1:100 0.025 m in the model.
@@ -133,6 +136,47 @@ test("the floor plan draws each cut polygon with its hatch pattern and pens, and
     { entityId: "wall-001", kind: "cut", color: "#000000", width: 0.025 },
     { entityId: "wall-001", kind: "cut", color: "#000000", width: 0.025 },
   ]);
+});
+
+test("thin lines draw every line of the plan 1 px wide, the outlines, the view lines and the lines of the hatches, keep backgrounds and solid fills, and the pens draw them in their widths again", () => {
+  const { viewport, host } = openViewport();
+  // wall-002 lies below the cut plane here: only its view line in pen 3.
+  viewport.setScene({
+    ...scene,
+    outlines: [
+      ...scene.outlines!,
+      { entityId: "wall-002", points: strip(2.88, 3.12), pen: 3, kind: "view" },
+    ],
+  });
+  // Close enough that pen 1, 0.13 mm, is wider than 1 px.
+  viewport.showAll();
+  const pens = viewportContent(host)!.plan!;
+  // At 1:100 pen 3 is 0.025 m in the model, pen 1 of the hatch lines 0.013 m; the solid
+  // fill has no lines.
+  expect(pens.lines.map((line) => line.kind)).toEqual(["cut", "cut", "view"]);
+  for (const line of pens.lines) {
+    expect(line.width).toBeCloseTo(0.025, 9);
+  }
+  expect(pens.areas[0].width).toBeCloseTo(0.013, 9);
+  expect(pens.areas[1].width).toBeNull();
+
+  viewport.setLineWeight("thin");
+
+  const content = viewportContent(host)!;
+  const thin = content.plan!;
+  for (const width of [...thin.lines.map((line) => line.width), thin.areas[0].width!]) {
+    expect(width * content.pixelsPerMetre).toBeCloseTo(1, 9);
+  }
+  expect(thin.areas[1].width).toBeNull();
+  // Backgrounds, the solid fill and the density of the hatch lines stay as they are.
+  const anyWidth = <T extends object>(items: readonly T[]) =>
+    items.map((item) => ({ ...item, width: null }));
+  expect(anyWidth(thin.areas)).toEqual(anyWidth(pens.areas));
+  expect(anyWidth(thin.lines)).toEqual(anyWidth(pens.lines));
+
+  viewport.setLineWeight("pen");
+
+  expect(viewportContent(host)?.plan).toEqual(pens);
 });
 
 test("a pattern bound to paper keeps its density on the screen when zooming, one bound to the model its size", () => {
