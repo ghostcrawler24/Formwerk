@@ -10,13 +10,16 @@
 //! A new transformation is one more variant of [`Transformation`] with its wording, its
 //! point mapping and whether it is the identity. The number of copies is part of the input
 //! ([`ObjectTransform::copies`]); until copies come, only 0 is accepted.
+//!
+//! „Spiegeln“ (#145) changes more than x and y: it also reverses each axis, swaps the ends
+//! of the connections and counts the openings of a mirrored wall from its new start.
 
 use std::collections::BTreeSet;
 
 use serde_json::Value;
 
 use crate::connection::RecordEdits;
-use crate::numerical_interpretation::{json_number, round_coordinate};
+use crate::numerical_interpretation::{json_number, round_coordinate, wall_axis_length};
 use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// Input of `TransformObjects`: which components, how, and into how many copies.
@@ -37,6 +40,10 @@ pub enum Transformation {
     /// „Drehen“: about `centre`, `[x, y]` in metres, by `angle` degrees counter-clockwise.
     /// A multiple of 360° changes nothing.
     Rotate { centre: [f64; 2], angle: f64 },
+    /// „Spiegeln“: at the line through the two points of `axis`, `[[x, y]; 2]` in metres,
+    /// which must differ. Start and end of each axis swap, and with them the connections and
+    /// where the windows and doors of a wall count from (`mirror_records`).
+    Mirror { axis: [[f64; 2]; 2] },
 }
 
 /// How the messages of a transformation name it, e.g. „rotating needs …“.
@@ -60,6 +67,12 @@ impl Transformation {
                 infinitive: "rotate",
                 noun: "a rotation",
             },
+            Self::Mirror { .. } => Wording {
+                gerund: "mirroring",
+                third_person: "mirrors",
+                infinitive: "mirror",
+                noun: "a mirroring",
+            },
         }
     }
 
@@ -67,6 +80,7 @@ impl Transformation {
     fn is_identity(&self) -> bool {
         match *self {
             Self::Rotate { angle, .. } => angle.rem_euclid(360.0) == 0.0,
+            Self::Mirror { .. } => false,
         }
     }
 
@@ -84,6 +98,7 @@ impl Transformation {
                     centre_y + dx * sin + dy * cos,
                 ]
             }
+            Self::Mirror { axis } => mirrored_point(axis, [x, y]),
         }
     }
 }
@@ -119,6 +134,11 @@ pub(crate) fn transform_objects(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    if matches!(transformation, Transformation::Mirror { axis: [from, to] } if from == to) {
+        return Err(ProjectKernelError::invalid_change(
+            "mirroring needs an axis through two different points",
+        ));
+    }
     if *copies != 0 {
         return Err(ProjectKernelError::invalid_change(format!(
             "copies of {} come later",
@@ -186,6 +206,9 @@ pub(crate) fn transform_objects(
     edits.dissolve_tees(transformed_ids.iter().copied(), |end, through| {
         !(transformed_ids.contains(end.wall_id.as_str()) && transformed_ids.contains(through))
     });
+    if let Transformation::Mirror { .. } = transformation {
+        mirror_records(snapshot, &mut edits, &transformed_ids);
+    }
     // Copies will give out new IDs here.
     Ok((Vec::new(), edits.into_changed_records()))
 }
@@ -209,4 +232,67 @@ fn is_transformed_host(object: &Object3d, entity_ids: &[String]) -> bool {
     object
         .host_reference()
         .is_some_and(|host| entity_ids.iter().any(|id| id == host))
+}
+
+/// Where `point` goes when mirrored at the line through the two points of `axis`, which
+/// differ, not rounded.
+fn mirrored_point([[from_x, from_y], [to_x, to_y]]: [[f64; 2]; 2], [x, y]: [f64; 2]) -> [f64; 2] {
+    let (direction_x, direction_y) = (to_x - from_x, to_y - from_y);
+    let along = ((x - from_x) * direction_x + (y - from_y) * direction_y)
+        / (direction_x * direction_x + direction_y * direction_y);
+    let (foot_x, foot_y) = (from_x + along * direction_x, from_y + along * direction_y);
+    [2.0 * foot_x - x, 2.0 * foot_y - y]
+}
+
+/// What „Spiegeln“ does to the records of the mirrored components `mirrored` beyond their
+/// axis points, once the connections to walls that stay have dissolved: start and end of
+/// each axis swap places, so that the left side becomes the right one twice over and the
+/// Reference Side, the order of the layers and the sign of the arc angle stay valid for the
+/// mirror image; every connection swaps its ends along, in both walls, so it stays at the
+/// same physical end; and each window or door hosted by a mirrored wall counts
+/// `parameters.opening.centerDistanceAlongHost` from the new start, the length of the axis
+/// minus the old distance, rounded to 1e-9 m. An opening without a readable centre stays as
+/// it is, for validation to report.
+fn mirror_records(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, mirrored: &BTreeSet<&str>) {
+    for id in mirrored {
+        if let Some(axis) = edits
+            .object_mut(id)
+            .and_then(|record| record.pointer_mut("/placement/axis"))
+            .and_then(Value::as_array_mut)
+        {
+            axis.reverse();
+        }
+    }
+    edits.swap_ends(mirrored);
+
+    for opening in snapshot
+        .objects()
+        .iter()
+        .filter(|object| object.host_reference().is_some_and(|host| mirrored.contains(host)))
+    {
+        let Some(length) = opening
+            .host_reference()
+            .and_then(|host| snapshot.first_object(host))
+            .and_then(|host| snapshot.record(host.record_path()))
+            .and_then(ProjectRecord::json)
+            .and_then(wall_axis_length)
+        else {
+            continue;
+        };
+        let centre = "/parameters/opening/centerDistanceAlongHost";
+        let Some(old) = snapshot
+            .record(opening.record_path())
+            .and_then(ProjectRecord::json)
+            .and_then(|json| json.pointer(centre))
+            .and_then(Value::as_f64)
+        else {
+            continue;
+        };
+        if let Some(distance) = edits
+            .object_mut(opening.id())
+            .and_then(|json| json.pointer_mut(centre))
+        {
+            *distance = json_number(round_coordinate(length - old));
+        }
+    }
 }

@@ -505,6 +505,52 @@ impl<'a> RecordEdits<'a> {
         }
     }
 
+    /// Swaps the roles of start and end of the walls `wall_ids` in every connection, in both
+    /// walls, e.g. because their axes were reversed: each of them keeps under `start` what
+    /// it kept under `end` and the other way round, at an end and at a T joint alike, and
+    /// every partner, among them or not, names the other end of theirs where it named one.
+    pub(crate) fn swap_ends(&mut self, wall_ids: &BTreeSet<&str>) {
+        let swapped = |end: &mut WallEndRef| {
+            if wall_ids.contains(end.wall_id.as_str()) {
+                end.end = match end.end {
+                    WallEnd::Start => WallEnd::End,
+                    WallEnd::End => WallEnd::Start,
+                };
+            }
+        };
+        let mut partners = BTreeSet::<String>::new();
+        for wall_id in wall_ids {
+            partners.extend(self.connections(wall_id).partner_ids().map(str::to_string));
+        }
+        for wall_id in wall_ids {
+            partners.remove(*wall_id);
+            self.edit_wall_connections(wall_id, |connections| {
+                std::mem::swap(&mut connections.start, &mut connections.end);
+                std::mem::swap(&mut connections.start_on_body, &mut connections.end_on_body);
+                for end in connections
+                    .start
+                    .iter_mut()
+                    .chain(&mut connections.end)
+                    .chain(&mut connections.body)
+                {
+                    swapped(end);
+                }
+            });
+        }
+        for partner in &partners {
+            self.edit_wall_connections(partner, |connections| {
+                for end in connections
+                    .start
+                    .iter_mut()
+                    .chain(&mut connections.end)
+                    .chain(&mut connections.body)
+                {
+                    swapped(end);
+                }
+            });
+        }
+    }
+
     /// Removes every connection to the walls `wall_ids` from their partners outside
     /// `wall_ids`, which stay connected to nothing there; the records of `wall_ids`
     /// themselves stay as they are, e.g. because they are deleted.

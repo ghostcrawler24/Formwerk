@@ -1337,7 +1337,12 @@ export type Transformation =
 /**
  * „Drehen“: about `centre`, `[x, y]` in metres, by `angle` degrees counter-clockwise.
  */
-{ kind: "rotate"; centre: [number, number]; angle: number }
+{ kind: "rotate"; centre: [number, number]; angle: number } | 
+/**
+ * „Spiegeln“: at the line through the two points of `axis`, `[[x, y]; 2]` in metres,
+ * which must differ; start and end of each axis swap, connections swap along.
+ */
+{ kind: "mirror"; axis: [([number, number]), ([number, number])] }
 /**
  * The unit of volumes: cubic metres.
  */

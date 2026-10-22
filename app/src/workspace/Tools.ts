@@ -35,6 +35,7 @@ import {
   type SettingsTarget,
 } from "./ObjectSettingsDialog";
 import { useReferenceSideAction } from "./ReferenceSide";
+import { useMirrorMode } from "./MirrorMode";
 import { useRotateMode } from "./RotateMode";
 import { useSelectSame } from "./SelectSame";
 import {
@@ -199,7 +200,9 @@ export interface Tools {
  * With „Auswahl“ on and a selection, Strg+E starts the mode „Drehen“ (see
  * {@link useRotateMode}), whose clicks are the centre, the start and the target direction;
  * the Pet Palette offers it on the body, with the click there as the centre. It is a mode
- * of „Auswahl“ like the others: Escape, Rückgängig and choosing a tool cancel it.
+ * of „Auswahl“ like the others: Escape, Rückgängig and choosing a tool cancel it. Strg+M
+ * starts „Spiegeln“ the same way (see {@link useMirrorMode}), whose two clicks are the axis;
+ * from the Pet Palette on the body the click there is its first point.
  *
  * The action „Löschen“, Entf and Backspace delete the selection and cancel such an action
  * (see {@link useDeleteAction}, which hands its answer to `handleChange` as well). The
@@ -338,6 +341,15 @@ export function useTools({
     onStart: () => cancelEdit(),
     handleChange: finished,
   });
+  // Strg+M starts „Spiegeln“ with „Auswahl“ on, after cancelling what is begun.
+  const mirror = useMirrorMode({
+    selection: selection.ids,
+    walls: scene.walls,
+    aids: tracked,
+    startable: tool === "selection" && !userOrigin.active,
+    onStart: () => cancelEdit(),
+    handleChange: finished,
+  });
 
   // Once the pointer has rested long enough on its snap point, the track keeps it.
   const keepAt = keptAt(track);
@@ -383,7 +395,7 @@ export function useTools({
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
    */
-  const modes: readonly EditMode[] = [move, rotate, corner, split, offset];
+  const modes: readonly EditMode[] = [move, rotate, mirror, corner, split, offset];
   const editing = modes.find((mode) => mode.active);
   const [palette, setPalette] = useState<OpenPalette | null>(null);
   // The palette goes with the end of the action on, e.g. with Enter in the Eingabefeld.
@@ -411,6 +423,14 @@ export function useTools({
     shortcut: "Ctrl+E" as const,
     refusal: () => null,
     start: (pointer: ViewportPointer) => rotate.start(pointer),
+  };
+
+  /** „Spiegeln“ (Strg+M) from the click on the body as the first point of its axis. */
+  const mirroring = {
+    name: "Spiegeln",
+    shortcut: "Ctrl+M" as const,
+    refusal: () => null,
+    start: (pointer: ViewportPointer) => mirror.start(pointer),
   };
 
   // Tab steps through the components under the pointer while „Auswahl“ takes the clicks.
@@ -448,6 +468,7 @@ export function useTools({
     body: [
       moving,
       rotating,
+      mirroring,
       {
         name: "Versetzen",
         shortcut: null,

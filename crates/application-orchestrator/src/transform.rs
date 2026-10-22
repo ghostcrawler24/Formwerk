@@ -1,4 +1,4 @@
-//! „Transformieren“ on the open project („Drehen“ for now), on the common path of every
+//! „Transformieren“ on the open project („Drehen“, „Spiegeln“), on the common path of every
 //! change ([`Orchestrator::apply`] in `changes.rs`).
 
 use project_kernel::ProjectChange;
@@ -25,6 +25,9 @@ pub struct ObjectTransform {
 pub enum Transformation {
     /// „Drehen“: about `centre`, `[x, y]` in metres, by `angle` degrees counter-clockwise.
     Rotate { centre: [f64; 2], angle: f64 },
+    /// „Spiegeln“: at the line through the two points of `axis`, `[[x, y]; 2]` in metres,
+    /// which must differ; start and end of each axis swap, connections swap along.
+    Mirror { axis: [[f64; 2]; 2] },
 }
 
 impl Transformation {
@@ -32,6 +35,7 @@ impl Transformation {
     fn names(self) -> (&'static str, &'static str) {
         match self {
             Self::Rotate { .. } => ("Drehen", "Die Bauteile wurden nicht gedreht"),
+            Self::Mirror { .. } => ("Spiegeln", "Die Bauteile wurden nicht gespiegelt"),
         }
     }
 }
@@ -40,6 +44,7 @@ impl From<Transformation> for project_kernel::Transformation {
     fn from(transformation: Transformation) -> Self {
         match transformation {
             Transformation::Rotate { centre, angle } => Self::Rotate { centre, angle },
+            Transformation::Mirror { axis } => Self::Mirror { axis },
         }
     }
 }
@@ -49,6 +54,9 @@ impl Orchestrator {
     /// Project Kernel, then reloads the project through the kernel: „Drehen“ turns their axes
     /// about the centre, the arc angle stays, and connections to walls not turned dissolve.
     /// An accepted rotation is the Undo Step „Drehen“; one that changes no file (0°) is none.
+    /// „Spiegeln“ mirrors their axes at a line and swaps start and end, connections swap
+    /// along; it is the Undo Step „Spiegeln“ (blocked: „Die Bauteile wurden nicht
+    /// gespiegelt: …“).
     ///
     /// A change the kernel blocks is a result with [`crate::ChangeStatus::Blocked`] and the
     /// message „Die Bauteile wurden nicht gedreht: …“. An error means there is no open

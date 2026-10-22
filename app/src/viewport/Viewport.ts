@@ -32,6 +32,7 @@ import {
   LineBasicMaterial,
   LineDashedMaterial,
   LineSegments,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   Object3D,
@@ -279,6 +280,18 @@ export interface PreviewOutlines {
   readonly offset: ProjectPoint;
   /** A turn of the outlines about `centre` by `angle` degrees counter-clockwise, before `offset`. */
   readonly rotation?: PreviewRotation;
+  /**
+   * A mirror image of the outlines at the line through `start` and `end`, e.g. where the
+   * components being mirrored would go („Spiegeln“), before `offset` and instead of
+   * `rotation`. Two equal points mirror nothing.
+   */
+  readonly mirror?: PreviewMirror;
+}
+
+/** The axis of a mirror image in the plan: the line through two points. */
+export interface PreviewMirror {
+  readonly start: ProjectPoint;
+  readonly end: ProjectPoint;
 }
 
 /** A turn in the plan about `centre` by `angle` degrees counter-clockwise. */
@@ -1879,6 +1892,10 @@ export class Viewport {
           centre.y - (centre.x * sin + centre.y * cos) + shape.offset.y,
           0,
         );
+        if (shape.mirror !== undefined) {
+          outlines.matrixAutoUpdate = false;
+          outlines.matrix.copy(mirrorMatrix(shape.mirror, shape.offset));
+        }
         for (const object of this.#shownOf(shape.entityIds)) {
           for (const part of object.children) {
             if (part instanceof LineSegments) {
@@ -2194,6 +2211,28 @@ function strokeOf(segments: readonly PlanSegment[], width: number): BufferGeomet
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   return geometry;
+}
+
+/**
+ * The matrix that mirrors the plan at the line of `mirror` and then moves it by `offset`;
+ * z stays. Two equal points leave the plan as it is, moved only.
+ */
+function mirrorMatrix({ start, end }: PreviewMirror, offset: ProjectPoint): Matrix4 {
+  const [dx, dy] = [end.x - start.x, end.y - start.y];
+  const length = Math.hypot(dx, dy);
+  if (length === 0) {
+    return new Matrix4().makeTranslation(offset.x, offset.y, 0);
+  }
+  // With the unit direction (c, s) of the line, the reflection is
+  // [[c² − s², 2cs], [2cs, s² − c²]] about `start`.
+  const [c, s] = [dx / length, dy / length];
+  const [a, b] = [c * c - s * s, 2 * c * s];
+  return new Matrix4().set(
+    a, b, 0, start.x - a * start.x - b * start.y + offset.x,
+    b, -a, 0, start.y - b * start.x + a * start.y + offset.y,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  );
 }
 
 /** `shape` drawn over the scene, wherever it lies, like the preview. */

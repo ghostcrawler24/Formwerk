@@ -21,6 +21,7 @@ export {
   type PreviewOutlines,
   type PreviewArea,
   type PreviewRotation,
+  type PreviewMirror,
   type PreviewDimension,
   type PreviewPolygon,
   type PreviewRectangle,

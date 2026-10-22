@@ -161,6 +161,17 @@ Seit [#144](https://github.com/ghostcrawler24/Formwerk/issues/144) dreht der Pro
 
 Im offenen Projekt dreht der Application Orchestrator (`transform_objects`) auf dem Weg aller Änderungen: Eine angenommene Drehung ist der Undo-Schritt **„Drehen“**, eine blockierte meldet „Die Bauteile wurden nicht gedreht: …“. In der App startet man sie mit **Strg+E** oder aus der Pet Palette am Körper und klickt Drehzentrum, Startrichtung und Zielrichtung, siehe [Bearbeiten nach Archicad](../ui/ui-README.md#bearbeiten-nach-archicad).
 
+## Wand spiegeln
+
+Seit [#145](https://github.com/ghostcrawler24/Formwerk/issues/145) spiegelt der Project Kernel Wände mit derselben Änderung **„Transformieren“** (`TransformObjects`) und der Transformation **Spiegeln**: `{ kind: "mirror", axis: [[x, y], [x, y]] }`, die Spiegelachse als Gerade durch zwei verschiedene Punkte in Metern im Grundriss. Der Kernel
+
+- spiegelt x und y beider Achspunkte an der Geraden, rundet auf 1e-9 m und **vertauscht Anfang und Ende** der Achse (`placement.axis` in umgekehrter Reihenfolge, z wandert mit). Weil die Richtung der Achse dabei zweimal umkehrt, bleiben Bezugsseite (`parameters.referenceSide`), Schichtfolge, Neigung und Vorzeichen des Bogenwinkels `placement.arcAngle` gültig, und das Ergebnis ist das Spiegelbild: Eine Mehrschichtwand liegt mit ihrer Außenseite gespiegelt außen, eine gebogene Wand ist spiegelbildlich gebogen. Die Felder selbst ändern sich nicht;
+- vertauscht die Verknüpfungen mit: was unter `references.connections.start` stand, steht unter `end` und umgekehrt, ebenso die T-Anschlüsse des Endes; jeder Partner nennt das andere Ende (`end` im Eintrag), auch unter `body` einer durchgehenden Wand. So bleibt jede Verknüpfung am selben physischen Ende. Verknüpfungen zu nicht gespiegelten Wänden lösen sich vorher wie beim Drehen;
+- rechnet bei gehosteten Fenstern und Türen `parameters.opening.centerDistanceAlongHost` vom neuen Anfang: Länge der Achse minus alter Abstand, auf 1e-9 m gerundet; sonst bleibt ihre Datei gleich. Sie stehen damit an derselben Stelle der gespiegelten Wand;
+- nennt als ungültige Änderung eine Achse aus zwei gleichen Punkten („mirroring needs an axis through two different points“), eine leere Liste („mirroring needs at least one 3D Object“), ein Fenster oder eine Tür allein („… mirrors only with its host“), ein Bauteil ohne Achse („… has no axis in plan to mirror“) und Kopien („copies of a mirroring come later“, kommen mit [#147](https://github.com/ghostcrawler24/Formwerk/issues/147)).
+
+Im offenen Projekt ist eine angenommene Spiegelung der Undo-Schritt **„Spiegeln“**, eine blockierte meldet „Die Bauteile wurden nicht gespiegelt: …“. In der App startet man sie mit **Strg+M** oder aus der Pet Palette am Körper und klickt die zwei Punkte der Spiegelachse, siehe [Bearbeiten nach Archicad](../ui/ui-README.md#bearbeiten-nach-archicad).
+
 ## Ecke verschieben
 
 **Stand:** Gebaut in M2 ([#52](https://github.com/ghostcrawler24/Formwerk/issues/52)); verknüpfte Ecken wandern mit, und das Ziel rastet ein, seit [#54](https://github.com/ghostcrawler24/Formwerk/issues/54).

@@ -442,6 +442,14 @@ export interface BackendClient {
    * changes nothing and is none. Blocked, `message` reads „Die Bauteile wurden nicht
    * gedreht: …“. `copies` must be 0 for now. No ID, an unknown one, a component without an
    * axis or copies are an error with the kernel's text („invalid change: …“).
+   *
+   * „Spiegeln“ (`transformation.kind: "mirror"`, #145) mirrors the axes at the line through
+   * the two points of `axis`, `[[x, y], [x, y]]` in metres, and swaps start and end, so that
+   * Reference Side, layers and arc angle come out as the mirror image; connections swap
+   * their ends along, in the partners too, and windows and doors keep their place on the
+   * wall. Accepted, it is the Undo Step „Spiegeln“; blocked, „Die Bauteile wurden nicht
+   * gespiegelt: …“. Two equal points are an error („invalid change: mirroring needs an axis
+   * through two different points“).
    */
   transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
 

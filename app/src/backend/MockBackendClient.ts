@@ -2247,10 +2247,11 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * „Transformieren“ like the kernel, for now „Drehen“: the axes and meshes of the walls
-   * `entityIds` turn about the centre, x and y rounded to 1e-9 m, z stays; a connection to a
-   * wall not turned dissolves, in both walls. A rotation by a multiple of 360° changes
-   * nothing and is no Undo Step, otherwise it is „Drehen“. The kernel's invalid changes the
+   * „Transformieren“ like the kernel, „Drehen“ and „Spiegeln“: the axes and meshes of the
+   * walls `entityIds` turn about the centre, x and y rounded to 1e-9 m, z stays; a connection
+   * to a wall not turned dissolves, in both walls. A rotation by a multiple of 360° changes
+   * nothing and is no Undo Step, otherwise it is „Drehen“. „Spiegeln“ mirrors the axes at
+   * the line and swaps start and end, connections included, and is „Spiegeln“. The kernel's invalid changes the
    * UI can send are errors in its wording; the mock knows walls only by their meshes, so it
    * has neither Subblocks nor components without an axis.
    */
@@ -2268,14 +2269,15 @@ export class MockBackendClient implements BackendClient {
       project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
     );
     const unknown = entityIds.find((id) => !shown.has(id));
+    const { gerund, noun, step } = transformWording(transformation);
     if (entityIds.length === 0) {
-      return error("invalid change: rotating needs at least one 3D Object");
+      return error(`invalid change: ${gerund} needs at least one 3D Object`);
     }
     if (unknown !== undefined) {
       return error(`invalid change: ${unknown} is no 3D Object of the project`);
     }
     if (copies !== 0) {
-      return error("invalid change: copies of a rotation come later");
+      return error(`invalid change: copies of ${noun} come later`);
     }
     if (isIdentity(transformation)) {
       return accepted(this.#state(project));
@@ -2288,7 +2290,9 @@ export class MockBackendClient implements BackendClient {
       scenes: project.scenes.map((scene) => ({
         ...scene,
         walls: scene.walls.map((wall) =>
-          isTurned(wall.entityId)
+          transformation.kind === "mirror" && isTurned(wall.entityId)
+            ? mirroredWall(withoutConnections(wall, (partner) => !isTurned(partner.wallId)), point)
+            : isTurned(wall.entityId)
             ? {
                 ...withoutConnections(wall, (partner) => !isTurned(partner.wallId)),
                 axis: [point(wall.axis[0]), point(wall.axis[1])],
@@ -2298,6 +2302,10 @@ export class MockBackendClient implements BackendClient {
         meshes: scene.meshes.map((mesh) => {
           if (!isTurned(mesh.entityId)) {
             return mesh;
+          }
+          if (transformation.kind === "mirror") {
+            const wall = scene.walls.find((candidate) => candidate.entityId === mesh.entityId);
+            return wall === undefined ? mesh : rebuiltMesh(mesh, mirroredWall(wall, point));
           }
           const positions = [...mesh.positions];
           for (let index = 0; index + 1 < positions.length; index += 3) {
@@ -2311,7 +2319,7 @@ export class MockBackendClient implements BackendClient {
       })),
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    const entries = this.#record({ name: "Drehen", before: project, after: changed });
+    const entries = this.#record({ name: step, before: project, after: changed });
     return accepted(this.#state(changed), entries);
   }
 
@@ -3377,6 +3385,9 @@ function stretched(mesh: SceneMesh, from: SceneWall["axis"], to: SceneWall["axis
 
 /** Whether `transformation` leaves every point where it is, like a rotation by 0°. */
 function isIdentity(transformation: Transformation): boolean {
+  if (transformation.kind === "mirror") {
+    return false;
+  }
   return ((transformation.angle % 360) + 360) % 360 === 0;
 }
 
@@ -3386,14 +3397,61 @@ function transformedPoint(
   x: number,
   y: number,
 ): [number, number] {
+  const rounded = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
+  if (transformation.kind === "mirror") {
+    const [[fromX, fromY], [toX, toY]] = transformation.axis;
+    const [directionX, directionY] = [toX - fromX, toY - fromY];
+    const along =
+      ((x - fromX) * directionX + (y - fromY) * directionY) /
+      (directionX * directionX + directionY * directionY);
+    return [
+      rounded(2 * (fromX + along * directionX) - x),
+      rounded(2 * (fromY + along * directionY) - y),
+    ];
+  }
   const [centreX, centreY] = transformation.centre;
   const radians = (transformation.angle * Math.PI) / 180;
   const [dx, dy] = [x - centreX, y - centreY];
-  const rounded = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
   return [
     rounded(centreX + dx * Math.cos(radians) - dy * Math.sin(radians)),
     rounded(centreY + dx * Math.sin(radians) + dy * Math.cos(radians)),
   ];
+}
+
+/**
+ * How the messages of „Transformieren“ name `transformation`, like the kernel's, and the name
+ * of its Undo Step.
+ */
+function transformWording(transformation: Transformation): {
+  gerund: string;
+  noun: string;
+  step: string;
+} {
+  return transformation.kind === "mirror"
+    ? { gerund: "mirroring", noun: "a mirroring", step: "Spiegeln" }
+    : { gerund: "rotating", noun: "a rotation", step: "Drehen" };
+}
+
+/**
+ * `wall` mirrored like the kernel does it: its axis points taken by `point`, start and end
+ * swapped, and so its connections at the start and at the end; every partner left is
+ * mirrored too, so each names the other end.
+ */
+function mirroredWall(
+  wall: SceneWall,
+  point: (xy: readonly number[]) => [number, number],
+): SceneWall {
+  const swapped = (partners: readonly WallEndRef[]): WallEndRef[] =>
+    partners.map((partner) => ({ ...partner, end: partner.end === "start" ? "end" : "start" }));
+  return {
+    ...wall,
+    axis: [point(wall.axis[1]), point(wall.axis[0])],
+    connections: {
+      ...wall.connections,
+      start: swapped(wall.connections.end),
+      end: swapped(wall.connections.start),
+    },
+  };
 }
 
 /** `wall` without its connections to the wall ends `dissolved` picks. */
