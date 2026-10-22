@@ -218,8 +218,8 @@ export interface Tools {
  * one step, the first in its order that does something: „Messen“ over „Wand“, the measurement
  * (each with the track at once), then such an action, then the first point of a wall, then
  * „Wand“ or „Messen“ back to „Auswahl“, then the component Tab highlighted, then the
- * selection. Each new value of
- * `cancelInputSignal` (with each Rückgängig and Wiederholen) cancels such an action and
+ * selection. Each new value of `cancelInputSignal` (with each Rückgängig and Wiederholen)
+ * cancels such an action and
  * drops the first point of a wall, so none goes on on another state, and ends the
  * measurement. The hint text of the status bar shows the hint of the tool or the
  * action that is on, otherwise that of the selection.
@@ -265,7 +265,8 @@ export interface Tools {
  * wall marks it; the drawing aid of every tool gets them with `aids` and snaps onto their
  * track lines. Escape clears the kept points first (after cancelling „Benutzerursprung
  * setzen“; ending „Messen“ clears them with it), and so do the end of a tool (a change to the
- * project, a measurement of walls) and choosing a tool; a new tab starts without them. With Alt or „Fang“ off nothing is kept.
+ * project, a measurement of walls) and choosing a tool; a new tab starts without them. With
+ * Alt or „Fang“ off nothing is kept.
  *
  * A right click cancels at once what Escape would take back step by step of a begun action
  * („Benutzerursprung setzen“, the measurement, a mode of „Auswahl“, the first point of a
@@ -878,10 +879,9 @@ export function useTools({
   /**
    * What Escape takes back, in this order: „Benutzerursprung setzen“; „Messen“ over „Wand“,
    * back to the wall; the measurement; each of these with the kept points of the track; then
-   * the kept points of the track; a begun mode; the
-   * first point of a wall; the area of a Markierungsbereich being drawn; „Wand“, „Messen“
-   * or „Markierungsbereich“, back to „Auswahl“; the component Tab highlighted; the
-   * selection; the Markierungsbereich. Each
+   * the kept points of the track; a begun mode; the first point of a wall; the area of a
+   * Markierungsbereich being drawn; „Wand“, „Messen“ or „Markierungsbereich“, back to
+   * „Auswahl“; the component Tab highlighted; the selection; the Markierungsbereich. Each
    * says whether it did something. „Benutzerursprung setzen“ comes first, as a mode that
    * takes every click, so Escape never leaves it on while it clears something else.
    */
@@ -1075,10 +1075,10 @@ export function useTools({
       // Before the first point of a wall, Alt+Klick on a wall is the Pipette (Strg+Alt+Klick
       // the Spritze), as in Archicad, and sets no point; beside every wall and once a wall is
       // being drawn, Alt only turns off the point snap.
+      const picksUp =
+        tool === "wall" && !overWall && !wallTool.drawing && pointer.kind === "click";
       const picked =
-        tool === "wall" && !overWall && !wallTool.drawing && pointer.kind === "click" && pointer.alt
-          ? (wallUnder(pointer.point, 0, scene.walls, true) ?? null)
-          : null;
+        picksUp && pointer.alt ? (wallUnder(pointer.point, 0, scene.walls, true) ?? null) : null;
       if (picked === null || !eyedropper.onPick(picked, pointer)) {
         wallTool.onPointer(pointer);
       }

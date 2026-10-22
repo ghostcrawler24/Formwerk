@@ -111,7 +111,10 @@ function crossings(wall: TrimmableWall, walls: readonly TrimmableWall[]): TrimCu
     }
     cuts.push({
       along,
-      point: [roundCoordinate(startX + (along / length) * own[0]), roundCoordinate(startY + (along / length) * own[1])],
+      point: [
+        roundCoordinate(startX + (along / length) * own[0]),
+        roundCoordinate(startY + (along / length) * own[1]),
+      ],
       wallIds: [wallId],
     });
   }

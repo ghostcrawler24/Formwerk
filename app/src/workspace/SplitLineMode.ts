@@ -140,7 +140,10 @@ export function useSplitLineMode({
     }
   }
 
-  /** Splits the selection at the line from `from` to `to`; a second point on the first sets none. */
+  /**
+   * Splits the selection at the line from `from` to `to`; a second point on the first sets
+   * none.
+   */
   const finish = (from: ProjectPoint, to: ProjectPoint) => {
     if (to.x === from.x && to.y === from.y) {
       return;
