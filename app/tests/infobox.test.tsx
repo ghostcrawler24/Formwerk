@@ -200,7 +200,7 @@ test("a blocked thickness and an error of the backend show their message as a to
   vi.spyOn(backend, "changeObjectParameters")
     .mockResolvedValueOnce({
       status: "ok",
-      data: { status: "blocked", report: [], message, state: before.data },
+      data: { status: "blocked", report: [], message, state: before.data, entries: [] },
     })
     .mockResolvedValueOnce({ status: "error", error: { message: "no project is open" } });
   fireEvent.click(plan, ON_WALL_001);
@@ -326,7 +326,7 @@ test("the height field marks no number, takes Escape back and shows a blocked he
     "Die Einstellungen wurden nicht geändert: wall wall-001 parameters.height is too large";
   const change = vi.spyOn(backend, "changeObjectParameters").mockResolvedValueOnce({
     status: "ok",
-    data: { status: "blocked", report: [], message, state: before.data },
+    data: { status: "blocked", report: [], message, state: before.data, entries: [] },
   });
   fireEvent.click(plan, ON_WALL_001);
   const field = await heightField();
@@ -622,7 +622,7 @@ test("an Assembly the core blocks shows its message as a toast, and the field th
     "Die Einstellungen wurden nicht geändert: wall wall-001 parameters.assemblyRef is unknown";
   vi.spyOn(backend, "changeObjectParameters").mockResolvedValueOnce({
     status: "ok",
-    data: { status: "blocked", report: [], message, state: before.data },
+    data: { status: "blocked", report: [], message, state: before.data, entries: [] },
   });
   const field = await assemblyField();
 

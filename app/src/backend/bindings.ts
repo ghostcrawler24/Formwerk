@@ -467,6 +467,28 @@ newValues: ObjectParameter[];
  */
 entries: CadAttributeEntry[] }
 /**
+ * A Project Entity that a change created, updated or deleted (Change Entry), e.g. one wall
+ * of „Verschieben“.
+ */
+export type ChangeEntry = { 
+/**
+ * ID of the Project Entity, e.g. `wall-001`.
+ */
+entityId: string; 
+/**
+ * Created, updated or deleted.
+ */
+operation: ChangeOperation; 
+/**
+ * Path of its Project Record relative to the project folder, joined with `/`: after
+ * the change, for a deleted entity before it.
+ */
+recordPath: string }
+/**
+ * What a change did to a Project Entity.
+ */
+export type ChangeOperation = "created" | "updated" | "deleted"
+/**
  * Result of a change to the open project.
  */
 export type ChangeResult = { 
@@ -494,7 +516,13 @@ notice?: string | null;
  * State of the open project after the change, reloaded through the kernel; for a
  * blocked change the state before it.
  */
-state: ProjectState }
+state: ProjectState; 
+/**
+ * Change Entries of an accepted change, also of Rückgängig and Wiederholen: one per
+ * Project Entity it created, updated or deleted, in the kernel's order (updated, then
+ * created, then deleted, each by record path). Empty when blocked.
+ */
+entries: ChangeEntry[] }
 /**
  * Whether a change reached the project folder.
  */

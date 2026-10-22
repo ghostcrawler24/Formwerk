@@ -455,6 +455,8 @@ Seit dem Nachtrag vom 21.10.2026 wieder in **M4L** (siehe [Plan](../../docs/plan
 - **Verknüpfte Ecke beim Verschieben** (C11, wie gebaut): Wird nur eine Wand einer verknüpften Ecke verschoben, löst sich die Verknüpfung; sind beide ausgewählt, bleibt sie.
 - **Später:** Ausrichten und Verteilen (C8).
 
+**Change Entries im Ergebnis** (gebaut, [#137](https://github.com/ghostcrawler24/Formwerk/issues/137)): Jede angenommene Änderung, auch Rückgängig und Wiederholen, meldet ihre Change Entries, einen je Bauteil (Project Entity), den sie erstellt, geändert oder gelöscht hat. Der Project Kernel rechnet sie wie die Change Summary über den Stand vorher und nachher (`ChangeOutcome::entries`), der Orchestrator reicht sie im Ergebnis an die UI weiter. Feldnamen im `ChangeResult`: `entries`, jeder Eintrag mit `entityId`, `operation` (`created`, `updated`, `deleted`) und `recordPath` (Pfad des Project Records nach der Änderung, bei einem gelöschten Bauteil davor). Reihenfolge wie in der Change Summary: geändert, erstellt, gelöscht, je nach Pfad. Eine blockierte Änderung meldet keine. Befehle über viele Bauteile (Multiplizieren, Teilen, Auf Geschoss) zählen damit pro Bauteil; die Bedienung ändert sich dadurch nicht.
+
 ### Eingabehilfen nach Archicad
 
 Ändert das gebaute Verhalten aus [M3.1](#m31-zeichnen-mit-rückmeldung) an zwei Stellen: Winkel rasten nur noch mit **Shift** ein, und **Alt** hebt den Punktfang auf statt das Winkel-Einrasten.

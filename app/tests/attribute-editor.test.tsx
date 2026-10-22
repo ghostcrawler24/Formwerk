@@ -142,6 +142,7 @@ test("a change the core blocks keeps the editor open with its message", async ()
       report: [],
       message: "Die Attribute wurden nicht geändert: Layer layer-002 must contain name.",
       state: musterhaus(),
+      entries: [],
     },
   });
   const dialog = await openLayerEditor(backend);

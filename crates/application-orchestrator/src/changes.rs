@@ -114,6 +114,52 @@ pub struct ChangeResult {
     /// State of the open project after the change, reloaded through the kernel; for a
     /// blocked change the state before it.
     pub state: ProjectState,
+    /// Change Entries of an accepted change, also of Rückgängig and Wiederholen: one per
+    /// Project Entity it created, updated or deleted, in the kernel's order (updated, then
+    /// created, then deleted, each by record path). Empty when blocked.
+    pub entries: Vec<ChangeEntry>,
+}
+
+/// A Project Entity that a change created, updated or deleted (Change Entry), e.g. one wall
+/// of „Verschieben“.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeEntry {
+    /// ID of the Project Entity, e.g. `wall-001`.
+    pub entity_id: String,
+    /// Created, updated or deleted.
+    pub operation: ChangeOperation,
+    /// Path of its Project Record relative to the project folder, joined with `/`: after
+    /// the change, for a deleted entity before it.
+    pub record_path: String,
+}
+
+/// What a change did to a Project Entity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChangeOperation {
+    Created,
+    Updated,
+    Deleted,
+}
+
+impl From<&project_kernel::ChangeEntry> for ChangeEntry {
+    fn from(entry: &project_kernel::ChangeEntry) -> Self {
+        let paths = entry.record_paths();
+        Self {
+            entity_id: entry.entity_id().to_string(),
+            operation: match entry.operation() {
+                project_kernel::ChangeOperation::Created => ChangeOperation::Created,
+                project_kernel::ChangeOperation::Updated => ChangeOperation::Updated,
+                project_kernel::ChangeOperation::Deleted => ChangeOperation::Deleted,
+            },
+            record_path: paths
+                .after()
+                .or(paths.before())
+                .map(format_project_record_path)
+                .unwrap_or_default(),
+        }
+    }
 }
 
 impl Orchestrator {
@@ -340,6 +386,7 @@ impl Orchestrator {
                     )),
                     notice: None,
                     state: self.reload(&folder)?,
+                    entries: Vec::new(),
                 });
             }
             Err(error) => return Err(kernel_error(&folder, error)),
@@ -379,6 +426,7 @@ impl Orchestrator {
             message: (status == ChangeStatus::Blocked).then(|| blocked_message(not_done, outcome)),
             notice: None,
             state,
+            entries: outcome.entries().iter().map(ChangeEntry::from).collect(),
         })
     }
 

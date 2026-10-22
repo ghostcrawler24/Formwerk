@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::cad_attribute_change::{CadAttributeEdit, change_cad_attributes};
 use crate::cad_attributes::{complete_cad_attributes, wall_layer};
+use crate::change_summary::{ChangeEntry, change_summary};
 use crate::connection::{RecordEdits, WallConnections, WallEndRef};
 use crate::corner_join::join_corners;
 use crate::corner_move::{CornerMove, move_corner};
@@ -203,6 +204,7 @@ pub struct ChangeOutcome {
     report: ValidationReport,
     changed_records: Vec<ChangedRecord>,
     new_entity_ids: Vec<String>,
+    entries: Vec<ChangeEntry>,
     undo: Option<ProjectChange>,
     redo: Option<ProjectChange>,
 }
@@ -231,6 +233,13 @@ impl ChangeOutcome {
     /// IDs assigned to new Project Entities. Empty when blocked, because nothing was created.
     pub fn new_entity_ids(&self) -> &[String] {
         &self.new_entity_ids
+    }
+
+    /// Change Entries of an accepted change, as [`crate::summarize_project_change`] gives
+    /// them for the project before and after it: one entry per Project Entity it created,
+    /// updated or deleted, also for Rückgängig and Wiederholen. Empty when blocked.
+    pub fn entries(&self) -> &[ChangeEntry] {
+        &self.entries
     }
 
     /// Rückgängig of an accepted change: [`ProjectChange::RestoreRecords`], which expects
@@ -293,7 +302,8 @@ pub fn apply_change(
         }
     }?;
 
-    let report = validate_project(&snapshot.with_changes(&changed_records));
+    let after = snapshot.with_changes(&changed_records);
+    let report = validate_project(&after);
     let blocked = match change {
         ProjectChange::CompleteCadAttributes => adds_errors(&validate_project(&snapshot), &report),
         _ => !report.is_success(),
@@ -304,11 +314,13 @@ pub fn apply_change(
             report,
             changed_records: Vec::new(),
             new_entity_ids: Vec::new(),
+            entries: Vec::new(),
             undo: None,
             redo: None,
         });
     }
 
+    let entries = change_summary(&snapshot, &after, &report).into_entries();
     write_changed_records(snapshot.root(), &changed_records)?;
     let (undo, redo) = undo_and_redo(&changed_records);
     Ok(ChangeOutcome {
@@ -316,6 +328,7 @@ pub fn apply_change(
         report,
         changed_records,
         new_entity_ids,
+        entries,
         undo: Some(undo),
         redo: Some(redo),
     })

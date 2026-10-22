@@ -313,6 +313,7 @@ test("a move the kernel blocks and an error of the backend show their message as
         report: [],
         message: "Die Bauteile wurden nicht verschoben: wall wall-001 placement.axis is invalid.",
         state: state.data,
+        entries: [],
       },
     })
     .mockResolvedValueOnce({

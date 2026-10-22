@@ -181,6 +181,7 @@ test("a step blocked in the middle stops there and shows the core's message as a
           report: [],
           message,
           state: { ...state.data, undo: null, undoSteps: [], redo: null },
+          entries: [],
         },
       };
     });

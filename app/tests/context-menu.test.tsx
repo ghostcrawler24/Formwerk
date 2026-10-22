@@ -377,7 +377,7 @@ test("a blocked deletion from the menu shows its message as a toast, and the sel
   const message = "Die Bauteile wurden nicht gelöscht: wall wall-001 must declare parameters.height.";
   vi.spyOn(backend, "deleteObjects").mockResolvedValueOnce({
     status: "ok",
-    data: { status: "blocked", report: [], message, state: before.data },
+    data: { status: "blocked", report: [], message, state: before.data, entries: [] },
   });
 
   rightClick(plan, ON_WALL_001);

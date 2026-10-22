@@ -47,7 +47,9 @@ mod storey_change;
 mod tool_presets;
 
 pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};
-pub use changes::{ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit};
+pub use changes::{
+    ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
+};
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use parameters::{

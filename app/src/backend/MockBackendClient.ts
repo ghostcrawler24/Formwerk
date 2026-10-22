@@ -4,6 +4,7 @@ import type {
   CadAttributeEdit,
   CadAttributeKind,
   CadAttributeList,
+  ChangeEntry,
   ChangeResult,
   CornerMove,
   ErrorMessage,
@@ -919,8 +920,8 @@ export class MockBackendClient implements BackendClient {
       referenceLayerBoundary: values.referenceLayerBoundary ?? null,
       referenceOffset: values.referenceSide === "free" ? (values.referenceOffset ?? null) : null,
     });
-    this.#record({ name: "Wand anlegen", before: project, after: changed });
-    return accepted(this.#state(changed), notice);
+    const entries = this.#record({ name: "Wand anlegen", before: project, after: changed });
+    return accepted(this.#state(changed), entries, notice);
   }
 
   moveObjects(
@@ -977,8 +978,8 @@ export class MockBackendClient implements BackendClient {
       })),
     };
     this.#folders.set(folder, { project: moved, workingChanges: true });
-    this.#record({ name: "Verschieben", before: project, after: moved });
-    return accepted(this.#state(moved));
+    const entries = this.#record({ name: "Verschieben", before: project, after: moved });
+    return accepted(this.#state(moved), entries);
   }
 
   /**
@@ -1079,8 +1080,8 @@ export class MockBackendClient implements BackendClient {
       })),
     };
     this.#folders.set(folder, { project: moved, workingChanges: true });
-    this.#record({ name: "Ecke verschieben", before: project, after: moved });
-    return accepted(this.#state(moved));
+    const entries = this.#record({ name: "Ecke verschieben", before: project, after: moved });
+    return accepted(this.#state(moved), entries);
   }
 
   /**
@@ -1171,8 +1172,8 @@ export class MockBackendClient implements BackendClient {
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
     this.#wallCounters.set(folder, wallNumber);
-    this.#record({ name: "Wand teilen", before: project, after: changed });
-    return accepted(this.#state(changed));
+    const entries = this.#record({ name: "Wand teilen", before: project, after: changed });
+    return accepted(this.#state(changed), entries);
   }
 
   /**
@@ -1325,13 +1326,13 @@ export class MockBackendClient implements BackendClient {
     };
     this.#parameters = after;
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    this.#record({
+    const entries = this.#record({
       name: "Einstellungen ändern",
       before: project,
       after: changed,
       parameters: { before, after },
     });
-    return accepted(this.#state(changed));
+    return accepted(this.#state(changed), entries);
   }
 
   /**
@@ -1412,13 +1413,13 @@ export class MockBackendClient implements BackendClient {
     }
     this.#projectInfo = after;
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    this.#record({
+    const entries = this.#record({
       name: "Projekt-Einstellungen ändern",
       before: project,
       after: changed,
       projectInfo: { before, after },
     });
-    return accepted(this.#state(changed));
+    return accepted(this.#state(changed), entries);
   }
 
   /**
@@ -1551,13 +1552,13 @@ export class MockBackendClient implements BackendClient {
     }
     this.#attributes = after;
     this.#folders.set(folder, { project, workingChanges: true });
-    this.#record({
+    const entries = this.#record({
       name: "Attribute ändern",
       before: project,
       after: project,
       attributes: { before, after },
     });
-    return accepted(this.#state(project));
+    return accepted(this.#state(project), entries);
   }
 
   /** The walls of the scenes of `project` on each Layer, by its ID. */
@@ -1696,8 +1697,8 @@ export class MockBackendClient implements BackendClient {
       highestNumber(entityIdsOf(project), "wall", this.#wallCounters.get(folder) ?? 0),
     );
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    this.#record({ name: "Löschen", before: project, after: changed });
-    return accepted(this.#state(changed));
+    const entries = this.#record({ name: "Löschen", before: project, after: changed });
+    return accepted(this.#state(changed), entries);
   }
 
   /**
@@ -1785,8 +1786,8 @@ export class MockBackendClient implements BackendClient {
       return accepted(this.#state(project));
     }
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    this.#record({ name: "Ecken zusammenfügen", before: project, after: changed });
-    return accepted(this.#state(changed));
+    const entries = this.#record({ name: "Ecken zusammenfügen", before: project, after: changed });
+    return accepted(this.#state(changed), entries);
   }
 
   modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
@@ -1905,8 +1906,8 @@ export class MockBackendClient implements BackendClient {
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
     this.#storeyCounters.set(folder, storeyNumber);
-    this.#record({ name: "Geschosse ändern", before: project, after: changed });
-    return accepted(this.#state(changed));
+    const entries = this.#record({ name: "Geschosse ändern", before: project, after: changed });
+    return accepted(this.#state(changed), entries);
   }
 
   /**
@@ -1970,25 +1971,44 @@ export class MockBackendClient implements BackendClient {
     };
     this.#parameters = parametersAfter;
     this.#folders.set(folder, { project: changed, workingChanges: true });
-    this.#record({
+    const entries = this.#record({
       name: "Bezugsseite ändern",
       before: project,
       after: changed,
       parameters: { before: parametersBefore, after: parametersAfter },
     });
-    return accepted(this.#state(changed));
+    return accepted(this.#state(changed), entries);
   }
 
   /**
    * Puts the Undo Step of an accepted change on top of Rückgängig, where it lets the oldest
-   * fall out beyond {@link MAX_UNDO_STEPS}, and empties Wiederholen.
+   * fall out beyond {@link MAX_UNDO_STEPS}, and empties Wiederholen; gives the Change Entries
+   * of the change.
    */
-  #record(step: MockUndoStep): void {
+  #record(step: MockUndoStep): ChangeEntry[] {
     this.#undoSteps.push(step);
     if (this.#undoSteps.length > MAX_UNDO_STEPS) {
       this.#undoSteps.shift();
     }
     this.#redoSteps = [];
+    return this.#entriesOf(step, "redo");
+  }
+
+  /**
+   * The Change Entries of `step` the way `direction`: Wiederholen goes from its state before
+   * to its state after, Rückgängig the other way round. Without parameters or CAD Attributes
+   * of its own, the step has those the mock keeps now on both sides.
+   */
+  #entriesOf(step: MockUndoStep, direction: "undo" | "redo"): ChangeEntry[] {
+    const side = (which: "before" | "after") =>
+      mockEntities(
+        step[which],
+        step.parameters?.[which] ?? this.#parameters,
+        step.attributes?.[which] ?? this.#attributes,
+      );
+    return direction === "undo"
+      ? mockChangeEntries(side("after"), side("before"))
+      : mockChangeEntries(side("before"), side("after"));
   }
 
   /**
@@ -2012,6 +2032,7 @@ export class MockBackendClient implements BackendClient {
       );
     }
     to.push(step);
+    const entries = this.#entriesOf(step, direction);
     const project = direction === "undo" ? step.before : step.after;
     if (step.projectInfo !== undefined) {
       this.#projectInfo = direction === "undo" ? step.projectInfo.before : step.projectInfo.after;
@@ -2025,7 +2046,7 @@ export class MockBackendClient implements BackendClient {
       );
     }
     this.#folders.set(folder, { project, workingChanges: true });
-    return accepted(this.#state(project));
+    return accepted(this.#state(project), entries);
   }
 
   /**
@@ -2753,6 +2774,74 @@ function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]):
   return errors;
 }
 
+/** The Project Entities of a project state in the mock, by ID: their record and contents. */
+type MockEntities = Map<string, { recordPath: string; contents: string }>;
+
+/**
+ * The Project Entities of `project` with the wall parameters `parameters` and the CAD
+ * Attributes `attributes`, as the kernel indexes them: each 3D Object by its scene data,
+ * meshes, Geometry Hints and parameters, each Storey and each CAD Attribute entry.
+ */
+function mockEntities(
+  project: ProjectState,
+  parameters: ReadonlyMap<string, MockWallParameters>,
+  attributes: MockAttributes,
+): MockEntities {
+  const entities: MockEntities = new Map();
+  for (const entityId of entityIdsOf(project)) {
+    entities.set(entityId, {
+      recordPath: `objects/${entityId}/object.json`,
+      contents: JSON.stringify([
+        project.scenes.map((scene) => [
+          scene.walls.filter((wall) => wall.entityId === entityId),
+          scene.meshes.filter((mesh) => mesh.entityId === entityId),
+        ]),
+        project.geometryHints.filter((hint) => hint.entityId === entityId),
+        parameters.get(entityId) ?? null,
+      ]),
+    });
+  }
+  for (const storey of project.storeys) {
+    entities.set(storey.id, { recordPath: "storeys.json", contents: JSON.stringify(storey) });
+  }
+  for (const kind of Object.keys(attributes) as CadAttributeKind[]) {
+    for (const entry of attributes[kind]) {
+      entities.set(entry.id, { recordPath: `cad/${kind}.json`, contents: JSON.stringify(entry) });
+    }
+  }
+  return entities;
+}
+
+/**
+ * The Change Entries from the entities `before` to `after`, like the kernel's Change
+ * Summary: one per entity that is new, different or gone; updated first, then created,
+ * then deleted, each by record path and ID.
+ */
+function mockChangeEntries(before: MockEntities, after: MockEntities): ChangeEntry[] {
+  const entries: ChangeEntry[] = [];
+  for (const [entityId, entity] of after) {
+    const old = before.get(entityId);
+    if (old === undefined) {
+      entries.push({ entityId, operation: "created", recordPath: entity.recordPath });
+    } else if (old.recordPath !== entity.recordPath || old.contents !== entity.contents) {
+      entries.push({ entityId, operation: "updated", recordPath: entity.recordPath });
+    }
+  }
+  for (const [entityId, entity] of before) {
+    if (!after.has(entityId)) {
+      entries.push({ entityId, operation: "deleted", recordPath: entity.recordPath });
+    }
+  }
+  const rank = { updated: 0, created: 1, deleted: 2 } as const;
+  const order = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+  return entries.sort(
+    (left, right) =>
+      rank[left.operation] - rank[right.operation] ||
+      order(left.recordPath, right.recordPath) ||
+      order(left.entityId, right.entityId),
+  );
+}
+
 /**
  * The answer to a change the kernel blocks with the Validation Errors `errors`: the report
  * of the open project in the state `state` with them, and the message starting with
@@ -2770,13 +2859,18 @@ function blocked(
       report: [...structuredClone(state.diagnostics), ...errors],
       message: `${notDone}: ${errors.map((diagnostic) => diagnostic.message).join("; ")}.`,
       state,
+      entries: [],
     },
   });
 }
 
-/** The answer to an accepted change, after which the open project has the state `state`. */
+/**
+ * The answer to an accepted change with the Change Entries `entries`, none if it changed
+ * nothing, after which the open project has the state `state`.
+ */
 function accepted(
   state: ProjectState,
+  entries: ChangeEntry[] = [],
   notice: string | null = null,
 ): Promise<Result<ChangeResult, ErrorMessage>> {
   return Promise.resolve({
@@ -2788,6 +2882,7 @@ function accepted(
       // Like the core, left out without one.
       ...(notice === null ? {} : { notice }),
       state,
+      entries,
     },
   });
 }

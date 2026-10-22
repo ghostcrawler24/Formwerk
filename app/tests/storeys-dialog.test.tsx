@@ -348,7 +348,7 @@ test("a blocked result keeps the popup open with the message and its list", asyn
     if (state.status === "error") {
       throw new Error(state.error.message);
     }
-    const blocked: ChangeResult = { status: "blocked", report: [], message, state: state.data };
+    const blocked: ChangeResult = { status: "blocked", report: [], message, state: state.data, entries: [] };
     return { status: "ok", data: blocked };
   });
   const dialog = await openStoreys(backend);
