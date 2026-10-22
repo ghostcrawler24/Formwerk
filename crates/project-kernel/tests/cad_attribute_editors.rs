@@ -169,11 +169,13 @@ fn the_values_of_an_assembly_hold_its_layers_as_rows() {
         .find(|entry| entry.id() == "assembly-002")
         .unwrap();
 
-    let layer = |material: &str, thickness: f64, core: bool| {
+    // Each row with its position after the columns (#168).
+    let layer = |material: &str, thickness: f64, core: bool, row: f64| {
         vec![
             set("materialRef", text(material)),
             set("thickness", number(thickness)),
             set("core", ParameterValue::Switch(core)),
+            set("row", number(row)),
         ]
     };
     assert_eq!(
@@ -183,9 +185,9 @@ fn the_values_of_an_assembly_hold_its_layers_as_rows() {
             set(
                 "layers",
                 rows(vec![
-                    layer("material-004", 0.01, false),
-                    layer("material-002", 0.115, true),
-                    layer("material-004", 0.01, false),
+                    layer("material-004", 0.01, false, 0.0),
+                    layer("material-002", 0.115, true, 1.0),
+                    layer("material-004", 0.01, false, 2.0),
                 ])
             ),
         ]
@@ -511,4 +513,208 @@ fn new_entries_of_each_kind_start_valid() {
         "{:?}",
         messages(&outcome)
     );
+}
+
+/// Changes the file `path` of the project at `root` with `edit`, as a newer Formwerk or a
+/// text editor might, and gives back its JSON as written.
+fn edit_file(root: &Path, path: &str, edit: impl FnOnce(&mut Value)) -> Value {
+    let file = root.join(path);
+    let mut json: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    edit(&mut json);
+    std::fs::write(&file, record_text(&json)).unwrap();
+    json
+}
+
+/// `json` in the format of a Project Record, with its fields in their order.
+fn record_text(json: &Value) -> String {
+    format!("{}\n", serde_json::to_string_pretty(json).unwrap())
+}
+
+/// The rows of the table `key` of the entry `id` of the project at `root`, as „Attribute
+/// ändern“ gives them to an editor.
+fn table(root: &Path, id: &str, key: &str) -> Vec<Vec<ParameterSetting>> {
+    let snapshot = load_project(root).unwrap();
+    let entry = snapshot
+        .cad_attributes()
+        .iter()
+        .find(|entry| entry.id() == id)
+        .unwrap();
+    let value = cad_attribute_values(entry)
+        .into_iter()
+        .find(|setting| setting.key == key)
+        .and_then(|setting| setting.value);
+    let Some(ParameterValue::Rows(rows)) = value else {
+        panic!("{key} of {id} should be rows: {value:?}");
+    };
+    rows
+}
+
+/// `row` with the cell `key` set to `value`, as an editor sends it.
+fn with_cell(row: &[ParameterSetting], key: &str, value: ParameterValue) -> Vec<ParameterSetting> {
+    row.iter()
+        .map(|cell| {
+            if cell.key == key {
+                set(key, value.clone())
+            } else {
+                cell.clone()
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_pen_keeps_a_field_that_is_no_column_when_its_colour_changes() {
+    let fixture = new_project();
+    let path = "cad/pen-sets.json";
+    let before = edit_file(fixture.path(), path, |json| {
+        json["entries"][0]["pens"][2] = json!({
+            "number": 3, "future": { "pen": 3 }, "color": "#000000", "width": 0.25
+        });
+    });
+    let mut pens = table(fixture.path(), "pen-set-001", "pens");
+    pens[2] = with_cell(&pens[2], "color", text("#ff0000"));
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change("pen-set-001", vec![set("pens", rows(pens))]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        messages(&outcome)
+    );
+    let mut expected = before;
+    expected["entries"][0]["pens"][2]["color"] = json!("#ff0000");
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join(path)).unwrap(),
+        record_text(&expected)
+    );
+}
+
+#[test]
+fn a_layer_of_an_assembly_and_a_line_family_keep_their_fields_that_are_no_column() {
+    let fixture = new_project();
+    let assemblies = "cad/assemblies.json";
+    let hatch_patterns = "cad/hatch-patterns.json";
+    let assemblies_before = edit_file(fixture.path(), assemblies, |json| {
+        json["entries"][1]["layers"][1] = json!({
+            "materialRef": "material-002", "future": [1, 2], "thickness": 0.115, "core": true
+        });
+    });
+    let hatch_patterns_before = edit_file(fixture.path(), hatch_patterns, |json| {
+        json["entries"][2]["lines"][0] = json!({
+            "future": "Strichpunkt", "angle": 45.0, "spacing": 2.0, "offset": 0.0
+        });
+    });
+    let mut layers = table(fixture.path(), "assembly-002", "layers");
+    layers[1] = with_cell(&layers[1], "thickness", number(0.175));
+    let mut lines = table(fixture.path(), "hatch-003", "lines");
+    lines[0] = with_cell(&lines[0], "angle", number(30.0));
+
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeCadAttributes(vec![
+            CadAttributeEdit::Change {
+                id: "assembly-002".to_string(),
+                settings: vec![set("layers", rows(layers))],
+            },
+            CadAttributeEdit::Change {
+                id: "hatch-003".to_string(),
+                settings: vec![set("lines", rows(lines))],
+            },
+        ]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        messages(&outcome)
+    );
+    let mut expected = assemblies_before;
+    expected["entries"][1]["layers"][1]["thickness"] = json!(0.175);
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join(assemblies)).unwrap(),
+        record_text(&expected)
+    );
+    let mut expected = hatch_patterns_before;
+    expected["entries"][2]["lines"][0]["angle"] = json!(30.0);
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join(hatch_patterns)).unwrap(),
+        record_text(&expected)
+    );
+}
+
+#[test]
+fn a_moved_row_takes_its_fields_along_a_new_one_has_none_and_a_removed_one_takes_them_away() {
+    let fixture = new_project();
+    let path = "cad/assemblies.json";
+    let before = edit_file(fixture.path(), path, |json| {
+        let layers = &mut json["entries"][0]["layers"];
+        layers[0] = json!({
+            "materialRef": "material-004", "thickness": 0.015, "core": false,
+            "future": { "pen": 3 }
+        });
+        layers[3] = json!({
+            "materialRef": "material-004", "thickness": 0.01, "core": false, "future": "weg"
+        });
+    });
+    let mut layers = table(fixture.path(), "assembly-001", "layers");
+    layers.swap(0, 1);
+    layers.pop();
+    layers.push(vec![
+        set("materialRef", text("material-005")),
+        set("thickness", number(0.02)),
+        set("core", ParameterValue::Switch(false)),
+    ]);
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change("assembly-001", vec![set("layers", rows(layers))]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        messages(&outcome)
+    );
+    let mut expected = before.clone();
+    let layers = &before["entries"][0]["layers"];
+    expected["entries"][0]["layers"] = json!([
+        layers[1],
+        layers[0],
+        layers[2],
+        { "materialRef": "material-005", "thickness": 0.02, "core": false }
+    ]);
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join(path)).unwrap(),
+        record_text(&expected)
+    );
+}
+
+#[test]
+fn the_position_of_a_row_is_a_whole_number_from_0() {
+    let fixture = new_project();
+    let mut pens = table(fixture.path(), "pen-set-001", "pens");
+    pens[0] = with_cell(&pens[0], "row", text("erste"));
+
+    let error = apply_change(
+        fixture.path(),
+        &change("pen-set-001", vec![set("pens", rows(pens))]),
+    )
+    .unwrap_err();
+
+    match error {
+        project_kernel::ProjectKernelError::InvalidChange { reason } => assert_eq!(
+            reason,
+            "row of pens of a Pen Set takes the position of a row, a whole number from 0"
+        ),
+        other => panic!("expected an invalid change, got {other:?}"),
+    }
 }

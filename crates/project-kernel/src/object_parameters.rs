@@ -147,6 +147,13 @@ pub enum ParameterValue {
     Rows(Vec<Vec<ParameterSetting>>),
 }
 
+/// The key of the cell that each row of a table has beside its columns when read: the
+/// position of the row in its field, from 0, as a number. An editor sends it back with the
+/// row, wherever the row moved; the row then keeps its fields that are no column, e.g. a
+/// field of a newer Formwerk, each in its place. A new row has none. No column is called
+/// so.
+pub(crate) const ROW: &str = "row";
+
 /// A parameter with its value, `None` for none: the value of a component, or one to set.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParameterSetting {
@@ -754,9 +761,16 @@ pub(crate) fn check_setting(
             true
         }
         (ParameterKind::Table(columns), ParameterValue::Rows(rows)) => {
+            let owner = format!("{key} of {owner}");
             for row in rows {
                 for cell in row {
-                    check_setting(columns, cell, &format!("{key} of {owner}"))?;
+                    if cell.key != ROW {
+                        check_setting(columns, cell, &owner)?;
+                    } else if row_position(cell).is_none() {
+                        return Err(ProjectKernelError::invalid_change(format!(
+                            "{ROW} of {owner} takes the position of a row, a whole number from 0"
+                        )));
+                    }
                 }
             }
             true
@@ -784,7 +798,7 @@ pub(crate) fn check_setting(
 
 /// `value` as JSON, for a parameter of `kind`: a whole number without decimals, the rows of
 /// a table as objects with the fields of their columns in the order of the columns, a
-/// column without value left out.
+/// column without value left out (see [`json_rows`]).
 pub(crate) fn json_value(value: &ParameterValue, kind: &ParameterKind) -> Value {
     match value {
         // `check_setting` made sure a whole number is one.
@@ -799,25 +813,54 @@ pub(crate) fn json_value(value: &ParameterValue, kind: &ParameterKind) -> Value 
                 ParameterKind::Table(columns) => columns.as_slice(),
                 _ => &[],
             };
-            Value::Array(
-                rows.iter()
-                    .map(|row| {
-                        let mut object = Map::new();
-                        for cell in row {
-                            let Some(value) = &cell.value else {
-                                continue;
-                            };
-                            let kind = columns
-                                .iter()
-                                .find(|column| column.key == cell.key)
-                                .map_or(&ParameterKind::Number, |column| &column.kind);
-                            object.insert(cell.key.clone(), json_value(value, kind));
-                        }
-                        Value::Object(object)
-                    })
-                    .collect(),
-            )
+            json_rows(rows, columns, None)
         }
+    }
+}
+
+/// `rows` of a table with `columns` as JSON, the rows `before` of the field replaced: each
+/// row an object with the fields of its cells, a cell without value removing its field. A
+/// row with the cell [`ROW`] starts from that row of `before` and so keeps its fields that
+/// are no column, each in its place; a row without it, or naming no row of `before`, has
+/// the fields of its cells only, in their order.
+pub(crate) fn json_rows(
+    rows: &[Vec<ParameterSetting>],
+    columns: &[ParameterDefinition],
+    before: Option<&Value>,
+) -> Value {
+    Value::Array(
+        rows.iter()
+            .map(|row| {
+                let mut object = row
+                    .iter()
+                    .find(|cell| cell.key == ROW)
+                    .and_then(row_position)
+                    .and_then(|position| before?.get(position)?.as_object().cloned())
+                    .unwrap_or_default();
+                for cell in row.iter().filter(|cell| cell.key != ROW) {
+                    let Some(value) = &cell.value else {
+                        object.shift_remove(&cell.key);
+                        continue;
+                    };
+                    let kind = columns
+                        .iter()
+                        .find(|column| column.key == cell.key)
+                        .map_or(&ParameterKind::Number, |column| &column.kind);
+                    object.insert(cell.key.clone(), json_value(value, kind));
+                }
+                Value::Object(object)
+            })
+            .collect(),
+    )
+}
+
+/// The position of a row that the cell [`ROW`] names; `None` for no whole number from 0.
+fn row_position(cell: &ParameterSetting) -> Option<usize> {
+    match cell.value {
+        Some(ParameterValue::Number(number)) if number >= 0.0 && number.fract() == 0.0 => {
+            Some(number as usize)
+        }
+        _ => None,
     }
 }
 

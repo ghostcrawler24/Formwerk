@@ -357,6 +357,33 @@ function mockRow(cells: Record<string, ParameterValue | null>): ParameterSetting
   return Object.entries(cells).map(([key, value]) => ({ key, value }));
 }
 
+/**
+ * The key of the cell that the kernel gives each row of a table it reads, after the columns:
+ * the position of the row, from 0. A row sent back with it keeps the fields it has beside its
+ * columns (#168).
+ */
+const ROW = "row";
+
+/** `values` of an entry as the kernel reads them: each row of a table with its position. */
+function withRowPositions(values: MockAttributeEntry["values"]): MockAttributeEntry["values"] {
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [
+      key,
+      Array.isArray(value)
+        ? value.map((row, position) => [...row, { key: ROW, value: position }])
+        : value,
+    ]),
+  );
+}
+
+/**
+ * `value` as the mock keeps it: the rows of a table without their position; the mock's rows
+ * have no fields beside their columns to keep.
+ */
+function withoutRowPositions(value: ParameterValue | null): ParameterValue | null {
+  return Array.isArray(value) ? value.map((row) => row.filter(({ key }) => key !== ROW)) : value;
+}
+
 /** The values a new entry of `kind` starts with, like the kernel's. */
 function mockNewAttributeValues(
   kind: CadAttributeKind,
@@ -1592,7 +1619,7 @@ export class MockBackendClient implements BackendClient {
         entries: this.#attributes[kind].map((entry) => ({
           id: entry.id,
           name: String(entry.values.name ?? ""),
-          values: shown(entry.values, kind),
+          values: shown(withRowPositions(entry.values), kind),
           usages: usages.get(entry.id)?.length ?? 0,
         })),
       })),
@@ -1637,7 +1664,7 @@ export class MockBackendClient implements BackendClient {
       settings: ParameterSetting[],
     ): MockAttributeEntry["values"] => ({
       ...values,
-      ...Object.fromEntries(settings.map(({ key, value }) => [key, value])),
+      ...Object.fromEntries(settings.map(({ key, value }) => [key, withoutRowPositions(value)])),
     });
     const deleted: string[] = [];
     for (const edit of edits) {

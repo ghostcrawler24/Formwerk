@@ -72,7 +72,7 @@ test("the menu Attribute has an editor for each of the six kinds", async () => {
   ]);
 });
 
-test("the layers of an assembly can be reordered, changed and added, with the total thickness", async () => {
+test("the layers of an assembly can be reordered, changed and added, with the total thickness and their cells that are no column", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeCadAttributes");
   const dialog = await openEditor(backend, "Aufbauten", /Außenwand verputzt/);
@@ -95,10 +95,13 @@ test("the layers of an assembly can be reordered, changed and added, with the to
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Aufbauten" })).toBeNull());
-  const row = (material: string, thickness: number, core: boolean) => [
+  // A row read from the core goes back with its position `row`, the cell that is no column,
+  // wherever it moved, so the core keeps its other fields; a new row has none (#168).
+  const row = (material: string, thickness: number, core: boolean, position?: number) => [
     { key: "materialRef", value: material },
     { key: "thickness", value: thickness },
     { key: "core", value: core },
+    ...(position === undefined ? [] : [{ key: "row", value: position }]),
   ];
   expect(change).toHaveBeenCalledWith([
     {
@@ -108,9 +111,9 @@ test("the layers of an assembly can be reordered, changed and added, with the to
         {
           key: "layers",
           value: [
-            row("material-002", 0.3, true),
-            row("material-001", 0.015, false),
-            row("material-001", 0.1, false),
+            row("material-002", 0.3, true, 1),
+            row("material-001", 0.015, false, 0),
+            row("material-001", 0.1, false, 2),
             row("material-001", 0.01, true),
           ],
         },

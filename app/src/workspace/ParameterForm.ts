@@ -22,6 +22,9 @@ export type ParameterForm = Readonly<Record<string, string>>;
  * A row of a table field: what the field of each column holds, by key, like a
  * {@link ParameterForm}, and the values the row had when the dialog opened (`null` for a new
  * row). A cell that still shows its value as it was keeps it, even if it is shown rounded.
+ * The cells of `original` that are no column, e.g. the position `row` the core gives each row
+ * it reads, go back with the row unchanged, wherever it moved, so that the core keeps the
+ * fields of the row the dialog does not show (#168).
  */
 export interface TableRow {
   readonly cells: Readonly<Record<string, string>>;
@@ -74,6 +77,13 @@ export function cellValue(
     return original.value;
   }
   return valueOfText(column, typed, units);
+}
+
+/** The cells of `row` as it was read that are no column of the table `parameter`. */
+function cellsWithoutColumn(parameter: ParameterDefinition, row: TableRow): ParameterSetting[] {
+  return (row.original ?? []).filter(
+    (cell) => !parameter.columns.some((column) => column.key === cell.key),
+  );
 }
 
 /** The groups in the order of the dialog, with their headings. */
@@ -165,7 +175,7 @@ function valueOfText(
         }
         cells.push({ key: column.key, value });
       }
-      values.push(cells);
+      values.push([...cells, ...cellsWithoutColumn(parameter, row)]);
     }
     return values;
   }

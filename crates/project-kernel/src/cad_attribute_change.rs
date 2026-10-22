@@ -19,7 +19,7 @@ use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATO
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, check_setting, json_value,
+    ParameterOption, ParameterSetting, ParameterValue, ROW, check_setting, json_rows, json_value,
 };
 use crate::representation::string_field;
 use crate::validation::RECORD_SCHEMA_VERSION;
@@ -344,29 +344,31 @@ pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
     cad_attribute_parameter_list(entry.kind())
         .into_iter()
         .map(|parameter| ParameterSetting {
-            value: field_at(entry.json(), &parameter.key)
+            value: field_at(entry.json(), parameter.key.split('.'))
                 .and_then(|value| value_of(value, &parameter.kind)),
             key: parameter.key,
         })
         .collect()
 }
 
-/// The field at `path` (keys and array indices, separated by dots) below `json`.
-fn field_at<'v>(json: &'v Value, path: &str) -> Option<&'v Value> {
-    path.split('.').try_fold(json, |json, key| match json {
+/// The field at `path` (keys and array indices) below `json`.
+fn field_at<'v, 'k>(json: &'v Value, path: impl IntoIterator<Item = &'k str>) -> Option<&'v Value> {
+    path.into_iter().try_fold(json, |json, key| match json {
         Value::Array(items) => key.parse::<usize>().ok().and_then(|index| items.get(index)),
         _ => json.get(key),
     })
 }
 
 /// `value` of a field as the value of a parameter of `kind`; `None` for `null` or a value
-/// of another kind.
+/// of another kind. Each row of a table has a cell per column and then the cell [`ROW`]
+/// with its position.
 fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
     if let ParameterKind::Table(columns) = kind {
         return value.as_array().map(|rows| {
             ParameterValue::Rows(
                 rows.iter()
-                    .map(|row| {
+                    .enumerate()
+                    .map(|(position, row)| {
                         columns
                             .iter()
                             .map(|column| ParameterSetting {
@@ -375,6 +377,7 @@ fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
                                     .get(&column.key)
                                     .and_then(|value| value_of(value, &column.kind)),
                             })
+                            .chain([ParameterSetting::number(ROW, position as f64)])
                             .collect()
                     })
                     .collect(),
@@ -580,8 +583,9 @@ fn unreadable(path: &str) -> ProjectKernelError {
 
 /// Writes `settings` into `entry`, an entry of `kind`: a value in its place or at the end,
 /// `None` removes the field, or makes it `null` where the format wants that (see
-/// [`NULLABLE`]); an object left empty goes too. A Hatch Pattern that is `solid` has no
-/// line families; a criterion of a Criteria Set without value has the value `null`.
+/// [`NULLABLE`]); an object left empty goes too. A table replaces its rows, each with the
+/// fields of the row it was read from (see [`json_rows`]). A Hatch Pattern that is `solid`
+/// has no line families; a criterion of a Criteria Set without value has the value `null`.
 fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[ParameterSetting]) {
     let list = cad_attribute_parameter_list(kind);
     for setting in settings {
@@ -594,7 +598,16 @@ fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[Par
                     .iter()
                     .find(|parameter| parameter.key == setting.key)
                     .map_or(&ParameterKind::Text, |parameter| &parameter.kind);
-                put(entry, &path, json_value(value, kind));
+                let json = match (value, kind) {
+                    (ParameterValue::Rows(rows), ParameterKind::Table(columns)) => {
+                        let before = path.split_first().and_then(|(first, rest)| {
+                            field_at(entry.get(*first)?, rest.iter().copied())
+                        });
+                        json_rows(rows, columns, before)
+                    }
+                    _ => json_value(value, kind),
+                };
+                put(entry, &path, json);
             }
         }
     }
