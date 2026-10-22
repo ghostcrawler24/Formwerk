@@ -18,6 +18,8 @@ Quelle: [bschwind/opencascade-rs](https://github.com/bschwind/opencascade-rs). `
 
 **Patch:** [`patches/opencascade-rs-pr234-msvc.diff`](patches/opencascade-rs-pr234-msvc.diff), unverändert aus dem offenen Upstream-PR [#234](https://github.com/bschwind/opencascade-rs/pull/234) (Head `00b4505`, Stand 12.10.2026). Er ändert nur die Bridge-Header, die zugehörigen cxx-Signaturen, drei Aufrufe in `opencascade` und linkt `advapi32` in `build.rs`.
 
+**Formwerk-Änderung, schon gebautes OpenCascade:** Ist beim Bauen `FORMWERK_OCCT_ROOT` gesetzt, überspringt `opencascade-sys/build.rs` den Build von `occt-sys` und sucht OpenCascade dort (als `DEP_OCCT_ROOT`). So braucht ein neuer Target-Ordner, etwa einer pro Worktree, nicht noch einmal die rund 50 Minuten für OpenCascade. Die Variable zeigt auf einen Installationsordner von OpenCascade 7.8 (`include`, `lib`, `cmake`), z. B. den Ordner `<target>/OCCT` eines früheren Builds ohne `build/`. Ohne die Variable baut alles wie upstream, so auch CI.
+
 **Lizenz:** LGPL-2.1, Text in [`LICENSE-opencascade-rs`](LICENSE-opencascade-rs). Die Änderungen sind der Patch oben. Was das für ein weitergegebenes Formwerk bedeutet, hält [ADR 0002](../docs/adr/0002-opencascade-binding-und-build.md) fest.
 
 **Zurück zu crates.io:** Sobald ein Release von opencascade-rs den Patch enthält, die beiden Ordner und die Einträge in `[patch.crates-io]` löschen und die Version in `crates/geometry-occt` anheben.
