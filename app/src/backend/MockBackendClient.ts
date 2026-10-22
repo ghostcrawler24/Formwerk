@@ -2325,13 +2325,32 @@ export class MockBackendClient implements BackendClient {
    * With `copies` ≥ 1 the walls stay and copies are made instead, the Undo Step „Kopieren“
    * (see {@link #copies}).
    */
-  transformObjects({
-    entityIds,
-    transformation,
-    copies,
-  }: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
+  transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#transformObjects(transform, "Kopieren");
+  }
+
+  /**
+   * „Multiplizieren“ like the orchestrator (#148): the copies of {@link transformObjects},
+   * `copies` rounds of them in one change, the one Undo Step „Multiplizieren“; no copies are
+   * its error.
+   */
+  multiplyObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (transform.copies === 0) {
+      return error("Multiplizieren braucht mindestens eine Kopie.");
+    }
+    return this.#transformObjects(transform, "Multiplizieren");
+  }
+
+  /**
+   * {@link transformObjects}, with copies the Undo Step `copyStep`: „Kopieren“, or
+   * „Multiplizieren“ for a row.
+   */
+  #transformObjects(
+    { entityIds, transformation, copies }: ObjectTransform,
+    copyStep: string,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
     if (transformation.kind === "raise") {
-      return this.#raiseObjects(entityIds, transformation.difference, copies);
+      return this.#raiseObjects(entityIds, transformation.difference, copies, copyStep);
     }
     const open = this.#openProject();
     if (open === null) {
@@ -2353,7 +2372,7 @@ export class MockBackendClient implements BackendClient {
       if (transformation.kind === "mirror" && copies > 1) {
         return error("invalid change: mirroring makes at most one copy");
       }
-      return this.#copies(folder, project, entityIds, transformation, copies);
+      return this.#copies(folder, project, entityIds, transformation, copies, copyStep);
     }
     if (isIdentity(transformation)) {
       return accepted(this.#state(project));
@@ -2410,6 +2429,7 @@ export class MockBackendClient implements BackendClient {
     entityIds: string[],
     difference: number,
     copies: number,
+    copyStep: string,
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
@@ -2430,7 +2450,14 @@ export class MockBackendClient implements BackendClient {
       after.set(id, { ...values, baseOffset: roundedMetres(offset + difference) });
     }
     if (copies !== 0) {
-      return this.#copies(folder, project, entityIds, { kind: "raise", difference }, copies);
+      return this.#copies(
+        folder,
+        project,
+        entityIds,
+        { kind: "raise", difference },
+        copies,
+        copyStep,
+      );
     }
     if (difference === 0) {
       return accepted(this.#state(project));
@@ -2911,7 +2938,8 @@ export class MockBackendClient implements BackendClient {
    * walls `entityIds` in `project`, round `i` with `transformation` applied `i` times, each
    * copy with the next wall ID, round by round in the order of `entityIds`. Connections
    * among the originals go over to the copies of the same round, every other one is left
-   * out. The originals stay as they are; the Undo Step is „Kopieren“.
+   * out. The originals stay as they are; the Undo Step is `stepName`, „Kopieren“ or
+   * „Multiplizieren“.
    */
   #copies(
     folder: string,
@@ -2919,6 +2947,7 @@ export class MockBackendClient implements BackendClient {
     entityIds: readonly string[],
     transformation: Transformation,
     copies: number,
+    stepName: string,
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     let wallNumber = highestNumber(
       entityIdsOf(project),
@@ -2974,7 +3003,7 @@ export class MockBackendClient implements BackendClient {
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
     this.#wallCounters.set(folder, wallNumber);
-    const entries = this.#record({ name: "Kopieren", before: project, after: changed });
+    const entries = this.#record({ name: stepName, before: project, after: changed });
     return accepted(this.#state(changed), entries);
   }
 

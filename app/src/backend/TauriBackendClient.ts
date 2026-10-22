@@ -189,4 +189,8 @@ export class TauriBackendClient implements BackendClient {
   adjustWalls(wallAdjust: WallAdjust): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.adjustWalls(wallAdjust);
   }
+
+  multiplyObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.multiplyObjects(transform);
+  }
 }

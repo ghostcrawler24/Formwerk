@@ -19,6 +19,7 @@ import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import type { SelectionMethod } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import type { MultiplyTarget } from "./MultiplyDialog";
 import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
@@ -85,6 +86,7 @@ export function FloorPlan({
   handleChange,
   onOpenSettings,
   onOpenStoreyMove,
+  onOpenMultiply,
   lineWeight,
   onLineWeightChange,
   wallMethod,
@@ -110,6 +112,8 @@ export function FloorPlan({
   onOpenSettings: (target: SettingsTarget) => void;
   /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
   onOpenStoreyMove: (target: StoreyMoveTarget) => void;
+  /** Takes what OK in the dialog „Multiplizieren“ starts, before it opens. */
+  onOpenMultiply: (target: MultiplyTarget) => void;
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
   /** The Konstruktionsmethode of the wall tool, which the caller keeps for every tab. */
@@ -135,6 +139,7 @@ export function FloorPlan({
     handleChange,
     onOpenSettings,
     onOpenStoreyMove,
+    onOpenMultiply,
     wallMethod,
     onWallMethodChange,
     marquee,

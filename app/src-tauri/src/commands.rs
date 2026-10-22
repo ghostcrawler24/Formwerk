@@ -607,6 +607,26 @@ pub fn adjust_walls(
         .map_err(ErrorMessage::from)
 }
 
+/// „Multiplizieren“: a row of `transform.copies` copies of the components
+/// `transform.entityIds` in one change, copy `i` with `transform.transformation` applied `i`
+/// times (the step of the row, which the UI works out from Abstand, Verteilen or Füllen),
+/// each with a new ID and connected among the copies of its round like the originals. The
+/// Project Kernel validates the row and writes it unless it is blocked („Die Bauteile wurden
+/// nicht multipliziert: …“); accepted, it is the one Undo Step „Multiplizieren“ with a
+/// Change Entry „created“ per copy. An error means there is no open project, no copies are
+/// asked for, an ID names no component with an axis, more than one mirrored copy is asked
+/// for, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn multiply_objects(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    transform: application_orchestrator::ObjectTransform,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .multiply_objects(&transform)
+        .map_err(ErrorMessage::from)
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

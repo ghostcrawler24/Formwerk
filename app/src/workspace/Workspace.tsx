@@ -24,6 +24,13 @@ import {
 } from "./Marquee";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import {
+  MULTIPLY_DIALOG,
+  MultiplyDialog,
+  NO_MULTIPLY_TARGET,
+  type MultiplyTarget,
+} from "./MultiplyDialog";
+import { DEFAULT_MULTIPLY_SETTINGS, type MultiplySettings } from "./Multiplying";
+import {
   OBJECT_SETTINGS_DIALOG,
   ObjectSettingsDialog,
   TOOL_PRESETS_DIALOG,
@@ -73,6 +80,11 @@ export function Workspace({
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>(NO_SETTINGS_TARGET);
   // The selection the popup „Auf Geschoss“ moves or copies, set before it opens.
   const [storeyMoveTarget, setStoreyMoveTarget] = useState<StoreyMoveTarget>({ entityIds: [] });
+  // What OK in the dialog „Multiplizieren“ starts, set before it opens, and its values for
+  // the session; not in the project.
+  const [multiplyTarget, setMultiplyTarget] = useState<MultiplyTarget>(NO_MULTIPLY_TARGET);
+  const [multiplySettings, setMultiplySettings] =
+    useState<MultiplySettings>(DEFAULT_MULTIPLY_SETTINGS);
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
   // The display mode of the tab 3D, kept here while the tab is not shown; not in the project.
   const [threeDMode, setThreeDMode] = useState<ModelDisplayMode>("shaded");
@@ -165,6 +177,10 @@ export function Workspace({
         openSettings: setSettingsTarget,
         storeyMoveTarget,
         openStoreyMove: setStoreyMoveTarget,
+        multiplyTarget,
+        openMultiply: setMultiplyTarget,
+        multiplySettings,
+        setMultiplySettings,
         wallMethod,
         setWallMethod,
         selectionTargets,
@@ -195,6 +211,8 @@ export function Workspace({
       selectionMethod,
       settingsTarget,
       storeyMoveTarget,
+      multiplyTarget,
+      multiplySettings,
       wallMethod,
       selectionTargets,
       marquees,
@@ -230,7 +248,10 @@ export function Workspace({
  * (`null` removes it), and `marqueeSettings` the fields of its tool for all floor plans,
  * which they change with `setMarqueeSettings`. `markedInThreeD` are the components that touch
  * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
- * (`null` without one); `removeThreeDMarquee` removes it.
+ * (`null` without one); `removeThreeDMarquee` removes it. `multiplyTarget` is what OK in the
+ * dialog „Multiplizieren“ starts, which a floor plan sets with `openMultiply` before it opens
+ * it, and `multiplySettings` the values of that dialog for the session, which it changes
+ * with `setMultiplySettings`.
  */
 function workspaceRegistrations({
   project,
@@ -253,6 +274,10 @@ function workspaceRegistrations({
   openSettings,
   storeyMoveTarget,
   openStoreyMove,
+  multiplyTarget,
+  openMultiply,
+  multiplySettings,
+  setMultiplySettings,
   wallMethod,
   setWallMethod,
   selectionTargets,
@@ -283,6 +308,10 @@ function workspaceRegistrations({
   openSettings: (target: SettingsTarget) => void;
   storeyMoveTarget: StoreyMoveTarget;
   openStoreyMove: (target: StoreyMoveTarget) => void;
+  multiplyTarget: MultiplyTarget;
+  openMultiply: (target: MultiplyTarget) => void;
+  multiplySettings: MultiplySettings;
+  setMultiplySettings: (settings: MultiplySettings) => void;
   wallMethod: WallMethod;
   setWallMethod: (method: WallMethod) => void;
   selectionTargets: SelectionTargets;
@@ -350,6 +379,7 @@ function workspaceRegistrations({
               handleChange={handleChange}
               onOpenSettings={openSettings}
               onOpenStoreyMove={openStoreyMove}
+              onOpenMultiply={openMultiply}
               lineWeight={lineWeights.get(storey.id) ?? "pen"}
               onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
               wallMethod={wallMethod}
@@ -484,6 +514,18 @@ function workspaceRegistrations({
           project={project}
           targets={selectionTargets}
           handleChange={handleChange}
+        />
+      ),
+    },
+    {
+      id: MULTIPLY_DIALOG,
+      title: "Multiplizieren",
+      place: "dialog",
+      component: (
+        <MultiplyDialog
+          target={multiplyTarget}
+          settings={multiplySettings}
+          onSettingsChange={setMultiplySettings}
         />
       ),
     },

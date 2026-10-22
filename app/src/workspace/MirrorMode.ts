@@ -8,6 +8,7 @@ import type { ChangeHandler } from "./Changes";
 import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
+import { rowOf, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField } from "./PointerField";
 import { useUnits } from "./Units";
 
@@ -32,6 +33,12 @@ export interface MirrorMode {
    * drawing aid sets it, is the first point of the axis; the next click is the second.
    */
   readonly start: (first: ViewportPointer) => void;
+  /**
+   * „Multiplizieren“ with Spiegeln after its dialog: a mirroring of `entityIds` whose
+   * second point makes the one mirrored copy of the row instead, from the click `from` as
+   * the first point, or from the next click without one.
+   */
+  readonly multiply: StartRow;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a mirroring; the selection stays. Whether one was on. */
@@ -66,6 +73,10 @@ type Phase =
  * „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each second point makes one
  * more, at an axis from the same first point, until Escape. The mode mirrors or copies the
  * components selected when it started.
+ *
+ * „Multiplizieren“ (see {@link MirrorMode.multiply}): after the dialog the first point is the
+ * click on the Pet Palette or, after Strg+U, the next click; the second point makes one
+ * mirrored copy, in the change „Multiplizieren“, the copy to `onCopied`.
  */
 export function useMirrorMode({
   selection,
@@ -97,12 +108,16 @@ export function useMirrorMode({
   const [live, setLive] = useState<string | null>(null);
   // The components selected when the mirroring started, which it mirrors or copies.
   const [subjects, setSubjects] = useState<readonly string[]>([]);
+  // The row of „Multiplizieren“ the second point makes; `null` for a mirroring.
+  const [multiplication, setMultiplication] = useState<Multiplication | null>(null);
   const active = phase !== null;
-  const copying = useCopying({ active, handleChange, onCopied });
+  const copying = useCopying({ active: active && multiplication === null, handleChange, onCopied });
+  const multiplyRow = useMultiplying({ handleChange, onCopied });
   const first = phase?.step === "second" ? phase.first : null;
 
   const cancel = () => {
     setPhase(null);
+    setMultiplication(null);
     setPointer(null);
     setAidPreview([]);
     setLive(null);
@@ -115,6 +130,15 @@ export function useMirrorMode({
     setPhase({ step: "second", first: point });
     setPointer(point);
     setSubjects([...selection]);
+  };
+  const multiply: StartRow = (row, entityIds, from) => {
+    const point = from === null ? null : drawingAid({ pointer: from, walls, aids }).point.point;
+    setAidPreview([]);
+    setLive(null);
+    setMultiplication(row);
+    setSubjects(entityIds);
+    setPointer(point);
+    setPhase(point === null ? { step: "first" } : { step: "second", first: point });
   };
   useShortcuts({
     "Ctrl+M": () => {
@@ -161,6 +185,11 @@ export function useMirrorMode({
         [to.x, to.y],
       ] as [[number, number], [number, number]],
     };
+    if (multiplication !== null) {
+      cancel();
+      void multiplyRow(subjects, rowOf(multiplication, transformation));
+      return;
+    }
     if (copying.kind === "several") {
       typing.close();
       void copying.copy(subjects, transformation);
@@ -247,6 +276,7 @@ export function useMirrorMode({
     live: first === null ? null : (typed?.live?.text ?? live),
     field: typing.field,
     start,
+    multiply,
     onPointer,
     cancel,
   };

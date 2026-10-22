@@ -541,4 +541,18 @@ export interface BackendClient {
    * text, and nothing is written.
    */
   adjustWalls(wallAdjust: WallAdjust): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Multiplizieren“ (#148): a row of `transform.copies` copies of the components
+   * `transform.entityIds` in one change, copy `i` with `transform.transformation`, the step
+   * of the row, applied `i` times, like the copies of {@link transformObjects} (new IDs,
+   * windows and doors along, connected among the copies of a round like the originals).
+   * The UI works out the step and the number from the method of the dialog (Abstand,
+   * Verteilen, Füllen); the kernel only knows „`n` copies with a step“. Accepted, it is the
+   * one Undo Step „Multiplizieren“, whatever the transformation, with a Change Entry
+   * „created“ per copy; blocked, `message` reads „Die Bauteile wurden nicht multipliziert:
+   * …“. No copies are an error („Multiplizieren braucht mindestens eine Kopie.“), as are
+   * the errors of {@link transformObjects}, and nothing is written.
+   */
+  multiplyObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
 }

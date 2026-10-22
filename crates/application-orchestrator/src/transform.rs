@@ -1,6 +1,7 @@
 //! „Transformieren“ on the open project („Drehen“, „Spiegeln“, „Erhöhen“, and copies while
-//! moving, rotating, mirroring or raising, „Kopieren“), on the common path of every change
-//! ([`Orchestrator::apply`] in `changes.rs`).
+//! moving, rotating, mirroring or raising, „Kopieren“), and a row of copies in one change,
+//! „Multiplizieren“, on the common path of every change ([`Orchestrator::apply`] in
+//! `changes.rs`).
 
 use project_kernel::ProjectChange;
 use serde::Deserialize;
@@ -92,11 +93,38 @@ impl Orchestrator {
         } else {
             transform.transformation.names()
         };
-        let change = ProjectChange::TransformObjects(project_kernel::ObjectTransform {
-            entity_ids: transform.entity_ids.clone(),
-            transformation: transform.transformation.into(),
-            copies: transform.copies,
-        });
-        self.apply(&change, step_name, not_done)
+        self.apply(&kernel_change(transform), step_name, not_done)
     }
+
+    /// „Multiplizieren“ (#148): a row of `transform.copies` copies of the components in one
+    /// change, copy `i` with the transformation applied `i` times, like the copies of
+    /// [`Orchestrator::transform_objects`]; the UI has worked out the step and the number of
+    /// copies from the method of the dialog (Abstand, Verteilen, Füllen). Accepted, it is the
+    /// one Undo Step „Multiplizieren“, whatever the transformation, with a Change Entry
+    /// „created“ per copy, so Rückgängig takes the whole row back. Blocked, the message
+    /// reads „Die Bauteile wurden nicht multipliziert: …“. No copies are the error
+    /// [`OrchestratorError::NoCopies`], and nothing is written; otherwise the errors are those
+    /// of `transform_objects`.
+    pub fn multiply_objects(
+        &mut self,
+        transform: &ObjectTransform,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        if transform.copies == 0 {
+            return Err(OrchestratorError::NoCopies);
+        }
+        self.apply(
+            &kernel_change(transform),
+            "Multiplizieren",
+            "Die Bauteile wurden nicht multipliziert",
+        )
+    }
+}
+
+/// The change „Transformieren“ of the Project Kernel for `transform`.
+fn kernel_change(transform: &ObjectTransform) -> ProjectChange {
+    ProjectChange::TransformObjects(project_kernel::ObjectTransform {
+        entity_ids: transform.entity_ids.clone(),
+        transformation: transform.transformation.into(),
+        copies: transform.copies,
+    })
 }

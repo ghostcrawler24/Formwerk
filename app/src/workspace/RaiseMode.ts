@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { rowOf, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { EMPTY_TEXTS, type PointerField, type TrackerField } from "./PointerField";
 import { parseLength, useUnits } from "./Units";
 
@@ -18,6 +19,11 @@ export interface RaiseMode {
   readonly field: PointerField | null;
   /** „Erhöhen“ from the Pet Palette: opens the field for the height difference. */
   readonly start: () => void;
+  /**
+   * „Multiplizieren“ with Erhöhen after its dialog: opens the field for the height difference
+   * of `entityIds`, whose Enter lays out the row instead; a click `from` plays no part.
+   */
+  readonly multiply: StartRow;
   /** Hands the mode the pointer of the viewport: a click in the plan cancels it. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels „Erhöhen“; the selection stays. Whether it was on. */
@@ -44,21 +50,35 @@ interface Typed {
  * connection stays. A difference of 0 raises nothing; one that is no number marks the field
  * and raises nothing. Escape in the field and a click in the plan cancel it. The answer of
  * the backend goes to `handleChange`.
+ *
+ * „Multiplizieren“ (see {@link RaiseMode.multiply}): after the dialog, Enter lays out the row
+ * the dialog sets with the height difference typed (see {@link rowOf}), in the change
+ * „Multiplizieren“, and the copies go to `onCopied`.
  */
 export function useRaiseMode({
   selection,
   handleChange,
+  onCopied,
 }: {
   selection: ReadonlySet<string>;
   handleChange: ChangeHandler;
+  /** Takes the IDs of the copies of an accepted row, e.g. to select them. */
+  onCopied: (entityIds: readonly string[]) => void;
 }): RaiseMode {
   const backend = useBackend();
   const units = useUnits();
   const [typed, setTyped] = useState<Typed | null>(null);
+  // The row of „Multiplizieren“ Enter lays out, of these components; `null` for raising.
+  const [row, setRow] = useState<{
+    readonly multiplication: Multiplication;
+    readonly entityIds: readonly string[];
+  } | null>(null);
+  const multiplyRow = useMultiplying({ handleChange, onCopied });
   const active = typed !== null;
 
   const cancel = () => {
     setTyped(null);
+    setRow(null);
     return active;
   };
 
@@ -80,7 +100,12 @@ export function useRaiseMode({
       return;
     }
     cancel();
-    if (difference !== 0) {
+    if (difference === 0) {
+      return;
+    }
+    if (row !== null) {
+      void multiplyRow(row.entityIds, rowOf(row.multiplication, { kind: "raise", difference }));
+    } else {
       void raise([...selection], difference);
     }
   };
@@ -108,6 +133,10 @@ export function useRaiseMode({
     hint: active ? "Höhenunterschied tippen, Enter erhöht, Escape bricht ab." : null,
     field,
     start: () => setTyped({ text: "", invalid: false }),
+    multiply: (multiplication, entityIds) => {
+      setRow({ multiplication, entityIds });
+      setTyped({ text: "", invalid: false });
+    },
     onPointer: (pointer) => {
       if (pointer.kind === "click") {
         cancel();

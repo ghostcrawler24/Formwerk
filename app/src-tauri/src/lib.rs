@@ -107,5 +107,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::split_objects,
         commands::curve_wall,
         commands::adjust_walls,
+        commands::multiply_objects,
     ])
 }

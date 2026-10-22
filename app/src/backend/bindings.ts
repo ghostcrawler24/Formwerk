@@ -565,6 +565,25 @@ async adjustWalls(wallAdjust: WallAdjust) : Promise<Result<ChangeResult, ErrorMe
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Multiplizieren“: a row of `transform.copies` copies of the components
+ * `transform.entityIds` in one change, copy `i` with `transform.transformation` applied `i`
+ * times (the step of the row, which the UI works out from Abstand, Verteilen or Füllen),
+ * each with a new ID and connected among the copies of its round like the originals. The
+ * Project Kernel validates the row and writes it unless it is blocked („Die Bauteile wurden
+ * nicht multipliziert: …“); accepted, it is the one Undo Step „Multiplizieren“ with a
+ * Change Entry „created“ per copy. An error means there is no open project, no copies are
+ * asked for, an ID names no component with an axis, more than one mirrored copy is asked
+ * for, or the project folder could not be read or written.
+ */
+async multiplyObjects(transform: ObjectTransform) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("multiply_objects", { transform }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

@@ -1200,6 +1200,36 @@ body {
   width: 380px;
 }
 
+/* Dialog „Multiplizieren“ (#148): action and method as rows of radio buttons, then the
+   number and the spacing as label beside field; a greyed out group or field takes no part. */
+.dialog:has(.multiply-form) {
+  width: 340px;
+}
+
+.multiply-form .parameter-group {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.parameter-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.multiply-form fieldset:disabled,
+.multiply-form .field-input:disabled {
+  opacity: 0.5;
+}
+
+/* A remark of a dialog in the dim colour, e.g. that mirroring makes one copy. */
+.dialog-note {
+  margin: 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+
 .parameter-list {
   display: flex;
   flex-direction: column;

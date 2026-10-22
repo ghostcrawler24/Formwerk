@@ -8,6 +8,7 @@ import type { ChangeHandler } from "./Changes";
 import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
+import { rowOf, rowPreview, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField, type TrackerField } from "./PointerField";
 import { directionDegrees, directionText, parseNumber, useUnits } from "./Units";
 
@@ -33,6 +34,12 @@ export interface RotateMode {
    * aid sets it, is the centre; the next clicks are the start and the target direction.
    */
   readonly start: (centre: ViewportPointer) => void;
+  /**
+   * „Multiplizieren“ with Drehen after its dialog: a rotation of `entityIds` whose target
+   * direction lays out the row instead, about the click `from` as the centre, or about the
+   * next click without one.
+   */
+  readonly multiply: StartRow;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a rotation; the selection stays. Whether one was on. */
@@ -74,6 +81,11 @@ const ROTATION_FIELDS: readonly TrackerField[] = ["angle"];
  * Step „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each target click makes
  * one more, about the same centre from the same start direction, until Escape. The mode
  * rotates or copies the components selected when it started.
+ *
+ * „Multiplizieren“ (see {@link RotateMode.multiply}): after the dialog the centre is the
+ * click on the Pet Palette or, after Strg+U, the next click; the target direction lays out
+ * the row the dialog sets with the angle (see {@link rowOf}), in the change
+ * „Multiplizieren“, the copies to `onCopied`. The preview shows every copy turned.
  */
 export function useRotateMode({
   selection,
@@ -106,14 +118,18 @@ export function useRotateMode({
   const [pointerAngle, setPointerAngle] = useState<number | null>(null);
   // The components selected when the rotation started, which it rotates or copies.
   const [subjects, setSubjects] = useState<readonly string[]>([]);
+  // The row of „Multiplizieren“ the target direction lays out; `null` for a rotation.
+  const [multiplication, setMultiplication] = useState<Multiplication | null>(null);
   const active = phase !== null;
-  const copying = useCopying({ active, handleChange, onCopied });
+  const copying = useCopying({ active: active && multiplication === null, handleChange, onCopied });
+  const multiplyRow = useMultiplying({ handleChange, onCopied });
   const centre = phase === null || phase.step === "centre" ? null : phase.centre;
   const startDirection =
     phase?.step === "target" ? directionOf(phase.centre, phase.start) : null;
 
   const cancel = () => {
     setPhase(null);
+    setMultiplication(null);
     setPointer(null);
     setAidPreview([]);
     setPointerAngle(null);
@@ -124,6 +140,18 @@ export function useRotateMode({
   const start = (event: ViewportPointer) => {
     setPhase({ step: "start", centre: drawingAid({ pointer: event, walls, aids }).point.point });
     setSubjects([...selection]);
+  };
+  const multiply: StartRow = (row, entityIds, from) => {
+    setPointer(null);
+    setAidPreview([]);
+    setPointerAngle(null);
+    setMultiplication(row);
+    setSubjects(entityIds);
+    setPhase(
+      from === null
+        ? { step: "centre" }
+        : { step: "start", centre: drawingAid({ pointer: from, walls, aids }).point.point },
+    );
   };
   useShortcuts({
     "Ctrl+E": () => {
@@ -163,6 +191,13 @@ export function useRotateMode({
       centre: [about.x, about.y] as [number, number],
       angle,
     };
+    if (multiplication !== null) {
+      cancel();
+      if (angle !== 0) {
+        void multiplyRow(subjects, rowOf(multiplication, transformation));
+      }
+      return;
+    }
     if (copying.kind === "several") {
       typing.close();
       if (angle !== 0) {
@@ -262,20 +297,25 @@ export function useRotateMode({
               x: phase.centre.x + radius * Math.cos(radians),
               y: phase.centre.y + radius * Math.sin(radians),
             };
+      const centre: [number, number] = [phase.centre.x, phase.centre.y];
       shapes.push(
         { kind: "line", start: phase.centre, end: arm },
-        {
-          kind: "outlines",
-          entityIds: [...subjects],
-          offset: { x: 0, y: 0 },
-          rotation: { centre: phase.centre, angle },
-        },
+        ...(multiplication === null
+          ? [
+              {
+                kind: "outlines" as const,
+                entityIds: [...subjects],
+                offset: { x: 0, y: 0 },
+                rotation: { centre: phase.centre, angle },
+              },
+            ]
+          : rowPreview(subjects, rowOf(multiplication, { kind: "rotate", centre, angle }))),
         ...(typedAngle === null ? aidPreview : []),
         { kind: "label", point: arm, text: `${directionText(angle, units)}°` },
       );
     }
     return [...shapes, ...copying.preview(pointer)];
-  }, [phase, pointer, aidPreview, angle, typedAngle, subjects, units, copying.kind]);
+  }, [phase, pointer, aidPreview, angle, typedAngle, subjects, units, copying.kind, multiplication]);
 
   const hint =
     phase === null
@@ -294,6 +334,7 @@ export function useRotateMode({
     live: phase?.step === "target" && angle !== null ? `${directionText(angle, units)}°` : null,
     field: typing.field,
     start,
+    multiply,
     onPointer,
     cancel,
   };

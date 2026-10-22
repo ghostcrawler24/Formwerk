@@ -8,6 +8,7 @@ import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { pointToMillimetres } from "./Millimetres";
+import { rowOf, rowPreview, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField } from "./PointerField";
 import { useUnits } from "./Units";
 
@@ -36,6 +37,12 @@ export interface MoveMode {
    * reference point, that click as the drawing aid sets it.
    */
   readonly start: (reference: ViewportPointer) => void;
+  /**
+   * „Multiplizieren“ with Verschieben after its dialog: a move of `entityIds` whose target
+   * click lays out the row instead, from the click `from` as the reference point, or from
+   * the next click without one.
+   */
+  readonly multiply: StartRow;
   /** Hands the mode the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a move, with its reference point; the selection stays. Whether one was on. */
@@ -66,6 +73,13 @@ export interface MoveMode {
  * Step „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each click copies it
  * once more, from the same reference point, until Escape. The mode moves or copies the
  * components selected when it started.
+ *
+ * „Multiplizieren“ (see {@link MoveMode.multiply}): after the dialog the reference point is
+ * the click on the Pet Palette or, after Strg+U, the next click („Bezugspunkt klicken,
+ * Escape bricht ab.“), and the target click lays out the row the dialog sets with the way
+ * from the reference point (see {@link rowOf}), in the change „Multiplizieren“ (one Undo
+ * Step), the copies to `onCopied`. The preview shows the outlines of every copy of the row;
+ * Strg makes no copy then.
  */
 export function useMoveMode({
   selection,
@@ -93,11 +107,15 @@ export function useMoveMode({
   const [live, setLive] = useState<string | null>(null);
   // The components selected when the move started, which it moves or copies.
   const [subjects, setSubjects] = useState<readonly string[]>([]);
-  const active = reference !== null;
-  const copying = useCopying({ active, handleChange, onCopied });
+  // The row of „Multiplizieren“ the target click lays out; `null` for a move.
+  const [multiplication, setMultiplication] = useState<Multiplication | null>(null);
+  const active = reference !== null || multiplication !== null;
+  const copying = useCopying({ active: active && multiplication === null, handleChange, onCopied });
+  const multiplyRow = useMultiplying({ handleChange, onCopied });
 
   const cancel = () => {
     setReference(null);
+    setMultiplication(null);
     setPointer(null);
     setAidPreview([]);
     setLive(null);
@@ -110,6 +128,15 @@ export function useMoveMode({
     setReference(point);
     setPointer(point);
     setSubjects([...selection]);
+  };
+  const multiply: StartRow = (row, entityIds, from) => {
+    const point = from === null ? null : drawingAid({ pointer: from, walls, aids }).point.point;
+    setMultiplication(row);
+    setReference(point);
+    setPointer(point);
+    setAidPreview([]);
+    setLive(null);
+    setSubjects(entityIds);
   };
 
   async function move(entityIds: string[], offset: ProjectPoint): Promise<void> {
@@ -127,6 +154,13 @@ export function useMoveMode({
       kind: "move" as const,
       offset: [offset.x, offset.y] as [number, number],
     };
+    if (multiplication !== null) {
+      cancel();
+      if (moves) {
+        void multiplyRow(subjects, rowOf(multiplication, transformation));
+      }
+      return;
+    }
     if (copying.kind === "several") {
       typing.close();
       if (moves) {
@@ -143,7 +177,7 @@ export function useMoveMode({
 
   // The Eingabefeld am Zeiger; Enter moves to the typed target like a click there.
   const typing = usePointerField({
-    active,
+    active: reference !== null,
     origin: reference,
     pointer,
     walls,
@@ -158,6 +192,16 @@ export function useMoveMode({
 
   const onPointer = (event: ViewportPointer) => {
     if (reference === null) {
+      if (multiplication === null) {
+        return;
+      }
+      // The reference point of the row, with every snap.
+      const aid = drawingAid({ pointer: event, walls, aids, units });
+      setPointer(aid.point.point);
+      setAidPreview(event.kind === "move" ? aid.preview : []);
+      if (event.kind !== "move") {
+        setReference(aid.point.point);
+      }
       return;
     }
     const aid = drawingAid({ pointer: event, walls, origin: reference, aids, units });
@@ -176,28 +220,37 @@ export function useMoveMode({
   const targetPreview = typed?.preview ?? aidPreview;
   const preview = useMemo((): readonly PreviewShape[] => {
     if (reference === null || target === null) {
-      return [];
+      return multiplication === null ? [] : aidPreview;
     }
+    const offset = difference(reference, target);
     return [
       { kind: "line", start: reference, end: target },
-      { kind: "outlines", entityIds: [...subjects], offset: difference(reference, target) },
+      ...(multiplication === null
+        ? [{ kind: "outlines" as const, entityIds: [...subjects], offset }]
+        : rowPreview(
+            subjects,
+            rowOf(multiplication, { kind: "move", offset: [offset.x, offset.y] }),
+          )),
       ...targetPreview,
       ...copying.preview(target),
     ];
-  }, [reference, target, targetPreview, subjects, copying.kind]);
+  }, [reference, target, targetPreview, aidPreview, subjects, copying.kind, multiplication]);
 
   const hint = !active
     ? null
-    : typing.field !== null
-      ? "Enter verschiebt, Tab wechselt das Feld, Escape schließt das Feld."
-      : "Zielpunkt klicken, Escape bricht ab.";
+    : reference === null
+      ? "Bezugspunkt klicken, Escape bricht ab."
+      : typing.field !== null
+        ? "Enter verschiebt, Tab wechselt das Feld, Escape schließt das Feld."
+        : "Zielpunkt klicken, Escape bricht ab.";
   return {
     active,
     preview,
     hint,
-    live: active ? (typed?.live?.text ?? live) : null,
+    live: reference !== null ? (typed?.live?.text ?? live) : null,
     field: typing.field,
     start,
+    multiply,
     onPointer,
     cancel,
   };

@@ -97,6 +97,8 @@ test("a click on the body of a selected wall starts the move at once and opens t
     { name: "Erhöhen", active: false },
     // „Versetzen“ (#149).
     { name: "Versetzen", active: false },
+    // #148
+    { name: "Multiplizieren", active: false },
   ]);
   // Beside the click, in px from the top left corner of the plan.
   expect(palette()).toHaveStyle({ left: "560px", top: "305px" });

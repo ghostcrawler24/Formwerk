@@ -39,6 +39,8 @@ import {
 } from "./Marquee";
 import { useMeasureTool } from "./MeasureTool";
 import { useMoveMode } from "./MoveMode";
+import { useMultiplyCommand, type MultiplyTarget } from "./MultiplyDialog";
+import type { StartRow } from "./Multiplying";
 import { useOffsetMode } from "./OffsetMode";
 import type { PetPaletteEntry } from "./PetPalette";
 import {
@@ -236,6 +238,12 @@ export interface Tools {
  * The Pet Palette on the body offers „Erhöhen“ too (see {@link useRaiseMode}), which asks
  * for the height difference in the tracker and raises the selection by it with Enter.
  *
+ * Strg+U with „Auswahl“ on and a selection, and „Multiplizieren“ of the Pet Palette on the
+ * body, open the dialog „Multiplizieren“ through `onOpenMultiply` (see
+ * {@link useMultiplyCommand}); its OK starts the mode of its action with a row of copies
+ * (see `Multiplying.ts`), from the click on the body as its first point, after Strg+U from
+ * the next click. The copies are selected afterwards.
+ *
  * The action „Löschen“, Entf and Backspace delete the selection and cancel such an action
  * (see {@link useDeleteAction}, which hands its answer to `handleChange` as well). The
  * action „Schnittpunkt“ joins two selected walls in their corner and cancels such an
@@ -291,6 +299,7 @@ export function useTools({
   handleChange,
   onOpenSettings,
   onOpenStoreyMove,
+  onOpenMultiply,
   wallMethod,
   onWallMethodChange,
   marquee,
@@ -318,6 +327,8 @@ export function useTools({
   onOpenSettings: (target: SettingsTarget) => void;
   /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
   onOpenStoreyMove: (target: StoreyMoveTarget) => void;
+  /** Takes what OK in the dialog „Multiplizieren“ starts, before it opens. */
+  onOpenMultiply: (target: MultiplyTarget) => void;
   /** The Konstruktionsmethode of the wall tool, which the caller keeps for the session. */
   wallMethod: WallMethod;
   onWallMethodChange: (method: WallMethod) => void;
@@ -462,7 +473,11 @@ export function useTools({
     handleChange: finished,
     onCopied: selection.selectNew,
   });
-  const raise = useRaiseMode({ selection: selection.ids, handleChange: finished });
+  const raise = useRaiseMode({
+    selection: selection.ids,
+    handleChange: finished,
+    onCopied: selection.selectNew,
+  });
   // Strg+M starts „Spiegeln“ with „Auswahl“ on, after cancelling what is begun.
   const mirror = useMirrorMode({
     selection: selection.ids,
@@ -480,6 +495,21 @@ export function useTools({
     startable: tool === "selection" && !userOrigin.active,
     onStart: () => cancelEdit(),
     handleChange: finished,
+  });
+  // Strg+U and the Pet Palette open „Multiplizieren“ with „Auswahl“ on; OK starts the row
+  // in the mode of its action.
+  const startRow: StartRow = (multiplication, entityIds, from) =>
+    ({ move, rotate, mirror, raise })[multiplication.action].multiply(
+      multiplication,
+      entityIds,
+      from,
+    );
+  const multiply = useMultiplyCommand({
+    startable: tool === "selection" && !userOrigin.active,
+    selection,
+    before: () => cancelEdit(),
+    onOpen: onOpenMultiply,
+    startRow,
   });
 
   // Once the pointer has rested long enough on its snap point, the track keeps it.
@@ -586,6 +616,17 @@ export function useTools({
     start: (pointer: ViewportPointer) => mirror.start(pointer),
   };
 
+  /**
+   * „Multiplizieren“ (Strg+U), which opens its dialog; the click on the body is the first
+   * point of the row.
+   */
+  const multiplying = {
+    name: "Multiplizieren",
+    shortcut: "Ctrl+U" as const,
+    refusal: () => null,
+    start: (pointer: ViewportPointer) => multiply.open(pointer),
+  };
+
   /** „Erhöhen“, which asks for the height difference at the click on the body. */
   const raising = {
     name: "Erhöhen",
@@ -657,6 +698,7 @@ export function useTools({
           selection.ids.size === 1 ? null : "Nur eine Wand auf einmal lässt sich versetzen.",
         start: (pointer, hotspot) => offset.start(pointer, hotspot),
       },
+      multiplying,
     ],
   };
 
