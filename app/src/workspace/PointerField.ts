@@ -112,6 +112,11 @@ export interface TypedPoint {
  * hands it to `onEnter`, unless a value is no number or the length is 0: then that field is
  * marked and nothing is set; with nothing typed, the field with the focus. Escape closes the
  * tracker only.
+ *
+ * A tool may offer fewer fields with an origin (`fields`, e.g. only the angle for „Drehen“),
+ * the first of them opened by typing, and count the angle from another direction than +x
+ * (`angleFrom`, in degrees counter-clockwise, e.g. the start direction of a rotation): the
+ * typed angle and its live value are then measured from there.
  */
 export function usePointerField({
   active,
@@ -120,6 +125,8 @@ export function usePointerField({
   walls,
   aids,
   onEnter,
+  fields: offered = FIELDS,
+  angleFrom = 0,
 }: {
   /** Whether the tool sets a point now: else the tracker is closed. */
   active: boolean;
@@ -130,10 +137,14 @@ export function usePointerField({
   aids: InputAids;
   /** Sets the point the typed values set, like a click there. */
   onEnter: (typed: DrawingAid) => void;
+  /** The fields offered with an origin, in the order of Tab; left out, all six. */
+  fields?: readonly TrackerField[];
+  /** The direction the angle counts from, in degrees counter-clockwise from +x; left out, 0. */
+  angleFrom?: number;
 }): TypedPoint {
   const units = useUnits();
   const [field, setField] = useState<FieldState | null>(null);
-  const fields = origin === null ? ABSOLUTE_FIELDS : FIELDS;
+  const fields = origin === null ? ABSOLUTE_FIELDS : offered;
 
   // Typing opens the tracker while the tool sets a point and none is open.
   const opens = active && field === null;
@@ -183,10 +194,10 @@ export function usePointerField({
         snapRadius: TYPED_SNAP_METRES,
         units,
       });
-    const point = pointOf(values, origin, base, zero);
+    const point = pointOf(values, origin, base, zero, angleFrom);
     const typed = point === null ? null : aidAt(point);
     return { typed, shown: typed ?? aidAt(base) };
-  }, [values, origin, pointer, walls, aids, units]);
+  }, [values, origin, pointer, walls, aids, units, angleFrom]);
 
   const close = () => setField(null);
   if (field === null || !active || shown === null || values === null) {
@@ -196,7 +207,7 @@ export function usePointerField({
   const pointerField: PointerField = {
     fields,
     texts: field.texts,
-    live: liveTexts(shown.tracker, units),
+    live: liveTexts(shown.tracker, units, angleFrom),
     focus,
     invalid: field.invalid,
     onChange: (name, text) => {
@@ -246,14 +257,15 @@ function typedValues(
 
 /**
  * The point `values` set, the values not typed taken from `base`: X, Y from `zero`, Δx, Δy
- * from `origin`, length and angle from `origin`. `null` if nothing is typed, a value is no
- * number or the length is 0.
+ * from `origin`, length and angle from `origin`, the angle counted from `angleFrom`. `null`
+ * if nothing is typed, a value is no number or the length is 0.
  */
 function pointOf(
   values: TypedValues,
   origin: ProjectPoint | null,
   base: ProjectPoint,
   zero: ProjectPoint,
+  angleFrom: number,
 ): ProjectPoint | null {
   const typed = Object.values(values);
   if (typed.length === 0 || typed.includes(null) || values.length === 0) {
@@ -278,7 +290,7 @@ function pointOf(
       ? base.x === origin.x && base.y === origin.y
         ? 0
         : Math.atan2(base.y - origin.y, base.x - origin.x)
-      : (angle * Math.PI) / 180;
+      : ((angle + angleFrom) * Math.PI) / 180;
   return {
     x: origin.x + distance * Math.cos(radians),
     y: origin.y + distance * Math.sin(radians),
@@ -301,12 +313,15 @@ function invalidFields(values: TypedValues, focus: TrackerField): ReadonlySet<Tr
   );
 }
 
-/** The values of `tracker` as texts in `units`, `""` for none. */
-function liveTexts(tracker: TrackerValues, units: ProjectUnits): TrackerTexts {
+/** The values of `tracker` as texts in `units`, `""` for none, the angle from `angleFrom`. */
+function liveTexts(tracker: TrackerValues, units: ProjectUnits, angleFrom: number): TrackerTexts {
   const length = (metres: number | null) => (metres === null ? "" : lengthText(metres, units));
   return {
     length: length(tracker.length),
-    angle: tracker.angle === null ? "" : directionText(tracker.angle, units),
+    angle:
+      tracker.angle === null
+        ? ""
+        : directionText((((tracker.angle - angleFrom) % 360) + 360) % 360, units),
     dx: length(tracker.dx),
     dy: length(tracker.dy),
     x: length(tracker.x),

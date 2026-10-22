@@ -12,6 +12,7 @@ import type {
   ModelCommit,
   NewWall,
   ObjectParameter,
+  ObjectTransform,
   ParameterDefinition,
   ParameterSetting,
   ParameterValue,
@@ -27,6 +28,7 @@ import type {
   SceneWall,
   StoreyEntry,
   StoreyScene,
+  Transformation,
   WallEnd,
   WallEndRef,
   WallSplit,
@@ -2241,6 +2243,75 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
+   * „Transformieren“ like the kernel, for now „Drehen“: the axes and meshes of the walls
+   * `entityIds` turn about the centre, x and y rounded to 1e-9 m, z stays; a connection to a
+   * wall not turned dissolves, in both walls. A rotation by a multiple of 360° changes
+   * nothing and is no Undo Step, otherwise it is „Drehen“. The kernel's invalid changes the
+   * UI can send are errors in its wording; the mock knows walls only by their meshes, so it
+   * has neither Subblocks nor components without an axis.
+   */
+  transformObjects({
+    entityIds,
+    transformation,
+    copies,
+  }: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    const shown = new Set(
+      project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
+    );
+    const unknown = entityIds.find((id) => !shown.has(id));
+    if (entityIds.length === 0) {
+      return error("invalid change: rotating needs at least one 3D Object");
+    }
+    if (unknown !== undefined) {
+      return error(`invalid change: ${unknown} is no 3D Object of the project`);
+    }
+    if (copies !== 0) {
+      return error("invalid change: copies of a rotation come later");
+    }
+    if (isIdentity(transformation)) {
+      return accepted(this.#state(project));
+    }
+
+    const isTurned = (wallId: string) => entityIds.includes(wallId);
+    const point = ([x, y]: readonly number[]) => transformedPoint(transformation, x, y);
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map((wall) =>
+          isTurned(wall.entityId)
+            ? {
+                ...withoutConnections(wall, (partner) => !isTurned(partner.wallId)),
+                axis: [point(wall.axis[0]), point(wall.axis[1])],
+              }
+            : withoutConnections(wall, (partner) => isTurned(partner.wallId)),
+        ),
+        meshes: scene.meshes.map((mesh) => {
+          if (!isTurned(mesh.entityId)) {
+            return mesh;
+          }
+          const positions = [...mesh.positions];
+          for (let index = 0; index + 1 < positions.length; index += 3) {
+            [positions[index], positions[index + 1]] = point([
+              positions[index],
+              positions[index + 1],
+            ]);
+          }
+          return { ...mesh, positions };
+        }),
+      })),
+    };
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    const entries = this.#record({ name: "Drehen", before: project, after: changed });
+    return accepted(this.#state(changed), entries);
+  }
+
+  /**
    * Puts the Undo Step of an accepted change on top of Rückgängig, where it lets the oldest
    * fall out beyond {@link MAX_UNDO_STEPS}, and empties Wiederholen; gives the Change Entries
    * of the change.
@@ -2904,6 +2975,27 @@ function stretched(mesh: SceneMesh, from: SceneWall["axis"], to: SceneWall["axis
     positions[index + 1] = newStartY + share * (newEndY - newStartY) + dy - along * uy;
   }
   return { ...mesh, positions };
+}
+
+/** Whether `transformation` leaves every point where it is, like a rotation by 0°. */
+function isIdentity(transformation: Transformation): boolean {
+  return ((transformation.angle % 360) + 360) % 360 === 0;
+}
+
+/** Where `transformation` takes the point (`x`, `y`) in plan, rounded to 1e-9 m like the kernel. */
+function transformedPoint(
+  transformation: Transformation,
+  x: number,
+  y: number,
+): [number, number] {
+  const [centreX, centreY] = transformation.centre;
+  const radians = (transformation.angle * Math.PI) / 180;
+  const [dx, dy] = [x - centreX, y - centreY];
+  const rounded = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
+  return [
+    rounded(centreX + dx * Math.cos(radians) - dy * Math.sin(radians)),
+    rounded(centreY + dx * Math.sin(radians) + dy * Math.cos(radians)),
+  ];
 }
 
 /** `wall` without its connections to the wall ends `dissolved` picks. */

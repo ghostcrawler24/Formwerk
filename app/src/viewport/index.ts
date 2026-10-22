@@ -19,6 +19,7 @@ export {
   type PreviewLabel,
   type PreviewLine,
   type PreviewOutlines,
+  type PreviewRotation,
   type PreviewDimension,
   type PreviewPolygon,
   type PreviewRectangle,

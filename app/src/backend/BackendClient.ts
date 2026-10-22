@@ -17,6 +17,7 @@ import type {
   ModelCommit,
   NewWall,
   ObjectParameter,
+  ObjectTransform,
   ParameterBound,
   ParameterCondition,
   ParameterDefinition,
@@ -37,6 +38,7 @@ import type {
   SceneWall,
   StoreyEntry,
   StoreyScene,
+  Transformation,
   WallConnections,
   WallEnd,
   WallEndRef,
@@ -62,6 +64,7 @@ export type {
   ModelCommit,
   NewWall,
   ObjectParameter,
+  ObjectTransform,
   ParameterBound,
   ParameterCondition,
   ParameterDefinition,
@@ -82,6 +85,7 @@ export type {
   SceneWall,
   StoreyEntry,
   StoreyScene,
+  Transformation,
   WallConnections,
   WallEnd,
   WallEndRef,
@@ -411,4 +415,16 @@ export interface BackendClient {
     criteria: Criterion[],
     storey: string | null,
   ): Promise<Result<string[], ErrorMessage>>;
+
+  /**
+   * „Transformieren“ of the components `transform.entityIds` in plan, for now „Drehen“
+   * (`transformation.kind: "rotate"`): their axes turn about `centre`, `[x, y]` in metres,
+   * by `angle` degrees counter-clockwise, x and y rounded to 1e-9 m, z and the arc angle
+   * stay; windows and doors go along. Connections between the components turned stay, those
+   * to walls not turned dissolve. Accepted, it is the Undo Step „Drehen“; a rotation by 0°
+   * changes nothing and is none. Blocked, `message` reads „Die Bauteile wurden nicht
+   * gedreht: …“. `copies` must be 0 for now. No ID, an unknown one, a component without an
+   * axis or copies are an error with the kernel's text („invalid change: …“).
+   */
+  transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
 }

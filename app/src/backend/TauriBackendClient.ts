@@ -9,6 +9,7 @@ import type {
   ModelCommit,
   NewWall,
   ObjectParameter,
+  ObjectTransform,
   ParameterDefinition,
   ParameterSetting,
   ProjectSettings,
@@ -128,6 +129,10 @@ export class TauriBackendClient implements BackendClient {
     storey: string | null,
   ): Promise<Result<string[], ErrorMessage>> {
     return commands.selectByCriteria(criteria, storey);
+  }
+
+  transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.transformObjects(transform);
   }
 
   joinCorners(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {

@@ -25,6 +25,7 @@ use crate::representation::block_record_path;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::storey_move::move_to_storeys;
+use crate::transform::{ObjectTransform, transform_objects};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::wall_split::{WallSplit, split_wall};
 use crate::writing::write_changed_records;
@@ -125,6 +126,14 @@ pub enum ProjectChange {
         storeys: Vec<String>,
         copy: bool,
     },
+    /// „Transformieren“: the 3D Objects `entity_ids` (at least one) go through one
+    /// transformation in plan, for now „Drehen“ about a centre by an angle in degrees
+    /// counter-clockwise (see [`crate::Transformation`]). As with „Verschieben“, only x and y
+    /// of their axes change, rounded to 1e-9 m, the arc angle stays, their Subblocks go
+    /// along unchanged, and a connection to a wall not transformed dissolves in both walls.
+    /// A rotation by a multiple of 360° changes no record. A Subblock alone, a component
+    /// without an axis, an unknown ID and copies (which come later) are an invalid change.
+    TransformObjects(ObjectTransform),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
     /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
@@ -316,6 +325,7 @@ pub fn apply_change(
             storeys,
             copy,
         } => move_to_storeys(&snapshot, entity_ids, storeys, *copy),
+        ProjectChange::TransformObjects(transform) => transform_objects(&snapshot, transform),
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
         }

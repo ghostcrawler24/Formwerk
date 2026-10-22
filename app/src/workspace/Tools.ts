@@ -34,6 +34,7 @@ import {
   type SettingsTarget,
 } from "./ObjectSettingsDialog";
 import { useReferenceSideAction } from "./ReferenceSide";
+import { useRotateMode } from "./RotateMode";
 import { useSelectSame } from "./SelectSame";
 import {
   SELECTION_METHODS,
@@ -182,6 +183,11 @@ export interface Tools {
  * a selection while the wall tool is on; with „Auswahl“ on, Strg+T without a selection does
  * nothing, as in 3D. Strg+T with one opens the settings of the selection.
  *
+ * With „Auswahl“ on and a selection, Strg+E starts the mode „Drehen“ (see
+ * {@link useRotateMode}), whose clicks are the centre, the start and the target direction;
+ * the Pet Palette offers it on the body, with the click there as the centre. It is a mode
+ * of „Auswahl“ like the others: Escape, Rückgängig and choosing a tool cancel it.
+ *
  * The action „Löschen“, Entf and Backspace delete the selection and cancel such an action
  * (see {@link useDeleteAction}, which hands its answer to `handleChange` as well). The
  * action „Ecken zusammenfügen“ joins two selected walls in their corner and cancels such an
@@ -299,6 +305,15 @@ export function useTools({
     aids: tracked,
     onSet: onUserOriginChange,
   });
+  // Strg+E starts „Drehen“ with „Auswahl“ on, after cancelling what is begun.
+  const rotate = useRotateMode({
+    selection: selection.ids,
+    walls: scene.walls,
+    aids: tracked,
+    startable: tool === "selection" && !userOrigin.active,
+    onStart: () => cancelEdit(),
+    handleChange: finished,
+  });
 
   // Once the pointer has rested long enough on its snap point, the track keeps it.
   const keepAt = keptAt(track);
@@ -344,7 +359,7 @@ export function useTools({
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
    */
-  const modes: readonly EditMode[] = [move, corner, split];
+  const modes: readonly EditMode[] = [move, rotate, corner, split];
   const editing = modes.find((mode) => mode.active);
   const [palette, setPalette] = useState<OpenPalette | null>(null);
   // The palette goes with the end of the action on, e.g. with Enter in the Eingabefeld.
@@ -364,6 +379,14 @@ export function useTools({
     shortcut: null,
     refusal: () => null,
     start: (pointer: ViewportPointer) => move.start(pointer),
+  };
+
+  /** „Drehen“ (Strg+E) from the click on the body as its centre. */
+  const rotating = {
+    name: "Drehen",
+    shortcut: "Ctrl+E" as const,
+    refusal: () => null,
+    start: (pointer: ViewportPointer) => rotate.start(pointer),
   };
 
   // Tab steps through the components under the pointer while „Auswahl“ takes the clicks.
@@ -391,7 +414,7 @@ export function useTools({
       },
       moving,
     ],
-    body: [moving],
+    body: [moving, rotating],
   };
 
   /** Cancels a begun mode, the Pet Palette left open. Whether one was on. */

@@ -466,6 +466,25 @@ pub fn select_by_criteria(
         .map_err(ErrorMessage::from)
 }
 
+/// „Transformieren“ of the components `transform.entityIds`, for now „Drehen“: turns their
+/// axes about `transformation.centre` by `transformation.angle` degrees counter-clockwise in
+/// plan (the Undo Step „Drehen“); the arc angle stays, Subblocks go along, and connections
+/// to walls not turned dissolve. A rotation by 0° changes nothing and is no Undo Step. The
+/// Project Kernel validates the result and writes it unless it is blocked („Die Bauteile
+/// wurden nicht gedreht: …“); the result holds the state of the project afterwards. An error
+/// means there is no open project, an ID names no component with an axis, copies are asked
+/// for (they come later), or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn transform_objects(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    transform: application_orchestrator::ObjectTransform,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .transform_objects(&transform)
+        .map_err(ErrorMessage::from)
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

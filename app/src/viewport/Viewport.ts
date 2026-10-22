@@ -267,7 +267,9 @@ export interface PreviewPolygon {
 
 /**
  * The outlines of shown components, moved by `offset` in the plan, e.g. where the
- * components being moved would go. An ID the scene does not show has no outline.
+ * components being moved would go, and first turned by `rotation` if given, e.g. where the
+ * components being rotated would go („Drehen“). An ID the scene does not show has no
+ * outline.
  */
 export interface PreviewOutlines {
   readonly kind: "outlines";
@@ -275,6 +277,14 @@ export interface PreviewOutlines {
   readonly entityIds: readonly string[];
   /** How far the outlines lie from their components, in metres along x and y. */
   readonly offset: ProjectPoint;
+  /** A turn of the outlines about `centre` by `angle` degrees counter-clockwise, before `offset`. */
+  readonly rotation?: PreviewRotation;
+}
+
+/** A turn in the plan about `centre` by `angle` degrees counter-clockwise. */
+export interface PreviewRotation {
+  readonly centre: ProjectPoint;
+  readonly angle: number;
 }
 
 /**
@@ -1833,9 +1843,18 @@ export class Viewport {
     this.#clearPreview();
     for (const shape of this.#preview) {
       if (shape.kind === "outlines") {
-        // The outlines of the components themselves, moved; they keep their geometry.
+        // The outlines of the components themselves, turned and moved; they keep their
+        // geometry. Turned about the origin by the angle, the group moves the centre back.
         const outlines = new Group();
-        outlines.position.set(shape.offset.x, shape.offset.y, 0);
+        const { centre, angle } = shape.rotation ?? { centre: { x: 0, y: 0 }, angle: 0 };
+        const radians = (angle * Math.PI) / 180;
+        const [cos, sin] = [Math.cos(radians), Math.sin(radians)];
+        outlines.rotation.z = radians;
+        outlines.position.set(
+          centre.x - (centre.x * cos - centre.y * sin) + shape.offset.x,
+          centre.y - (centre.x * sin + centre.y * cos) + shape.offset.y,
+          0,
+        );
         for (const object of this.#shownOf(shape.entityIds)) {
           for (const part of object.children) {
             if (part instanceof LineSegments) {

@@ -131,6 +131,18 @@ Im offenen Projekt verschiebt der Application Orchestrator (`move_objects`) auf 
 
 In der App wählt man die Wände aus und klickt auf den Körper einer von ihnen (eine Längskante zählt als Körper): Wie in ArchiCAD beginnt damit direkt das Verschieben, eine Pet Palette gibt es seit [#58](https://github.com/ghostcrawler24/Formwerk/issues/58) nicht mehr, und seit [#50](https://github.com/ghostcrawler24/Formwerk/issues/50) weder die Taste **G** noch einen Knopf in der Topbar. Wie *Ziehen* in ArchiCAD ist dieser Klick der Bezugspunkt und der nächste Klick der Zielpunkt, beide auf Millimeter gerundet; dazwischen zeigt die Vorschau eine Linie vom Bezugspunkt zum Zeiger und die Umrisse der Auswahl am Versatz. Ein Zielpunkt auf dem Bezugspunkt verschiebt nichts und ist kein Undo-Schritt. **Escape**, Rückgängig und ein Tabwechsel brechen ab; die Auswahl bleibt, auch nach dem Verschieben. Blockiert und Fehler erscheinen als kurze Meldung. Siehe [Bearbeiten](../ui/ui-README.md#bearbeiten-auswählen-verschieben-löschen-undoredo). Seit [#143](https://github.com/ghostcrawler24/Formwerk/issues/143) erscheint dabei links über dem Klick die [Pet Palette](../ui/ui-README.md#bearbeiten-nach-archicad) mit den Aktionen der Stelle; *Verschieben* bietet sie auch am Ende und an der Bezugslinie an, mit dem gefangenen Ende bzw. dem Punkt auf der Linie als Bezugspunkt.
 
+## Wand drehen
+
+Seit [#144](https://github.com/ghostcrawler24/Formwerk/issues/144) dreht der Project Kernel Wände mit der Änderung **„Transformieren“** (`TransformObjects`) und der Transformation **Drehen**. Eingabe sind die IDs von 3D Objects (mindestens eine), die Transformation `{ kind: "rotate", centre: [x, y], angle }` (Zentrum in Metern im Grundriss, Winkel in Grad gegen den Uhrzeigersinn) und die Anzahl Kopien `copies` (bisher nur 0; Kopien kommen mit [#147](https://github.com/ghostcrawler24/Formwerk/issues/147), weitere Transformationen mit #145 und #146). Der Kernel
+
+- dreht x und y jedes Achspunkts um das Zentrum und rundet auf 1e-9 m; z und der Bogenwinkel `placement.arcAngle` bleiben, eine gebogene Wand ändert also nur ihre Lage;
+- schreibt nur die `object.json` der gedrehten Wände um, wie beim Verschieben (unbekannte Felder und Reihenfolge bleiben, keine ID); gehostete Fenster und Türen drehen sich mit, ohne Änderung ihrer Datei;
+- lässt Verknüpfungen zwischen mitgedrehten Wänden stehen und löst die zu nicht gedrehten Wänden in beiden Dateien, Ecke und T-Anschluss gleich;
+- ändert bei einem Vielfachen von 360° nichts: keine Datei, kein Undo-Schritt;
+- nennt als ungültige Änderung eine leere Liste („rotating needs at least one 3D Object“), eine unbekannte ID, ein Fenster oder eine Tür allein („… rotates only with its host“), ein Bauteil ohne Achse („… has no axis in plan to rotate“) und Kopien („copies of a rotation come later“); ein Ergebnis mit Validation Error ist blockiert.
+
+Im offenen Projekt dreht der Application Orchestrator (`transform_objects`) auf dem Weg aller Änderungen: Eine angenommene Drehung ist der Undo-Schritt **„Drehen“**, eine blockierte meldet „Die Bauteile wurden nicht gedreht: …“. In der App startet man sie mit **Strg+E** oder aus der Pet Palette am Körper und klickt Drehzentrum, Startrichtung und Zielrichtung, siehe [Bearbeiten nach Archicad](../ui/ui-README.md#bearbeiten-nach-archicad).
+
 ## Ecke verschieben
 
 **Stand:** Gebaut in M2 ([#52](https://github.com/ghostcrawler24/Formwerk/issues/52)); verknüpfte Ecken wandern mit, und das Ziel rastet ein, seit [#54](https://github.com/ghostcrawler24/Formwerk/issues/54).

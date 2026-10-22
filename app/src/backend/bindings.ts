@@ -434,6 +434,24 @@ async selectByCriteria(criteria: Criterion[], storey: string | null) : Promise<R
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Transformieren“ of the components `transform.entityIds`, for now „Drehen“: turns their
+ * axes about `transformation.centre` by `transformation.angle` degrees counter-clockwise in
+ * plan (the Undo Step „Drehen“); the arc angle stays, Subblocks go along, and connections
+ * to walls not turned dissolve. A rotation by 0° changes nothing and is no Undo Step. The
+ * Project Kernel validates the result and writes it unless it is blocked („Die Bauteile
+ * wurden nicht gedreht: …“); the result holds the state of the project afterwards. An error
+ * means there is no open project, an ID names no component with an axis, copies are asked
+ * for (they come later), or the project folder could not be read or written.
+ */
+async transformObjects(transform: ObjectTransform) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("transform_objects", { transform }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -738,6 +756,23 @@ value: ParameterValue | null;
  * Whether the components have different values („verschieden“).
  */
 varied: boolean }
+/**
+ * Input of „Transformieren“, as the UI sends it: which components, how, and into how many
+ * copies.
+ */
+export type ObjectTransform = { 
+/**
+ * The 3D Objects to transform, at least one; their Subblocks go along.
+ */
+entityIds: string[]; 
+/**
+ * What happens to them in plan.
+ */
+transformation: Transformation; 
+/**
+ * 0 transforms the components themselves; copies come later and are an error until then.
+ */
+copies: number }
 /**
  * What an outline of the floor plan shows.
  */
@@ -1242,6 +1277,14 @@ hatchPatterns: SceneHatchPattern[];
  * The pens the cut polygons and outlines name that the Pen Set has, by number.
  */
 pens: ScenePen[] }
+/**
+ * A transformation in plan, as the UI sends it, by its `kind`.
+ */
+export type Transformation = 
+/**
+ * „Drehen“: about `centre`, `[x, y]` in metres, by `angle` degrees counter-clockwise.
+ */
+{ kind: "rotate"; centre: [number, number]; angle: number }
 /**
  * The unit of volumes: cubic metres.
  */

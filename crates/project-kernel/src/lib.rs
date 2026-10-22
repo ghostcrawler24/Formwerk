@@ -26,6 +26,7 @@ mod representation;
 mod restoration;
 mod storey_change;
 mod storey_move;
+mod transform;
 mod validation;
 mod wall_split;
 mod writing;
@@ -72,6 +73,7 @@ pub use representation::{
 };
 pub use restoration::RecordRestoration;
 pub use storey_change::StoreyEntry;
+pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };
