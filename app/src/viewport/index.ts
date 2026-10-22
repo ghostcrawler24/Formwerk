@@ -58,6 +58,7 @@ export {
   ModelViewport,
   modelViewportContent,
   type ModelDisplayMode,
+  type ModelEmission,
   type ModelMaterialContent,
   type ModelMesh,
   type ModelScene,
@@ -66,3 +67,4 @@ export {
   type ModelViewportOptions,
 } from "./ModelViewport";
 export { ModelViewportView, type ModelViewportViewProps } from "./ModelViewportView";
+export { BUILTIN_TEXTURE_PIXELS, builtinTexturePixels } from "./BuiltinTextures";

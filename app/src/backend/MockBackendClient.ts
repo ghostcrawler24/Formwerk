@@ -286,13 +286,24 @@ function mockAttributeParameters(
             ["holz", "Holz"],
             ["daemmung", "Dämmung"],
             ["metall", "Metall"],
+            ["lochblech", "Lochblech"],
+            ["gitterrost", "Gitterrost"],
           ].map(([value, label]) => ({ value: `builtin:${value}`, label })),
         }),
         parameter("textureSize.0", "Texturbreite", "length", positive),
         parameter("textureSize.1", "Texturhöhe", "length", positive),
+        parameter("textureAlpha", "Transparenz aus der Textur", "switch", {
+          optional: true,
+          condition: { key: "texture", values: [null], negated: true },
+        }),
         parameter("roughness", "Rauheit", "number", within(0, 1)),
         parameter("metalness", "Metall", "number", within(0, 1)),
         parameter("transparency", "Transparenz", "number", within(0, 1)),
+        parameter("emission.color", "Leuchtfarbe", "color", { optional: true }),
+        parameter("emission.strength", "Leuchtstärke", "number", {
+          optional: true,
+          min: { value: 0, inclusive: true },
+        }),
       ];
     case "buildingMaterial": {
       const physical = (key: string, label: string) =>
@@ -390,10 +401,16 @@ function withoutRowPositions(value: ParameterValue | null): ParameterValue | nul
 
 /**
  * The value the field `key` of an entry of `kind` has while the entry does not name it, like
- * the kernel's, e.g. a Layer's `wireframe`, `false`; `null`: none.
+ * the kernel's, e.g. a Layer's `wireframe` or a Surface's `textureAlpha`, `false`; `null`: none.
  */
 function mockStandardAttributeValue(kind: CadAttributeKind, key: string): ParameterValue | null {
-  return kind === "layer" && key === "wireframe" ? false : null;
+  switch (`${kind}.${key}`) {
+    case "layer.wireframe":
+    case "surface.textureAlpha":
+      return false;
+    default:
+      return null;
+  }
 }
 
 /** The values a new entry of `kind` starts with, like the kernel's. */

@@ -391,6 +391,28 @@ impl EntryCheck<'_> {
         for field in ["roughness", "metalness", "transparency"] {
             self.number_in(entry, field, 0.0, 1.0);
         }
+        self.optional_boolean(entry, "textureAlpha");
+        self.emission(entry);
+    }
+
+    /// The optional `emission` of a Surface: an object with `color` and a `strength` of at
+    /// least 0 (#188).
+    fn emission(&mut self, entry: &Value) {
+        let Some(emission) = entry.get("emission") else {
+            return;
+        };
+        if !emission.is_object() {
+            self.error("emission must be an object with color and strength");
+            return;
+        }
+        self.color(emission, "color", "emission.");
+        let strength_valid = emission
+            .get("strength")
+            .and_then(Value::as_f64)
+            .is_some_and(|strength| strength.is_finite() && strength >= 0.0);
+        if !strength_valid {
+            self.error("emission.strength must be a number of at least 0");
+        }
     }
 
     fn building_material(&mut self, entry: &Value) {

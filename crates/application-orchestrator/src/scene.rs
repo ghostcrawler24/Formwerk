@@ -192,6 +192,21 @@ pub struct SceneSurface {
     pub metalness: f64,
     /// Transparency from 0 (opaque) to 1.
     pub transparency: f64,
+    /// Whether the alpha of the texture makes its pixels transparent (`textureAlpha`).
+    pub texture_alpha: bool,
+    /// How the Surface glows; `null` without emission.
+    pub emission: Option<SceneEmission>,
+}
+
+/// The glow of a Surface (`emission`, #188): a colour and its strength; with a strength of
+/// 0 it does not glow.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneEmission {
+    /// Colour as `#rrggbb`.
+    pub color: String,
+    /// Strength, at least 0.
+    pub strength: f64,
 }
 
 impl From<&project_kernel::Surface> for SceneSurface {
@@ -205,6 +220,11 @@ impl From<&project_kernel::Surface> for SceneSurface {
             roughness: surface.roughness(),
             metalness: surface.metalness(),
             transparency: surface.transparency(),
+            texture_alpha: surface.texture_alpha(),
+            emission: surface.emission().map(|emission| SceneEmission {
+                color: emission.color().to_string(),
+                strength: emission.strength(),
+            }),
         }
     }
 }

@@ -167,6 +167,20 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
             },
             positive("textureSize.0", "Texturbreite", ParameterKind::Length),
             positive("textureSize.1", "Texturhöhe", ParameterKind::Length),
+            ParameterDefinition {
+                // Off without the field; only with a texture, whose alpha it takes.
+                optional: true,
+                condition: Some(ParameterCondition {
+                    key: "texture".to_string(),
+                    values: vec![None],
+                    negated: true,
+                }),
+                ..parameter(
+                    "textureAlpha",
+                    "Transparenz aus der Textur",
+                    ParameterKind::Switch,
+                )
+            },
             within("roughness", "Rauheit", ParameterKind::Number, 0.0, 1.0),
             within("metalness", "Metall", ParameterKind::Number, 0.0, 1.0),
             within(
@@ -176,6 +190,16 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 0.0,
                 1.0,
             ),
+            // Without both the Surface does not glow (#188).
+            ParameterDefinition {
+                optional: true,
+                ..parameter("emission.color", "Leuchtfarbe", ParameterKind::Color)
+            },
+            ParameterDefinition {
+                optional: true,
+                min: bound(0.0, true),
+                ..parameter("emission.strength", "Leuchtstärke", ParameterKind::Number)
+            },
         ]),
         CadAttributeKind::BuildingMaterial => {
             let physical = |key: &str, label: &str| ParameterDefinition {
@@ -267,6 +291,8 @@ fn texture_label(name: &str) -> &'static str {
         "holz" => "Holz",
         "daemmung" => "Dämmung",
         "metall" => "Metall",
+        "lochblech" => "Lochblech",
+        "gitterrost" => "Gitterrost",
         _ => "Textur",
     }
 }
@@ -359,10 +385,12 @@ pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
 }
 
 /// The value the field `key` of an entry of `kind` has while the entry does not name it,
-/// e.g. a Layer's `wireframe`, `false`; `None` for a field without a standard value.
+/// e.g. a Layer's `wireframe` or a Surface's `textureAlpha`, `false`; `None` for a field
+/// without a standard value.
 fn standard_value(kind: CadAttributeKind, key: &str) -> Option<ParameterValue> {
     match (kind, key) {
         (CadAttributeKind::Layer, "wireframe") => Some(ParameterValue::Switch(false)),
+        (CadAttributeKind::Surface, "textureAlpha") => Some(ParameterValue::Switch(false)),
         _ => None,
     }
 }

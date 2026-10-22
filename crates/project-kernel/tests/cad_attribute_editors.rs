@@ -108,9 +108,12 @@ fn every_kind_lists_the_fields_of_its_entries() {
             "texture",
             "textureSize.0",
             "textureSize.1",
+            "textureAlpha",
             "roughness",
             "metalness",
-            "transparency"
+            "transparency",
+            "emission.color",
+            "emission.strength"
         ]
     );
     assert_eq!(
@@ -490,6 +493,123 @@ fn a_surface_gets_a_supplied_texture_and_its_size() {
     assert_eq!(
         entry(fixture.path(), "cad/surfaces.json", "surface-002")["texture"],
         Value::Null
+    );
+}
+
+/// The value of the parameter `key` among `values`.
+fn value_of<'v>(values: &'v [ParameterSetting], key: &str) -> Option<&'v ParameterValue> {
+    values
+        .iter()
+        .find(|setting| setting.key == key)
+        .and_then(|setting| setting.value.as_ref())
+}
+
+#[test]
+fn a_surface_glows_and_takes_its_transparency_from_a_texture_with_alpha() {
+    let list = cad_attribute_parameter_list(CadAttributeKind::Surface);
+    let texture_alpha = list
+        .iter()
+        .find(|parameter| parameter.key == "textureAlpha")
+        .unwrap();
+    assert_eq!(texture_alpha.label, "Transparenz aus der Textur");
+    assert_eq!(texture_alpha.kind, ParameterKind::Switch);
+    let condition = texture_alpha.condition.as_ref().unwrap();
+    assert_eq!(condition.key, "texture");
+    assert!(
+        !condition.holds(None) && condition.holds(Some(&text("builtin:lochblech"))),
+        "the switch applies only with a texture"
+    );
+    let labels: Vec<(&str, &ParameterKind)> = list
+        .iter()
+        .filter(|parameter| parameter.key.starts_with("emission."))
+        .map(|parameter| (parameter.label.as_str(), &parameter.kind))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            ("Leuchtfarbe", &ParameterKind::Color),
+            ("Leuchtstärke", &ParameterKind::Number)
+        ]
+    );
+    let fixture = new_project();
+    let snapshot = load_project(fixture.path()).unwrap();
+    let beton = snapshot
+        .cad_attributes()
+        .iter()
+        .find(|entry| entry.id() == "surface-001")
+        .unwrap();
+    let values = cad_attribute_values(beton);
+    assert_eq!(
+        value_of(&values, "textureAlpha"),
+        Some(&ParameterValue::Switch(false)),
+        "without the field the texture gives no transparency"
+    );
+    assert_eq!(value_of(&values, "emission.color"), None);
+    assert_eq!(value_of(&values, "emission.strength"), None);
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change(
+            "surface-001",
+            vec![
+                set("texture", text("builtin:lochblech")),
+                set("textureAlpha", ParameterValue::Switch(true)),
+                set("emission.color", text("#ffcc00")),
+                set("emission.strength", number(2.5)),
+            ],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        messages(&outcome)
+    );
+    assert_eq!(
+        entry(fixture.path(), "cad/surfaces.json", "surface-001"),
+        json!({
+            "id": "surface-001", "name": "Beton", "color": "#a6a6a6",
+            "texture": "builtin:lochblech", "textureSize": [1.0, 1.0], "roughness": 0.9,
+            "metalness": 0.0, "transparency": 0.0, "textureAlpha": true,
+            "emission": { "color": "#ffcc00", "strength": 2.5 }
+        })
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let values = cad_attribute_values(
+        snapshot
+            .cad_attributes()
+            .iter()
+            .find(|entry| entry.id() == "surface-001")
+            .unwrap(),
+    );
+    assert_eq!(
+        value_of(&values, "textureAlpha"),
+        Some(&ParameterValue::Switch(true))
+    );
+    assert_eq!(value_of(&values, "emission.color"), Some(&text("#ffcc00")));
+    assert_eq!(value_of(&values, "emission.strength"), Some(&number(2.5)));
+
+    let dark = apply_change(
+        fixture.path(),
+        &change(
+            "surface-001",
+            vec![none("emission.color"), none("emission.strength")],
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        dark.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        messages(&dark)
+    );
+    assert!(
+        entry(fixture.path(), "cad/surfaces.json", "surface-001")
+            .get("emission")
+            .is_none(),
+        "without colour and strength the Surface has no emission"
     );
 }
 

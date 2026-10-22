@@ -565,13 +565,22 @@ fn every_entry_is_checked_for_the_format_of_its_kind() {
 fn a_surface_may_name_only_a_supplied_texture_the_kernel_knows() {
     assert_eq!(
         BUILTIN_TEXTURES,
-        ["beton", "ziegel", "putz", "holz", "daemmung", "metall"]
+        [
+            "beton",
+            "ziegel",
+            "putz",
+            "holz",
+            "daemmung",
+            "metall",
+            "lochblech",
+            "gitterrost"
+        ]
     );
     let fixture = new_project();
     edit(&fixture, "cad/surfaces.json", |json| {
         let surfaces = json["entries"].as_array_mut().unwrap();
-        surfaces[0]["texture"] = "builtin:beton".into();
-        surfaces[1]["texture"] = "builtin:ziegel".into();
+        surfaces[0]["texture"] = "builtin:lochblech".into();
+        surfaces[1]["texture"] = "builtin:gitterrost".into();
         surfaces[2]["texture"] = "builtin:marmor".into();
         surfaces[3]["texture"] = "builtin:".into();
     });
@@ -579,7 +588,7 @@ fn a_surface_may_name_only_a_supplied_texture_the_kernel_knows() {
     assert_eq!(
         error_messages(&fixture),
         [
-            "Surface surface-003 texture builtin:marmor is no supplied texture (beton, ziegel, putz, holz, daemmung, metall)",
+            "Surface surface-003 texture builtin:marmor is no supplied texture (beton, ziegel, putz, holz, daemmung, metall, lochblech, gitterrost)",
             "Surface surface-004 texture must be null or builtin:<name>",
         ]
     );
@@ -602,6 +611,35 @@ fn a_layer_shows_as_wireframe_with_wireframe_true_or_false_and_without_it_as_bef
     assert_eq!(
         error_messages(&fixture),
         ["Layer layer-001 wireframe must be true or false"]
+    );
+}
+
+#[test]
+fn emission_and_texture_alpha_of_a_surface_are_optional_and_checked() {
+    let fixture = new_project();
+    assert_eq!(
+        error_messages(&fixture),
+        Vec::<String>::new(),
+        "the Surfaces of the standard set have neither"
+    );
+    edit(&fixture, "cad/surfaces.json", |json| {
+        let surfaces = json["entries"].as_array_mut().unwrap();
+        surfaces[0]["textureAlpha"] = true.into();
+        surfaces[0]["emission"] = serde_json::json!({ "color": "#ffcc00", "strength": 0 });
+        surfaces[1]["emission"] = serde_json::json!({ "color": "gelb", "strength": 2.5 });
+        surfaces[2]["emission"] = serde_json::json!({ "color": "#ffffff", "strength": -1 });
+        surfaces[3]["textureAlpha"] = "ja".into();
+        surfaces[4]["emission"] = "hell".into();
+    });
+
+    assert_eq!(
+        error_messages(&fixture),
+        [
+            "Surface surface-002 emission.color must be #rrggbb",
+            "Surface surface-003 emission.strength must be a number of at least 0",
+            "Surface surface-004 textureAlpha must be true or false",
+            "Surface surface-005 emission must be an object with color and strength",
+        ]
     );
 }
 

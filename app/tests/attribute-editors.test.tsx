@@ -186,6 +186,43 @@ test("a surface has a colour field and a supplied texture to choose", async () =
   expect(within(texture).getByRole("option", { name: "Ziegel" })).toBeInTheDocument();
 });
 
+test("a surface glows in a colour and strength, and takes its transparency from the texture only with a texture", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const dialog = await openEditor(backend, "Oberflächen", /Beton/);
+  const texture = within(dialog).getByRole("combobox", { name: "Textur" });
+  const alpha = () =>
+    within(dialog).queryByRole("checkbox", { name: "Transparenz aus der Textur" });
+  expect(alpha()).toBeInTheDocument();
+  expect(alpha()).not.toBeChecked();
+
+  fireEvent.change(texture, { target: { value: "" } });
+  expect(alpha()).toBeNull();
+  fireEvent.change(texture, { target: { value: "builtin:lochblech" } });
+  fireEvent.click(alpha()!);
+  fireEvent.change(within(dialog).getByLabelText("Leuchtfarbe"), {
+    target: { value: "#ffcc00" },
+  });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Leuchtstärke" }), {
+    target: { value: "2.5" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+  expect(change).toHaveBeenCalledWith([
+    {
+      action: "change",
+      id: "surface-001",
+      settings: [
+        { key: "texture", value: "builtin:lochblech" },
+        { key: "textureAlpha", value: true },
+        { key: "emission.color", value: "#ffcc00" },
+        { key: "emission.strength", value: 2.5 },
+      ],
+    },
+  ]);
+});
+
 test("a hidden layer takes its walls out of the floor plan, and showing it again brings them back", async () => {
   await openAttributesMenu(musterhausBackend());
   fireEvent.click(screen.getByRole("menuitem", { name: "Layer" }));

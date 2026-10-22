@@ -4,7 +4,8 @@
  * each layer has the colour of its Surface, lit by a soft light from all around and one
  * from the camera. Fully rendered (voll gerendert), each layer has the PBR material of its
  * Surface: the supplied texture by box mapping in the texture size, tinted by the colour,
- * with roughness, metalness and transparency, lit by the sun, which casts shadows on the
+ * with roughness, metalness and transparency, its emission and, with `textureAlpha`, the
+ * transparent pixels of the texture cut out, lit by the sun, which casts shadows on the
  * model and on the ground below it. A component on a Layer shown as wireframe („3D als
  * Drahtmodell“) shows only its edges, in both display modes. Like the floor plan
  * ({@link Viewport}) it is part of the viewport module, the only one that uses three.js,
@@ -92,6 +93,16 @@ export interface ModelSurface {
   readonly metalness?: number;
   /** Transparency from 0 (opaque) to 1; left out: 0. */
   readonly transparency?: number;
+  /** Whether the alpha of the texture makes its pixels transparent; left out: no. */
+  readonly textureAlpha?: boolean;
+  /** How the Surface glows, colour `#rrggbb` and strength; `null` or left out: not. */
+  readonly emission?: ModelEmission | null;
+}
+
+/** The glow of a Surface: its colour as `#rrggbb` and its strength; 0 does not glow. */
+export interface ModelEmission {
+  readonly color: string;
+  readonly strength: number;
 }
 
 /**
@@ -110,6 +121,13 @@ export interface ModelMaterialContent {
   readonly metalness: number;
   /** 1 − transparency. */
   readonly opacity: number;
+  /** How it glows; `null`: not, also for an emission of strength 0. */
+  readonly emission: ModelEmission | null;
+  /**
+   * Whether the transparent pixels of its texture are cut out: `textureAlpha` with a texture
+   * it shows.
+   */
+  readonly textureAlpha: boolean;
 }
 
 /**
@@ -435,6 +453,8 @@ export class ModelViewport {
                 roughness: surface.roughness,
                 metalness: surface.metalness,
                 opacity: 1 - surface.transparency,
+                emission: surface.emission,
+                textureAlpha: surface.textureAlpha,
               },
             }
           : {}),
@@ -723,27 +743,46 @@ export class ModelViewport {
     let material = this.#pbrMaterials.get(surface);
     if (material === undefined) {
       const transparent = surface.transparency > 0;
+      const emission = surface.emission;
       material = new MeshStandardMaterial({
         color: new Color(surface.color),
-        map: surface.texture === null ? null : this.#texture(surface.texture),
+        map:
+          surface.texture === null
+            ? null
+            : this.#texture(surface.texture, surface.textureAlpha),
         roughness: surface.roughness,
         metalness: surface.metalness,
         transparent,
         opacity: 1 - surface.transparency,
         // What lies behind a transparent layer stays visible.
         depthWrite: !transparent,
+        // The transparent pixels of the texture are cut out, also from the shadow.
+        alphaTest: surface.textureAlpha ? 0.5 : 0,
+        ...(emission === null
+          ? {}
+          : { emissive: new Color(emission.color), emissiveIntensity: emission.strength }),
       });
       this.#pbrMaterials.set(surface, material);
     }
     return material;
   }
 
-  /** The picture of the supplied texture `name`, repeated across the faces. */
-  #texture(name: string): Texture {
-    let texture = this.#textures.get(name);
+  /**
+   * The picture of the supplied texture `name`, repeated across the faces; with `alpha` its
+   * transparent pixels stay transparent, without it every pixel is opaque.
+   */
+  #texture(name: string, alpha: boolean): Texture {
+    const key = alpha ? `${name} alpha` : name;
+    let texture = this.#textures.get(key);
     if (texture === undefined) {
+      const pixels = builtinTexturePixels(name);
+      if (pixels !== undefined && !alpha) {
+        for (let at = 3; at < pixels.length; at += 4) {
+          pixels[at] = 255;
+        }
+      }
       const data = new DataTexture(
-        builtinTexturePixels(name) ?? null,
+        pixels ?? null,
         BUILTIN_TEXTURE_PIXELS,
         BUILTIN_TEXTURE_PIXELS,
         RGBAFormat,
@@ -754,7 +793,7 @@ export class ModelViewport {
       data.generateMipmaps = true;
       data.needsUpdate = true;
       texture = data;
-      this.#textures.set(name, texture);
+      this.#textures.set(key, texture);
     }
     return texture;
   }
@@ -797,19 +836,30 @@ interface ResolvedSurface {
   readonly roughness: number;
   readonly metalness: number;
   readonly transparency: number;
+  /** Whether the texture's transparent pixels are cut out: only with a texture. */
+  readonly textureAlpha: boolean;
+  /** `null` also for a strength of 0, which does not glow. */
+  readonly emission: ModelEmission | null;
 }
 
 /** Where the sun stands, seen from the model: south-west and high up. */
 const SUN_DIRECTION = new Vector3(-0.6, -0.8, 1.6).normalize();
 
 function resolveSurface(surface: ModelSurface): ResolvedSurface {
+  const texture = builtinTextureName(surface.texture);
+  const emission = surface.emission ?? null;
   return {
     color: surface.color,
-    texture: builtinTextureName(surface.texture),
+    texture,
     textureSize: surface.textureSize ?? [1, 1],
     roughness: surface.roughness ?? 1,
     metalness: surface.metalness ?? 0,
     transparency: surface.transparency ?? 0,
+    textureAlpha: texture !== null && (surface.textureAlpha ?? false),
+    emission:
+      emission === null || !(emission.strength > 0)
+        ? null
+        : { color: emission.color, strength: emission.strength },
   };
 }
 

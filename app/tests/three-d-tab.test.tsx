@@ -39,6 +39,8 @@ function musterhausBackend(): MockBackendClient {
       roughness: 0.8,
       metalness: 0,
       transparency: 0,
+      textureAlpha: false,
+      emission: null,
     },
   ];
   project.scenes = [
@@ -175,6 +177,8 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
     roughness: 0.8,
     metalness: 0,
     opacity: 1,
+    emission: null,
+    textureAlpha: false,
   });
 
   // Away to the floor plan and back: the tab keeps its display mode.

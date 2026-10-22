@@ -329,7 +329,9 @@ impl WallLayer {
 
 /// Every Surface of `cad/surfaces.json` whose values are readable, in the order of the
 /// file: `color` a string, `texture` `null` or a string, `textureSize` two numbers, and
-/// `roughness`, `metalness` and `transparency` numbers. Validity is up to validation.
+/// `roughness`, `metalness` and `transparency` numbers; `textureAlpha`, if given, a bool,
+/// and `emission`, if given, a string `color` and a number `strength`. Validity is up to
+/// validation.
 pub fn derive_surfaces(snapshot: &ProjectSnapshot) -> Vec<Surface> {
     snapshot
         .cad_attributes()
@@ -350,6 +352,17 @@ pub fn derive_surfaces(snapshot: &ProjectSnapshot) -> Vec<Surface> {
                 roughness: number_field(json, "roughness")?,
                 metalness: number_field(json, "metalness")?,
                 transparency: number_field(json, "transparency")?,
+                texture_alpha: match json.get("textureAlpha") {
+                    None => false,
+                    Some(texture_alpha) => texture_alpha.as_bool()?,
+                },
+                emission: match json.get("emission") {
+                    None => None,
+                    Some(emission) => Some(Emission {
+                        color: string_field(emission, "color")?.to_string(),
+                        strength: number_field(emission, "strength")?,
+                    }),
+                },
             })
         })
         .collect()
@@ -366,6 +379,8 @@ pub struct Surface {
     roughness: f64,
     metalness: f64,
     transparency: f64,
+    texture_alpha: bool,
+    emission: Option<Emission>,
 }
 
 impl Surface {
@@ -405,6 +420,37 @@ impl Surface {
     /// Transparency from 0 (opaque) to 1.
     pub fn transparency(&self) -> f64 {
         self.transparency
+    }
+
+    /// Whether the alpha of the texture makes its pixels transparent (`textureAlpha`, off
+    /// without the field).
+    pub fn texture_alpha(&self) -> bool {
+        self.texture_alpha
+    }
+
+    /// How the Surface glows (`emission`); `None` without one.
+    pub fn emission(&self) -> Option<&Emission> {
+        self.emission.as_ref()
+    }
+}
+
+/// The glow of a Surface (`emission` of `cad/surfaces.json`, #188): a colour and its
+/// strength. With a strength of 0 it does not glow.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Emission {
+    color: String,
+    strength: f64,
+}
+
+impl Emission {
+    /// Colour as `#rrggbb`.
+    pub fn color(&self) -> &str {
+        &self.color
+    }
+
+    /// Strength, at least 0.
+    pub fn strength(&self) -> f64 {
+        self.strength
     }
 }
 

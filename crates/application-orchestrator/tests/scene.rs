@@ -5,7 +5,7 @@ use std::fs;
 
 use application_orchestrator::{
     CadAttributeEdit, ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind,
-    ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneHatchLine,
+    ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneEmission, SceneHatchLine,
     SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall, WallConnections,
     WallEnd, WallEndRef,
 };
@@ -332,6 +332,8 @@ fn the_scene_holds_one_mesh_per_layer_with_its_surface_and_the_table_of_the_surf
                 roughness: 0.8,
                 metalness: 0.0,
                 transparency: 0.0,
+                texture_alpha: false,
+                emission: None,
             },
             SceneSurface {
                 id: "surface-concrete".to_string(),
@@ -342,10 +344,57 @@ fn the_scene_holds_one_mesh_per_layer_with_its_surface_and_the_table_of_the_surf
                 roughness: 0.9,
                 metalness: 0.0,
                 transparency: 0.0,
+                texture_alpha: false,
+                emission: None,
             },
         ],
         "the Surfaces the meshes of the Storey use, in the order of first use"
     );
+}
+
+#[test]
+fn a_surface_of_the_scene_carries_its_emission_and_whether_it_takes_the_alpha_of_its_texture() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let surfaces = fs::read_to_string(project.path().join("cad/surfaces.json")).unwrap();
+    let plaster = r#""roughness": 0.8,"#;
+    assert_eq!(surfaces.matches(plaster).count(), 1);
+    project.write(
+        "cad/surfaces.json",
+        surfaces.replace(
+            plaster,
+            r##""roughness": 0.8, "textureAlpha": true,
+      "emission": { "color": "#ffcc00", "strength": 2.5 },"##,
+        ),
+    );
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.diagnostics, []);
+    let surfaces = &state.scenes[0].surfaces;
+    assert_eq!(
+        surfaces
+            .iter()
+            .map(|surface| (
+                surface.id.as_str(),
+                surface.texture_alpha,
+                surface.emission.clone()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "surface-plaster",
+                true,
+                Some(SceneEmission {
+                    color: "#ffcc00".to_string(),
+                    strength: 2.5
+                })
+            ),
+            ("surface-concrete", false, None),
+        ]
+    );
+    assert_eq!(&state.all_storeys_scene.surfaces, surfaces);
 }
 
 #[test]

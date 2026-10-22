@@ -1165,6 +1165,19 @@ foregroundPen: number;
  */
 backgroundPen: number | null }
 /**
+ * The glow of a Surface (`emission`, #188): a colour and its strength; with a strength of
+ * 0 it does not glow.
+ */
+export type SceneEmission = { 
+/**
+ * Colour as `#rrggbb`.
+ */
+color: string; 
+/**
+ * Strength, at least 0.
+ */
+strength: number }
+/**
  * One family of parallel lines of a Hatch Pattern.
  */
 export type SceneHatchLine = { 
@@ -1314,7 +1327,15 @@ metalness: number;
 /**
  * Transparency from 0 (opaque) to 1.
  */
-transparency: number }
+transparency: number; 
+/**
+ * Whether the alpha of the texture makes its pixels transparent (`textureAlpha`).
+ */
+textureAlpha: boolean; 
+/**
+ * How the Surface glows; `null` without emission.
+ */
+emission: SceneEmission | null }
 /**
  * A wall of a Storey's scene, from the Project Kernel's typed wall parameters (ADR 0004).
  */

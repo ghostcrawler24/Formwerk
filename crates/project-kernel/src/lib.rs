@@ -57,7 +57,7 @@ pub use corner_move::CornerMove;
 pub use creation::create_project;
 pub use criteria::{Criterion, select_by_criteria};
 pub use derivation::{
-    BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
+    BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs, Emission,
     GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
     WallLayer, WallParameters, derive_project_outputs, derive_surfaces, derive_wall_parameters,
 };

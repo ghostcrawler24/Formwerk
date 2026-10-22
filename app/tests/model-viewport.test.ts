@@ -4,7 +4,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { mockWallMesh } from "../src/backend/MockBackendClient";
 import {
   boxMappingUvs,
+  builtinTexturePixels,
   MODEL_DEFAULT_COLOR,
+  type ModelScene,
   ModelViewport,
   modelViewportContent,
   type ModelViewportOptions,
@@ -224,6 +226,8 @@ test("fully rendered, each layer gets the PBR material of its Surface with textu
         roughness: 0.8,
         metalness: 0,
         opacity: 1,
+        emission: null,
+        textureAlpha: false,
       },
       faces: true,
       edges: false,
@@ -232,7 +236,15 @@ test("fully rendered, each layer gets the PBR material of its Surface with textu
       entityId: "wall-001",
       layerIndex: 1,
       color: "#8a8f96",
-      material: { texture: null, textureSize: [1, 1], roughness: 0.3, metalness: 1, opacity: 0.5 },
+      material: {
+        texture: null,
+        textureSize: [1, 1],
+        roughness: 0.3,
+        metalness: 1,
+        opacity: 0.5,
+        emission: null,
+        textureAlpha: false,
+      },
       faces: true,
       edges: false,
     },
@@ -256,7 +268,15 @@ test("the display mode stays for a new scene, and a Surface without material val
     entityId: "wall-002",
     layerIndex: 0,
     color: MODEL_DEFAULT_COLOR,
-    material: { texture: null, textureSize: [1, 1], roughness: 1, metalness: 0, opacity: 1 },
+    material: {
+      texture: null,
+      textureSize: [1, 1],
+      roughness: 1,
+      metalness: 0,
+      opacity: 1,
+      emission: null,
+      textureAlpha: false,
+    },
     faces: true,
     edges: false,
   });
@@ -284,7 +304,7 @@ test("box mapping projects each vertex along the main axis of its normal, in rep
 });
 
 test("each supplied texture the Project Kernel knows renders with its picture", () => {
-  const names = ["beton", "ziegel", "putz", "holz", "daemmung", "metall"];
+  const names = ["beton", "ziegel", "putz", "holz", "daemmung", "metall", "lochblech", "gitterrost"];
   const { viewport, host } = openViewport();
   const wall = mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 });
   viewport.setScene({
@@ -296,5 +316,58 @@ test("each supplied texture the Project Kernel knows renders with its picture", 
 
   expect(modelViewportContent(host)!.layers.map((layer) => layer.material?.texture)).toEqual(
     names,
+  );
+});
+
+test("fully rendered, a Surface glows in the colour and strength of its emission and takes its transparency from the alpha of its texture", () => {
+  const { viewport, host } = openViewport();
+  const [plaster, steel] = texturedWall().surfaces;
+  const scene: ModelScene = {
+    ...texturedWall(),
+    surfaces: [
+      {
+        ...plaster!,
+        texture: "builtin:lochblech",
+        textureAlpha: true,
+        emission: { color: "#ffcc00", strength: 2.5 },
+      },
+      // Strength 0 glows not, and without a texture there is no alpha to take.
+      { ...steel!, textureAlpha: true, emission: { color: "#ffffff", strength: 0 } },
+    ],
+  };
+  viewport.setScene(scene);
+
+  viewport.setDisplayMode("rendered");
+
+  expect(
+    modelViewportContent(host)!.layers.map(({ material }) => [
+      material?.texture,
+      material?.emission,
+      material?.textureAlpha,
+    ]),
+  ).toEqual([
+    ["lochblech", { color: "#ffcc00", strength: 2.5 }, true],
+    [null, null, false],
+  ]);
+  viewport.setDisplayMode("shaded");
+  expect(modelViewportContent(host)!.layers.map((layer) => layer.material)).toEqual([
+    undefined,
+    undefined,
+  ]);
+});
+
+test("the supplied textures Lochblech and Gitterrost have transparent pixels, the others none", () => {
+  /** Whether the picture of `name` has pixels with an alpha below 255, and opaque ones. */
+  const alpha = (name: string) => {
+    const alphas = Array.from(builtinTexturePixels(name)!).filter((_, index) => index % 4 === 3);
+    return { transparent: alphas.some((value) => value < 255), opaque: alphas.includes(255) };
+  };
+
+  expect(["lochblech", "gitterrost"].map(alpha)).toEqual([
+    { transparent: true, opaque: true },
+    { transparent: true, opaque: true },
+  ]);
+  expect(["beton", "ziegel", "putz", "holz", "daemmung", "metall"].map(alpha)).toEqual(
+    Array(6).fill({ transparent: false, opaque: true }),
   );
 });

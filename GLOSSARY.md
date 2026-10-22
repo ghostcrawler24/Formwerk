@@ -126,7 +126,7 @@ CAD Attribute, das 2D und 3D verbindet: Schnittschraffur, Stifte der Schnittflä
 _Avoid_: Material
 
 **Surface (Oberfläche)**:
-Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz.
+Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz, Emission (Leuchten); Transparenz auch aus dem Alphakanal der Textur.
 
 **Hatch Pattern (Schraffur-Muster)**:
 Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut.
