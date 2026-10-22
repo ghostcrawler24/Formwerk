@@ -505,6 +505,27 @@ async trimWall(wallTrim: WallTrim) : Promise<Result<ChangeResult, ErrorMessage>>
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Teilen“: splits each of the walls `entityIds` that the infinite line through the two
+ * points `line` (`[[x, y], [x, y]]` in metres in plan) crosses, at each crossing of its
+ * reference line strictly between its ends; an arc wall where the line crosses its arc, each
+ * part with its share of the arc angle (the Undo Step „Teilen“). Each wall keeps its ID up
+ * to its first cut, each further part is a new wall; the parts are connected, the
+ * connections of the old end go over to the last part, and windows and doors go into the
+ * part in which their centre lies. The Project Kernel validates the result and writes it
+ * unless it is blocked („Die Bauteile wurden nicht geteilt: …“); the result holds the state
+ * of the project afterwards and a Change Entry per wall. An error means there is no open
+ * project, no ID or one that names no wall, a line of two same points, a line that crosses
+ * none of the walls, or the project folder could not be read or written.
+ */
+async splitObjects(entityIds: string[], line: [([number, number]), ([number, number])]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("split_objects", { entityIds, line }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

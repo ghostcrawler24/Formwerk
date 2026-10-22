@@ -1,5 +1,5 @@
 //! Changes to the open project: „Wand anlegen“, „Verschieben“, „Ecke verschieben“, „Wand teilen“,
-//! „Löschen“, „Ecken zusammenfügen“, „Bezugsseite umschalten“, „Stutzen“,
+//! „Löschen“, „Ecken zusammenfügen“, „Bezugsseite umschalten“, „Stutzen“, „Teilen“,
 //! Rückgängig and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates
 //! it and decides whether it is written or blocked; the orchestrator passes the input on,
 //! keeps the Undo Steps and reloads the project through the kernel afterwards.
@@ -367,6 +367,32 @@ impl Orchestrator {
             point: trim.point,
         });
         self.apply(&change, "Stutzen", "Die Wand wurde nicht gestutzt")
+    }
+
+    /// „Teilen“: splits each of the walls `entity_ids` of the open project that the infinite
+    /// line through the two points `line` (`[[x, y]; 2]` in metres) crosses, at each
+    /// crossing of its reference line strictly between its ends, through „Änderung anwenden“
+    /// of the Project Kernel; an arc wall where the line crosses its arc, each part with its
+    /// share of the arc angle. Each wall keeps its ID up to its first cut, each further part
+    /// is a new wall; the parts are connected, the connections of the old end go over to the
+    /// last part, as with „Wand teilen“. An accepted split is one Undo Step „Teilen“ for all
+    /// of them, with a Change Entry per wall.
+    ///
+    /// A split the kernel blocks (e.g. an opening that no longer fits into its part) is a
+    /// result with [`ChangeStatus::Blocked`] („Die Bauteile wurden nicht geteilt: …“). An
+    /// error means there is no open project, no ID, an ID that names no wall, a line of two
+    /// same points, a line that crosses none of the walls, or the kernel could not read or
+    /// write the project folder.
+    pub fn split_objects(
+        &mut self,
+        entity_ids: &[String],
+        line: [[f64; 2]; 2],
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::SplitObjects {
+            entity_ids: entity_ids.to_vec(),
+            line,
+        };
+        self.apply(&change, "Teilen", "Die Bauteile wurden nicht geteilt")
     }
 
     /// The common path of every change to the open project: the kernel applies `change`;

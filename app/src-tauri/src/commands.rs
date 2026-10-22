@@ -543,6 +543,29 @@ pub fn trim_wall(
         .map_err(ErrorMessage::from)
 }
 
+/// „Teilen“: splits each of the walls `entityIds` that the infinite line through the two
+/// points `line` (`[[x, y], [x, y]]` in metres in plan) crosses, at each crossing of its
+/// reference line strictly between its ends; an arc wall where the line crosses its arc, each
+/// part with its share of the arc angle (the Undo Step „Teilen“). Each wall keeps its ID up
+/// to its first cut, each further part is a new wall; the parts are connected, the
+/// connections of the old end go over to the last part, and windows and doors go into the
+/// part in which their centre lies. The Project Kernel validates the result and writes it
+/// unless it is blocked („Die Bauteile wurden nicht geteilt: …“); the result holds the state
+/// of the project afterwards and a Change Entry per wall. An error means there is no open
+/// project, no ID or one that names no wall, a line of two same points, a line that crosses
+/// none of the walls, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn split_objects(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+    line: [[f64; 2]; 2],
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .split_objects(&entity_ids, line)
+        .map_err(ErrorMessage::from)
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

@@ -11,7 +11,7 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 /// Below this sine of the angle between the two axes they count as parallel. The UI greys
 /// „Ecken zusammenfügen“ out by the same rule (`PARALLEL_SINE` in
 /// `app/src/workspace/CornerJoin.ts`); change both together.
-const PARALLEL_SINE: f64 = 1e-9;
+pub(crate) const PARALLEL_SINE: f64 = 1e-9;
 
 /// The records of the walls `wall_ids` joined at the intersection of their axes: the two
 /// walls in the order given, then those of the walls that lose a connection to a moved end.

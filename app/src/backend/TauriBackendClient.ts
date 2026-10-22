@@ -172,4 +172,11 @@ export class TauriBackendClient implements BackendClient {
   trimWall(wallTrim: WallTrim): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.trimWall(wallTrim);
   }
+
+  splitObjects(
+    entityIds: string[],
+    line: [[number, number], [number, number]],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.splitObjects(entityIds, line);
+  }
 }

@@ -477,4 +477,21 @@ export interface BackendClient {
    * wall crosses are an error with the kernel's text, and nothing is written.
    */
   trimWall(wallTrim: WallTrim): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Teilen“: splits each of the walls `entityIds` that the infinite line through the two
+   * points `line`, `[[x, y], [x, y]]` in metres in plan, crosses, at each crossing of its
+   * reference line strictly between its ends; an arc wall where the line crosses its arc, each
+   * part with its share of the arc angle. Each wall keeps its ID up to its first cut, each
+   * further part is a new wall (e.g. `wall-004`); the parts are connected, the connections
+   * of the old end go over to the last part, as with {@link splitWall}. A wall the line
+   * does not cross stays. Accepted, it is the Undo Step „Teilen“ with a Change Entry per
+   * wall; blocked, `message` reads „Die Bauteile wurden nicht geteilt: …“. No ID, an ID that
+   * is no wall, a line of two same points and a line that crosses none of the walls are an
+   * error with the kernel's text („invalid change: …“), and nothing is written.
+   */
+  splitObjects(
+    entityIds: string[],
+    line: [[number, number], [number, number]],
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
 }

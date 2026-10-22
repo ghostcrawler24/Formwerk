@@ -46,6 +46,7 @@ import {
   type SelectionMethod,
 } from "./Selection";
 import { useStoreyMoveAction, type StoreyMoveTarget } from "./StoreyMoveDialog";
+import { useSplitLineMode } from "./SplitLineMode";
 import { useSplitMode } from "./SplitMode";
 import { useStepThrough } from "./StepThrough";
 import { useTrim } from "./Trim";
@@ -327,6 +328,13 @@ export function useTools({
   const corner = useCornerMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const split = useSplitMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const offset = useOffsetMode({ walls: scene.walls, aids: tracked, handleChange: finished });
+  const splitLine = useSplitLineMode({
+    selection,
+    walls: scene.walls,
+    aids: tracked,
+    onStart: () => cancelEdit(),
+    handleChange: finished,
+  });
   const userOrigin = useUserOriginMode({
     walls: scene.walls,
     aids: tracked,
@@ -395,7 +403,7 @@ export function useTools({
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
    */
-  const modes: readonly EditMode[] = [move, rotate, mirror, corner, split, offset];
+  const modes: readonly EditMode[] = [move, rotate, mirror, corner, split, offset, splitLine];
   const editing = modes.find((mode) => mode.active);
   const [palette, setPalette] = useState<OpenPalette | null>(null);
   // The palette goes with the end of the action on, e.g. with Enter in the Eingabefeld.
@@ -464,6 +472,12 @@ export function useTools({
         start: (_pointer, hotspot) => split.start(hotspot),
       },
       moving,
+      {
+        name: "Teilen",
+        shortcut: null,
+        refusal: () => null,
+        start: (_pointer, hotspot) => splitLine.start(hotspot.point),
+      },
     ],
     body: [
       moving,

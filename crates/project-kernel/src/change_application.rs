@@ -19,6 +19,7 @@ use crate::object_parameters::{ParameterSetting, change_object_parameters};
 use crate::project_settings::change_project_settings;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::{restore_records, undo_and_redo};
+use crate::split_objects::split_objects;
 use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::storey_move::move_to_storeys;
 use crate::transform::{ObjectTransform, transform_objects};
@@ -151,6 +152,20 @@ pub enum ProjectChange {
     /// not between the ends and no crossing wall are an invalid change; a window or door in
     /// the part cut off is blocked.
     TrimWall(WallTrim),
+    /// „Teilen“: each wall of `entity_ids` (at least one) whose reference line the infinite
+    /// line through the two points `line` (`[[x, y]; 2]` in metres) crosses, strictly
+    /// between its ends, is split at each crossing; an arc wall where the line crosses its
+    /// arc, each part with its share of the arc angle. The wall keeps its ID up to the first
+    /// cut, each further part is a new wall with the same record. The rules at each cut are
+    /// those of [`ProjectChange::SplitWall`]: the parts are connected there, the connections
+    /// of the old end go over to the last part, windows and doors go into the part in which
+    /// their centre lies. A wall the line does not cross stays. No ID, an ID that is no wall,
+    /// a line of two same points and a line that crosses none of the walls are an invalid
+    /// change; an opening that no longer fits into its part is blocked.
+    SplitObjects {
+        entity_ids: Vec<String>,
+        line: [[f64; 2]; 2],
+    },
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
     /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
@@ -357,6 +372,9 @@ pub fn apply_change(
         } => move_to_storeys(&snapshot, entity_ids, storeys, *copy),
         ProjectChange::TransformObjects(transform) => transform_objects(&snapshot, transform),
         ProjectChange::TrimWall(trim) => trim_wall(&snapshot, trim),
+        ProjectChange::SplitObjects { entity_ids, line } => {
+            split_objects(&snapshot, entity_ids, *line)
+        }
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
         }

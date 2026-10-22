@@ -141,7 +141,7 @@ test("at an end the palette offers „Ecke verschieben“, on, and „Verschiebe
   expect(palette()).toBeNull();
 });
 
-test("on the reference line the palette offers „Wand teilen“, on, and „Verschieben“; Escape closes it with the action", async () => {
+test("on the reference line the palette offers „Wand teilen“, on, „Verschieben“ and „Teilen“; Escape closes it with the action", async () => {
   const plan = await openPlan(musterhausBackend());
   const statusbar = screen.getByRole("contentinfo");
   fireEvent.click(plan, ON_WALL_002);
@@ -150,6 +150,7 @@ test("on the reference line the palette offers „Wand teilen“, on, and „Ver
   expect(entries()).toEqual([
     { name: "Wand teilen", active: true },
     { name: "Verschieben", active: false },
+    { name: "Teilen", active: false },
   ]);
 
   fireEvent.keyDown(document.body, { key: "Escape" });
