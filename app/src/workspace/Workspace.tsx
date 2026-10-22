@@ -24,6 +24,7 @@ import {
 } from "./ObjectSettingsDialog";
 import { ProjectActions } from "./ProjectActions";
 import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSettingsDialog";
+import type { SelectionMethod } from "./Selection";
 import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
 import { Statusbar } from "./Statusbar";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
@@ -76,6 +77,9 @@ export function Workspace({
   // The input aids (Eingabehilfen), e.g. the switch „Fang“, for every tab and the session;
   // not in the project, nor stored.
   const [inputAids, setInputAids] = useState<InputAids>(DEFAULT_INPUT_AIDS);
+  // How a rectangle of „Auswahl“ selects, for every floor plan and the session; not in the
+  // project. „berührt“ at the start.
+  const [selectionMethod, setSelectionMethod] = useState<SelectionMethod>("touched");
   // The tab of the floor plan shown last, for Tab in 3D.
   const lastFloorPlan = useRef<string | null>(null);
   const viewSwitch = useMemo(
@@ -108,6 +112,8 @@ export function Workspace({
         setLineWeight,
         inputAids,
         setInputAids,
+        selectionMethod,
+        setSelectionMethod,
         settingsTarget,
         openSettings: setSettingsTarget,
       }),
@@ -124,6 +130,7 @@ export function Workspace({
       lineWeights,
       setLineWeight,
       inputAids,
+      selectionMethod,
       settingsTarget,
     ],
   );
@@ -163,6 +170,8 @@ function workspaceRegistrations({
   setLineWeight,
   inputAids,
   setInputAids,
+  selectionMethod,
+  setSelectionMethod,
   settingsTarget,
   openSettings,
 }: {
@@ -180,6 +189,8 @@ function workspaceRegistrations({
   setLineWeight: (storeyId: string, lineWeight: ViewportLineWeight) => void;
   inputAids: InputAids;
   setInputAids: (update: (aids: InputAids) => InputAids) => void;
+  selectionMethod: SelectionMethod;
+  setSelectionMethod: (method: SelectionMethod) => void;
   settingsTarget: SettingsTarget;
   openSettings: (target: SettingsTarget) => void;
 }): Registration[] {
@@ -235,6 +246,8 @@ function workspaceRegistrations({
               onUserOriginChange={(userOrigin) =>
                 setInputAids((aids) => ({ ...aids, userOrigin }))
               }
+              selectionMethod={selectionMethod}
+              onSelectionMethodChange={setSelectionMethod}
               handleChange={handleChange}
               onOpenSettings={openSettings}
               lineWeight={lineWeights.get(storey.id) ?? "pen"}

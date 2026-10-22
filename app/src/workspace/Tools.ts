@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { SceneWall } from "../backend/BackendClient";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type {
   PreviewShape,
@@ -33,7 +33,12 @@ import {
   type SettingsTarget,
 } from "./ObjectSettingsDialog";
 import { useReferenceSideAction } from "./ReferenceSide";
-import { useSelection, type SelectableScene } from "./Selection";
+import {
+  SELECTION_METHODS,
+  useSelection,
+  type SelectableScene,
+  type SelectionMethod,
+} from "./Selection";
 import { useSplitMode } from "./SplitMode";
 import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
@@ -188,7 +193,9 @@ export interface Tools {
  *
  * With exactly one wall selected, the infobox shows its thickness, height and Reference
  * Side, and a change there cancels a begun mode first; with „Wand“ on, those of the next
- * wall from the Werkzeug-Voreinstellungen (see {@link useWallInfobox}).
+ * wall from the Werkzeug-Voreinstellungen (see {@link useWallInfobox}). With „Auswahl“ on,
+ * it shows first the field „Auswahlmethode“: how a rectangle selects, `selectionMethod`,
+ * which the caller keeps for the session and changes on `onSelectionMethodChange`.
  */
 export function useTools({
   storeyId,
@@ -196,6 +203,8 @@ export function useTools({
   cancelInputSignal,
   aids,
   onUserOriginChange,
+  selectionMethod,
+  onSelectionMethodChange,
   handleChange,
   onOpenSettings,
 }: {
@@ -209,12 +218,30 @@ export function useTools({
   aids: InputAids;
   /** Takes a new user origin (Benutzerursprung), `null` for the project zero point. */
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
+  /** How a rectangle of „Auswahl“ selects (Auswahlmethode). */
+  selectionMethod: SelectionMethod;
+  onSelectionMethodChange: (method: SelectionMethod) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
 }): Tools {
   const contract = useLayoutContract();
   const [tool, setTool] = useState<Tool>("selection");
-  const selection = useSelection(scene);
+  const selection = useSelection(scene, selectionMethod);
+  // With „Auswahl“ on, its method is the field „Auswahlmethode“ of the infobox.
+  useInfobox(
+    tool === "selection"
+      ? [
+          {
+            kind: "choice",
+            id: "selection-method",
+            label: "Auswahlmethode",
+            value: selectionMethod,
+            options: SELECTION_METHODS,
+            onChoose: (value) => onSelectionMethodChange(value as SelectionMethod),
+          },
+        ]
+      : [],
+  );
   // The track of this tab; the tools get it with the input aids.
   const [track, setTrack] = useState<TrackState>(EMPTY_TRACK);
   const { points: keptPoints, wall: trackWall } = track;

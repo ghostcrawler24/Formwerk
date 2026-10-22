@@ -30,6 +30,7 @@ import {
   Group,
   Line,
   LineBasicMaterial,
+  LineDashedMaterial,
   LineSegments,
   Mesh,
   MeshBasicMaterial,
@@ -244,10 +245,15 @@ export interface PreviewLine {
   readonly end: ProjectPoint;
 }
 
-/** A rectangle of the preview from two opposite corners, e.g. the one a drag spans. */
+/**
+ * A rectangle of the preview from two opposite corners, e.g. the one a drag spans; with
+ * `dashed` its outline is dashed ({@link DASH_PIXELS} on, {@link GAP_PIXELS} off, at every
+ * zoom), otherwise solid.
+ */
 export interface PreviewRectangle {
   readonly kind: "rectangle";
   readonly corners: readonly [ProjectPoint, ProjectPoint];
+  readonly dashed?: boolean;
 }
 
 /**
@@ -569,6 +575,9 @@ const SCREEN_BOUND_PREVIEW: ReadonlySet<PreviewShape["kind"]> = new Set([
   "dimension",
   "label",
 ]);
+/** The dashes of a dashed preview rectangle and the gaps between them, in px on the screen. */
+export const DASH_PIXELS = 6;
+export const GAP_PIXELS = 4;
 /** A press of the primary button that moves farther than this, in px, is a drag. */
 const DRAG_PIXELS = 4;
 /** A click as close as this to an end point of an axis, in px on the screen, hits it. */
@@ -650,6 +659,8 @@ export class Viewport {
   readonly #previewMaterial: LineBasicMaterial;
   /** Guide lines: the colour of the preview, paler, so the line being drawn stands out. */
   readonly #guideMaterial: LineBasicMaterial;
+  /** Dashed preview rectangles: the colour of the preview, dashes as long at every zoom. */
+  readonly #dashedPreviewMaterial: LineDashedMaterial;
   #preview: readonly PreviewShape[] = [];
   /**
    * The hint texts of the snap markers and the texts of the dimension lines of the preview,
@@ -756,6 +767,10 @@ export class Viewport {
       depthTest: false,
     });
     this.#previewMaterial = new LineBasicMaterial({
+      color: colour("--accent", "#0a84ff"),
+      depthTest: false,
+    });
+    this.#dashedPreviewMaterial = new LineDashedMaterial({
       color: colour("--accent", "#0a84ff"),
       depthTest: false,
     });
@@ -1035,6 +1050,7 @@ export class Viewport {
     this.#clearPreview();
     this.#previewMaterial.dispose();
     this.#guideMaterial.dispose();
+    this.#dashedPreviewMaterial.dispose();
     this.#clearGrid();
     this.#gridMajorMaterial.dispose();
     this.#gridMinorMaterial.dispose();
@@ -1527,6 +1543,9 @@ export class Viewport {
   /** Points the camera at what the view shows: straight down, x right, y up. */
   #updateCamera(): void {
     const camera = this.#camera;
+    // The dashes are measured along the line in metres: so many px at this zoom.
+    this.#dashedPreviewMaterial.dashSize = DASH_PIXELS / this.#pixelsPerMetre;
+    this.#dashedPreviewMaterial.gapSize = GAP_PIXELS / this.#pixelsPerMetre;
     const halfWidth = this.#width / 2 / this.#pixelsPerMetre;
     const halfHeight = this.#height / 2 / this.#pixelsPerMetre;
     camera.left = -halfWidth;
@@ -1834,6 +1853,12 @@ export class Viewport {
       const geometry = new BufferGeometry().setFromPoints(
         previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
       );
+      if (shape.kind === "rectangle" && shape.dashed === true) {
+        const line = new Line(geometry, this.#dashedPreviewMaterial);
+        line.computeLineDistances();
+        this.#previewShapes.add(overScene(line));
+        continue;
+      }
       this.#previewShapes.add(overScene(new Line(geometry, this.#previewMaterial)));
     }
   }

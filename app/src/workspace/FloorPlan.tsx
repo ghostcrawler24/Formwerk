@@ -16,6 +16,7 @@ import { fromUserOrigin, type InputAids } from "./InputAids";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
+import type { SelectionMethod } from "./Selection";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
@@ -63,6 +64,8 @@ export function FloorPlan({
   cancelInputSignal,
   aids,
   onUserOriginChange,
+  selectionMethod,
+  onSelectionMethodChange,
   handleChange,
   onOpenSettings,
   lineWeight,
@@ -76,6 +79,9 @@ export function FloorPlan({
   cancelInputSignal: number;
   aids: InputAids;
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
+  /** How a rectangle of „Auswahl“ selects (Auswahlmethode), kept for the session. */
+  selectionMethod: SelectionMethod;
+  onSelectionMethodChange: (method: SelectionMethod) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
   lineWeight: ViewportLineWeight;
@@ -89,6 +95,8 @@ export function FloorPlan({
     cancelInputSignal,
     aids,
     onUserOriginChange,
+    selectionMethod,
+    onSelectionMethodChange,
     handleChange,
     onOpenSettings,
   });

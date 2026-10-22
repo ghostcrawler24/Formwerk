@@ -37,8 +37,12 @@ function musterhaus(units: Partial<ProjectUnits> = {}): ProjectState {
   return project;
 }
 
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
-const ON_WALL_002 = { clientX: 400, clientY: 78 };
+/**
+ * On the walls, about 0.7 m left of their middles: no snap point (Fangpunkt) lies under the pointer,
+ * so resting there keeps none in the track, which Escape would clear before the selection.
+ */
+const ON_WALL_001 = { clientX: 300, clientY: 522 };
+const ON_WALL_002 = { clientX: 300, clientY: 78 };
 
 function musterhausBackend(units: Partial<ProjectUnits> = {}): MockBackendClient {
   return new MockBackendClient({
