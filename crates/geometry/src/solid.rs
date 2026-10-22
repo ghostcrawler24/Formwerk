@@ -1,19 +1,77 @@
 //! Neutral description of a solid as a tree of general operations (ADR 0006): what a
 //! [`GeometryEngine`](crate::GeometryEngine) tessellates. It carries no CAD-kernel types,
-//! and arcs stay exact arcs until the engine triangulates them.
+//! and arcs stay exact arcs until the engine triangulates them. Every face of a solid has
+//! a name (ADR 0007).
 
 use std::f64::consts::TAU;
 
-/// A solid as a tree of operations.
+/// A solid as a tree of operations. Each face an extrusion makes carries a name, and the
+/// faces of a union or difference keep the names of the faces they lie on.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Solid {
     /// A closed horizontal [`Profile`] swept along `vector` (metres): straight up for an
     /// upright wall, oblique for a leaning one. The vector points upwards (positive z).
-    Extrude { profile: Profile, vector: [f64; 3] },
+    /// Its faces are named after `names`.
+    Extrude {
+        profile: Profile,
+        vector: [f64; 3],
+        names: FaceNames,
+    },
     /// Everything inside either solid.
     Union(Box<Solid>, Box<Solid>),
-    /// Everything inside the first solid and outside the second.
+    /// Everything inside the first solid and outside the second. Where the second cuts
+    /// into the first, the faces carry the second solid's names.
     Difference(Box<Solid>, Box<Solid>),
+}
+
+/// The names of the faces of an extrusion ([`Solid::Extrude`]): neutral texts the engine
+/// carries through to the groups of the display mesh (ADR 0007). The engine knows no
+/// building element; `geometry` names the faces of a wall's layers after its Element Sides
+/// ([`WallBody::layer_solids`](crate::WallBody::layer_solids)).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FaceNames {
+    /// Name of the face each segment of the profile sweeps, one per segment, in their
+    /// order.
+    pub edges: Vec<String>,
+    /// Name of the face that closes the extrusion at the bottom, the profile itself.
+    pub bottom: String,
+    /// Name of the face that closes the extrusion at the top, the profile moved by the
+    /// vector.
+    pub top: String,
+}
+
+impl Solid {
+    /// The names of the solid's faces, each once, in the order they first appear: every
+    /// extrusion with the names of its edges in order, then its bottom and its top; the
+    /// first solid of a union or difference before the second. The groups of a display
+    /// mesh follow this order.
+    pub fn face_names(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = Vec::new();
+        self.collect_face_names(&mut names);
+        names
+    }
+
+    fn collect_face_names<'a>(&'a self, names: &mut Vec<&'a str>) {
+        match self {
+            Self::Extrude {
+                names: face_names, ..
+            } => {
+                let all = face_names
+                    .edges
+                    .iter()
+                    .chain([&face_names.bottom, &face_names.top]);
+                for name in all {
+                    if !names.contains(&name.as_str()) {
+                        names.push(name);
+                    }
+                }
+            }
+            Self::Union(first, second) | Self::Difference(first, second) => {
+                first.collect_face_names(names);
+                second.collect_face_names(names);
+            }
+        }
+    }
 }
 
 /// A closed 2D outline of line and arc segments in the horizontal plane at height `z`:

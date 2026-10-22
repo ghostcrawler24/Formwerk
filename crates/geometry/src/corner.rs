@@ -676,6 +676,32 @@ pub(crate) fn strip(
     left: f64,
     mitre: bool,
 ) -> Profile {
+    sided_strip(body, start, end, z, right, left, mitre).0
+}
+
+/// Which side of a [`strip`] a segment of its outline runs along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StripSide {
+    /// The face `right` across the axis.
+    Right,
+    /// The cut at the end of the strip.
+    End,
+    /// The face `left` across the axis.
+    Left,
+    /// The cut at the start of the strip.
+    Start,
+}
+
+/// The [`strip`] and the side each of its segments runs along, in their order.
+pub(crate) fn sided_strip(
+    body: &Body,
+    start: &EndCut,
+    end: &EndCut,
+    z: f64,
+    right: f64,
+    left: f64,
+    mitre: bool,
+) -> (Profile, Vec<StripSide>) {
     let start_path = start.path(body, right, left, mitre);
     let end_path = end.path(body, right, left, mitre);
     let first = start_path[0].point;
@@ -708,11 +734,17 @@ pub(crate) fn strip(
     if let Some(Segment::Line { end } | Segment::Arc { end, .. }) = segments.last_mut() {
         *end = first;
     }
-    Profile {
+    let sides = std::iter::once(StripSide::Right)
+        .chain(std::iter::repeat_n(StripSide::End, end_path.len() - 1))
+        .chain(std::iter::once(StripSide::Left))
+        .chain(std::iter::repeat_n(StripSide::Start, start_path.len() - 1))
+        .collect();
+    let profile = Profile {
         z,
         start: first,
         segments,
-    }
+    };
+    (profile, sides)
 }
 
 /// The faces of `wall`'s layers across its axis, from its left face to its right one.

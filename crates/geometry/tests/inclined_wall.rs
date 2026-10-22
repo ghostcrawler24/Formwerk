@@ -62,7 +62,10 @@ fn an_inclined_wall_extrudes_each_layer_along_the_leaning_vector_with_its_height
     let expected = [strip(-0.25, 0.0), strip(-0.75, -0.25)];
     assert_eq!(solids.len(), 2);
     for (solid, footprint) in solids.iter().zip(&expected) {
-        let Solid::Extrude { profile, vector } = solid else {
+        let Solid::Extrude {
+            profile, vector, ..
+        } = solid
+        else {
             panic!("a layer is an extrusion: {solid:?}");
         };
         assert_eq!(profile, &Profile::polygon(0.5, footprint));
