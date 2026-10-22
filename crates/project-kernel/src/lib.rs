@@ -30,6 +30,7 @@ mod transform;
 mod validation;
 mod wall_creation;
 mod wall_split;
+mod wall_trim;
 mod writing;
 
 pub use axis_arc::AxisArc;
@@ -80,6 +81,7 @@ pub use validation::{
 };
 pub use wall_creation::WallChain;
 pub use wall_split::WallSplit;
+pub use wall_trim::WallTrim;
 
 pub fn validate_project_path(
     source: impl AsRef<Path>,

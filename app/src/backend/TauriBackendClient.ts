@@ -19,6 +19,7 @@ import type {
   StoreyEntry,
   WallChain,
   WallSplit,
+  WallTrim,
 } from "./BackendClient";
 import { commands } from "./bindings";
 
@@ -162,5 +163,9 @@ export class TauriBackendClient implements BackendClient {
 
   createWalls(walls: NewWall[], chain: WallChain): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.createWalls(walls, chain);
+  }
+
+  trimWall(wallTrim: WallTrim): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.trimWall(wallTrim);
   }
 }

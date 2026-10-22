@@ -44,6 +44,7 @@ import type {
   WallEnd,
   WallEndRef,
   WallSplit,
+  WallTrim,
 } from "./bindings";
 
 export type {
@@ -92,6 +93,7 @@ export type {
   WallEnd,
   WallEndRef,
   WallSplit,
+  WallTrim,
 };
 
 /**
@@ -441,4 +443,17 @@ export interface BackendClient {
    * kernel's text („invalid change: …“), and nothing is written.
    */
   createWalls(walls: NewWall[], chain: WallChain): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
+   * point `wallTrim.point`, between the nearest crossings of its reference line with those of
+   * other walls of its Storey, or from the nearest crossing up to its end. A middle piece
+   * leaves two walls (the second with a new ID, which takes over the connections of the old
+   * end); a new end strictly between the ends of the crossing wall is connected to it as a T,
+   * one on an end of it as a corner. Accepted, it is the Undo Step „Stutzen“; blocked (a
+   * window or door in the part cut off), `message` reads „Die Wand wurde nicht gestutzt: …“.
+   * An ID that is no straight wall, a point not between its ends and a wall that no other
+   * wall crosses are an error with the kernel's text, and nothing is written.
+   */
+  trimWall(wallTrim: WallTrim): Promise<Result<ChangeResult, ErrorMessage>>;
 }

@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeList, ChangeResult, CornerMove, Criterion, ErrorMessage,
     ModelCommit, NewWall, ObjectParameter, Orchestrator, ParameterDefinition, ParameterSetting,
-    ProjectSettings, ProjectState, RecentProject, WallChain, WallSplit,
+    ProjectSettings, ProjectState, RecentProject, WallChain, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -501,6 +501,26 @@ pub fn create_walls(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .create_walls(&walls, chain)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
+/// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
+/// reference line with those of other walls of its Storey, or from the nearest crossing up to
+/// its end (the Undo Step „Stutzen“). A middle piece leaves two walls; a new end strictly
+/// between the ends of the crossing wall is connected to it as a T. The Project Kernel
+/// validates the result and writes it unless it is blocked (a window or door in the part cut
+/// off: „Die Wand wurde nicht gestutzt: …“). An error means there is no open project, the ID
+/// names no straight wall, the point does not lie between its ends, no other wall crosses
+/// it, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn trim_wall(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_trim: WallTrim,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .trim_wall(&wall_trim)
         .map_err(ErrorMessage::from)
 }
 

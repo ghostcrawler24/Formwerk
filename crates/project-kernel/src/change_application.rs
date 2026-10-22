@@ -24,6 +24,7 @@ use crate::storey_move::move_to_storeys;
 use crate::transform::{ObjectTransform, transform_objects};
 use crate::wall_creation::{WallChain, create_wall, create_walls};
 use crate::wall_split::{WallSplit, split_wall};
+use crate::wall_trim::{WallTrim, trim_wall};
 use crate::writing::write_changed_records;
 use crate::{
     ProjectKernelError, ProjectSnapshot, RecordRestoration, ValidationDiagnostic,
@@ -130,6 +131,16 @@ pub enum ProjectChange {
     /// A rotation by a multiple of 360° changes no record. A Subblock alone, a component
     /// without an axis, an unknown ID and copies (which come later) are an invalid change.
     TransformObjects(ObjectTransform),
+    /// „Stutzen“: the part of a straight wall around a point on it is cut off, between the
+    /// nearest crossings of its reference line with the reference lines of other straight
+    /// walls of its Base Storey, or from the nearest crossing up to its end (see
+    /// `wall_trim.rs`). A middle piece leaves two walls, the second with a new ID, which
+    /// takes over the connections of the old end and the windows and doors beyond it. A new
+    /// end strictly between the ends of the crossing wall is connected to it as a T, one on
+    /// an end of it as a corner. An ID that is no wall, an arc wall (comes later), a point
+    /// not between the ends and no crossing wall are an invalid change; a window or door in
+    /// the part cut off is blocked.
+    TrimWall(WallTrim),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
     /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
@@ -332,6 +343,7 @@ pub fn apply_change(
             copy,
         } => move_to_storeys(&snapshot, entity_ids, storeys, *copy),
         ProjectChange::TransformObjects(transform) => transform_objects(&snapshot, transform),
+        ProjectChange::TrimWall(trim) => trim_wall(&snapshot, trim),
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
         }

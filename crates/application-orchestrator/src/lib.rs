@@ -54,6 +54,7 @@ mod wall_creation;
 pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};
 pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
+    WallTrim,
 };
 pub use criteria::{Criterion, CriterionValue};
 pub use error::{ErrorMessage, OrchestratorError};

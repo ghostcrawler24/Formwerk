@@ -46,6 +46,7 @@ import {
 import { useStoreyMoveAction, type StoreyMoveTarget } from "./StoreyMoveDialog";
 import { useSplitMode } from "./SplitMode";
 import { useStepThrough } from "./StepThrough";
+import { useTrim } from "./Trim";
 import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginMode } from "./UserOriginMode";
@@ -414,6 +415,13 @@ export function useTools({
     active: tool === "selection" && editing === undefined && !userOrigin.active,
   });
 
+  // „Stutzen“ with Strg+Klick, with „Auswahl“ on and no mode begun.
+  const trim = useTrim({
+    active: tool === "selection" && editing === undefined && !userOrigin.active,
+    walls: scene.walls,
+    handleChange: finished,
+  });
+
   /** The actions on each kind of hotspot, the one a click on it starts first. */
   const hotspotActions: HotspotActions = {
     endpoint: [
@@ -680,6 +688,7 @@ export function useTools({
   const hint =
     userOrigin.hint ??
     editing?.hint ??
+    trim.hint ??
     wallTool.hint ??
     measureTool.hint ??
     stepThrough.hint ??
@@ -706,7 +715,11 @@ export function useTools({
         : tool === "measure"
           ? measureTool.preview
           : (editing?.preview ??
-            (stepThrough.stepped === null ? selection.preview : stepThrough.preview)),
+            (trim.preview.length > 0
+              ? trim.preview
+              : stepThrough.stepped === null
+                ? selection.preview
+                : stepThrough.preview)),
     pointerField:
       tool === "wall"
         ? wallTool.field
@@ -730,6 +743,7 @@ export function useTools({
       for (const mode of modes) {
         mode.onPointer(pointer);
       }
+      trim.onPointer(pointer);
     },
     // While a mode is on, its clicks are its points; a click on the selection starts one.
     onPick: (entityId, pointer, hotspots) => {
@@ -743,7 +757,8 @@ export function useTools({
       if (tool !== "selection" || editing !== undefined) {
         return;
       }
-      if (eyedropper.onPick(entityId, pointer)) {
+      // Pipette and Spritze (Alt, Strg+Alt) before „Stutzen“ (Strg alone).
+      if (eyedropper.onPick(entityId, pointer) || trim.pick(entityId, pointer)) {
         return;
       }
       // The component Tab highlighted is what the click takes, without a hotspot action.

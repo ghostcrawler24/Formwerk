@@ -148,7 +148,7 @@ pub(crate) fn split_wall(
 /// into that folder as well, unchanged, since every Subblock of a Block lies flat in its folder.
 /// Returns their old records, deleted. An opening without a readable centre stays where it is,
 /// and validation reports it as before.
-fn move_openings_beyond(
+pub(crate) fn move_openings_beyond(
     snapshot: &ProjectSnapshot,
     edits: &mut RecordEdits,
     wall_id: &str,

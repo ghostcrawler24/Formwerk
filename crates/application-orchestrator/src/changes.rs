@@ -1,6 +1,6 @@
 //! Changes to the open project: „Wand anlegen“, „Verschieben“, „Ecke verschieben“, „Wand teilen“,
-//! „Löschen“, „Ecken zusammenfügen“, „Bezugsseite umschalten“, Rückgängig
-//! and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates
+//! „Löschen“, „Ecken zusammenfügen“, „Bezugsseite umschalten“, „Stutzen“,
+//! Rückgängig and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates
 //! it and decides whether it is written or blocked; the orchestrator passes the input on,
 //! keeps the Undo Steps and reloads the project through the kernel afterwards.
 //!
@@ -80,6 +80,16 @@ pub struct WallSplit {
     /// the pointer snapped to and the ends connected to it; none if left out.
     #[serde(default)]
     pub connections: Vec<WallEndRef>,
+}
+
+/// Input of „Stutzen“, as the UI sends it; in metres.
+#[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WallTrim {
+    /// ID of the straight wall that is trimmed.
+    pub wall_id: String,
+    /// The point clicked on the wall, `[x, y]` in plan: the part around it is cut off.
+    pub point: [f64; 2],
 }
 
 /// Whether a change reached the project folder.
@@ -337,6 +347,26 @@ impl Orchestrator {
             "Bezugsseite ändern",
             "Die Bezugsseite wurde nicht geändert",
         )
+    }
+
+    /// „Stutzen“: cuts off the part of the straight wall `trim.wall_id` of the open project
+    /// around `trim.point`, between the nearest crossings of its reference line with those of
+    /// other walls of its Storey, or from the nearest crossing up to its end, through „Änderung
+    /// anwenden“ of the Project Kernel. A middle piece leaves two walls; a new end strictly
+    /// between the ends of the crossing wall is connected to it as a T. An accepted trim is
+    /// the Undo Step „Stutzen“.
+    ///
+    /// A trim the kernel blocks (a window or door in the part cut off) is a result with
+    /// [`ChangeStatus::Blocked`] („Die Wand wurde nicht gestutzt: …“). An error means there is
+    /// no open project, the ID names no straight wall, the point does not lie between its
+    /// ends, no other wall crosses it, or the kernel could not read or write the project
+    /// folder.
+    pub fn trim_wall(&mut self, trim: &WallTrim) -> Result<ChangeResult, OrchestratorError> {
+        let change = ProjectChange::TrimWall(project_kernel::WallTrim {
+            wall_id: trim.wall_id.clone(),
+            point: trim.point,
+        });
+        self.apply(&change, "Stutzen", "Die Wand wurde nicht gestutzt")
     }
 
     /// The common path of every change to the open project: the kernel applies `change`;
