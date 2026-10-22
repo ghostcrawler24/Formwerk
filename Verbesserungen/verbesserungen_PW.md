@@ -1,16 +1,28 @@
 
 ## Noch Offen:
 
-    
-
-
-
-
 Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 - https://www.youtube.com/watch?v=tTK2OScezLI
 
 
 ## verbessert: 
+
+    Verbesserungen stand 3.3 (zugeordnet am 22.10.2026: M3.5 in docs/plan.md und GitHub-Meilenstein M3.5, Spec folgt mit /to-spec; Darstellung als Nachtrag in https://github.com/ghostcrawler24/Formwerk/issues/167; beschrieben in Documentation/ui/ui-README.md unter „Verbesserungen nach M3.3“):
+    - cursor wechselt nach uswählen von elementen von schwarz auf weiss. Er soll immer Schwarz wein. sursor soll einstelbar sein Kreuz oder mauszeiger. (M3.5)
+    - Palette der Konstruktionsmethoden: (M3.5)
+        - es gibt voreinstellungen wie einzeln oder poly und es gibt aktive  Konstruktionsmethoden für zb. zuerst eine grade wand dan auf eine runde zu wechseln. die voreistelungen sind in der top bar und nur die aktiven auf der Palette.
+        - die pallete taucht erst beim setzten des erstenpunktes oder zwischen dem setzen von punkten auf. min. ein punkt muss gesetzt sein. 
+        - nur die funktionen einzeln und Poly funktionieren bei der aktuellen Palette der Konstruktionsmethoden.
+    - Schraffuren werden nicht richtig angezeit oder hat eine komische einstellung. (M3.4: https://github.com/ghostcrawler24/Formwerk/issues/191)
+        - wenn merschichtiges bauteil mit normeler wand verschneiden dan werden sie nicht richtig im grundriss angezeigt.
+    - 2D views sollen wie in ArchiCAD dargestellt werden. (nicht sicher aber verktor ansicht.) (M3.4: https://github.com/ghostcrawler24/Formwerk/issues/193; entschieden 22.10.2026: Papiermassstab unabhängig vom Zoom, Standard pro Ausschnitt (Saved View, M14), änderbar aber beim nächsten Öffnen wieder der Standard, scharf wie Vektor, ohne festgelegten Wechsel weg von WebGL)
+        - Massstab ist auch der referenz grad für die papier grösse beid der darstellung (M3.4: https://github.com/ghostcrawler24/Formwerk/issues/193)
+        - inien sollen korrekt dargestellt werden. (auch wen fine linien aktiv sind alle linien fineline auch die schraffuren, kanten etc.) (M3.4: https://github.com/ghostcrawler24/Formwerk/issues/192)
+    - View-Tabs kann man löschen aber nicht mehr einblenden. (M3.5)
+    - für die topbar gibt es paar änderungen. einstellungen wie Projekt, Atributte etc. sollen wie bei vs-code auf dergleichen höhe sein wie der fenster schlies knopf. (M3.5, aus M4 vorgezogen)
+    - Die Toppar soll dagegen mit Einfachen ein und aus oder kleinen sübolen bestückt sein ohne text wenn möglich. dur die einstell leiste. die ist auch viel dünner alls die topbar. (M3.5, aus M4 vorgezogen)
+    - suchen & auswählen soll ein und ausblendbar ein. (M3.5)
+    - sprize und Pipette werden beim aktivieren/auswahl nicht angezeigt. (M3.5)
 
     messen soll die selben funktionen wie bei ArchiCAD haben und keine Masslinien. Messen ist auch komplet temorär. (zugeordnet am 21.10.2026 zu M3.3: Nachtrag in https://github.com/ghostcrawler24/Formwerk/issues/136, Umfang in docs/plan.md, beschrieben in Documentation/ui/ui-README.md unter „M3.1: Messen“)
 
