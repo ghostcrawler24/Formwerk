@@ -432,6 +432,22 @@ pub fn move_to_storeys(
         .map_err(ErrorMessage::from)
 }
 
+/// „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen of
+/// the wall, without its axis, arc and Storeys; the Undo Step „Spritze“. A change the kernel
+/// blocks is a result with the status `blocked` („Die Voreinstellung wurde nicht übertragen:
+/// …“); an error means there is no open project, the ID names no wall, or the project folder
+/// could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn spray_tool_presets(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_id: String,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .spray_tool_presets(&entity_id)
+        .map_err(ErrorMessage::from)
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

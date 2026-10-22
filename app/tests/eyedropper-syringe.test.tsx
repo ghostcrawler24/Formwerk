@@ -1,0 +1,144 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ProjectState } from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { findToolButton, toolButton } from "./shellButtons";
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * The project Musterhaus with the walls wall-001 on y = 0 and wall-002 on y = 3, each 4 m
+ * along x, 0.24 m thick and 2.80 m high. The plan of the Erdgeschoss shows wall-001 at
+ * y ≈ 522 px, wall-002 at y ≈ 78 px.
+ */
+function musterhaus(): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
+  ];
+  return project;
+}
+
+const ON_WALL_001 = { clientX: 400, clientY: 522 };
+const ON_WALL_002 = { clientX: 400, clientY: 78 };
+
+/** Musterhaus with the presets of the wall 0.30 m thick and 3.00 m high. */
+function musterhausBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+    toolPresets: { wall: { thickness: 0.3, height: 3 } },
+  });
+}
+
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  return plan;
+}
+
+function infobox(): HTMLElement {
+  return within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+}
+
+async function field(name: string): Promise<HTMLInputElement> {
+  return (await within(infobox()).findByRole("textbox", { name })) as HTMLInputElement;
+}
+
+function command(label: string): HTMLElement {
+  return within(screen.getByRole("banner")).getByRole("button", { name: label });
+}
+
+test("Alt+Klick auf eine Wand (Pipette) übernimmt ihre Einstellungen in die Voreinstellung und schaltet „Wand“ ein, ohne Änderung am Projekt", async () => {
+  const backend = musterhausBackend();
+  const changeObjectParameters = vi.spyOn(backend, "changeObjectParameters");
+  const sprayToolPresets = vi.spyOn(backend, "sprayToolPresets");
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+
+  fireEvent.click(plan, { ...ON_WALL_001, altKey: true });
+
+  await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
+  await waitFor(async () => expect(await field("Dicke")).toHaveValue("0.24"));
+  expect(await field("Höhe")).toHaveValue("2.80");
+  expect(changeObjectParameters).not.toHaveBeenCalled();
+  expect(sprayToolPresets).not.toHaveBeenCalled();
+  expect(command("Rückgängig")).toBeDisabled();
+
+  // The next wall takes them, from (0, 1.5) to (4, 1.5).
+  fireEvent.click(plan, { clientX: 104, clientY: 300 });
+  fireEvent.click(plan, { clientX: 696, clientY: 300 });
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall.mock.calls[0][0].parameters).toEqual(
+    expect.arrayContaining([
+      { key: "thickness", value: 0.24 },
+      { key: "height", value: 2.8 },
+    ]),
+  );
+});
+
+test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die Voreinstellung auf sie, als Undo-Schritt „Spritze“", async () => {
+  const backend = musterhausBackend();
+  const sprayToolPresets = vi.spyOn(backend, "sprayToolPresets");
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  const plan = await openPlan(backend);
+
+  fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
+
+  await waitFor(() => expect(sprayToolPresets).toHaveBeenCalledOnce());
+  expect(sprayToolPresets).toHaveBeenCalledWith("wall-002");
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Spritze (Strg+Z)"),
+  );
+  expect(saveToolPresets).not.toHaveBeenCalled();
+  expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+
+  fireEvent.click(plan, ON_WALL_002);
+  expect(await field("Dicke")).toHaveValue("0.30");
+  expect(await field("Höhe")).toHaveValue("3.00");
+  fireEvent.click(plan, ON_WALL_001);
+  await waitFor(async () => expect(await field("Dicke")).toHaveValue("0.24"));
+});
+
+test("in einer laufenden Aktion hebt Alt nur den Punktfang auf: weder Pipette noch Spritze", async () => {
+  const backend = musterhausBackend();
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  const sprayToolPresets = vi.spyOn(backend, "sprayToolPresets");
+  const moveObjects = vi.spyOn(backend, "moveObjects");
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openPlan(backend);
+
+  // „Verschieben“ of wall-001, its second click with Alt and Strg on wall-002.
+  fireEvent.click(plan, ON_WALL_001);
+  await field("Dicke");
+  // On the body, beside the reference line.
+  fireEvent.click(plan, { clientX: 300, clientY: 530 });
+  fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
+  await waitFor(() => expect(moveObjects).toHaveBeenCalledOnce());
+
+  // The second point of a wall with Alt on wall-002.
+  fireEvent.click(toolButton("Wand"));
+  fireEvent.click(plan, { clientX: 104, clientY: 300 });
+  fireEvent.click(plan, { ...ON_WALL_002, altKey: true });
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+
+  expect(saveToolPresets).not.toHaveBeenCalled();
+  expect(sprayToolPresets).not.toHaveBeenCalled();
+});

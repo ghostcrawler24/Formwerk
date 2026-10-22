@@ -202,6 +202,11 @@ Die Änderung **„Einstellungen ändern“** (`ChangeObjectParameters`) nimmt d
 
 Rückgängig stellt alle Dateien byte-genau her. Im offenen Projekt (`change_object_parameters`) ist die Änderung ein Undo-Schritt „Einstellungen ändern“, nur die geänderten Wände gehen neu an die Geometrie-Engine, und blockiert meldet sie „Die Einstellungen wurden nicht geändert: …“.
 
+**Pipette und Spritze** ([#155](https://github.com/ghostcrawler24/Formwerk/issues/155)), beide mit dem Auswahlwerkzeug ohne laufenden Modus (siehe [Bearbeiten nach Archicad](../ui/ui-README.md#bearbeiten-nach-archicad)):
+
+- **Pipette** (Alt+Klick auf eine Wand): Die UI liest die Werte der Wand (`objectParameters`) und speichert alle Felder der Parameterliste in die Werkzeug-Voreinstellung der Wand (`saveToolPresets`), ein leeres Feld nur, wo es leer sein darf (`topStorey`, `topOffset`, `materialRef`); dazu gehören auch Bogenwinkel, Versatz und Oberes Geschoss. Danach ist das Wandwerkzeug an. Keine Änderung am Projekt, kein Undo-Schritt.
+- **Spritze** (Strg+Alt+Klick auf eine Wand): Der Orchestrator (`spray_tool_presets(entity_id)`, Tauri-Command `spray_tool_presets`, `BackendClient.sprayToolPresets`) nimmt die Werkzeug-Voreinstellung der Wand **ohne** `arcAngle` und ohne die Felder der Gruppe *Geschosse* (`baseOffset`, `topStorey`, `topOffset`), sodass Achse, Bogen und Geschosse bleiben. Verweise, die das Projekt nicht hat, fallen wie bei *Wand anlegen* zurück (mit Hinweis). Von den übrigen Feldern gehen nur die an `ChangeObjectParameters`, die zur Wand danach passen (bei einer Wand mit oberem Geschoss keine Höhe, bei Aufbau keine Dicke) und deren Wert sich ändert. So verschiebt eine gleiche Bezugsseite die Achse nicht, auch wenn die Dicke wechselt; eine andere Bezugsseite lässt wie bei *Einstellungen ändern* die linke Seite des Körpers liegen. Undo-Schritt „Spritze“, ohne Unterschied keiner; blockiert meldet sie „Die Voreinstellung wurde nicht übertragen: …“.
+
 ## Gebogene Wand
 
 Seit M3 ([#68](https://github.com/ghostcrawler24/Formwerk/issues/68)) kann eine Wand gebogen zwischen ihren beiden Endpunkten verlaufen. Gezeichnet wird sie gerade mit zwei Klicks; den Bogen stellt man im Einstellungsdialog ein (Feld *Bogenwinkel (°)* in der Gruppe Geometrie, siehe [Einstellungen ändern](#einstellungen-ändern)).

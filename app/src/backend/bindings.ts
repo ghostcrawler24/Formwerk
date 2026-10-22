@@ -403,6 +403,21 @@ async moveToStoreys(entityIds: string[], storeys: string[], copy: boolean) : Pro
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen of
+ * the wall, without its axis, arc and Storeys; the Undo Step „Spritze“. A change the kernel
+ * blocks is a result with the status `blocked` („Die Voreinstellung wurde nicht übertragen:
+ * …“); an error means there is no open project, the ID names no wall, or the project folder
+ * could not be read or written.
+ */
+async sprayToolPresets(entityId: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("spray_tool_presets", { entityId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

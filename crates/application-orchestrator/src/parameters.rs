@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::changes::ChangeResult;
 use crate::projects::kernel_error;
+use crate::tool_presets::new_wall_parameters;
 use crate::{Orchestrator, OrchestratorError};
 
 /// One parameter of a Main Node, from which the UI builds its field.
@@ -250,6 +251,68 @@ impl Orchestrator {
             "Einstellungen ändern",
             "Die Einstellungen wurden nicht geändert",
         )
+    }
+
+    /// „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen
+    /// of the wall (see [`Orchestrator::tool_presets`]), without its place and geometry: its
+    /// axis, its arc angle and its Storeys with their offsets stay. A field of the presets
+    /// that does not apply to the wall as it then is (e.g. the height of a wall with a Top
+    /// Storey, a thickness beside an Assembly) is left out, and a reference the project lacks
+    /// falls back as for „Wand anlegen“, with [`ChangeResult::notice`] saying which. Only
+    /// the fields whose value differs from the wall's go to the kernel, so an unchanged
+    /// Reference Side moves no axis; a new one keeps the body where it is, as with
+    /// „Einstellungen ändern“, whose rules apply otherwise. An accepted change is one Undo Step „Spritze“; a wall that already
+    /// has the presets is none.
+    ///
+    /// A change the kernel blocks is a result with [`crate::ChangeStatus::Blocked`] („Die
+    /// Voreinstellung wurde nicht übertragen: …“). An error means there is no open project,
+    /// `entity_id` names no wall, or the project folder could not be read or written.
+    pub fn spray_tool_presets(&mut self, entity_id: &str) -> Result<ChangeResult, OrchestratorError> {
+        let presets = self.tool_presets("wall")?;
+        let snapshot = &self.current_project()?.snapshot;
+        let list = project_kernel::parameter_list("wall").expect("the wall has a parameter list");
+        // Neither the arc nor the Storeys and the offsets from them, which give the axis.
+        let transferred = |key: &str| {
+            list.iter().any(|parameter| {
+                parameter.key == key
+                    && parameter.key != "arcAngle"
+                    && parameter.group != project_kernel::ParameterGroup::Storeys
+            })
+        };
+        let presets: Vec<ParameterSetting> = presets
+            .into_iter()
+            .filter(|setting| transferred(&setting.key))
+            .collect();
+        let (presets, notice) = new_wall_parameters(snapshot, &presets);
+        let current = project_kernel::object_parameters(snapshot, entity_id)
+            .map_err(|error| kernel_error(snapshot.root(), error))?;
+        // The wall as it would be: its values, with those of the presets in their place.
+        let merged: Vec<project_kernel::ParameterSetting> = current
+            .iter()
+            .map(|setting| {
+                presets
+                    .iter()
+                    .find(|preset| preset.key == setting.key)
+                    .map_or_else(|| setting.clone(), |preset| preset.clone().into())
+            })
+            .collect();
+        // Only what changes: an unchanged Reference Side moves no axis.
+        let settings = project_kernel::applicable_settings("wall", &merged)
+            .into_iter()
+            .filter(|setting| presets.iter().any(|preset| preset.key == setting.key))
+            .filter(|setting| !current.contains(setting))
+            .collect();
+        let change = ProjectChange::ChangeObjectParameters {
+            entity_ids: vec![entity_id.to_string()],
+            settings,
+        };
+        let mut result = self.apply(
+            &change,
+            "Spritze",
+            "Die Voreinstellung wurde nicht übertragen",
+        )?;
+        result.notice = notice;
+        Ok(result)
     }
 }
 

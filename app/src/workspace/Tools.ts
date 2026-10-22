@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { SceneWall } from "../backend/BackendClient";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
@@ -17,6 +17,7 @@ import { useCornerMode } from "./CornerMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useJoinCornersAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
+import { useEyedropper } from "./Eyedropper";
 import {
   actedHotspot,
   offeredActions,
@@ -151,6 +152,11 @@ export interface Tools {
  * a measurement, which stays until Escape or until another tool is chosen (see
  * {@link useMeasureTool}); the selection stays. The answers of the backend to their changes
  * go to `handleChange`.
+ *
+ * With „Auswahl“ on and no mode running, Alt+Klick on a wall is the Pipette, which takes its
+ * settings into the Werkzeug-Voreinstellungen and switches „Wand“ on, and Strg+Alt+Klick the
+ * Spritze, which gives it the Werkzeug-Voreinstellungen (see {@link useEyedropper}). While a
+ * mode runs, or with „Wand“ or „Messen“ on, Alt only turns off the point snap.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
  * „Auswahl“, „Wand“ and „Messen“ (once more on either goes back to „Auswahl“) and listen to
@@ -427,6 +433,15 @@ export function useTools({
     contract.openDialog(TOOL_PRESETS_DIALOG);
   };
 
+  // The Pipette switches „Wand“ on once the presets are saved, with the tools of that render.
+  const latestSwitchTo = useRef<(next: Tool) => void>(() => {});
+  const eyedropper = useEyedropper({
+    walls: scene.walls,
+    savePresets: wallTool.savePresets,
+    onPicked: () => latestSwitchTo.current("wall"),
+    handleChange,
+  });
+
   /** Cancels a begun mode, and closes the Pet Palette. Whether one was on. */
   const cancelEdit = () => {
     setPalette(null);
@@ -452,6 +467,7 @@ export function useTools({
     }
     setTool(next);
   };
+  latestSwitchTo.current = switchTo;
 
   useAction({
     id: "selection-tool",
@@ -657,6 +673,9 @@ export function useTools({
         return;
       }
       if (tool !== "selection" || editing !== undefined) {
+        return;
+      }
+      if (eyedropper.onPick(entityId, pointer)) {
         return;
       }
       // The component Tab highlighted is what the click takes, without a hotspot action.

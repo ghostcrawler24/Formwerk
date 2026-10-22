@@ -1236,6 +1236,64 @@ export class MockBackendClient implements BackendClient {
     entityIds: string[],
     settings: ParameterSetting[],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#changeParameters(
+      entityIds,
+      settings,
+      "Einstellungen ändern",
+      "Die Einstellungen wurden nicht geändert",
+    );
+  }
+
+  /**
+   * „Spritze“ of the wall `entityId` like the core: the presets of the wall without arc
+   * angle and the fields of the Storeys, those that apply to the wall as it then is, as
+   * „Einstellungen ändern“ with the Undo Step „Spritze“.
+   */
+  sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const values = this.#wallParameters(open.project, entityId);
+    if (values === null) {
+      return error(`invalid change: ${entityId} is no 3D Object of the project`);
+    }
+    const saved = this.#toolPresets.get("wall") ?? {};
+    const transferred = MOCK_WALL_PARAMETERS.filter(
+      ({ key, group }) => key !== "arcAngle" && group !== "storeys",
+    );
+    const after: MockWallParameters = { ...values };
+    for (const { key } of transferred) {
+      after[key] = key in saved ? (saved[key] ?? null) : (MOCK_WALL_PRESETS[key] ?? null);
+    }
+    const settings = transferred
+      .filter(
+        ({ key, optional, condition }) =>
+          (after[key] != null || optional) &&
+          (condition === null ||
+            condition.values.includes(after[condition.key] ?? null) !== condition.negated) &&
+          // Only what changes: an unchanged Reference Side moves no axis.
+          after[key] !== (values[key] ?? null),
+      )
+      .map(({ key }) => ({ key, value: after[key] ?? null }));
+    // A wall that already has the presets: no Undo Step, like the core.
+    if (settings.length === 0) {
+      return accepted(this.#state(open.project));
+    }
+    return this.#changeParameters(
+      [entityId],
+      settings,
+      "Spritze",
+      "Die Voreinstellung wurde nicht übertragen",
+    );
+  }
+
+  #changeParameters(
+    entityIds: string[],
+    settings: ParameterSetting[],
+    name: string,
+    notDone: string,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
       return error(NO_OPEN_PROJECT);
@@ -1285,7 +1343,7 @@ export class MockBackendClient implements BackendClient {
       }
     }
     if (errors.length > 0) {
-      return blocked(this.#state(project), "Die Einstellungen wurden nicht geändert", errors);
+      return blocked(this.#state(project), notDone, errors);
     }
 
     const changedWall = (wall: SceneWall): SceneWall => {
@@ -1327,7 +1385,7 @@ export class MockBackendClient implements BackendClient {
     this.#parameters = after;
     this.#folders.set(folder, { project: changed, workingChanges: true });
     const entries = this.#record({
-      name: "Einstellungen ändern",
+      name,
       before: project,
       after: changed,
       parameters: { before, after },

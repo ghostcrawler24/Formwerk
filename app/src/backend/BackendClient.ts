@@ -376,4 +376,17 @@ export interface BackendClient {
     storeys: string[],
     copy: boolean,
   ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Spritze“: gives the wall `entityId` of the open project the Werkzeug-Voreinstellungen
+   * of the wall ({@link toolPresets}) like „Einstellungen ändern“, without its place and
+   * geometry: its axis, its arc angle and its Storeys with their offsets stay. A field that
+   * does not apply to the wall as it then is (e.g. the height of a wall with a Top Storey)
+   * is left out; a reference the project lacks falls back as for „Wand anlegen“, and
+   * `notice` says which. A new Reference Side keeps the body where it is. Accepted, it is the
+   * Undo Step „Spritze“, unless the wall already had the presets; blocked, `message` reads
+   * „Die Voreinstellung wurde nicht übertragen: …“. An error means there is no open project,
+   * the ID names no wall, or the project folder could not be read or written.
+   */
+  sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>>;
 }

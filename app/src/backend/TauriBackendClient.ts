@@ -141,4 +141,8 @@ export class TauriBackendClient implements BackendClient {
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.moveToStoreys(entityIds, storeys, copy);
   }
+
+  sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.sprayToolPresets(entityId);
+  }
 }
