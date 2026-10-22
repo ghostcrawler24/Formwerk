@@ -9,9 +9,10 @@ import { directionText, lengthText, parseLength, parseNumber, useUnits } from ".
 
 /**
  * A field of the tracker (Tracker): length and angle from the origin (polar), the offset Δx,
- * Δy from it (relative), and X, Y from the user origin (absolute).
+ * Δy from it (relative), and X, Y from the user origin (absolute); besides them the height
+ * difference of „Erhöhen“ (`dz`), which sets no point.
  */
-export type TrackerField = "length" | "angle" | "dx" | "dy" | "x" | "y";
+export type TrackerField = "length" | "angle" | "dx" | "dy" | "x" | "y" | "dz";
 
 /** The fields of the tracker in the order Tab goes through them. */
 const FIELDS: readonly TrackerField[] = ["length", "angle", "dx", "dy", "x", "y"];
@@ -20,13 +21,14 @@ const FIELDS: readonly TrackerField[] = ["length", "angle", "dx", "dy", "x", "y"
 const ABSOLUTE_FIELDS: readonly TrackerField[] = ["x", "y"];
 
 /** The group of each field; typing in one group drops what is typed in the others. */
-const GROUPS: Readonly<Record<TrackerField, "polar" | "relative" | "absolute">> = {
+const GROUPS: Readonly<Record<TrackerField, "polar" | "relative" | "absolute" | "height">> = {
   length: "polar",
   angle: "polar",
   dx: "relative",
   dy: "relative",
   x: "absolute",
   y: "absolute",
+  dz: "height",
 };
 
 /**
@@ -95,7 +97,15 @@ const OPENING_KEY = /^[0-9(\-−]$/;
 const TYPED_SNAP_METRES = 0.001;
 
 /** No field typed. */
-const EMPTY_TEXTS: TrackerTexts = { length: "", angle: "", dx: "", dy: "", x: "", y: "" };
+export const EMPTY_TEXTS: TrackerTexts = {
+  length: "",
+  angle: "",
+  dx: "",
+  dy: "",
+  x: "",
+  y: "",
+  dz: "",
+};
 
 /** What {@link usePointerField} gives a tool. */
 export interface TypedPoint {
@@ -351,5 +361,6 @@ function liveTexts(tracker: TrackerValues, units: ProjectUnits, angleFrom: numbe
     dy: length(tracker.dy),
     x: length(tracker.x),
     y: length(tracker.y),
+    dz: "",
   };
 }

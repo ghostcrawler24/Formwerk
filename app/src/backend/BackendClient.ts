@@ -453,6 +453,11 @@ export interface BackendClient {
    * wall. Accepted, it is the Undo Step „Spiegeln“; blocked, „Die Bauteile wurden nicht
    * gespiegelt: …“. Two equal points are an error („invalid change: mirroring needs an axis
    * through two different points“).
+   *
+   * „Erhöhen“ (`transformation.kind: "raise"`) changes the base offset of the components and
+   * the z of their axes by `difference` metres (negative lowers them), rounded to 1e-9 m;
+   * the plan and every connection stay. Accepted, it is the Undo Step „Erhöhen“; 0 changes
+   * nothing and is none. Blocked, `message` reads „Die Bauteile wurden nicht erhöht: …“.
    */
   transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
 

@@ -13,7 +13,12 @@ import {
 } from "../plan/WallPlan";
 import { drawingAid, lineCrossing } from "./DrawingAid";
 import { userZero, type InputAids } from "./InputAids";
-import { usePointerField, type PointerField, type TrackerReadout } from "./PointerField";
+import {
+  EMPTY_TEXTS,
+  usePointerField,
+  type PointerField,
+  type TrackerReadout,
+} from "./PointerField";
 import {
   angleText,
   areaSymbol,
@@ -447,8 +452,9 @@ function shownTracker(
   const zero = userZero(aids.userOrigin);
   const live =
     values === null || end === null
-      ? { length: "", angle: "", dx: "", dy: "", x: "", y: "" }
+      ? EMPTY_TEXTS
       : {
+          ...EMPTY_TEXTS,
           length: length(Math.hypot(values.dx, values.dy)),
           angle: directionText(directionDegrees(values.dx, values.dy), units),
           dx: length(values.dx),
@@ -459,7 +465,7 @@ function shownTracker(
   const nothing = () => {};
   return {
     fields: values === null ? [] : ["length", "angle", "dx", "dy", "x", "y"],
-    texts: { length: "", angle: "", dx: "", dy: "", x: "", y: "" },
+    texts: EMPTY_TEXTS,
     live,
     focus: "length",
     invalid: new Set(),

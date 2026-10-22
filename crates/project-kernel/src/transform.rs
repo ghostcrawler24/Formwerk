@@ -7,6 +7,9 @@
 //! is connected to loses that connection, in both walls, an L corner and a T joint alike;
 //! connections among the transformed walls stay.
 //!
+//! „Erhöhen“ ([`Transformation::Raise`]) leaves the plan as it is: it changes
+//! `parameters.baseOffset` and the z of the axis instead, and every connection stays.
+//!
 //! A new transformation is one more variant of [`Transformation`] with its wording, its
 //! point mapping and whether it is the identity. The number of copies is part of the input
 //! ([`ObjectTransform::copies`]); until copies come, only 0 is accepted.
@@ -40,6 +43,9 @@ pub enum Transformation {
     /// „Drehen“: about `centre`, `[x, y]` in metres, by `angle` degrees counter-clockwise.
     /// A multiple of 360° changes nothing.
     Rotate { centre: [f64; 2], angle: f64 },
+    /// „Erhöhen“: by `difference` metres up, down if negative; `parameters.baseOffset` and the
+    /// z of the axis change by it, x and y stay, so every connection stays. 0 changes nothing.
+    Raise { difference: f64 },
     /// „Spiegeln“: at the line through the two points of `axis`, `[[x, y]; 2]` in metres,
     /// which must differ. Start and end of each axis swap, and with them the connections and
     /// where the windows and doors of a wall count from (`mirror_records`).
@@ -67,6 +73,12 @@ impl Transformation {
                 infinitive: "rotate",
                 noun: "a rotation",
             },
+            Self::Raise { .. } => Wording {
+                gerund: "raising",
+                third_person: "is raised",
+                infinitive: "raise",
+                noun: "raising",
+            },
             Self::Mirror { .. } => Wording {
                 gerund: "mirroring",
                 third_person: "mirrors",
@@ -80,6 +92,7 @@ impl Transformation {
     fn is_identity(&self) -> bool {
         match *self {
             Self::Rotate { angle, .. } => angle.rem_euclid(360.0) == 0.0,
+            Self::Raise { difference } => difference == 0.0,
             Self::Mirror { .. } => false,
         }
     }
@@ -98,6 +111,7 @@ impl Transformation {
                     centre_y + dx * sin + dy * cos,
                 ]
             }
+            Self::Raise { .. } => [x, y],
             Self::Mirror { axis } => mirrored_point(axis, [x, y]),
         }
     }
@@ -183,6 +197,12 @@ pub(crate) fn transform_objects(
             transformed_ids.push(object.id());
             continue;
         }
+        if let Transformation::Raise { difference } = *transformation {
+            let record = edits.object_mut(object.id()).ok_or_else(no_axis)?;
+            raise_record(record, difference).ok_or_else(no_axis)?;
+            transformed_ids.push(object.id());
+            continue;
+        }
         let Some(axis) = edits
             .object_mut(object.id())
             .and_then(|record| record.pointer_mut("/placement/axis"))
@@ -197,6 +217,10 @@ pub(crate) fn transform_objects(
     }
     if transformation.is_identity() {
         return Ok((Vec::new(), Vec::new()));
+    }
+    if let Transformation::Raise { .. } = transformation {
+        // The plan stays as it was, and with it every connection.
+        return Ok((Vec::new(), edits.into_changed_records()));
     }
 
     let transformed_ids = transformed_ids.into_iter().collect::<BTreeSet<_>>();
@@ -225,6 +249,28 @@ fn transform_point(transformation: &Transformation, point: &mut [Value]) {
     let [new_x, new_y] = transformation.plan_point([x, y]);
     point[0] = json_number(round_coordinate(new_x));
     point[1] = json_number(round_coordinate(new_y));
+}
+
+/// Raises the record `json` of a component by `difference` metres: `parameters.baseOffset`
+/// (0 when missing, then added at the end) and the z of every axis point change by it,
+/// rounded to 1e-9 m, so z stays the elevation of the Base Storey plus the offset. A z or an
+/// offset that is no number stays as it is, for validation to report. `None` without
+/// `parameters` or an axis.
+fn raise_record(json: &mut Value, difference: f64) -> Option<()> {
+    let parameters = json.get_mut("parameters")?.as_object_mut()?;
+    if let Some(offset) = parameters.get("baseOffset").map_or(Some(0.0), Value::as_f64) {
+        parameters.insert(
+            "baseOffset".to_string(),
+            json_number(round_coordinate(offset + difference)),
+        );
+    }
+    let axis = json.pointer_mut("/placement/axis")?.as_array_mut()?;
+    for z in axis.iter_mut().filter_map(|point| point.get_mut(2)) {
+        if let Some(before) = z.as_f64() {
+            *z = json_number(round_coordinate(before + difference));
+        }
+    }
+    Some(())
 }
 
 /// Whether the host of the Subblock `object` is among `entity_ids`.

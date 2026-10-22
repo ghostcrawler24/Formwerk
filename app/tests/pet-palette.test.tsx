@@ -93,6 +93,8 @@ test("a click on the body of a selected wall starts the move at once and opens t
     { name: "Drehen", active: false },
     // #145
     { name: "Spiegeln", active: false },
+    // #146
+    { name: "Erhöhen", active: false },
     // „Versetzen“ (#149).
     { name: "Versetzen", active: false },
   ]);

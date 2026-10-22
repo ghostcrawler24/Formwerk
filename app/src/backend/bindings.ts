@@ -1386,6 +1386,11 @@ export type Transformation =
  */
 { kind: "rotate"; centre: [number, number]; angle: number } | 
 /**
+ * „Erhöhen“: by `difference` metres up, down if negative; the base offset and the z of
+ * the axis change by it, and every connection stays.
+ */
+{ kind: "raise"; difference: number } | 
+/**
  * „Spiegeln“: at the line through the two points of `axis`, `[[x, y]; 2]` in metres,
  * which must differ; start and end of each axis swap, connections swap along.
  */

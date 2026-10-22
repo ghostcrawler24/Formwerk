@@ -2314,15 +2314,19 @@ export class MockBackendClient implements BackendClient {
    * walls `entityIds` turn about the centre, x and y rounded to 1e-9 m, z stays; a connection
    * to a wall not turned dissolves, in both walls. A rotation by a multiple of 360° changes
    * nothing and is no Undo Step, otherwise it is „Drehen“. „Spiegeln“ mirrors the axes at
-   * the line and swaps start and end, connections included, and is „Spiegeln“. The kernel's invalid changes the
-   * UI can send are errors in its wording; the mock knows walls only by their meshes, so it
-   * has neither Subblocks nor components without an axis.
+   * the line and swaps start and end, connections included, and is „Spiegeln“. The kernel's
+   * invalid changes the UI can send are errors in its wording; the mock knows walls only by
+   * their meshes, so it has neither Subblocks nor components without an axis. „Erhöhen“ goes
+   * to {@link #raiseObjects}.
    */
   transformObjects({
     entityIds,
     transformation,
     copies,
   }: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (transformation.kind === "raise") {
+      return this.#raiseObjects(entityIds, transformation.difference, copies);
+    }
     const open = this.#openProject();
     if (open === null) {
       return error(NO_OPEN_PROJECT);
@@ -2383,6 +2387,69 @@ export class MockBackendClient implements BackendClient {
     };
     this.#folders.set(folder, { project: changed, workingChanges: true });
     const entries = this.#record({ name: step, before: project, after: changed });
+    return accepted(this.#state(changed), entries);
+  }
+
+  /**
+   * „Erhöhen“ like the kernel: the meshes of the walls `entityIds` go up by `difference`
+   * metres (down if negative), z rounded to 1e-9 m, and their base offset changes by it; the
+   * plan and every connection stay. 0 changes nothing and is no Undo Step, otherwise it is
+   * „Erhöhen“. The kernel's invalid changes the UI can send are errors in its wording.
+   */
+  #raiseObjects(
+    entityIds: string[],
+    difference: number,
+    copies: number,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    if (entityIds.length === 0) {
+      return error("invalid change: raising needs at least one 3D Object");
+    }
+    const before = new Map(this.#parameters);
+    const after = new Map(this.#parameters);
+    for (const id of entityIds) {
+      const values = this.#wallParameters(project, id);
+      if (values === null) {
+        return error(`invalid change: ${id} is no 3D Object of the project`);
+      }
+      const offset = typeof values.baseOffset === "number" ? values.baseOffset : 0;
+      after.set(id, { ...values, baseOffset: roundedMetres(offset + difference) });
+    }
+    if (copies !== 0) {
+      return error("invalid change: copies of raising come later");
+    }
+    if (difference === 0) {
+      return accepted(this.#state(project));
+    }
+
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        meshes: scene.meshes.map((mesh) =>
+          entityIds.includes(mesh.entityId)
+            ? {
+                ...mesh,
+                positions: mesh.positions.map((value, index) =>
+                  index % 3 === 2 ? roundedMetres(value + difference) : value,
+                ),
+              }
+            : mesh,
+        ),
+      })),
+    };
+    this.#parameters = after;
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    const entries = this.#record({
+      name: "Erhöhen",
+      before: project,
+      after: changed,
+      parameters: { before, after },
+    });
     return accepted(this.#state(changed), entries);
   }
 
@@ -3644,8 +3711,13 @@ function stretched(mesh: SceneMesh, from: SceneWall["axis"], to: SceneWall["axis
   return { ...mesh, positions };
 }
 
+/** `metres` rounded to 1e-9 m like the kernel, without −0. */
+function roundedMetres(metres: number): number {
+  return Math.round(metres * 1e9) / 1e9 + 0;
+}
+
 /** Whether `transformation` leaves every point where it is, like a rotation by 0°. */
-function isIdentity(transformation: Transformation): boolean {
+function isIdentity(transformation: Exclude<Transformation, { kind: "raise" }>): boolean {
   if (transformation.kind === "mirror") {
     return false;
   }
@@ -3654,7 +3726,7 @@ function isIdentity(transformation: Transformation): boolean {
 
 /** Where `transformation` takes the point (`x`, `y`) in plan, rounded to 1e-9 m like the kernel. */
 function transformedPoint(
-  transformation: Transformation,
+  transformation: Exclude<Transformation, { kind: "raise" }>,
   x: number,
   y: number,
 ): [number, number] {

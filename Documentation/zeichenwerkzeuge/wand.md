@@ -357,6 +357,18 @@ Der Cache-Key einer Wand enthält die ID und Höhenlage ihres Base und Top Store
 
 Einen Storey, auf dem noch eine Wand steht oder der als Top Storey verwendet wird, kann man nicht löschen: Der nicht aufgelöste Verweis blockiert („topStorey references missing Storey storey-roof“, siehe [Geschosse ändern](../text-basiertes-speichern/ordnerstruktur.md#geschosse-ändern)).
 
+## Wand erhöhen
+
+Seit [#146](https://github.com/ghostcrawler24/Formwerk/issues/146) erhöht der Project Kernel Wände mit der Änderung **„Transformieren“** (`TransformObjects`, siehe [Wand drehen](#wand-drehen)) und der Transformation **Erhöhen**: `{ kind: "raise", difference }`, der Höhenunterschied in Metern, negativ nach unten; `copies` bisher nur 0 (Kopien beim Multiplizieren kommen mit [#148](https://github.com/ghostcrawler24/Formwerk/issues/148)). Der Kernel
+
+- ändert `parameters.baseOffset` um den Unterschied (fehlt es, gilt 0, und das Feld kommt ans Ende von `parameters`) und z beider Achspunkte mit, beides auf 1e-9 m gerundet; so bleibt z = Höhenlage + `baseOffset` (siehe [z folgt dem Storey](#z-folgt-dem-storey)), und die Wand bleibt auf ihrem Base Storey; x, y, Bogenwinkel und alle anderen Felder bleiben;
+- schreibt nur die `object.json` der erhöhten Wände um; gehostete Fenster und Türen gehen mit, ohne Änderung ihrer Datei;
+- lässt **alle Verknüpfungen** stehen, auch zu nicht erhöhten Wänden, weil der Grundriss gleich bleibt;
+- ändert bei 0 nichts: keine Datei, kein Undo-Schritt;
+- nennt als ungültige Änderung eine leere Liste („raising needs at least one 3D Object“), eine unbekannte ID, ein Fenster oder eine Tür allein („… is raised only with its host“), ein Bauteil ohne Achse („… has no axis in plan to raise“) und Kopien („copies of raising come later“); ein Ergebnis mit Validation Error ist blockiert, z. B. eine Wand mit Top Storey, deren Höhe dadurch null oder kleiner würde.
+
+Im offenen Projekt erhöht der Application Orchestrator (`transform_objects`) auf dem Weg aller Änderungen: Angenommen ist es der Undo-Schritt **„Erhöhen“**, blockiert meldet es „Die Bauteile wurden nicht erhöht: …“. In der App wählt man *Erhöhen* in der Pet Palette am Körper und tippt den Höhenunterschied, siehe [Bearbeiten nach Archicad](../ui/ui-README.md#bearbeiten-nach-archicad).
+
 ## Auf Geschoss
 
 **Stand:** Gebaut in M3.3 ([#140](https://github.com/ghostcrawler24/Formwerk/issues/140))

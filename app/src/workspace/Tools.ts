@@ -37,6 +37,7 @@ import {
 } from "./ObjectSettingsDialog";
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useMirrorMode } from "./MirrorMode";
+import { useRaiseMode } from "./RaiseMode";
 import { useRotateMode } from "./RotateMode";
 import { useSelectSame } from "./SelectSame";
 import {
@@ -213,6 +214,9 @@ export interface Tools {
  * starts „Spiegeln“ the same way (see {@link useMirrorMode}), whose two clicks are the axis;
  * from the Pet Palette on the body the click there is its first point.
  *
+ * The Pet Palette on the body offers „Erhöhen“ too (see {@link useRaiseMode}), which asks
+ * for the height difference in the tracker and raises the selection by it with Enter.
+ *
  * The action „Löschen“, Entf and Backspace delete the selection and cancel such an action
  * (see {@link useDeleteAction}, which hands its answer to `handleChange` as well). The
  * action „Schnittpunkt“ joins two selected walls in their corner and cancels such an
@@ -374,6 +378,7 @@ export function useTools({
     onStart: () => cancelEdit(),
     handleChange: finished,
   });
+  const raise = useRaiseMode({ selection: selection.ids, handleChange: finished });
   // Strg+M starts „Spiegeln“ with „Auswahl“ on, after cancelling what is begun.
   const mirror = useMirrorMode({
     selection: selection.ids,
@@ -428,7 +433,17 @@ export function useTools({
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
    */
-  const modes: readonly EditMode[] = [move, rotate, mirror, corner, split, offset, splitLine, curve];
+  const modes: readonly EditMode[] = [
+    move,
+    rotate,
+    mirror,
+    corner,
+    split,
+    raise,
+    offset,
+    splitLine,
+    curve,
+  ];
   const editing = modes.find((mode) => mode.active);
   const [palette, setPalette] = useState<OpenPalette | null>(null);
   // The palette goes with the end of the action on, e.g. with Enter in the Eingabefeld.
@@ -475,6 +490,14 @@ export function useTools({
     shortcut: "Ctrl+M" as const,
     refusal: () => null,
     start: (pointer: ViewportPointer) => mirror.start(pointer),
+  };
+
+  /** „Erhöhen“, which asks for the height difference at the click on the body. */
+  const raising = {
+    name: "Erhöhen",
+    shortcut: null,
+    refusal: () => null,
+    start: () => raise.start(),
   };
 
   // Tab steps through the components under the pointer while „Auswahl“ takes the clicks.
@@ -526,6 +549,7 @@ export function useTools({
       moving,
       rotating,
       mirroring,
+      raising,
       {
         name: "Versetzen",
         shortcut: null,

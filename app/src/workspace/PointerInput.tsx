@@ -12,13 +12,14 @@ const LABELS: Readonly<Record<TrackerField, string>> = {
   dy: "Δy",
   x: "X",
   y: "Y",
+  dz: "Höhenunterschied",
 };
 
 /**
  * The tracker (Tracker, Eingabefeld am Zeiger) of `field` over the viewport, at `at` in px
  * from its top left corner, beside the pointer: one input for each field it offers, named
- * „Länge“, „Winkel“, „Δx“, „Δy“, „X“ and „Y“, lengths in the length unit of the project and
- * the angle in degrees, the one with the focus focused. A field holds what is typed; one not
+ * „Länge“, „Winkel“, „Δx“, „Δy“, „X“ and „Y“ (or „Höhenunterschied“ for „Erhöhen“),
+ * lengths in the length unit of the project and the angle in degrees, the one with the focus focused. A field holds what is typed; one not
  * typed shows its live value as placeholder. Enter, Tab, Shift+Tab and Escape go to `field`;
  * Tab moves no focus of the page. A field marked invalid says so to screen readers. After the
  * fields stand its readouts (see {@link PointerField.readouts}), read-only inputs named by
