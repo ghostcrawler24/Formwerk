@@ -1,6 +1,6 @@
 //! „Anpassen“: like in ArchiCAD, straight walls are lengthened or shortened up to a straight
 //! target wall. The end of each wall nearer to the line through the target's reference line
-//! (its axis) goes onto that line, where the two axes cross, like „Ecken zusammenfügen“
+//! (its axis) goes onto that line, where the two axes cross, like „Schnittpunkt“
 //! (`corner_join.rs`) does it for two walls; only x and y of that axis point change, rounded
 //! to 1e-9 m, and the target stays as it is.
 //!

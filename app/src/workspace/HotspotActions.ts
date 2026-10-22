@@ -14,8 +14,8 @@ export interface HotspotAction<Kind extends ViewportHotspot["kind"]> {
   /** The key combination that starts it, e.g. `"Ctrl+E"`; `null` without one. */
   readonly shortcut: KeyCombination | null;
   /**
-   * Why the action is not possible on `hotspot` with the selection, e.g. „Nur gerade Wände
-   * lassen sich krümmen.“; `null` if it is.
+   * Why the action is not possible on `hotspot` with the selection, e.g. „Nur eine Wand auf
+   * einmal lässt sich versetzen.“; `null` if it is.
    */
   readonly refusal: (hotspot: HotspotOf<Kind>) => string | null;
   /** Starts the action on `hotspot`, from the click `pointer`. */

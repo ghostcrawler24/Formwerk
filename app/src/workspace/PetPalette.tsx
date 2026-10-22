@@ -70,7 +70,7 @@ export function PetPalette({
 
 /**
  * The title of `entry`: its name with its shortcut, e.g. „Drehen (Strg+E)“, or, if not
- * possible, with the reason, e.g. „Kante krümmen: Nur gerade Wände lassen sich krümmen.“.
+ * possible, with the reason, e.g. „Versetzen: Nur eine Wand auf einmal lässt sich versetzen.“.
  */
 function entryTitle(entry: PetPaletteEntry): string {
   if (!entry.possible) {
