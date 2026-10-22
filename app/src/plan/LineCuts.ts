@@ -1,4 +1,12 @@
-import { axisArc, axisLength, pointBeside, alongAndAcross, wallLength, type PlanLine } from "./WallPlan";
+import {
+  alongAndAcross,
+  axisArc,
+  axisLength,
+  pointBeside,
+  roundCoordinate as rounded,
+  wallLength,
+  type PlanLine,
+} from "./WallPlan";
 
 /**
  * Within this, in metres, a cut lies on an end of the reference line or on another cut and
@@ -7,11 +15,6 @@ import { axisArc, axisLength, pointBeside, alongAndAcross, wallLength, type Plan
  * change both together.
  */
 const CUT_TOLERANCE = 1e-9;
-
-/** `metres` rounded to 1e-9 m like the kernel, without −0. */
-function rounded(metres: number): number {
-  return Math.round(metres * 1e9) / 1e9 + 0;
-}
 
 /**
  * Where the infinite line through `from` and `to` crosses the reference line of `wall`

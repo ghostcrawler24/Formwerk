@@ -10,6 +10,7 @@ import type { InputAids } from "./InputAids";
 import { pointToMillimetres } from "./Millimetres";
 import { rowOf, rowPreview, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField } from "./PointerField";
+import { endTransformation } from "./Transforming";
 import { useUnits } from "./Units";
 
 /** What the mode „Verschieben“ gives the tools of the floor plan. */
@@ -154,25 +155,17 @@ export function useMoveMode({
       kind: "move" as const,
       offset: [offset.x, offset.y] as [number, number],
     };
-    if (multiplication !== null) {
-      cancel();
-      if (moves) {
-        void multiplyRow(subjects, rowOf(multiplication, transformation));
-      }
-      return;
-    }
-    if (copying.kind === "several") {
-      typing.close();
-      if (moves) {
-        void copying.copy(subjects, transformation);
-      }
-      return;
-    }
-    const copy = copying.kind === "one";
-    cancel();
-    if (moves) {
-      void (copy ? copying.copy(subjects, transformation) : move([...subjects], offset));
-    }
+    endTransformation({
+      transformation,
+      subjects,
+      changes: moves,
+      multiplication,
+      copying,
+      multiplyRow,
+      end: cancel,
+      keepOn: typing.close,
+      transform: () => move([...subjects], offset),
+    });
   };
 
   // The Eingabefeld am Zeiger; Enter moves to the typed target like a click there.

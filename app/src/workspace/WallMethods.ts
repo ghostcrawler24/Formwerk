@@ -1,5 +1,5 @@
 import type { SceneWall, WallChain } from "../backend/BackendClient";
-import { arcAngleThrough, leftAtEnds, type PlanPoint } from "../plan/WallPlan";
+import { arcAngleThrough, leftAtEnds, roundCoordinate, type PlanPoint } from "../plan/WallPlan";
 import type { ProjectPoint } from "../viewport";
 import type { ConnectedPoint } from "./DrawingAid";
 
@@ -297,8 +297,7 @@ function depthOffset(start: ProjectPoint, end: ProjectPoint, depth: ProjectPoint
 
 /** `point` moved by `offset`, rounded to 1e-9 m like the kernel, without −0. */
 function offsetPoint(point: ProjectPoint, offset: ProjectPoint): ProjectPoint {
-  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
-  return { x: round(point.x + offset.x), y: round(point.y + offset.y) };
+  return { x: roundCoordinate(point.x + offset.x), y: roundCoordinate(point.y + offset.y) };
 }
 
 /**
@@ -335,17 +334,12 @@ function arcRound(
     ? toward
     : {
         point: {
-          x: nanometres(centre.x + radius * Math.cos(from + sweep)),
-          y: nanometres(centre.y + radius * Math.sin(from + sweep)),
+          x: roundCoordinate(centre.x + radius * Math.cos(from + sweep)),
+          y: roundCoordinate(centre.y + radius * Math.sin(from + sweep)),
         },
         connections: [],
       };
   return { start, end, arcAngle: (-sweep * 180) / Math.PI + 0 };
-}
-
-/** `metres` rounded to 1e-9 m, like the kernel; without −0. */
-function nanometres(metres: number): number {
-  return Math.round(metres * 1e9) / 1e9 + 0;
 }
 
 /**

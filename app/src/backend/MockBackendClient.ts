@@ -48,12 +48,21 @@ import {
   endIndex,
   footprint,
   leftAtEnds,
+  lineCrossing,
   onLineOfAxis,
+  roundCoordinate,
+  roundedPoint,
   type PlanPoint,
 } from "../plan/WallPlan";
 import { lineCuts, wallParts } from "../plan/LineCuts";
-import { adjustedWalls, intersection, nearerEnd } from "../plan/WallAdjust";
+import { adjustedWalls, nearerEnd } from "../plan/WallAdjust";
 import { offsetAxes } from "../plan/WallOffset";
+import {
+  isIdentity,
+  timesOver,
+  transformedPoint,
+  transformWording,
+} from "../plan/Transformation";
 import { trimmedPart, type TrimCut } from "../plan/WallTrim";
 
 /** What the mock starts with; whatever is left out starts empty. */
@@ -1865,7 +1874,7 @@ export class MockBackendClient implements BackendClient {
       return error(`invalid change: ${unknown} is no wall of the project`);
     }
     const [first, second] = pair as [SceneWall, SceneWall];
-    const corner = intersection(first.axis, second.axis);
+    const corner = roundedPoint(lineCrossing(first.axis, second.axis));
     if (corner === null) {
       return error(
         `invalid change: the axes of ${firstId} and ${secondId} are parallel and have no corner`,
@@ -2448,7 +2457,7 @@ export class MockBackendClient implements BackendClient {
         return error(`invalid change: ${id} is no 3D Object of the project`);
       }
       const offset = typeof values.baseOffset === "number" ? values.baseOffset : 0;
-      after.set(id, { ...values, baseOffset: roundedMetres(offset + difference) });
+      after.set(id, { ...values, baseOffset: roundCoordinate(offset + difference) });
     }
     if (copies !== 0) {
       return this.#copies(
@@ -2473,7 +2482,7 @@ export class MockBackendClient implements BackendClient {
             ? {
                 ...mesh,
                 positions: mesh.positions.map((value, index) =>
-                  index % 3 === 2 ? roundedMetres(value + difference) : value,
+                  index % 3 === 2 ? roundCoordinate(value + difference) : value,
                 ),
               }
             : mesh,
@@ -3424,10 +3433,9 @@ function withReferenceOffset(wall: SceneWall, offset: number): SceneWall {
   const shift = wall.referenceOffset - offset;
   // Across the axis at each end; radial on an arc, which keeps its angle.
   const [leftAtStart, leftAtEnd] = leftAtEnds(wall);
-  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
   const moved = ([x, y]: readonly [number, number], left: PlanPoint): [number, number] => [
-    round(x + left.x * shift),
-    round(y + left.y * shift),
+    roundCoordinate(x + left.x * shift),
+    roundCoordinate(y + left.y * shift),
   ];
   return {
     ...wall,
@@ -3826,89 +3834,6 @@ function stretched(mesh: SceneMesh, from: SceneWall["axis"], to: SceneWall["axis
   return { ...mesh, positions };
 }
 
-/** `metres` rounded to 1e-9 m like the kernel, without −0. */
-function roundedMetres(metres: number): number {
-  return Math.round(metres * 1e9) / 1e9 + 0;
-}
-
-/** Whether `transformation` leaves every point where it is, like a rotation by 0°. */
-function isIdentity(transformation: Exclude<Transformation, { kind: "raise" }>): boolean {
-  if (transformation.kind === "mirror") {
-    return false;
-  }
-  if (transformation.kind === "move") {
-    return transformation.offset[0] === 0 && transformation.offset[1] === 0;
-  }
-  return ((transformation.angle % 360) + 360) % 360 === 0;
-}
-
-/** Where `transformation` takes the point (`x`, `y`) in plan, rounded to 1e-9 m like the kernel. */
-function transformedPoint(
-  transformation: Exclude<Transformation, { kind: "raise" }>,
-  x: number,
-  y: number,
-): [number, number] {
-  const rounded = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
-  if (transformation.kind === "move") {
-    return [rounded(x + transformation.offset[0]), rounded(y + transformation.offset[1])];
-  }
-  if (transformation.kind === "mirror") {
-    const [[fromX, fromY], [toX, toY]] = transformation.axis;
-    const [directionX, directionY] = [toX - fromX, toY - fromY];
-    const along =
-      ((x - fromX) * directionX + (y - fromY) * directionY) /
-      (directionX * directionX + directionY * directionY);
-    return [
-      rounded(2 * (fromX + along * directionX) - x),
-      rounded(2 * (fromY + along * directionY) - y),
-    ];
-  }
-  const [centreX, centreY] = transformation.centre;
-  const radians = (transformation.angle * Math.PI) / 180;
-  const [dx, dy] = [x - centreX, y - centreY];
-  return [
-    rounded(centreX + dx * Math.cos(radians) - dy * Math.sin(radians)),
-    rounded(centreY + dx * Math.sin(radians) + dy * Math.cos(radians)),
-  ];
-}
-
-/**
- * How the messages of „Transformieren“ name `transformation`, like the kernel's, and the name
- * of its Undo Step.
- */
-function transformWording(transformation: Transformation): {
-  gerund: string;
-  step: string;
-} {
-  return transformation.kind === "mirror"
-    ? { gerund: "mirroring", step: "Spiegeln" }
-    : transformation.kind === "move"
-      ? { gerund: "moving", step: "Verschieben" }
-      : transformation.kind === "raise"
-        ? { gerund: "raising", step: "Erhöhen" }
-        : { gerund: "rotating", step: "Drehen" };
-}
-
-/**
- * `transformation` applied `count` times over, like the kernel for copy `count` of a row:
- * the offset, the angle or the height difference that many times; a mirroring stays as it is.
- */
-function timesOver(transformation: Transformation, count: number): Transformation {
-  switch (transformation.kind) {
-    case "move":
-      return {
-        ...transformation,
-        offset: [transformation.offset[0] * count, transformation.offset[1] * count],
-      };
-    case "rotate":
-      return { ...transformation, angle: transformation.angle * count };
-    case "raise":
-      return { ...transformation, difference: transformation.difference * count };
-    default:
-      return transformation;
-  }
-}
-
 /** `wall` gone through `transformation` like the kernel does it, its connections as they are. */
 function transformedWall(wall: SceneWall, transformation: Transformation): SceneWall {
   if (transformation.kind === "raise") {
@@ -3934,7 +3859,7 @@ function transformedMesh(
     return {
       ...mesh,
       positions: mesh.positions.map((value, index) =>
-        index % 3 === 2 ? roundedMetres(value + transformation.difference) : value,
+        index % 3 === 2 ? roundCoordinate(value + transformation.difference) : value,
       ),
     };
   }

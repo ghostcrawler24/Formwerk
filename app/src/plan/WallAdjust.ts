@@ -4,30 +4,23 @@
  * line through the reference line of a straight target wall goes onto that line, where the
  * axes cross, and is connected to the target as a T strictly between its ends, as a corner on
  * one of its ends, and else not at all. A wall parallel to the target stays. The preview of
- * the floor plan and the mock of the backend both use it, the mock its {@link intersection}
- * also for „Ecken zusammenfügen“ and „Versetzen“; change them together with the kernel.
+ * the floor plan and the mock of the backend both use it; change them together with the
+ * kernel.
  */
 
-import { axisPoint, WALL_ENDS, type PlanAxis, type PlanWall, type WallEnd } from "./WallPlan";
+import {
+  axisPoint,
+  lineCrossing,
+  roundCoordinate,
+  roundedPoint,
+  WALL_ENDS,
+  type PlanAxis,
+  type PlanWall,
+  type WallEnd,
+} from "./WallPlan";
 
 /** Like `CONNECTION_TOLERANCE` of the kernel, in metres. */
 const TOLERANCE = 1e-9;
-
-/**
- * Where the lines through the axes `a` and `b` cross, rounded to 1e-9 m like the kernel;
- * `null` if they are parallel by its tolerance (or an axis has no length).
- */
-export function intersection(a: PlanAxis, b: PlanAxis): [number, number] | null {
-  const [ax, ay] = [a[1][0] - a[0][0], a[1][1] - a[0][1]];
-  const [bx, by] = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
-  const denominator = ax * by - ay * bx;
-  if (Math.abs(denominator) <= 1e-9 * Math.hypot(ax, ay) * Math.hypot(bx, by)) {
-    return null;
-  }
-  const along = ((b[0][0] - a[0][0]) * by - (b[0][1] - a[0][1]) * bx) / denominator;
-  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
-  return [round(a[0][0] + along * ax), round(a[0][1] + along * ay)];
-}
 
 /** The end of `axis` nearer to `point`; at the same distance the end, like the kernel. */
 export function nearerEnd(axis: PlanAxis, point: readonly [number, number]): WallEnd {
@@ -67,7 +60,7 @@ export function adjustedWalls(
   const adjusted: AdjustedWall[] = [];
   const parallel: string[] = [];
   for (const wall of walls) {
-    const point = intersection(wall.axis, target.axis);
+    const point = roundedPoint(lineCrossing(wall.axis, target.axis));
     if (point === null) {
       parallel.push(wall.entityId);
       continue;
@@ -99,6 +92,7 @@ function jointAt(point: readonly [number, number], target: AdjustableWall): Adju
   const length = Math.hypot(endX - startX, endY - startY);
   const along =
     ((point[0] - startX) * (endX - startX) + (point[1] - startY) * (endY - startY)) / length;
-  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
-  return round(along) > TOLERANCE && round(length - along) > TOLERANCE ? { kind: "tee" } : null;
+  return roundCoordinate(along) > TOLERANCE && roundCoordinate(length - along) > TOLERANCE
+    ? { kind: "tee" }
+    : null;
 }

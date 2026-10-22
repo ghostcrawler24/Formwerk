@@ -12,7 +12,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
-import type { ChangeHandler } from "./Changes";
+import { createdIds, type ChangeHandler } from "./Changes";
 import type { SelectionUpdate } from "./Selection";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
@@ -222,12 +222,8 @@ export function FindSelectPanel({
     saving.current = true;
     try {
       const result = await backend.changeCadAttributes([edit]);
-      if (handleChange(result) === "accepted" && result.status === "ok") {
-        then(
-          result.data.entries
-            .filter((entry) => entry.operation === "created")
-            .map((entry) => entry.entityId),
-        );
+      if (handleChange(result) === "accepted") {
+        then(createdIds(result));
       }
     } finally {
       saving.current = false;

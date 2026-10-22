@@ -4,7 +4,7 @@ import type { Transformation } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint } from "../viewport";
-import type { ChangeHandler } from "./Changes";
+import { createdIds, type ChangeHandler } from "./Changes";
 
 /**
  * Whether a move, a rotation or a mirroring makes copies (Kopie, #147): none, it transforms
@@ -109,12 +109,8 @@ export function useCopying({
         transformation,
         copies: 1,
       });
-      if (handleChange(result) === "accepted" && result.status === "ok") {
-        onCopied(
-          result.data.entries
-            .filter((entry) => entry.operation === "created")
-            .map((entry) => entry.entityId),
-        );
+      if (handleChange(result) === "accepted") {
+        onCopied(createdIds(result));
       }
     },
     reset: () => {

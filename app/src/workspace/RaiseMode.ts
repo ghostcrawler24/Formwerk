@@ -3,8 +3,9 @@ import { useState } from "react";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import { rowOf, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
+import { useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { EMPTY_TEXTS, type PointerField, type TrackerField } from "./PointerField";
+import { endTransformation } from "./Transforming";
 import { parseLength, useUnits } from "./Units";
 
 /** What the mode „Erhöhen“ gives the tools of the floor plan. */
@@ -99,15 +100,18 @@ export function useRaiseMode({
       setTyped({ ...current, invalid: true });
       return;
     }
-    cancel();
-    if (difference === 0) {
-      return;
-    }
-    if (row !== null) {
-      void multiplyRow(row.entityIds, rowOf(row.multiplication, { kind: "raise", difference }));
-    } else {
-      void raise([...selection], difference);
-    }
+    const subjects = row?.entityIds ?? [...selection];
+    endTransformation({
+      transformation: { kind: "raise", difference },
+      subjects,
+      changes: difference !== 0,
+      multiplication: row?.multiplication ?? null,
+      copying: null,
+      multiplyRow,
+      end: cancel,
+      keepOn: cancel,
+      transform: () => raise([...subjects], difference),
+    });
   };
 
   const field: PointerField | null =

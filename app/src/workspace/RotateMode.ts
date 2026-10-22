@@ -10,6 +10,7 @@ import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { rowOf, rowPreview, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField, type TrackerField } from "./PointerField";
+import { endTransformation } from "./Transforming";
 import { directionDegrees, directionText, parseNumber, useUnits } from "./Units";
 
 /** What the mode „Drehen“ gives the tools of the floor plan. */
@@ -191,25 +192,17 @@ export function useRotateMode({
       centre: [about.x, about.y] as [number, number],
       angle,
     };
-    if (multiplication !== null) {
-      cancel();
-      if (angle !== 0) {
-        void multiplyRow(subjects, rowOf(multiplication, transformation));
-      }
-      return;
-    }
-    if (copying.kind === "several") {
-      typing.close();
-      if (angle !== 0) {
-        void copying.copy(subjects, transformation);
-      }
-      return;
-    }
-    const copy = copying.kind === "one";
-    cancel();
-    if (angle !== 0) {
-      void (copy ? copying.copy(subjects, transformation) : rotate([...subjects], about, angle));
-    }
+    endTransformation({
+      transformation,
+      subjects,
+      changes: angle !== 0,
+      multiplication,
+      copying,
+      multiplyRow,
+      end: cancel,
+      keepOn: typing.close,
+      transform: () => rotate([...subjects], about, angle),
+    });
   };
 
   // The tracker of the target direction; Enter rotates by the angle typed.

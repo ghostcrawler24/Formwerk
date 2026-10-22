@@ -8,8 +8,9 @@ import type { ChangeHandler } from "./Changes";
 import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
-import { rowOf, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
+import { useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField } from "./PointerField";
+import { endTransformation } from "./Transforming";
 import { useUnits } from "./Units";
 
 /** What the mode „Spiegeln“ gives the tools of the floor plan. */
@@ -185,19 +186,17 @@ export function useMirrorMode({
         [to.x, to.y],
       ] as [[number, number], [number, number]],
     };
-    if (multiplication !== null) {
-      cancel();
-      void multiplyRow(subjects, rowOf(multiplication, transformation));
-      return;
-    }
-    if (copying.kind === "several") {
-      typing.close();
-      void copying.copy(subjects, transformation);
-      return;
-    }
-    const copy = copying.kind === "one";
-    cancel();
-    void (copy ? copying.copy(subjects, transformation) : mirror([...subjects], from, to));
+    endTransformation({
+      transformation,
+      subjects,
+      changes: true,
+      multiplication,
+      copying,
+      multiplyRow,
+      end: cancel,
+      keepOn: typing.close,
+      transform: () => mirror([...subjects], from, to),
+    });
   };
 
   // The tracker of the second point; Enter takes the typed point.

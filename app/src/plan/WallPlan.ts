@@ -52,6 +52,37 @@ export function roundCoordinate(metres: number): number {
   return Math.round(metres * 1e9) / 1e9 + 0;
 }
 
+/** `point` with both coordinates rounded by {@link roundCoordinate}; `null` stays `null`. */
+export function roundedPoint(point: readonly [number, number] | null): [number, number] | null {
+  return point === null ? null : [roundCoordinate(point[0]), roundCoordinate(point[1])];
+}
+
+/**
+ * Parallel within this sine of the angle between two lines, as in the Project Kernel
+ * (`PARALLEL_SINE` in `crates/project-kernel/src/corner_join.rs`): for the intersection snap,
+ * „Messen“ between two walls, „Schnittpunkt“, „Anpassen“, „Versetzen“ and „Stutzen“.
+ */
+export const PARALLEL_SINE = 1e-9;
+
+/**
+ * Where the straight lines through the points of `a` and of `b`, e.g. the axes of two walls,
+ * extended without end, cross, as [x, y]; `null` for lines parallel within
+ * {@link PARALLEL_SINE} or an axis of length zero. Where the kernel puts a corner there, it
+ * rounds it (see {@link roundedPoint}).
+ */
+export function lineCrossing(a: PlanAxis, b: PlanAxis): [number, number] | null {
+  const [[ax, ay], [aEndX, aEndY]] = a;
+  const [[bx, by], [bEndX, bEndY]] = b;
+  const [adx, ady] = [aEndX - ax, aEndY - ay];
+  const [bdx, bdy] = [bEndX - bx, bEndY - by];
+  const cross = adx * bdy - ady * bdx;
+  if (Math.abs(cross) <= PARALLEL_SINE * Math.hypot(adx, ady) * Math.hypot(bdx, bdy)) {
+    return null;
+  }
+  const share = ((bx - ax) * bdy - (by - ay) * bdx) / cross;
+  return [ax + share * adx, ay + share * ady];
+}
+
 /** The index of the point of `end` in an axis: 0 for the start, 1 for the end. */
 export function endIndex(end: WallEnd): 0 | 1 {
   return end === "start" ? 0 : 1;

@@ -7,14 +7,15 @@
  * plan and the mock of the backend both use it; change them together with the kernel.
  */
 
-import { intersection } from "./WallAdjust";
 import {
   axisArc,
   axisPoint,
   endIndex,
   leftAtEnds,
+  lineCrossing,
   onLineOfAxis,
   roundCoordinate,
+  roundedPoint,
   WALL_ENDS,
   type PlanAxis,
   type PlanWall,
@@ -65,7 +66,7 @@ export function offsetAxes(
       const point = axisPoint(axis, end);
       const corner =
         arc === null
-          ? intersection(axis, other.axis)
+          ? roundedPoint(lineCrossing(axis, other.axis))
           : onLineOfAxis(other.axis, point, RADIAL_TOLERANCE)
             ? ([point[0], point[1]] as [number, number])
             : null;

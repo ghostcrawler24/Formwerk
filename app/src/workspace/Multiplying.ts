@@ -1,7 +1,8 @@
 import type { ProjectUnits, Transformation } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { magnitude, timesOver } from "../plan/Transformation";
 import type { PreviewShape, ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
+import { createdIds, type ChangeHandler } from "./Changes";
 import { parseLength, parseNumber } from "./Units";
 
 /** What „Multiplizieren“ does to each copy: the transformation of one of the single commands. */
@@ -148,19 +149,19 @@ export function rowOf(multiplication: Multiplication, whole: Transformation): Ro
     return { step: whole, copies: count };
   }
   if (method === "distribute") {
-    return { step: scaled(whole, 1 / count), copies: count };
+    return { step: timesOver(whole, 1 / count), copies: count };
   }
   const size = magnitude(whole);
   if (size === 0) {
     return { step: whole, copies: 0 };
   }
   // A rest of floating point arithmetic does not cost a copy, e.g. 0.9 / 0.3.
-  return { step: scaled(whole, spacing / size), copies: Math.floor(size / spacing + 1e-9) };
+  return { step: timesOver(whole, spacing / size), copies: Math.floor(size / spacing + 1e-9) };
 }
 
 /** The transformation of each copy of `row`, the first first: the step once, twice, … */
 export function rowTransformations(row: Row): readonly Transformation[] {
-  return Array.from({ length: row.copies }, (_, index) => scaled(row.step, index + 1));
+  return Array.from({ length: row.copies }, (_, index) => timesOver(row.step, index + 1));
 }
 
 /**
@@ -207,35 +208,6 @@ export function rowPreview(entityIds: readonly string[], row: Row): readonly Pre
   });
 }
 
-/** `transformation` `factor` times over: the offset, angle or height difference; a mirroring as it is. */
-function scaled(transformation: Transformation, factor: number): Transformation {
-  switch (transformation.kind) {
-    case "move":
-      return {
-        kind: "move",
-        offset: [transformation.offset[0] * factor, transformation.offset[1] * factor],
-      };
-    case "rotate":
-      return { ...transformation, angle: transformation.angle * factor };
-    case "raise":
-      return { kind: "raise", difference: transformation.difference * factor };
-    case "mirror":
-      return transformation;
-  }
-}
-
-/** How far `transformation` goes: the length of the offset, the angle, the height difference. */
-function magnitude(transformation: Exclude<Transformation, { kind: "mirror" }>): number {
-  switch (transformation.kind) {
-    case "move":
-      return Math.hypot(transformation.offset[0], transformation.offset[1]);
-    case "rotate":
-      return Math.abs(transformation.angle);
-    case "raise":
-      return Math.abs(transformation.difference);
-  }
-}
-
 /**
  * A mode of „Auswahl“ that lays out a row of copies after the dialog „Multiplizieren“: it
  * starts with the components `entityIds` and takes its points like the single command,
@@ -271,12 +243,8 @@ export function useMultiplying({
       transformation: row.step,
       copies: row.copies,
     });
-    if (handleChange(result) === "accepted" && result.status === "ok") {
-      onCopied(
-        result.data.entries
-          .filter((entry) => entry.operation === "created")
-          .map((entry) => entry.entityId),
-      );
+    if (handleChange(result) === "accepted") {
+      onCopied(createdIds(result));
     }
   };
 }

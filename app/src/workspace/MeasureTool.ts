@@ -10,8 +10,9 @@ import {
   axisLength,
   facesAcrossAxis,
   leftOfAxis,
+  lineCrossing,
 } from "../plan/WallPlan";
-import { drawingAid, lineCrossing } from "./DrawingAid";
+import { drawingAid } from "./DrawingAid";
 import { userZero, type InputAids } from "./InputAids";
 import {
   EMPTY_TEXTS,

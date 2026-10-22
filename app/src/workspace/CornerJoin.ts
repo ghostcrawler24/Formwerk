@@ -1,15 +1,9 @@
 import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { lineCrossing } from "../plan/WallPlan";
 import { useChangeAction, type ChangeCommand } from "./ChangeAction";
 import type { ChangeHandler } from "./Changes";
 import type { Selection } from "./Selection";
-
-/**
- * Below this sine of the angle between two axes they count as parallel, as in the kernel
- * (`PARALLEL_SINE` in `crates/project-kernel/src/corner_join.rs`), so that „Schnittpunkt“
- * is greyed out exactly where the kernel would refuse it; change both together.
- */
-const PARALLEL_SINE = 1e-9;
 
 /**
  * „Schnittpunkt“ (until M3.3 „Ecken zusammenfügen“) of the `selection` of a view, while the
@@ -59,11 +53,9 @@ export function intersectionRefusal(
   if (pair.length !== 2 || first === undefined || second === undefined) {
     return "Schnittpunkt braucht genau zwei ausgewählte Wände.";
   }
-  const direction = ({ axis: [start, end] }: SceneWall) => [end[0] - start[0], end[1] - start[1]];
-  const [ax, ay] = direction(first);
-  const [bx, by] = direction(second);
-  const cross = ax * by - ay * bx;
-  if (Math.abs(cross) <= PARALLEL_SINE * Math.hypot(ax, ay) * Math.hypot(bx, by)) {
+  // Parallel by the kernel's sine (see `PARALLEL_SINE`), so that „Schnittpunkt“ is greyed out
+  // exactly where the kernel would refuse it.
+  if (lineCrossing(first.axis, second.axis) === null) {
     return "Die beiden Wände sind parallel und haben keinen Schnittpunkt.";
   }
   return null;

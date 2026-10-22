@@ -8,13 +8,17 @@
  * with the kernel.
  */
 
-import { axisArc, axisLength, type PlanAxis, type PlanWall } from "./WallPlan";
+import {
+  axisArc,
+  axisLength,
+  PARALLEL_SINE,
+  roundCoordinate,
+  type PlanAxis,
+  type PlanWall,
+} from "./WallPlan";
 
 /** Like `CONNECTION_TOLERANCE` of the kernel, in metres. */
 const TOLERANCE = 1e-9;
-
-/** Below this sine of the angle between two axes they count as parallel and do not cross. */
-const PARALLEL_SINE = 1e-9;
 
 /** A wall of the scene that can trim or be trimmed. */
 export type TrimmableWall = PlanWall & { readonly entityId: string };
@@ -76,7 +80,6 @@ function crossings(wall: TrimmableWall, walls: readonly TrimmableWall[]): TrimCu
   const length = axisLength(wall.axis);
   const own = [endX - startX, endY - startY] as const;
   const cross = (u: readonly number[], v: readonly number[]) => u[0] * v[1] - u[1] * v[0];
-  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
   const found: { along: number; wallId: string }[] = [];
   for (const other of walls) {
     if (other.entityId === wall.entityId || axisArc(other) !== null) {
@@ -90,11 +93,11 @@ function crossings(wall: TrimmableWall, walls: readonly TrimmableWall[]): TrimCu
       continue;
     }
     const offset = [ax - startX, ay - startY];
-    const along = round((cross(offset, direction) / denominator) * length);
+    const along = roundCoordinate((cross(offset, direction) / denominator) * length);
     const share = cross(offset, own) / denominator;
     const tolerance = TOLERANCE / otherLength;
     const onOther = share >= -tolerance && share <= 1 + tolerance;
-    if (onOther && along > TOLERANCE && round(length - along) > TOLERANCE) {
+    if (onOther && along > TOLERANCE && roundCoordinate(length - along) > TOLERANCE) {
       found.push({ along, wallId: other.entityId });
     }
   }
@@ -108,7 +111,7 @@ function crossings(wall: TrimmableWall, walls: readonly TrimmableWall[]): TrimCu
     }
     cuts.push({
       along,
-      point: [round(startX + (along / length) * own[0]), round(startY + (along / length) * own[1])],
+      point: [roundCoordinate(startX + (along / length) * own[0]), roundCoordinate(startY + (along / length) * own[1])],
       wallIds: [wallId],
     });
   }
