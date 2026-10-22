@@ -6,6 +6,7 @@ import { useShortcuts } from "../shortcuts/useShortcuts";
 import { ModelViewportView, type ModelDisplayMode } from "../viewport";
 import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
+import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 
 /** The id of the tab 3D in the layout contract. */
 export const THREE_D_VIEW = "3d";
@@ -31,7 +32,8 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * wall, or Strg+T with a selection, hands the walls to `onOpenSettings` and opens the
  * settings dialog: the whole selection if the wall is in it, otherwise the wall alone, which
  * it selects. Strg+T without a selection does nothing, as in the floor plan with „Auswahl“
- * on: the only tool here has no Werkzeug-Voreinstellungen.
+ * on: the only tool here has no Werkzeug-Voreinstellungen. While it is shown, its selection
+ * is the one `selectionTargets` hands to the panel *Suchen & Auswählen*, for every Storey.
  */
 export function ThreeDView({
   scene,
@@ -39,15 +41,18 @@ export function ThreeDView({
   displayMode,
   onDisplayModeChange,
   onOpenSettings,
+  selectionTargets,
 }: {
   scene: AllStoreysScene;
   lastFloorPlan: () => string | null;
   displayMode: ModelDisplayMode;
   onDisplayModeChange: (mode: ModelDisplayMode) => void;
   onOpenSettings: (target: SettingsTarget) => void;
+  selectionTargets: SelectionTargets;
 }) {
   const contract = useLayoutContract();
   const selection = useSelection(scene);
+  useSelectionTarget(selectionTargets, null, selection);
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
   const openSettings = (entityIds: readonly string[]) => {
     onOpenSettings({ tool: "wall", entityIds });

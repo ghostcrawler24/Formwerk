@@ -52,11 +52,18 @@ export interface Selection {
   /** Selects nothing and drops a rectangle being dragged. Whether something was selected. */
   readonly clear: () => boolean;
   /**
-   * Selects exactly those of `entityIds` the scene shows, instead of the selection, e.g. the
-   * hits of „nach Kriterien auswählen“.
+   * Selects those of `entityIds` the scene shows, e.g. the hits of „nach Kriterien
+   * auswählen“: instead of the selection (`"replace"`, the default), in addition to it
+   * (`"add"`) or takes them out of it (`"remove"`).
    */
-  readonly select: (entityIds: readonly string[]) => void;
+  readonly select: (entityIds: readonly string[], how?: SelectionUpdate) => void;
 }
+
+/**
+ * How {@link Selection.select} changes the selection: replaces it, adds to it or takes out
+ * of it („Auswählen“, „Hinzufügen“, „Abziehen“ of *Suchen & Auswählen*).
+ */
+export type SelectionUpdate = "replace" | "add" | "remove";
 
 const NOTHING: ReadonlySet<string> = new Set();
 
@@ -111,13 +118,30 @@ export function useSelection(
       setRectangle(null);
       return ids.size > 0;
     },
-    select: (entityIds) => setIds(shownIn(new Set(entityIds), scene)),
+    select: (entityIds, how = "replace") => {
+      const hit = [...shownIn(new Set(entityIds), scene)];
+      setIds((current) =>
+        how === "remove" ? taken(current, hit) : added(how === "add" ? current : NOTHING, hit),
+      );
+    },
   };
 }
 
 /** `ids` with `more` added; `ids` itself if it has all of them. */
 function added(ids: ReadonlySet<string>, more: readonly string[]): ReadonlySet<string> {
   return more.every((id) => ids.has(id)) ? ids : new Set([...ids, ...more]);
+}
+
+/** `ids` without `less`; `ids` itself if it has none of them. */
+function taken(ids: ReadonlySet<string>, less: readonly string[]): ReadonlySet<string> {
+  if (!less.some((id) => ids.has(id))) {
+    return ids;
+  }
+  const next = new Set(ids);
+  for (const id of less) {
+    next.delete(id);
+  }
+  return next;
 }
 
 /** `ids` with `id` added, or taken out if it is in. */

@@ -17,6 +17,7 @@ import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import type { SelectionMethod } from "./Selection";
+import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
@@ -60,7 +61,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * inch), anew after every zoom. Over its top left corner the {@link StoreySwitcher} lists
  * the `storeys` of the project. A right click on a component opens the context menu of the
  * tools at the pointer (see {@link useTools}); it closes when the plan goes, e.g. with
- * another tab.
+ * another tab. While it is shown, its selection is the one `selectionTargets` hands to
+ * the panel *Suchen & Auswählen*.
  */
 export function FloorPlan({
   storey,
@@ -79,6 +81,7 @@ export function FloorPlan({
   onLineWeightChange,
   wallMethod,
   onWallMethodChange,
+  selectionTargets,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -100,6 +103,7 @@ export function FloorPlan({
   /** The Konstruktionsmethode of the wall tool, which the caller keeps for every tab. */
   wallMethod: WallMethod;
   onWallMethodChange: (method: WallMethod) => void;
+  selectionTargets: SelectionTargets;
 }) {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -117,6 +121,7 @@ export function FloorPlan({
     wallMethod,
     onWallMethodChange,
   });
+  useSelectionTarget(selectionTargets, storey.id, tools.selection);
   // The last pointer over the plan, whose coordinates the status bar shows from the user
   // origin: anew with every move and at once when the user origin changes.
   const [lastPoint, setLastPoint] = useState<ProjectPoint | null>(null);

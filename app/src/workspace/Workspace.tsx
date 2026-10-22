@@ -13,6 +13,7 @@ import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
 import { ATTRIBUTE_EDITORS, AttributeEditor } from "./AttributeEditor";
 import { changeHandler, type ChangeHandler } from "./Changes";
+import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
@@ -25,6 +26,7 @@ import {
 import { ProjectActions } from "./ProjectActions";
 import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import type { SelectionMethod } from "./Selection";
+import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
 import { Statusbar } from "./Statusbar";
 import { STOREY_MOVE_DIALOG, StoreyMoveDialog, type StoreyMoveTarget } from "./StoreyMoveDialog";
@@ -86,6 +88,8 @@ export function Workspace({
   const [selectionMethod, setSelectionMethod] = useState<SelectionMethod>("touched");
   // The Konstruktionsmethode of the wall tool, for every tab and the session; not stored.
   const [wallMethod, setWallMethod] = useState<WallMethod>("single");
+  // The selection of the view shown, for the panel „Suchen & Auswählen“.
+  const selectionTargets = useSelectionTargets();
   // The tab of the floor plan shown last, for F2 in 3D.
   const lastFloorPlan = useRef<string | null>(null);
   const viewSwitch = useMemo(
@@ -126,6 +130,7 @@ export function Workspace({
         openStoreyMove: setStoreyMoveTarget,
         wallMethod,
         setWallMethod,
+        selectionTargets,
       }),
     [
       project,
@@ -144,6 +149,7 @@ export function Workspace({
       settingsTarget,
       storeyMoveTarget,
       wallMethod,
+      selectionTargets,
     ],
   );
   return (
@@ -166,7 +172,8 @@ export function Workspace({
  * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the snap palette, whose working
  * environment (Arbeitsumgebung) the dialog of that name and whose user origin the floor
  * plans change with `setInputAids`; `wallMethod` the Konstruktionsmethode of the wall tool of
- * all floor plans, which they change with `setWallMethod`.
+ * all floor plans, which they change with `setWallMethod`. The view shown hands its
+ * selection to the panel *Suchen & Auswählen* through `selectionTargets`.
  */
 function workspaceRegistrations({
   project,
@@ -191,6 +198,7 @@ function workspaceRegistrations({
   openStoreyMove,
   wallMethod,
   setWallMethod,
+  selectionTargets,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -214,6 +222,7 @@ function workspaceRegistrations({
   openStoreyMove: (target: StoreyMoveTarget) => void;
   wallMethod: WallMethod;
   setWallMethod: (method: WallMethod) => void;
+  selectionTargets: SelectionTargets;
 }): Registration[] {
   return [
     {
@@ -276,6 +285,7 @@ function workspaceRegistrations({
               onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
               wallMethod={wallMethod}
               onWallMethodChange={setWallMethod}
+              selectionTargets={selectionTargets}
             />
           </FloorPlanTab>
         ),
@@ -292,6 +302,7 @@ function workspaceRegistrations({
           displayMode={threeDMode}
           onDisplayModeChange={setThreeDMode}
           onOpenSettings={openSettings}
+          selectionTargets={selectionTargets}
         />
       ),
     },
@@ -386,6 +397,18 @@ function workspaceRegistrations({
           target={storeyMoveTarget}
           storeys={project.storeys}
           onChanged={onChanged}
+        />
+      ),
+    },
+    {
+      id: FIND_SELECT_PANEL,
+      title: FIND_SELECT_TITLE,
+      place: "right",
+      component: (
+        <FindSelectPanel
+          project={project}
+          targets={selectionTargets}
+          handleChange={handleChange}
         />
       ),
     },

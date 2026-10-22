@@ -60,6 +60,11 @@ export interface LayoutContract {
    */
   openTab(id: string): void;
   /**
+   * Shows the panel registered as `id` (place `left` or `right`), showing its side if it is
+   * hidden, and moves the focus to the first field or button in it.
+   */
+  showPanel(id: string): void;
+  /**
    * Writes `text` into the field `field` of the status bar, or with `null` gives the field
    * back to what the status bar shows by itself. The last text written stays: whoever
    * writes takes it back with `null` when it no longer holds, e.g. on unmount.

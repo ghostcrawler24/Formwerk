@@ -40,6 +40,7 @@ import {
   SELECTION_METHODS,
   useSelection,
   type SelectableScene,
+  type Selection,
   type SelectionMethod,
 } from "./Selection";
 import { useStoreyMoveAction, type StoreyMoveTarget } from "./StoreyMoveDialog";
@@ -86,6 +87,8 @@ interface OpenPalette {
 export interface Tools {
   /** The IDs to show highlighted: the selection, and the walls „Messen“ measures. */
   readonly highlighted: ReadonlySet<string>;
+  /** The selection, e.g. for the panel *Suchen & Auswählen* (see `SelectionTarget.ts`). */
+  readonly selection: Selection;
   /**
    * The preview of the tool that is on: the axis of the wall being drawn, the segments and
    * the grey area of „Messen“, or with „Auswahl“
@@ -695,6 +698,7 @@ export function useTools({
 
   return {
     highlighted: measured,
+    selection,
     preview: userOrigin.active
       ? userOrigin.preview
       : tool === "wall"

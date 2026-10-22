@@ -307,6 +307,8 @@ Im offenen Projekt ist das der Undo-Schritt „Auf Geschoss verschieben“ bzw. 
 
 Seit [#142](https://github.com/ghostcrawler24/Formwerk/issues/142) wählt „nach Kriterien auswählen“ Wände nach ihren Feldern aus (Format und Vergleiche siehe [Auswahl nach Archicad](../ui/ui-README.md#auswahl-nach-archicad)): `type` ist `wall`, `layer` liest `layerRef`, `assembly` liest `parameters.assemblyRef`, `buildingMaterial` trifft `parameters.materialRef` und jeden Baustoff einer Schicht des Aufbaus, `storey` ist `references.baseStorey`, `height` die aufgelöste Höhe (auch mit `references.topStorey`), `thickness` die Gesamtdicke der Schichten, `name` der Name. Im Rechtsklick-Menü wählt „Alle gleichen auswählen“ gleiche Wände des aktuellen Geschosses; *gleicher Aufbau* trifft bei einer Wand mit direkter Dicke die Wände gleicher Dicke ohne Aufbau.
 
+Seit [#160](https://github.com/ghostcrawler24/Formwerk/issues/160) stellt das Panel *Suchen & Auswählen* diese Kriterien als Zeilen zusammen (Feld, Vergleich, Wert; *Höhe* und *Dicke* in der Längeneinheit des Projekts, Layer, Aufbau, Baustoff und Geschoss aus Listen) und ersetzt, erweitert oder verkleinert damit die Auswahl der gezeigten View (siehe [Auswahl nach Archicad](../ui/ui-README.md#auswahl-nach-archicad)).
+
 ## Offen
 
 - **Beim Bauen festzulegen:** Werte für Bezugsseite Schicht und frei (M3). Der Bogen heißt seit #68 `placement.arcAngle` (siehe [Gebogene Wand](#gebogene-wand)), die Neigung seit #69 `parameters.inclination` (siehe [Schräge Wand](#schräge-wand)). Die gespeicherte Verknüpfung heißt seit #51 `references.connections` (siehe *Ecken und Anschlüsse* oben); ob sie sich, wie beschlossen, als Option abschalten lässt und was pro Verknüpfung fest bleibt, ist noch offen.
