@@ -612,7 +612,12 @@ usages: number }
 /**
  * Kind of a CAD Attribute, one per file under `cad/`.
  */
-export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly"
+export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly" | 
+/**
+ * Saved criteria of *Suchen & Auswählen*, in `cad/criteria.json`: a name and the
+ * parameter `criteria`, a table of field, operator and value per criterion.
+ */
+"criteriaSet"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */
@@ -949,9 +954,11 @@ export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | 
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
- * and off, a free text, a colour `#rrggbb`, or a table of rows with a value per column.
+ * and off, a free text, a colour `#rrggbb`, a table of rows with a value per column, or
+ * the value of a criterion of a Criteria Set (a number or a text, by its field; none for
+ * no entry).
  */
-export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table"
+export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table" | "criterionValue"
 /**
  * Something to choose: the value stored and its label.
  */

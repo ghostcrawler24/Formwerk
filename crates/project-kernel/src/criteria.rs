@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::cad_attributes::CadAttributeKind;
 use crate::derivation::wall_layers;
 use crate::numerical_interpretation::{resolved_wall_height, round_coordinate};
 use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, string_field};
@@ -31,7 +32,7 @@ pub struct Criterion {
 }
 
 /// The fields of a criterion, in the order the reasons name them.
-const FIELDS: [&str; 8] = [
+pub(crate) const FIELDS: [&str; 8] = [
     "type",
     "layer",
     "assembly",
@@ -43,7 +44,7 @@ const FIELDS: [&str; 8] = [
 ];
 
 /// The operators of a criterion, in the order the reasons name them.
-const OPERATORS: [&str; 5] = ["is", "isNot", "lessThan", "greaterThan", "contains"];
+pub(crate) const OPERATORS: [&str; 5] = ["is", "isNot", "lessThan", "greaterThan", "contains"];
 
 /// Lengths that differ by no more than this are equal (as the kernel rounds coordinates).
 const LENGTH_TOLERANCE: f64 = 1e-9;
@@ -81,6 +82,33 @@ pub fn select_by_criteria(
             hit.then(|| object.id().to_string())
         })
         .collect())
+}
+
+/// What a valid criterion names that has to stand in the project: an entry of a kind of CAD
+/// Attribute (`layer`, `assembly`, `buildingMaterial`) or a Storey (`storey`).
+pub(crate) enum CriterionReference<'c> {
+    CadAttribute(CadAttributeKind, &'c str),
+    Storey(&'c str),
+}
+
+/// Why `criterion` is invalid, in the words of [`select_by_criteria`] (without its
+/// position); else what it names, if anything. Validation checks the criteria of
+/// `cad/criteria.json` with it.
+pub(crate) fn check_criterion(
+    criterion: &Criterion,
+) -> Result<Option<CriterionReference<'_>>, String> {
+    Condition::parse(criterion)?;
+    let Some(id) = criterion.value.as_str() else {
+        return Ok(None);
+    };
+    let attribute = |kind| Some(CriterionReference::CadAttribute(kind, id));
+    Ok(match criterion.field.as_str() {
+        "layer" => attribute(CadAttributeKind::Layer),
+        "assembly" => attribute(CadAttributeKind::Assembly),
+        "buildingMaterial" => attribute(CadAttributeKind::BuildingMaterial),
+        "storey" => Some(CriterionReference::Storey(id)),
+        _ => None,
+    })
 }
 
 /// What a criterion compares of a 3D Object.

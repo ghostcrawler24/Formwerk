@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
 import type {
+  CadAttributeEdit,
+  CadAttributeEntry,
   CadAttributeKind,
   CadAttributeList,
   Criterion,
+  ParameterSetting,
   ProjectState,
   ProjectUnits,
 } from "../backend/BackendClient";
@@ -141,6 +144,15 @@ interface Choices {
  * message, and the selection stays. While the backend works on it, a second run sends
  * nothing. Without a view shown, the buttons are greyed out.
  *
+ * Above the rows, the criteria can be kept as a Kriterien-Set (#161), an entry of
+ * `cad/criteria.json`: choosing a set from „Kriterien-Set“ puts its name into „Name des
+ * Sets“ and its criteria into the rows; „Neues Set“ keeps the rows. „Set speichern“ saves
+ * the rows under the name, into the chosen set or as a new one, which is then chosen; „Set
+ * umbenennen“ gives the chosen set the name, „Set löschen“ deletes it. Each is one
+ * `changeCadAttributes`, the Undo Step „Attribute ändern“, its answer goes to
+ * `handleChange`. Without a name, nothing is saved or renamed; a value that is no length
+ * marks its field and saves nothing.
+ *
  * It offers the command „Suchen & Auswählen“, which shows the panel (and its side, if
  * hidden) and goes to its first field.
  */
@@ -175,9 +187,75 @@ export function FindSelectPanel({
   const [tried, setTried] = useState(false);
   const [hits, setHits] = useState<number | null>(null);
   const running = useRef(false);
+  const sets = attributes.find((list) => list.kind === "criteriaSet")?.entries ?? [];
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  // A set that is gone, e.g. after Rückgängig, is no longer chosen.
+  const chosen = sets.find((set) => set.id === chosenId) ?? null;
+  const [name, setName] = useState("");
+  const named = name.trim();
+  const saving = useRef(false);
 
   const change = (key: number, update: (row: CriterionRow) => CriterionRow) =>
     setRows((current) => current.map((row) => (row.key === key ? update(row) : row)));
+
+  function choose(id: string): void {
+    const set = sets.find((candidate) => candidate.id === id) ?? null;
+    setChosenId(set?.id ?? null);
+    setName(set?.name ?? "");
+    if (set !== null) {
+      setRows(rowsOf(criteriaOf(set), units, newKey));
+      setTried(false);
+      setHits(null);
+    }
+  }
+
+  /** Sends `edit` as „Attribute ändern“; accepted, `then` gets the IDs it created. */
+  async function sendEdit(
+    edit: CadAttributeEdit,
+    then: (created: string[]) => void,
+  ): Promise<void> {
+    if (saving.current) {
+      return;
+    }
+    saving.current = true;
+    try {
+      const result = await backend.changeCadAttributes([edit]);
+      if (handleChange(result) === "accepted" && result.status === "ok") {
+        then(
+          result.data.entries
+            .filter((entry) => entry.operation === "created")
+            .map((entry) => entry.entityId),
+        );
+      }
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  function save(): void {
+    const criteria = rows.map((row) => criterionOf(row, units));
+    if (named === "") {
+      return;
+    }
+    if (criteria.some((criterion) => criterion === null)) {
+      setTried(true);
+      return;
+    }
+    const settings: ParameterSetting[] = [
+      { key: "name", value: named },
+      { key: "criteria", value: criteriaRows(criteria as Criterion[]) },
+    ];
+    void sendEdit(
+      chosen === null
+        ? { action: "create", kind: "criteriaSet", settings }
+        : { action: "change", id: chosen.id, settings },
+      (created) => {
+        if (created.length > 0) {
+          setChosenId(created[0]);
+        }
+      },
+    );
+  }
 
   async function run(how: SelectionUpdate): Promise<void> {
     if (target === null || running.current) {
@@ -204,6 +282,61 @@ export function FindSelectPanel({
 
   return (
     <div className="find-select">
+      <div className="find-select-set">
+        <select
+          className="field-input"
+          aria-label="Kriterien-Set"
+          value={chosen?.id ?? ""}
+          onChange={(event) => choose(event.target.value)}
+        >
+          <option value="">Neues Set</option>
+          {sets.map((set) => (
+            <option key={set.id} value={set.id}>
+              {set.name}
+            </option>
+          ))}
+        </select>
+        <input
+          className="field-input"
+          aria-label="Name des Sets"
+          placeholder="Name des Sets"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <div className="find-select-buttons">
+          <button type="button" className="btn" disabled={named === ""} onClick={save}>
+            Set speichern
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={chosen === null || named === ""}
+            onClick={() =>
+              chosen !== null &&
+              void sendEdit(
+                { action: "change", id: chosen.id, settings: [{ key: "name", value: named }] },
+                () => {},
+              )
+            }
+          >
+            Set umbenennen
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={chosen === null}
+            onClick={() =>
+              chosen !== null &&
+              void sendEdit({ action: "delete", id: chosen.id }, () => {
+                setChosenId(null);
+                setName("");
+              })
+            }
+          >
+            Set löschen
+          </button>
+        </div>
+      </div>
       <ol className="find-select-rows" aria-label="Kriterien">
         {rows.map((row) => (
           <li key={row.key} className="find-select-row">
@@ -431,6 +564,35 @@ function criterionOf(row: CriterionRow, units: ProjectUnits): Criterion | null {
     default:
       return { field: row.field, operator: row.operator, value: row.value };
   }
+}
+
+/**
+ * The criteria of the Kriterien-Set `set`, from the rows of its parameter `criteria` (a row
+ * of field, operator and value per criterion, see `criteriaRows`).
+ */
+function criteriaOf(set: CadAttributeEntry): Criterion[] {
+  const rows = set.values.find((value) => value.key === "criteria")?.value;
+  if (!Array.isArray(rows)) {
+    return [];
+  }
+  return rows.map((row) => {
+    const cell = (key: string) => row.find((setting) => setting.key === key)?.value ?? null;
+    const value = cell("value");
+    return {
+      field: String(cell("field")),
+      operator: String(cell("operator")),
+      value: typeof value === "number" || typeof value === "string" ? value : null,
+    };
+  });
+}
+
+/** `criteria` as the value of the parameter `criteria` of a Kriterien-Set. */
+function criteriaRows(criteria: readonly Criterion[]): ParameterSetting[][] {
+  return criteria.map(({ field, operator, value }) => [
+    { key: "field", value: field },
+    { key: "operator", value: operator },
+    { key: "value", value },
+  ]);
 }
 
 /**

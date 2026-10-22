@@ -1,7 +1,9 @@
 //! Validation of the CAD Attributes under `cad/` and of the references of 3D Objects to
 //! them: the format of every entry, resolved references between entries and from 3D
 //! Objects, and pen numbers that stand in the Pen Set. Duplicate IDs are checked with all
-//! other Project Entities in `validation.rs`.
+//! other Project Entities in `validation.rs`. A criterion of a Criteria Set that does not
+//! fit is an error; one naming a Layer, Assembly, Building Material or Storey that does not
+//! exist is only a warning, it hits nothing for it (#161).
 //!
 //! Each file is checked entry by entry in file order, the files in the order of
 //! [`CadAttributeKind::ALL`]; for an entry first its format, then its references, then its
@@ -9,11 +11,13 @@
 
 use std::collections::BTreeSet;
 
+use serde::Deserialize;
 use serde_json::Value;
 
+use crate::criteria::{CriterionReference, check_criterion};
 use crate::representation::{cad_entries, string_field};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
-use crate::{BUILTIN_TEXTURES, CadAttributeKind, ProjectRecord, ProjectSnapshot};
+use crate::{BUILTIN_TEXTURES, CadAttributeKind, Criterion, ProjectRecord, ProjectSnapshot};
 
 /// Checks every CAD Attribute file of `snapshot`.
 pub(crate) fn validate_cad_records(
@@ -64,6 +68,7 @@ pub(crate) fn validate_cad_records(
                 CadAttributeKind::Surface => check.surface(entry),
                 CadAttributeKind::BuildingMaterial => check.building_material(entry),
                 CadAttributeKind::Assembly => check.assembly(entry),
+                CadAttributeKind::CriteriaSet => check.criteria_set(entry),
             }
         }
     }
@@ -202,6 +207,14 @@ impl EntryCheck<'_> {
         self.diagnostics.push(ValidationDiagnostic::entity_error(
             self.record,
             Some(self.id),
+            format!("{} {message}", self.subject),
+        ));
+    }
+
+    fn warning(&mut self, message: impl std::fmt::Display) {
+        self.diagnostics.push(ValidationDiagnostic::entity_warning(
+            self.record,
+            self.id,
             format!("{} {message}", self.subject),
         ));
     }
@@ -421,6 +434,56 @@ impl EntryCheck<'_> {
                 CadAttributeKind::BuildingMaterial,
                 &prefix,
             );
+        }
+    }
+
+    /// `criteria` is a list of criteria `{field, operator, value}` that each fit (see
+    /// [`check_criterion`]); a reference to an entry or Storey that does not exist is a
+    /// warning.
+    fn criteria_set(&mut self, entry: &Value) {
+        let Some(criteria) = entry.get("criteria").and_then(Value::as_array) else {
+            self.error("criteria must be a list of criteria");
+            return;
+        };
+        for (index, json) in criteria.iter().enumerate() {
+            let position = index + 1;
+            let criterion = json
+                .get("value")
+                .and_then(|_| Criterion::deserialize(json).ok());
+            let Some(criterion) = criterion else {
+                self.error(format_args!(
+                    "criterion {position} must be an object with field, operator and value"
+                ));
+                continue;
+            };
+            match check_criterion(&criterion) {
+                Err(reason) => self.error(format_args!("criterion {position}: {reason}")),
+                Ok(Some(reference)) => {
+                    if let Some(missing) = self.missing(&reference) {
+                        self.warning(format_args!(
+                            "criterion {position} references missing {missing}"
+                        ));
+                    }
+                }
+                Ok(None) => {}
+            }
+        }
+    }
+
+    /// Kind and ID of what `reference` names if the project lacks it, e.g. `Layer layer-009`.
+    fn missing(&self, reference: &CriterionReference) -> Option<String> {
+        match *reference {
+            CriterionReference::CadAttribute(kind, id) => {
+                (!resolves(self.snapshot, id, kind)).then(|| format!("{} {id}", kind.label()))
+            }
+            CriterionReference::Storey(id) => {
+                let exists = self
+                    .snapshot
+                    .storeys()
+                    .iter()
+                    .any(|storey| storey.id() == id);
+                (!exists).then(|| format!("Storey {id}"))
+            }
         }
     }
 }

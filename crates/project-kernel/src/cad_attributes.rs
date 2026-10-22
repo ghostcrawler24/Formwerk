@@ -1,5 +1,5 @@
-//! CAD Attributes: Layers, Pen Sets, Hatch Patterns, Surfaces, Building Materials and
-//! Assemblies, each kind in one Project Record under `cad/` of the form
+//! CAD Attributes: Layers, Pen Sets, Hatch Patterns, Surfaces, Building Materials,
+//! Assemblies and Criteria Sets, each kind in one Project Record under `cad/` of the form
 //! `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every entry is a Project Entity with
 //! its own ID, given out by the kernel through `id-counters.json`.
 //!
@@ -27,11 +27,27 @@ pub enum CadAttributeKind {
     Surface,
     BuildingMaterial,
     Assembly,
+    /// Saved criteria of *Suchen & Auswählen* (#161), in `cad/criteria.json`; not part of
+    /// the standard set, a project without the file has none.
+    CriteriaSet,
 }
 
 impl CadAttributeKind {
-    /// Every kind, in the order the standard set gives out their IDs.
-    pub const ALL: [CadAttributeKind; 6] = [
+    /// Every kind: those of the standard set in the order it gives out their IDs, then
+    /// Criteria Sets.
+    pub const ALL: [CadAttributeKind; 7] = [
+        CadAttributeKind::Layer,
+        CadAttributeKind::PenSet,
+        CadAttributeKind::HatchPattern,
+        CadAttributeKind::Surface,
+        CadAttributeKind::BuildingMaterial,
+        CadAttributeKind::Assembly,
+        CadAttributeKind::CriteriaSet,
+    ];
+
+    /// The six kinds of the standard set of a new project, in the order it gives out their
+    /// IDs.
+    pub(crate) const STANDARD: [CadAttributeKind; 6] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
@@ -49,6 +65,7 @@ impl CadAttributeKind {
             CadAttributeKind::Surface => "cad/surfaces.json",
             CadAttributeKind::BuildingMaterial => "cad/building-materials.json",
             CadAttributeKind::Assembly => "cad/assemblies.json",
+            CadAttributeKind::CriteriaSet => "cad/criteria.json",
         }
     }
 
@@ -61,6 +78,7 @@ impl CadAttributeKind {
             CadAttributeKind::Surface => "surface",
             CadAttributeKind::BuildingMaterial => "material",
             CadAttributeKind::Assembly => "assembly",
+            CadAttributeKind::CriteriaSet => "criteria",
         }
     }
 
@@ -73,6 +91,7 @@ impl CadAttributeKind {
             CadAttributeKind::Surface => "Surface",
             CadAttributeKind::BuildingMaterial => "Building Material",
             CadAttributeKind::Assembly => "Assembly",
+            CadAttributeKind::CriteriaSet => "Criteria Set",
         }
     }
 }
@@ -81,7 +100,7 @@ impl CadAttributeKind {
 pub(crate) const WALL_LAYER_NAME: &str = "Wand";
 
 /// The six files of the standard set with their texts, in the order of
-/// [`CadAttributeKind::ALL`]; the IDs come from `ids`.
+/// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
 pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind, String)> {
     let layer = ids.next_id("layer");
     let pen_set = ids.next_id("pen-set");
@@ -262,7 +281,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         assembly_entries,
     ]
     .into_iter()
-    .zip(CadAttributeKind::ALL)
+    .zip(CadAttributeKind::STANDARD)
     .map(|(entries, kind)| (kind, cad_file_text(&entries)))
     .collect()
 }
@@ -300,7 +319,7 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
 /// out. Nothing for a project that has both. Other fields of a record keep their order.
 pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<ChangedRecord> {
     let mut ids = IdAssignment::new(snapshot);
-    let has_cad_files = CadAttributeKind::ALL
+    let has_cad_files = CadAttributeKind::STANDARD
         .into_iter()
         .any(|kind| snapshot.record(kind.record_path()).is_some());
     let mut records = if has_cad_files {

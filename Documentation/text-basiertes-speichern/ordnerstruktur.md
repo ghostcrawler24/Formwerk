@@ -46,7 +46,7 @@ projekt/                                = Git-Repository
 │   ├── line-types.json                 Linientypen (21.10.2026)                     Beschlossen
 │   ├── profiles.json                   Profile aus dem Node Profil (21.10.2026)     Beschlossen
 │   ├── zone-categories.json            Zonenkategorien mit Flächenart SIA 416       Beschlossen
-│   ├── criteria.json                   Kriterien-Sets für Suchen, Regeln, Listen    Beschlossen
+│   ├── criteria.json                   Kriterien-Sets für Suchen, Regeln, Listen    Gebaut
 │   ├── model-view-options.json         Modellansichtsoptionen (21.10.2026)          Beschlossen
 │   ├── override-rules.json             Override-Regeln und ihre Kombinationen       Beschlossen
 │   ├── properties.json                 Definitionen eigener Eigenschaften           Beschlossen

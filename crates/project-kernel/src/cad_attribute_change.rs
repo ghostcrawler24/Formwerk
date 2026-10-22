@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind};
+use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
@@ -215,6 +216,39 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 parameter("core", "Kern", ParameterKind::Switch),
             ]),
         )),
+        CadAttributeKind::CriteriaSet => {
+            let field_labels: [&str; CRITERION_FIELDS.len()] = [
+                "Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name",
+            ];
+            let operator_labels: [&str; CRITERION_OPERATORS.len()] =
+                ["ist", "ist nicht", "kleiner als", "größer als", "enthält"];
+            let choice = |values: &[&str], labels: &[&str]| {
+                ParameterKind::Choice(
+                    values
+                        .iter()
+                        .zip(labels)
+                        .map(|(value, label)| ParameterOption::new(value, label))
+                        .collect(),
+                )
+            };
+            list.push(parameter(
+                "criteria",
+                "Kriterien",
+                ParameterKind::Table(vec![
+                    parameter("field", "Feld", choice(&CRITERION_FIELDS, &field_labels)),
+                    parameter(
+                        "operator",
+                        "Vergleich",
+                        choice(&CRITERION_OPERATORS, &operator_labels),
+                    ),
+                    // None for a reference to no entry, e.g. `assembly is null`.
+                    ParameterDefinition {
+                        optional: true,
+                        ..parameter("value", "Wert", ParameterKind::CriterionValue)
+                    },
+                ]),
+            ));
+        }
     }
     list
 }
@@ -259,6 +293,7 @@ pub fn new_cad_attribute_values(
         CadAttributeKind::Surface => "Neue Oberfläche",
         CadAttributeKind::BuildingMaterial => "Neuer Baustoff",
         CadAttributeKind::Assembly => "Neuer Aufbau",
+        CadAttributeKind::CriteriaSet => "Neues Kriterien-Set",
     };
     cad_attribute_parameter_list(kind)
         .into_iter()
@@ -294,6 +329,8 @@ pub fn new_cad_attribute_values(
                         .into_iter()
                         .collect(),
                 )),
+                // No criteria: every component.
+                "criteria" => Some(ParameterValue::Rows(Vec::new())),
                 _ => None,
             },
             key: parameter.key,
@@ -544,7 +581,7 @@ fn unreadable(path: &str) -> ProjectKernelError {
 /// Writes `settings` into `entry`, an entry of `kind`: a value in its place or at the end,
 /// `None` removes the field, or makes it `null` where the format wants that (see
 /// [`NULLABLE`]); an object left empty goes too. A Hatch Pattern that is `solid` has no
-/// line families.
+/// line families; a criterion of a Criteria Set without value has the value `null`.
 fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[ParameterSetting]) {
     let list = cad_attribute_parameter_list(kind);
     for setting in settings {
@@ -565,6 +602,13 @@ fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[Par
         && entry.get("kind").and_then(Value::as_str) == Some("solid")
     {
         entry.shift_remove("lines");
+    }
+    if kind == CadAttributeKind::CriteriaSet
+        && let Some(criteria) = entry.get_mut("criteria").and_then(Value::as_array_mut)
+    {
+        for criterion in criteria.iter_mut().filter_map(Value::as_object_mut) {
+            criterion.entry("value").or_insert(Value::Null);
+        }
     }
 }
 

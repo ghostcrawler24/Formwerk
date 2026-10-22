@@ -59,7 +59,9 @@ pub enum ParameterGroup {
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
 /// number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
-/// and off, a free text, a colour `#rrggbb`, or a table of rows with a value per column.
+/// and off, a free text, a colour `#rrggbb`, a table of rows with a value per column, or
+/// the value of a criterion of a Criteria Set (a number or a text, by its field; none for
+/// no entry).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterKind {
@@ -74,6 +76,7 @@ pub enum ParameterKind {
     Text,
     Color,
     Table,
+    CriterionValue,
 }
 
 /// Kind of a CAD Attribute, one per file under `cad/`.
@@ -86,6 +89,9 @@ pub enum CadAttributeKind {
     Surface,
     BuildingMaterial,
     Assembly,
+    /// Saved criteria of *Suchen & Auswählen*, in `cad/criteria.json`: a name and the
+    /// parameter `criteria`, a table of field, operator and value per criterion.
+    CriteriaSet,
 }
 
 /// Something to choose: the value stored and its label.
@@ -331,6 +337,9 @@ pub(crate) fn definition(
         project_kernel::ParameterKind::Switch => (ParameterKind::Switch, None, vec![]),
         project_kernel::ParameterKind::Text => (ParameterKind::Text, None, vec![]),
         project_kernel::ParameterKind::Color => (ParameterKind::Color, None, vec![]),
+        project_kernel::ParameterKind::CriterionValue => {
+            (ParameterKind::CriterionValue, None, vec![])
+        }
         project_kernel::ParameterKind::Table(cells) => {
             columns = cells
                 .into_iter()
@@ -416,6 +425,7 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::Surface => Self::Surface,
             project_kernel::CadAttributeKind::BuildingMaterial => Self::BuildingMaterial,
             project_kernel::CadAttributeKind::Assembly => Self::Assembly,
+            project_kernel::CadAttributeKind::CriteriaSet => Self::CriteriaSet,
         }
     }
 }

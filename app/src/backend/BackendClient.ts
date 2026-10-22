@@ -278,7 +278,8 @@ export interface BackendClient {
 
   /**
    * The CAD Attributes of the open project for the attribute editors, one list per kind
-   * (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly): the parameter
+   * (Layer, Pen Set, Hatch Pattern, Surface, Building Material, Assembly, Criteria Set, the
+   * Kriterien-Sets of *Suchen & Auswählen* in `cad/criteria.json`): the parameter
    * list of an entry, the values a new entry starts with (`newValues`), and each entry with
    * its values and `usages`, how many components and other entries use it. An error without
    * an open project.

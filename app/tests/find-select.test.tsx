@@ -255,9 +255,9 @@ test("the command „Suchen & Auswählen“ shows the hidden right panel and goe
   );
 
   expect(right).toBeVisible();
-  const [row] = within(panel()).getAllByRole("listitem");
+  // Its first field is the choice of a Kriterien-Set (#161), above the rows.
   await waitFor(() =>
-    expect(within(row).getByRole("combobox", { name: "Feld" })).toHaveFocus(),
+    expect(within(panel()).getByRole("combobox", { name: "Kriterien-Set" })).toHaveFocus(),
   );
 });
 

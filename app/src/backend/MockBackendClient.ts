@@ -169,6 +169,7 @@ const MOCK_ATTRIBUTE_KINDS: readonly { kind: CadAttributeKind; prefix: string; l
     { kind: "surface", prefix: "surface", label: "Surface" },
     { kind: "buildingMaterial", prefix: "material", label: "Building Material" },
     { kind: "assembly", prefix: "assembly", label: "Assembly" },
+    { kind: "criteriaSet", prefix: "criteria", label: "Criteria Set" },
   ];
 
 /**
@@ -303,6 +304,39 @@ function mockAttributeParameters(
           ],
         }),
       ];
+    case "criteriaSet": {
+      const options = (entries: readonly (readonly [string, string])[]) =>
+        entries.map(([value, label]) => ({ value, label }));
+      return [
+        name,
+        parameter("criteria", "Kriterien", "table", {
+          columns: [
+            parameter("field", "Feld", "choice", {
+              options: options([
+                ["type", "Typ"],
+                ["layer", "Layer"],
+                ["assembly", "Aufbau"],
+                ["buildingMaterial", "Baustoff"],
+                ["storey", "Geschoss"],
+                ["height", "Höhe"],
+                ["thickness", "Dicke"],
+                ["name", "Name"],
+              ]),
+            }),
+            parameter("operator", "Vergleich", "choice", {
+              options: options([
+                ["is", "ist"],
+                ["isNot", "ist nicht"],
+                ["lessThan", "kleiner als"],
+                ["greaterThan", "größer als"],
+                ["contains", "enthält"],
+              ]),
+            }),
+            parameter("value", "Wert", "criterionValue", { optional: true }),
+          ],
+        }),
+      ];
+    }
   }
 }
 
@@ -360,6 +394,8 @@ function mockNewAttributeValues(
           material === null ? [] : [mockRow({ materialRef: material, thickness: 0.2, core: true })],
       };
     }
+    case "criteriaSet":
+      return { name: "Neues Kriterien-Set", criteria: [] };
   }
 }
 
@@ -460,11 +496,14 @@ const MOCK_ATTRIBUTES: MockAttributes = {
       }),
     },
   })),
+  // Like a project without `cad/criteria.json`.
+  criteriaSet: [],
 };
 
 /**
  * The errors with which the kernel's validation blocks `attributes`: a priority outside 0 to
- * 999, an Assembly without a layer, a pen number used twice.
+ * 999, an Assembly without a layer, a pen number used twice, a criterion of a Criteria Set
+ * that does not fit.
  */
 function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
   const errors: ProjectDiagnostic[] = [];
@@ -500,6 +539,24 @@ function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
         error("penSet", entry.id, `Pen Set ${entry.id} pen number ${String(number)} is used twice`);
       }
       seen.add(number);
+    }
+  }
+  for (const entry of attributes.criteriaSet) {
+    const rows = Array.isArray(entry.values.criteria) ? entry.values.criteria : [];
+    for (const [index, row] of rows.entries()) {
+      const cell = (key: string) => row.find((setting) => setting.key === key)?.value ?? null;
+      const value = cell("value");
+      const problem =
+        value === null || typeof value === "number" || typeof value === "string"
+          ? criterionProblem({ field: String(cell("field")), operator: String(cell("operator")), value })
+          : "the value needs to be a number or a text";
+      if (problem !== null) {
+        error(
+          "criteriaSet",
+          entry.id,
+          `Criteria Set ${entry.id} criterion ${index + 1}: ${problem}`,
+        );
+      }
     }
   }
   return errors;
@@ -1494,8 +1551,8 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * The CAD Attributes of the open project, one list per kind like the core's: the mock's
-   * Layers, Building Materials and Assemblies (and what „Attribute ändern“ made of them),
-   * each with how many walls of the scenes use it.
+   * Layers, Building Materials and Assemblies, no Criteria Set (and what „Attribute ändern“
+   * made of them), each with how many walls of the scenes use it.
    */
   cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>> {
     const open = this.#openProject();
@@ -1548,6 +1605,7 @@ export class MockBackendClient implements BackendClient {
       surface: [...before.surface],
       buildingMaterial: [...before.buildingMaterial],
       assembly: [...before.assembly],
+      criteriaSet: [...before.criteriaSet],
     };
     const counters = new Map(this.#attributeCounters);
     const kindOf = (id: string) =>

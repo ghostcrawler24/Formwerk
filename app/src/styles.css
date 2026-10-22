@@ -1514,6 +1514,14 @@ body {
   gap: 6px;
 }
 
+.find-select-set {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
 .find-select-hits {
   min-height: 1em;
   margin: 0;
