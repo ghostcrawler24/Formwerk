@@ -48,6 +48,8 @@ export interface ViewportViewProps {
   ) => void;
   /** See {@link ViewportOptions.onPointer}. */
   onPointer?: (pointer: ViewportPointer) => void;
+  /** See {@link ViewportOptions.onHover}. */
+  onHover?: (entityIds: readonly string[]) => void;
   /** See {@link ViewportOptions.onDrag}. */
   onDrag?: (drag: ViewportDrag) => void;
   /** See {@link ViewportOptions.onScale}. */
@@ -66,7 +68,7 @@ const NO_PREVIEW: readonly PreviewShape[] = [];
  * `underlay`, `preview` and
  * the components in `highlighted` highlighted, the plan's outlines in `lineWeight`, the
  * construction grid `grid` under everything, and
- * reports clicks, drags and the pointer. When it is mounted it shows the whole scene; a
+ * reports clicks, drags, the pointer and the components under it. When it is mounted it shows the whole scene; a
  * later scene keeps the view as it is, so a new wall does not move the plan. Each new value
  * of `showAllSignal` shows the whole scene again. It draws where
  * the browser has WebGL 2 and otherwise only reports.
@@ -83,6 +85,7 @@ export function ViewportView({
   onDoublePick,
   onContextPick,
   onPointer,
+  onHover,
   onDrag,
   onScale,
   showAllSignal = 0,
@@ -92,9 +95,17 @@ export function ViewportView({
   const showAll = useRef(false);
   const shownAllSignal = useRef(showAllSignal);
   // The latest handlers, so that new functions on every render reach the same viewport.
-  const handlers = useRef({ onPick, onDoublePick, onContextPick, onPointer, onDrag, onScale });
+  const handlers = useRef({
+    onPick,
+    onDoublePick,
+    onContextPick,
+    onPointer,
+    onHover,
+    onDrag,
+    onScale,
+  });
   useLayoutEffect(() => {
-    handlers.current = { onPick, onDoublePick, onContextPick, onPointer, onDrag, onScale };
+    handlers.current = { onPick, onDoublePick, onContextPick, onPointer, onHover, onDrag, onScale };
   });
 
   useLayoutEffect(() => {
@@ -109,6 +120,7 @@ export function ViewportView({
       onContextPick: (entityId, pointer, hotspots, entityIds) =>
         handlers.current.onContextPick?.(entityId, pointer, hotspots, entityIds),
       onPointer: (pointer) => handlers.current.onPointer?.(pointer),
+      onHover: (entityIds) => handlers.current.onHover?.(entityIds),
       onDrag: (drag) => handlers.current.onDrag?.(drag),
       onScale: (pixelsPerMetre) => handlers.current.onScale?.(pixelsPerMetre),
     });

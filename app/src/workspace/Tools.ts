@@ -40,6 +40,7 @@ import {
   type SelectionMethod,
 } from "./Selection";
 import { useSplitMode } from "./SplitMode";
+import { useStepThrough } from "./StepThrough";
 import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginMode } from "./UserOriginMode";
@@ -109,6 +110,8 @@ export interface Tools {
     pointer: ViewportPointer,
     hotspots: readonly ViewportHotspot[],
   ) => void;
+  /** Hands the tools the IDs of the components under the pointer, on each change. */
+  readonly onHover: (entityIds: readonly string[]) => void;
   /** Hands the tools a drag of the viewport. */
   readonly onDrag: (drag: ViewportDrag) => void;
   /** Hands the tools the ID of a double-clicked component, `null` beside every one. */
@@ -151,6 +154,8 @@ export interface Tools {
  * While the calling component is mounted, the tools offer themselves as the actions
  * „Auswahl“, „Wand“ and „Messen“ (once more on either goes back to „Auswahl“) and listen to
  * the keys (see {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, M to „Messen“.
+ * With „Auswahl“ and no mode on, Tab highlights the next of the components under the pointer,
+ * which the next click selects instead of starting an action (see {@link useStepThrough}).
  * Choosing a tool, „Auswahl“ included, cancels a begun action (a move, „Ecke verschieben“
  * or „Wand teilen“), which is a mode of „Auswahl“; the selection stays. Escape takes back
  * one step, the first in its order that does something: the first point of a measurement,
@@ -346,6 +351,11 @@ export function useTools({
     refusal: () => null,
     start: (pointer: ViewportPointer) => move.start(pointer),
   };
+
+  // Tab steps through the components under the pointer while „Auswahl“ takes the clicks.
+  const stepThrough = useStepThrough({
+    active: tool === "selection" && editing === undefined && !userOrigin.active,
+  });
 
   /** The actions on each kind of hotspot, the one a click on it starts first. */
   const hotspotActions: HotspotActions = {
@@ -585,7 +595,12 @@ export function useTools({
 
   // A mode on the selection, the wall tool and the measure tool are never on together.
   const hint =
-    userOrigin.hint ?? editing?.hint ?? wallTool.hint ?? measureTool.hint ?? selection.hint;
+    userOrigin.hint ??
+    editing?.hint ??
+    wallTool.hint ??
+    measureTool.hint ??
+    stepThrough.hint ??
+    selection.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -606,7 +621,8 @@ export function useTools({
         ? wallTool.preview
         : tool === "measure"
           ? measureTool.preview
-          : (editing?.preview ?? selection.preview),
+          : (editing?.preview ??
+            (stepThrough.stepped === null ? selection.preview : stepThrough.preview)),
     pointerField: tool === "wall" ? wallTool.field : (editing?.field ?? null),
     petPalette,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
@@ -638,6 +654,12 @@ export function useTools({
       if (tool !== "selection" || editing !== undefined) {
         return;
       }
+      // The component Tab highlighted is what the click takes, without a hotspot action.
+      if (stepThrough.stepped !== null) {
+        selection.click(stepThrough.stepped, pointer.shift);
+        stepThrough.clear();
+        return;
+      }
       const hotspot = pointer.shift ? null : actedHotspot(hotspots, selection.ids);
       if (hotspot === null) {
         selection.click(entityId, pointer.shift);
@@ -660,6 +682,7 @@ export function useTools({
         openSettings([entityId]);
       }
     },
+    onHover: stepThrough.onHover,
     // While a mode is on, a drag selects nothing.
     onDrag: (drag) => {
       if (tool === "selection" && editing === undefined) {

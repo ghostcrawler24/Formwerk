@@ -528,6 +528,27 @@ test("a hit names every component under the pointer, the one it hits first: the 
   expect(onPick.mock.lastCall?.[3]).toEqual(["wall-002", "wall-001"]);
 });
 
+test("moving the pointer names every component under it, as a hit does, each time they change, and none once it leaves the view (#159)", () => {
+  const onHover = vi.fn();
+  const { viewport, host } = openViewport({ onHover });
+  viewport.setScene(overlappingWalls());
+
+  // (3, 0.05), where the two walls overlap: the upper one first; a move within stays.
+  fireEvent.pointerMove(host, { clientX: 550, clientY: 297.5, pointerId: 1 });
+  expect(onHover.mock.calls).toEqual([[["wall-002", "wall-001"]]]);
+  fireEvent.pointerMove(host, { clientX: 551, clientY: 297.5, pointerId: 1 });
+  expect(onHover).toHaveBeenCalledTimes(1);
+
+  // (5, 0.05) on wall-002 only, (5, 2) beside both, then out of the view.
+  fireEvent.pointerMove(host, { clientX: 650, clientY: 297.5, pointerId: 1 });
+  expect(onHover).toHaveBeenLastCalledWith(["wall-002"]);
+  fireEvent.pointerMove(host, { clientX: 650, clientY: 200, pointerId: 1 });
+  expect(onHover).toHaveBeenLastCalledWith([]);
+  fireEvent.pointerMove(host, { clientX: 550, clientY: 297.5, pointerId: 1 });
+  fireEvent.pointerLeave(host, { pointerId: 1 });
+  expect(onHover.mock.calls.slice(3)).toEqual([[["wall-002", "wall-001"]], [[]]]);
+});
+
 test("the end of a drag names the components its rectangle touches and those it contains completely (#139)", () => {
   const onDrag = vi.fn();
   const { viewport, host } = openViewport({ onDrag });

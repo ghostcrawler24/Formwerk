@@ -483,6 +483,13 @@ export interface ViewportOptions {
    * drag it moves, but there is no click.
    */
   readonly onPointer?: (pointer: ViewportPointer) => void;
+  /**
+   * The pointer moved onto other components: the IDs of all components under it, built like
+   * the last argument of `onPick`, after `onPointer`, each time they change; `[]` once it is
+   * beside all of them or leaves the view. Not while the middle button moves the view. E.g.
+   * to step through the components under the pointer.
+   */
+  readonly onHover?: (entityIds: readonly string[]) => void;
   /** A drag with the primary button, each move after `onPointer`. */
   readonly onDrag?: (drag: ViewportDrag) => void;
   /**
@@ -654,6 +661,8 @@ export class Viewport {
   readonly #highlightOutlineMaterial: LineBasicMaterial;
   /** The IDs to draw highlighted, also in a later scene. */
   #highlighted: ReadonlySet<string> = new Set();
+  /** The IDs of the components under the pointer as last reported to `onHover`. */
+  #hovered: readonly string[] = [];
   /** One line per shape of the preview, for outlines a group of them. */
   readonly #previewShapes = new Group();
   readonly #previewMaterial: LineBasicMaterial;
@@ -1135,6 +1144,9 @@ export class Viewport {
             ctrl: event.ctrlKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           });
+          if (this.#options.onHover !== undefined) {
+            this.#hover(this.#hitAt(event, point).entityIds);
+          }
           this.#followPress(event, point);
         }
       },
@@ -1225,6 +1237,7 @@ export class Viewport {
       "pointerleave",
       () => {
         this.#pointerOver = false;
+        this.#hover([]);
       },
       options,
     );
@@ -1408,6 +1421,16 @@ export class Viewport {
         ...new Set([...meshes, ...beside, ...hotspots.map((hotspot) => hotspot.entityId)]),
       ],
     };
+  }
+
+  /** Reports `entityIds` to {@link ViewportOptions.onHover} if they are other than before. */
+  #hover(entityIds: readonly string[]): void {
+    const before = this.#hovered;
+    if (before.length === entityIds.length && before.every((id, i) => id === entityIds[i])) {
+      return;
+    }
+    this.#hovered = entityIds;
+    this.#options.onHover?.(entityIds);
   }
 
   /**

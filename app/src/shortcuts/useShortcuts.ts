@@ -5,7 +5,7 @@ type Letter =
   | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 
 /** A key that is no letter, by its name in `KeyboardEvent.key`. */
-type NamedKey = "Escape" | "Delete" | "Backspace" | "Tab" | "Home";
+type NamedKey = "Escape" | "Delete" | "Backspace" | "Tab" | "Home" | "F2" | "F3";
 
 /**
  * A key, alone or with Ctrl, e.g. `"Q"`, `"Escape"`, `"Ctrl+Z"`, `"Ctrl+Shift+Z"`. Shift
@@ -21,7 +21,7 @@ export type Shortcuts = Readonly<Partial<Record<KeyCombination, () => void>>>;
  * names for the key combination pressed; the latest `shortcuts` of every render counts.
  * Keys typed into an input field and all keys while a dialog is open are left alone, as are
  * those with Alt or Meta; a key with Ctrl counts only where the combination names Ctrl. A key
- * it runs something for does nothing else, e.g. Tab moves no focus and Strg+T opens no tab.
+ * it runs something for does nothing else, e.g. Tab moves no focus, Strg+T opens no tab and F3 no search.
  * With `overriding`, such a key reaches no other `useShortcuts` either, e.g. the shortcuts
  * of the entries of the Pet Palette while it is open, which switch the action begun instead
  * of starting one anew.

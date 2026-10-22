@@ -287,9 +287,9 @@ test("Escape, a click beside and switching the tab close the menu without a chan
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
 
   rightClick(plan, ON_WALL_001);
-  // Tab, pressed in the menu, switches to the tab 3D.
+  // F3, pressed in the menu, switches to the tab 3D.
   fireEvent.keyDown(within(await screen.findByRole("menu")).getAllByRole("menuitem")[0], {
-    key: "Tab",
+    key: "F3",
   });
   await screen.findByRole("img", { name: "3D" });
   expect(screen.queryByRole("menu")).toBeNull();

@@ -59,12 +59,13 @@ export function ThreeDView({
         openSettings([...selection.ids]);
       }
     },
-    Tab: () => {
+    F2: () => {
       const floorPlan = lastFloorPlan();
       if (floorPlan !== null) {
         contract.openTab(floorPlan);
       }
     },
+    F3: () => {},
     Escape: () => selection.clear(),
   });
   useEffect(() => {
@@ -109,7 +110,9 @@ export function ThreeDView({
 
 /**
  * A floor plan as a tab: while it is shown, it is the floor plan shown last (`onShown`
- * gets its tab's `id`), and Tab switches to 3D.
+ * gets its tab's `id`), and F3 switches to 3D, as in Archicad; F2, the key of the floor
+ * plan, does nothing here. Tab belongs to the tools: it steps through the components under
+ * the pointer (see `StepThrough.ts`).
  */
 export function FloorPlanTab({
   id,
@@ -122,7 +125,7 @@ export function FloorPlanTab({
 }) {
   const contract = useLayoutContract();
   useEffect(() => onShown(id), [id, onShown]);
-  useShortcuts({ Tab: () => contract.openTab(THREE_D_VIEW) });
+  useShortcuts({ F3: () => contract.openTab(THREE_D_VIEW), F2: () => {} });
   return children;
 }
 
@@ -135,7 +138,7 @@ export function useThreeDAction(): void {
   useAction({
     id: "3d",
     label: THREE_D_TITLE,
-    title: "3D (Tab)",
+    title: "3D (F3)",
     run: () => contract.openTab(THREE_D_VIEW),
   });
 }

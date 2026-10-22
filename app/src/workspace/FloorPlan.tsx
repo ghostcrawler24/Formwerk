@@ -185,6 +185,7 @@ export function FloorPlan({
           }
         }}
         onPointer={followPointer}
+        onHover={tools.onHover}
         onDrag={tools.onDrag}
         onScale={followScale}
         showAllSignal={showAllSignal}

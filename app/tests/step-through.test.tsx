@@ -1,0 +1,162 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { viewportContent, type PreviewShape } from "../src/viewport";
+import { findToolButton, toolButton } from "./shellButtons";
+
+/*
+ * Durchschalten mit Tab (#159): liegen unter dem Zeiger mehrere Bauteile, hebt Tab wie in
+ * Archicad das nächste hervor, reihum; der Klick wählt das hervorgehobene.
+ */
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * Musterhaus with wall-001 on y = 0 and wall-002 on y = 0.1 overlapping it, each 4 m along x
+ * and 0.24 m thick, and wall-003 on y = 3. When it opens, the plan of the Erdgeschoss shows
+ * them around (2, 1.5) at about 148 px per metre: the axis of wall-001 at y ≈ 522 px, that of
+ * wall-002 at y ≈ 507 px, wall-003 at y ≈ 78 px.
+ */
+function musterhausBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 0.1 }, end: { x: 4, y: 0.1 } },
+      { entityId: "wall-003", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
+  ];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+/**
+ * Screen positions in the plan: on the bodies of wall-001 and wall-002 at once, about 7 px
+ * from both axes, so off the reference lines; on wall-003 alone; beside every wall.
+ */
+const ON_BOTH = { clientX: 400, clientY: 514.5 };
+const ON_WALL_003 = { clientX: 400, clientY: 84 };
+const BESIDE = { clientX: 400, clientY: 300 };
+
+/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
+async function openPlan(): Promise<HTMLElement> {
+  render(<App backend={musterhausBackend()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  return plan;
+}
+
+function moveTo(plan: HTMLElement, position: { clientX: number; clientY: number }) {
+  fireEvent.pointerMove(plan, { ...position, pointerId: 1 });
+}
+
+function tab() {
+  fireEvent.keyDown(document.body, { key: "Tab" });
+}
+
+/** The walls the preview shows highlighted by stepping through: their outlines, in place. */
+function stepped(plan: HTMLElement): string[] {
+  return (viewportContent(plan)?.preview ?? [])
+    .filter((shape): shape is Extract<PreviewShape, { kind: "outlines" }> => shape.kind === "outlines")
+    .filter((shape) => shape.offset.x === 0 && shape.offset.y === 0)
+    .flatMap((shape) => [...shape.entityIds]);
+}
+
+function hint(): string {
+  return screen.getByRole("contentinfo").textContent ?? "";
+}
+
+test("Tab highlights the next wall under the pointer, round and round, and a click selects the one highlighted (#159)", async () => {
+  const plan = await openPlan();
+  moveTo(plan, ON_BOTH);
+  expect(stepped(plan)).toEqual([]);
+
+  // wall-001, the topmost, is what a click would hit; Tab goes on to the one below it.
+  tab();
+  expect(stepped(plan)).toEqual(["wall-002"]);
+  expect(hint()).toContain("wall-002 hervorgehoben (2 von 2): Klick wählt, Tab das nächste");
+  tab();
+  expect(stepped(plan)).toEqual(["wall-001"]);
+  expect(hint()).toContain("wall-001 hervorgehoben (1 von 2)");
+  tab();
+  expect(stepped(plan)).toEqual(["wall-002"]);
+
+  fireEvent.click(plan, ON_BOTH);
+
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
+  expect(stepped(plan)).toEqual([]);
+  expect(hint()).not.toContain("hervorgehoben");
+});
+
+test("without Tab a click selects the topmost wall; with Shift it adds the highlighted one to the selection (#159)", async () => {
+  const plan = await openPlan();
+  moveTo(plan, ON_BOTH);
+  fireEvent.click(plan, ON_BOTH);
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+
+  tab();
+  fireEvent.click(plan, { ...ON_BOTH, shiftKey: true });
+
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
+});
+
+test("a click on a highlighted wall that is selected selects it alone and starts no move (#159)", async () => {
+  const plan = await openPlan();
+  moveTo(plan, ON_BOTH);
+  fireEvent.click(plan, ON_BOTH);
+  tab();
+  tab();
+  expect(stepped(plan)).toEqual(["wall-001"]);
+
+  fireEvent.click(plan, ON_BOTH);
+
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+  expect(hint()).not.toContain("Zielpunkt");
+});
+
+test("moving onto other walls ends the highlight; Tab on a single wall highlights it, beside every wall nothing (#159)", async () => {
+  const plan = await openPlan();
+  moveTo(plan, ON_BOTH);
+  tab();
+  expect(stepped(plan)).toEqual(["wall-002"]);
+
+  moveTo(plan, ON_WALL_003);
+  expect(stepped(plan)).toEqual([]);
+  tab();
+  expect(stepped(plan)).toEqual(["wall-003"]);
+  tab();
+  expect(stepped(plan)).toEqual(["wall-003"]);
+
+  moveTo(plan, BESIDE);
+  tab();
+  expect(stepped(plan)).toEqual([]);
+  expect(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("Tab steps through with „Auswahl“ only: with „Wand“ on it highlights nothing (#159)", async () => {
+  const plan = await openPlan();
+  fireEvent.click(toolButton("Wand"));
+  moveTo(plan, ON_BOTH);
+
+  tab();
+
+  expect(stepped(plan)).toEqual([]);
+});

@@ -80,7 +80,7 @@ export function Workspace({
   // How a rectangle of „Auswahl“ selects, for every floor plan and the session; not in the
   // project. „berührt“ at the start.
   const [selectionMethod, setSelectionMethod] = useState<SelectionMethod>("touched");
-  // The tab of the floor plan shown last, for Tab in 3D.
+  // The tab of the floor plan shown last, for F2 in 3D.
   const lastFloorPlan = useRef<string | null>(null);
   const viewSwitch = useMemo(
     (): ViewSwitch => ({
@@ -148,7 +148,7 @@ export function Workspace({
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
  * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
- * the floor plan shown last, to which Tab in 3D goes back. `threeDMode` is the display mode
+ * the floor plan shown last, to which F2 in 3D goes back. `threeDMode` is the display mode
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
  * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the snap palette, whose working
