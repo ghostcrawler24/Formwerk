@@ -965,7 +965,11 @@ function trackerValues(
  * Length and angle from `origin` to `point` in `units`: the angle counter-clockwise from +x
  * in [0°, 360°), 0° for no length, and one that is written as 360° is written as 0°.
  */
-function liveValues(origin: ProjectPoint, point: ProjectPoint, units: ProjectUnits): LiveValues {
+export function liveValues(
+  origin: ProjectPoint,
+  point: ProjectPoint,
+  units: ProjectUnits,
+): LiveValues {
   const dx = point.x - origin.x;
   const dy = point.y - origin.y;
   const length = Math.hypot(dx, dy);

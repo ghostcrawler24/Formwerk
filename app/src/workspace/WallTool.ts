@@ -14,7 +14,7 @@ import { useBackend } from "../backend/BackendContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
-import { drawingAid, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
+import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
@@ -84,7 +84,10 @@ export interface WallPresets {
  * the next point; a double click or Enter ends the chain at the last point, a click on its
  * first point (within the snap radius, from the third point on) closes it, Backspace takes
  * back the last point and Escape the whole chain. With „Rechteck“ the second click is the
- * opposite corner of four walls along the axes of the plan. Several walls go to the backend
+ * opposite corner of four walls along the axes of the plan. With „Gedrehtes Rechteck“ two
+ * clicks set one side and the third its depth, at right angles to the side as far as the
+ * click lies from it (to its left or right); from the side on, the tracker goes out at right
+ * angles to it and the live display shows the depth. Several walls go to the backend
  * as one change, „Wände anlegen“ (`createWalls`), connected end to start; the start of an
  * open chain and its end are connected to the walls there like a single wall. Until the
  * first point the palette of the methods shows at the pointer ({@link WallTool.palette}). Both points are rounded to millimetres, unless the pointer is within the
@@ -214,11 +217,13 @@ export function useWallTool({
       : method === "single"
         ? "Enter legt die Wand an"
         : "Enter legt die Wände an";
+  // What to click next: as the method says, e.g. „Tiefe“, else the end point or the next one.
+  const next = rule.steps?.[points.length - 1] ?? (ends ? "Endpunkt" : "Nächsten Punkt");
   const step = chain
     ? "Nächsten Punkt klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt, Backspace nimmt den letzten Punkt zurück, Escape bricht ab."
     : method === "rectangle"
       ? "Gegenüberliegende Ecke klicken, Escape bricht ab."
-      : `${ends ? "Endpunkt" : "Nächsten Punkt"} klicken, Escape bricht ab.`;
+      : `${next} klicken, Escape bricht ab.`;
   const hint = !active
     ? null
     : field !== null
@@ -235,13 +240,22 @@ export function useWallTool({
     const aid = drawingAid({ pointer: event, walls, origin: last?.point, aids, units });
     // Back on the first point, a Polywand of three points or more closes.
     const closing = closesOn(event);
-    const point = closing ?? aid.point;
+    // Where the method moves the point, e.g. the depth of a Gedrehtes Rechteck, with length
+    // and angle up to there.
+    const moved = last === null ? null : (rule.nextPoint?.(points, aid.point.point) ?? null);
+    const movedLive = moved === null || last === null ? null : liveValues(last.point, moved, units);
+    const point = closing ?? (moved === null ? aid.point : { point: moved, connections: [] });
     setAidPreview(
-      closing === null
-        ? aid.preview
-        : [{ kind: "snapMarker", snap: "endpoint", point: closing.point, text: "Zug schließen" }],
+      closing !== null
+        ? [{ kind: "snapMarker", snap: "endpoint", point: closing.point, text: "Zug schließen" }]
+        : moved === null || movedLive === null
+          ? aid.preview
+          : [
+              ...aid.preview.filter((shape) => shape.kind !== "label"),
+              { kind: "label", point: moved, text: movedLive.text },
+            ],
     );
-    setLive(aid.live?.text ?? null);
+    setLive(movedLive?.text ?? aid.live?.text ?? null);
     if (event.kind === "move") {
       setPointer(point.point);
       return;

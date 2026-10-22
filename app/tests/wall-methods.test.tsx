@@ -114,6 +114,7 @@ test("until the first point the palette at the pointer offers the methods; its c
     ["Einzeln", "true"],
     ["Polywand", "false"],
     ["Rechteck", "false"],
+    ["Gedrehtes Rechteck", "false"],
   ]);
   expect(field).toHaveDisplayValue("Einzeln");
 
@@ -325,4 +326,135 @@ test("„Rechteck“ makes four walls from two opposite corners, connected all r
 
   fireEvent.click(undoCommand());
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
+});
+
+// Gedrehtes Rechteck (#156): a side from two clicks, then the depth with a third.
+
+/** The status bar, with the hint of the tool. */
+function statusbar(): HTMLElement {
+  return screen.getByRole("contentinfo");
+}
+
+test("„Gedrehtes Rechteck“ takes a side from two clicks and its depth from a third, on the perpendicular to the side, and makes four walls connected all round, as one Undo Step", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await chooseMethod("Gedrehtes Rechteck");
+
+  // The side from (0, −2) to (3, 2), 5 m long, askew to the axes of the plan.
+  click(plan, 0, -2);
+  expect(statusbar()).toHaveTextContent("Endpunkt der Seite klicken, Escape bricht ab.");
+  fireEvent.pointerMove(plan, { ...at(3, 2), pointerId: 1 });
+  expect(lines(plan)).toEqual([{ kind: "line", start: { x: 0, y: -2 }, end: { x: 3, y: 2 } }]);
+  click(plan, 3, 2);
+  expect(statusbar()).toHaveTextContent("Tiefe klicken, Escape bricht ab.");
+  expect(createWalls).not.toHaveBeenCalled();
+
+  // The pointer 2.5 m to the left of the side and 1 m along it beyond its end: only the
+  // distance from the side counts, the rectangle does not slide along it.
+  fireEvent.pointerMove(plan, { ...at(1.6, 4.3), pointerId: 1 });
+  expect(lines(plan)).toEqual([
+    { kind: "line", start: { x: 0, y: -2 }, end: { x: 3, y: 2 } },
+    { kind: "line", start: { x: 3, y: 2 }, end: { x: 1, y: 3.5 } },
+    { kind: "line", start: { x: 1, y: 3.5 }, end: { x: -2, y: -0.5 } },
+    { kind: "line", start: { x: -2, y: -0.5 }, end: { x: 0, y: -2 } },
+  ]);
+  click(plan, 1.6, 4.3);
+
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenCalledWith(
+    [
+      sentWall([0, -2], [3, 2]),
+      sentWall([3, 2], [1, 3.5]),
+      sentWall([1, 3.5], [-2, -0.5]),
+      sentWall([-2, -0.5], [0, -2]),
+    ],
+    "closed",
+  );
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual([
+      "wall-001",
+      "wall-002",
+      "wall-003",
+      "wall-004",
+    ]),
+  );
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.scenes[0].walls.map((wall) => wall.connections)).toEqual([
+    { start: [{ wallId: "wall-004", end: "end" }], end: [{ wallId: "wall-002", end: "start" }] },
+    { start: [{ wallId: "wall-001", end: "end" }], end: [{ wallId: "wall-003", end: "start" }] },
+    { start: [{ wallId: "wall-002", end: "end" }], end: [{ wallId: "wall-004", end: "start" }] },
+    { start: [{ wallId: "wall-003", end: "end" }], end: [{ wallId: "wall-001", end: "start" }] },
+  ]);
+  expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)");
+  // Ready for the next rectangle, with the palette again.
+  expect(statusbar()).toHaveTextContent("Anfangspunkt klicken.");
+  expect(palette()).toBeInTheDocument();
+
+  fireEvent.click(undoCommand());
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
+});
+
+test("the depth of the „Gedrehtes Rechteck“ shows at right angles to the side in the label and the status bar, and a typed length is the depth", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await chooseMethod("Gedrehtes Rechteck");
+  click(plan, 0, -2);
+  click(plan, 3, 2);
+
+  // The pointer 1 m to the right of the side and 1 m along it beyond its end, 1.41 m from
+  // the end of the side: the depth is 1 m, at right angles to the side (323.1°).
+  fireEvent.pointerMove(plan, { ...at(4.4, 2.2), pointerId: 1 });
+  expect(
+    (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "label"),
+  ).toEqual([{ kind: "label", point: { x: 3.8, y: 1.4 }, text: "1.00 m · 323.1°" }]);
+  expect(within(statusbar()).getByLabelText("Länge und Winkel")).toHaveTextContent(
+    "1.00 m · 323.1°",
+  );
+
+  // 2 typed: the rectangle 2 m deep, on the side of the pointer.
+  fireEvent.keyDown(document.body, { key: "2" });
+  expect(statusbar()).toHaveTextContent("Enter legt die Wände an");
+  fireEvent.keyDown(await screen.findByRole("textbox", { name: "Länge" }), { key: "Enter" });
+
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenCalledWith(
+    [
+      sentWall([0, -2], [3, 2]),
+      sentWall([3, 2], [4.6, 0.8]),
+      sentWall([4.6, 0.8], [1.6, -3.2]),
+      sentWall([1.6, -3.2], [0, -2]),
+    ],
+    "closed",
+  );
+});
+
+test("the depth of the „Gedrehtes Rechteck“ snaps like every point: to a wall end beside the perpendicular, as deep as that end", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await methodField();
+  // wall-001 from (5, 0) to (5, 3) with „Einzeln“.
+  click(plan, 5, 0);
+  click(plan, 5, 3);
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  await chooseMethod("Gedrehtes Rechteck");
+
+  // The side from (0, 0) to (4, 0), then 5 px below the end (5, 3): it snaps there, and the
+  // rectangle is 3 m deep, its corners connected among themselves only.
+  click(plan, 0, 0);
+  click(plan, 4, 0);
+  fireEvent.click(plan, { clientX: 650, clientY: 155 });
+
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenCalledWith(
+    [
+      sentWall([0, 0], [4, 0]),
+      sentWall([4, 0], [4, 3]),
+      sentWall([4, 3], [0, 3]),
+      sentWall([0, 3], [0, 0]),
+    ],
+    "closed",
+  );
 });
