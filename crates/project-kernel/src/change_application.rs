@@ -23,6 +23,7 @@ use crate::split_objects::split_objects;
 use crate::storey_change::{StoreyEntry, change_storeys};
 use crate::storey_move::move_to_storeys;
 use crate::transform::{ObjectTransform, transform_objects};
+use crate::wall_adjust::{WallAdjust, adjust_walls};
 use crate::wall_creation::{WallChain, create_wall, create_walls};
 use crate::wall_offset::offset_wall;
 use crate::wall_curve::{WallCurve, curve_wall};
@@ -198,6 +199,14 @@ pub enum ProjectChange {
         walls: Vec<NewWall>,
         chain: WallChain,
     },
+    /// „Anpassen“: the straight walls `wall_ids` (at least one) are lengthened or shortened
+    /// up to the line through the reference line of the straight wall `target_wall`, each at
+    /// its end nearer to it, which is connected to the target as a T strictly between its
+    /// ends, as a corner on one of its ends, else not at all (see `wall_adjust.rs`). A moved
+    /// end leaves its connections. Walls parallel to the target stay as they are
+    /// ([`crate::parallel_to_target`] names them). No wall, the target among them, an ID that
+    /// is no wall and an arc wall (comes later) are an invalid change.
+    AdjustWalls(WallAdjust),
 }
 
 /// Input of „Wand anlegen“, in metres.
@@ -397,6 +406,9 @@ pub fn apply_change(
             Ok((Vec::new(), complete_cad_attributes(&snapshot)))
         }
         ProjectChange::CreateWalls { walls, chain } => create_walls(&snapshot, walls, *chain),
+        ProjectChange::AdjustWalls(adjust) => {
+            adjust_walls(&snapshot, adjust).map(|records| (Vec::new(), records))
+        }
     }?;
 
     let after = snapshot.with_changes(&changed_records);

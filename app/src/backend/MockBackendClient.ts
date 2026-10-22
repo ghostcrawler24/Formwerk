@@ -29,6 +29,7 @@ import type {
   StoreyEntry,
   StoreyScene,
   Transformation,
+  WallAdjust,
   WallChain,
   WallEnd,
   WallCurve,
@@ -51,6 +52,7 @@ import {
   type PlanPoint,
 } from "../plan/WallPlan";
 import { lineCuts, wallParts } from "../plan/LineCuts";
+import { adjustedWalls, intersection, nearerEnd } from "../plan/WallAdjust";
 import { trimmedPart, type TrimCut } from "../plan/WallTrim";
 
 /** What the mock starts with; whatever is left out starts empty. */
@@ -2496,45 +2498,18 @@ export class MockBackendClient implements BackendClient {
       );
     }
 
-    // The walls of the scene as edited, each with its own copy of its connections.
-    const walls = new Map(
-      scene.walls.map((other): [string, SceneWall] => [
-        other.entityId,
-        { ...other, connections: structuredClone(other.connections) },
-      ]),
-    );
-    const connectionsOf = (id: string) => walls.get(id)!.connections;
-    const onBodyKey = (end: WallEnd) => (end === "start" ? "startOnBody" : "endOnBody");
-    const onBody = (own: WallEndRef) => (connectionsOf(own.wallId)[onBodyKey(own.end)] ??= []);
-    const bodyOf = (id: string) => (connectionsOf(id).body ??= []);
-    const connect = (a: WallEndRef, b: WallEndRef) => {
-      for (const [own, partner] of [
-        [a, b],
-        [b, a],
-      ]) {
-        const at = connectionsOf(own.wallId)[own.end];
-        if (!at.some(sameEnd(partner))) {
-          at.push(partner);
-        }
-      }
-    };
-    const untee = (butting: WallEndRef, through: string) => {
-      connectionsOf(through).body = bodyOf(through).filter((end) => !sameEnd(butting)(end));
-      connectionsOf(butting.wallId)[onBodyKey(butting.end)] = onBody(butting).filter(
-        (other) => other !== through,
-      );
-    };
-    // A trimmed end leaves every wall it was connected to.
-    const leave = (own: WallEndRef) => {
-      for (const partner of connectionsOf(own.wallId)[own.end]) {
-        const at = connectionsOf(partner.wallId);
-        at[partner.end] = at[partner.end].filter((other) => !sameEnd(own)(other));
-      }
-      connectionsOf(own.wallId)[own.end] = [];
-      for (const through of [...onBody(own)]) {
-        untee(own, through);
-      }
-    };
+    const {
+      walls,
+      connectionsOf,
+      onBody,
+      bodyOf,
+      connect,
+      untee,
+      leave,
+      alongOf,
+      dissolveDetached,
+      tidy,
+    } = connectionEdits(scene.walls);
     const connectAt = (own: WallEndRef, cut: TrimCut) => {
       for (const id of cut.wallIds) {
         const other = walls.get(id)!;
@@ -2547,22 +2522,6 @@ export class MockBackendClient implements BackendClient {
         } else {
           onBody(own).push(id);
           bodyOf(id).push(own);
-        }
-      }
-    };
-    /** Where the end `butting` lies along the axis `axis`, from its start. */
-    const alongOf = (butting: WallEndRef, axis: SceneWall["axis"]) => {
-      const [x, y] = axisPoint(walls.get(butting.wallId)!.axis, butting.end);
-      const [[startX, startY], [endX, endY]] = axis;
-      return ((x - startX) * (endX - startX) + (y - startY) * (endY - startY)) / axisLength(axis);
-    };
-    /** Dissolves the T joints on the body of `id` whose end no longer lies strictly on it. */
-    const dissolveDetached = (id: string) => {
-      const { axis } = walls.get(id)!;
-      for (const butting of [...bodyOf(id)]) {
-        const along = alongOf(butting, axis);
-        if (!(along > 1e-9 && along < axisLength(axis) - 1e-9)) {
-          untee(butting, id);
         }
       }
     };
@@ -2620,14 +2579,7 @@ export class MockBackendClient implements BackendClient {
       dissolveDetached(wallId);
       connectAt(own, cut);
     }
-    // Like the core, lists without entries are left out.
-    for (const other of walls.values()) {
-      for (const key of ["startOnBody", "endOnBody", "body"] as const) {
-        if (other.connections[key]?.length === 0) {
-          delete other.connections[key];
-        }
-      }
-    }
+    tidy();
 
     const changed: ProjectState = {
       ...project,
@@ -2776,6 +2728,105 @@ export class MockBackendClient implements BackendClient {
     this.#folders.set(folder, { project: changed, workingChanges: true });
     const entries = this.#record({ name: "Versetzen", before: project, after: changed });
     return accepted(this.#state(changed), entries);
+  }
+
+  /**
+   * „Anpassen“ like the kernel (see {@link adjustedWalls}): the end of each of the walls
+   * `wallIds` nearer to the wall `targetWall` goes onto the line through its reference line
+   * and is connected to it as a T, or as a corner on an end of it; a moved end leaves its
+   * connections, and a T joint whose end no longer lies on an adjusted wall dissolves. Walls
+   * parallel to the target stay as they are, and the notice names them. The kernel's invalid
+   * changes are errors with its text. The mock adjusts only walls of the target's Storey and
+   * has no windows or doors, so nothing is blocked.
+   */
+  adjustWalls({ wallIds, targetWall }: WallAdjust): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const { folder, project } = open;
+    if (wallIds.length === 0) {
+      return error("invalid change: adjusting needs at least one wall");
+    }
+    const scene = project.scenes.find((candidate) =>
+      candidate.walls.some((wall) => wall.entityId === targetWall),
+    );
+    const target = scene?.walls.find((wall) => wall.entityId === targetWall);
+    if (scene === undefined || target === undefined) {
+      return error(`invalid change: ${targetWall} is no wall of the project`);
+    }
+    if ((target.arcAngle ?? 0) !== 0) {
+      return error(`invalid change: adjusting to ${targetWall} comes later for arc walls`);
+    }
+    const walls: SceneWall[] = [];
+    for (const id of wallIds) {
+      if (id === targetWall) {
+        return error(`invalid change: ${id} is the target wall and cannot be adjusted to itself`);
+      }
+      const wall = scene.walls.find((candidate) => candidate.entityId === id);
+      if (wall === undefined) {
+        return error(`invalid change: ${id} is no wall of the project`);
+      }
+      if ((wall.arcAngle ?? 0) !== 0) {
+        return error(`invalid change: adjusting ${id} comes later for arc walls`);
+      }
+      walls.push(wall);
+    }
+
+    const { adjusted, parallel } = adjustedWalls(walls, target);
+    const edits = connectionEdits(scene.walls);
+    for (const { wall, axis } of adjusted) {
+      const [[startX, startY], [endX, endY]] = axis;
+      edits.walls.get(wall.entityId)!.axis = [
+        [startX, startY],
+        [endX, endY],
+      ];
+    }
+    for (const { wall, end, moved } of adjusted) {
+      if (moved) {
+        edits.leave({ wallId: wall.entityId, end });
+      }
+    }
+    for (const { wall } of adjusted) {
+      edits.dissolveDetached(wall.entityId);
+    }
+    for (const { wall, end, joint } of adjusted) {
+      const own: WallEndRef = { wallId: wall.entityId, end };
+      if (joint?.kind === "corner") {
+        edits.connect(own, { wallId: targetWall, end: joint.end });
+      } else if (joint?.kind === "tee") {
+        edits.tee(own, targetWall);
+      }
+    }
+    edits.tidy();
+    const notice =
+      parallel.length === 0
+        ? null
+        : `Parallel zur Ziel-Wand und daher nicht angepasst: ${parallel.join(", ")}.`;
+
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((candidate) =>
+        candidate !== scene
+          ? candidate
+          : {
+              ...candidate,
+              walls: candidate.walls.map((other) => edits.walls.get(other.entityId) ?? other),
+              meshes: candidate.meshes.map((mesh) =>
+                adjusted.some(({ wall, moved }) => moved && wall.entityId === mesh.entityId)
+                  ? rebuiltMesh(mesh, edits.walls.get(mesh.entityId)!)
+                  : mesh,
+              ),
+            },
+      ),
+    };
+    if (JSON.stringify(changed) === JSON.stringify(project)) {
+      // Like the core: a change that changes no file is no Undo Step.
+      return accepted(this.#state(project), [], notice);
+    }
+    this.#folders.set(folder, { project: changed, workingChanges: true });
+    const entries = this.#record({ name: "Anpassen", before: project, after: changed });
+    return accepted(this.#state(changed), entries, notice);
   }
 
   /**
@@ -3747,28 +3798,6 @@ function connectedBack(wall: SceneWall, added: SceneWall): SceneWall {
 }
 
 /**
- * Where the lines through the axes `a` and `b` cross, rounded to 1e-9 m like the kernel;
- * `null` if they are parallel by its tolerance.
- */
-function intersection(a: SceneWall["axis"], b: SceneWall["axis"]): [number, number] | null {
-  const [ax, ay] = [a[1][0] - a[0][0], a[1][1] - a[0][1]];
-  const [bx, by] = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
-  const denominator = ax * by - ay * bx;
-  if (Math.abs(denominator) <= 1e-9 * Math.hypot(ax, ay) * Math.hypot(bx, by)) {
-    return null;
-  }
-  const along = ((b[0][0] - a[0][0]) * by - (b[0][1] - a[0][1]) * bx) / denominator;
-  const round = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0;
-  return [round(a[0][0] + along * ax), round(a[0][1] + along * ay)];
-}
-
-/** The end of `axis` nearer to `point`; at the same distance the end, like the kernel. */
-function nearerEnd(axis: SceneWall["axis"], point: [number, number]): WallEnd {
-  const distance = ([x, y]: readonly number[]) => Math.hypot(x - point[0], y - point[1]);
-  return distance(axis[0]) < distance(axis[1]) ? "start" : "end";
-}
-
-/**
  * `mesh`, the mesh of a wall with the axis `from`, stretched along it to the axis `to`,
  * which lies on the same line: each vertex keeps its distance beside the axis and its z,
  * and its share of the length.
@@ -4203,6 +4232,101 @@ function mockChangeEntries(before: MockEntities, after: MockEntities): ChangeEnt
       order(left.recordPath, right.recordPath) ||
       order(left.entityId, right.entityId),
   );
+}
+
+/**
+ * The walls `walls` of a scene for one change, by ID, each with its own copy of its
+ * connections, and the edits of those connections, in both walls like `RecordEdits` of the
+ * kernel. `tidy` leaves out the lists without entries afterwards, like the core.
+ */
+function connectionEdits(walls: readonly SceneWall[]) {
+  const edited = new Map(
+    walls.map((wall): [string, SceneWall] => [
+      wall.entityId,
+      { ...wall, connections: structuredClone(wall.connections) },
+    ]),
+  );
+  const connectionsOf = (id: string) => edited.get(id)!.connections;
+  const onBodyKey = (end: WallEnd) => (end === "start" ? "startOnBody" : "endOnBody");
+  const onBody = (own: WallEndRef) => (connectionsOf(own.wallId)[onBodyKey(own.end)] ??= []);
+  const bodyOf = (id: string) => (connectionsOf(id).body ??= []);
+  /** Connects the wall ends `a` and `b`, in both walls. */
+  const connect = (a: WallEndRef, b: WallEndRef) => {
+    for (const [own, partner] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const at = connectionsOf(own.wallId)[own.end];
+      if (!at.some(sameEnd(partner))) {
+        at.push(partner);
+      }
+    }
+  };
+  /** Connects the wall end `butting` to the body of `through` (T), in both walls. */
+  const tee = (butting: WallEndRef, through: string) => {
+    if (!onBody(butting).includes(through)) {
+      onBody(butting).push(through);
+    }
+    if (!bodyOf(through).some(sameEnd(butting))) {
+      bodyOf(through).push(butting);
+    }
+  };
+  /** Dissolves the T joint of the wall end `butting` and the body of `through`. */
+  const untee = (butting: WallEndRef, through: string) => {
+    connectionsOf(through).body = bodyOf(through).filter((end) => !sameEnd(butting)(end));
+    connectionsOf(butting.wallId)[onBodyKey(butting.end)] = onBody(butting).filter(
+      (other) => other !== through,
+    );
+  };
+  /** The wall end `own` leaves every wall it was connected to, e.g. because it moves. */
+  const leave = (own: WallEndRef) => {
+    for (const partner of connectionsOf(own.wallId)[own.end]) {
+      const at = connectionsOf(partner.wallId);
+      at[partner.end] = at[partner.end].filter((other) => !sameEnd(own)(other));
+    }
+    connectionsOf(own.wallId)[own.end] = [];
+    for (const through of [...onBody(own)]) {
+      untee(own, through);
+    }
+  };
+  /** Where the end `butting` lies along the axis `axis`, from its start. */
+  const alongOf = (butting: WallEndRef, axis: SceneWall["axis"]) => {
+    const [x, y] = axisPoint(edited.get(butting.wallId)!.axis, butting.end);
+    const [[startX, startY], [endX, endY]] = axis;
+    return ((x - startX) * (endX - startX) + (y - startY) * (endY - startY)) / axisLength(axis);
+  };
+  /** Dissolves the T joints on the body of `id` whose end no longer lies strictly on it. */
+  const dissolveDetached = (id: string) => {
+    const { axis } = edited.get(id)!;
+    for (const butting of [...bodyOf(id)]) {
+      const along = alongOf(butting, axis);
+      if (!(along > 1e-9 && along < axisLength(axis) - 1e-9)) {
+        untee(butting, id);
+      }
+    }
+  };
+  const tidy = () => {
+    for (const wall of edited.values()) {
+      for (const key of ["startOnBody", "endOnBody", "body"] as const) {
+        if (wall.connections[key]?.length === 0) {
+          delete wall.connections[key];
+        }
+      }
+    }
+  };
+  return {
+    walls: edited,
+    connectionsOf,
+    onBody,
+    bodyOf,
+    connect,
+    tee,
+    untee,
+    leave,
+    alongOf,
+    dissolveDetached,
+    tidy,
+  };
 }
 
 /**

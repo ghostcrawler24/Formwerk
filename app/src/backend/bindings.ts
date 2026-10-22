@@ -547,6 +547,24 @@ async curveWall(wallCurve: WallCurve) : Promise<Result<ChangeResult, ErrorMessag
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Anpassen“: lengthens or shortens each of the straight walls `wallAdjust.wallIds` at its
+ * end nearer to the straight wall `wallAdjust.targetWall`, up to the line through its
+ * reference line, and connects that end to it as a T strictly between its ends or as a
+ * corner on one of its ends (the Undo Step „Anpassen“). Walls parallel to the target stay
+ * as they are; the notice of the result names them. The Project Kernel validates the result
+ * and writes it unless it is blocked („Die Wände wurden nicht angepasst: …“). An error means
+ * there is no open project, there are no walls, the target is among them, an ID names no
+ * wall, a wall is an arc wall, or the project folder could not be read or written.
+ */
+async adjustWalls(wallAdjust: WallAdjust) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("adjust_walls", { wallAdjust }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -1406,6 +1424,18 @@ export type Transformation =
  * The unit of volumes: cubic metres.
  */
 export type VolumeUnit = "m3"
+/**
+ * Input of „Anpassen“, as the UI sends it.
+ */
+export type WallAdjust = { 
+/**
+ * IDs of the straight walls that are lengthened or shortened, at least one.
+ */
+wallIds: string[]; 
+/**
+ * ID of the straight wall they go up to (Ziel-Wand), which is not one of them.
+ */
+targetWall: string }
 /**
  * How the walls of „Wände anlegen“ hang together, as the UI sends it.
  */

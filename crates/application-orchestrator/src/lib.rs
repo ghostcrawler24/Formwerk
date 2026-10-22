@@ -49,6 +49,7 @@ mod storey_change;
 mod storey_move;
 mod tool_presets;
 mod transform;
+mod wall_adjust;
 mod wall_creation;
 mod wall_offset;
 mod wall_curve;
@@ -77,6 +78,7 @@ pub use scene::{
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
+pub use wall_adjust::WallAdjust;
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
 

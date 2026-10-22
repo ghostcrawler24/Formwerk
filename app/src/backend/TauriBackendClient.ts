@@ -17,6 +17,7 @@ import type {
   RecentProject,
   Result,
   StoreyEntry,
+  WallAdjust,
   WallChain,
   WallCurve,
   WallSplit,
@@ -183,5 +184,9 @@ export class TauriBackendClient implements BackendClient {
 
   curveWall(wallCurve: WallCurve): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.curveWall(wallCurve);
+  }
+
+  adjustWalls(wallAdjust: WallAdjust): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.adjustWalls(wallAdjust);
   }
 }

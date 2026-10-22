@@ -114,7 +114,7 @@ function entry(name: string): HTMLElement {
   return within(open).getByRole("button", { name });
 }
 
-test("at an end the palette offers „Ecke verschieben“, on, „Verschieben“ and „Schnittpunkt“; choosing „Verschieben“ moves the wall from the end clicked as its reference point, and the palette shows it on", async () => {
+test("at an end the palette offers „Ecke verschieben“, on, „Verschieben“, „Anpassen“ and „Schnittpunkt“; choosing „Verschieben“ moves the wall from the end clicked as its reference point, and the palette shows it on", async () => {
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const moveCorner = vi.spyOn(backend, "moveCorner");
@@ -127,6 +127,8 @@ test("at an end the palette offers „Ecke verschieben“, on, „Verschieben“
   expect(entries()).toEqual([
     { name: "Ecke verschieben", active: true },
     { name: "Verschieben", active: false },
+    // #152
+    { name: "Anpassen", active: false },
     { name: "Schnittpunkt", active: false },
   ]);
 
@@ -135,6 +137,7 @@ test("at an end the palette offers „Ecke verschieben“, on, „Verschieben“
   expect(entries()).toEqual([
     { name: "Ecke verschieben", active: false },
     { name: "Verschieben", active: true },
+    { name: "Anpassen", active: false },
     { name: "Schnittpunkt", active: false },
   ]);
   fireEvent.click(plan, TARGET);

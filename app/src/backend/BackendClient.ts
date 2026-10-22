@@ -44,6 +44,7 @@ import type {
   WallCurve,
   WallEnd,
   WallEndRef,
+  WallAdjust,
   WallSplit,
   WallTrim,
 } from "./bindings";
@@ -94,6 +95,7 @@ export type {
   WallCurve,
   WallEnd,
   WallEndRef,
+  WallAdjust,
   WallSplit,
   WallTrim,
 };
@@ -525,4 +527,18 @@ export interface BackendClient {
    * …“), and nothing is written.
    */
   curveWall(wallCurve: WallCurve): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Anpassen“: lengthens or shortens each of the straight walls `wallAdjust.wallIds` at its
+   * end nearer to the straight wall `wallAdjust.targetWall`, up to the line through its
+   * reference line; the end is connected to the target as a T strictly between its ends, as
+   * a corner on one of its ends, else not at all, and leaves the walls it was connected to if
+   * it moves. Accepted, it is the Undo Step „Anpassen“; blocked (a window or door in the part
+   * cut off), `message` reads „Die Wände wurden nicht angepasst: …“. Walls parallel to the
+   * target stay as they are, and `notice` names them („Parallel zur Ziel-Wand und daher nicht
+   * angepasst: wall-005.“); with nothing else to do it is no Undo Step. No wall, the target
+   * among the walls, an ID that is no wall and an arc wall are an error with the kernel's
+   * text, and nothing is written.
+   */
+  adjustWalls(wallAdjust: WallAdjust): Promise<Result<ChangeResult, ErrorMessage>>;
 }

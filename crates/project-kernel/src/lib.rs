@@ -30,6 +30,7 @@ mod storey_change;
 mod storey_move;
 mod transform;
 mod validation;
+mod wall_adjust;
 mod wall_creation;
 mod wall_offset;
 mod wall_curve;
@@ -83,6 +84,7 @@ pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };
+pub use wall_adjust::{WallAdjust, parallel_to_target};
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
 pub use wall_split::WallSplit;

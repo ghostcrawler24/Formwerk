@@ -70,7 +70,8 @@ pub(crate) fn join_corners(
 }
 
 /// Where the lines through the axes `a` and `b` cross; `None` if they are parallel (or an
-/// axis has no length). Also the corner that „Versetzen“ moves a neighbour to.
+/// axis has no length). Also the corner that „Versetzen“ moves a neighbour to, and where
+/// „Anpassen“ moves an end.
 pub(crate) fn intersection(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<[f64; 2]> {
     let direction = |[start, end]: [[f64; 2]; 2]| [end[0] - start[0], end[1] - start[1]];
     let cross = |u: [f64; 2], v: [f64; 2]| u[0] * v[1] - u[1] * v[0];
@@ -84,7 +85,7 @@ pub(crate) fn intersection(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<[f64; 2
 }
 
 /// The end of `axis` nearer to `point`; at the same distance the end.
-fn nearer_end(axis: [[f64; 2]; 2], point: [f64; 2]) -> WallEnd {
+pub(crate) fn nearer_end(axis: [[f64; 2]; 2], point: [f64; 2]) -> WallEnd {
     let distance = |end: WallEnd| {
         let [x, y] = axis[end.index()];
         (x - point[0]).hypot(y - point[1])

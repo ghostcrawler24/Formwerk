@@ -10,6 +10,7 @@ import type {
   ViewportHotspot,
   ViewportPointer,
 } from "../viewport";
+import { adjustRefusal, useAdjustMode } from "./AdjustMode";
 import type { ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useContextPick } from "./ContextPick";
@@ -393,6 +394,14 @@ export function useTools({
     handleChange: finished,
     onCopied: selection.selectNew,
   });
+  // The action „Anpassen“ starts it with „Auswahl“ on, after cancelling what is begun.
+  const adjust = useAdjustMode({
+    selection: selection.ids,
+    walls: scene.walls,
+    startable: tool === "selection" && !userOrigin.active,
+    onStart: () => cancelEdit(),
+    handleChange: finished,
+  });
 
   // Once the pointer has rested long enough on its snap point, the track keeps it.
   const keepAt = keptAt(track);
@@ -448,6 +457,7 @@ export function useTools({
     offset,
     splitLine,
     curve,
+    adjust,
   ];
   const editing = modes.find((mode) => mode.active);
   const [palette, setPalette] = useState<OpenPalette | null>(null);
@@ -527,6 +537,12 @@ export function useTools({
         start: (_pointer, hotspot) => corner.start(hotspot),
       },
       moving,
+      {
+        name: "Anpassen",
+        shortcut: null,
+        refusal: () => adjustRefusal(selection.ids, scene.walls),
+        start: () => adjust.start(),
+      },
       intersecting,
     ],
     referenceLine: [

@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeList, ChangeResult, CornerMove, Criterion, ErrorMessage,
     ModelCommit, NewWall, ObjectParameter, Orchestrator, ParameterDefinition, ParameterSetting,
-    ProjectSettings, ProjectState, RecentProject, WallChain, WallSplit, WallTrim,
+    ProjectSettings, ProjectState, RecentProject, WallAdjust, WallChain, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -585,6 +585,25 @@ pub fn curve_wall(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .curve_wall(&wall_curve)
+        .map_err(ErrorMessage::from)
+}
+
+/// „Anpassen“: lengthens or shortens each of the straight walls `wallAdjust.wallIds` at its
+/// end nearer to the straight wall `wallAdjust.targetWall`, up to the line through its
+/// reference line, and connects that end to it as a T strictly between its ends or as a
+/// corner on one of its ends (the Undo Step „Anpassen“). Walls parallel to the target stay
+/// as they are; the notice of the result names them. The Project Kernel validates the result
+/// and writes it unless it is blocked („Die Wände wurden nicht angepasst: …“). An error means
+/// there is no open project, there are no walls, the target is among them, an ID names no
+/// wall, a wall is an arc wall, or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn adjust_walls(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    wall_adjust: WallAdjust,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .adjust_walls(&wall_adjust)
         .map_err(ErrorMessage::from)
 }
 

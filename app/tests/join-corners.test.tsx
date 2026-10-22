@@ -202,7 +202,7 @@ test("at an end of two selected walls the Pet Palette offers „Schnittpunkt“ 
     within(open as HTMLElement)
       .getAllByRole("button")
       .map((entry) => entry.getAttribute("aria-label")),
-  ).toEqual(["Ecke verschieben", "Verschieben", "Schnittpunkt"]);
+  ).toEqual(["Ecke verschieben", "Verschieben", "Anpassen", "Schnittpunkt"]);
   expect(paletteEntry("Schnittpunkt")).not.toHaveAttribute("aria-disabled");
 
   fireEvent.click(paletteEntry("Schnittpunkt"));

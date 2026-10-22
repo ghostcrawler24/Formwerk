@@ -245,7 +245,7 @@ fn crossings(
 /// Connects the new end `own` at `point` to the crossing wall `crossing`: to one of its ends
 /// that lies there as a corner, else to its body as a T if `point` lies on its reference line
 /// strictly between its ends.
-fn connect_at(
+pub(crate) fn connect_at(
     snapshot: &ProjectSnapshot,
     edits: &mut RecordEdits,
     own: &WallEndRef,
@@ -282,7 +282,7 @@ fn connect_at(
 /// Keeps the windows and doors of the wall `wall_id` in place in plan when its start moves
 /// `by` metres along the axis: their `parameters.opening.centerDistanceAlongHost` shrinks by
 /// `by`, rounded to 1e-9 m. One without a readable centre stays as it is.
-fn shift_openings(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, wall_id: &str, by: f64) {
+pub(crate) fn shift_openings(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, wall_id: &str, by: f64) {
     for object in snapshot
         .objects()
         .iter()
