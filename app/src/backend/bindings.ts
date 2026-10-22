@@ -1255,7 +1255,13 @@ surfaceId: string | null;
  * 3D view then draws only the mesh's edges. The floor plan does not use it. It comes
  * from the Layer as it is now and is not part of the wall's cache key.
  */
-wireframe: boolean }
+wireframe: boolean; 
+/**
+ * Whether the Layer of the 3D Object is locked (#171), as [`SceneWall::locked`]; the
+ * 3D view, which has no walls, selects by it. Optional in TypeScript, so that a mesh
+ * without it is open.
+ */
+locked?: boolean }
 /**
  * A closed outline in the floor plan, drawn with a pen.
  */
@@ -1374,7 +1380,12 @@ referenceOffset: number;
  * The wall ends each end of the axis is connected to (Verknüpfung), the walls on whose
  * body its ends lie and the wall ends on its body (T).
  */
-connections: WallConnections }
+connections: WallConnections; 
+/**
+ * Whether the wall's Layer is locked (#171): it is shown, but neither selected nor
+ * changed. Optional in TypeScript, so that a wall without it is open.
+ */
+locked?: boolean }
 /**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */

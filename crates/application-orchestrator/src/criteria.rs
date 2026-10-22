@@ -44,7 +44,9 @@ impl From<&Criterion> for project_kernel::Criterion {
 impl Orchestrator {
     /// „Nach Kriterien auswählen“: the IDs of the components of the open project that all of
     /// `criteria` hit, in the order of the project (none: every component); with `storey`,
-    /// only those whose Base Storey it is. It changes nothing and is no Undo Step.
+    /// only those whose Base Storey it is. A component on a hidden or locked Layer is not
+    /// among them (#171), though the kernel evaluates the criteria for it. It changes
+    /// nothing and is no Undo Step.
     ///
     /// An error without an open project, or for invalid criteria (an unknown field or
     /// operator, an operator the field does not have, a value of the wrong kind) with the
@@ -57,7 +59,17 @@ impl Orchestrator {
     ) -> Result<Vec<String>, OrchestratorError> {
         let snapshot = &self.current_project()?.snapshot;
         let criteria: Vec<project_kernel::Criterion> = criteria.iter().map(Into::into).collect();
-        project_kernel::select_by_criteria(snapshot, &criteria, storey)
-            .map_err(|error| kernel_error(snapshot.root(), error))
+        let hits = project_kernel::select_by_criteria(snapshot, &criteria, storey)
+            .map_err(|error| kernel_error(snapshot.root(), error))?;
+        Ok(selectable(snapshot, hits))
     }
+}
+
+/// Those of `hits` that a selection may take: not on a hidden or a locked Layer.
+fn selectable(snapshot: &project_kernel::ProjectSnapshot, hits: Vec<String>) -> Vec<String> {
+    let hidden = project_kernel::objects_on_hidden_layers(snapshot);
+    let locked = project_kernel::objects_on_locked_layers(snapshot);
+    hits.into_iter()
+        .filter(|id| !hidden.contains(id) && !locked.contains(id))
+        .collect()
 }

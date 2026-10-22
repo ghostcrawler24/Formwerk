@@ -39,6 +39,7 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             layer_index: 0,
             surface_id: None,
             wireframe: false,
+            locked: false,
         },
         "the scene holds the engine's mesh as number sequences in project coordinates"
     );
@@ -63,6 +64,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 height: 2.8,
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
+                locked: false,
             },
             SceneWall {
                 entity_id: "wall-003".to_string(),
@@ -72,6 +74,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 height: 2.8,
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
+                locked: false,
             },
         ],
         "the walls of the ground Storey in plan, without a Reference Side in the middle"

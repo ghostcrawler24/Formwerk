@@ -90,6 +90,7 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 "3D als Drahtmodell",
                 ParameterKind::Switch,
             ));
+            list.push(parameter("locked", "Gesperrt", ParameterKind::Switch));
         }
         CadAttributeKind::PenSet => list.push(parameter(
             "pens",
@@ -333,6 +334,7 @@ pub fn new_cad_attribute_values(
                 "name" => text(name),
                 "visible" => Some(ParameterValue::Switch(true)),
                 "wireframe" => Some(ParameterValue::Switch(false)),
+                "locked" => Some(ParameterValue::Switch(false)),
                 "pens" => Some(ParameterValue::Rows(vec![vec![
                     cell("number", number(1.0)),
                     cell("color", text("#000000")),
@@ -385,11 +387,12 @@ pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
 }
 
 /// The value the field `key` of an entry of `kind` has while the entry does not name it,
-/// e.g. a Layer's `wireframe` or a Surface's `textureAlpha`, `false`; `None` for a field
-/// without a standard value.
+/// e.g. a Layer's `wireframe` or `locked` (open, #171) or a Surface's `textureAlpha`,
+/// `false`; `None` for a field without a standard value.
 fn standard_value(kind: CadAttributeKind, key: &str) -> Option<ParameterValue> {
     match (kind, key) {
         (CadAttributeKind::Layer, "wireframe") => Some(ParameterValue::Switch(false)),
+        (CadAttributeKind::Layer, "locked") => Some(ParameterValue::Switch(false)),
         (CadAttributeKind::Surface, "textureAlpha") => Some(ParameterValue::Switch(false)),
         _ => None,
     }
@@ -501,6 +504,12 @@ pub fn objects_on_hidden_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> 
 /// (`wireframe` true; without it, false): the 3D view draws only their edges.
 pub fn objects_on_wireframe_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
     objects_on_layers_where(snapshot, "wireframe", true)
+}
+
+/// IDs of the 3D Objects of `snapshot` whose `layerRef` names a locked Layer (`locked`
+/// true; without it, open; #171). They stay in every scene, but nothing selects them.
+pub fn objects_on_locked_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
+    objects_on_layers_where(snapshot, "locked", true)
 }
 
 /// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer with `field` equal to

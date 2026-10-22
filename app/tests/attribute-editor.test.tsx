@@ -93,6 +93,7 @@ test("Neu, Duplizieren and changes go to the core as one change on OK", async ()
         { key: "name", value: "Wand Kopie" },
         { key: "visible", value: false },
         { key: "wireframe", value: false },
+        { key: "locked", value: false },
       ],
     },
     {
@@ -102,6 +103,7 @@ test("Neu, Duplizieren and changes go to the core as one change on OK", async ()
         { key: "name", value: "Möbel" },
         { key: "visible", value: true },
         { key: "wireframe", value: false },
+        { key: "locked", value: false },
       ],
     },
   ]);

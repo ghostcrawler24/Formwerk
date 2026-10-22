@@ -1138,12 +1138,14 @@ export function useTools({
       cancelEdit();
       if (selection.ids.has(entityId)) {
         openSettings([...selection.ids]);
-      } else {
+      } else if (selection.selectable([entityId]).length > 0) {
+        // A component on a locked Layer (#171) gets no settings.
         selection.click(entityId, false);
         openSettings([entityId]);
       }
     },
-    onHover: stepThrough.onHover,
+    // Tab steps through the components a click may select, none on a locked Layer (#171).
+    onHover: (entityIds) => stepThrough.onHover(selection.selectable(entityIds)),
     // While a mode is on, a drag selects nothing; with „Markierungsbereich“ it draws.
     onDrag: (drag) => {
       if (tool === "selection" && editing === undefined) {

@@ -6,7 +6,8 @@
 //! plane, with the tables of the Hatch Patterns and pens it is drawn with. For the 3D
 //! view, the scene of all Storeys holds the meshes of every Storey together.
 //! Components on a hidden Layer are left out of every scene. The meshes of components on a
-//! Layer shown as wireframe say so; the 3D view draws only their edges.
+//! Layer shown as wireframe say so; the 3D view draws only their edges. Those on a locked
+//! Layer stay, their walls and meshes marked `locked` (#171).
 //!
 //! Only changed walls are built again (ADR 0004): the meshes stay in memory under the
 //! kernel's cache key of the wall, and only a wall with a key the orchestrator does not
@@ -17,7 +18,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, WallBody};
 use project_kernel::{
     ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_pens,
-    derive_surfaces, derive_wall_parameters, objects_on_hidden_layers, objects_on_wireframe_layers,
+    derive_surfaces, derive_wall_parameters, objects_on_hidden_layers, objects_on_locked_layers,
+    objects_on_wireframe_layers,
 };
 use serde::{Deserialize, Serialize};
 
@@ -254,6 +256,10 @@ pub struct SceneWall {
     /// The wall ends each end of the axis is connected to (Verknüpfung), the walls on whose
     /// body its ends lie and the wall ends on its body (T).
     pub connections: WallConnections,
+    /// Whether the wall's Layer is locked (#171): it is shown, but neither selected nor
+    /// changed. Optional in TypeScript, so that a wall without it is open.
+    #[specta(optional)]
+    pub locked: bool,
 }
 
 /// One end of a wall's axis.
@@ -345,6 +351,16 @@ impl From<&WallConnections> for project_kernel::WallConnections {
     }
 }
 
+impl SceneWall {
+    /// This wall, locked if its ID is among `locked`.
+    fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+        Self {
+            locked: locked.contains(&self.entity_id),
+            ..self
+        }
+    }
+}
+
 impl From<&WallParameters> for SceneWall {
     fn from(wall: &WallParameters) -> Self {
         let [[start_x, start_y, _], [end_x, end_y, _]] = wall.axis();
@@ -356,6 +372,7 @@ impl From<&WallParameters> for SceneWall {
             height: wall.height(),
             reference_offset: wall.reference_offset(),
             connections: wall.connections().into(),
+            locked: false,
         }
     }
 }
@@ -384,6 +401,11 @@ pub struct SceneMesh {
     /// 3D view then draws only the mesh's edges. The floor plan does not use it. It comes
     /// from the Layer as it is now and is not part of the wall's cache key.
     pub wireframe: bool,
+    /// Whether the Layer of the 3D Object is locked (#171), as [`SceneWall::locked`]; the
+    /// 3D view, which has no walls, selects by it. Optional in TypeScript, so that a mesh
+    /// without it is open.
+    #[specta(optional)]
+    pub locked: bool,
 }
 
 /// Geometry hint: a wall the geometry engine could not turn into a display mesh. It
@@ -398,6 +420,14 @@ pub struct GeometryHint {
 }
 
 impl SceneMesh {
+    /// This mesh, locked if the ID of its 3D Object is among `locked`.
+    fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+        Self {
+            locked: locked.contains(&self.entity_id),
+            ..self
+        }
+    }
+
     /// The scene mesh of the display mesh of `wall`'s layer `layer_index`.
     fn of_layer(mesh: DisplayMesh, wall: &WallParameters, layer_index: usize) -> Self {
         Self {
@@ -412,6 +442,7 @@ impl SceneMesh {
                 .and_then(|layer| layer.surface())
                 .map(str::to_string),
             wireframe: false,
+            locked: false,
         }
     }
 
@@ -487,12 +518,14 @@ impl WallMeshes {
         }
 
         let built = |wall: &WallParameters| &self.built[cache_key(wall)];
+        // From the Layers as they are now, not from the cache (#171, #172).
         let wireframe = objects_on_wireframe_layers(snapshot);
+        let locked = objects_on_locked_layers(snapshot);
         let meshes_of = |walls: &mut dyn Iterator<Item = &WallParameters>| -> Vec<SceneMesh> {
             walls
                 .filter_map(|wall| built(wall).as_ref().ok())
                 .flatten()
-                .map(|mesh| mesh.as_shown(&wireframe))
+                .map(|mesh| mesh.as_shown(&wireframe).with_lock(&locked))
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);
@@ -524,7 +557,7 @@ impl WallMeshes {
                         walls: walls
                             .iter()
                             .filter(|wall| wall.base_storey() == storey.id())
-                            .map(SceneWall::from)
+                            .map(|wall| SceneWall::from(wall).with_lock(&locked))
                             .collect(),
                         meshes,
                     }

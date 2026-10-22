@@ -52,7 +52,8 @@ fn the_layers_come_with_their_parameter_list_values_and_usages() {
         [
             ("name", ParameterKind::Text),
             ("visible", ParameterKind::Switch),
-            ("wireframe", ParameterKind::Switch)
+            ("wireframe", ParameterKind::Switch),
+            ("locked", ParameterKind::Switch),
         ]
     );
     assert_eq!(layers.entries.len(), 1);
@@ -70,6 +71,14 @@ fn the_layers_come_with_their_parameter_list_values_and_usages() {
         value: Some(ParameterValue::Text("Neuer Layer".to_string())),
         varied: false,
     }));
+    // The fixture's Layer has no `locked`: open, like a new one (#171).
+    let open = ObjectParameter {
+        key: "locked".to_string(),
+        value: Some(ParameterValue::Switch(false)),
+        varied: false,
+    };
+    assert!(wand.values.contains(&open));
+    assert!(layers.new_values.contains(&open));
 }
 
 #[test]

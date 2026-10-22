@@ -14,6 +14,7 @@ use crate::connection::WallConnections;
 use crate::corner_join::join_corners;
 use crate::corner_move::{CornerMove, move_corner};
 use crate::deletion::delete_objects;
+use crate::layer_lock::locked_object_error;
 use crate::moving::move_objects;
 use crate::object_parameters::{ParameterSetting, change_object_parameters};
 use crate::project_settings::change_project_settings;
@@ -299,6 +300,19 @@ pub struct ChangeOutcome {
 }
 
 impl ChangeOutcome {
+    /// A blocked change with the validation `report`: nothing written, no Undo Step.
+    fn blocked(report: ValidationReport) -> Self {
+        Self {
+            status: ChangeStatus::Blocked,
+            report,
+            changed_records: Vec::new(),
+            new_entity_ids: Vec::new(),
+            entries: Vec::new(),
+            undo: None,
+            redo: None,
+        }
+    }
+
     pub fn status(&self) -> ChangeStatus {
         self.status
     }
@@ -418,18 +432,13 @@ pub fn apply_change(
         _ => !report.is_success(),
     };
     if blocked {
-        return Ok(ChangeOutcome {
-            status: ChangeStatus::Blocked,
-            report,
-            changed_records: Vec::new(),
-            new_entity_ids: Vec::new(),
-            entries: Vec::new(),
-            undo: None,
-            redo: None,
-        });
+        return Ok(ChangeOutcome::blocked(report));
     }
 
     let entries = change_summary(&snapshot, &after, &report).into_entries();
+    if let Some(error) = locked_object_error(change, &snapshot, &after, &entries) {
+        return Ok(ChangeOutcome::blocked(report.with_error(error)));
+    }
     write_changed_records(snapshot.root(), &changed_records)?;
     let (undo, redo) = undo_and_redo(&changed_records);
     Ok(ChangeOutcome {

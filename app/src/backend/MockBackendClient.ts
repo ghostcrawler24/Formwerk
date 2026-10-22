@@ -233,6 +233,7 @@ function mockAttributeParameters(
         name,
         parameter("visible", "Sichtbar", "switch"),
         parameter("wireframe", "3D als Drahtmodell", "switch"),
+        parameter("locked", "Gesperrt", "switch"),
       ];
     case "penSet":
       return [
@@ -401,11 +402,13 @@ function withoutRowPositions(value: ParameterValue | null): ParameterValue | nul
 
 /**
  * The value the field `key` of an entry of `kind` has while the entry does not name it, like
- * the kernel's, e.g. a Layer's `wireframe` or a Surface's `textureAlpha`, `false`; `null`: none.
+ * the kernel's, e.g. a Layer's `wireframe` or `locked` (open, #171) or a Surface's
+ * `textureAlpha`, `false`; `null`: none.
  */
 function mockStandardAttributeValue(kind: CadAttributeKind, key: string): ParameterValue | null {
   switch (`${kind}.${key}`) {
     case "layer.wireframe":
+    case "layer.locked":
     case "surface.textureAlpha":
       return false;
     default:
@@ -421,7 +424,7 @@ function mockNewAttributeValues(
   const first = (of: CadAttributeKind) => attributes[of][0]?.id ?? null;
   switch (kind) {
     case "layer":
-      return { name: "Neuer Layer", visible: true, wireframe: false };
+      return { name: "Neuer Layer", visible: true, wireframe: false, locked: false };
     case "penSet":
       return { name: "Neues Stiftset", pens: [mockRow({ number: 1, color: "#000000", width: 0.25 })] };
     case "hatchPattern":
@@ -1005,6 +1008,11 @@ export class MockBackendClient implements BackendClient {
       ...(wall.connections?.endOnBody?.length ? { endOnBody: wall.connections.endOnBody } : {}),
     };
     errors.push(...connectionErrors(project, entityId, axis, connections));
+    errors.push(
+      ...this.#lockErrors([[entityId, values.layerRef ?? MOCK_LAYERS[0].value]]).map(
+        (diagnostic) => diagnostic.message,
+      ),
+    );
     // A missing Storey is among the errors; checked again so that it is known below.
     if (errors.length > 0 || storey === undefined) {
       return blocked(
@@ -1457,7 +1465,13 @@ export class MockBackendClient implements BackendClient {
       after.set(id, withSettings(values, settings));
     }
 
-    const errors: ProjectDiagnostic[] = [];
+    // The Layer of each wall before and after the change (#171).
+    const errors: ProjectDiagnostic[] = this.#lockErrors(
+      entityIds.flatMap((id) => [
+        [id, this.#wallParameters(project, id)?.layerRef],
+        [id, after.get(id)?.layerRef],
+      ]),
+    );
     for (const id of entityIds) {
       const values = after.get(id) ?? {};
       const message = referenceLineError(id, values);
@@ -2352,10 +2366,16 @@ export class MockBackendClient implements BackendClient {
         return error(`invalid criteria: criterion ${index + 1}: ${problem}`);
       }
     }
+    // Like the core, nothing on a hidden or locked Layer (#171).
+    const unselectable = this.#wallsOnLayers(
+      open.project,
+      (layer) => layer.values.visible === false || layer.values.locked === true,
+    );
     const hits = open.project.scenes
       .filter((scene) => storey === null || scene.storeyId === storey)
       .flatMap((scene) =>
         scene.walls
+          .filter((wall) => !unselectable.has(wall.entityId))
           .filter((wall) => {
             const values = this.#wallParameters(open.project, wall.entityId) ?? {};
             const assembly = typeof values.assemblyRef === "string" ? values.assemblyRef : null;
@@ -3248,6 +3268,33 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
+   * Gesperrter Layer (#171) like the kernel: for the first pair of a wall ID and a Layer it
+   * is or will be on that is locked, the error „Die Wand wall-002 liegt auf dem gesperrten
+   * Layer „Tragwerk““; none if no Layer is locked.
+   */
+  #lockErrors(
+    walls: readonly (readonly [string, ParameterValue | null | undefined])[],
+  ): ProjectDiagnostic[] {
+    for (const [wallId, layerRef] of walls) {
+      const layer = this.#attributes.layer.find(
+        (entry) => entry.id === layerRef && entry.values.locked === true,
+      );
+      if (layer !== undefined) {
+        const name = String(layer.values.name ?? "");
+        return [
+          {
+            severity: "error",
+            entityId: wallId,
+            recordPath: `objects/${wallId}/object.json`,
+            message: `Die Wand ${wallId} liegt auf dem gesperrten Layer „${name}“`,
+          },
+        ];
+      }
+    }
+    return [];
+  }
+
+  /**
    * Puts the Undo Step of an accepted change on top of Rückgängig, where it lets the oldest
    * fall out beyond {@link MAX_UNDO_STEPS}, and empties Wiederholen; gives the Change Entries
    * of the change.
@@ -3349,12 +3396,16 @@ export class MockBackendClient implements BackendClient {
     const copy = structuredClone(project);
     const hidden = this.#wallsOnLayers(project, (layer) => layer.values.visible === false);
     const wireframe = this.#wallsOnLayers(project, (layer) => layer.values.wireframe === true);
+    // Walls on a locked Layer stay, marked, like in the core (#171).
+    const locked = this.#wallsOnLayers(project, (layer) => layer.values.locked === true);
     const shown = copy.scenes.map((scene) => ({
       ...scene,
       meshes: scene.meshes
         .filter((mesh) => !hidden.has(mesh.entityId))
-        .map((mesh) => ({ ...mesh, wireframe: wireframe.has(mesh.entityId) })),
-      walls: scene.walls.filter((wall) => !hidden.has(wall.entityId)),
+        .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked)),
+      walls: scene.walls
+        .filter((wall) => !hidden.has(wall.entityId))
+        .map((wall) => withLock(wall, locked)),
     }));
     return {
       ...copy,
@@ -4325,6 +4376,17 @@ function connectionEdits(walls: readonly SceneWall[]) {
     dissolveDetached,
     tidy,
   };
+}
+
+/**
+ * `part`, a wall or a mesh of a scene, marked `locked` if its ID is among `locked` (#171);
+ * otherwise as it is, open.
+ */
+function withLock<Part extends { entityId: string; locked?: boolean }>(
+  part: Part,
+  locked: ReadonlySet<string>,
+): Part {
+  return locked.has(part.entityId) ? { ...part, locked: true } : part;
 }
 
 /**

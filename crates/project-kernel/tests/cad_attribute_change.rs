@@ -48,7 +48,8 @@ fn a_layer_has_a_name_and_is_visible_or_not() {
         [
             ("name", &ParameterKind::Text),
             ("visible", &ParameterKind::Switch),
-            ("wireframe", &ParameterKind::Switch)
+            ("wireframe", &ParameterKind::Switch),
+            ("locked", &ParameterKind::Switch),
         ]
     );
 }
@@ -267,8 +268,10 @@ fn the_values_of_an_entry_follow_its_parameter_list() {
         [
             name("Wand"),
             visible(true),
-            // The standard set writes no wireframe; without it, it is false (#172).
-            set("wireframe", ParameterValue::Switch(false))
+            // The standard set writes neither wireframe (#172) nor locked (#171): without
+            // them the Layer is solid and open, their standards, which the editor shows.
+            set("wireframe", ParameterValue::Switch(false)),
+            set("locked", ParameterValue::Switch(false))
         ]
     );
 }

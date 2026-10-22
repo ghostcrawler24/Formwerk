@@ -297,10 +297,12 @@ impl EntryCheck<'_> {
         }
     }
 
-    /// A Layer: `visible`, and `wireframe` (standard `false`).
+    /// A Layer: `visible`, `wireframe` (standard `false`) and `locked` (#171, standard
+    /// `false`: open).
     fn layer(&mut self, entry: &Value) {
         self.boolean(entry, "visible");
         self.optional_boolean(entry, "wireframe");
+        self.optional_boolean(entry, "locked");
     }
 
     fn pen_set(&mut self, entry: &Value) {
