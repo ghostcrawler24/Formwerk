@@ -1,6 +1,13 @@
 // Change Entries im Ergebnis (#137) at Seam C: like the core, the mock's result of every
 // accepted change carries one entry per Project Entity with created, updated or deleted;
 // a blocked change carries none.
+//
+// Why this test calls the mock and not `<App>`: `BackendClient` is the seam of the UI tests
+// itself (ADR 0001), and the UI selects what a change created by these entries („Kopieren“,
+// „Multiplizieren“, „Teilen“, „Stutzen“, a new Kriterien-Set), so the mock has to give them as
+// the core does, Rückgängig and blocked changes included, which no screen shows. What the UI
+// does with them, the tests through `<App>` show (copy, multiply, split-line, trim,
+// find-select); the core's rule is tested at Seam A and B (`tests/change_entries.rs`).
 import { expect, test } from "vitest";
 
 import type { ChangeResult, ErrorMessage, ProjectState, Result } from "../src/backend/BackendClient";

@@ -2,8 +2,6 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import { useShortcuts } from "../src/shortcuts/useShortcuts";
-import { PetPalette, type PetPaletteEntry } from "../src/workspace/PetPalette";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { findToolButton } from "./shellButtons";
 
@@ -168,57 +166,31 @@ test("on the reference line the palette offers „Wand teilen“, on, „Verschi
   expect(statusbar).not.toHaveTextContent("Escape bricht ab.");
 });
 
-/** An entry of a Pet Palette rendered alone, possible and not on unless `entry` says so. */
-function paletteEntry(entry: Partial<PetPaletteEntry> & { name: string }): PetPaletteEntry {
-  return {
-    shortcut: null,
-    possible: true,
-    reason: null,
-    active: false,
-    choose: () => {},
-    ...entry,
-  };
-}
+test("an entry shows its shortcut, and while the palette is open the shortcut chooses it from the same click; one not possible is greyed out with the reason in its title and chooses nothing", async () => {
+  const backend = musterhausBackend();
+  const transformObjects = vi.spyOn(backend, "transformObjects");
+  const plan = await openPlan(backend);
+  const statusbar = screen.getByRole("contentinfo");
+  // Both walls selected, so that „Versetzen“, for one wall only, is not possible.
+  fireEvent.click(plan, { clientX: 240, clientY: 305 });
+  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, ON_WALL_002);
 
-test("an entry shows its shortcut and its shortcut chooses it, before every other use of the key; one not possible is greyed out with the reason in its title and chooses nothing", () => {
-  const rotate = vi.fn();
-  const curve = vi.fn();
-  const elsewhere = vi.fn();
-  function WithOtherShortcut() {
-    useShortcuts({ "Ctrl+E": elsewhere });
-    return null;
-  }
-  render(
-    <>
-      <WithOtherShortcut />
-      <PetPalette
-        at={{ left: 100, top: 80 }}
-        entries={[
-          paletteEntry({ name: "Verschieben", active: true }),
-          paletteEntry({ name: "Drehen", shortcut: "Ctrl+E", choose: rotate }),
-          paletteEntry({
-            name: "Kante krümmen",
-            possible: false,
-            reason: "Nur gerade Wände lassen sich krümmen.",
-            choose: curve,
-          }),
-        ]}
-      />
-    </>,
-  );
-
-  expect(entry("Verschieben")).toHaveAttribute("aria-pressed", "true");
   expect(entry("Drehen")).toHaveTextContent("Strg+E");
   expect(entry("Drehen")).toHaveAttribute("title", "Drehen (Strg+E)");
+  // Strg+E chooses „Drehen“ in the palette, with the click as its centre, before it would
+  // start „Drehen“ anew from a centre still to be clicked.
   fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
-  expect(rotate).toHaveBeenCalledOnce();
-  expect(elsewhere).not.toHaveBeenCalled();
+  expect(statusbar).toHaveTextContent("Startrichtung klicken, Escape bricht ab.");
+  expect(entry("Drehen")).toHaveAttribute("aria-pressed", "true");
 
-  expect(entry("Kante krümmen")).toHaveAttribute("aria-disabled", "true");
-  expect(entry("Kante krümmen")).toHaveAttribute(
+  expect(entry("Versetzen")).toHaveAttribute("aria-disabled", "true");
+  expect(entry("Versetzen")).toHaveAttribute(
     "title",
-    "Kante krümmen: Nur gerade Wände lassen sich krümmen.",
+    "Versetzen: Nur eine Wand auf einmal lässt sich versetzen.",
   );
-  fireEvent.click(entry("Kante krümmen"));
-  expect(curve).not.toHaveBeenCalled();
+  fireEvent.click(entry("Versetzen"));
+  expect(statusbar).toHaveTextContent("Startrichtung klicken, Escape bricht ab.");
+  expect(entry("Drehen")).toHaveAttribute("aria-pressed", "true");
+  expect(transformObjects).not.toHaveBeenCalled();
 });
