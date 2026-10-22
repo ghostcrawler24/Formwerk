@@ -847,6 +847,28 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | Partial
  */
 export type LengthUnit = "m" | "cm" | "mm"
 /**
+ * What a line of the floor plan shows of a wall.
+ */
+export type LineKind = 
+/**
+ * A piece of the outline of the cut wall, at its faces and at its joints (Kontur).
+ */
+"contour" | 
+/**
+ * The boundary between a layer and the next one where both are cut (Schichtlinie);
+ * none between neighbouring layers of the same Building Material.
+ */
+"boundary" | 
+/**
+ * The end of a layer at a free end of the wall (Endlinie); none at an end cut against
+ * an L corner or a T joint.
+ */
+"end" | 
+/**
+ * The outline of a wall below the cut plane, seen from above (Ansichtslinie).
+ */
+"view"
+/**
  * A Model Commit that was made.
  */
 export type ModelCommit = { 
@@ -1219,6 +1241,33 @@ scale: HatchScale;
  */
 opacity: number }
 /**
+ * A line of the floor plan, drawn with a pen.
+ */
+export type SceneLine = { 
+/**
+ * ID of the wall's 3D Object.
+ */
+entityId: string; 
+/**
+ * The polyline, `[x, y]` in metres, from its first point to its last; arcs split into
+ * chords no farther than 1 mm from them. A closed line repeats its first point at the
+ * end.
+ */
+points: ([number, number])[]; 
+/**
+ * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+ */
+pen: number; 
+/**
+ * What the line shows of the wall.
+ */
+kind: LineKind; 
+/**
+ * Index of the layer, counted from 0 at the wall's left face: for a boundary the layer
+ * before it, for an end line its layer; `null` for contour and view lines.
+ */
+layer: number | null }
+/**
  * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
  * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
  * seen from outside. A 3D Object has one mesh per layer.
@@ -1454,7 +1503,13 @@ hatchPatterns: SceneHatchPattern[];
 /**
  * The pens the cut polygons and outlines name that the Pen Set has, by number.
  */
-pens: ScenePen[] }
+pens: ScenePen[]; 
+/**
+ * The floor plan's lines, each with its kind: of every wall with outlines its contour,
+ * the boundaries between its layers and the ends of its layers at a free end, or its
+ * view line, in the order of the walls. They run along the outlines and draw the same.
+ */
+lines: SceneLine[] }
 /**
  * A transformation in plan, as the UI sends it, by its `kind`.
  */

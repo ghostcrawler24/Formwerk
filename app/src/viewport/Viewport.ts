@@ -68,6 +68,7 @@ import {
   hatchLength,
   hatchSegments,
   penWidth,
+  polylineSegments,
   type PlanGrid,
   type PlanSegment,
 } from "./PlanGeometry";
@@ -139,6 +140,24 @@ export interface ViewportOutline {
 }
 
 /**
+ * A line of the floor plan in a pen, by what it shows of a component: a piece of its contour
+ * (`"contour"`), the boundary between two of its layers (`"boundary"`), the end of a layer
+ * at a free end (`"end"`) or its view line below the cut plane (`"view"`). A `SceneLine` of
+ * `BackendClient` is one.
+ */
+export interface ViewportLine {
+  /** ID of the component (a Project Entity ID). */
+  readonly entityId: string;
+  /** The polyline, `[x, y]` in metres; a closed one repeats its first point at the end. */
+  readonly points: readonly (readonly [number, number])[];
+  /** Pen number, among the scene's `pens`. */
+  readonly pen: number;
+  readonly kind: "contour" | "boundary" | "end" | "view";
+  /** Index of the layer of a boundary (the layer before it) or an end line; else `null`. */
+  readonly layer: number | null;
+}
+
+/**
  * A hatch pattern of the floor plan: a solid fill or families of parallel lines, its lengths
  * in millimetres on paper or in metres in the model. A `SceneHatchPattern` of
  * `BackendClient` is one.
@@ -204,10 +223,10 @@ export type ViewportGrid = PlanGrid;
 /** A line of the grid as drawn, from one edge of the visible area to the other. */
 export type ViewportGridLine = readonly [ProjectPoint, ProjectPoint];
 
-/** An outline as the floor plan draws it, for tests ({@link ViewportContent}). */
+/** A line or outline as the floor plan draws it, for tests ({@link ViewportContent}). */
 export interface ViewportPlanLine {
   readonly entityId: string;
-  readonly kind: "cut" | "view";
+  readonly kind: ViewportOutline["kind"] | ViewportLine["kind"];
   readonly color: string;
   /** Width in the model at the current zoom, in metres. */
   readonly width: number;
@@ -231,6 +250,11 @@ export interface ViewportScene {
   readonly hatchPatterns?: readonly ViewportHatchPattern[];
   /** The pens the cut polygons and outlines name; a missing one draws in `--text`, 1 px. */
   readonly pens?: readonly ViewportPen[];
+  /**
+   * The lines of the floor plan, drawn in their pens instead of the outlines, which then
+   * only give the area a click hits; without them, it draws the outlines in their pens.
+   */
+  readonly lines?: readonly ViewportLine[];
 }
 
 /**
@@ -744,7 +768,11 @@ export class Viewport {
   readonly #referenceShapes = new Group();
   readonly #handleMaterial: PointsMaterial;
   /** The floor plan's cut of the scene; `null` for a scene that shows its meshes. */
-  #plan: Required<Omit<ViewportScene, "meshes" | "walls">> | null = null;
+  #plan:
+    | (Required<Omit<ViewportScene, "meshes" | "walls" | "lines">> & {
+        readonly lines: readonly ViewportLine[] | null;
+      })
+    | null = null;
   /** The scale the plan was last drawn at. */
   #planScale = 0;
   /** What the plan draws, as plain data. */
@@ -927,6 +955,7 @@ export class Viewport {
         outlines: scene.outlines,
         hatchPatterns: scene.hatchPatterns ?? [],
         pens: scene.pens ?? [],
+        lines: scene.lines ?? null,
       });
       this.#drawPlan();
       return;
@@ -1724,7 +1753,8 @@ export class Viewport {
   /**
    * Draws the floor plan of the scene at the current zoom, instead of the objects before:
    * per component the fills and hatch lines of its cut polygons, its outlines in their pens
-   * and, under each outline, the area a click hits. Hatch patterns bound to paper and the
+   * (its lines instead where the scene has `lines`) and, under each outline, the area a
+   * click hits. Hatch patterns bound to paper and the
    * smallest line width depend on the zoom, so it draws again when the zoom changes.
    */
   #drawPlan(): void {
@@ -1808,13 +1838,23 @@ export class Viewport {
     }
 
     const lines: ViewportPlanLine[] = [];
+    // A line of a component, its pieces `segments` drawn in the pen `pen`.
+    const drawLine = (
+      entityId: string,
+      segments: readonly PlanSegment[],
+      pen: number,
+      kind: ViewportPlanLine["kind"],
+    ) => {
+      const color = colourOf(pen);
+      const width = widthOf(pen);
+      const stroke = strokeOf(segments, width);
+      objectOf(entityId).add(planPart(new Mesh(stroke, planMaterial(color, 1)), "line", 0.75));
+      lines.push({ entityId, kind, color, width });
+    };
     for (const outline of plan.outlines) {
       const object = objectOf(outline.entityId);
       const pick = planPart(new Mesh(shapeOf(outline.points), this.#pickMaterial), "pick", 0.5);
       this.#fills.push(pick);
-      const color = colourOf(outline.pen);
-      const width = widthOf(outline.pen);
-      const stroke = strokeOf(edges(outline.points), width);
       // The outline as thin lines, not drawn: what the preview moves.
       const hairline = new LineSegments(
         new BufferGeometry().setFromPoints(
@@ -1823,12 +1863,13 @@ export class Viewport {
         this.#outlineMaterial,
       );
       hairline.visible = false;
-      object.add(
-        pick,
-        planPart(new Mesh(stroke, planMaterial(color, 1)), "line", 0.75),
-        planPart(hairline, "outline", 0.75),
-      );
-      lines.push({ entityId: outline.entityId, kind: outline.kind, color, width });
+      object.add(pick, planPart(hairline, "outline", 0.75));
+      if (plan.lines === null) {
+        drawLine(outline.entityId, edges(outline.points), outline.pen, outline.kind);
+      }
+    }
+    for (const line of plan.lines ?? []) {
+      drawLine(line.entityId, polylineSegments(line.points), line.pen, line.kind);
     }
     this.#planContent = { areas, lines };
 

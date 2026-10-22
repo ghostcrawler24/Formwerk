@@ -75,6 +75,7 @@ pub use scene::{
     SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
     SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
+pub use scene::{LineKind, SceneLine};
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};

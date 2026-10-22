@@ -3763,7 +3763,11 @@ export const MOCK_EMPTY_PLAN = {
   outlines: [],
   hatchPatterns: [],
   pens: [],
-} as const satisfies Pick<StoreyScene, "cutPolygons" | "outlines" | "hatchPatterns" | "pens">;
+  lines: [],
+} as const satisfies Pick<
+  StoreyScene,
+  "cutPolygons" | "outlines" | "hatchPatterns" | "pens" | "lines"
+>;
 
 /** Pen 1 of the Pen Set „Standard“ of a new project. */
 const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
@@ -3771,7 +3775,8 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
 /**
  * `scene` with its floor plan as the mock cuts it: every mesh is cut, without Building
  * Material, so each shows the outline of its plan (the convex hull of its vertices seen from
- * above, which a straight wall is) in pen 1, and there are no cut polygons.
+ * above, which a straight wall is) in pen 1, and there are no cut polygons. Its lines are
+ * the outlines as contour, each closed.
  */
 export function withMockPlan(scene: StoreyScene): StoreyScene {
   const outlines = scene.meshes.map((mesh) => ({
@@ -3785,6 +3790,13 @@ export function withMockPlan(scene: StoreyScene): StoreyScene {
     ...MOCK_EMPTY_PLAN,
     outlines,
     pens: outlines.length === 0 ? [] : [MOCK_CONTOUR_PEN],
+    lines: outlines.map(({ entityId, points, pen }) => ({
+      entityId,
+      points: [...points, ...points.slice(0, 1)],
+      pen,
+      kind: "contour" as const,
+      layer: null,
+    })),
   };
 }
 

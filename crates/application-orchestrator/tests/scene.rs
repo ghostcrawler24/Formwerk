@@ -9,6 +9,7 @@ use application_orchestrator::{
     SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall, WallConnections,
     WallEnd, WallEndRef,
 };
+use application_orchestrator::{LineKind, SceneLine};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with};
@@ -935,4 +936,108 @@ fn scene_walls(state: &ProjectState) -> Vec<(&str, Vec<&str>)> {
             )
         })
         .collect()
+}
+
+#[test]
+fn the_floor_plan_holds_the_lines_of_each_wall_by_kind_and_layer_in_its_contour_pen() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    // wall-assembly-001: plaster, concrete, plaster with free ends; wall-direct-001: one
+    // layer of plaster.
+    let lines = &state.scenes[0].lines;
+    let mut kinds: Vec<(&str, String)> = lines
+        .iter()
+        .map(|line| {
+            (
+                line.entity_id.as_str(),
+                format!("{:?} {:?}", line.kind, line.layer),
+            )
+        })
+        .collect();
+    kinds.sort();
+    let of = |id, kinds: &[&str]| -> Vec<(&str, String)> {
+        kinds.iter().map(|kind| (id, kind.to_string())).collect()
+    };
+    let mut expected = of(
+        "wall-assembly-001",
+        &[
+            "Contour None",
+            "Contour None",
+            "Boundary Some(0)",
+            "Boundary Some(1)",
+            "End Some(0)",
+            "End Some(0)",
+            "End Some(1)",
+            "End Some(1)",
+            "End Some(2)",
+            "End Some(2)",
+        ],
+    );
+    expected.extend(of(
+        "wall-direct-001",
+        &["Contour None", "Contour None", "End Some(0)", "End Some(0)"],
+    ));
+    expected.sort();
+    assert_eq!(kinds, expected);
+
+    let line = |points: Vec<[f64; 2]>, kind, layer| SceneLine {
+        entity_id: "wall-direct-001".to_string(),
+        points,
+        pen: 1,
+        kind,
+        layer,
+    };
+    let mut direct: Vec<SceneLine> = lines
+        .iter()
+        .filter(|line| line.entity_id == "wall-direct-001")
+        .cloned()
+        .collect();
+    direct.sort_by(|a, b| a.points.partial_cmp(&b.points).unwrap());
+    assert_eq!(
+        direct,
+        [
+            line(vec![[0.0, -0.12], [0.0, 0.12]], LineKind::End, Some(0)),
+            line(vec![[0.0, -0.12], [4.0, -0.12]], LineKind::Contour, None),
+            line(vec![[0.0, 0.12], [4.0, 0.12]], LineKind::Contour, None),
+            line(vec![[4.0, -0.12], [4.0, 0.12]], LineKind::End, Some(0)),
+        ],
+        "each line in the contour pen, 1 without `cutContourPen`"
+    );
+}
+
+#[test]
+fn a_wall_below_the_cut_plane_shows_its_view_line_closed() {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::new();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let wall_001 =
+        include_str!("../../../fixtures/minimal-valid-project/objects/wall-001/object.json");
+
+    // By hand: wall-001 is 1.0 m high, below the cut plane 1.10 m above the Storey.
+    project.write(
+        "objects/wall-001/object.json",
+        wall_001.replace(r#""height": 2.8"#, r#""height": 1.0"#),
+    );
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(
+        state.scenes[0].lines,
+        [SceneLine {
+            entity_id: "wall-001".to_string(),
+            points: vec![
+                [0.0, -0.12],
+                [4.0, -0.12],
+                [4.0, 0.12],
+                [0.0, 0.12],
+                [0.0, -0.12]
+            ],
+            pen: 1,
+            kind: LineKind::View,
+            layer: None,
+        }]
+    );
 }

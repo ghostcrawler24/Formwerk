@@ -29,10 +29,12 @@ use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
 mod buffer_geometry;
 pub mod contract;
 mod corner;
+mod plan_lines;
 mod solid;
 
 use corner::{Body, EndCut, Notch, StripSide};
 
+pub use plan_lines::{PlanLine, PlanLineKind};
 pub use solid::{FaceNames, Profile, Segment, Solid, circle_through};
 
 /// A wall of one or more layers beside or around its axis, which lies `reference_offset`
@@ -281,15 +283,69 @@ impl WallBody {
     /// neighbouring layers of the same Building Material are one area only if they are cut
     /// away alike.
     pub fn plan_cut(&self, cut_z: f64) -> Result<PlanCut, GeometryError> {
+        let footprint = match self.section(cut_z)? {
+            Section::Above => return Ok(PlanCut::Above),
+            Section::Below(outline) => return Ok(PlanCut::Below(outline)),
+            Section::Cut(footprint) => footprint,
+        };
+        Ok(PlanCut::Cut(
+            self.cut_groups(&footprint)
+                .into_iter()
+                .flat_map(|group| {
+                    footprint
+                        .pieces(group.right(), group.left(), group.layers[0])
+                        .into_iter()
+                        .map(move |profile| CutArea {
+                            layers: group.layers.clone(),
+                            material: group.material.clone(),
+                            polygon: profile.polyline(CHORD_TOLERANCE),
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect(),
+        ))
+    }
+
+    /// The lines of the floor plan of the wall with the cut plane at the height `cut_z`
+    /// (see [`WallBody::plan_cut`]), each of its [`PlanLineKind`]. A cut wall shows its
+    /// contour, the boundary between two neighbouring layers where both of them are (none
+    /// within an area of layers of the same Building Material) and the end of each layer at
+    /// a free (square) end; at an end cut against an L corner or a T joint, and where a
+    /// wall butting into it at a T joint cuts a layer away, it shows contour instead. A
+    /// wall below the plane shows its view line, closed; one above it nothing. Together the
+    /// lines of a cut wall run along the outlines of its cut areas and nowhere else, so
+    /// they draw the same. Lines along a face run from the start of the wall towards its
+    /// end, lines across an end from the right to the left. An inclined axis has none.
+    pub fn plan_lines(&self, cut_z: f64) -> Result<Vec<PlanLine>, GeometryError> {
+        Ok(match self.section(cut_z)? {
+            Section::Above => Vec::new(),
+            Section::Below(mut outline) => {
+                if let Some(&first) = outline.first() {
+                    outline.push(first);
+                }
+                vec![PlanLine {
+                    kind: PlanLineKind::View,
+                    points: outline,
+                }]
+            }
+            Section::Cut(footprint) => {
+                plan_lines::cut_lines(&footprint, &self.cut_groups(&footprint))
+            }
+        })
+    }
+
+    /// How the plane at the height `cut_z` meets the wall: above it, below it with its
+    /// outline, or cutting it at its footprint where it leans to at the plane.
+    fn section(&self, cut_z: f64) -> Result<Section, GeometryError> {
         let mut footprint = self.footprint()?;
         let bottom = footprint.z;
         if cut_z < bottom {
-            return Ok(PlanCut::Above);
+            return Ok(Section::Above);
         }
         if cut_z >= bottom + self.height {
             let [right_face, left_face] = self.faces_across_axis();
             let top_shift = self.lean_per_height() * self.height;
-            return Ok(PlanCut::Below(
+            return Ok(Section::Below(
                 footprint
                     .strip(
                         right_face + top_shift.min(0.0),
@@ -300,42 +356,37 @@ impl WallBody {
             ));
         }
         footprint.left_face += self.lean_per_height() * (cut_z - bottom);
-        // Groups of neighbouring layers that show as one area: their layers, Building
-        // Material, right and left face across the axis.
-        let mut groups: Vec<(Vec<usize>, Option<String>, f64, f64)> = Vec::new();
+        Ok(Section::Cut(Box::new(footprint)))
+    }
+
+    /// The groups of neighbouring layers that show as one area in the cut at `footprint`,
+    /// from the left face to the right one: layers of the same Building Material that are
+    /// cut away alike.
+    fn cut_groups(&self, footprint: &Footprint) -> Vec<CutGroup> {
+        let mut groups: Vec<CutGroup> = Vec::new();
         let mut layer_left = footprint.left_face;
         for (index, thickness) in self.layer_thicknesses.iter().enumerate() {
             let layer_right = layer_left - thickness;
             let material = self.layer_materials.get(index).cloned().flatten();
             match groups.last_mut() {
-                Some((layers, group_material, group_right, _))
-                    if group_material.is_some()
-                        && *group_material == material
-                        && footprint.notch_sides(layers[0]) == footprint.notch_sides(index) =>
+                Some(group)
+                    if group.material.is_some()
+                        && group.material == material
+                        && footprint.notch_sides(group.layers[0])
+                            == footprint.notch_sides(index) =>
                 {
-                    layers.push(index);
-                    *group_right = layer_right;
+                    group.layers.push(index);
+                    group.faces.push(layer_right);
                 }
-                _ => groups.push((vec![index], material, layer_right, layer_left)),
+                _ => groups.push(CutGroup {
+                    layers: vec![index],
+                    material,
+                    faces: vec![layer_left, layer_right],
+                }),
             }
             layer_left = layer_right;
         }
-        Ok(PlanCut::Cut(
-            groups
-                .into_iter()
-                .flat_map(|(layers, material, right, left)| {
-                    footprint
-                        .pieces(right, left, layers[0])
-                        .into_iter()
-                        .map(move |profile| CutArea {
-                            layers: layers.clone(),
-                            material: material.clone(),
-                            polygon: profile.polyline(CHORD_TOLERANCE),
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .collect(),
-        ))
+        groups
     }
 
     /// The wall's footprint in plan at axis height; [`GeometryError::InclinedWallAxis`] for
@@ -534,6 +585,39 @@ fn side_name(on_wall_face: bool, outer: &str, boundary: usize) -> String {
         outer.to_string()
     } else {
         format!("boundary-{boundary}")
+    }
+}
+
+/// How the cut plane meets a wall ([`WallBody::plan_cut`]).
+enum Section {
+    /// The plane lies below the wall.
+    Above,
+    /// The wall lies below the plane: the outline of its footprint seen from above.
+    Below(Vec<[f64; 2]>),
+    /// The plane cuts the wall at this footprint.
+    Cut(Box<Footprint>),
+}
+
+/// Neighbouring layers of a wall that show as one area in its plan cut.
+struct CutGroup {
+    /// Indices of the layers, counted from 0 at the left face.
+    layers: Vec<usize>,
+    /// ID of their Building Material; `None` without one.
+    material: Option<String>,
+    /// The faces of the layers across the axis, from the left face of the first to the
+    /// right face of the last: one more than layers.
+    faces: Vec<f64>,
+}
+
+impl CutGroup {
+    /// The right face of the group across the axis.
+    fn right(&self) -> f64 {
+        self.faces[self.faces.len() - 1]
+    }
+
+    /// The left face of the group across the axis.
+    fn left(&self) -> f64 {
+        self.faces[0]
     }
 }
 

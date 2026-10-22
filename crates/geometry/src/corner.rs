@@ -262,7 +262,7 @@ impl Body {
 
     /// How far along the axis `point` lies; on an arc between half the missing circle
     /// before the start and half of it after the end.
-    fn along(&self, point: [f64; 2]) -> f64 {
+    pub(crate) fn along(&self, point: [f64; 2]) -> f64 {
         match &self.arc {
             Some(arc) => {
                 let angle = (point[1] - arc.centre[1]).atan2(point[0] - arc.centre[0]);
@@ -288,7 +288,12 @@ impl Body {
 
     /// The point on the face `across` halfway along between `from` and `to` on it, for an
     /// arc wall; `None` for a straight one.
-    fn face_between(&self, across: f64, from: [f64; 2], to: [f64; 2]) -> Option<[f64; 2]> {
+    pub(crate) fn face_between(
+        &self,
+        across: f64,
+        from: [f64; 2],
+        to: [f64; 2],
+    ) -> Option<[f64; 2]> {
         self.arc.as_ref()?;
         Some(self.point((self.along(from) + self.along(to)) / 2.0, across))
     }
@@ -374,9 +379,9 @@ pub(crate) struct CornerCut {
 /// One corner of a path along the end of a band: the point and, if the path reaches it on
 /// an arc, a point of that arc in between.
 #[derive(Debug, Clone, Copy)]
-struct PathPoint {
-    point: [f64; 2],
-    through: Option<[f64; 2]>,
+pub(crate) struct PathPoint {
+    pub(crate) point: [f64; 2],
+    pub(crate) through: Option<[f64; 2]>,
 }
 
 impl EndCut {
@@ -422,7 +427,7 @@ impl EndCut {
     /// a path from the right to the left: the ends of the layers in it, or with `mitre` the
     /// end of the whole wall on the mitre (at a T joint on the near face). A square end is
     /// the line across the axis.
-    fn path(&self, body: &Body, right: f64, left: f64, mitre: bool) -> Vec<PathPoint> {
+    pub(crate) fn path(&self, body: &Body, right: f64, left: f64, mitre: bool) -> Vec<PathPoint> {
         let cut = match self {
             Self::Square { .. } => None,
             Self::Joint(cut) => cut.path(body, right, left, mitre),

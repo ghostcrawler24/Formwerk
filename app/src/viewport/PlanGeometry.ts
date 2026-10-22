@@ -144,3 +144,8 @@ export function gridSegments(
 export function edges(polygon: readonly PlanCoordinates[]): PlanSegment[] {
   return polygon.map((point, index) => [point, polygon[(index + 1) % polygon.length]]);
 }
+
+/** The pieces of the open polyline through `points`, from each point to the next. */
+export function polylineSegments(points: readonly PlanCoordinates[]): PlanSegment[] {
+  return points.slice(1).map((point, index) => [points[index], point]);
+}

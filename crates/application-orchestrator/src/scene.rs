@@ -3,8 +3,8 @@
 //! Surfaces they use, a geometry hint for every wall the engine rejects, and the data of
 //! each wall the tools and the hotspots of the viewport work with (axis, thickness,
 //! reference side, connections). For the floor plan it holds the walls' cut at the cut
-//! plane, with the tables of the Hatch Patterns and pens it is drawn with. For the 3D
-//! view, the scene of all Storeys holds the meshes of every Storey together.
+//! plane and its lines by kind, with the tables of the Hatch Patterns and pens it is drawn
+//! with. For the 3D view, the scene of all Storeys holds the meshes of every Storey together.
 //! Components on a hidden Layer are left out of every scene. The meshes of components on a
 //! Layer shown as wireframe say so; the 3D view draws only their edges. Those on a locked
 //! Layer stay, their walls and meshes marked `locked` (#171).
@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, WallBody};
+use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, WallBody};
 use project_kernel::{
     ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_pens,
     derive_surfaces, derive_wall_parameters, objects_on_hidden_layers, objects_on_locked_layers,
@@ -54,6 +54,45 @@ pub struct StoreyScene {
     pub hatch_patterns: Vec<SceneHatchPattern>,
     /// The pens the cut polygons and outlines name that the Pen Set has, by number.
     pub pens: Vec<ScenePen>,
+    /// The floor plan's lines, each with its kind: of every wall with outlines its contour,
+    /// the boundaries between its layers and the ends of its layers at a free end, or its
+    /// view line, in the order of the walls. They run along the outlines and draw the same.
+    pub lines: Vec<SceneLine>,
+}
+
+/// A line of the floor plan, drawn with a pen.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneLine {
+    /// ID of the wall's 3D Object.
+    pub entity_id: String,
+    /// The polyline, `[x, y]` in metres, from its first point to its last; arcs split into
+    /// chords no farther than 1 mm from them. A closed line repeats its first point at the
+    /// end.
+    pub points: Vec<[f64; 2]>,
+    /// Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+    pub pen: u32,
+    /// What the line shows of the wall.
+    pub kind: LineKind,
+    /// Index of the layer, counted from 0 at the wall's left face: for a boundary the layer
+    /// before it, for an end line its layer; `null` for contour and view lines.
+    pub layer: Option<u32>,
+}
+
+/// What a line of the floor plan shows of a wall.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum LineKind {
+    /// A piece of the outline of the cut wall, at its faces and at its joints (Kontur).
+    Contour,
+    /// The boundary between a layer and the next one where both are cut (Schichtlinie);
+    /// none between neighbouring layers of the same Building Material.
+    Boundary,
+    /// The end of a layer at a free end of the wall (Endlinie); none at an end cut against
+    /// an L corner or a T joint.
+    End,
+    /// The outline of a wall below the cut plane, seen from above (Ansichtslinie).
+    View,
 }
 
 /// A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers
@@ -552,6 +591,7 @@ impl WallMeshes {
                         outlines: plan.outlines,
                         hatch_patterns: plan.hatch_patterns,
                         pens: plan.pens,
+                        lines: plan.lines,
                         storey_id: storey.id().to_string(),
                         surfaces: surfaces_of(&meshes, &surfaces),
                         walls: walls
@@ -586,6 +626,7 @@ struct StoreyPlan {
     outlines: Vec<SceneOutline>,
     hatch_patterns: Vec<SceneHatchPattern>,
     pens: Vec<ScenePen>,
+    lines: Vec<SceneLine>,
 }
 
 /// The CAD Attributes of a project the floor plan is drawn with.
@@ -616,6 +657,7 @@ impl PlanAttributes {
     ) -> StoreyPlan {
         let mut cut_polygons = Vec::new();
         let mut outlines = Vec::new();
+        let mut lines = Vec::new();
         for wall in walls {
             let outline = |points: Vec<[f64; 2]>, kind| SceneOutline {
                 entity_id: wall.entity_id().to_string(),
@@ -623,7 +665,9 @@ impl PlanAttributes {
                 pen: wall.cut_contour_pen(),
                 kind,
             };
-            match WallBody::joined(wall, all_walls).plan_cut(cut_z) {
+            let body = WallBody::joined(wall, all_walls);
+            lines.extend(SceneLine::of_wall(wall, &body, cut_z));
+            match body.plan_cut(cut_z) {
                 Ok(PlanCut::Cut(areas)) => {
                     for area in areas {
                         if let Some(fill) = area
@@ -671,6 +715,7 @@ impl PlanAttributes {
             .flat_map(|polygon| [Some(polygon.foreground_pen), polygon.background_pen])
             .flatten()
             .chain(outlines.iter().map(|outline| outline.pen))
+            .chain(lines.iter().map(|line| line.pen))
             .collect();
         let mut pens: Vec<ScenePen> = self
             .pens
@@ -690,6 +735,7 @@ impl PlanAttributes {
             outlines,
             hatch_patterns,
             pens,
+            lines,
         }
     }
 
@@ -706,6 +752,34 @@ impl PlanAttributes {
         self.hatch_patterns
             .iter()
             .find(|pattern| pattern.id() == id)
+    }
+}
+
+impl SceneLine {
+    /// The lines of the floor plan of `wall`, cut at its joints as `body`, with the cut
+    /// plane at the height `cut_z`, each in the wall's contour pen; none for a wall with an
+    /// inclined axis.
+    fn of_wall(wall: &WallParameters, body: &WallBody, cut_z: f64) -> Vec<Self> {
+        let layer = |index: usize| Some(u32::try_from(index).unwrap_or(u32::MAX));
+        body.plan_lines(cut_z)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|line| {
+                let (kind, layer) = match line.kind {
+                    PlanLineKind::Contour => (LineKind::Contour, None),
+                    PlanLineKind::Boundary { layer: index } => (LineKind::Boundary, layer(index)),
+                    PlanLineKind::End { layer: index } => (LineKind::End, layer(index)),
+                    PlanLineKind::View => (LineKind::View, None),
+                };
+                Self {
+                    entity_id: wall.entity_id().to_string(),
+                    points: line.points,
+                    pen: wall.cut_contour_pen(),
+                    kind,
+                    layer,
+                }
+            })
+            .collect()
     }
 }
 
