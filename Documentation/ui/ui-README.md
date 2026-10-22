@@ -430,6 +430,7 @@ Seit dem Nachtrag vom 21.10.2026 wieder in **M4L** (siehe [Plan](../../docs/plan
 ### Bearbeiten nach Archicad
 
 - **Pet Palette** (C1, anders als Archicad): Ein Klick auf ein ausgewähltes Bauteil startet wie seit M2.1 **sofort** die Aktion seines Hotspots (Körper: Verschieben, Ende: Ecke verschieben, Bezugslinie: neuer Punkt). Zugleich erscheint **daneben am Zeiger** die Pet Palette mit allen Aktionen, die an diesem Hotspot möglich sind; ein Klick darauf oder ihre Taste wechselt zur anderen Aktion, ohne neu anzusetzen. Die Palette ist eine UI-Komponente; der Viewport meldet nur den Hotspot.
+  - Gebaut als Vorarbeit ([#138](https://github.com/ghostcrawler24/Formwerk/issues/138)): Die Tabelle der Hotspot-Aktionen (`HotspotActions`) hat je Hotspot-Art eine Liste von Aktionen mit Name, Kürzel und ob sie für die Auswahl möglich ist (mit Grund, wenn nicht); die erste ist die bisherige direkte Aktion (Verschieben, Ecke verschieben, Wand teilen) und startet beim Klick sofort, außer sie ist als nicht möglich markiert. Sichtbar ändert sich nichts.
 - **Konstruktionsmethoden beim Zeichnen** (C1b, B11): Beim Zeichnen zeigt dieselbe Art Palette am Zeiger die Geometriemethoden des Werkzeugs (z. B. Wand: einzeln, Polywand, Rechteck, gedrehtes Rechteck, drei Bogenarten); die gewählte steht auch in der [Infobox](#infobox). Siehe [Geometriemethoden](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#geometriemethoden-und-gravitation).
 - **Befehle** (C2–C10), alle wie in Archicad, je ein Undo-Schritt; bei mehreren Bauteilen ist jedes ein eigener Change Entry:
 

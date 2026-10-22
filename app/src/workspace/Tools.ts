@@ -38,6 +38,24 @@ import { useWallTool } from "./WallTool";
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
 type Tool = "selection" | "wall" | "measure";
 
+/**
+ * What every mode of „Auswahl“ that an action on a hotspot starts gives the tools (see
+ * {@link useMoveMode}, {@link useCornerMode}, {@link useSplitMode}): while it is on, its
+ * preview, hint, Live-Anzeige and Eingabefeld am Zeiger are those of the tools, and its
+ * clicks are its points.
+ */
+interface EditMode {
+  readonly active: boolean;
+  readonly preview: readonly PreviewShape[];
+  readonly hint: string | null;
+  /** The Live-Anzeige; `null` or missing without one. */
+  readonly live?: string | null;
+  /** The Eingabefeld am Zeiger; `null` or missing without one. */
+  readonly field?: PointerField | null;
+  readonly onPointer: (pointer: ViewportPointer) => void;
+  readonly cancel: () => boolean;
+}
+
 /** What the tools give the view: what to show besides the scene, and where the pointer goes. */
 export interface Tools {
   /** The IDs to show highlighted: the selection. */
@@ -87,8 +105,9 @@ export interface Tools {
  * and the selection, outside the viewport, so that another view (the 3D view of M3) can
  * take them over. „Auswahl“ is on until another tool is chosen; with it a click or a
  * rectangle selects (see {@link useSelection}). Like in ArchiCAD, a click without Shift on
- * a selected component starts the action of the hotspot it hits directly, without a Pet
- * Palette (see {@link actedHotspot}): on the body, any long edge included, the mode
+ * a selected component starts the first action of the hotspot it hits directly, unless it is
+ * not possible there (see {@link actedHotspot} and {@link HotspotActions}): on the body, any
+ * long edge included, the mode
  * „Verschieben“ from that click, whose next click is the target point (see
  * {@link useMoveMode}); on an end point of a wall's axis the mode „Ecke verschieben“, whose
  * next click is the new end (see {@link useCornerMode}); on the reference line of a wall
@@ -254,14 +273,35 @@ export function useTools({
    * The modes a click on a hotspot of the selection starts; at most one is on, and its
    * clicks are its points.
    */
-  const modes = [move, corner, split];
+  const modes: readonly EditMode[] = [move, corner, split];
   const editing = modes.find((mode) => mode.active);
 
-  /** How the action on each kind of hotspot starts, from the click on it. */
+  /** The actions on each kind of hotspot, the one a click on it starts first. */
   const hotspotActions: HotspotActions = {
-    endpoint: (_pointer, hotspot) => corner.start(hotspot),
-    referenceLine: (_pointer, hotspot) => split.start(hotspot),
-    body: (pointer) => move.start(pointer),
+    endpoint: [
+      {
+        name: "Ecke verschieben",
+        shortcut: null,
+        refusal: () => null,
+        start: (_pointer, hotspot) => corner.start(hotspot),
+      },
+    ],
+    referenceLine: [
+      {
+        name: "Wand teilen",
+        shortcut: null,
+        refusal: () => null,
+        start: (_pointer, hotspot) => split.start(hotspot),
+      },
+    ],
+    body: [
+      {
+        name: "Verschieben",
+        shortcut: null,
+        refusal: () => null,
+        start: (pointer) => move.start(pointer),
+      },
+    ],
   };
 
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
@@ -451,7 +491,7 @@ export function useTools({
   }, [contract, hint]);
 
   // The Live-Anzeige of the wall being drawn, of a move or of a corner move; empty otherwise.
-  const live = tool === "wall" ? wallTool.live : (move.live ?? corner.live);
+  const live = tool === "wall" ? wallTool.live : (editing?.live ?? null);
   useEffect(() => {
     contract.setStatus("live", live);
     return () => contract.setStatus("live", null);
@@ -466,7 +506,7 @@ export function useTools({
         : tool === "measure"
           ? measureTool.preview
           : (editing?.preview ?? selection.preview),
-    pointerField: tool === "wall" ? wallTool.field : (move.field ?? corner.field),
+    pointerField: tool === "wall" ? wallTool.field : (editing?.field ?? null),
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     onPointer: (pointer) => {
       if (userOrigin.active) {
