@@ -44,6 +44,7 @@ mod recent_projects;
 mod scene;
 mod state;
 mod storey_change;
+mod storey_move;
 mod tool_presets;
 
 pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};

@@ -408,6 +408,30 @@ pub fn switch_reference_sides(
         .map_err(ErrorMessage::from)
 }
 
+/// „Auf Geschoss verschieben“ (`copy` false) of the components `entity_ids` to the one
+/// Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in
+/// `storeys`: the plan and the offset from the Base Storey stay, z follows the new
+/// elevation, a Top Storey goes along by as many Storeys, and windows and doors go with
+/// their wall. Moving dissolves the connections to walls that stay behind; copies get new
+/// IDs and are connected among themselves as their originals are. The Project Kernel
+/// validates the change and writes it unless it is blocked; the result holds the state of
+/// the project afterwards, and an accepted change is the Undo Step of that name (none for
+/// moving to the own Storey). An error means there is no open project, the kernel cannot
+/// take what `entity_ids` and `storeys` name (e.g. a Top Storey without a Storey to go to),
+/// or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn move_to_storeys(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    entity_ids: Vec<String>,
+    storeys: Vec<String>,
+    copy: bool,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .move_to_storeys(&entity_ids, &storeys, copy)
+        .map_err(ErrorMessage::from)
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

@@ -382,6 +382,27 @@ async switchReferenceSides(wallIds: string[]) : Promise<Result<ChangeResult, Err
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * „Auf Geschoss verschieben“ (`copy` false) of the components `entity_ids` to the one
+ * Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in
+ * `storeys`: the plan and the offset from the Base Storey stay, z follows the new
+ * elevation, a Top Storey goes along by as many Storeys, and windows and doors go with
+ * their wall. Moving dissolves the connections to walls that stay behind; copies get new
+ * IDs and are connected among themselves as their originals are. The Project Kernel
+ * validates the change and writes it unless it is blocked; the result holds the state of
+ * the project afterwards, and an accepted change is the Undo Step of that name (none for
+ * moving to the own Storey). An error means there is no open project, the kernel cannot
+ * take what `entity_ids` and `storeys` name (e.g. a Top Storey without a Storey to go to),
+ * or the project folder could not be read or written.
+ */
+async moveToStoreys(entityIds: string[], storeys: string[], copy: boolean) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_to_storeys", { entityIds, storeys, copy }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

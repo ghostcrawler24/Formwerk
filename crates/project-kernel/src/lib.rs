@@ -24,6 +24,7 @@ mod reference_side_switch;
 mod representation;
 mod restoration;
 mod storey_change;
+mod storey_move;
 mod validation;
 mod wall_split;
 mod writing;

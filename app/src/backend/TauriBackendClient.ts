@@ -133,4 +133,12 @@ export class TauriBackendClient implements BackendClient {
   changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.changeStoreys(storeys);
   }
+
+  moveToStoreys(
+    entityIds: string[],
+    storeys: string[],
+    copy: boolean,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.moveToStoreys(entityIds, storeys, copy);
+  }
 }

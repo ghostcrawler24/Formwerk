@@ -27,6 +27,7 @@ import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSetting
 import type { SelectionMethod } from "./Selection";
 import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
 import { Statusbar } from "./Statusbar";
+import { STOREY_MOVE_DIALOG, StoreyMoveDialog, type StoreyMoveTarget } from "./StoreyMoveDialog";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { floorPlanId } from "./StoreySwitcher";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
@@ -61,6 +62,8 @@ export function Workspace({
   const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
   // The components the settings dialog shows, set before it opens.
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>(NO_SETTINGS_TARGET);
+  // The selection the popup „Auf Geschoss“ moves or copies, set before it opens.
+  const [storeyMoveTarget, setStoreyMoveTarget] = useState<StoreyMoveTarget>({ entityIds: [] });
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
   // The display mode of the tab 3D, kept here while the tab is not shown; not in the project.
   const [threeDMode, setThreeDMode] = useState<ModelDisplayMode>("shaded");
@@ -116,6 +119,8 @@ export function Workspace({
         setSelectionMethod,
         settingsTarget,
         openSettings: setSettingsTarget,
+        storeyMoveTarget,
+        openStoreyMove: setStoreyMoveTarget,
       }),
     [
       project,
@@ -132,6 +137,7 @@ export function Workspace({
       inputAids,
       selectionMethod,
       settingsTarget,
+      storeyMoveTarget,
     ],
   );
   return (
@@ -174,6 +180,8 @@ function workspaceRegistrations({
   setSelectionMethod,
   settingsTarget,
   openSettings,
+  storeyMoveTarget,
+  openStoreyMove,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -193,6 +201,8 @@ function workspaceRegistrations({
   setSelectionMethod: (method: SelectionMethod) => void;
   settingsTarget: SettingsTarget;
   openSettings: (target: SettingsTarget) => void;
+  storeyMoveTarget: StoreyMoveTarget;
+  openStoreyMove: (target: StoreyMoveTarget) => void;
 }): Registration[] {
   return [
     {
@@ -250,6 +260,7 @@ function workspaceRegistrations({
               onSelectionMethodChange={setSelectionMethod}
               handleChange={handleChange}
               onOpenSettings={openSettings}
+              onOpenStoreyMove={openStoreyMove}
               lineWeight={lineWeights.get(storey.id) ?? "pen"}
               onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
             />
@@ -349,6 +360,18 @@ function workspaceRegistrations({
       component: (
         <ObjectSettingsDialog
           target={{ ...settingsTarget, entityIds: [] }}
+          onChanged={onChanged}
+        />
+      ),
+    },
+    {
+      id: STOREY_MOVE_DIALOG,
+      title: "Auf Geschoss",
+      place: "dialog",
+      component: (
+        <StoreyMoveDialog
+          target={storeyMoveTarget}
+          storeys={project.storeys}
           onChanged={onChanged}
         />
       ),

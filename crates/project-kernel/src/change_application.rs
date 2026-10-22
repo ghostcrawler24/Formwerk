@@ -24,6 +24,7 @@ use crate::reference_side_switch::switch_reference_sides;
 use crate::representation::block_record_path;
 use crate::restoration::{restore_records, undo_and_redo};
 use crate::storey_change::{StoreyEntry, change_storeys};
+use crate::storey_move::move_to_storeys;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::wall_split::{WallSplit, split_wall};
 use crate::writing::write_changed_records;
@@ -108,6 +109,22 @@ pub enum ProjectChange {
     /// the connected ends go along their axes to where the reference lines cross now. An ID that is no wall, or a wall
     /// without readable parameters or with an axis of length zero, is an invalid change.
     SwitchReferenceSides(Vec<String>),
+    /// „Auf Geschoss verschieben“ (`copy` false) of the 3D Objects `entity_ids` (at least
+    /// one) to the one Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each
+    /// Storey in `storeys` (at least one). The plan stays; `references.baseStorey` names the
+    /// new Storey, the z of the axis is its elevation plus `parameters.baseOffset`, and a
+    /// `references.topStorey` goes up or down by as many Storeys in the order of
+    /// `storeys.json`. Subblocks go with their host. Moving dissolves the connections to
+    /// walls that do not go along, and a component on that Storey already stays as it is.
+    /// Copies get new IDs, in [`ChangeOutcome::new_entity_ids`], and the copies on one Storey
+    /// are connected among themselves as their originals are. An unknown ID or Storey, a
+    /// Subblock without its host, not exactly one Storey to move to and a Top Storey that
+    /// has no Storey to go to are an invalid change.
+    MoveToStoreys {
+        entity_ids: Vec<String>,
+        storeys: Vec<String>,
+        copy: bool,
+    },
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
     /// both of its own ([`ChangeOutcome::undo`], [`ChangeOutcome::redo`]).
@@ -294,6 +311,11 @@ pub fn apply_change(
         ProjectChange::SwitchReferenceSides(wall_ids) => {
             switch_reference_sides(&snapshot, wall_ids).map(|records| (Vec::new(), records))
         }
+        ProjectChange::MoveToStoreys {
+            entity_ids,
+            storeys,
+            copy,
+        } => move_to_storeys(&snapshot, entity_ids, storeys, *copy),
         ProjectChange::RestoreRecords(restorations) => {
             restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
         }

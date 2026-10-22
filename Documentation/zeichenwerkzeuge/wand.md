@@ -253,6 +253,21 @@ Der Cache-Key einer Wand enthält die ID und Höhenlage ihres Base und Top Store
 
 Einen Storey, auf dem noch eine Wand steht oder der als Top Storey verwendet wird, kann man nicht löschen: Der nicht aufgelöste Verweis blockiert („topStorey references missing Storey storey-roof“, siehe [Geschosse ändern](../text-basiertes-speichern/ordnerstruktur.md#geschosse-ändern)).
 
+## Auf Geschoss
+
+**Stand:** Gebaut in M3.3 ([#140](https://github.com/ghostcrawler24/Formwerk/issues/140))
+
+Der Project Kernel bringt Bauteile mit der Änderung `MoveToStoreys` auf ein anderes Geschoss (**„Auf Geschoss verschieben“**) oder Kopien davon auf ein oder mehrere Geschosse (**„Auf Geschoss kopieren“**). Eingabe sind die IDs von 3D Objects (mindestens eine), die Ziel-Geschosse (`storeys`) und `copy` (ja/nein). Der Kernel
+
+- setzt `references.baseStorey` auf das Ziel und z beider Achspunkte auf dessen **Höhenlage + `parameters.baseOffset`**, auf 1e-9 m gerundet; der Grundriss (x, y) und alle anderen Felder bleiben (siehe [z folgt dem Storey](#z-folgt-dem-storey));
+- lässt einen **Top Storey** um gleich viele Geschosse mitwandern, in der Reihenfolge von `storeys.json`. Gibt es dort keins, ist das eine ungültige Änderung: „invalid change: the Top Storey of wall-001 cannot go along: the project has no storey 1 above storey-roof“ (unter dem Base Storey: „… below …“);
+- **verschiebt** auf genau ein Geschoss. Ein Bauteil, das schon dort steht, bleibt, wie es ist; Verschieben auf das eigene Geschoss ändert also keine Datei und ist kein Undo-Schritt. Verknüpfungen (Ecken und T) zu Wänden, die nicht in der Auswahl sind, lösen sich in beiden Dateien wie bei *Verschieben*;
+- **kopiert** auf ein oder mehrere Geschosse: je Geschoss eine Kopie jedes Bauteils mit neuer ID über `id-counters.json`, Geschoss für Geschoss in der Reihenfolge der Auswahl (`wall-004`, `wall-005` aufs erste, `wall-006`, `wall-007` aufs zweite Ziel). Verknüpfungen zwischen Originalen werden auf die Kopien desselben Geschosses umgeschrieben; keine Kopie ist mit einem Original oder einer Wand außerhalb der Auswahl verknüpft. Die Originale bleiben unverändert;
+- nimmt gehostete Fenster und Türen mit: beim Verschieben ohne Änderung ihrer Datei, beim Kopieren als Kopie mit neuer ID im Ordner der neuen Wand (`objects/wall-002/window-002.json`, `references.hostRef` auf die Kopie). Ein Fenster mit seiner Wand in der Liste fällt heraus, ein Fenster allein ist eine ungültige Änderung;
+- lehnt als ungültige Änderung ab: eine leere Liste, eine unbekannte ID, ein unbekanntes Geschoss („there is no Storey storey-cellar“), zum Verschieben nicht genau ein Geschoss, zum Kopieren keins, ein doppelt genanntes Geschoss, ein Bauteil ohne Base Storey.
+
+Im offenen Projekt ist das der Undo-Schritt „Auf Geschoss verschieben“ bzw. „Auf Geschoss kopieren“ (Orchestrator `move_to_storeys`, Aufruf `moveToStoreys(entityIds, storeys, copy)` des `BackendClient`). Blockiert meldet er „Die Auswahl wurde nicht auf das Geschoss verschoben: …“ bzw. „Die Auswahl wurde nicht auf die Geschosse kopiert: …“. Rückgängig bringt jede Datei byte-genau zurück; nur der ID-Zähler bleibt. Bedienung siehe [Bearbeiten nach Archicad](../ui/ui-README.md#bearbeiten-nach-archicad).
+
 ## Offen
 
 - **Beim Bauen festzulegen:** Werte für Bezugsseite Schicht und frei (M3). Der Bogen heißt seit #68 `placement.arcAngle` (siehe [Gebogene Wand](#gebogene-wand)), die Neigung seit #69 `parameters.inclination` (siehe [Schräge Wand](#schräge-wand)). Die gespeicherte Verknüpfung heißt seit #51 `references.connections` (siehe *Ecken und Anschlüsse* oben); ob sie sich, wie beschlossen, als Option abschalten lässt und was pro Verknüpfung fest bleibt, ist noch offen.

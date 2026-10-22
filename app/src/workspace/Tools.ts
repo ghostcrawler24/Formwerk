@@ -39,6 +39,7 @@ import {
   type SelectableScene,
   type SelectionMethod,
 } from "./Selection";
+import { useStoreyMoveAction, type StoreyMoveTarget } from "./StoreyMoveDialog";
 import { useSplitMode } from "./SplitMode";
 import { useStepThrough } from "./StepThrough";
 import type { PointerField } from "./PointerField";
@@ -212,6 +213,7 @@ export function useTools({
   onSelectionMethodChange,
   handleChange,
   onOpenSettings,
+  onOpenStoreyMove,
 }: {
   storeyId: string;
   scene: SelectableScene & { readonly walls: readonly SceneWall[] };
@@ -228,6 +230,8 @@ export function useTools({
   onSelectionMethodChange: (method: SelectionMethod) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
+  /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
+  onOpenStoreyMove: (target: StoreyMoveTarget) => void;
 }): Tools {
   const contract = useLayoutContract();
   const [tool, setTool] = useState<Tool>("selection");
@@ -558,6 +562,7 @@ export function useTools({
   });
   const deletion = useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
   useJoinCornersAction({ selection, walls: scene.walls, onJoin: cancelEdit, handleChange });
+  useStoreyMoveAction({ selection, before: cancelEdit, onOpen: onOpenStoreyMove });
   const referenceSide = useReferenceSideAction({
     selection,
     walls: scene.walls,

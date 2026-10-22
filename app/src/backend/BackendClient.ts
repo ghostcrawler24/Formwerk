@@ -356,4 +356,24 @@ export interface BackendClient {
    * and nothing is written.
    */
   switchReferenceSides(wallIds: string[]): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * „Auf Geschoss verschieben“ (`copy` false) of the components `entityIds` to the one
+   * Storey in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in
+   * `storeys`. The plan and the offset from the Base Storey stay, z follows the new
+   * elevation, a Top Storey goes along by as many Storeys, and windows and doors go with
+   * their wall. Moving dissolves the connections to walls that stay behind; copies get new
+   * IDs and are connected among themselves as their originals are. Accepted, it is the Undo
+   * Step „Auf Geschoss verschieben“ or „Auf Geschoss kopieren“; moving to the own Storey
+   * changes nothing and is none. Blocked, `message` reads „Die Auswahl wurde nicht auf das
+   * Geschoss verschoben: …“ (or „… nicht auf die Geschosse kopiert: …“). No ID, an unknown
+   * ID or Storey, not exactly one Storey to move to, and a Top Storey without a Storey to go
+   * to („the Top Storey of wall-001 cannot go along: the project has no storey 1 above
+   * storey-upper“) are an error with the kernel's text („invalid change: …“).
+   */
+  moveToStoreys(
+    entityIds: string[],
+    storeys: string[],
+    copy: boolean,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
 }

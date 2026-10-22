@@ -233,6 +233,44 @@ pub(crate) fn on_reference_line(point: [f64; 2], through: &Value) -> bool {
         && round_coordinate(length - along) > CONNECTION_TOLERANCE
 }
 
+/// Renames the walls the wall record `json` is connected to, for a copy: each connection to
+/// a wall for which `renamed` gives a new ID names that one instead, every other connection
+/// is removed. Nothing if `json` is no wall or its connections are unreadable.
+pub(crate) fn rename_connections(json: &mut Value, renamed: impl Fn(&str) -> Option<String>) {
+    if json.get("type").and_then(Value::as_str) != Some("wall") {
+        return;
+    }
+    let Ok(connections) = wall_connections(json) else {
+        return;
+    };
+    let ends = |ends: &[WallEndRef]| {
+        ends.iter()
+            .filter_map(|partner| {
+                Some(WallEndRef {
+                    wall_id: renamed(&partner.wall_id)?,
+                    end: partner.end,
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let walls = |walls: &[String]| {
+        walls
+            .iter()
+            .filter_map(|wall_id| renamed(wall_id))
+            .collect::<Vec<_>>()
+    };
+    let copied = WallConnections {
+        start: ends(&connections.start),
+        end: ends(&connections.end),
+        start_on_body: walls(&connections.start_on_body),
+        end_on_body: walls(&connections.end_on_body),
+        body: ends(&connections.body),
+    };
+    if copied != connections {
+        set_wall_connections(json, &copied);
+    }
+}
+
 /// Writes `connections` into the wall record `json`: `references.connections` in its
 /// place, or added at the end of `references`; removed when there are none. A record
 /// without a `references` object stays as it is.

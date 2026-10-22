@@ -17,6 +17,7 @@ import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import type { SelectionMethod } from "./Selection";
+import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
@@ -68,6 +69,7 @@ export function FloorPlan({
   onSelectionMethodChange,
   handleChange,
   onOpenSettings,
+  onOpenStoreyMove,
   lineWeight,
   onLineWeightChange,
 }: {
@@ -84,6 +86,8 @@ export function FloorPlan({
   onSelectionMethodChange: (method: SelectionMethod) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
+  /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
+  onOpenStoreyMove: (target: StoreyMoveTarget) => void;
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
 }) {
@@ -99,6 +103,7 @@ export function FloorPlan({
     onSelectionMethodChange,
     handleChange,
     onOpenSettings,
+    onOpenStoreyMove,
   });
   // The last pointer over the plan, whose coordinates the status bar shows from the user
   // origin: anew with every move and at once when the user origin changes.
