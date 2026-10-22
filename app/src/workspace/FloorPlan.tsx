@@ -13,6 +13,7 @@ import {
 import type { ChangeHandler } from "./Changes";
 import { ContextMenu } from "./ContextMenu";
 import { fromUserOrigin, type InputAids } from "./InputAids";
+import { marqueeOutline, type Marquee, type MarqueeSettings } from "./Marquee";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
@@ -63,6 +64,13 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * tools at the pointer (see {@link useTools}); it closes when the plan goes, e.g. with
  * another tab. While it is shown, its selection is the one `selectionTargets` hands to
  * the panel *Suchen & Auswählen*.
+ *
+ * Its Markierungsbereich `marquee`, which the caller keeps for the tab, shows dashed in the
+ * plan with every tool; the tools draw a new one and Escape removes it (see {@link useTools}),
+ * and so does the button „Markierungsbereich entfernen“ over the top right corner, there while
+ * it is; each hands the new one to `onMarqueeChange`. `marqueeSettings` are the fields of the
+ * tool „Markierungsbereich“, kept for every tab and the session. *Suchen & Auswählen* selects
+ * only what touches it.
  */
 export function FloorPlan({
   storey,
@@ -82,6 +90,10 @@ export function FloorPlan({
   wallMethod,
   onWallMethodChange,
   selectionTargets,
+  marquee,
+  onMarqueeChange,
+  marqueeSettings,
+  onMarqueeSettingsChange,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -104,6 +116,11 @@ export function FloorPlan({
   wallMethod: WallMethod;
   onWallMethodChange: (method: WallMethod) => void;
   selectionTargets: SelectionTargets;
+  /** The Markierungsbereich of the tab; `null` for none. */
+  marquee: Marquee | null;
+  onMarqueeChange: (marquee: Marquee | null) => void;
+  marqueeSettings: MarqueeSettings;
+  onMarqueeSettingsChange: (settings: MarqueeSettings) => void;
 }) {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -120,8 +137,12 @@ export function FloorPlan({
     onOpenStoreyMove,
     wallMethod,
     onWallMethodChange,
+    marquee,
+    onMarqueeChange,
+    marqueeSettings,
+    onMarqueeSettingsChange,
   });
-  useSelectionTarget(selectionTargets, storey.id, tools.selection);
+  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within);
   // The last pointer over the plan, whose coordinates the status bar shows from the user
   // origin: anew with every move and at once when the user origin changes.
   const [lastPoint, setLastPoint] = useState<ProjectPoint | null>(null);
@@ -154,13 +175,14 @@ export function FloorPlan({
     const bounds = event.currentTarget.getBoundingClientRect();
     setClickAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
   };
-  // The user origin, if set, in the preview of every tool.
+  // The user origin and the Markierungsbereich, if set, in the preview of every tool.
   const preview = useMemo(
-    (): readonly PreviewShape[] =>
-      userOrigin === null
-        ? tools.preview
-        : [{ kind: "userOrigin", point: userOrigin }, ...tools.preview],
-    [userOrigin, tools.preview],
+    (): readonly PreviewShape[] => [
+      ...(userOrigin === null ? [] : [{ kind: "userOrigin", point: userOrigin } as const]),
+      ...(marquee === null ? [] : [marqueeOutline(marquee.points)]),
+      ...tools.preview,
+    ],
+    [userOrigin, marquee, tools.preview],
   );
   const followScale = (pixelsPerMetre: number) =>
     contract.setStatus("scale", formatScale(pixelsPerMetre));
@@ -220,6 +242,11 @@ export function FloorPlan({
           thin={lineWeight === "thin"}
           onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
         />
+        {marquee !== null && (
+          <button type="button" className="btn" onClick={() => onMarqueeChange(null)}>
+            Markierungsbereich entfernen
+          </button>
+        )}
       </div>
       <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}

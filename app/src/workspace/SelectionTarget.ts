@@ -14,6 +14,11 @@ export interface SelectionTarget {
    * (see {@link Selection.select}).
    */
   readonly select: (entityIds: readonly string[], how: SelectionUpdate) => void;
+  /**
+   * Those of `entityIds` the view keeps a search to, before counting and selecting them: in a
+   * floor plan those that touch its Markierungsbereich, in 3D those it shows; all without one.
+   */
+  readonly within: (entityIds: readonly string[]) => readonly string[];
 }
 
 /**
@@ -59,19 +64,26 @@ export function useSelectionTargets(): SelectionTargets {
 
 /**
  * Offers `selection` of the view on the Storey `storeyId` (`null` for 3D) to `targets`
- * while the calling view is mounted; its latest `select` counts.
+ * while the calling view is mounted, keeping searches to `within` (all without it); the
+ * latest `select` and `within` count.
  */
 export function useSelectionTarget(
   targets: SelectionTargets,
   storeyId: string | null,
   selection: Selection,
+  within: (entityIds: readonly string[]) => readonly string[] = (entityIds) => entityIds,
 ): void {
-  const latest = useRef(selection);
+  const latest = useRef({ selection, within });
   useLayoutEffect(() => {
-    latest.current = selection;
+    latest.current = { selection, within };
   });
   useEffect(
-    () => targets.offer({ storeyId, select: (ids, how) => latest.current.select(ids, how) }),
+    () =>
+      targets.offer({
+        storeyId,
+        select: (ids, how) => latest.current.selection.select(ids, how),
+        within: (ids) => latest.current.within(ids),
+      }),
     [targets, storeyId],
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { SceneWall } from "../backend/BackendClient";
+import type { SceneMesh, SceneWall } from "../backend/BackendClient";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type {
@@ -27,6 +27,16 @@ import {
   type HotspotActions,
 } from "./HotspotActions";
 import type { InputAids } from "./InputAids";
+import {
+  MARQUEE_SCOPES,
+  MARQUEE_SHAPES,
+  touchedBy,
+  useMarqueeTool,
+  type Marquee,
+  type MarqueeScope,
+  type MarqueeSettings,
+  type MarqueeShape,
+} from "./Marquee";
 import { useMeasureTool } from "./MeasureTool";
 import { useMoveMode } from "./MoveMode";
 import { useOffsetMode } from "./OffsetMode";
@@ -60,7 +70,7 @@ import { useWallInfobox } from "./WallInfobox";
 import { useWallTool, type WallMethod, type WallTool } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
-type Tool = "selection" | "wall" | "measure";
+type Tool = "selection" | "wall" | "measure" | "marquee";
 
 /**
  * What every mode of „Auswahl“ that an action on a hotspot starts gives the tools (see
@@ -98,8 +108,13 @@ export interface Tools {
   /** The selection, e.g. for the panel *Suchen & Auswählen* (see `SelectionTarget.ts`). */
   readonly selection: Selection;
   /**
+   * Those of `entityIds` that touch the Markierungsbereich, all without one: what Strg+A,
+   * *Suchen & Auswählen* and „Alle gleichen auswählen“ may select.
+   */
+  readonly within: (entityIds: readonly string[]) => readonly string[];
+  /**
    * The preview of the tool that is on: the axis of the wall being drawn, the segments and
-   * the grey area of „Messen“, or with „Auswahl“
+   * the grey area of „Messen“, the area being drawn with „Markierungsbereich“, or with „Auswahl“
    * the rectangle being dragged, the line and outlines of a move, the walls with the new
    * end of a corner move or the two halves of a wall being split.
    */
@@ -184,8 +199,9 @@ export interface Tools {
  * mode runs, or with „Wand“ or „Messen“ on, Alt only turns off the point snap.
  *
  * While the calling component is mounted, the tools offer themselves as the actions
- * „Auswahl“, „Wand“ and „Messen“ (once more on either goes back to „Auswahl“) and listen to
- * the keys (see {@link useShortcuts}): Q switches to „Auswahl“, W to „Wand“, M to „Messen“.
+ * „Auswahl“, „Wand“, „Messen“ and „Markierungsbereich“ (once more on one goes back to
+ * „Auswahl“) and listen to the keys (see {@link useShortcuts}): Q switches to „Auswahl“, W
+ * to „Wand“, M to „Messen“.
  * With „Wand“ on, M lays „Messen“ over the wall tool instead, which keeps its state but takes
  * no clicks and keys while it lies beneath (#164): Enter ends the measurement and goes back to
  * the wall, with its value in the field „Länge“ of the tracker if the wall has a first point
@@ -254,6 +270,15 @@ export interface Tools {
  * With „Auswahl“ on, it shows first the field „Auswahlmethode“: how a rectangle selects,
  * `selectionMethod`, which the caller keeps for the session and changes on
  * `onSelectionMethodChange`.
+ *
+ * Strg+A switches to „Auswahl“ and selects every component of the Storey, only those that
+ * touch the Markierungsbereich if there is one; so do *Suchen & Auswählen* and „Alle gleichen
+ * auswählen“ (see {@link Tools.within}). The tool „Markierungsbereich“ draws it as a
+ * rectangle or polygon (see {@link useMarqueeTool}), with the fields „Form“ and „Geltung“ in
+ * the infobox, `marqueeSettings`, which the caller keeps for the session and changes on
+ * `onMarqueeSettingsChange`; the new area goes as `marquee` of this floor plan to
+ * `onMarqueeChange`, a new „Geltung“ to the one there as well. Escape, as its very last step,
+ * hands on `null`, which removes it. Neither goes to the backend nor into the history.
  */
 export function useTools({
   storeyId,
@@ -268,9 +293,16 @@ export function useTools({
   onOpenStoreyMove,
   wallMethod,
   onWallMethodChange,
+  marquee,
+  onMarqueeChange,
+  marqueeSettings,
+  onMarqueeSettingsChange,
 }: {
   storeyId: string;
-  scene: SelectableScene & { readonly walls: readonly SceneWall[] };
+  scene: SelectableScene & {
+    readonly meshes: readonly SceneMesh[];
+    readonly walls: readonly SceneWall[];
+  };
   cancelInputSignal: number;
   /**
    * The state of the input aids (Eingabehilfen), handed on unchanged to the wall tool,
@@ -289,11 +321,18 @@ export function useTools({
   /** The Konstruktionsmethode of the wall tool, which the caller keeps for the session. */
   wallMethod: WallMethod;
   onWallMethodChange: (method: WallMethod) => void;
+  /** The Markierungsbereich of this floor plan, which the caller keeps; `null` for none. */
+  marquee: Marquee | null;
+  onMarqueeChange: (marquee: Marquee | null) => void;
+  /** The fields of the tool „Markierungsbereich“, which the caller keeps for the session. */
+  marqueeSettings: MarqueeSettings;
+  onMarqueeSettingsChange: (settings: MarqueeSettings) => void;
 }): Tools {
   const contract = useLayoutContract();
   const [tool, setTool] = useState<Tool>("selection");
   const selection = useSelection(scene, selectionMethod);
-  // With „Auswahl“ on, its method is the field „Auswahlmethode“ of the infobox.
+  // With „Auswahl“ on, its method is the field „Auswahlmethode“ of the infobox; with
+  // „Markierungsbereich“ its shape and scope.
   useInfobox(
     tool === "selection"
       ? [
@@ -306,7 +345,33 @@ export function useTools({
             onChoose: (value) => onSelectionMethodChange(value as SelectionMethod),
           },
         ]
-      : [],
+      : tool === "marquee"
+        ? [
+            {
+              kind: "choice",
+              id: "marquee-shape",
+              label: "Form",
+              value: marqueeSettings.shape,
+              options: MARQUEE_SHAPES,
+              onChoose: (value) =>
+                onMarqueeSettingsChange({ ...marqueeSettings, shape: value as MarqueeShape }),
+            },
+            {
+              kind: "choice",
+              id: "marquee-scope",
+              label: "Geltung",
+              value: marqueeSettings.scope,
+              options: MARQUEE_SCOPES,
+              onChoose: (value) => {
+                const scope = value as MarqueeScope;
+                onMarqueeSettingsChange({ ...marqueeSettings, scope });
+                if (marquee !== null) {
+                  onMarqueeChange({ ...marquee, scope });
+                }
+              },
+            },
+          ]
+        : [],
   );
   // The track of this tab; the tools get it with the input aids.
   const [track, setTrack] = useState<TrackState>(EMPTY_TRACK);
@@ -341,6 +406,20 @@ export function useTools({
       ? { name: "Wand", takeLength: wallTool.takeLength, back: () => endMeasureOver() }
       : null,
   });
+  const marqueeTool = useMarqueeTool({
+    active: tool === "marquee",
+    shape: marqueeSettings.shape,
+    walls: scene.walls,
+    aids: tracked,
+    onDrawn: (points) => onMarqueeChange({ points, scope: marqueeSettings.scope }),
+  });
+  // What touches the Markierungsbereich, which Strg+A and the searches keep to.
+  const marked = useMemo(
+    () => (marquee === null ? null : touchedBy(marquee.points, scene.meshes)),
+    [marquee, scene.meshes],
+  );
+  const within = (entityIds: readonly string[]): readonly string[] =>
+    marked === null ? entityIds : entityIds.filter((id) => marked.has(id));
   /** Ends „Messen“ over „Wand“, back to the wall tool as it was. Whether it was on. */
   const endMeasureOver = () => {
     if (!overWall) {
@@ -654,6 +733,7 @@ export function useTools({
     }
     wallTool.cancel();
     measureTool.cancel();
+    marqueeTool.cancel();
     if (next === "wall") {
       selection.clear();
     }
@@ -695,6 +775,16 @@ export function useTools({
       overWall ? endMeasureOver() : switchTo(tool === "measure" ? "selection" : "measure"),
   });
   useAction({
+    id: "marquee-tool",
+    label: "Markierungsbereich",
+    title:
+      "Markierungsbereich: begrenzt Strg+A, Suchen & Auswählen und die 3D-View auf einen Ausschnitt",
+    group: "tool",
+    icon: "marquee",
+    pressed: tool === "marquee",
+    run: () => switchTo(tool === "marquee" ? "selection" : "marquee"),
+  });
+  useAction({
     id: "set-user-origin",
     label: "Benutzerursprung setzen",
     title: "Benutzerursprung setzen: der nächste Klick wird zum Nullpunkt",
@@ -729,9 +819,10 @@ export function useTools({
   /**
    * What Escape takes back, in this order: „Benutzerursprung setzen“; the kept points of the
    * track; „Messen“ over „Wand“, back to the wall; the measurement; a begun mode; the
-   * first point of a wall; „Wand“ or „Messen“, back to „Auswahl“; the selection. Each says
-   * whether it did something. „Benutzerursprung setzen“ comes first, as a mode that takes
-   * every click, so Escape never leaves it on while it clears something else.
+   * first point of a wall; the area of a Markierungsbereich being drawn; „Wand“, „Messen“
+   * or „Markierungsbereich“, back to „Auswahl“; the selection; the Markierungsbereich. Each
+   * says whether it did something. „Benutzerursprung setzen“ comes first, as a mode that
+   * takes every click, so Escape never leaves it on while it clears something else.
    */
   const escapeSteps: (() => boolean)[] = [
     userOrigin.cancel,
@@ -740,6 +831,7 @@ export function useTools({
     measureTool.cancel,
     cancelEdit,
     wallTool.cancel,
+    marqueeTool.cancel,
     () => {
       if (tool === "selection") {
         return false;
@@ -748,6 +840,13 @@ export function useTools({
       return true;
     },
     selection.clear,
+    () => {
+      if (marquee === null) {
+        return false;
+      }
+      onMarqueeChange(null);
+      return true;
+    },
   ];
   useShortcuts({
     Q: () => switchTo("selection"),
@@ -760,6 +859,12 @@ export function useTools({
       } else {
         switchTo("measure");
       }
+    },
+    // Every component of the Storey in the Markierungsbereich, with „Auswahl“, which works
+    // on the selection.
+    "Ctrl+A": () => {
+      switchTo("selection");
+      selection.select(within(scene.meshes.map((mesh) => mesh.entityId)));
     },
     // Escape closes the Pet Palette whichever step it takes back.
     Escape: () => {
@@ -797,6 +902,7 @@ export function useTools({
     wallTool.cancel();
     endMeasureOver();
     measureTool.cancel();
+    marqueeTool.cancel();
     cancelEdit();
     userOrigin.cancel();
   }, [cancelInputSignal]);
@@ -805,10 +911,18 @@ export function useTools({
     storeyId,
     walls: scene.walls,
     selection,
+    within,
     handleChange,
   });
   const contextPick = useContextPick({
-    cancels: [userOrigin.cancel, endMeasureOver, measureTool.cancel, cancelEdit, wallTool.cancel],
+    cancels: [
+      userOrigin.cancel,
+      endMeasureOver,
+      measureTool.cancel,
+      cancelEdit,
+      wallTool.cancel,
+      marqueeTool.cancel,
+    ],
     clearTrack,
     selecting: tool === "selection",
     selection,
@@ -846,6 +960,7 @@ export function useTools({
     trim.hint ??
     wallTool.hint ??
     measureTool.hint ??
+    marqueeTool.hint ??
     stepThrough.hint ??
     selection.hint;
   useEffect(() => {
@@ -863,18 +978,21 @@ export function useTools({
   return {
     highlighted: measured,
     selection,
+    within,
     preview: userOrigin.active
       ? userOrigin.preview
       : measuring
         ? measureTool.preview
         : tool === "wall"
           ? wallTool.preview
-          : (editing?.preview ??
-            (trim.preview.length > 0
-              ? trim.preview
-              : stepThrough.stepped === null
-                ? selection.preview
-                : stepThrough.preview)),
+          : tool === "marquee"
+            ? marqueeTool.preview
+            : (editing?.preview ??
+              (trim.preview.length > 0
+                ? trim.preview
+                : stepThrough.stepped === null
+                  ? selection.preview
+                  : stepThrough.preview)),
     pointerField: measuring
       ? measureTool.field
       : tool === "wall"
@@ -894,6 +1012,7 @@ export function useTools({
       trackPointer(pointer);
       wallTool.onPointer(pointer);
       measureTool.onPointer(pointer);
+      marqueeTool.onPointer(pointer);
       for (const mode of modes) {
         mode.onPointer(pointer);
       }
@@ -938,6 +1057,10 @@ export function useTools({
         }
         return;
       }
+      if (tool === "marquee") {
+        marqueeTool.onDoubleClick();
+        return;
+      }
       if (tool !== "selection" || entityId === null) {
         return;
       }
@@ -950,11 +1073,12 @@ export function useTools({
       }
     },
     onHover: stepThrough.onHover,
-    // While a mode is on, a drag selects nothing.
+    // While a mode is on, a drag selects nothing; with „Markierungsbereich“ it draws.
     onDrag: (drag) => {
       if (tool === "selection" && editing === undefined) {
         selection.drag(drag);
       }
+      marqueeTool.drag(drag);
     },
     onContextPick: contextPick.onContextPick,
     contextMenu: contextPick.contextMenu,

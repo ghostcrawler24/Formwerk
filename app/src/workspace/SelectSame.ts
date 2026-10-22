@@ -25,7 +25,8 @@ export const SAMENESS_LABELS: readonly { readonly sameness: Sameness; readonly l
  * „Alle gleichen auswählen“ (#142) in the floor plan of the Storey `storeyId`: selects the
  * components of that Storey that are like the component `entityId`, through „nach
  * Kriterien auswählen“ (`selectByCriteria`), which the core evaluates. The hits replace the
- * selection; it is a normal selection, no change and no Undo Step.
+ * selection, only those `within` keeps (those that touch the Markierungsbereich, #162); it is
+ * a normal selection, no change and no Undo Step.
  *
  * - *gleicher Typ*: `type is` its type (every component of the floor plan is a wall);
  * - *gleicher Aufbau*: `assembly is` its Assembly; for a wall with direct thickness the
@@ -42,11 +43,13 @@ export function useSelectSame({
   storeyId,
   walls,
   selection,
+  within,
   handleChange,
 }: {
   storeyId: string;
   walls: readonly SceneWall[];
   selection: Selection;
+  within: (entityIds: readonly string[]) => readonly string[];
   handleChange: ChangeHandler;
 }): {
   readonly comparable: (entityId: string) => boolean;
@@ -74,7 +77,7 @@ export function useSelectSame({
         handleChange(hits);
         return;
       }
-      selection.select(hits.data);
+      selection.select(within(hits.data));
     } finally {
       selecting.current = false;
     }

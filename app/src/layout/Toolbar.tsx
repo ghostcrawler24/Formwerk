@@ -116,4 +116,6 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M14 4.5a5 5 0 0 0-7 6M5.8 8.6l1.2 1.9 1.9-1.2" />
     </>
   ),
+  // A dashed rectangle, like the outline of a Markierungsbereich in the plan.
+  marquee: <rect x="2.5" y="3.5" width="13" height="11" strokeDasharray="2.2 1.6" />,
 };

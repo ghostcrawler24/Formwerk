@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type {
   ProjectDiagnostic,
@@ -16,6 +16,12 @@ import { changeHandler, type ChangeHandler } from "./Changes";
 import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
+import {
+  DEFAULT_MARQUEE_SETTINGS,
+  touchedBy,
+  type Marquee,
+  type MarqueeSettings,
+} from "./Marquee";
 import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
 import {
   OBJECT_SETTINGS_DIALOG,
@@ -88,18 +94,49 @@ export function Workspace({
   const [selectionMethod, setSelectionMethod] = useState<SelectionMethod>("touched");
   // The Konstruktionsmethode of the wall tool, for every tab and the session; not stored.
   const [wallMethod, setWallMethod] = useState<WallMethod>("single");
+  // The Markierungsbereich of each floor plan by Storey ID, kept here while its tab is not
+  // shown, and the fields of its tool for every tab and the session; not in the project.
+  const [marquees, setMarquees] = useState<ReadonlyMap<string, Marquee>>(() => new Map());
+  const setMarquee = useCallback(
+    (storeyId: string, marquee: Marquee | null) =>
+      setMarquees((current) => {
+        const next = new Map(current);
+        if (marquee === null) {
+          next.delete(storeyId);
+        } else {
+          next.set(storeyId, marquee);
+        }
+        return next;
+      }),
+    [],
+  );
+  const [marqueeSettings, setMarqueeSettings] = useState<MarqueeSettings>(
+    DEFAULT_MARQUEE_SETTINGS,
+  );
   // The selection of the view shown, for the panel „Suchen & Auswählen“.
   const selectionTargets = useSelectionTargets();
-  // The tab of the floor plan shown last, for F2 in 3D.
-  const lastFloorPlan = useRef<string | null>(null);
+  // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
+  const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   const viewSwitch = useMemo(
-    (): ViewSwitch => ({
-      floorPlanShown: (id) => {
-        lastFloorPlan.current = id;
-      },
-      lastFloorPlan: () => lastFloorPlan.current,
-    }),
-    [],
+    (): ViewSwitch => ({ floorPlanShown: setLastFloorPlan, lastFloorPlan: () => lastFloorPlan }),
+    [lastFloorPlan],
+  );
+  // The Storey of that floor plan and what touches its Markierungsbereich, which 3D shows:
+  // with „einfach“ the components of that Storey, with „alle Geschosse“ those of every one.
+  const lastStoreyId =
+    project.storeys.find((storey) => floorPlanId(storey.id) === lastFloorPlan)?.id ?? null;
+  const lastMarquee = lastStoreyId === null ? null : (marquees.get(lastStoreyId) ?? null);
+  const markedInThreeD = useMemo(
+    () =>
+      lastStoreyId === null || lastMarquee === null
+        ? null
+        : touchedBy(
+            lastMarquee.points,
+            lastMarquee.scope === "single"
+              ? sceneOf(project, lastStoreyId).meshes
+              : project.allStoreysScene.meshes,
+          ),
+    [project, lastStoreyId, lastMarquee],
   );
   const closeProject = useCallback(async () => {
     await backend.closeProject();
@@ -131,6 +168,16 @@ export function Workspace({
         wallMethod,
         setWallMethod,
         selectionTargets,
+        marquees,
+        setMarquee,
+        marqueeSettings,
+        setMarqueeSettings,
+        markedInThreeD,
+        removeThreeDMarquee: () => {
+          if (lastStoreyId !== null) {
+            setMarquee(lastStoreyId, null);
+          }
+        },
       }),
     [
       project,
@@ -150,6 +197,11 @@ export function Workspace({
       storeyMoveTarget,
       wallMethod,
       selectionTargets,
+      marquees,
+      setMarquee,
+      marqueeSettings,
+      markedInThreeD,
+      lastStoreyId,
     ],
   );
   return (
@@ -173,7 +225,12 @@ export function Workspace({
  * environment (Arbeitsumgebung) the dialog of that name and whose user origin the floor
  * plans change with `setInputAids`; `wallMethod` the Konstruktionsmethode of the wall tool of
  * all floor plans, which they change with `setWallMethod`. The view shown hands its
- * selection to the panel *Suchen & Auswählen* through `selectionTargets`.
+ * selection to the panel *Suchen & Auswählen* through `selectionTargets`. `marquees` is the
+ * Markierungsbereich of each floor plan by Storey ID, which it changes with `setMarquee`
+ * (`null` removes it), and `marqueeSettings` the fields of its tool for all floor plans,
+ * which they change with `setMarqueeSettings`. `markedInThreeD` are the components that touch
+ * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
+ * (`null` without one); `removeThreeDMarquee` removes it.
  */
 function workspaceRegistrations({
   project,
@@ -199,6 +256,12 @@ function workspaceRegistrations({
   wallMethod,
   setWallMethod,
   selectionTargets,
+  marquees,
+  setMarquee,
+  marqueeSettings,
+  setMarqueeSettings,
+  markedInThreeD,
+  removeThreeDMarquee,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -223,6 +286,12 @@ function workspaceRegistrations({
   wallMethod: WallMethod;
   setWallMethod: (method: WallMethod) => void;
   selectionTargets: SelectionTargets;
+  marquees: ReadonlyMap<string, Marquee>;
+  setMarquee: (storeyId: string, marquee: Marquee | null) => void;
+  marqueeSettings: MarqueeSettings;
+  setMarqueeSettings: (settings: MarqueeSettings) => void;
+  markedInThreeD: ReadonlySet<string> | null;
+  removeThreeDMarquee: () => void;
 }): Registration[] {
   return [
     {
@@ -286,6 +355,10 @@ function workspaceRegistrations({
               wallMethod={wallMethod}
               onWallMethodChange={setWallMethod}
               selectionTargets={selectionTargets}
+              marquee={marquees.get(storey.id) ?? null}
+              onMarqueeChange={(marquee) => setMarquee(storey.id, marquee)}
+              marqueeSettings={marqueeSettings}
+              onMarqueeSettingsChange={setMarqueeSettings}
             />
           </FloorPlanTab>
         ),
@@ -303,6 +376,8 @@ function workspaceRegistrations({
           onDisplayModeChange={setThreeDMode}
           onOpenSettings={openSettings}
           selectionTargets={selectionTargets}
+          marked={markedInThreeD}
+          onRemoveMarquee={removeThreeDMarquee}
         />
       ),
     },

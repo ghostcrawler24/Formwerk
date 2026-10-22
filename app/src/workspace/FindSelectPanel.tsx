@@ -139,6 +139,8 @@ interface Choices {
  * auswählen“ (`selectByCriteria`), which the core evaluates, for the Storey of the view
  * shown (every Storey in 3D), and replace the selection of that view with the hits, add
  * them to it or take them out of it; the panel then shows how many components were hit.
+ * With a Markierungsbereich (#162), only the hits that touch it count, in 3D those it shows
+ * (see `SelectionTarget.within`).
  * It is a selection, no change and no Undo Step. A value that is no length marks its field
  * and sends nothing; an error of the backend goes to `handleChange`, which shows its
  * message, and the selection stays. While the backend works on it, a second run sends
@@ -273,8 +275,10 @@ export function FindSelectPanel({
         handleChange(found);
         return;
       }
-      target.select(found.data, how);
-      setHits(found.data.length);
+      // In a floor plan with a Markierungsbereich, only the hits that touch it.
+      const kept = target.within(found.data);
+      target.select(kept, how);
+      setHits(kept.length);
     } finally {
       running.current = false;
     }

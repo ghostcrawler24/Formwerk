@@ -264,11 +264,13 @@ export interface PreviewRectangle {
 
 /**
  * A closed outline of the preview through `points`, back to the first, e.g. the plan of a
- * wall with a new end („Ecke verschieben“).
+ * wall with a new end („Ecke verschieben“); with `dashed` dashed like a
+ * {@link PreviewRectangle}, e.g. a Markierungsbereich, otherwise solid.
  */
 export interface PreviewPolygon {
   readonly kind: "polygon";
   readonly points: readonly ProjectPoint[];
+  readonly dashed?: boolean;
 }
 
 /**
@@ -636,7 +638,7 @@ const SCREEN_BOUND_PREVIEW: ReadonlySet<PreviewShape["kind"]> = new Set([
 ]);
 /** How opaque the temporary area of the preview is, 0 to 1. */
 const AREA_OPACITY = 0.25;
-/** The dashes of a dashed preview rectangle and the gaps between them, in px on the screen. */
+/** The dashes of a dashed preview outline and the gaps between them, in px on the screen. */
 export const DASH_PIXELS = 6;
 export const GAP_PIXELS = 4;
 /** A press of the primary button that moves farther than this, in px, is a drag. */
@@ -1978,7 +1980,7 @@ export class Viewport {
       const geometry = new BufferGeometry().setFromPoints(
         previewPoints(shape).map((point) => new Vector3(point.x, point.y, 0)),
       );
-      if (shape.kind === "rectangle" && shape.dashed === true) {
+      if ((shape.kind === "rectangle" || shape.kind === "polygon") && shape.dashed === true) {
         const line = new Line(geometry, this.#dashedPreviewMaterial);
         line.computeLineDistances();
         this.#previewShapes.add(overScene(line));

@@ -173,7 +173,8 @@ export type ActionIcon =
   | "grid-snap"
   | "special-snap"
   | "user-origin"
-  | "user-origin-reset";
+  | "user-origin-reset"
+  | "marquee";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its
