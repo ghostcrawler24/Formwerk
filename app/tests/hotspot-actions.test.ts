@@ -12,6 +12,7 @@ const CLICK: ViewportPointer = {
   point: { x: 2, y: 0 },
   shift: false,
   alt: false,
+  ctrl: false,
   pixelsPerMetre: 100,
 };
 const BODY: ViewportHotspot = { kind: "body", entityId: "wall-001" };

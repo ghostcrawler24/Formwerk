@@ -35,6 +35,7 @@ export interface ViewportViewProps {
     entityId: string | null,
     pointer: ViewportPointer,
     hotspots: readonly ViewportHotspot[],
+    entityIds: readonly string[],
   ) => void;
   /** See {@link ViewportOptions.onDoublePick}. */
   onDoublePick?: (entityId: string | null) => void;
@@ -43,6 +44,7 @@ export interface ViewportViewProps {
     entityId: string | null,
     pointer: ViewportPointer,
     hotspots: readonly ViewportHotspot[],
+    entityIds: readonly string[],
   ) => void;
   /** See {@link ViewportOptions.onPointer}. */
   onPointer?: (pointer: ViewportPointer) => void;
@@ -101,11 +103,11 @@ export function ViewportView({
       return;
     }
     const created = new Viewport(element, {
-      onPick: (entityId, pointer, hotspots) =>
-        handlers.current.onPick?.(entityId, pointer, hotspots),
+      onPick: (entityId, pointer, hotspots, entityIds) =>
+        handlers.current.onPick?.(entityId, pointer, hotspots, entityIds),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),
-      onContextPick: (entityId, pointer, hotspots) =>
-        handlers.current.onContextPick?.(entityId, pointer, hotspots),
+      onContextPick: (entityId, pointer, hotspots, entityIds) =>
+        handlers.current.onContextPick?.(entityId, pointer, hotspots, entityIds),
       onPointer: (pointer) => handlers.current.onPointer?.(pointer),
       onDrag: (drag) => handlers.current.onDrag?.(drag),
       onScale: (pixelsPerMetre) => handlers.current.onScale?.(pixelsPerMetre),

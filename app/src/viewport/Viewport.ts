@@ -390,6 +390,11 @@ export interface ViewportPointer {
   /** Whether Alt was held, e.g. to lift the angle snap of a tool. */
   readonly alt: boolean;
   /**
+   * Whether Ctrl was held, e.g. for a copy while moving, for trimming a wall or for the
+   * syringe.
+   */
+  readonly ctrl: boolean;
+  /**
    * The scale of the view at that moment, in px per metre, e.g. for a tool that snaps to
    * points within a radius on the screen.
    */
@@ -416,6 +421,11 @@ export interface ViewportDrag {
    * plan, in the order of the scene; otherwise none.
    */
   readonly entityIds: readonly string[];
+  /**
+   * With `"end"`, the IDs of the components whose display mesh the rectangle contains
+   * completely in the plan, in the order of the scene, a part of `entityIds`; otherwise none.
+   */
+  readonly containedEntityIds: readonly string[];
 }
 
 export interface ViewportOptions {
@@ -434,12 +444,17 @@ export interface ViewportOptions {
    * reference lines between their ends within {@link REFERENCE_LINE_PIXELS}, the nearest
    * first, and then the bodies under the pointer, the topmost first, or, beside every display
    * mesh, those of the walls with a long edge within {@link EDGE_PIXELS}, the nearest first;
-   * none beside all of them.
+   * none beside all of them. Last, the IDs of all components under the pointer, each once,
+   * e.g. to step through them: the bodies under the pointer, the topmost first (so the hit one
+   * comes first), then the walls with a long edge within {@link EDGE_PIXELS} beside them, the
+   * nearest first, then the other walls with an end point or the reference line among the
+   * hotspots; none beside all of them.
    */
   readonly onPick?: (
     entityId: string | null,
     pointer: ViewportPointer,
     hotspots: readonly ViewportHotspot[],
+    entityIds: readonly string[],
   ) => void;
   /**
    * A double click with the primary button, after the two clicks it consists of: the ID of
@@ -447,14 +462,15 @@ export interface ViewportOptions {
    */
   readonly onDoublePick?: (entityId: string | null) => void;
   /**
-   * A right click: built like `onPick`, with the component and the hotspots under the
-   * pointer, but no `onPick` and no `onPointer`, e.g. for a context menu. The browser's
-   * own menu does not open.
+   * A right click: built like `onPick`, with the component, the hotspots and all components
+   * under the pointer, but no `onPick` and no `onPointer`, e.g. for a context menu. The
+   * browser's own menu does not open.
    */
   readonly onContextPick?: (
     entityId: string | null,
     pointer: ViewportPointer,
     hotspots: readonly ViewportHotspot[],
+    entityIds: readonly string[],
   ) => void;
   /**
    * The pointer moved or clicked; not while the middle button moves the view. During a
@@ -1100,6 +1116,7 @@ export class Viewport {
             point,
             shift: event.shiftKey,
             alt: event.altKey,
+            ctrl: event.ctrlKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           });
           this.#followPress(event, point);
@@ -1143,11 +1160,12 @@ export class Viewport {
             point,
             shift: event.shiftKey,
             alt: event.altKey,
+            ctrl: event.ctrlKey,
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
           const hit = this.#hitAt(event, point);
-          this.#options.onPick?.(hit.entityId, pointer, hit.hotspots);
+          this.#options.onPick?.(hit.entityId, pointer, hit.hotspots, hit.entityIds);
         }
       },
       options,
@@ -1166,9 +1184,11 @@ export class Viewport {
               point,
               shift: event.shiftKey,
               alt: event.altKey,
+              ctrl: event.ctrlKey,
               pixelsPerMetre: this.#pixelsPerMetre,
             },
             hit.hotspots,
+            hit.entityIds,
           );
         }
       },
@@ -1277,13 +1297,14 @@ export class Viewport {
       corners: [press.start, point],
       shift: event.shiftKey,
       entityIds: [],
+      containedEntityIds: [],
     });
   }
 
   /**
    * Ends the press of the primary button by the pointer of `event`. A drag reports how it
-   * ended, once released with the components its rectangle touches; the click the browser
-   * sends after the release is none.
+   * ended, once released with the components its rectangle touches and those it contains;
+   * the click the browser sends after the release is none.
    */
   #endPress(event: PointerEvent, kind: "end" | "cancel"): void {
     const press = this.#press;
@@ -1301,6 +1322,7 @@ export class Viewport {
       corners,
       shift: event.shiftKey,
       entityIds: kind === "end" ? this.#touched(corners) : [],
+      containedEntityIds: kind === "end" ? this.#contained(corners) : [],
     });
   }
 
@@ -1346,22 +1368,28 @@ export class Viewport {
   }
 
   /**
-   * What a click at `point` (from `event`) hits: the topmost component, or none, and every
+   * What a click at `point` (from `event`) hits: the topmost component, or none, every
    * hotspot there: end points, reference lines and the bodies, a display mesh under the
-   * pointer or else a long edge beside it.
+   * pointer or else a long edge beside it, and all components there, see
+   * {@link ViewportOptions.onPick}.
    */
   #hitAt(
     event: MouseEvent,
     point: ProjectPoint,
-  ): { entityId: string | null; hotspots: ViewportHotspot[] } {
+  ): { entityId: string | null; hotspots: ViewportHotspot[]; entityIds: string[] } {
     const meshes = this.#pick(event);
-    const bodies = meshes.length > 0 ? meshes : this.#besideEdges(point);
+    const beside = this.#besideEdges(point);
+    const bodies = meshes.length > 0 ? meshes : beside;
+    const hotspots = [
+      ...this.#endpoints(point),
+      ...this.#referenceLinesAt(point),
+      ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
+    ];
     return {
       entityId: bodies[0] ?? null,
-      hotspots: [
-        ...this.#endpoints(point),
-        ...this.#referenceLinesAt(point),
-        ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
+      hotspots,
+      entityIds: [
+        ...new Set([...meshes, ...beside, ...hotspots.map((hotspot) => hotspot.entityId)]),
       ],
     };
   }
@@ -1459,21 +1487,24 @@ export class Viewport {
    * or meets its edge.
    */
   #touched(corners: readonly [ProjectPoint, ProjectPoint]): string[] {
-    const [a, b] = corners;
-    // Seen from above, the rectangle is a column through everything the camera sees.
-    const column = new Box3(
-      new Vector3(Math.min(a.x, b.x), Math.min(a.y, b.y), -CAMERA_HEIGHT),
-      new Vector3(Math.max(a.x, b.x), Math.max(a.y, b.y), CAMERA_HEIGHT),
-    );
+    const column = columnOver(corners);
     return this.#objects.children
-      .filter((object) =>
-        object.children.some(
-          (part) =>
-            part instanceof Mesh &&
-            (part.userData.role ?? "pick") === "pick" &&
-            meets(part.geometry, column),
-        ),
-      )
+      .filter((object) => pickMeshes(object).some((mesh) => meets(mesh.geometry, column)))
+      .map((object) => object.name);
+  }
+
+  /**
+   * The IDs of the components whose display mesh the rectangle `corners` contains completely
+   * in the plan, in the order of the scene: seen from above, every corner of the mesh lies in
+   * it or on its edge.
+   */
+  #contained(corners: readonly [ProjectPoint, ProjectPoint]): string[] {
+    const column = columnOver(corners);
+    return this.#objects.children
+      .filter((object) => {
+        const meshes = pickMeshes(object);
+        return meshes.length > 0 && meshes.every((mesh) => liesIn(mesh.geometry, column));
+      })
       .map((object) => object.name);
   }
 
@@ -2339,6 +2370,34 @@ export function createRenderer(
 }
 
 /** Whether a triangle of `geometry`, whose triangles its index lists, meets `box`. */
+/** Seen from above, the rectangle `corners` as a column through everything the camera sees. */
+function columnOver(corners: readonly [ProjectPoint, ProjectPoint]): Box3 {
+  const [a, b] = corners;
+  return new Box3(
+    new Vector3(Math.min(a.x, b.x), Math.min(a.y, b.y), -CAMERA_HEIGHT),
+    new Vector3(Math.max(a.x, b.x), Math.max(a.y, b.y), CAMERA_HEIGHT),
+  );
+}
+
+/** The meshes of the component `object` that a click or a rectangle can hit. */
+function pickMeshes(object: Object3D): Mesh[] {
+  return object.children.filter(
+    (part): part is Mesh => part instanceof Mesh && (part.userData.role ?? "pick") === "pick",
+  );
+}
+
+/** Whether every corner of `geometry` lies in `box` or on its edge. */
+function liesIn(geometry: BufferGeometry, box: Box3): boolean {
+  const position = geometry.getAttribute("position");
+  const corner = new Vector3();
+  for (let i = 0; i < position.count; i += 1) {
+    if (!box.containsPoint(corner.fromBufferAttribute(position, i))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function meets(geometry: BufferGeometry, box: Box3): boolean {
   const position = geometry.getAttribute("position");
   const index = geometry.getIndex();
