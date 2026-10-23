@@ -161,6 +161,8 @@ test("the palette „Segment“ shows with „Polywand“ only, from the first p
   ).toEqual([
     ["Gerade", "true"],
     ["Bogen: tangential", "false"],
+    ["Bogen: drei Punkte", "false"],
+    ["Bogen: Mitte und Radius", "false"],
   ]);
   // It stays where the first point was, as the pointer moves on.
   const { left, top } = (palette() as HTMLElement).style;
@@ -340,8 +342,14 @@ test("an entry shows its shortcut, which chooses it while the palette is open; t
   expect(entry("Gerade")).toHaveAttribute("title", "Gerade (G)");
   expect(entry("Bogen: tangential")).toHaveAttribute("aria-keyshortcuts", "T");
   expect(entry("Bogen: tangential")).toHaveAttribute("title", "Bogen: tangential (T)");
+  expect(entry("Bogen: drei Punkte")).toHaveAttribute("title", "Bogen: drei Punkte (D)");
+  expect(entry("Bogen: Mitte und Radius")).toHaveAttribute("title", "Bogen: Mitte und Radius (R)");
   fireEvent.keyDown(document.body, { key: "t" });
   expect(entry("Bogen: tangential")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(document.body, { key: "d" });
+  expect(entry("Bogen: drei Punkte")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(document.body, { key: "r" });
+  expect(entry("Bogen: Mitte und Radius")).toHaveAttribute("aria-pressed", "true");
   fireEvent.keyDown(document.body, { key: "g" });
   expect(entry("Gerade")).toHaveAttribute("aria-pressed", "true");
 
@@ -349,4 +357,179 @@ test("an entry shows its shortcut, which chooses it while the palette is open; t
   // (WCAG for large text and controls).
   const { color, background } = computedColours(entry("Gerade"));
   expect(contrastRatio(color, background)).toBeGreaterThanOrEqual(3);
+});
+
+// #203: „Bogen: drei Punkte“ and „Bogen: Mitte und Radius“ as Segmentarten.
+
+test("„Bogen: drei Punkte“ in a Polywand goes from its last point through a point on the arc to the end; the preview shows radius and arc angle at the pointer; one „Wände anlegen“", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await chooseMethod("Polywand");
+
+  userClick(plan, 0, 0);
+  userClick(plan, 4, 0);
+  fireEvent.click(entry("Bogen: drei Punkte"));
+  expect(hint()).toContain("Punkt auf dem Bogen klicken;");
+  // Up to the point on the arc, a guide line from the start of the piece.
+  move(plan, 6, 2);
+  expect(lines(plan)).toEqual([line([0, 0], [4, 0]), line([4, 0], [6, 2])]);
+  userClick(plan, 6, 2);
+  expect(hint()).toContain("Endpunkt des Bogens klicken;");
+
+  // Through (6, 2) to (8, 0): half a circle round (6, 0), bulging left.
+  move(plan, 8, 0);
+  expect(lines(plan)).toEqual([line([0, 0], [4, 0]), arc([4, 0], [8, 0], 180)]);
+  expect(labels(plan)).toEqual(["2.00 m · 180.0°"]);
+  userClick(plan, 8, 0);
+  fireEvent.click(entry("Gerade"));
+  userClick(plan, 8, -3);
+  fireEvent.keyDown(document.body, { key: "Enter" });
+
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenCalledWith(
+    [sentWall([0, 0], [4, 0]), sentArc([4, 0], [8, 0], 180), sentWall([8, 0], [8, -3])],
+    "open",
+  );
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }));
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
+});
+
+test("„Bogen: Mitte und Radius“ in a Polywand takes its radius from the last point, its end in the direction of the pointer round the centre", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await chooseMethod("Polywand");
+
+  userClick(plan, 0, 0);
+  userClick(plan, 4, 0);
+  fireEvent.keyDown(document.body, { key: "r" });
+  expect(entry("Bogen: Mitte und Radius")).toHaveAttribute("aria-pressed", "true");
+  expect(hint()).toContain("Mittelpunkt klicken;");
+  // Up to the centre, the radius from the start of the piece.
+  move(plan, 4, 2);
+  expect(lines(plan)).toEqual([line([0, 0], [4, 0]), line([4, 2], [4, 0])]);
+  userClick(plan, 4, 2);
+  expect(hint()).toContain("Endpunkt des Bogens klicken;");
+
+  // Towards (9, 2) the arc ends on its circle at (6, 2): a quarter round (4, 2), bulging right.
+  move(plan, 9, 2);
+  expect(lines(plan)).toEqual([
+    line([0, 0], [4, 0]),
+    arc([4, 0], [6, 2], -90),
+    line([4, 2], [4, 0]),
+    line([4, 2], [6, 2]),
+  ]);
+  expect(labels(plan)).toEqual(["2.00 m · -90.0°"]);
+  userClick(plan, 9, 2);
+
+  // The next piece goes on from the end of the arc; the arc before shows no radius any more.
+  fireEvent.keyDown(document.body, { key: "d" });
+  expect(entry("Bogen: drei Punkte")).toHaveAttribute("aria-pressed", "true");
+  move(plan, 7, 4);
+  expect(lines(plan)).toEqual([
+    line([0, 0], [4, 0]),
+    arc([4, 0], [6, 2], -90),
+    line([6, 2], [7, 4]),
+  ]);
+  expect(labels(plan)).not.toContain("2.00 m · -90.0°");
+  fireEvent.keyDown(document.body, { key: "g" });
+  userClick(plan, 6, 5);
+  fireEvent.keyDown(document.body, { key: "Enter" });
+
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenCalledWith(
+    [sentWall([0, 0], [4, 0]), sentArc([4, 0], [6, 2], -90), sentWall([6, 2], [6, 5])],
+    "open",
+  );
+});
+
+test("„Bogen: drei Punkte“ with its point on the arc on the line through its ends makes a straight piece", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await chooseMethod("Polywand");
+
+  userClick(plan, 0, 0);
+  userClick(plan, 4, 0);
+  fireEvent.click(entry("Bogen: drei Punkte"));
+  userClick(plan, 6, 0);
+  move(plan, 8, 0);
+  expect(lines(plan)).toEqual([line([0, 0], [4, 0]), line([4, 0], [8, 0])]);
+  userClick(plan, 8, 0);
+  fireEvent.keyDown(document.body, { key: "Enter" });
+
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenCalledWith(
+    [sentWall([0, 0], [4, 0]), sentWall([4, 0], [8, 0])],
+    "open",
+  );
+});
+
+test("Backspace takes back the points set of an arc half set, and into an arc set its end with its Segmentart", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await chooseMethod("Polywand");
+
+  userClick(plan, 0, 0);
+  userClick(plan, 4, 0);
+  fireEvent.click(entry("Bogen: Mitte und Radius"));
+  userClick(plan, 4, 2);
+  fireEvent.keyDown(document.body, { key: "Backspace" });
+  expect(hint()).toContain("Mittelpunkt klicken;");
+  move(plan, 4, 3);
+  expect(lines(plan)).toEqual([line([0, 0], [4, 0]), line([4, 3], [4, 0])]);
+
+  // Back into the arc after its end: the centre stays, and so does its Segmentart.
+  userClick(plan, 4, 2);
+  userClick(plan, 6, 2);
+  fireEvent.click(entry("Gerade"));
+  fireEvent.keyDown(document.body, { key: "Backspace" });
+  expect(entry("Bogen: Mitte und Radius")).toHaveAttribute("aria-pressed", "true");
+  expect(hint()).toContain("Endpunkt des Bogens klicken;");
+  // Three quarters round the other way: the arc follows the pointer, ending at (2, 2).
+  move(plan, 2, 2);
+  expect(lines(plan)).toEqual([
+    line([0, 0], [4, 0]),
+    arc([4, 0], [2, 2], 90),
+    line([4, 2], [4, 0]),
+    line([4, 2], [2, 2]),
+  ]);
+  userClick(plan, 2, 2);
+  fireEvent.keyDown(document.body, { key: "Enter" });
+
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenCalledWith(
+    [sentWall([0, 0], [4, 0]), sentArc([4, 0], [2, 2], 90)],
+    "open",
+  );
+});
+
+test("another Segmentart chosen in the middle of an arc drops its points set and draws the piece anew from the last point of the chain", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await chooseMethod("Polywand");
+
+  userClick(plan, 0, 0);
+  userClick(plan, 4, 0);
+  fireEvent.click(entry("Bogen: Mitte und Radius"));
+  userClick(plan, 4, 2);
+  fireEvent.click(entry("Bogen: drei Punkte"));
+  expect(hint()).toContain("Punkt auf dem Bogen klicken;");
+  move(plan, 6, 2);
+  expect(lines(plan)).toEqual([line([0, 0], [4, 0]), line([4, 0], [6, 2])]);
+  userClick(plan, 6, 2);
+  userClick(plan, 8, 0);
+  fireEvent.keyDown(document.body, { key: "Enter" });
+
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenCalledWith(
+    [sentWall([0, 0], [4, 0]), sentArc([4, 0], [8, 0], 180)],
+    "open",
+  );
 });

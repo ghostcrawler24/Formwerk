@@ -22,6 +22,7 @@ import { usePointerField, type PointerField } from "./PointerField";
 import { angleText, lengthSymbol, lengthText, lengthWithSymbol, useUnits } from "./Units";
 import {
   nextSegmentStep,
+  pendingPiece,
   wallMethod,
   type PlannedWall,
   type PlannedWalls,
@@ -282,9 +283,9 @@ export function useWallTool({
     [points, at, rule, walls, pointerWalls, segments, segment],
   );
   // Radius and arc angle of the arc up to the pointer, e.g. „2.00 m · -90.0°“; `null` for a
-  // straight wall.
+  // straight wall, and for a piece of a chain not complete yet.
   const arcLive = useMemo(() => {
-    const wall = planned?.walls.at(-1);
+    const wall = planned?.pending ? undefined : planned?.walls.at(-1);
     if (wall?.arcAngle === undefined) {
       return null;
     }
@@ -340,7 +341,8 @@ export function useWallTool({
     const closing = closesOn(event);
     // Where the method moves the point, e.g. the depth of a Gedrehtes Rechteck, with length
     // and angle up to there.
-    const moved = last === null ? null : (rule.nextPoint?.(points, aid.point.point) ?? null);
+    const moved =
+      last === null ? null : (rule.nextPoint?.(points, aid.point.point, context) ?? null);
     const movedLive = moved === null || last === null ? null : liveValues(last.point, moved, units);
     const point = closing ?? (moved === null ? aid.point : { point: moved, connections: [] });
     setAidPreview(
@@ -477,10 +479,13 @@ export function useWallTool({
           Enter: () => {
             end();
           },
-          // The last point goes with the Segmentart it was set with.
+          // The last point goes with the Segmentart it was set with; back in a piece not
+          // complete, e.g. an arc after its end, that piece is drawn on in its Segmentart.
           Backspace: () => {
-            setPoints((set) => set.slice(0, -1));
-            setSegments((set) => set.slice(0, -1));
+            const kept = segments.slice(0, -1);
+            setPoints(points.slice(0, -1));
+            setSegments(kept);
+            setSegment(pendingPiece(kept)?.segment ?? segment);
             setPointerWalls(null);
           },
         }
@@ -528,7 +533,14 @@ export function useWallTool({
       onMethodChange(next);
     },
     segment: active && chain && drawing ? segment : null,
+    // Another Segmentart in the middle of a piece, e.g. an arc with its centre set, drops the
+    // points set of that piece: it is drawn anew from the last point of the chain (#203).
     chooseSegment: (next) => {
+      const piece = next === segment ? null : pendingPiece(segments);
+      if (piece !== null) {
+        setPoints(points.slice(0, -piece.set));
+        setSegments(segments.slice(0, -piece.set));
+      }
       setSegment(next);
       setPointerWalls(null);
     },
