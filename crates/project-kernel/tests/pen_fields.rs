@@ -50,6 +50,11 @@ fn the_pens_of_hatch_patterns_building_materials_and_walls_are_fields_of_the_kin
                     pen("cutBackgroundPen", true)
                 ]
             ),
+            // The boundary and end lines of each layer (#180).
+            (
+                CadAttributeKind::Assembly,
+                vec![pen("boundaryPen", true), pen("endPen", true)]
+            ),
         ]
     );
     // The number of a pen in its Pen Set is no reference to a pen.
@@ -62,6 +67,6 @@ fn the_pens_of_hatch_patterns_building_materials_and_walls_are_fields_of_the_kin
 
     assert_eq!(
         pen_fields(&parameter_list("wall").unwrap()),
-        [pen("cutContourPen", true)]
+        [pen("cutContourPen", true), pen("boundaryPen", true)]
     );
 }
