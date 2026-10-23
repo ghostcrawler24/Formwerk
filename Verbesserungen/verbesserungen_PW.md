@@ -1,5 +1,17 @@
 
 ## Noch Offen:
+Verbesserungen 3.4:
+- Schraffuren können etwerde an Element orientirt oder projekt orientiert sein. Wenn sie Element orientirt ist dreht siech die schraffur mit dem element. Wenn es projekt gebunden ist dan immer die selbe darstellung egal wie das Element plaziert wird.
+    - diese funktion ist für jedes einzel element direkt einstellbar oder Mehrschitige bauteil im editor pro schraffur.
+    - *23.10.2026 → M3.4, Nachtrag: [#195](https://github.com/ghostcrawler24/Formwerk/issues/195) (pro Element schon mit #182 gebaut)*
+- Oberflächen überschreibung soll für alle standart mässig gleich sein und beim umstellen einzeln.
+    - *23.10.2026 → M3.4, Nachtrag: [#196](https://github.com/ghostcrawler24/Formwerk/issues/196)*
+- das verhalten beim verschieben von ecken die zusammen sind von mehreren elementen verhalten sich nicht korrekt. Wenn man nur eines der elemente ausgewählt hat verschibt sich auch dur dieses und die verbindung löst sich auf. wenn beide augewählt sind bleibt die verbindung bestehen. 
+    - *23.10.2026 → M3.5 (Umfang in `docs/plan.md`); entschieden: nur die ausgewählte Wand bewegt sich, die Verbindung bleibt*
+
+
+
+
 
 Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 - https://www.youtube.com/watch?v=tTK2OScezLI
