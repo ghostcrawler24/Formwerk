@@ -23,6 +23,7 @@ use tauri_specta::collect_commands;
 use version_control_git::GitVersionControl;
 
 mod commands;
+mod component_commands;
 mod folder_dialog;
 mod test_overrides;
 
@@ -110,5 +111,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::multiply_objects,
         commands::choose_plan_pen_set,
         commands::has_saved_tool_presets,
+        component_commands::component_list,
     ])
 }

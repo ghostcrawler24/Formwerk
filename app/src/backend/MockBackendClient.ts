@@ -5,6 +5,7 @@ import type {
   CadAttributeKind,
   CadAttributeList,
   ChangeEntry,
+  ComponentEntry,
   ChangeResult,
   CornerMove,
   Criterion,
@@ -58,6 +59,7 @@ import {
   type PlanPoint,
 } from "../plan/WallPlan";
 import { lineCuts, wallParts } from "../plan/LineCuts";
+import { mockComponentList } from "./MockComponents";
 import { adjustedWalls, nearerEnd } from "../plan/WallAdjust";
 import { offsetAxes } from "../plan/WallOffset";
 import {
@@ -101,7 +103,17 @@ export interface MockBackendState {
  * folder). `workingChanges` says whether the project changed since its last Model Commit
  * (or was never committed); left out, there is nothing to commit.
  */
-export type MockFolder = { project: ProjectState; workingChanges?: boolean } | { files: string[] };
+export type MockFolder =
+  | {
+      project: ProjectState;
+      workingChanges?: boolean;
+      /**
+       * The Bauteil-Liste the core gives for the project (`componentList`, #224), with windows,
+       * doors and names; left out, the walls of its scenes.
+       */
+      components?: ComponentEntry[];
+    }
+  | { files: string[] };
 
 /** Longest list of recently used projects, as in the core. */
 const MAX_RECENT_PROJECTS = 10;
@@ -117,6 +129,7 @@ interface OpenProject {
   folder: string;
   project: ProjectState;
   workingChanges?: boolean;
+  components?: ComponentEntry[];
 }
 
 /** An Undo Step of the mock: the name of the change and the project state around it. */
@@ -3847,6 +3860,18 @@ export class MockBackendClient implements BackendClient {
       this.#planPenSets.set(storeyId, penSetId);
     }
     return Promise.resolve({ status: "ok", data: this.#state(open.project) });
+  }
+
+  /** The Bauteil-Liste (#224): see {@link mockComponentList}. */
+  componentList(): Promise<Result<ComponentEntry[], ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    return Promise.resolve({
+      status: "ok",
+      data: mockComponentList(open.project, open.components),
+    });
   }
 
   /**

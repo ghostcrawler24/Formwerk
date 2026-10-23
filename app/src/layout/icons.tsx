@@ -96,4 +96,6 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   delete: <path d="M3.5 5h11M7 5V3h4v2M5 5l.7 10h6.6L13 5M7.5 8v4.5M10.5 8v4.5" />,
   // A wall with its left, middle and right reference line (Bezugsseite).
   "reference-side": <path d="M5.5 3v12M9 3v12M12.5 3v12" strokeWidth="1.1" />,
+  // A list with an indented row below its first (Bauteile).
+  "component-list": <path d="M3 4h12M3 8.5h12M6.5 13h8.5M3.5 10.5v2.5h2" />,
 };

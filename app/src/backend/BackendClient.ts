@@ -50,6 +50,7 @@ import type {
   ProjectPenSet,
   TableGrid,
 } from "./bindings";
+import type { ComponentEntry } from "./bindings";
 
 export type {
   AllStoreysScene,
@@ -103,6 +104,8 @@ export type {
   ProjectPenSet,
   TableGrid,
 };
+
+export type { ComponentEntry } from "./bindings";
 
 /**
  * The only connection between the UI and the core: every component that reads data or
@@ -583,4 +586,16 @@ export interface BackendClient {
     storeyId: string,
     penSetId: string | null,
   ): Promise<Result<ProjectState, ErrorMessage>>;
+
+  // KI (M10)
+
+  /**
+   * Die Bauteil-Liste (#224): every 3D Object of the open project, in the order of the
+   * project, with its `id`, `objectType` (e.g. `wall`, `window`), `name` (if it has one),
+   * `storeyId` (the Base Storey; a Subblock has none of its own) and `hostId` (the host of
+   * a Subblock, e.g. the wall of a window). Windows and doors are in it though the scenes
+   * show only walls. It changes nothing and is no Undo Step. An error without an open
+   * project.
+   */
+  componentList(): Promise<Result<ComponentEntry[], ErrorMessage>>;
 }

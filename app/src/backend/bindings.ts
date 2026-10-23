@@ -612,6 +612,19 @@ async hasSavedToolPresets(tool: string) : Promise<Result<boolean, ErrorMessage>>
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The Bauteil-Liste: every 3D Object of the open project with its ID, type, name, Base
+ * Storey and, for a Subblock like a window, its host, in the order of the project. It
+ * changes nothing and is no Undo Step. An error without an open project.
+ */
+async componentList() : Promise<Result<ComponentEntry[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("component_list") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -788,6 +801,31 @@ export type ChangeStatus =
  * or Wiederholen would restore was changed outside Formwerk; no file was changed.
  */
 "blocked"
+/**
+ * One component in the list of „Bauteile“.
+ */
+export type ComponentEntry = { 
+/**
+ * The ID of the 3D Object, e.g. `wall-001`.
+ */
+id: string; 
+/**
+ * The object type, e.g. `wall`, `window`.
+ */
+objectType: string; 
+/**
+ * The name of the component; the list shows its ID without one.
+ */
+name?: string | null; 
+/**
+ * The ID of the Base Storey. A Subblock has none of its own: it stands on that of its
+ * host.
+ */
+storeyId?: string | null; 
+/**
+ * The ID of the host of a Subblock, e.g. the wall of a window.
+ */
+hostId?: string | null }
 /**
  * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
  */

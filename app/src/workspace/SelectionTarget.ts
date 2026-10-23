@@ -10,6 +10,12 @@ export interface SelectionTarget {
   /** The Storey of the floor plan; `null` for the tab 3D, which shows every Storey. */
   readonly storeyId: string | null;
   /**
+   * The IDs the view has selected now; a panel reads them (e.g. the Bauteil-Liste, #224, and
+   * *Auswahl übernehmen*) and gets a new target when they change. The same set as long as
+   * the selection does not change.
+   */
+  readonly ids: ReadonlySet<string>;
+  /**
    * Makes `entityIds` the selection of the view, adds them to it or takes them out of it
    * (see {@link Selection.select}).
    */
@@ -65,7 +71,8 @@ export function useSelectionTargets(): SelectionTargets {
 /**
  * Offers `selection` of the view on the Storey `storeyId` (`null` for 3D) to `targets`
  * while the calling view is mounted, keeping searches to `within` (all without it); the
- * latest `select` and `within` count.
+ * latest `select` and `within` count. A change of the selected IDs offers a new target, so
+ * that a panel reading {@link SelectionTarget.ids} follows it.
  */
 export function useSelectionTarget(
   targets: SelectionTargets,
@@ -73,6 +80,7 @@ export function useSelectionTarget(
   selection: Selection,
   within: (entityIds: readonly string[]) => readonly string[] = (entityIds) => entityIds,
 ): void {
+  const ids = selection.ids;
   const latest = useRef({ selection, within });
   useLayoutEffect(() => {
     latest.current = { selection, within };
@@ -81,10 +89,11 @@ export function useSelectionTarget(
     () =>
       targets.offer({
         storeyId,
+        ids,
         select: (ids, how) => latest.current.selection.select(ids, how),
         within: (ids) => latest.current.within(ids),
       }),
-    [targets, storeyId],
+    [targets, storeyId, ids],
   );
 }
 

@@ -37,6 +37,7 @@ use crate::scene::{ProjectScenes, WallMeshes};
 
 mod cad_attributes;
 mod changes;
+mod components;
 mod criteria;
 mod error;
 mod history;
@@ -64,6 +65,7 @@ pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
     WallTrim,
 };
+pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;

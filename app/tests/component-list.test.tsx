@@ -1,0 +1,234 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ComponentEntry, ProjectState } from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import type { Registration } from "../src/layout/contract";
+import { viewportContent } from "../src/viewport";
+import {
+  AI_CHAT_PANEL,
+  COMPONENT_LIST_PANEL,
+  placedNextToChat,
+} from "../src/workspace/ComponentListPanel";
+import { findToolButton } from "./shellButtons";
+
+/*
+ * Panel *Bauteile* (#224): die Bauteil-Liste im rechten Panel. Ohne Auswahl nach Geschoss
+ * geordnet, Subblöcke eingerückt unter ihrem Host; mit Auswahl stehen die gewählten Bauteile
+ * mit ihren Subblöcken ganz oben. Ein Klick auf eine Zeile wählt das Bauteil in der aktiven
+ * View. Die Daten kommen aus `componentList` des Backends.
+ */
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  // jsdom lays nothing out: the plan gets 800 × 600 px.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Musterhaus with wall-001 to wall-003 in the Erdgeschoss and wall-004 in the Obergeschoss. */
+function musterhaus(): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys = [
+    ...project.storeys,
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+      { entityId: "wall-003", start: { x: 4, y: 0 }, end: { x: 4, y: 3 } },
+    ]),
+    mockStoreyScene("storey-upper", [
+      { entityId: "wall-004", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  ];
+  return project;
+}
+
+/** What the core lists for Musterhaus: wall-002 and wall-004 have no name. */
+const COMPONENTS: ComponentEntry[] = [
+  { id: "wall-001", objectType: "wall", name: "Südwand", storeyId: "storey-ground" },
+  { id: "window-001", objectType: "window", name: "Fenster Süd", hostId: "wall-001" },
+  { id: "wall-002", objectType: "wall", storeyId: "storey-ground" },
+  { id: "wall-003", objectType: "wall", name: "Ostwand", storeyId: "storey-ground" },
+  { id: "door-001", objectType: "door", name: "Tür Ost", hostId: "wall-003" },
+  { id: "wall-004", objectType: "wall", storeyId: "storey-upper" },
+];
+
+function musterhausBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus(), components: COMPONENTS } },
+  });
+}
+
+/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  return plan;
+}
+
+/** The panel „Bauteile“, once the list is loaded. */
+async function panel(): Promise<HTMLElement> {
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const region = within(right).getByRole("region", { name: "Bauteile" });
+  await within(region).findByRole("button", { name: "Südwand" });
+  return region;
+}
+
+/** The names of the buttons of the rows in `list`, each with those of its Subblocks after it. */
+function rowNames(list: HTMLElement): string[] {
+  return within(list)
+    .getAllByRole("button")
+    .map((button) => button.textContent ?? "");
+}
+
+/** The group `title` of the list: its heading and the rows under it. */
+function group(region: HTMLElement, title: string): HTMLElement {
+  const heading = within(region).getByRole("heading", { name: title });
+  const section = heading.closest("section");
+  if (section === null) {
+    throw new Error(`The heading ${title} is in no group.`);
+  }
+  return section;
+}
+
+test("without a selection the components stand by Storey, with the Subblocks indented under their host", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  const region = await panel();
+
+  expect(within(region).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    "Erdgeschoss",
+    "Obergeschoss",
+  ]);
+  // The name, else the ID.
+  expect(rowNames(group(region, "Erdgeschoss"))).toEqual([
+    "Südwand",
+    "Fenster Süd",
+    "wall-002",
+    "Ostwand",
+    "Tür Ost",
+  ]);
+  expect(rowNames(group(region, "Obergeschoss"))).toEqual(["wall-004"]);
+  // A Subblock is in the list of its host.
+  const south = within(group(region, "Erdgeschoss")).getByRole("button", { name: "Südwand" });
+  const southItem = south.closest("li");
+  expect(southItem).not.toBeNull();
+  expect(
+    within(southItem as HTMLElement).getByRole("button", { name: "Fenster Süd" }),
+  ).toBeInTheDocument();
+  expect(within(region).queryAllByRole("button", { pressed: true })).toHaveLength(0);
+});
+
+test("a click on a row selects the component in the view shown, and the selected ones move to the top with their Subblocks", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const region = await panel();
+
+  fireEvent.click(within(region).getByRole("button", { name: "Ostwand" }));
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]));
+  expect(
+    within(region).getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+  ).toEqual(["Auswahl", "Erdgeschoss", "Obergeschoss"]);
+  expect(rowNames(group(region, "Auswahl"))).toEqual(["Ostwand", "Tür Ost"]);
+  expect(rowNames(group(region, "Erdgeschoss"))).toEqual(["Südwand", "Fenster Süd", "wall-002"]);
+  expect(within(region).getByRole("button", { name: "Ostwand", pressed: true })).toBeInTheDocument();
+
+  // Another click selects the other one instead.
+  fireEvent.click(within(region).getByRole("button", { name: "wall-004" }));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual([]));
+});
+
+test("a selection in the view moves its components to the top, and without it the list is by Storey again", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const region = await panel();
+
+  // The panel „Suchen & Auswählen“ selects every wall of the floor plan.
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Suchen & Auswählen" })).getByRole("button", {
+      name: "Auswählen",
+    }),
+  );
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+  await waitFor(() =>
+    expect(rowNames(group(region, "Auswahl"))).toEqual([
+      "Südwand",
+      "Fenster Süd",
+      "wall-002",
+      "Ostwand",
+      "Tür Ost",
+    ]),
+  );
+  expect(rowNames(group(region, "Obergeschoss"))).toEqual(["wall-004"]);
+  expect(within(region).queryByRole("heading", { name: "Erdgeschoss" })).toBeNull();
+});
+
+test("the panel is switched on and off in the topbar, without a key, and keeps its place above or below the chat as a setting of the session", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  const region = await panel();
+  const banner = screen.getByRole("banner");
+
+  const switchButton = within(banner).getByRole("button", { name: "Bauteile" });
+  expect(switchButton).toHaveAttribute("aria-pressed", "true");
+  expect(switchButton).not.toHaveAttribute("aria-keyshortcuts");
+  fireEvent.click(switchButton);
+  expect(switchButton).toHaveAttribute("aria-pressed", "false");
+  expect(region).not.toBeVisible();
+  fireEvent.click(switchButton);
+  expect(region).toBeVisible();
+
+  const below = within(region).getByRole("button", { name: "Unter dem Chat" });
+  expect(below).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(below);
+  expect(below).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(below);
+  expect(below).toHaveAttribute("aria-pressed", "false");
+});
+
+test("the list stands directly above or below the panel of the KI-Chat, and keeps its place without one", () => {
+  const panel = (id: string): Registration => ({
+    id,
+    title: id,
+    place: "right",
+    component: <span />,
+  });
+  const ids = (registrations: readonly Registration[]) => registrations.map(({ id }) => id);
+  const withChat = [
+    panel("validation"),
+    panel(AI_CHAT_PANEL),
+    panel("find-select"),
+    panel(COMPONENT_LIST_PANEL),
+  ];
+
+  expect(ids(placedNextToChat(withChat, false))).toEqual([
+    "validation",
+    COMPONENT_LIST_PANEL,
+    AI_CHAT_PANEL,
+    "find-select",
+  ]);
+  expect(ids(placedNextToChat(withChat, true))).toEqual([
+    "validation",
+    AI_CHAT_PANEL,
+    COMPONENT_LIST_PANEL,
+    "find-select",
+  ]);
+  const withoutChat = [panel("validation"), panel(COMPONENT_LIST_PANEL)];
+  expect(ids(placedNextToChat(withoutChat, true))).toEqual(ids(withoutChat));
+});

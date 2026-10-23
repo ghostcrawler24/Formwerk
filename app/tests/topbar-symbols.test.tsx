@@ -74,14 +74,19 @@ test("the symbols keep the names of the commands and carry the key in the toolti
   );
 });
 
-test("the switches stand at the right: left panel, Suchen & Auswählen, right panel", async () => {
+test("the switches stand at the right: left panel, Suchen & Auswählen, Bauteile, right panel", async () => {
   const banner = await openProject();
   await waitFor(() => expect(commandButtons(banner).length).toBeGreaterThan(0));
 
   const switches = [...banner.querySelectorAll(".shell-panel-toggles button")].map((button) =>
     button.getAttribute("aria-label"),
   );
-  expect(switches).toEqual(["Linkes Panel", "Suchen & Auswählen", "Rechtes Panel"]);
+  expect(switches).toEqual([
+    "Linkes Panel",
+    "Suchen & Auswählen",
+    "Bauteile",
+    "Rechtes Panel",
+  ]);
 });
 
 test("a button with a key announces it as aria-keyshortcuts, its name stays without it (#215)", async () => {

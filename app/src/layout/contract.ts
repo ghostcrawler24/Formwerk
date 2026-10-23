@@ -225,7 +225,8 @@ export type ActionIcon =
   | "split"
   | "intersection"
   | "delete"
-  | "reference-side";
+  | "reference-side"
+  | "component-list";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

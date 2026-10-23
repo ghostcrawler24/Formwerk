@@ -23,7 +23,7 @@ import type {
   WallSplit,
   WallTrim,
 } from "./BackendClient";
-import { commands } from "./bindings";
+import { commands, type ComponentEntry } from "./bindings";
 
 /**
  * {@link BackendClient} of the desktop app: calls the commands of the Rust side through
@@ -206,5 +206,11 @@ export class TauriBackendClient implements BackendClient {
     penSetId: string | null,
   ): Promise<Result<ProjectState, ErrorMessage>> {
     return commands.choosePlanPenSet(storeyId, penSetId);
+  }
+
+  // KI (M10)
+
+  componentList(): Promise<Result<ComponentEntry[], ErrorMessage>> {
+    return commands.componentList();
   }
 }
