@@ -10,6 +10,7 @@ import {
   type Registration,
 } from "../src/layout/contract";
 import { Shell } from "../src/layout/Shell";
+import { computedProperty } from "./computedColours";
 import { Statusbar } from "../src/workspace/Statusbar";
 
 /** What each probe saw when it rendered last, by its name. */
@@ -334,6 +335,19 @@ test("the switch of a panel hides and shows it, aria-pressed follows, and the fi
 
   expect(toggle).toHaveAttribute("aria-pressed", "true");
   expect(within(right).getByRole("textbox", { name: "Kriterium" })).toHaveValue("Wand");
+});
+
+test("a hidden component beside another one of its side is not displayed by the stylesheet (#212)", () => {
+  seen.clear();
+  const { container } = render(
+    <Shell registrations={[topbar, switchedPanel, probeAt("right", "Probe B")]} />,
+  );
+  act(() => contractOf("Probe B").hidePanel("probe-panel"));
+  // The class `shell-panel` sets `display: flex`; that must not beat the attribute `hidden`.
+  const hidden = container.querySelectorAll("section.shell-panel[hidden]");
+  expect(hidden).toHaveLength(1);
+  expect(computedProperty(hidden[0]!, "display")).toBe("none");
+  expect(computedProperty(container.querySelector("section.shell-panel:not([hidden])")!, "display")).toBe("flex");
 });
 
 test("a side panel whose only component is hidden takes no space; another component keeps it", () => {

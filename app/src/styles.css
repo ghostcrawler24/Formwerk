@@ -465,6 +465,11 @@ body {
   min-height: 0;
 }
 
+/* A panel hidden by its switch (#205) takes no space: `display: flex` would beat `hidden`. */
+.shell-panel[hidden] {
+  display: none;
+}
+
 .shell-panel + .shell-panel {
   border-top: 1px solid var(--line);
 }

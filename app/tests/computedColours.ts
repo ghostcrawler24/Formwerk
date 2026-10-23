@@ -26,6 +26,14 @@ export function computedColours(element: Element): { color: string; background: 
   };
 }
 
+/**
+ * The value the stylesheet of the app gives `property` of `element` itself (e.g. `display`),
+ * chosen like {@link computedColours} does, `null` if no rule sets it. Not inherited.
+ */
+export function computedProperty(element: Element, property: string): string | null {
+  return cascaded(element, property);
+}
+
 /** The contrast ratio of the colours `a` and `b` (`#rgb` or `#rrggbb`) after WCAG 2, 1 to 21. */
 export function contrastRatio(a: string, b: string): number {
   const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
