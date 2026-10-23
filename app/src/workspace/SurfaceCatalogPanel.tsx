@@ -11,6 +11,7 @@ import { useAction, useLayoutContract } from "../layout/contract";
 import { PreviewPicture, type SurfacePreview } from "../preview";
 import type { ChangeHandler } from "./Changes";
 import { useCadAttributes } from "./FindSelectPanel";
+import { valueOf } from "./ParameterForm";
 
 /** The id of the panel „Oberflächen-Katalog“ in the layout contract. */
 export const SURFACE_CATALOG_PANEL = "surface-catalog";
@@ -128,7 +129,7 @@ function catalogueOf(attributes: readonly CadAttributeList[]): readonly Supplied
 /** The preview of a Surface of the catalogue with `values`; it has no ID yet. */
 function previewOf(values: readonly ObjectParameter[]): SurfacePreview {
   const text = (key: string) => {
-    const value = values.find((parameter) => parameter.key === key)?.value;
+    const value = valueOf(values, key)?.value;
     return typeof value === "string" ? value : null;
   };
   return {

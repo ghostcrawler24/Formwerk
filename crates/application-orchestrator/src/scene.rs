@@ -17,9 +17,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, WallBody};
 use project_kernel::{
-    HatchOrientation, ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns,
-    derive_line_types, derive_pens, derive_surfaces, derive_wall_parameters,
-    objects_on_hidden_layers, objects_on_locked_layers, objects_on_wireframe_layers,
+    ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_line_types,
+    derive_pens, derive_surfaces, derive_wall_parameters, objects_on_hidden_layers,
+    objects_on_locked_layers, objects_on_wireframe_layers,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1022,25 +1022,14 @@ impl From<&project_kernel::LineType> for SceneLineType {
 }
 
 impl SceneHatchOrientation {
-    /// Of the hatch of `wall`'s cut areas, by its `hatchOrientation` (see the type).
+    /// Of the hatch of `wall`'s cut areas, by its `hatchOrientation` (see the type), as the
+    /// kernel places it ([`WallParameters::hatch_frame`]).
     fn of(wall: &WallParameters) -> Self {
-        let [start, end] = wall.axis();
-        let along = [end[0] - start[0], end[1] - start[1]];
-        let length = (along[0] * along[0] + along[1] * along[1]).sqrt();
-        match wall.hatch_orientation() {
-            HatchOrientation::Element if length > 0.0 => {
-                let x_axis = [along[0] / length, along[1] / length];
-                Self {
-                    origin: [start[0], start[1]],
-                    x_axis,
-                    y_axis: [-x_axis[1], x_axis[0]],
-                }
-            }
-            _ => Self {
-                origin: [0.0, 0.0],
-                x_axis: [1.0, 0.0],
-                y_axis: [0.0, 1.0],
-            },
+        let frame = wall.hatch_frame();
+        Self {
+            origin: frame.origin,
+            x_axis: frame.x_axis,
+            y_axis: frame.y_axis,
         }
     }
 }

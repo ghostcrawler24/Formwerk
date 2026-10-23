@@ -126,13 +126,43 @@ impl CadAttributeKind {
     /// What an entry of this kind can be used with, the values its field `useWith` may name
     /// (#181): a Hatch Pattern with drawings, the cut and covers, an Assembly with walls,
     /// slabs and roofs. None for the other kinds, which have no such field.
-    pub fn uses(self) -> &'static [&'static str] {
-        match self {
-            CadAttributeKind::HatchPattern => &["drafting", "cut", "cover"],
-            CadAttributeKind::Assembly => &["wall", "slab", "roof"],
-            _ => &[],
-        }
+    pub fn uses(self) -> Vec<&'static str> {
+        USES.iter()
+            .filter(|(kind, _, _)| *kind == self)
+            .map(|(_, use_with, _)| *use_with)
+            .collect()
     }
+}
+
+/// Each use of „Verwenden mit“ (#181): the kind whose entries have it, its value in
+/// `useWith` and the label of its switch in the parameter list, in the order of the list.
+const USES: [(CadAttributeKind, &str, &str); 6] = [
+    (
+        CadAttributeKind::HatchPattern,
+        "drafting",
+        "Verwenden mit Zeichnungsschraffur",
+    ),
+    (
+        CadAttributeKind::HatchPattern,
+        "cut",
+        "Verwenden mit Schnittschraffur",
+    ),
+    (
+        CadAttributeKind::HatchPattern,
+        "cover",
+        "Verwenden mit Deckschraffur",
+    ),
+    (CadAttributeKind::Assembly, "wall", "Verwenden mit Wand"),
+    (CadAttributeKind::Assembly, "slab", "Verwenden mit Decke"),
+    (CadAttributeKind::Assembly, "roof", "Verwenden mit Dach"),
+];
+
+/// The label of the switch for the use `use_with`, e.g. „Verwenden mit Schnittschraffur“
+/// for `cut` (see [`USES`]).
+pub(crate) fn use_label(use_with: &str) -> &'static str {
+    USES.iter()
+        .find(|(_, value, _)| *value == use_with)
+        .map_or("Verwenden mit", |(_, _, label)| label)
 }
 
 /// Whether the field `useWith` of an entry, `uses` (`None` if it has none), names the use

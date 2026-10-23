@@ -37,6 +37,9 @@ import type {
   WallSplit,
   WallTrim,
 } from "./BackendClient";
+// The data the kernel supplies, read as it is, so that the mock does not copy it.
+import lineTypes from "../../../crates/project-kernel/data/line-types.json";
+import surfaceCatalog from "../../../crates/project-kernel/data/surface-catalog.json";
 import {
   COLLINEAR_TOLERANCE,
   WALL_ENDS,
@@ -179,25 +182,20 @@ const MOCK_ASSEMBLIES = [
 
 /**
  * The Line Types of the mock's projects, as options, with their dashes and gaps in mm on
- * paper (none for a solid one): the standard set of the kernel.
+ * paper (none for a solid one): the standard set of the kernel, read from its data, with the
+ * IDs a new project gives them.
  */
 const MOCK_LINE_TYPES: readonly {
   value: string;
   label: string;
   dashes: readonly (readonly [number, number])[];
-}[] = [
-  { value: "line-type-001", label: "Durchgezogen", dashes: [] },
-  { value: "line-type-002", label: "Gestrichelt", dashes: [[3, 1.5]] },
-  { value: "line-type-003", label: "Fein gestrichelt", dashes: [[1, 1]] },
-  {
-    value: "line-type-004",
-    label: "Strichpunkt",
-    dashes: [
-      [6, 1.5],
-      [0.5, 1.5],
-    ],
-  },
-];
+}[] = lineTypes.map((lineType, index) => ({
+  value: `line-type-${String(index + 1).padStart(3, "0")}`,
+  label: lineType.name,
+  dashes: (("dashes" in lineType ? lineType.dashes : undefined) ?? []).map(
+    ({ dash, gap }) => [dash, gap] as const,
+  ),
+}));
 
 /** Each kind of CAD Attribute with its ID prefix and its label in the kernel's messages. */
 const MOCK_ATTRIBUTE_KINDS: readonly { kind: CadAttributeKind; prefix: string; label: string }[] =
@@ -542,31 +540,33 @@ const MOCK_SUPPLIED_PEN_SETS: readonly {
   };
 });
 
+/** The names of the Surfaces of {@link MOCK_SURFACE_CATALOG}. */
+const MOCK_CATALOG_NAMES = ["Sichtbeton glatt", "Lochblech verzinkt", "Glas klar"];
+
 /**
- * The Oberflächen-Katalog Formwerk supplies (#189), like the kernel's but with only three of
- * its 30 Surfaces: one with a texture, one with a texture with alpha, one without texture.
+ * The Oberflächen-Katalog Formwerk supplies (#189), read from the kernel's data, but with only
+ * three of its 30 Surfaces: one with a texture, one with a texture with alpha, one without
+ * texture.
  */
 const MOCK_SURFACE_CATALOG: readonly {
   readonly name: string;
   readonly values: MockAttributeEntry["values"];
-}[] = [
-  { name: "Sichtbeton glatt", color: "#b4b4b0", texture: "builtin:beton", alpha: false },
-  { name: "Lochblech verzinkt", color: "#b8bcc0", texture: "builtin:lochblech", alpha: true },
-  { name: "Glas klar", color: "#dfeff2", texture: null, alpha: false },
-].map(({ name, color, texture, alpha }) => ({
-  name,
-  values: {
-    name,
-    color,
-    texture,
-    "textureSize.0": 0.5,
-    "textureSize.1": 0.5,
-    textureAlpha: alpha,
-    roughness: 0.5,
-    metalness: texture === "builtin:lochblech" ? 1 : 0,
-    transparency: texture === null ? 0.9 : 0,
-  },
-}));
+}[] = surfaceCatalog
+  .filter(({ name }) => MOCK_CATALOG_NAMES.includes(name))
+  .map((surface) => ({
+    name: surface.name,
+    values: {
+      name: surface.name,
+      color: surface.color,
+      texture: surface.texture,
+      "textureSize.0": surface.textureSize[0],
+      "textureSize.1": surface.textureSize[1],
+      textureAlpha: "textureAlpha" in surface ? (surface.textureAlpha ?? false) : false,
+      roughness: surface.roughness,
+      metalness: surface.metalness,
+      transparency: surface.transparency,
+    },
+  }));
 
 /** The entries the mock supplies per kind: Pen Sets (#184) and the Oberflächen-Katalog (#189). */
 const MOCK_SUPPLIED: Partial<Record<CadAttributeKind, typeof MOCK_SUPPLIED_PEN_SETS>> = {

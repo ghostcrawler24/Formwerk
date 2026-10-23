@@ -320,7 +320,14 @@ function sameValue(a: ParameterValue | null | undefined, b: ParameterValue | nul
   return a === b || (Array.isArray(a) && Array.isArray(b) && JSON.stringify(a) === JSON.stringify(b));
 }
 
-function valueOf(values: readonly ObjectParameter[], key: string): ObjectParameter | undefined {
+/**
+ * The field `key` among `values`, the values of an entry or component, the settings of a
+ * row of a table or the parameters of a list; `undefined` without it.
+ */
+export function valueOf<T extends { readonly key: string }>(
+  values: readonly T[],
+  key: string,
+): T | undefined {
   return values.find((value) => value.key === key);
 }
 

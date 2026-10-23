@@ -1,9 +1,5 @@
-import type {
-  CadAttributeEdit,
-  CadAttributeList,
-  ObjectParameter,
-  ParameterValue,
-} from "../backend/BackendClient";
+import type { CadAttributeEdit, CadAttributeList, ParameterValue } from "../backend/BackendClient";
+import { valueOf } from "./ParameterForm";
 
 /**
  * A Layer as the panel „Ebenen“ shows it (#174), read from its entry of `cadAttributes`,
@@ -41,7 +37,7 @@ export type SwitchState = boolean | "mixed";
 export function panelLayers(list: CadAttributeList | undefined): PanelLayer[] {
   return (list?.entries ?? []).map((entry) => {
     const value = (key: string): ParameterValue | null =>
-      entry.values.find((parameter: ObjectParameter) => parameter.key === key)?.value ?? null;
+      valueOf(entry.values, key)?.value ?? null;
     const switched = (key: string, standard: boolean) => {
       const switch_ = value(key);
       return typeof switch_ === "boolean" ? switch_ : standard;

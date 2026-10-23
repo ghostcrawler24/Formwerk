@@ -12,6 +12,7 @@ import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
+import { valueOf } from "./ParameterForm";
 import type { Selection } from "./Selection";
 import { WALL_METHODS, type WallMethod } from "./WallMethods";
 import type { WallPresets, WallTool } from "./WallTool";
@@ -129,7 +130,7 @@ function methodField(method: WallMethod, onChoose: (method: WallMethod) => void)
  * the project lacks shows as an empty entry, the core falls back); none with `null`.
  */
 function activeLayerField(presets: WallPresets, activeLayer: string | null): InfoboxField[] {
-  const layer = presets.list.find((parameter) => parameter.key === "layerRef");
+  const layer = valueOf(presets.list, "layerRef");
   if (activeLayer === null || layer === undefined) {
     return [];
   }
@@ -211,12 +212,12 @@ function withAssembly(presets: WallPresets): boolean {
 function totalThicknesses(attributes: readonly CadAttributeList[]): Map<string, number> {
   const thicknesses = new Map<string, number>();
   for (const entry of attributes.find((list) => list.kind === "assembly")?.entries ?? []) {
-    const layers = entry.values.find((value) => value.key === "layers")?.value;
+    const layers = valueOf(entry.values, "layers")?.value;
     if (!Array.isArray(layers)) {
       continue;
     }
     const sum = layers.reduce((total, row) => {
-      const thickness = row.find((cell) => cell.key === "thickness")?.value;
+      const thickness = valueOf(row, "thickness")?.value;
       return total + (typeof thickness === "number" ? thickness : 0);
     }, 0);
     // Rounded to a nanometre, so that 0.015 + 0.3 + 0.05 is 0.365.
@@ -235,7 +236,7 @@ function presetSource(
   presets: WallPresets,
   assemblies: ReadonlyMap<string, number> | null,
 ): Omit<WallSource, "attributes"> {
-  const value = (key: string) => presets.parameters.find((setting) => setting.key === key)?.value;
+  const value = (key: string) => valueOf(presets.parameters, key)?.value;
   const length = (key: string) => {
     const metres = value(key);
     return typeof metres === "number" ? metres : null;
@@ -300,7 +301,7 @@ export function wallFields(
   const fields: InfoboxField[] = [];
   const assembly = parameterOf(source, "assemblyRef");
   if (assembly !== undefined && applies(source, assembly)) {
-    const value = valueOf(source, "assemblyRef");
+    const value = sourceValue(source, "assemblyRef");
     fields.push({
       kind: "choice",
       id: "assembly",
@@ -346,7 +347,7 @@ export function wallFields(
   }
   const side = parameterOf(source, "referenceSide");
   if (side !== undefined) {
-    const value = valueOf(source, "referenceSide");
+    const value = sourceValue(source, "referenceSide");
     fields.push({
       kind: "cycle",
       id: "reference-side",
@@ -359,11 +360,11 @@ export function wallFields(
 }
 
 function parameterOf(source: WallSource, key: string): ParameterDefinition | undefined {
-  return source.parameters.find((parameter) => parameter.key === key);
+  return valueOf(source.parameters, key);
 }
 
-function valueOf(source: WallSource, key: string): ParameterValue | null {
-  return source.values.find((value) => value.key === key)?.value ?? null;
+function sourceValue(source: WallSource, key: string): ParameterValue | null {
+  return valueOf(source.values, key)?.value ?? null;
 }
 
 /**
@@ -375,6 +376,6 @@ function applies(source: WallSource, parameter: ParameterDefinition): boolean {
   const condition = parameter.condition;
   return (
     condition === null ||
-    condition.values.includes(valueOf(source, condition.key)) !== condition.negated
+    condition.values.includes(sourceValue(source, condition.key)) !== condition.negated
   );
 }

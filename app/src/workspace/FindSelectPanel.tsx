@@ -13,6 +13,7 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { createdIds, type ChangeHandler } from "./Changes";
+import { valueOf } from "./ParameterForm";
 import type { SelectionUpdate } from "./Selection";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
@@ -571,12 +572,12 @@ function criterionOf(row: CriterionRow, units: ProjectUnits): Criterion | null {
  * of field, operator and value per criterion, see `criteriaRows`).
  */
 function criteriaOf(set: CadAttributeEntry): Criterion[] {
-  const rows = set.values.find((value) => value.key === "criteria")?.value;
+  const rows = valueOf(set.values, "criteria")?.value;
   if (!Array.isArray(rows)) {
     return [];
   }
   return rows.map((row) => {
-    const cell = (key: string) => row.find((setting) => setting.key === key)?.value ?? null;
+    const cell = (key: string) => valueOf(row, key)?.value ?? null;
     const value = cell("value");
     return {
       field: String(cell("field")),

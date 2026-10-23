@@ -51,6 +51,43 @@ impl HatchOrientation {
     }
 }
 
+/// Where the hatch of a wall's cut areas lies in plan, by its [`HatchOrientation`]: the
+/// origin of the pattern and its x and y axis as unit vectors, in project coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HatchFrame {
+    pub origin: [f64; 2],
+    pub x_axis: [f64; 2],
+    pub y_axis: [f64; 2],
+}
+
+impl HatchFrame {
+    /// At the project origin along the project's axes.
+    const GLOBAL: Self = Self {
+        origin: [0.0, 0.0],
+        x_axis: [1.0, 0.0],
+        y_axis: [0.0, 1.0],
+    };
+
+    /// The frame of a wall from `start` to `end` of its axis (for an arc its chord) aligned
+    /// `orientation`: at the element from `start` along the chord, y to its left; global for
+    /// `global` and for an axis without length.
+    pub(crate) fn of(orientation: HatchOrientation, start: [f64; 2], end: [f64; 2]) -> Self {
+        let along = [end[0] - start[0], end[1] - start[1]];
+        let length = along[0].hypot(along[1]);
+        match orientation {
+            HatchOrientation::Element if length > 0.0 => {
+                let x_axis = [along[0] / length, along[1] / length];
+                Self {
+                    origin: start,
+                    x_axis,
+                    y_axis: [-x_axis[1], x_axis[0]],
+                }
+            }
+            _ => Self::GLOBAL,
+        }
+    }
+}
+
 /// The orientation of the wall `json`: global without `parameters.hatchOrientation` or with a
 /// value that is neither (a Validation Error).
 pub(crate) fn wall_hatch_orientation(json: &Value) -> HatchOrientation {

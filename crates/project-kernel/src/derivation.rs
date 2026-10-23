@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::connection::{WallConnections, wall_connections};
-use crate::hatch_orientation::{HatchOrientation, wall_hatch_orientation};
+use crate::hatch_orientation::{HatchFrame, HatchOrientation, wall_hatch_orientation};
 use crate::intersection_group::{intersected_connections, layer_derivation_input};
 use crate::numerical_interpretation::{
     lean_across_axis, number_field, point3, resolved_wall_height, round_coordinate, wall_arc_angle,
@@ -355,6 +355,18 @@ impl WallParameters {
     /// neither `global` nor `element`.
     pub fn hatch_orientation(&self) -> HatchOrientation {
         self.hatch_orientation
+    }
+
+    /// Where the hatch of the wall's cut areas lies in plan by its
+    /// [`Self::hatch_orientation`]: at the element from the start of the axis along it (for
+    /// an arc along its chord), else at the project origin (#182).
+    pub fn hatch_frame(&self) -> HatchFrame {
+        let [start, end] = self.axis;
+        HatchFrame::of(
+            self.hatch_orientation,
+            [start[0], start[1]],
+            [end[0], end[1]],
+        )
     }
 }
 

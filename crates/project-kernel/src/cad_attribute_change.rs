@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use crate::cad_attributes::{
-    BUILTIN_TEXTURES, CadAttributeKind, LayerKind, cad_record_text, lists_use,
+    BUILTIN_TEXTURES, CadAttributeKind, LayerKind, cad_record_text, lists_use, use_label,
 };
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::id_counters::IdAssignment;
@@ -425,20 +425,6 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
 
 /// The field of the uses of a Hatch Pattern or Assembly (see [`CadAttributeKind::uses`]).
 const USE_WITH: &str = "useWith";
-
-/// The label of the switch for the use `use_with`, e.g. „Verwenden mit Schnittschraffur“
-/// for `cut`.
-fn use_label(use_with: &str) -> &'static str {
-    match use_with {
-        "drafting" => "Verwenden mit Zeichnungsschraffur",
-        "cut" => "Verwenden mit Schnittschraffur",
-        "cover" => "Verwenden mit Deckschraffur",
-        "wall" => "Verwenden mit Wand",
-        "slab" => "Verwenden mit Decke",
-        "roof" => "Verwenden mit Dach",
-        _ => "Verwenden mit",
-    }
-}
 
 /// The label of the supplied texture `name`, e.g. „Dämmung“ for `daemmung`.
 fn texture_label(name: &str) -> &'static str {

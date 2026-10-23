@@ -7,6 +7,7 @@ import type {
   ParameterSetting,
 } from "../backend/BackendClient";
 import type { PanelLayer } from "./LayerTree";
+import { valueOf } from "./ParameterForm";
 
 /** The Undo Step of „Anwenden“. */
 const APPLY_COMBINATION = "Layer-Kombination anwenden";
@@ -217,12 +218,12 @@ function NameForm({
 /** The combinations of `list` (the Layer Combinations of `cadAttributes`), in file order. */
 function panelCombinations(list: CadAttributeList | undefined): PanelCombination[] {
   return (list?.entries ?? []).map((entry) => {
-    const rows = entry.values.find((parameter) => parameter.key === "layers")?.value;
+    const rows = valueOf(entry.values, "layers")?.value;
     return {
       id: entry.id,
       name: entry.name,
       layers: (Array.isArray(rows) ? rows : []).flatMap((row) => {
-        const cell = (key: string) => row.find((setting) => setting.key === key)?.value;
+        const cell = (key: string) => valueOf(row, key)?.value;
         const layerRef = cell("layerRef");
         if (typeof layerRef !== "string") {
           return [];

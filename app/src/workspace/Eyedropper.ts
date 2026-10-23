@@ -2,6 +2,7 @@ import type { ParameterSetting, SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { valueOf } from "./ParameterForm";
 import type { WallTool } from "./WallTool";
 
 /** Pipette and Spritze of the floor plan, see {@link useEyedropper}. */
@@ -80,7 +81,7 @@ export function useEyedropper({
       backend.cadAttributes(),
     ]);
     const layerRef =
-      values.status === "ok" ? values.data.find(({ key }) => key === "layerRef")?.value : undefined;
+      values.status === "ok" ? valueOf(values.data, "layerRef")?.value : undefined;
     const layer =
       attributes.status === "ok"
         ? attributes.data

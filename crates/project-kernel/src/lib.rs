@@ -69,7 +69,7 @@ pub use derivation::{
     GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
     WallLayer, WallParameters, derive_project_outputs, derive_surfaces, derive_wall_parameters,
 };
-pub use hatch_orientation::HatchOrientation;
+pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
