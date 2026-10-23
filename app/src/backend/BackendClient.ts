@@ -46,6 +46,8 @@ import type {
   WallAdjust,
   WallSplit,
   WallTrim,
+  ProjectPenSet,
+  TableGrid,
 } from "./bindings";
 
 export type {
@@ -96,6 +98,8 @@ export type {
   WallAdjust,
   WallSplit,
   WallTrim,
+  ProjectPenSet,
+  TableGrid,
 };
 
 /**
@@ -557,4 +561,17 @@ export interface BackendClient {
    * the errors of {@link transformObjects}, and nothing is written.
    */
   multiplyObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * Draws the floor plan of the Storey `storeyId` with the Pen Set `penSetId`, with `null`
+   * with the first one again (#185): the state of the project, whose scene of that Storey
+   * holds the pens of that Pen Set and its ID (`penSetId`); a Pen Set the project does not
+   * have draws with the first. The choice holds for the session through every change, until
+   * the project is opened again; nothing is written, so there is neither a Working Change
+   * nor an Undo Step, and no wall goes to the engine. An error without an open project.
+   */
+  choosePlanPenSet(
+    storeyId: string,
+    penSetId: string | null,
+  ): Promise<Result<ProjectState, ErrorMessage>>;
 }

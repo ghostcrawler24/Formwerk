@@ -72,8 +72,8 @@ pub use hatch_orientation::HatchOrientation;
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, applicable_settings, check_tool_setting,
-    object_parameters, parameter_list, tool_standard_values,
+    ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
+    check_tool_setting, object_parameters, parameter_list, tool_standard_values,
 };
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,

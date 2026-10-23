@@ -585,6 +585,20 @@ async multiplyObjects(transform: ObjectTransform) : Promise<Result<ChangeResult,
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Draws the floor plan of the Storey `storey_id` with the Pen Set `pen_set_id`, with
+ * `null` with the first one again (#185): the state of the project with the scene of that
+ * Storey holding the pens of that Pen Set. Only for the session: nothing is written, there
+ * is no Undo Step and no wall goes to the engine. An error if no project is open.
+ */
+async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("choose_plan_pen_set", { storeyId, penSetId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -1048,7 +1062,14 @@ condition: ParameterCondition | null;
 /**
  * For [`ParameterKind::Table`], the columns of a row; none for the other kinds.
  */
-columns: ParameterDefinition[] }
+columns: ParameterDefinition[]; 
+/**
+ * For a table with fixed rows shown as a grid, e.g. the 255 pens of a Pen Set (#185):
+ * the columns its fields show; `null` for a table whose rows are added, removed and
+ * moved, and for the other kinds. Optional in TypeScript, so that a definition without
+ * it is no grid.
+ */
+grid?: TableGrid | null }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
@@ -1098,6 +1119,18 @@ recordPath: string | null;
  * Message of the kernel in its wording (English in M1).
  */
 message: string }
+/**
+ * A Pen Set of the open project, to choose for a floor plan.
+ */
+export type ProjectPenSet = { 
+/**
+ * ID of the Pen Set, e.g. `pen-set-001`.
+ */
+id: string; 
+/**
+ * Name of the Pen Set, e.g. „Standard“.
+ */
+name: string }
 /**
  * The Project Settings for the dialog: the parameter list and the value of each of its
  * parameters (never `varied`).
@@ -1154,7 +1187,13 @@ undoSteps: string[];
 /**
  * Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
  */
-redo: string | null }
+redo: string | null; 
+/**
+ * The project's Pen Sets in the order of `cad/pen-sets.json`, from which the floor plan
+ * of each Storey can be drawn (#185). Optional in TypeScript, so that a state without
+ * them offers none.
+ */
+penSets?: ProjectPenSet[] }
 /**
  * A Storey of the open project.
  */
@@ -1643,7 +1682,13 @@ lines: SceneLine[];
 /**
  * The Line Types the lines name, each once, in the order of first use (#178).
  */
-lineTypes: SceneLineType[] }
+lineTypes: SceneLineType[]; 
+/**
+ * ID of the Pen Set whose pens `pens` are: the one chosen for the floor plan of the
+ * Storey, else the first of the project (#185); `null` without a Pen Set. Optional in
+ * TypeScript, so that a scene without it is drawn with the first.
+ */
+penSetId?: string | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */
@@ -1652,6 +1697,25 @@ export type SuppliedCadAttribute = { name: string;
  * The values a new entry from it starts with, its name among them.
  */
 values: ObjectParameter[] }
+/**
+ * A table with fixed rows, shown as a grid of fields, one per row: no row is added,
+ * removed or moved. Each field shows the value of its row's column `label`, which does not
+ * change either, on the colour of its column `color`, with its column `title` as the
+ * title; beside the grid stand the fields of the other columns of the row chosen in it.
+ */
+export type TableGrid = { 
+/**
+ * Key of the column that names a row, e.g. `number`.
+ */
+label: string; 
+/**
+ * Key of the column with the colour of a row, e.g. `color`.
+ */
+color: string; 
+/**
+ * Key of the column with the title of a row, e.g. `description`.
+ */
+title: string }
 /**
  * A transformation in plan, as the UI sends it, by its `kind`.
  */

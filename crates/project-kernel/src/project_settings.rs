@@ -138,6 +138,7 @@ pub fn project_settings_parameter_list() -> Vec<ParameterDefinition> {
         max: None,
         condition: None,
         use_with: None,
+        grid: None,
     };
     let info = |key: &str, label: &str| ParameterDefinition {
         optional: true,

@@ -196,4 +196,11 @@ export class TauriBackendClient implements BackendClient {
   multiplyObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.multiplyObjects(transform);
   }
+
+  choosePlanPenSet(
+    storeyId: string,
+    penSetId: string | null,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
+    return commands.choosePlanPenSet(storeyId, penSetId);
+  }
 }

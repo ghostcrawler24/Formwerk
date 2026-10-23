@@ -1387,6 +1387,61 @@ body {
   font-weight: 600;
 }
 
+/* A table with fixed rows as a grid (#185), e.g. the 255 pens of a Pen Set: 15 × 17 small
+   fields in the colour of their row with its number, the chosen one ringed in the accent
+   colour; the fields of the chosen row on the right. */
+.parameter-grid {
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+
+.table-grid-body {
+  display: flex;
+  gap: 12px;
+  align-items: start;
+}
+
+.table-grid {
+  display: grid;
+  grid-template-columns: repeat(15, 20px);
+  grid-auto-rows: 20px;
+  gap: 1px;
+}
+
+.table-grid-field {
+  padding: 0;
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.table-grid-field[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.table-grid-row {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.table-grid-row .parameter-field {
+  grid-template-columns: 90px 1fr;
+}
+
+.table-grid-name {
+  font-weight: 600;
+}
+
+/* Wider than the other attribute editors, so that the fields fit beside the grid. */
+.dialog:has(.attribute-form .table-grid) {
+  width: 860px;
+}
+
 .attribute-total {
   margin: 8px 0 0;
 }

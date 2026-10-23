@@ -134,21 +134,17 @@ test("the layers of an assembly can be reordered, changed and added, with the to
   ]);
 });
 
-test("a pen number used twice is blocked with the core's message and the editor stays open", async () => {
-  const backend = musterhausBackend();
-  const dialog = await openEditor(backend, "Stifte", /Standard/);
-  const pens = within(dialog).getByRole("table", { name: "Stifte" });
-  expect(within(pens).getByRole("textbox", { name: "Dicke (mm) in Zeile 1" })).toHaveValue("0.13");
+test("a pen whose width is no positive number greys out OK; its number cannot change (#185)", async () => {
+  const dialog = await openEditor(musterhausBackend(), "Stifte", /Standard/);
+  const pen = within(dialog).getByRole("group", { name: "Nummer 1" });
+  const width = within(pen).getByRole("textbox", { name: "Dicke (mm)" });
+  expect(width).toHaveValue("0.13");
+  expect(within(pen).queryByRole("textbox", { name: "Nummer" })).toBeNull();
 
-  fireEvent.change(within(pens).getByRole("textbox", { name: "Nummer in Zeile 2" }), {
-    target: { value: "1" },
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  fireEvent.change(width, { target: { value: "0" } });
 
-  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-    "Die Attribute wurden nicht geändert: Pen Set pen-set-001 pen number 1 is used twice",
-  );
-  expect(screen.getByRole("dialog", { name: "Stifte" })).toBeInTheDocument();
+  expect(width).toHaveAttribute("aria-invalid", "true");
+  expect(within(dialog).getByRole("button", { name: "OK" })).toBeDisabled();
 });
 
 test("a building material gets another hatch pattern and priority, a surface a texture", async () => {
@@ -267,13 +263,12 @@ test("a hidden layer takes its walls out of the floor plan, and showing it again
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 });
 
-test("each pen has a description in its own column (#184)", async () => {
+test("each pen has a description, edited beside the grid of pens (#184, #185)", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeCadAttributes");
   const dialog = await openEditor(backend, "Stifte", /Standard/);
-  const pens = within(dialog).getByRole("table", { name: "Stifte" });
-  expect(within(pens).getByRole("columnheader", { name: "Beschreibung" })).toBeInTheDocument();
-  const description = within(pens).getByRole("textbox", { name: "Beschreibung in Zeile 1" });
+  const pen = within(dialog).getByRole("group", { name: "Nummer 1" });
+  const description = within(pen).getByRole("textbox", { name: "Beschreibung" });
   expect(description).toHaveValue("Kontur und Schraffur");
 
   fireEvent.change(description, { target: { value: "Schnitt fein" } });
@@ -322,7 +317,9 @@ test("Neu offers the supplied pen sets and starts a new one from the chosen set 
   const settings = edits[0].action === "create" ? edits[0].settings : [];
   expect(settings[0]).toEqual({ key: "name", value: "Graustufen" });
   const greyPens = settings[1]?.value;
-  expect(Array.isArray(greyPens) ? greyPens.map((pen) => pen[1]) : null).toEqual([
+  // The colours of the pens 1, 2 and 9 of the 255.
+  expect(Array.isArray(greyPens) ? greyPens.length : null).toBe(255);
+  expect(Array.isArray(greyPens) ? [0, 1, 8].map((index) => greyPens[index][1]) : null).toEqual([
     { key: "color", value: "#000000" },
     { key: "color", value: "#666666" },
     { key: "color", value: "#ffffff" },

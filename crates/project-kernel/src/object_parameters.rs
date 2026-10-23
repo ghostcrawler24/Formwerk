@@ -149,6 +149,22 @@ pub struct ParameterDefinition {
     /// Material (#181). Only entries for it are offered, and validation refuses the others.
     /// `None` for any entry of the kind.
     pub use_with: Option<String>,
+    /// For a table ([`ParameterKind::Table`]) with fixed rows, shown as a grid, e.g. the
+    /// pens of a Pen Set (#185): which of its columns the fields of the grid show. `None`
+    /// for a table whose rows are added, removed and moved, and for every other parameter.
+    pub grid: Option<TableGrid>,
+}
+
+/// A table with fixed rows, shown as a grid (Raster) of fields, one per row, e.g. the 255
+/// pens of a Pen Set (#185): no row is added, removed or moved. Each field shows the value
+/// of its row's column `label`, which does not change either, on the colour of its column
+/// `color`, with its column `title` as the title; beside the grid the dialog edits the
+/// other columns of the row chosen in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableGrid {
+    pub label: String,
+    pub color: String,
+    pub title: String,
 }
 
 /// The value of a parameter: a number for lengths, angles and numbers, a text for choices,
@@ -346,6 +362,7 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
         max: None,
         condition: None,
         use_with: None,
+        grid: None,
     };
     vec![
         ParameterDefinition {

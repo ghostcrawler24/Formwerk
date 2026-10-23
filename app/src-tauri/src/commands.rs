@@ -632,6 +632,22 @@ pub fn multiply_objects(
         .map_err(ErrorMessage::from)
 }
 
+/// Draws the floor plan of the Storey `storey_id` with the Pen Set `pen_set_id`, with
+/// `null` with the first one again (#185): the state of the project with the scene of that
+/// Storey holding the pens of that Pen Set. Only for the session: nothing is written, there
+/// is no Undo Step and no wall goes to the engine. An error if no project is open.
+#[tauri::command]
+#[specta::specta]
+pub fn choose_plan_pen_set(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    storey_id: String,
+    pen_set_id: Option<String>,
+) -> Result<ProjectState, ErrorMessage> {
+    lock(&orchestrator)
+        .choose_plan_pen_set(&storey_id, pen_set_id.as_deref())
+        .map_err(ErrorMessage::from)
+}
+
 /// The orchestrator for one command. A command that panicked while holding it leaves its
 /// state as it was at the panic; the next command still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {

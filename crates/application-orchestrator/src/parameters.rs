@@ -39,6 +39,27 @@ pub struct ParameterDefinition {
     pub condition: Option<ParameterCondition>,
     /// For [`ParameterKind::Table`], the columns of a row; none for the other kinds.
     pub columns: Vec<ParameterDefinition>,
+    /// For a table with fixed rows shown as a grid, e.g. the 255 pens of a Pen Set (#185):
+    /// the columns its fields show; `null` for a table whose rows are added, removed and
+    /// moved, and for the other kinds. Optional in TypeScript, so that a definition without
+    /// it is no grid.
+    #[specta(optional)]
+    pub grid: Option<TableGrid>,
+}
+
+/// A table with fixed rows, shown as a grid of fields, one per row: no row is added,
+/// removed or moved. Each field shows the value of its row's column `label`, which does not
+/// change either, on the colour of its column `color`, with its column `title` as the
+/// title; beside the grid stand the fields of the other columns of the row chosen in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TableGrid {
+    /// Key of the column that names a row, e.g. `number`.
+    pub label: String,
+    /// Key of the column with the colour of a row, e.g. `color`.
+    pub color: String,
+    /// Key of the column with the title of a row, e.g. `description`.
+    pub title: String,
 }
 
 /// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
@@ -436,6 +457,11 @@ pub(crate) fn definition(
             negated: condition.negated,
         }),
         columns,
+        grid: parameter.grid.map(|grid| TableGrid {
+            label: grid.label,
+            color: grid.color,
+            title: grid.title,
+        }),
     }
 }
 

@@ -291,6 +291,8 @@ function mockAttributeParameters(
             parameter("width", "Dicke (mm)", "number", positive),
             parameter("description", "Beschreibung", "text", { optional: true }),
           ],
+          // Fixed rows, shown as a grid (#185).
+          grid: { label: "number", color: "color", title: "description" },
         }),
       ];
     case "hatchPattern":
@@ -498,7 +500,8 @@ function withoutRowPositions(value: ParameterValue | null): ParameterValue | nul
 
 /**
  * The Pen Sets Formwerk supplies, like the kernel's „Standard“, „Graustufen“ and „Entwurf“
- * (#184), but each with only the pens 1, 2 and 9 instead of 1–255.
+ * (#184), each with the pens 1–255 (#185); only the pens 1, 2 and 9 have their own colour,
+ * width and description, the others the colour of pen 1, 0.25 mm and none.
  */
 const MOCK_SUPPLIED_PEN_SETS: readonly {
   readonly name: string;
@@ -507,17 +510,25 @@ const MOCK_SUPPLIED_PEN_SETS: readonly {
   { name: "Standard", colors: ["#000000", "#000000", "#ffffff"] },
   { name: "Graustufen", colors: ["#000000", "#666666", "#ffffff"] },
   { name: "Entwurf", colors: ["#1d4ed8", "#15803d", "#ffffff"] },
-].map(({ name, colors: [first, second, ninth] }) => ({
-  name,
-  values: {
+].map(({ name, colors: [first, second, ninth] }) => {
+  const own: Record<number, Record<string, ParameterValue | null>> = {
+    1: { color: first, width: 0.13, description: "Kontur und Schraffur" },
+    2: { color: second, width: 0.25, description: "Linie mittel" },
+    9: { color: ninth, width: 0.1, description: "Hintergrund" },
+  };
+  return {
     name,
-    pens: [
-      mockRow({ number: 1, color: first, width: 0.13, description: "Kontur und Schraffur" }),
-      mockRow({ number: 2, color: second, width: 0.25, description: "Linie mittel" }),
-      mockRow({ number: 9, color: ninth, width: 0.1, description: "Hintergrund" }),
-    ],
-  },
-}));
+    values: {
+      name,
+      pens: Array.from({ length: 255 }, (_, index) =>
+        mockRow({
+          number: index + 1,
+          ...(own[index + 1] ?? { color: first, width: 0.25, description: null }),
+        }),
+      ),
+    },
+  };
+});
 
 /**
  * The value the field `key` of an entry of `kind` has while the entry does not name it, like
@@ -1183,6 +1194,8 @@ export class MockBackendClient implements BackendClient {
   readonly #attributeCounters = new Map<string, number>();
   /** The CAD Attributes an opened project starts with (see `MockBackendState.attributes`). */
   readonly #startAttributes: MockAttributes;
+  /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
+  #planPenSets = new Map<string, string>();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -3707,6 +3720,55 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
+   * Like the core (#185): draws the floor plan of `storeyId` with the Pen Set `penSetId`
+   * (`null`: the first again), for the session only: no Working Change, no Undo Step.
+   */
+  choosePlanPenSet(
+    storeyId: string,
+    penSetId: string | null,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    if (penSetId === null) {
+      this.#planPenSets.delete(storeyId);
+    } else {
+      this.#planPenSets.set(storeyId, penSetId);
+    }
+    return Promise.resolve({ status: "ok", data: this.#state(open.project) });
+  }
+
+  /**
+   * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the one chosen for
+   * its Storey if the mock has it, else the first; its pens are those of that Pen Set.
+   */
+  #withPlanPens(scene: StoreyScene): StoreyScene {
+    const penSets = this.#attributes.penSet;
+    const chosen = this.#planPenSets.get(scene.storeyId);
+    const penSet = penSets.find((entry) => entry.id === chosen) ?? penSets[0];
+    if (penSet === undefined) {
+      return { ...scene, pens: [], penSetId: null };
+    }
+    const pens = Array.isArray(penSet.values.pens) ? penSet.values.pens : [];
+    const cell = (pen: ParameterSetting[], key: string) =>
+      pen.find((setting) => setting.key === key)?.value;
+    return {
+      ...scene,
+      penSetId: penSet.id,
+      pens: scene.pens.flatMap(({ number }) =>
+        pens
+          .filter((pen) => cell(pen, "number") === number)
+          .map((pen) => ({
+            number,
+            color: String(cell(pen, "color")),
+            width: Number(cell(pen, "width")),
+          })),
+      ),
+    };
+  }
+
+  /**
    * Puts the Undo Step of an accepted change on top of Rückgängig, where it lets the oldest
    * fall out beyond {@link MAX_UNDO_STEPS}, and empties Wiederholen; gives the Change Entries
    * of the change.
@@ -3821,11 +3883,17 @@ export class MockBackendClient implements BackendClient {
     }));
     return {
       ...copy,
-      scenes: shown.map(withMockPlan).map((scene) => this.#withLineTypes(project, scene)),
+      scenes: shown
+        .map(withMockPlan)
+        .map((scene) => this.#withPlanPens(this.#withLineTypes(project, scene))),
       allStoreysScene: mockAllStoreysScene(shown),
       undo: this.#undoSteps.at(-1)?.name ?? null,
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,
+      penSets: this.#attributes.penSet.map(({ id, values }) => ({
+        id,
+        name: String(values.name ?? ""),
+      })),
     };
   }
 
@@ -3883,6 +3951,7 @@ export class MockBackendClient implements BackendClient {
     this.#parameters = new Map();
     this.#projectInfo = NO_PROJECT_INFO;
     this.#attributes = this.#startAttributes;
+    this.#planPenSets = new Map();
     this.#undoSteps = [];
     this.#redoSteps = [];
     const entry: RecentProject = {

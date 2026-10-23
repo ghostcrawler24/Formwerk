@@ -62,6 +62,7 @@ impl Orchestrator {
         self.open_project = None;
         self.wall_meshes.clear();
         self.history.clear();
+        self.plan_pen_sets.clear();
     }
 
     /// The state of the open project.
@@ -83,6 +84,7 @@ impl Orchestrator {
     /// without Undo Steps, and the most recently used.
     fn open(&mut self, snapshot: ProjectSnapshot) -> ProjectState {
         self.history.clear();
+        self.plan_pen_sets.clear();
         let project = self.load(snapshot);
         let state = ProjectState::of(&project, &self.history);
         self.remember_project(&state.folder, &state.name);

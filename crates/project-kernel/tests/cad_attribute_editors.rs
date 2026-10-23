@@ -7,8 +7,8 @@ use std::path::Path;
 
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeStatus, ParameterKind, ParameterOption,
-    ParameterSetting, ParameterValue, ProjectChange, apply_change, cad_attribute_parameter_list,
-    cad_attribute_values, create_project, load_project,
+    ParameterSetting, ParameterValue, ProjectChange, TableGrid, apply_change,
+    cad_attribute_parameter_list, cad_attribute_values, create_project, load_project,
 };
 use serde_json::{Value, json};
 
@@ -1083,4 +1083,32 @@ fn the_last_pen_set_cannot_be_deleted() {
         messages(&outcome),
         ["cad/pen-sets.json must contain at least one Pen Set"]
     );
+}
+
+// --- The grid of pens (#185) -------------------------------------------------------------
+
+#[test]
+fn the_pens_of_a_pen_set_are_fixed_rows_shown_as_a_grid() {
+    let pen_set = cad_attribute_parameter_list(CadAttributeKind::PenSet);
+    let pens = pen_set
+        .iter()
+        .find(|parameter| parameter.key == "pens")
+        .unwrap();
+
+    assert_eq!(
+        pens.grid,
+        Some(TableGrid {
+            label: "number".to_string(),
+            color: "color".to_string(),
+            title: "description".to_string(),
+        })
+    );
+    // Every other table keeps its rows to add, remove and move.
+    for kind in CadAttributeKind::ALL {
+        for parameter in cad_attribute_parameter_list(kind) {
+            if parameter.key != "pens" {
+                assert_eq!(parameter.grid, None, "{kind:?} {}", parameter.key);
+            }
+        }
+    }
 }

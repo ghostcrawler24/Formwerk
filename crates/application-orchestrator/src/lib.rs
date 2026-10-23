@@ -19,7 +19,8 @@
 //! `model_commit.rs` (the Model Commit) and `criteria.rs` („nach Kriterien auswählen“,
 //! which changes nothing). `scene.rs` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
-//! memory; `history.rs` keeps the Undo Steps of the open project.
+//! memory; `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
+//! Pen Set chosen for each floor plan.
 //!
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
@@ -31,6 +32,7 @@ use project_kernel::{ProjectSnapshot, ValidationReport, validate_project};
 use version_control::VersionControl;
 
 use crate::history::History;
+use crate::plan_pen_sets::PlanPenSets;
 use crate::scene::{ProjectScenes, WallMeshes};
 
 mod cad_attributes;
@@ -40,6 +42,7 @@ mod error;
 mod history;
 mod model_commit;
 mod parameters;
+mod plan_pen_sets;
 mod project_settings;
 mod projects;
 mod recent_projects;
@@ -66,7 +69,7 @@ pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
-    ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue,
+    ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
 pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
@@ -81,6 +84,7 @@ pub use scene::{
 };
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
+pub use state::ProjectPenSet;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
@@ -101,6 +105,9 @@ pub struct Orchestrator {
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
     /// reload after a change replaces.
     history: History,
+    /// The Pen Set chosen for the floor plan of each Storey, for the session (#185); kept
+    /// here for the same reason.
+    plan_pen_sets: PlanPenSets,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -126,6 +133,7 @@ impl Orchestrator {
             open_project: None,
             wall_meshes: WallMeshes::default(),
             history: History::default(),
+            plan_pen_sets: PlanPenSets::default(),
         }
     }
 
@@ -138,13 +146,16 @@ impl Orchestrator {
     }
 
     /// The project the kernel loaded, validated by the kernel and with the scene of each
-    /// Storey; only walls with a new cache key go to the engine.
+    /// Storey, its floor plan with the Pen Set chosen for it; only walls with a new cache key
+    /// go to the engine.
     fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
         OpenProject {
             report: validate_project(&snapshot),
-            scenes: self
-                .wall_meshes
-                .scenes(self.geometry_engine.as_ref(), &snapshot),
+            scenes: self.wall_meshes.scenes(
+                self.geometry_engine.as_ref(),
+                &snapshot,
+                &self.plan_pen_sets,
+            ),
             snapshot,
         }
     }

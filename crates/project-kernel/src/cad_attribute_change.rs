@@ -22,7 +22,8 @@ use crate::id_counters::IdAssignment;
 use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, ROW, check_setting, json_rows, json_value,
+    ParameterOption, ParameterSetting, ParameterValue, ROW, TableGrid, check_setting, json_rows,
+    json_value,
 };
 use crate::pen_sets::supplied_pen_sets;
 use crate::representation::string_field;
@@ -72,6 +73,7 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
         max: None,
         condition: None,
         use_with: None,
+        grid: None,
     };
     let bound = |value, inclusive| Some(ParameterBound { value, inclusive });
     let within = |key: &str, label: &str, kind, low: f64, high: f64| ParameterDefinition {
@@ -111,20 +113,28 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 ..parameter("folder", "Ordner", ParameterKind::Text)
             });
         }
-        CadAttributeKind::PenSet => list.push(parameter(
-            "pens",
-            "Stifte",
-            ParameterKind::Table(vec![
-                within("number", "Nummer", ParameterKind::Integer, 1.0, 255.0),
-                parameter("color", "Farbe", ParameterKind::Color),
-                positive("width", "Dicke (mm)", ParameterKind::Number),
-                // Empty by default (#184).
-                ParameterDefinition {
-                    optional: true,
-                    ..parameter("description", "Beschreibung", ParameterKind::Text)
-                },
-            ]),
-        )),
+        CadAttributeKind::PenSet => list.push(ParameterDefinition {
+            // The pens 1–255, each once (#184), as a grid of their colours (#185).
+            grid: Some(TableGrid {
+                label: "number".to_string(),
+                color: "color".to_string(),
+                title: "description".to_string(),
+            }),
+            ..parameter(
+                "pens",
+                "Stifte",
+                ParameterKind::Table(vec![
+                    within("number", "Nummer", ParameterKind::Integer, 1.0, 255.0),
+                    parameter("color", "Farbe", ParameterKind::Color),
+                    positive("width", "Dicke (mm)", ParameterKind::Number),
+                    // Empty by default (#184).
+                    ParameterDefinition {
+                        optional: true,
+                        ..parameter("description", "Beschreibung", ParameterKind::Text)
+                    },
+                ]),
+            )
+        }),
         CadAttributeKind::HatchPattern => list.extend([
             parameter(
                 "kind",

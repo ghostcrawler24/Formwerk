@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 
-import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
+import type {
+  ProjectPenSet,
+  ProjectStorey,
+  ProjectUnits,
+  StoreyScene,
+} from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
@@ -49,7 +54,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
  * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
- * keeps it while the tab is not shown and nothing goes to the backend. Its tools hand the
+ * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
+ * „Stiftset“ lists `penSets` and shows the one `scene` is drawn with; another goes to
+ * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -96,6 +103,8 @@ export function FloorPlan({
   onMarqueeChange,
   marqueeSettings,
   onMarqueeSettingsChange,
+  penSets,
+  onPenSetChange,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -125,6 +134,10 @@ export function FloorPlan({
   onMarqueeChange: (marquee: Marquee | null) => void;
   marqueeSettings: MarqueeSettings;
   onMarqueeSettingsChange: (settings: MarqueeSettings) => void;
+  /** The Pen Sets of the project, to choose the one the plan is drawn with (#185). */
+  penSets: readonly ProjectPenSet[];
+  /** Takes the Pen Set chosen for the plan; the scene drawn with it comes back as `scene`. */
+  onPenSetChange: (penSetId: string) => void;
 }) {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -247,6 +260,11 @@ export function FloorPlan({
           thin={lineWeight === "thin"}
           onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
         />
+        <PenSetChoice
+          penSets={penSets}
+          chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
+          onChoose={onPenSetChange}
+        />
         {marquee !== null && (
           <button type="button" className="btn" onClick={() => onMarqueeChange(null)}>
             Markierungsbereich entfernen
@@ -297,6 +315,37 @@ function ThinLinesSwitch({ thin, onToggle }: { thin: boolean; onToggle: () => vo
         <line x1="2" y1="11" x2="14" y2="11" stroke="currentColor" strokeWidth="3" />
       </svg>
     </button>
+  );
+}
+
+/**
+ * The choice „Stiftset“ at the plan (#185): the Pen Sets of the project by name, `chosen`
+ * the one the plan is drawn with; another goes to `onChoose`. Until Saved Views (M14) the
+ * choice holds for the session, not in the project.
+ */
+function PenSetChoice({
+  penSets,
+  chosen,
+  onChoose,
+}: {
+  penSets: readonly ProjectPenSet[];
+  chosen: string;
+  onChoose: (penSetId: string) => void;
+}) {
+  return (
+    <select
+      className="field-input floor-plan-pen-set"
+      aria-label="Stiftset"
+      title="Stiftset, mit dem der Grundriss gezeichnet wird"
+      value={chosen}
+      onChange={(event) => onChoose(event.target.value)}
+    >
+      {penSets.map((penSet) => (
+        <option key={penSet.id} value={penSet.id}>
+          {penSet.name}
+        </option>
+      ))}
+    </select>
   );
 }
 

@@ -247,8 +247,8 @@ test("the pen of the contour is a choice of the pens 1–255, each previewed wit
     ["1 Kontur und Schraffur", { kind: "pen", number: 1, color: "#000000", width: 0.13 }],
     ["2 Linie mittel", { kind: "pen", number: 2, color: "#000000", width: 0.25 }],
   ]);
-  // The mock's Pen Set has only the pens 1, 2 and 9.
-  expect(options[3]).toEqual(["3", null]);
+  // The mock's Pen Set has all 255 pens (#185).
+  expect(options[3]).toEqual(["3", { kind: "pen", number: 3, color: "#000000", width: 0.25 }]);
   expect(options[9]).toEqual([
     "9 Hintergrund",
     { kind: "pen", number: 9, color: "#ffffff", width: 0.1 },

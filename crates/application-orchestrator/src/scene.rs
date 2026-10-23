@@ -23,6 +23,8 @@ use project_kernel::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::plan_pen_sets::PlanPenSets;
+
 /// The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
 /// use.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -61,6 +63,11 @@ pub struct StoreyScene {
     pub lines: Vec<SceneLine>,
     /// The Line Types the lines name, each once, in the order of first use (#178).
     pub line_types: Vec<SceneLineType>,
+    /// ID of the Pen Set whose pens `pens` are: the one chosen for the floor plan of the
+    /// Storey, else the first of the project (#185); `null` without a Pen Set. Optional in
+    /// TypeScript, so that a scene without it is drawn with the first.
+    #[specta(optional)]
+    pub pen_set_id: Option<String>,
 }
 
 /// A line of the floor plan, drawn with a pen.
@@ -630,11 +637,13 @@ impl WallMeshes {
     /// The scenes and geometry hints of `snapshot`. Only walls whose Base Storey is a
     /// Storey of the project and whose Layer is shown are built, and only those with a new cache key go to the
     /// engine; a rejection is kept like a mesh until the wall changes. Walls that no
-    /// longer exist or have changed leave the memory.
+    /// longer exist or have changed leave the memory. The floor plan of each Storey is drawn
+    /// with the Pen Set `pen_sets` give it (#185).
     pub(crate) fn scenes(
         &mut self,
         engine: &dyn GeometryEngine,
         snapshot: &ProjectSnapshot,
+        pen_sets: &PlanPenSets,
     ) -> ProjectScenes {
         let storeys = snapshot.storeys();
         let hidden = objects_on_hidden_layers(snapshot);
@@ -689,7 +698,6 @@ impl WallMeshes {
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);
-        let plan_attributes = PlanAttributes::of(snapshot);
         let all_meshes = meshes_of(&mut walls.iter());
         ProjectScenes {
             per_storey: storeys
@@ -705,12 +713,15 @@ impl WallMeshes {
                         .filter(|wall| wall.base_storey() == storey.id())
                         .filter(|wall| built(wall).is_ok())
                         .collect();
-                    let plan = plan_attributes.plan(
+                    // With the pens of the Pen Set of the Storey's floor plan (#185).
+                    let pen_set_id = pen_sets.of(snapshot, storey.id());
+                    let plan = PlanAttributes::of(snapshot, pen_set_id).plan(
                         &shown,
                         &all_walls,
                         storey.elevation() + CUT_PLANE_HEIGHT,
                     );
                     StoreyScene {
+                        pen_set_id: pen_set_id.map(str::to_string),
                         cut_polygons: plan.cut_polygons,
                         outlines: plan.outlines,
                         hatch_patterns: plan.hatch_patterns,
@@ -755,7 +766,8 @@ struct StoreyPlan {
     line_types: Vec<SceneLineType>,
 }
 
-/// The CAD Attributes of a project the floor plan is drawn with.
+/// The CAD Attributes of a project the floor plan is drawn with, with the pens of one Pen
+/// Set.
 struct PlanAttributes {
     cut_fills: Vec<project_kernel::CutFill>,
     hatch_patterns: Vec<project_kernel::HatchPattern>,
@@ -764,11 +776,13 @@ struct PlanAttributes {
 }
 
 impl PlanAttributes {
-    fn of(snapshot: &ProjectSnapshot) -> Self {
+    /// Those of `snapshot`, with the pens of the Pen Set `pen_set_id`, of the first without
+    /// one.
+    fn of(snapshot: &ProjectSnapshot, pen_set_id: Option<&str>) -> Self {
         Self {
             cut_fills: derive_cut_fills(snapshot),
             hatch_patterns: derive_hatch_patterns(snapshot),
-            pens: derive_pens(snapshot),
+            pens: derive_pens(snapshot, pen_set_id),
             line_types: derive_line_types(snapshot),
         }
     }

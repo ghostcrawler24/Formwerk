@@ -159,6 +159,19 @@ export function Workspace({
     await backend.closeProject();
     onClosed();
   }, [backend, onClosed]);
+  // The Pen Set of a floor plan, which the backend keeps for the session; not in the project
+  // (#185).
+  const choosePenSet = useCallback(
+    (storeyId: string, penSetId: string) =>
+      void backend.choosePlanPenSet(storeyId, penSetId).then((result) => {
+        if (result.status === "ok") {
+          onChanged(result.data);
+        } else {
+          showToast(result.error.message);
+        }
+      }),
+    [backend, onChanged, showToast],
+  );
   const registrations = useMemo(
     () =>
       workspaceRegistrations({
@@ -201,6 +214,7 @@ export function Workspace({
         },
         editorStart,
         setEditorStart,
+        choosePenSet,
       }),
     [
       project,
@@ -228,6 +242,7 @@ export function Workspace({
       markedInThreeD,
       lastStoreyId,
       editorStart,
+      choosePenSet,
     ],
   );
   return (
@@ -262,7 +277,8 @@ export function Workspace({
  * it, and `multiplySettings` the values of that dialog for the session, which it changes
  * with `setMultiplySettings`. `editorStart` is the entry an attribute editor opens on, which
  * the panel „Ebenen“ sets with `setEditorStart` before it opens the Layer editor, and which
- * the editor drops once it has opened.
+ * the editor drops once it has opened. A floor plan chooses the Pen Set it is drawn with through
+ * `choosePenSet` (#185).
  */
 function workspaceRegistrations({
   project,
@@ -300,6 +316,7 @@ function workspaceRegistrations({
   removeThreeDMarquee,
   editorStart,
   setEditorStart,
+  choosePenSet,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -336,6 +353,7 @@ function workspaceRegistrations({
   removeThreeDMarquee: () => void;
   editorStart: AttributeEditorStart | null;
   setEditorStart: (start: AttributeEditorStart | null) => void;
+  choosePenSet: (storeyId: string, penSetId: string) => void;
 }): Registration[] {
   return [
     {
@@ -404,6 +422,8 @@ function workspaceRegistrations({
               onMarqueeChange={(marquee) => setMarquee(storey.id, marquee)}
               marqueeSettings={marqueeSettings}
               onMarqueeSettingsChange={setMarqueeSettings}
+              penSets={project.penSets ?? []}
+              onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
             />
           </FloorPlanTab>
         ),
