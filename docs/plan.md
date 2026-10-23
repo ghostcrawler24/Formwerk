@@ -99,7 +99,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M17 | Formwerk-Konto | M10, M4L | Basis | Pascal | offen | |
 | M3.2 | Eingabehilfen nach Archicad | M3.1 | Werkzeuge | Pascal | fertig | [#114](https://github.com/ghostcrawler24/Formwerk/issues/114) |
 | M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | fertig | [#136](https://github.com/ghostcrawler24/Formwerk/issues/136) |
-| M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | in Arbeit | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
+| M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | fertig | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
 | M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | offen | |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
@@ -168,8 +168,8 @@ flowchart TB
     classDef archicad fill:#e3f2fd,stroke:#1565c0,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
     classDef partner fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#455a64
-    class M0,P1,M1,M2,M3,M31,M32,M33,M4L done
-    class M34,M18,M19,M20,M21,M22 archicad
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M4L done
+    class M18,M19,M20,M21,M22 archicad
     class M35,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17 open
     class M4 partner
     classDef strand fill:#fafafa,stroke:#b0bec5,color:#37474f
