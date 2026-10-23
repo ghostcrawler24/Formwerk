@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MOCK_EMPTY_PLAN, MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { computedColours, contrastRatio } from "./computedColours";
 import { findToolButton } from "./shellButtons";
 
 // Konstruktionsmethoden of the wall tool (#141): Einzeln, Polywand and Rechteck, chosen in
@@ -57,6 +58,18 @@ function at(x: number, y: number): { clientX: number; clientY: number } {
 /** Clicks the point (x, y) of `plan`. */
 function click(plan: HTMLElement, x: number, y: number): void {
   fireEvent.click(plan, at(x, y));
+}
+
+/**
+ * Clicks the point (x, y) of `plan` as the user does: the pointer moves there, presses and
+ * releases, and the browser sends the click (#200).
+ */
+function userClick(plan: HTMLElement, x: number, y: number): void {
+  const pointer = { ...at(x, y), pointerId: 1, button: 0 };
+  fireEvent.pointerMove(plan, pointer);
+  fireEvent.pointerDown(plan, { ...pointer, buttons: 1 });
+  fireEvent.pointerUp(plan, pointer);
+  fireEvent.click(plan, pointer);
 }
 
 /** The palette of the methods at the pointer; throws if it is not there. */
@@ -329,6 +342,52 @@ test("„Rechteck“ makes four walls from two opposite corners, connected all r
 
   fireEvent.click(undoCommand());
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
+});
+
+test("on the way of the user, the method chosen in the infobox field „Methode“ and each point pressed and released, „Rechteck“ and „Gedrehtes Rechteck“ send their four walls as one closed chain (#200)", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+
+  fireEvent.change(await methodField(), { target: { value: "rectangle" } });
+  userClick(plan, 0, 0);
+  userClick(plan, 5, 4);
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenLastCalledWith(
+    [
+      sentWall([0, 0], [5, 0]),
+      sentWall([5, 0], [5, 4]),
+      sentWall([5, 4], [0, 4]),
+      sentWall([0, 4], [0, 0]),
+    ],
+    "closed",
+  );
+
+  fireEvent.change(await methodField(), { target: { value: "rotatedRectangle" } });
+  userClick(plan, -6, -2);
+  userClick(plan, -2, -2);
+  userClick(plan, -2, -5);
+  await waitFor(() => expect(createWalls).toHaveBeenCalledTimes(2));
+  expect(createWalls).toHaveBeenLastCalledWith(
+    [
+      sentWall([-6, -2], [-2, -2]),
+      sentWall([-2, -2], [-2, -5]),
+      sentWall([-2, -5], [-6, -5]),
+      sentWall([-6, -5], [-6, -2]),
+    ],
+    "closed",
+  );
+});
+
+test("the pressed button of the palette stays readable: its font is not the colour of its background (#200)", async () => {
+  await openWallTool(musterhausBackend());
+  await chooseMethod("Rechteck");
+
+  const pressed = within(palette()).getByRole("button", { name: "Rechteck" });
+  expect(pressed).toHaveAttribute("aria-pressed", "true");
+  const { color, background } = computedColours(pressed);
+  // At least 3:1 (WCAG for large text and controls), as white on the accent colour.
+  expect(contrastRatio(color, background)).toBeGreaterThanOrEqual(3);
 });
 
 // Gedrehtes Rechteck (#156): a side from two clicks, then the depth with a third.

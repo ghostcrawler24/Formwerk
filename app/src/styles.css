@@ -950,14 +950,11 @@ body {
   transform: translate(16px, 16px);
 }
 
+/* The chosen method is pressed like every button (.btn[aria-pressed="true"]): white on the
+   accent colour, no font colour of its own (#200). */
 .wall-method-palette .btn {
   padding: 2px 6px;
   font-size: 11px;
-}
-
-.wall-method-palette .btn[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 /* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
