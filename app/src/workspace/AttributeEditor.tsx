@@ -121,15 +121,23 @@ interface Draft {
  * The editor of the Building Materials switches the right side between „Liste“ (the
  * parameter list) and „Nach Priorität“ (#183, see {@link MaterialPriorityView}), where
  * dragging a material sets the field „Verschneidungspriorität“ of the drafts it changes.
+ *
+ * It opens on the entry `start` if given (a double click in the panel „Ebenen“, #174),
+ * otherwise on the first, and then tells `onStarted`, so that the next time it opens on the
+ * first again.
  */
 export function AttributeEditor({
   kind,
   dialogId,
   onChanged,
+  start = null,
+  onStarted,
 }: {
   kind: CadAttributeKind;
   dialogId: string;
   onChanged: (state: ProjectState) => void;
+  start?: string | null;
+  onStarted?: () => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -146,6 +154,14 @@ export function AttributeEditor({
   // The view „Nach Priorität“ of the Building Materials (#183) instead of the parameter list.
   const [byPriority, setByPriority] = useState(false);
   const close = () => contract.closeDialog(dialogId);
+  // The entry to choose first, as the editor opened.
+  const [startId] = useState(start);
+  useEffect(() => {
+    if (startId !== null) {
+      onStarted?.();
+    }
+    // Once, as the editor opens.
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -169,13 +185,14 @@ export function AttributeEditor({
             usages: entry.usages,
           })),
         );
-        setSelected(loaded.entries[0]?.id ?? null);
+        const first = loaded.entries.find((entry) => entry.id === startId) ?? loaded.entries[0];
+        setSelected(first?.id ?? null);
       }
     });
     return () => {
       current = false;
     };
-  }, [backend, kind, units]);
+  }, [backend, kind, units, startId]);
 
   const parameters = list?.parameters ?? [];
   const edits = list === null ? null : editsOf(kind, list, drafts, deleted, units);

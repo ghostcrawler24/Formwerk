@@ -95,6 +95,7 @@ test("Neu, Duplizieren and changes go to the core as one change on OK", async ()
         { key: "wireframe", value: false },
         { key: "intersectionGroup", value: 1 },
         { key: "locked", value: false },
+        { key: "folder", value: null },
       ],
     },
     {
@@ -106,6 +107,7 @@ test("Neu, Duplizieren and changes go to the core as one change on OK", async ()
         { key: "wireframe", value: false },
         { key: "intersectionGroup", value: 1 },
         { key: "locked", value: false },
+        { key: "folder", value: null },
       ],
     },
   ]);

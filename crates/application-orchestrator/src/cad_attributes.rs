@@ -126,6 +126,21 @@ impl Orchestrator {
         &mut self,
         edits: &[CadAttributeEdit],
     ) -> Result<ChangeResult, OrchestratorError> {
+        self.change_cad_attributes_named(edits, "Attribute ändern")
+    }
+
+    /// „Attribute ändern“ like [`Self::change_cad_attributes`], but an accepted change is the
+    /// Undo Step `step_name` (#174), which Rückgängig and Wiederholen show: the actions of
+    /// the Ebenen-Panel, the right-click menu, the Layer Combinations and the surface
+    /// catalogue each give theirs, e.g. „Layer ändern“, „Layer ausblenden“, „Layer
+    /// sperren“, „Layer entsperren“, „Alle anderen Layer ausblenden“, „Alle Layer
+    /// einblenden“, „Layer-Kombination anwenden“, „Layer-Kombination speichern“ or
+    /// „Oberfläche übernehmen“.
+    pub fn change_cad_attributes_named(
+        &mut self,
+        edits: &[CadAttributeEdit],
+        step_name: &str,
+    ) -> Result<ChangeResult, OrchestratorError> {
         let settings = |settings: &[ParameterSetting]| {
             settings
                 .iter()
@@ -157,11 +172,7 @@ impl Orchestrator {
                 })
                 .collect(),
         );
-        self.apply(
-            &change,
-            "Attribute ändern",
-            "Die Attribute wurden nicht geändert",
-        )
+        self.apply(&change, step_name, "Die Attribute wurden nicht geändert")
     }
 }
 

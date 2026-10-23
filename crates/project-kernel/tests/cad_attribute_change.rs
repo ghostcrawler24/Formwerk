@@ -51,6 +51,7 @@ fn a_layer_has_a_name_and_is_visible_or_not() {
             ("wireframe", &ParameterKind::Switch),
             ("intersectionGroup", &ParameterKind::Integer),
             ("locked", &ParameterKind::Switch),
+            ("folder", &ParameterKind::Text),
         ]
     );
 }
@@ -274,7 +275,12 @@ fn the_values_of_an_entry_follow_its_parameter_list() {
             // standards, which the editor shows.
             set("wireframe", ParameterValue::Switch(false)),
             set("intersectionGroup", ParameterValue::Number(1.0)),
-            set("locked", ParameterValue::Switch(false))
+            set("locked", ParameterValue::Switch(false)),
+            // Nor a folder (#174): at the top, an empty field.
+            ParameterSetting {
+                key: "folder".to_string(),
+                value: None
+            }
         ]
     );
 }

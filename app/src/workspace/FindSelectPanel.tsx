@@ -600,9 +600,10 @@ function criteriaRows(criteria: readonly Criterion[]): ParameterSetting[][] {
 
 /**
  * The CAD Attributes of the open project (`cadAttributes`), loaded anew with every new
- * `project`; none until loaded or if the backend cannot give them.
+ * `project`; none until loaded or if the backend cannot give them. The panel „Ebenen“
+ * (#174) reads its Layers through it as well.
  */
-function useCadAttributes(project: ProjectState): readonly CadAttributeList[] {
+export function useCadAttributes(project: ProjectState): readonly CadAttributeList[] {
   const backend = useBackend();
   const [attributes, setAttributes] = useState<readonly CadAttributeList[]>([]);
   useEffect(() => {

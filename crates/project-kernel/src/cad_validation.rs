@@ -354,13 +354,30 @@ impl EntryCheck<'_> {
         }
     }
 
+    /// `field` may be missing: then it is `""`, the top. Otherwise it is a path of folders
+    /// with „/“ and no empty part, like „Tragwerk/Wände“, or `""`.
+    fn optional_path(&mut self, entry: &Value, field: &str) {
+        let valid =
+            |path: &str| path.is_empty() || path.split('/').all(|part| !part.trim().is_empty());
+        if entry
+            .get(field)
+            .is_some_and(|value| !value.as_str().is_some_and(valid))
+        {
+            self.error(format_args!(
+                r#"{field} must be a path like "Tragwerk/Wände""#
+            ));
+        }
+    }
+
     /// A Layer: `visible`, `wireframe` (standard `false`), `intersectionGroup` (#173, standard
-    /// 1) and `locked` (#171, standard `false`: open).
+    /// 1), `locked` (#171, standard `false`: open) and `folder` (#174, standard `""`: at the
+    /// top).
     fn layer(&mut self, entry: &Value) {
         self.boolean(entry, "visible");
         self.optional_boolean(entry, "wireframe");
         self.optional_whole_number(entry, "intersectionGroup");
         self.optional_boolean(entry, "locked");
+        self.optional_path(entry, "folder");
     }
 
     fn pen_set(&mut self, entry: &Value) {

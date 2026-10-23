@@ -104,6 +104,11 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 )
             });
             list.push(parameter("locked", "Gesperrt", ParameterKind::Switch));
+            // Empty: at the top (#174).
+            list.push(ParameterDefinition {
+                optional: true,
+                ..parameter("folder", "Ordner", ParameterKind::Text)
+            });
         }
         CadAttributeKind::PenSet => list.push(parameter(
             "pens",

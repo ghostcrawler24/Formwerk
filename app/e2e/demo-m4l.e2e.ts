@@ -143,10 +143,15 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await expectHistory({ undo: null, redo: null });
   });
 
-  await step("the left panel is empty, so its toggle is greyed out; the toggle of the right panel hides and shows „Prüfung“", async () => {
+  await step("the left panel shows „Ebenen“ (#174), its toggle hides and shows it; the toggle of the right panel hides and shows „Prüfung“", async () => {
     const left = panelToggle("Linkes Panel");
-    expect(await left.isEnabled()).toBe(false);
-    expect(await browser().$("aside.shell-left").isDisplayed()).toBe(false);
+    const leftPanel = browser().$("aside.shell-left");
+    expect(await left.getAttribute("aria-pressed")).toBe("true");
+    expect(await leftPanel.$("h2=Ebenen").isDisplayed()).toBe(true);
+    await left.click();
+    await leftPanel.waitForDisplayed({ reverse: true });
+    await left.click();
+    await leftPanel.waitForDisplayed();
 
     const right = panelToggle("Rechtes Panel");
     const panel = browser().$("aside.shell-right");

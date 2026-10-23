@@ -69,6 +69,8 @@ test("the menu Attribute has an editor for each of the six kinds", async () => {
     "Baustoffe",
     "Oberflächen",
     "Aufbauten",
+    // The panel „Ebenen“ (#174), no editor.
+    "Ebenen",
   ]);
 });
 

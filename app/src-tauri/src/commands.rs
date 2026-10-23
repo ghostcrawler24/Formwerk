@@ -285,21 +285,26 @@ pub fn cad_attributes(
 }
 
 /// „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
-/// open project as `edits` say, all in one change, the Undo Step „Attribute ändern“. A new
-/// entry gets its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a
-/// Layer a wall is on) is a result with its message („Die Attribute wurden nicht geändert:
-/// …“), not an error; an error means there is no open project, the kernel refuses the
-/// change as invalid (an unknown ID or key, a value of the wrong kind), or the project
-/// folder could not be read or written.
+/// open project as `edits` say, all in one change, the Undo Step `step_name` (#174, e.g.
+/// „Layer ändern“ from the Ebenen-Panel), without one „Attribute ändern“. A new entry gets
+/// its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a Layer a wall
+/// is on) is a result with its message („Die Attribute wurden nicht geändert: …“), not an
+/// error; an error means there is no open project, the kernel refuses the change as invalid
+/// (an unknown ID or key, a value of the wrong kind), or the project folder could not be
+/// read or written.
 #[tauri::command]
 #[specta::specta]
 pub fn change_cad_attributes(
     orchestrator: State<'_, Mutex<Orchestrator>>,
     edits: Vec<CadAttributeEdit>,
+    step_name: Option<String>,
 ) -> Result<ChangeResult, ErrorMessage> {
-    lock(&orchestrator)
-        .change_cad_attributes(&edits)
-        .map_err(ErrorMessage::from)
+    let mut orchestrator = lock(&orchestrator);
+    match step_name {
+        Some(step_name) => orchestrator.change_cad_attributes_named(&edits, &step_name),
+        None => orchestrator.change_cad_attributes(&edits),
+    }
+    .map_err(ErrorMessage::from)
 }
 
 /// Rückgängig: takes back the latest change of the open project, its Undo Step (named in

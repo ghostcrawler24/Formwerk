@@ -288,15 +288,19 @@ export interface BackendClient {
 
   /**
    * „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
-   * open project as `edits` say, all in one change, the Undo Step „Attribute ändern“; a new
-   * entry gets its ID from the core. A change that would give the project a Validation
-   * Error (e.g. deleting a Layer a wall is on) is `blocked`, nothing is written, and
-   * `message` reads „Die Attribute wurden nicht geändert: …“. An error means there is no
-   * open project, the kernel refuses the change as invalid („invalid change: …“: an unknown
-   * ID or key, a value of the wrong kind), or the project folder could not be read or
+   * open project as `edits` say, all in one change, the Undo Step `stepName` (#174, e.g.
+   * „Layer ändern“ from the panel „Ebenen“), without one „Attribute ändern“; a new entry
+   * gets its ID from the core. A change that would give the project a Validation Error
+   * (e.g. deleting a Layer a wall is on) is `blocked`, nothing is written, and `message`
+   * reads „Die Attribute wurden nicht geändert: …“. An error means there is no open
+   * project, the kernel refuses the change as invalid („invalid change: …“: an unknown ID
+   * or key, a value of the wrong kind), or the project folder could not be read or
    * written.
    */
-  changeCadAttributes(edits: CadAttributeEdit[]): Promise<Result<ChangeResult, ErrorMessage>>;
+  changeCadAttributes(
+    edits: CadAttributeEdit[],
+    stepName?: string,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
    * Rückgängig: takes back the latest change of the open project, its Undo Step, which

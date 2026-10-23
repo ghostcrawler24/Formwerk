@@ -402,7 +402,7 @@ impl Orchestrator {
     pub(crate) fn apply(
         &mut self,
         change: &ProjectChange,
-        step_name: &'static str,
+        step_name: &str,
         not_done: &str,
     ) -> Result<ChangeResult, OrchestratorError> {
         let folder = self.open_folder()?;

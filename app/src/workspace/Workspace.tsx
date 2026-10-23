@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import type {
+  CadAttributeKind,
   ProjectDiagnostic,
   ProjectState,
   ProjectStorey,
@@ -16,6 +17,7 @@ import { changeHandler, type ChangeHandler } from "./Changes";
 import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
+import { LAYERS_PANEL, LAYERS_TITLE, LayersPanel } from "./LayersPanel";
 import {
   DEFAULT_MARQUEE_SETTINGS,
   touchedBy,
@@ -127,6 +129,9 @@ export function Workspace({
   );
   // The selection of the view shown, for the panel „Suchen & Auswählen“.
   const selectionTargets = useSelectionTargets();
+  // The entry an attribute editor opens on, set before it opens and dropped once it has
+  // (a double click in the panel „Ebenen“, #174); without one, the first entry.
+  const [editorStart, setEditorStart] = useState<AttributeEditorStart | null>(null);
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   const viewSwitch = useMemo(
@@ -194,6 +199,8 @@ export function Workspace({
             setMarquee(lastStoreyId, null);
           }
         },
+        editorStart,
+        setEditorStart,
       }),
     [
       project,
@@ -220,6 +227,7 @@ export function Workspace({
       marqueeSettings,
       markedInThreeD,
       lastStoreyId,
+      editorStart,
     ],
   );
   return (
@@ -251,7 +259,9 @@ export function Workspace({
  * (`null` without one); `removeThreeDMarquee` removes it. `multiplyTarget` is what OK in the
  * dialog „Multiplizieren“ starts, which a floor plan sets with `openMultiply` before it opens
  * it, and `multiplySettings` the values of that dialog for the session, which it changes
- * with `setMultiplySettings`.
+ * with `setMultiplySettings`. `editorStart` is the entry an attribute editor opens on, which
+ * the panel „Ebenen“ sets with `setEditorStart` before it opens the Layer editor, and which
+ * the editor drops once it has opened.
  */
 function workspaceRegistrations({
   project,
@@ -287,6 +297,8 @@ function workspaceRegistrations({
   setMarqueeSettings,
   markedInThreeD,
   removeThreeDMarquee,
+  editorStart,
+  setEditorStart,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -321,6 +333,8 @@ function workspaceRegistrations({
   setMarqueeSettings: (settings: MarqueeSettings) => void;
   markedInThreeD: ReadonlySet<string> | null;
   removeThreeDMarquee: () => void;
+  editorStart: AttributeEditorStart | null;
+  setEditorStart: (start: AttributeEditorStart | null) => void;
 }): Registration[] {
   return [
     {
@@ -472,7 +486,15 @@ function workspaceRegistrations({
         id,
         title: label,
         place: "dialog",
-        component: <AttributeEditor kind={kind} dialogId={id} onChanged={onChanged} />,
+        component: (
+          <AttributeEditor
+            kind={kind}
+            dialogId={id}
+            onChanged={onChanged}
+            start={editorStart?.kind === kind ? editorStart.id : null}
+            onStarted={() => setEditorStart(null)}
+          />
+        ),
       }),
     ),
     {
@@ -529,7 +551,25 @@ function workspaceRegistrations({
         />
       ),
     },
+    {
+      id: LAYERS_PANEL,
+      title: LAYERS_TITLE,
+      place: "left",
+      component: (
+        <LayersPanel
+          project={project}
+          handleChange={handleChange}
+          onEditLayer={(id) => setEditorStart({ kind: "layer", id })}
+        />
+      ),
+    },
   ];
+}
+
+/** The entry `id` of the kind `kind` an attribute editor opens on. */
+interface AttributeEditorStart {
+  readonly kind: CadAttributeKind;
+  readonly id: string;
 }
 
 /** What the settings dialog shows before a component asks for it: nothing. */

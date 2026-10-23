@@ -30,9 +30,10 @@ impl Direction {
 }
 
 /// An accepted change: its name for the UI and the two changes of the Project Kernel that
-/// take it back and apply it again.
+/// take it back and apply it again. The name is fixed by the operation (e.g. „Wand
+/// anlegen“) or, for „Attribute ändern“, given by the caller (e.g. „Layer ändern“, #174).
 pub(crate) struct UndoStep {
-    name: &'static str,
+    name: String,
     undo: ProjectChange,
     redo: ProjectChange,
 }
@@ -55,8 +56,12 @@ impl History {
     /// Puts an accepted change on top for Rückgängig, as `name` with the kernel's changes
     /// `undo` and `redo`, and empties Wiederholen, which would now apply to another state.
     /// Beyond [`MAX_UNDO_STEPS`] the oldest step falls out.
-    pub(crate) fn record(&mut self, name: &'static str, undo: ProjectChange, redo: ProjectChange) {
-        self.undo.push(UndoStep { name, undo, redo });
+    pub(crate) fn record(&mut self, name: &str, undo: ProjectChange, redo: ProjectChange) {
+        self.undo.push(UndoStep {
+            name: name.to_string(),
+            undo,
+            redo,
+        });
         if self.undo.len() > MAX_UNDO_STEPS {
             self.undo.remove(0);
         }
@@ -69,8 +74,8 @@ impl History {
     }
 
     /// The name of [`Self::next`].
-    pub(crate) fn next_name(&self, direction: Direction) -> Option<&'static str> {
-        self.next(direction).map(|step| step.name)
+    pub(crate) fn next_name(&self, direction: Direction) -> Option<&str> {
+        self.next(direction).map(|step| step.name.as_str())
     }
 
     /// The names of the steps in `direction`, the next one first.
@@ -78,7 +83,7 @@ impl History {
         self.stack(direction)
             .iter()
             .rev()
-            .map(|step| step.name.to_string())
+            .map(|step| step.name.clone())
             .collect()
     }
 

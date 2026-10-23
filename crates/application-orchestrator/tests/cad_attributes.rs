@@ -55,6 +55,7 @@ fn the_layers_come_with_their_parameter_list_values_and_usages() {
             ("wireframe", ParameterKind::Switch),
             ("intersectionGroup", ParameterKind::Integer),
             ("locked", ParameterKind::Switch),
+            ("folder", ParameterKind::Text),
         ]
     );
     assert_eq!(layers.entries.len(), 1);

@@ -85,6 +85,11 @@ export interface MockBackendState {
    * parameter key; what is left out has its standard value.
    */
   toolPresets?: Record<string, Record<string, ParameterValue | null>>;
+  /**
+   * The CAD Attributes an opened project has, by kind, in place of the mock's (e.g. Layers
+   * in folders for the panel „Ebenen“, #174); a kind left out has the mock's.
+   */
+  attributes?: Partial<Record<CadAttributeKind, readonly MockAttributeEntry[]>>;
 }
 
 /**
@@ -125,7 +130,7 @@ interface MockUndoStep {
 }
 
 /** An entry of a CAD Attribute in the mock: its ID and its values by parameter key. */
-interface MockAttributeEntry {
+export interface MockAttributeEntry {
   readonly id: string;
   readonly values: Readonly<Record<string, ParameterValue | null>>;
 }
@@ -250,6 +255,7 @@ function mockAttributeParameters(
           min: { value: 0, inclusive: true },
         }),
         parameter("locked", "Gesperrt", "switch"),
+        parameter("folder", "Ordner", "text", { optional: true }),
       ];
     case "penSet":
       return [
@@ -715,6 +721,13 @@ function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
         `Layer ${entry.id} intersectionGroup must be a whole number of at least 0`,
       );
     }
+    const folder = entry.values.folder;
+    const path =
+      typeof folder === "string" &&
+      (folder === "" || folder.split("/").every((part) => part.trim() !== ""));
+    if (folder !== undefined && folder !== null && !path) {
+      error("layer", entry.id, `Layer ${entry.id} folder must be a path like "Tragwerk/Wände"`);
+    }
   }
   errors.push(...mockUseWithErrors(attributes));
   return errors;
@@ -1029,6 +1042,8 @@ export class MockBackendClient implements BackendClient {
   #attributes: MockAttributes = MOCK_ATTRIBUTES;
   /** The highest number given out per ID prefix of a CAD Attribute, like `id-counters.json`. */
   readonly #attributeCounters = new Map<string, number>();
+  /** The CAD Attributes an opened project starts with (see `MockBackendState.attributes`). */
+  readonly #startAttributes: MockAttributes;
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -1038,6 +1053,7 @@ export class MockBackendClient implements BackendClient {
     this.#toolPresets = new Map(
       Object.entries(state.toolPresets ?? {}).map(([tool, values]) => [tool, { ...values }]),
     );
+    this.#startAttributes = { ...MOCK_ATTRIBUTES, ...state.attributes };
   }
 
   recentProjects(): Promise<RecentProject[]> {
@@ -1825,12 +1841,15 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * „Attribute ändern“, one Undo Step: the edits in their order on the mock's CAD
-   * Attributes; a new entry gets the next ID of its kind, never given out again. Like the
-   * kernel, deleting an entry a wall uses is blocked with its text, and an unknown ID or key
-   * is an error. The scenes stay as they are.
+   * „Attribute ändern“, one Undo Step `stepName` (#174): the edits in their order on the
+   * mock's CAD Attributes; a new entry gets the next ID of its kind, never given out again.
+   * Like the kernel, deleting an entry a wall uses is blocked with its text, and an unknown
+   * ID or key is an error. The scenes stay as they are.
    */
-  changeCadAttributes(edits: CadAttributeEdit[]): Promise<Result<ChangeResult, ErrorMessage>> {
+  changeCadAttributes(
+    edits: CadAttributeEdit[],
+    stepName = "Attribute ändern",
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
       return error(NO_OPEN_PROJECT);
@@ -1921,7 +1940,7 @@ export class MockBackendClient implements BackendClient {
     this.#attributes = after;
     this.#folders.set(folder, { project, workingChanges: true });
     const entries = this.#record({
-      name: "Attribute ändern",
+      name: stepName,
       before: project,
       after: project,
       attributes: { before, after },
@@ -3631,7 +3650,7 @@ export class MockBackendClient implements BackendClient {
     this.#openFolder = project.folder;
     this.#parameters = new Map();
     this.#projectInfo = NO_PROJECT_INFO;
-    this.#attributes = MOCK_ATTRIBUTES;
+    this.#attributes = this.#startAttributes;
     this.#undoSteps = [];
     this.#redoSteps = [];
     const entry: RecentProject = {
