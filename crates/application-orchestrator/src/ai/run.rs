@@ -6,6 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest};
 
 use super::context::system_text;
+use super::references;
 use super::tools;
 use super::{AiCancel, AiChatLine, AiOrder, AiOrderEnd, AiOrderStatus};
 use crate::Orchestrator;
@@ -34,7 +35,8 @@ pub fn run_ai_order(
         orchestrator.current_project().map(|project| {
             (
                 orchestrator.ai.provider(order.provider.as_deref()),
-                system_text(&project.snapshot, order.mode),
+                system_text(&project.snapshot, order.mode)
+                    + &references::details(&orchestrator, &order.text),
             )
         })
     };

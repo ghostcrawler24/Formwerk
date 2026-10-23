@@ -1,13 +1,33 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import type { ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useAiChat, type ChatLine } from "./AiChat";
+import {
+  isKnownReference,
+  parseReferences,
+  selectableId,
+  splitReferences,
+  suggestReferences,
+  useReferenceIndex,
+  type Reference,
+  type ReferenceIndex,
+  type Suggestion,
+} from "./AiReferences";
+import {
+  useCurrentSelectionTarget,
+  type SelectionTarget,
+  type SelectionTargets,
+} from "./SelectionTarget";
 
 /** The id of the panel „KI“ in the layout contract. */
 export const AI_CHAT_PANEL = "ai-chat";
 
 /** Title of the panel „KI“. */
 export const AI_CHAT_TITLE = "KI";
+
+/** The tooltip of a reference the project does not know. */
+const UNKNOWN_REFERENCE = "Unbekannte Referenz";
 
 /**
  * The panel „KI“ (#217): the chat with the AI in the mode Ask. The lines stand in a list
@@ -16,10 +36,25 @@ export const AI_CHAT_TITLE = "KI";
  * lines high: Enter sends, Shift+Enter breaks the line. While an order runs, the panel says
  * „arbeitet …“ and offers *Abbrechen*; the project stays usable meanwhile.
  *
+ * References (#228): `#storey-ground`, `#wall-001` and `#wall-001.height` in the text name
+ * Storeys, components and their parameters. `@` and a search text open the list
+ * „Vorschläge für Referenzen“ over all three; the arrow keys move, Enter or Tab and a click
+ * put `#id` or `#id.parameter` in place of the `@…`, Escape closes it. *Auswahl übernehmen*
+ * puts the IDs selected in the view shown (read from `targets`) at the cursor. The
+ * references of the text stand as chips under the field, those the project does not know in
+ * red; in the lines of the chat they are buttons that select the component in the view
+ * shown, unknown ones red and without effect. The text goes to the AI as written.
+ *
  * Its switch with the symbol `ai-chat` stands in the topbar (no key) and in the menu
  * „Einstellungen“, which shows the panel.
  */
-export function AiChatPanel() {
+export function AiChatPanel({
+  project,
+  targets,
+}: {
+  project: ProjectState;
+  targets: SelectionTargets;
+}) {
   const contract = useLayoutContract();
   useAction({
     id: AI_CHAT_PANEL,
@@ -32,19 +67,70 @@ export function AiChatPanel() {
     run: () => contract.showPanel(AI_CHAT_PANEL),
   });
   const chat = useAiChat();
+  const index = useReferenceIndex(project);
+  const target = useCurrentSelectionTarget(targets);
   const [text, setText] = useState("");
+  // The cursor in the text, the suggestion in the list, and whether Escape closed the list.
+  const [caret, setCaret] = useState(0);
+  const [active, setActive] = useState(0);
+  const [closed, setClosed] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  // Where the cursor goes once the text a pick or *Auswahl übernehmen* changed is shown.
+  const nextCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (nextCaret.current !== null && field.current !== null) {
+      field.current.setSelectionRange(nextCaret.current, nextCaret.current);
+      nextCaret.current = null;
+    }
+  });
+
+  const at = Math.min(caret, text.length);
+  const search = closed ? null : /(?:^|\s)@([^\s@]*)$/.exec(text.slice(0, at));
+  const suggestions = search === null ? [] : suggestReferences(search[1], index);
+  const open = search !== null && suggestions.length > 0;
+  const current = Math.min(active, suggestions.length - 1);
+
+  function change(value: string, cursor: number) {
+    setText(value);
+    setCaret(cursor);
+    setActive(0);
+    setClosed(false);
+  }
+
+  /** Puts `inserted` into the text from `from` to the cursor, and the cursor after it. */
+  function insert(from: number, inserted: string) {
+    nextCaret.current = from + inserted.length;
+    change(text.slice(0, from) + inserted + text.slice(at), nextCaret.current);
+    field.current?.focus();
+  }
+
+  function pick(suggestion: Suggestion) {
+    if (search !== null) {
+      insert(at - search[1].length - 1, `${suggestion.token} `);
+    }
+  }
+
+  function takeSelection() {
+    const ids = [...(target?.ids ?? [])].sort();
+    if (ids.length > 0) {
+      const spaced = at > 0 && !/\s/.test(text[at - 1]);
+      insert(at, `${spaced ? " " : ""}${ids.map((id) => `#${id}`).join(" ")} `);
+    }
+  }
 
   function send() {
     if (chat.working || text.trim() === "") {
       return;
     }
     chat.send(text);
-    setText("");
+    change("", 0);
   }
+
+  const references = uniqueReferences(parseReferences(text));
 
   return (
     <div className="ai-chat">
-      <ChatLines lines={chat.lines} />
+      <ChatLines lines={chat.lines} index={index} target={target} />
       <p className="ai-chat-status" role="status">
         {chat.working ? "arbeitet …" : ""}
       </p>
@@ -53,34 +139,132 @@ export function AiChatPanel() {
           Abbrechen
         </button>
       ) : null}
+      {open ? (
+        <ul
+          className="ai-chat-suggestions"
+          role="listbox"
+          id="ai-chat-suggestions"
+          aria-label="Vorschläge für Referenzen"
+        >
+          {suggestions.map((suggestion, position) => (
+            <li
+              key={suggestion.token}
+              role="option"
+              id={`ai-chat-suggestion-${position}`}
+              aria-selected={position === current}
+              className="ai-chat-suggestion"
+              // The field keeps the focus, and with it the cursor.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => pick(suggestion)}
+            >
+              <span className="ai-chat-suggestion-token">{suggestion.token}</span>
+              <span className="ai-chat-suggestion-detail">{suggestion.detail}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <textarea
+        ref={field}
         className="field-input ai-chat-input"
         aria-label="Nachricht an die KI"
-        placeholder="Frage zum Projekt"
+        aria-autocomplete="list"
+        aria-controls={open ? "ai-chat-suggestions" : undefined}
+        aria-activedescendant={open ? `ai-chat-suggestion-${current}` : undefined}
+        placeholder="Frage zum Projekt, @ für Referenzen"
         rows={3}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) =>
+          change(event.target.value, event.target.selectionStart ?? event.target.value.length)
+        }
+        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+          if (event.nativeEvent.isComposing) {
+            return;
+          }
+          if (open) {
+            const key = event.key;
+            if (key === "ArrowDown" || key === "ArrowUp") {
+              event.preventDefault();
+              const step = key === "ArrowDown" ? 1 : suggestions.length - 1;
+              setActive((current + step) % suggestions.length);
+              return;
+            }
+            if ((key === "Enter" && !event.shiftKey) || key === "Tab") {
+              event.preventDefault();
+              pick(suggestions[current]);
+              return;
+            }
+            if (key === "Escape") {
+              event.preventDefault();
+              setClosed(true);
+              return;
+            }
+          }
+          if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             send();
           }
         }}
       />
-      <button
-        type="button"
-        className="btn"
-        disabled={chat.working || text.trim() === ""}
-        onClick={send}
-      >
-        Senden
-      </button>
+      {references.length > 0 ? (
+        <ul className="ai-chat-chips" aria-label="Referenzen im Auftrag">
+          {references.map((reference) => (
+            <li
+              key={reference.text}
+              className={referenceClass(reference, index)}
+              title={isKnownReference(reference, index) ? undefined : UNKNOWN_REFERENCE}
+            >
+              {reference.text}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="ai-chat-actions">
+        <button
+          type="button"
+          className="btn"
+          disabled={target === null || target.ids.size === 0}
+          title="Die IDs der Auswahl der aktiven View in den Auftrag einfügen"
+          onClick={takeSelection}
+        >
+          Auswahl übernehmen
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={chat.working || text.trim() === ""}
+          onClick={send}
+        >
+          Senden
+        </button>
+      </div>
     </div>
   );
 }
 
+/** `references` without a repeated one (the same text), in the order they stand. */
+function uniqueReferences(references: readonly Reference[]): Reference[] {
+  return references.filter(
+    (reference, position) =>
+      references.findIndex((other) => other.text === reference.text) === position,
+  );
+}
+
+/** The classes of a reference in the text: `ai-ref`, and `ai-ref-unknown` if unknown. */
+function referenceClass(reference: Reference, index: ReferenceIndex): string {
+  return isKnownReference(reference, index) ? "ai-ref" : "ai-ref ai-ref-unknown";
+}
+
 /** The lines of the chat as the list „Verlauf“, scrolled to the newest. */
-function ChatLines({ lines }: { lines: readonly ChatLine[] }) {
+function ChatLines({
+  lines,
+  index,
+  target,
+}: {
+  lines: readonly ChatLine[];
+  index: ReferenceIndex;
+  target: SelectionTarget | null;
+}) {
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const element = list.current;
@@ -90,11 +274,60 @@ function ChatLines({ lines }: { lines: readonly ChatLine[] }) {
   }, [lines]);
   return (
     <ol ref={list} className="ai-chat-lines" aria-label="Verlauf">
-      {lines.map((line, index) => (
-        <li key={index} className={`ai-chat-line ai-chat-from-${line.kind}`}>
-          {line.kind === "system" ? `${line.ok ? "✓" : "✗"} ${line.text}` : line.text}
+      {lines.map((line, position) => (
+        <li key={position} className={`ai-chat-line ai-chat-from-${line.kind}`}>
+          {line.kind === "system" ? (
+            `${line.ok ? "✓" : "✗"} ${line.text}`
+          ) : (
+            <ReferenceText text={line.text} index={index} target={target} />
+          )}
         </li>
       ))}
     </ol>
   );
+}
+
+/**
+ * `text` with its references: a component (or a parameter of one) is a button that selects
+ * it in the view shown, a Storey a plain mark, and one the project does not know a red mark
+ * without effect.
+ */
+function ReferenceText({
+  text,
+  index,
+  target,
+}: {
+  text: string;
+  index: ReferenceIndex;
+  target: SelectionTarget | null;
+}) {
+  return splitReferences(text).map((piece, position) => {
+    if (piece.kind === "text") {
+      return piece.text;
+    }
+    const reference = piece.reference;
+    const id = isKnownReference(reference, index) ? selectableId(reference, index) : null;
+    if (id === null) {
+      return (
+        <span
+          key={position}
+          className={referenceClass(reference, index)}
+          title={isKnownReference(reference, index) ? undefined : UNKNOWN_REFERENCE}
+        >
+          {reference.text}
+        </span>
+      );
+    }
+    return (
+      <button
+        key={position}
+        type="button"
+        className="ai-ref ai-ref-link"
+        title="Im Modell auswählen"
+        onClick={() => target?.select([id], "replace")}
+      >
+        {reference.text}
+      </button>
+    );
+  });
 }

@@ -11,11 +11,14 @@
 //! [`AiCancel`] ends it without a change.
 //!
 //! Parts: `order.rs` (the order and its end, as the UI sends and gets them), `run.rs` (the
-//! loop), `context.rs` (system text and the overview of the model), `tools.rs` (the tools
-//! of the AI with their schemas), `state.rs` (the providers the orchestrator knows).
+//! loop), `context.rs` (system text and the overview of the model), `references.rs` (the
+//! `#id` and `#id.parameter` references of the order and their details in the context),
+//! `tools.rs` (the tools of the AI with their schemas), `state.rs` (the providers the
+//! orchestrator knows).
 
 mod context;
 mod order;
+mod references;
 mod run;
 mod state;
 mod tools;

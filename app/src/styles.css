@@ -2371,6 +2371,91 @@ body {
   font: inherit;
 }
 
+/* References in the KI-Chat (#228): chips under the field, buttons in the lines, a list after @. */
+.ai-chat-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+}
+
+.ai-chat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-ref {
+  display: inline;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-l);
+  background: transparent;
+  color: inherit;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+button.ai-ref-link {
+  cursor: pointer;
+}
+
+button.ai-ref-link:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.ai-ref-unknown {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.ai-chat-from-user .ai-ref-unknown {
+  background: #ffffff;
+}
+
+.ai-chat-suggestions {
+  max-height: 160px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  list-style: none;
+}
+
+.ai-chat-suggestion {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 2px 6px;
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.ai-chat-suggestion[aria-selected="true"] {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.ai-chat-suggestion-token {
+  font-family: var(--mono);
+}
+
+.ai-chat-suggestion-detail {
+  overflow: hidden;
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-chat-suggestion[aria-selected="true"] .ai-chat-suggestion-detail {
+  color: inherit;
+}
+
 /* Schloss der Bauteil-Liste (#225): sperrt das Bauteil nur für die KI, rechts neben der Zeile. */
 .component-list-line {
   display: grid;

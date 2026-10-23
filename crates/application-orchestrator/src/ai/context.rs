@@ -20,8 +20,9 @@ pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
         "Du bist der KI-Assistent von Formwerk, einer Software für Gebäudemodelle (BIM). \
          {mode_rules}\n\
          Regeln: Antworte knapp in der Sprache des Nutzers. Nenne Storeys und Bauteile mit \
-         ihrer ID, z. B. #wall-001. Die Übersicht unten nennt Storeys und Bauteile mit ID, Typ, \
-         Name und Host-Baum (Subblöcke unter ihrem Host), aber keine Parameter; die Parameter \
+         ihrer ID, z. B. #wall-001, einen Parameter als #wall-001.height; ebenso verweist der \
+         Nutzer mit # auf Storeys, Bauteile und Parameter. Die Übersicht unten nennt Storeys \
+         und Bauteile mit ID, Typ, Name und Host-Baum (Subblöcke unter ihrem Host), aber keine Parameter; die Parameter \
          eines Bauteils liest du mit dem Werkzeug read_component. Längen sind in Metern.\n\
          Übersicht des Modells (JSON):\n{}",
         overview(snapshot)
