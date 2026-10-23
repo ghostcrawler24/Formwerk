@@ -83,7 +83,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | fertig | [#98](https://github.com/ghostcrawler24/Formwerk/issues/98) |
 | M4L | Minimal-Shell | M1 | UI | Pascal | fertig | [#81](https://github.com/ghostcrawler24/Formwerk/issues/81) |
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
-| M5 | Decke, Fenster, Tür | M3.5 | Werkzeuge | Pascal | offen | |
+| M5 | Decke, Fenster, Tür | M3.6 | Werkzeuge | Pascal | offen | |
 | M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
 | M7 | Blöcke und Verschachtelung | M5 | Werkzeuge | Pascal | offen | |
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | offen | (Prototyp) |
@@ -101,6 +101,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | fertig | [#136](https://github.com/ghostcrawler24/Formwerk/issues/136) |
 | M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | fertig | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
 | M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | in Arbeit | [#197](https://github.com/ghostcrawler24/Formwerk/issues/197) |
+| M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | offen | |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
 | M20 | Verschneidung und Öffnung | M12 | Werkzeuge | Pascal | offen | |
@@ -121,7 +122,7 @@ flowchart TB
     M3 & M4L --> M10["M10 KI"] --> M17["M17 Formwerk-Konto"]
     M3 & M4L --> M11["M11 Node-Ansicht und Freiform"]
     M4L --> M33 & M8
-    M33 --> M35["M3.5 Nachbesserungen"] --> M5["M5 Decke, Fenster, Tür"]
+    M33 --> M35["M3.5 Nachbesserungen"] --> M36["M3.6 Struktur verbessern"] --> M5["M5 Decke, Fenster, Tür"]
     M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"]
     P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"]
     M5 & M11 --> M12["M12 Dach und Objekt"]
@@ -137,7 +138,7 @@ flowchart TB
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
     class M0,P1,M1,M2,M3,M31,M32,M33,M34,M4L done
-    class M35,M4,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M35,M36,M4,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -146,7 +147,7 @@ flowchart TB
 
 **Parallel möglich:** Ab M1 laufen **UI** (M4L) und **Werkzeuge** (M2 →) nebeneinander; **M4** baut der Partner unabhängig von allen Meilensteinen. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M5 wartet darauf, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M5 wartet auf beide, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
 
 ## Meilensteine
 
@@ -231,9 +232,30 @@ flowchart TB
 - **Umfang** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m33)): **Zeiger** immer schwarz, auch über ausgewählten Bauteilen (heute kehrt das Fadenkreuz von Windows die Farbe um), einstellbar Fadenkreuz oder Mauszeiger; Pipette und Spritze zeigen sich beim Aktivieren. **Palette der Konstruktionsmethoden:** Die Methode (Einzeln, Polywand, Rechteck, gedrehtes Rechteck, Bögen) wählt man vorab in der Infobox; die Palette am Zeiger erscheint erst ab dem ersten Punkt und zwischen den Punkten und bietet nur die Segmentart des nächsten Stücks (gerade oder Bogen), sodass eine Polywand mitten im Zug von gerade auf rund wechselt. In der App gehen heute nur *Einzeln* und *Polywand*; Rechteck, gedrehtes Rechteck und die Bögen müssen dort funktionieren, und die gewählte Methode bleibt lesbar (heute verschwindet die Beschriftung des gedrückten Knopfs). **Tabs:** Geschlossene View-Tabs lassen sich sichtbar wieder einblenden (heute nur über F2, F3 und den Storey-Wechsler). **Panel *Suchen & Auswählen*** ein- und ausblendbar. **Titelleiste wie in VS Code** (aus M4 vorgezogen): die Menüs *Projekt*, *Attribute* und *Einstellungen* in einer dünnen Leiste auf der Höhe der Fensterknöpfe; die Topbar darunter nur mit Schaltern und kleinen Symbolen, möglichst ohne Text.
 - **Im Spec zu entscheiden:** welche Segmentarten die Palette bietet und ob die drei Bögen daneben eigene Methoden in der Infobox bleiben; das kippt „Polywand ohne Bogensegmente“ aus dem Spec von M3.3 ([#136](https://github.com/ghostcrawler24/Formwerk/issues/136)). Ein Bogensegment wird eine Wand mit `placement.arcAngle`, im Projekt kommt nichts Neues dazu. Wo die Einstellung des Zeigers liegt (Arbeitsumgebung; bis M4 für die Sitzung) und welche Symbole die Topbar bekommt.
 - **Nachtrag 23.10.2026** (aus dem Code-Review von M3.4, [#167](https://github.com/ghostcrawler24/Formwerk/issues/167)): Die E2E-Demo `demo-m3` ist rot, weil die Befehle aus M3.3 die Topbar bei 1280 px in eine zweite Zeile umbrechen; die neue Topbar mit Symbolen macht sie wieder grün (entschieden vom Nutzer). Außerdem: Ein X aus zwei T-Anschlüssen an derselben Stelle überlappt in der durchlaufenden Wand (doppelte Fläche, siehe [Wand](../Documentation/zeichenwerkzeuge/wand.md), „Offen“); eine neue Wand ohne Voreinstellung hat keinen Baustoff (keine Schraffur, Priorität 0); die Werkzeug-Voreinstellung lässt Konturstift und Linientyp der Kontur leer; der Knopf *Katalog* schließt den Oberflächen-Editor samt ungespeicherten Änderungen. Aus `verbesserungen_PW.md` (23.10.2026): Zieht man die gemeinsame Ecke zweier verbundener Wände und ist nur eine davon ausgewählt, löst sich heute die Verbindung; künftig bewegt sich nur die ausgewählte Wand, die Verbindung bleibt gespeichert und wird neu verschnitten (entschieden vom Nutzer; [Wand](../Documentation/zeichenwerkzeuge/wand.md), Ecken und Anschlüsse).
+- **Nachtrag 23.10.2026** (nach dem Code-Review von M3.5, entschieden vom Nutzer): Der Standard-Baustoff einer neuen Wand ist ein eigener weißer Baustoff „Allgemein“ (Priorität 500, wird in bestehenden Projekten ergänzt; [#214](https://github.com/ghostcrawler24/Formwerk/issues/214)); die Symbole tragen ihr Kürzel zusätzlich als `aria-keyshortcuts` ([#215](https://github.com/ghostcrawler24/Formwerk/issues/215)).
 - **Nicht drin:** Darstellung im Grundriss (Schraffuren, Linien, Maßstab; Nachtrag zu M3.4), Andocken und Umstellen der Panels und Speichern der Anordnung (M4).
 - **Fertig, wenn:** Eine Polywand beginnt gerade, wechselt über die Palette auf einen Bogen und wieder auf gerade und ist ein Undo-Schritt; Rechteck und gedrehtes Rechteck entstehen mit der Methode aus der Infobox; der Zeiger bleibt über einer ausgewählten Wand schwarz; ein geschlossener Grundriss-Tab und das Panel *Suchen & Auswählen* lassen sich ohne Tastenkürzel wieder einblenden; die Menüs stehen in der Titelleiste neben den Fensterknöpfen.
 - **Doku:** [Verbesserungen nach M3.3](../Documentation/ui/ui-README.md#verbesserungen-nach-m33), [Wände anlegen](../Documentation/zeichenwerkzeuge/wand.md#wände-anlegen-polywand-und-rechteck), [Geometriemethoden](../Documentation/zeichenwerkzeuge/zeichenwerkzeuge-README.md#geometriemethoden-und-gravitation)
+
+### M3.6 – Struktur verbessern
+
+- **Ziel:** Die Module, die in jedem Meilenstein wachsen und in fast jedem Ticket angefasst werden, sind vertieft (wenige, tiefe Module mit schmaler Schnittstelle), bevor M5 Decke, Fenster und Tür auf dieselben Teile setzt. Ein neues Werkzeug oder ein neuer Befehl berührt danach weniger Dateien, Tickets laufen parallel mit weniger Merge-Konflikten, und Tests prüfen über schmalere Seams. **Kein neues Verhalten.** Zwischenmeilenstein, beschlossen am 23.10.2026 (aus dem Code-Review von M3.5).
+- **Vorgehen mit den Skills:**
+  1. **`/improve-codebase-architecture`** über die Hotspots unten: HTML-Bericht mit Kandidaten (vorher/nachher, Empfehlung). Je gewähltem Kandidaten ein Grilling; Entscheidungen, die künftige Reviews kennen müssen, als ADR in `docs/adr/`; neue Begriffe ins `GLOSSARY.md`.
+  2. **`/code-review`** auf Standards über den Bestand seit M3 (fester Punkt: Merge von M3), damit Befunde zu Konventionen und Smells (doppelter Code, verstreute Änderungen, zu große Hooks) in dieselbe Liste kommen.
+  3. **`/to-spec`** und **`/to-tickets`:** ein Spec mit einem Ticket je Kandidat; Reihenfolge so, dass sich die Tickets möglichst wenig überschneiden.
+  4. **`/implement-spec`**, am Ende **`/code-review`** über den ganzen Meilenstein.
+- **Hotspots (Stand 23.10.2026, Auswahl im Bericht):**
+  - `app/src/backend/MockBackendClient.ts` (über 5000 Zeilen, seit 1.9. in 85 Commits geändert): jede Backend-Änderung muss den Kernel im Mock nachbauen.
+  - Neue Backend-Methode = Änderungen in Orchestrator, Tauri-Command, `BackendClient`, `TauriBackendClient`, Mock und Bindings (verstreute Änderung).
+  - `app/src/viewport/Viewport.ts` (rund 3000 Zeilen): Grundriss zeichnen, Eingaben und seit M3.5 der eigene Zeiger in einer Datei.
+  - `app/src/workspace/Tools.ts` (`useTools`, 68 Commits) mit Zeiger-, Paletten- und Werkzeugzustand; `Commands`/`PanelSwitches` (aus dem Code-Review von M3.5).
+  - Kernel: `validation.rs`, `derivation.rs`, `representation.rs`, `object_parameters.rs`, `cad_attribute_change.rs` (je 1000–1700 Zeilen), `lib.rs` (52 Commits); Orchestrator `scene.rs`; geometry `corner.rs`.
+  - `app/src/styles.css` (64 Commits).
+- **Regeln:** Tests an den Seams aus [ADR 0001](adr/0001-teststrategie.md) bleiben grün und möglichst unverändert, denn sie sind die Schnittstelle; ändert ein Umbau eine Seam, nennt das Ticket es ausdrücklich. Bestehende ADRs werden nur mit Grund neu aufgerollt.
+- **Nicht drin:** neues Verhalten, Gestaltung der UI (M4), Geschwindigkeit.
+- **Fertig, wenn:** Die im Spec gewählten Kandidaten sind umgebaut; Rust-Workspace, clippy, `npm test` und alle E2E-Demos sind grün; der PR zeigt für jeden Kandidaten an einer typischen Änderung (z. B. „neuer Befehl“, „neues Feld der Wand“), welche Dateien sie vorher und nachher berührt; das abschließende Code-Review hat keine harten Befunde; `GLOSSARY.md` und ADRs sind nachgeführt.
+- **Doku:** [ADR 0001](adr/0001-teststrategie.md), [ADR 0003](adr/0003-trait-und-umsetzung-in-getrennten-crates.md), `app/README.md` (Layout-Vertrag), `GLOSSARY.md`
 
 ### M4L – Minimal-Shell
 
@@ -388,6 +410,7 @@ flowchart TB
 
 | Meilenstein | Kommt dazu | Doku |
 | --- | --- | --- |
+| M4 | Bedienung: Ein Druck mit mehr als 4 px Bewegung bis zum Loslassen zählt im Grundriss als Ziehen und verschluckt den Klick, auch beim Zeichnen; ein Rechteck lässt sich nicht aufziehen. Beim Zeichnen zählt er künftig als Klick an der Stelle des Loslassens, oder Aufziehen wird unterstützt (aus #200, 23.10.2026) | [Bedienung des Grundrisses](../Documentation/ui/ui-README.md#m4l-bedienung-des-grundrisses) |
 | M5 | Deckschraffur der Decke mit verzerrter Ausrichtung (aus M3.4, seit dem Spec #167) | [Schraffur-Muster](../Documentation/zeichenwerkzeuge/cad-attribute.md#schraffur-muster) |
 | M11 | Profile aus dem Node *Profil*, Symbollinie aus Nodes | [Profile](../Documentation/zeichenwerkzeuge/cad-attribute.md#profile) |
 | M12 | Bibliothek mit rund 30 Objekten als Freiformen, Gravitation; *Wand an Dach anpassen* wandert nach M20; Deckschraffur des Dachs mit verzerrter Ausrichtung (aus M3.4, seit dem Spec #167) | [Objekt](../Documentation/zeichenwerkzeuge/objekt.md) |
