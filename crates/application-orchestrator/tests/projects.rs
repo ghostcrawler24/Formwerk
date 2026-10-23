@@ -262,6 +262,53 @@ fn opening_a_project_from_m3_writes_the_layer_kinds_in_place_of_core_as_working_
 }
 
 #[test]
+fn opening_a_project_from_m3_fills_its_pen_sets_up_to_255_pens_as_working_changes() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    // „Standard“ as M3 wrote it, with ten pens.
+    let m3_pens = (1..=10)
+        .map(|number| serde_json::json!({ "number": number, "color": "#000000", "width": 0.25 }))
+        .collect::<Vec<_>>();
+    project.write(
+        "cad/pen-sets.json",
+        serde_json::to_string_pretty(&serde_json::json!({
+            "recordSchemaVersion": 1,
+            "entries": [{ "id": "pen-set-001", "name": "Standard", "pens": m3_pens }]
+        }))
+        .unwrap()
+            + "\n",
+    );
+    let repository = git2::Repository::init(project.path()).unwrap();
+    commit_everything(&repository);
+    let mut orchestrator = orchestrator(&user_data);
+
+    let state = orchestrator
+        .open_project(project.path())
+        .expect("a project from M3 should open");
+
+    assert_eq!(state.diagnostics, []);
+    let pen_sets: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(project.path().join("cad/pen-sets.json")).unwrap(),
+    )
+    .unwrap();
+    let pens = pen_sets["entries"][0]["pens"].as_array().unwrap();
+    assert_eq!(
+        pens.iter()
+            .map(|pen| pen["number"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        (1..=255).collect::<Vec<_>>()
+    );
+    assert_eq!(pens[..10], m3_pens[..], "the pens it had stay");
+    let changed = repository
+        .statuses(None)
+        .unwrap()
+        .iter()
+        .map(|entry| entry.path().unwrap().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(changed, ["cad/pen-sets.json"], "a Working Change");
+}
+
+#[test]
 fn opening_a_project_from_m2_with_another_validation_error_still_completes_it() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Altbau");

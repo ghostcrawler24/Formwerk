@@ -262,3 +262,84 @@ test("a hidden layer takes its walls out of the floor plan, and showing it again
   await setVisible(true);
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 });
+
+test("each pen has a description in its own column (#184)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const dialog = await openEditor(backend, "Stifte", /Standard/);
+  const pens = within(dialog).getByRole("table", { name: "Stifte" });
+  expect(within(pens).getByRole("columnheader", { name: "Beschreibung" })).toBeInTheDocument();
+  const description = within(pens).getByRole("textbox", { name: "Beschreibung in Zeile 1" });
+  expect(description).toHaveValue("Kontur und Schraffur");
+
+  fireEvent.change(description, { target: { value: "Schnitt fein" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+  const [edits] = change.mock.calls[0];
+  const [edit] = edits;
+  expect(edit).toMatchObject({ action: "change", id: "pen-set-001" });
+  const rows = edit.action === "change" ? edit.settings[0].value : null;
+  expect(Array.isArray(rows) ? rows[0] : null).toEqual([
+    { key: "number", value: 1 },
+    { key: "color", value: "#000000" },
+    { key: "width", value: 0.13 },
+    { key: "description", value: "Schnitt fein" },
+    { key: "row", value: 0 },
+  ]);
+});
+
+test("Neu offers the supplied pen sets and starts a new one from the chosen set (#184)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const dialog = await openEditor(backend, "Stifte", /Standard/);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Neu" }));
+  const menu = await screen.findByRole("menu", { name: "Neu aus mitgeliefertem Set" });
+  expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    "Standard",
+    "Graustufen",
+    "Entwurf",
+  ]);
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Graustufen" }));
+
+  const entries = within(dialog).getByRole("listbox", { name: "Einträge" });
+  expect(within(entries).getByRole("option", { name: "Graustufen" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.queryByRole("menu", { name: "Neu aus mitgeliefertem Set" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Stifte" })).toBeNull());
+  const [[edits]] = change.mock.calls;
+  expect(edits).toHaveLength(1);
+  expect(edits[0]).toMatchObject({ action: "create", kind: "penSet" });
+  const settings = edits[0].action === "create" ? edits[0].settings : [];
+  expect(settings[0]).toEqual({ key: "name", value: "Graustufen" });
+  const greyPens = settings[1]?.value;
+  expect(Array.isArray(greyPens) ? greyPens.map((pen) => pen[1]) : null).toEqual([
+    { key: "color", value: "#000000" },
+    { key: "color", value: "#666666" },
+    { key: "color", value: "#ffffff" },
+  ]);
+});
+
+test("the last pen set cannot be deleted (#184)", async () => {
+  const dialog = await openEditor(musterhausBackend(), "Stifte", /Standard/);
+  const remove = within(dialog).getByRole("button", { name: "Löschen" });
+  expect(remove).toBeDisabled();
+  expect(remove).toHaveAttribute("title", "Ein Projekt braucht mindestens ein Stiftset");
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Neu" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Entwurf" }));
+  expect(remove).toBeEnabled();
+  const entries = within(dialog).getByRole("listbox", { name: "Einträge" });
+  fireEvent.click(within(entries).getByRole("option", { name: "Standard" }));
+  fireEvent.click(remove);
+
+  expect(within(entries).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Entwurf",
+  ]);
+  expect(remove).toBeDisabled();
+});

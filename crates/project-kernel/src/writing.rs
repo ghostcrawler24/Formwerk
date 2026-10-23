@@ -4,13 +4,14 @@
 //! final line break. Fields keep the declaration order of the serialized struct,
 //! or of the record read before for a rewritten `Value` (`serde_json` with
 //! `preserve_order`), so equal input gives byte-identical files on every
-//! operating system.
+//! operating system. The pens of `cad/pen-sets.json` stand on one line each (#184).
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use serde_json::ser::{Formatter, PrettyFormatter};
 
 use crate::{ChangedRecord, ProjectKernelError};
 
@@ -20,6 +21,139 @@ pub(crate) fn format_project_record(record: &impl Serialize) -> String {
         .expect("Project Record structs have string keys and serialize to JSON");
     text.push('\n');
     text
+}
+
+/// Text of a written Project Record as [`format_project_record`] writes it, but each object
+/// or array nested `depth` deep or deeper on one line, `{ "number": 1, "width": 0.13 }`;
+/// the record itself is at depth 1. So each pen of `cad/pen-sets.json` (depth 5: record,
+/// `entries`, Pen Set, `pens`, pen) has its own line, and a Git diff shows the changed pen
+/// (#184).
+pub(crate) fn format_project_record_one_line_from(record: &impl Serialize, depth: usize) -> String {
+    let mut bytes = Vec::new();
+    let mut serializer = serde_json::Serializer::with_formatter(
+        &mut bytes,
+        OneLineFrom {
+            pretty: PrettyFormatter::new(),
+            depth: 0,
+            one_line_from: depth,
+            filled: Vec::new(),
+        },
+    );
+    record
+        .serialize(&mut serializer)
+        .expect("Project Record structs have string keys and serialize to JSON");
+    let mut text = String::from_utf8(bytes).expect("serde_json writes UTF-8");
+    text.push('\n');
+    text
+}
+
+/// The formatter of [`format_project_record_one_line_from`]: pretty above `one_line_from`,
+/// on one line from there on, with a space after `:` and `,` and inside the braces.
+struct OneLineFrom {
+    pretty: PrettyFormatter<'static>,
+    /// How deep the open object or array is, 1 for the record.
+    depth: usize,
+    one_line_from: usize,
+    /// For each open object on one line, whether it has a field yet.
+    filled: Vec<bool>,
+}
+
+impl OneLineFrom {
+    fn one_line(&self) -> bool {
+        self.depth >= self.one_line_from
+    }
+}
+
+impl Formatter for OneLineFrom {
+    fn begin_array<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.depth += 1;
+        if self.one_line() {
+            writer.write_all(b"[")
+        } else {
+            self.pretty.begin_array(writer)
+        }
+    }
+
+    fn end_array<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        let written = if self.one_line() {
+            writer.write_all(b"]")
+        } else {
+            self.pretty.end_array(writer)
+        };
+        self.depth -= 1;
+        written
+    }
+
+    fn begin_array_value<W: ?Sized + Write>(
+        &mut self,
+        writer: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        match (self.one_line(), first) {
+            (true, true) => Ok(()),
+            (true, false) => writer.write_all(b", "),
+            (false, _) => self.pretty.begin_array_value(writer, first),
+        }
+    }
+
+    fn end_array_value<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        if self.one_line() {
+            Ok(())
+        } else {
+            self.pretty.end_array_value(writer)
+        }
+    }
+
+    fn begin_object<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.depth += 1;
+        if self.one_line() {
+            self.filled.push(false);
+            writer.write_all(b"{")
+        } else {
+            self.pretty.begin_object(writer)
+        }
+    }
+
+    fn end_object<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        let written = if self.one_line() {
+            let filled = self.filled.pop().unwrap_or(false);
+            writer.write_all(if filled { b" }" } else { b"}" })
+        } else {
+            self.pretty.end_object(writer)
+        };
+        self.depth -= 1;
+        written
+    }
+
+    fn begin_object_key<W: ?Sized + Write>(
+        &mut self,
+        writer: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        if !self.one_line() {
+            return self.pretty.begin_object_key(writer, first);
+        }
+        if let Some(filled) = self.filled.last_mut() {
+            *filled = true;
+        }
+        writer.write_all(if first { b" " } else { b", " })
+    }
+
+    fn begin_object_value<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        if self.one_line() {
+            writer.write_all(b": ")
+        } else {
+            self.pretty.begin_object_value(writer)
+        }
+    }
+
+    fn end_object_value<W: ?Sized + Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        if self.one_line() {
+            Ok(())
+        } else {
+            self.pretty.end_object_value(writer)
+        }
+    }
 }
 
 /// Writes `text` as a new Project Record at `relative_path` (joined with `/`)

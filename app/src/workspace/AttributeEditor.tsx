@@ -17,6 +17,7 @@ import {
   MaterialViewSwitch,
   type PriorityMaterial,
 } from "./MaterialPriorityView";
+import { NewEntryButton } from "./NewEntryButton";
 import { changedSettings, fieldValue, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
@@ -107,7 +108,8 @@ interface Draft {
  * field, „Neu“, „Duplizieren“ and „Löschen“, on the right the building block
  * „Parameterliste“ for the chosen entry, below OK and „Abbrechen“. Each entry shows how many
  * components and other entries use it; while that is more than none, „Löschen“ is greyed
- * out.
+ * out, as it is for the last Pen Set. For a kind with supplied entries (Pen Sets, #184),
+ * „Neu“ starts from the one chosen in its menu (see {@link NewEntryButton}).
  *
  * Everything stays in the editor until OK, which sends every new, changed and deleted entry
  * as one `changeCadAttributes`, the Undo Step „Attribute ändern“; without a change it only
@@ -180,6 +182,7 @@ export function AttributeEditor({
   const chosen = drafts.find((draft) => draft.key === selected) ?? null;
   const needle = search.trim().toLowerCase();
   const shown = drafts.filter((draft) => nameOf(draft).toLowerCase().includes(needle));
+  const keptBecause = chosen === null ? null : whyKept(kind, chosen, drafts);
 
   /** Adds a new entry with `form` after the others and chooses it. */
   function add(form: ParameterForm) {
@@ -190,7 +193,7 @@ export function AttributeEditor({
   }
 
   function remove(draft: Draft) {
-    if (draft.usages > 0) {
+    if (whyKept(kind, draft, drafts) !== null) {
       return;
     }
     if (draft.id !== null) {
@@ -258,18 +261,10 @@ export function AttributeEditor({
             ))}
           </ul>
           <div className="attribute-buttons">
-            <button
-              type="button"
-              className="btn"
-              disabled={list === null}
-              onClick={() => {
-                if (list !== null) {
-                  add(initialForm(list.parameters, list.newValues, units));
-                }
-              }}
-            >
-              Neu
-            </button>
+            <NewEntryButton
+              list={list}
+              onNew={(values) => add(initialForm(parameters, values, units))}
+            />
             <button
               type="button"
               className="btn"
@@ -285,12 +280,8 @@ export function AttributeEditor({
             <button
               type="button"
               className="btn"
-              disabled={chosen === null || chosen.usages > 0}
-              title={
-                chosen !== null && chosen.usages > 0
-                  ? `Wird von ${chosen.usages} Bauteilen oder Attributen verwendet`
-                  : undefined
-              }
+              disabled={chosen === null || keptBecause !== null}
+              title={keptBecause ?? undefined}
               onClick={() => {
                 if (chosen !== null) {
                   remove(chosen);
@@ -379,6 +370,20 @@ function totalThickness(
   // Rounded to a nanometre, so that 0.015 + 0.3 + 0.05 shows as 0.365 does.
   const rounded = Math.round(sum * 1e9) / 1e9;
   return `Gesamtdicke: ${lengthText(rounded, units)} ${lengthSymbol(units)}`;
+}
+
+/**
+ * Why `draft` cannot be deleted, as the tooltip of the greyed out „Löschen“: a component or
+ * entry uses it, or it is the last Pen Set of the project (#184); `null` if it can.
+ */
+function whyKept(kind: CadAttributeKind, draft: Draft, drafts: readonly Draft[]): string | null {
+  if (draft.usages > 0) {
+    return `Wird von ${draft.usages} Bauteilen oder Attributen verwendet`;
+  }
+  if (kind === "penSet" && drafts.length === 1) {
+    return "Ein Projekt braucht mindestens ein Stiftset";
+  }
+  return null;
 }
 
 /** The name a draft shows in the list: what its field „Name“ holds. */

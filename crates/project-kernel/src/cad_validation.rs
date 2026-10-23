@@ -1,13 +1,14 @@
 //! Validation of the CAD Attributes under `cad/` and of the references of 3D Objects to
 //! them: the format of every entry, resolved references between entries and from 3D
-//! Objects, and pen numbers that stand in the Pen Set. Duplicate IDs are checked with all
+//! Objects, pen numbers from 1 to 255 and Pen Sets that have each of them, at least one Pen
+//! Set in `cad/pen-sets.json` (#184). Duplicate IDs are checked with all
 //! other Project Entities in `validation.rs`. A criterion of a Criteria Set that does not
 //! fit is an error; one naming a Layer, Assembly, Building Material or Storey that does not
 //! exist is only a warning, it hits nothing for it (#161).
 //!
 //! Each file is checked entry by entry in file order, the files in the order of
 //! [`CadAttributeKind::ALL`]; for an entry first its format, then its references, then its
-//! pen numbers.
+//! pen numbers; for a Pen Set first each pen, then the pens it lacks.
 
 use std::collections::BTreeSet;
 
@@ -27,7 +28,6 @@ pub(crate) fn validate_cad_records(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    let pens = PenNumbers::of(snapshot);
     for kind in CadAttributeKind::ALL {
         let Some(record) = snapshot.record(kind.record_path()) else {
             continue;
@@ -42,6 +42,12 @@ pub(crate) fn validate_cad_records(
                 format!("{} must contain an entries array", kind.record_path()),
             ));
             continue;
+        }
+        if kind == CadAttributeKind::PenSet && cad_entries(record).is_empty() {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("{} must contain at least one Pen Set", kind.record_path()),
+            ));
         }
         for entry in cad_entries(record) {
             let Some(id) = string_field(entry, "id") else {
@@ -60,7 +66,6 @@ pub(crate) fn validate_cad_records(
                 record,
                 id,
                 subject: format!("{} {id}", kind.label()),
-                pens: &pens,
                 diagnostics,
             };
             check.string(entry, "name");
@@ -124,20 +129,12 @@ pub(crate) fn validate_object_cad_references(
             )));
         }
     }
-    if let Some(pen) = parameters.get("cutContourPen") {
-        let subject = format!("{object_type} {id}");
-        match pen_number(pen) {
-            None => diagnostics.push(error(format!(
-                "{subject} parameters.cutContourPen must be a pen number"
-            ))),
-            Some(number) => {
-                if let Some(message) =
-                    PenNumbers::of(snapshot).missing(&subject, "parameters.cutContourPen", number)
-                {
-                    diagnostics.push(error(message));
-                }
-            }
-        }
+    if let Some(pen) = parameters.get("cutContourPen")
+        && pen_number(pen).is_none()
+    {
+        diagnostics.push(error(format!(
+            "{object_type} {id} parameters.cutContourPen must be a pen number"
+        )));
     }
     if let Some(sides) = parameters.get(SIDE_SURFACES) {
         let subject = format!("{object_type} {id}");
@@ -211,50 +208,32 @@ fn not_used_with(
         .map(|_| format!("{id} is no {} used with {use_with}", kind.label()))
 }
 
-/// A pen number: an integer from 1 to 255.
+/// A pen number: an integer from 1 to 255. Every Pen Set has each of them (#184), so a
+/// pen number names a pen whichever Pen Set draws.
 fn pen_number(value: &Value) -> Option<u64> {
     value.as_u64().filter(|number| (1..=255).contains(number))
 }
 
-/// The pen numbers of the Pen Set of the project: its first one. In M3 there is exactly one.
-struct PenNumbers {
-    pen_set: Option<(String, BTreeSet<u64>)>,
-}
-
-impl PenNumbers {
-    fn of(snapshot: &ProjectSnapshot) -> Self {
-        let pen_set = snapshot
-            .cad_attributes()
-            .iter()
-            .find(|entry| entry.kind() == CadAttributeKind::PenSet)
-            .map(|entry| {
-                let numbers = entry
-                    .json()
-                    .get("pens")
-                    .and_then(Value::as_array)
-                    .map(|pens| {
-                        pens.iter()
-                            .filter_map(|pen| pen.get("number").and_then(pen_number))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                (entry.id().to_string(), numbers)
-            });
-        Self { pen_set }
-    }
-
-    /// The message if pen `number` of `field` of `subject` is not in the Pen Set.
-    fn missing(&self, subject: &str, field: &str, number: u64) -> Option<String> {
-        match &self.pen_set {
-            Some((_, numbers)) if numbers.contains(&number) => None,
-            Some((id, _)) => Some(format!(
-                "{subject} {field} {number} is missing in Pen Set {id}"
-            )),
-            None => Some(format!(
-                "{subject} {field} {number} is missing: the project has no Pen Set"
-            )),
+/// `numbers` (ascending) as a list with runs as ranges, e.g. `42, 100-102`.
+fn number_ranges(numbers: &[u64]) -> String {
+    let mut ranges: Vec<(u64, u64)> = Vec::new();
+    for &number in numbers {
+        match ranges.last_mut() {
+            Some((_, last)) if *last + 1 == number => *last = number,
+            _ => ranges.push((number, number)),
         }
     }
+    ranges
+        .iter()
+        .map(|&(first, last)| {
+            if first == last {
+                first.to_string()
+            } else {
+                format!("{first}-{last}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The checks of one entry, with its errors naming the entry as their Project Entity.
@@ -264,7 +243,6 @@ struct EntryCheck<'a> {
     id: &'a str,
     /// Kind and ID, e.g. `Layer layer-001`.
     subject: String,
-    pens: &'a PenNumbers,
     diagnostics: &'a mut Vec<ValidationDiagnostic>,
 }
 
@@ -334,26 +312,18 @@ impl EntryCheck<'_> {
         }
     }
 
-    /// A pen number in `field`, which may be `null` if `nullable`, and in the Pen Set.
+    /// A pen number in `field`, which may be `null` if `nullable`.
     fn pen(&mut self, entry: &Value, field: &str, nullable: bool) {
         let value = entry.get(field).unwrap_or(&Value::Null);
         if nullable && value.is_null() {
             return;
         }
-        let Some(number) = pen_number(value) else {
+        if pen_number(value).is_none() {
             if nullable {
                 self.error(format_args!("{field} must be a pen number or null"));
             } else {
                 self.error(format_args!("{field} must be a pen number"));
             }
-            return;
-        };
-        if let Some(message) = self.pens.missing(&self.subject, field, number) {
-            self.diagnostics.push(ValidationDiagnostic::entity_error(
-                self.record,
-                Some(self.id),
-                message,
-            ));
         }
     }
 
@@ -418,6 +388,16 @@ impl EntryCheck<'_> {
                     "pen {number} width must be a number greater than zero"
                 ));
             }
+            if pen.get("description").is_some_and(|text| !text.is_string()) {
+                self.error(format_args!("pen {number} description must be a string"));
+            }
+        }
+        let missing: Vec<u64> = (1..=255).filter(|number| !seen.contains(number)).collect();
+        if !missing.is_empty() {
+            self.error(format_args!(
+                "lacks pen numbers {} (every Pen Set has the pens 1 to 255)",
+                number_ranges(&missing)
+            ));
         }
     }
 

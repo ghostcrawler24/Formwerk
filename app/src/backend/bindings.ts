@@ -673,7 +673,12 @@ newValues: ObjectParameter[];
 /**
  * The entries, in the order of their file.
  */
-entries: CadAttributeEntry[] }
+entries: CadAttributeEntry[]; 
+/**
+ * The entries Formwerk supplies, each a start for a new entry: the Pen Sets
+ * „Standard“, „Graustufen“ and „Entwurf“ (#184); none for the other kinds.
+ */
+supplied: SuppliedCadAttribute[] }
 /**
  * A Project Entity that a change created, updated or deleted (Change Entry), e.g. one wall
  * of „Verschieben“.
@@ -1541,6 +1546,14 @@ pens: ScenePen[];
  * view line, in the order of the walls. They run along the outlines and draw the same.
  */
 lines: SceneLine[] }
+/**
+ * An entry Formwerk supplies, from which a new entry can start.
+ */
+export type SuppliedCadAttribute = { name: string; 
+/**
+ * The values a new entry from it starts with, its name among them.
+ */
+values: ObjectParameter[] }
 /**
  * A transformation in plan, as the UI sends it, by its `kind`.
  */

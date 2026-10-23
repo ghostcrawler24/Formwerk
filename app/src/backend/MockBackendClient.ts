@@ -259,6 +259,7 @@ function mockAttributeParameters(
             parameter("number", "Nummer", "integer", within(1, 255)),
             parameter("color", "Farbe", "color"),
             parameter("width", "Dicke (mm)", "number", positive),
+            parameter("description", "Beschreibung", "text", { optional: true }),
           ],
         }),
       ];
@@ -427,6 +428,29 @@ function withoutRowPositions(value: ParameterValue | null): ParameterValue | nul
 }
 
 /**
+ * The Pen Sets Formwerk supplies, like the kernel's „Standard“, „Graustufen“ and „Entwurf“
+ * (#184), but each with only the pens 1, 2 and 9 instead of 1–255.
+ */
+const MOCK_SUPPLIED_PEN_SETS: readonly {
+  readonly name: string;
+  readonly values: MockAttributeEntry["values"];
+}[] = [
+  { name: "Standard", colors: ["#000000", "#000000", "#ffffff"] },
+  { name: "Graustufen", colors: ["#000000", "#666666", "#ffffff"] },
+  { name: "Entwurf", colors: ["#1d4ed8", "#15803d", "#ffffff"] },
+].map(({ name, colors: [first, second, ninth] }) => ({
+  name,
+  values: {
+    name,
+    pens: [
+      mockRow({ number: 1, color: first, width: 0.13, description: "Kontur und Schraffur" }),
+      mockRow({ number: 2, color: second, width: 0.25, description: "Linie mittel" }),
+      mockRow({ number: 9, color: ninth, width: 0.1, description: "Hintergrund" }),
+    ],
+  },
+}));
+
+/**
  * The value the field `key` of an entry of `kind` has while the entry does not name it, like
  * the kernel's, e.g. a Layer's `wireframe` or `locked` (open, #171) or a Surface's
  * `textureAlpha`, `false`, a Layer's `intersectionGroup`, 1 (#173); `null`: none.
@@ -477,7 +501,7 @@ function mockNewAttributeValues(
     case "layer":
       return { name: "Neuer Layer", visible: true, wireframe: false, intersectionGroup: 1, locked: false };
     case "penSet":
-      return { name: "Neues Stiftset", pens: [mockRow({ number: 1, color: "#000000", width: 0.25 })] };
+      return { name: "Neues Stiftset", pens: MOCK_SUPPLIED_PEN_SETS[0].values.pens };
     case "hatchPattern":
       return {
         name: "Neues Muster",
@@ -533,19 +557,7 @@ const MOCK_ATTRIBUTES: MockAttributes = {
     id: value,
     values: { name: label, visible: true },
   })),
-  penSet: [
-    {
-      id: "pen-set-001",
-      values: {
-        name: "Standard",
-        pens: [
-          mockRow({ number: 1, color: "#000000", width: 0.13 }),
-          mockRow({ number: 2, color: "#000000", width: 0.25 }),
-          mockRow({ number: 9, color: "#ffffff", width: 0.1 }),
-        ],
-      },
-    },
-  ],
+  penSet: [{ id: "pen-set-001", values: MOCK_SUPPLIED_PEN_SETS[0].values }],
   hatchPattern: [
     {
       id: "hatch-001",
@@ -627,8 +639,9 @@ const MOCK_ATTRIBUTES: MockAttributes = {
 
 /**
  * The errors with which the kernel's validation blocks `attributes`: a priority outside 0 to
- * 999, an Assembly without a layer, a pen number used twice, a criterion of a Criteria Set
- * that does not fit, an intersection group of a Layer that is no whole number of at least 0.
+ * 999, an Assembly without a layer, no Pen Set, a pen number used twice, a criterion of a
+ * Criteria Set that does not fit, an intersection group of a Layer that is no whole number of
+ * at least 0.
  */
 function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
   const errors: ProjectDiagnostic[] = [];
@@ -654,6 +667,14 @@ function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
     if (!Array.isArray(layers) || layers.length === 0) {
       error("assembly", entry.id, `Assembly ${entry.id} layers must contain at least one layer`);
     }
+  }
+  if (attributes.penSet.length === 0) {
+    errors.push({
+      severity: "error",
+      entityId: null,
+      recordPath: "cad/pen-sets.json",
+      message: "cad/pen-sets.json must contain at least one Pen Set",
+    });
   }
   for (const entry of attributes.penSet) {
     const pens = Array.isArray(entry.values.pens) ? entry.values.pens : [];
@@ -1762,7 +1783,8 @@ export class MockBackendClient implements BackendClient {
   /**
    * The CAD Attributes of the open project, one list per kind like the core's: the mock's
    * Layers, Building Materials and Assemblies, no Criteria Set (and what „Attribute ändern“
-   * made of them), each with how many walls of the scenes use it.
+   * made of them), each with how many walls of the scenes use it; the Pen Sets with the
+   * supplied ones of {@link MOCK_SUPPLIED_PEN_SETS}.
    */
   cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>> {
     const open = this.#openProject();
@@ -1791,6 +1813,13 @@ export class MockBackendClient implements BackendClient {
           values: shown(withRowPositions(entry.values), kind),
           usages: usages.get(entry.id)?.length ?? 0,
         })),
+        supplied:
+          kind === "penSet"
+            ? MOCK_SUPPLIED_PEN_SETS.map(({ name, values }) => ({
+                name,
+                values: shown(values, kind),
+              }))
+            : [],
       })),
     });
   }

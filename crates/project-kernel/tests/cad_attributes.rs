@@ -95,15 +95,76 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
     assert_eq!(layers[0]["id"], "layer-001");
     assert_eq!(layers[0]["visible"], true);
 
+    // The three supplied Pen Sets, each with the pens 1–255, every pen with a description
+    // (#184); „Standard“ keeps its ID and its pens 1–10 from M3.
     let pen_sets = entries(root, "cad/pen-sets.json");
-    assert_eq!(names(&pen_sets), ["Standard"]);
-    let pen_numbers = pen_sets[0]["pens"]
-        .as_array()
-        .unwrap()
+    assert_eq!(names(&pen_sets), ["Standard", "Graustufen", "Entwurf"]);
+    assert_eq!(pen_sets[0]["id"], "pen-set-001");
+    let pens = |set: usize| pen_sets[set]["pens"].as_array().unwrap();
+    for set in 0..3 {
+        let pen_numbers = pens(set)
+            .iter()
+            .map(|pen| pen["number"].as_u64().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(pen_numbers, (1..=255).collect::<Vec<_>>(), "set {set}");
+        assert!(
+            pens(set).iter().all(|pen| pen["description"]
+                .as_str()
+                .is_some_and(|text| !text.is_empty())),
+            "set {set}"
+        );
+    }
+    let first_ten = pens(0)[..10]
         .iter()
-        .map(|pen| pen["number"].as_u64().unwrap())
+        .map(|pen| {
+            (
+                pen["number"].as_u64().unwrap(),
+                pen["color"].as_str().unwrap(),
+                pen["width"].as_f64().unwrap(),
+            )
+        })
         .collect::<Vec<_>>();
-    assert_eq!(pen_numbers, (1..=10).collect::<Vec<_>>());
+    assert_eq!(
+        first_ten,
+        [
+            (1, "#000000", 0.13),
+            (2, "#000000", 0.18),
+            (3, "#000000", 0.25),
+            (4, "#000000", 0.35),
+            (5, "#000000", 0.5),
+            (6, "#000000", 0.7),
+            (7, "#808080", 0.13),
+            (8, "#808080", 0.25),
+            (9, "#ffffff", 0.1),
+            (10, "#d9d9d9", 0.1),
+        ]
+    );
+    let is_grey = |pen: &Value| {
+        let color = pen["color"].as_str().unwrap();
+        color[1..3] == color[3..5] && color[3..5] == color[5..7]
+    };
+    assert!(
+        pens(0).iter().any(|pen| !is_grey(pen)),
+        "Standard has colour groups"
+    );
+    assert!(pens(1).iter().all(is_grey), "Graustufen is all grey");
+    assert!(
+        pens(2)[..8].iter().all(|pen| !is_grey(pen)),
+        "Entwurf draws in colour"
+    );
+    for set in 1..3 {
+        let widths = |set: usize| {
+            pens(set)
+                .iter()
+                .map(|pen| pen["width"].as_f64().unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            widths(set),
+            widths(0),
+            "set {set} has the widths of Standard"
+        );
+    }
 
     let hatches = entries(root, "cad/hatch-patterns.json");
     let kinds = hatches
@@ -176,7 +237,7 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
 
     let counters = &read_json(root, "id-counters.json")["counters"];
     assert_eq!(counters["layer"], 1);
-    assert_eq!(counters["pen-set"], 1);
+    assert_eq!(counters["pen-set"], 3);
     assert_eq!(counters["material"], 5);
     assert_eq!(counters["assembly"], 2);
 
@@ -185,6 +246,49 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
         report.diagnostics().is_empty(),
         "{:?}",
         report.diagnostics()
+    );
+}
+
+#[test]
+fn each_pen_stands_on_one_line_of_the_pen_set_file() {
+    let fixture = ProjectFixture::empty_folder("Musterhaus");
+
+    create_project(fixture.path()).unwrap();
+
+    let text = std::fs::read_to_string(fixture.path().join("cad/pen-sets.json")).unwrap();
+    assert!(
+        text.starts_with(
+            r##"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "pen-set-001",
+      "name": "Standard",
+      "pens": [
+        { "number": 1, "color": "#000000", "width": 0.13, "description": "Kontur und Schraffur" },
+        { "number": 2, "color": "#000000", "width": 0.18, "description": "Linie fein" },
+"##
+        ),
+        "{}",
+        &text[..600]
+    );
+    let pen_lines = text
+        .lines()
+        .filter(|line| line.contains("\"number\""))
+        .collect::<Vec<_>>();
+    assert_eq!(pen_lines.len(), 3 * 255);
+    assert!(
+        pen_lines
+            .iter()
+            .all(|line| line.starts_with("        { \"number\": ")
+                && line.contains("\"description\": ")
+                && line.trim_end_matches(',').ends_with(" }")),
+        "{pen_lines:?}"
+    );
+    assert!(
+        text.ends_with("    }\n  ]\n}\n"),
+        "{}",
+        &text[text.len() - 200..]
     );
 }
 
@@ -483,6 +587,81 @@ fn completing_a_project_from_m3_replaces_core_by_the_layer_kind_in_its_place() {
     assert_eq!(errors(fixture.path()), Vec::<(String, String)>::new());
 }
 
+#[test]
+fn completing_fills_each_pen_set_up_to_255_pens_from_standard_and_keeps_the_pens_it_has() {
+    let fixture = new_project();
+    let standard = entries(fixture.path(), "cad/pen-sets.json")[0]["pens"]
+        .as_array()
+        .unwrap()
+        .clone();
+    // The Pen Sets of a project from M3: „Standard“ with its pens 1–10, one more with two
+    // pens of its own, a field the kernel does not know and a pen out of order.
+    let pen = |number: u64, color: &str, width: f64| serde_json::json!({ "number": number, "color": color, "width": width });
+    let m3_standard = [
+        pen(1, "#000000", 0.13),
+        pen(2, "#000000", 0.18),
+        pen(3, "#000000", 0.25),
+        pen(4, "#000000", 0.35),
+        pen(5, "#000000", 0.5),
+        pen(6, "#000000", 0.7),
+        pen(7, "#808080", 0.13),
+        pen(8, "#808080", 0.25),
+        pen(9, "#ffffff", 0.1),
+        pen(10, "#d9d9d9", 0.1),
+    ];
+    fixture.write(
+        "cad/pen-sets.json",
+        serde_json::to_string_pretty(&serde_json::json!({
+            "recordSchemaVersion": 1,
+            "entries": [
+                { "id": "pen-set-001", "name": "Standard", "pens": m3_standard },
+                {
+                    "id": "pen-set-002", "name": "Plot", "plotter": "A0",
+                    "pens": [pen(3, "#ff0000", 0.5), pen(1, "#0000ff", 0.25)]
+                }
+            ]
+        }))
+        .unwrap()
+            + "\n",
+    );
+    assert!(
+        !errors(fixture.path()).is_empty(),
+        "an M3 Pen Set lacks pens"
+    );
+
+    let outcome = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    let pen_sets = entries(fixture.path(), "cad/pen-sets.json");
+    let mut filled = m3_standard.to_vec();
+    filled.extend_from_slice(&standard[10..]);
+    assert_eq!(
+        pen_sets[0],
+        serde_json::json!({ "id": "pen-set-001", "name": "Standard", "pens": filled })
+    );
+    // Each missing pen goes before the first pen with a higher number, else at the end.
+    let mut plot = vec![
+        standard[1].clone(),
+        pen(3, "#ff0000", 0.5),
+        pen(1, "#0000ff", 0.25),
+    ];
+    plot.extend_from_slice(&standard[3..]);
+    assert_eq!(pen_sets[1]["pens"], serde_json::json!(plot));
+    assert_eq!(
+        pen_sets[1].as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["id", "name", "plotter", "pens"]
+    );
+    assert_eq!(errors(fixture.path()), Vec::<(String, String)>::new());
+
+    let again = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+    assert_eq!(again.changed_records(), []);
+}
+
 // --- Validation -----------------------------------------------------------------------
 
 /// A new project in a fresh folder, with the standard set.
@@ -602,6 +781,7 @@ fn every_entry_is_checked_for_the_format_of_its_kind() {
             "Pen Set pen-set-001 pen 3 color must be #rrggbb",
             "Pen Set pen-set-001 pen 4 width must be a number greater than zero",
             "Pen Set pen-set-001 pen number must be an integer from 1 to 255",
+            "Pen Set pen-set-001 lacks pen numbers 2, 5 (every Pen Set has the pens 1 to 255)",
             "Hatch Pattern hatch-001 kind must be solid or lines",
             "Hatch Pattern hatch-002 backgroundPen must be a pen number or null",
             "Hatch Pattern hatch-002 opacity must be a number from 0 to 100",
@@ -782,26 +962,69 @@ fn references_between_cad_attributes_must_resolve_to_an_entry_of_their_kind() {
 }
 
 #[test]
-fn pen_numbers_must_stand_in_the_pen_set() {
+fn pen_numbers_are_whole_numbers_from_1_to_255() {
     let fixture = new_project();
     edit(&fixture, "cad/building-materials.json", |json| {
-        json["entries"][0]["cutForegroundPen"] = 42.into();
+        json["entries"][0]["cutForegroundPen"] = 255.into();
     });
     edit(&fixture, "cad/hatch-patterns.json", |json| {
-        json["entries"][2]["backgroundPen"] = 11.into();
+        json["entries"][2]["foregroundPen"] = 42.into();
+        json["entries"][2]["backgroundPen"] = 0.into();
     });
     fixture.write(
         "objects/wall-001/object.json",
-        wall_record(serde_json::json!({ "height": 2.8, "thickness": 0.24, "cutContourPen": 99 })),
+        wall_record(serde_json::json!({ "height": 2.8, "thickness": 0.24, "cutContourPen": 256 })),
     );
 
     assert_eq!(
         error_messages(&fixture),
         [
-            "Hatch Pattern hatch-003 backgroundPen 11 is missing in Pen Set pen-set-001",
-            "Building Material material-001 cutForegroundPen 42 is missing in Pen Set pen-set-001",
-            "wall wall-001 parameters.cutContourPen 99 is missing in Pen Set pen-set-001",
+            "Hatch Pattern hatch-003 backgroundPen must be a pen number or null",
+            "wall wall-001 parameters.cutContourPen must be a pen number",
         ]
+    );
+}
+
+#[test]
+fn every_pen_set_has_each_pen_from_1_to_255_once_with_a_description_as_text() {
+    let fixture = new_project();
+    edit(&fixture, "cad/pen-sets.json", |json| {
+        let standard = json["entries"][0]["pens"].as_array_mut().unwrap();
+        standard.retain(|pen| ![42, 100, 101, 102].contains(&pen["number"].as_u64().unwrap()));
+        json["entries"][1]["pens"][2]["description"] = 5.into();
+        let draft = json["entries"][2]["pens"].as_array_mut().unwrap();
+        draft.push(serde_json::json!({ "number": 7, "color": "#000000", "width": 0.25 }));
+        draft.push(serde_json::json!({ "number": 256, "color": "#000000", "width": 0.25 }));
+    });
+    // Pen 42 is missing in the first Pen Set, but a pen number only needs to be 1–255.
+    edit(&fixture, "cad/building-materials.json", |json| {
+        json["entries"][0]["cutForegroundPen"] = 42.into();
+    });
+
+    assert_eq!(
+        error_messages(&fixture),
+        [
+            "Pen Set pen-set-001 lacks pen numbers 42, 100-102 (every Pen Set has the pens 1 to 255)",
+            "Pen Set pen-set-002 pen 3 description must be a string",
+            "Pen Set pen-set-003 pen number 7 is used twice",
+            "Pen Set pen-set-003 pen number must be an integer from 1 to 255",
+        ]
+    );
+}
+
+#[test]
+fn a_project_with_pen_sets_keeps_at_least_one() {
+    let fixture = new_project();
+    edit(&fixture, "cad/pen-sets.json", |json| {
+        json["entries"] = serde_json::json!([]);
+    });
+
+    assert_eq!(
+        errors(fixture.path()),
+        [(
+            "cad/pen-sets.json".to_string(),
+            "cad/pen-sets.json must contain at least one Pen Set".to_string()
+        )]
     );
 }
 

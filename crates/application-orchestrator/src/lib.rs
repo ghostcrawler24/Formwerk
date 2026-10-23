@@ -54,7 +54,9 @@ mod wall_creation;
 mod wall_curve;
 mod wall_offset;
 
-pub use cad_attributes::{CadAttributeEdit, CadAttributeEntry, CadAttributeList};
+pub use cad_attributes::{
+    CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
+};
 pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
     WallTrim,

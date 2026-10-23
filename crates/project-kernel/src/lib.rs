@@ -23,6 +23,7 @@ mod layer_lock;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
+mod pen_sets;
 mod plan_attributes;
 mod project_settings;
 mod reference_side_switch;
@@ -46,7 +47,7 @@ pub use axis_arc::AxisArc;
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
     new_cad_attribute_values, objects_on_hidden_layers, objects_on_locked_layers,
-    objects_on_wireframe_layers,
+    objects_on_wireframe_layers, supplied_cad_attribute_values,
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{

@@ -14,7 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, lists_use};
+use crate::cad_attributes::{
+    BUILTIN_TEXTURES, CadAttributeKind, LayerKind, cad_record_text, lists_use,
+};
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::id_counters::IdAssignment;
 use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
@@ -22,10 +24,10 @@ use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, ROW, check_setting, json_rows, json_value,
 };
+use crate::pen_sets::supplied_pen_sets;
 use crate::representation::string_field;
 use crate::side_surfaces::side_surface_ids;
 use crate::validation::RECORD_SCHEMA_VERSION;
-use crate::writing::format_project_record;
 use crate::{CadAttribute, ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// One edit of „Attribute ändern“.
@@ -110,6 +112,11 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 within("number", "Nummer", ParameterKind::Integer, 1.0, 255.0),
                 parameter("color", "Farbe", ParameterKind::Color),
                 positive("width", "Dicke (mm)", ParameterKind::Number),
+                // Empty by default (#184).
+                ParameterDefinition {
+                    optional: true,
+                    ..parameter("description", "Beschreibung", ParameterKind::Text)
+                },
             ]),
         )),
         CadAttributeKind::HatchPattern => list.extend([
@@ -415,11 +422,10 @@ pub fn new_cad_attribute_values(
                 "wireframe" => Some(ParameterValue::Switch(false)),
                 "intersectionGroup" => number(DEFAULT_INTERSECTION_GROUP as f64),
                 "locked" => Some(ParameterValue::Switch(false)),
-                "pens" => Some(ParameterValue::Rows(vec![vec![
-                    cell("number", number(1.0)),
-                    cell("color", text("#000000")),
-                    cell("width", number(0.25)),
-                ]])),
+                // Every Pen Set has the pens 1–255: those of „Standard“.
+                "pens" => supplied_pen_sets()
+                    .first()
+                    .and_then(|standard| new_value_of(standard.get("pens")?, &parameter.kind)),
                 "kind" => text("solid"),
                 "scale" => text("paper"),
                 "foregroundPen" | "cutForegroundPen" => number(1.0),
@@ -475,6 +481,42 @@ pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
 fn use_with_value(entry: &CadAttribute, key: &str) -> Option<ParameterValue> {
     let use_with = key.strip_prefix(USE_WITH)?.strip_prefix('.')?;
     Some(ParameterValue::Switch(entry.is_used_with(use_with)))
+}
+
+/// The values of a new entry of `kind` from each entry Formwerk supplies of that kind, for
+/// each parameter of its list: the Pen Sets „Standard“, „Graustufen“ and „Entwurf“ (#184),
+/// each with its name and all its pens; none for the other kinds.
+pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<ParameterSetting>> {
+    let supplied = match kind {
+        CadAttributeKind::PenSet => supplied_pen_sets(),
+        _ => Vec::new(),
+    };
+    supplied
+        .iter()
+        .map(|json| {
+            cad_attribute_parameter_list(kind)
+                .into_iter()
+                .map(|parameter| ParameterSetting {
+                    value: field_at(json, parameter.key.split('.'))
+                        .and_then(|value| new_value_of(value, &parameter.kind)),
+                    key: parameter.key,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// `value` of a field as the value of a parameter of `kind` for a new entry: each row of a
+/// table without its position, so that it gets its columns only.
+fn new_value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
+    value_of(value, kind).map(|value| match value {
+        ParameterValue::Rows(rows) => ParameterValue::Rows(
+            rows.into_iter()
+                .map(|row| row.into_iter().filter(|cell| cell.key != ROW).collect())
+                .collect(),
+        ),
+        value => value,
+    })
 }
 
 /// The value the field `key` of an entry of `kind` has while the entry does not name it,
@@ -684,7 +726,7 @@ pub(crate) fn change_cad_attributes(
             ChangedRecord::new(
                 snapshot,
                 kind.record_path(),
-                Some(format_project_record(&json)),
+                Some(cad_record_text(kind, &json)),
             )
         })
         .filter(|record| record.before() != record.after())

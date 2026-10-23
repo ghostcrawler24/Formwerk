@@ -24,6 +24,18 @@ pub struct CadAttributeList {
     pub new_values: Vec<ObjectParameter>,
     /// The entries, in the order of their file.
     pub entries: Vec<CadAttributeEntry>,
+    /// The entries Formwerk supplies, each a start for a new entry: the Pen Sets
+    /// „Standard“, „Graustufen“ and „Entwurf“ (#184); none for the other kinds.
+    pub supplied: Vec<SuppliedCadAttribute>,
+}
+
+/// An entry Formwerk supplies, from which a new entry can start.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SuppliedCadAttribute {
+    pub name: String,
+    /// The values a new entry from it starts with, its name among them.
+    pub values: Vec<ObjectParameter>,
 }
 
 /// One entry of a CAD Attribute.
@@ -96,6 +108,7 @@ impl Orchestrator {
                             .map_or(0, |count| u32::try_from(*count).unwrap_or(u32::MAX)),
                     })
                     .collect(),
+                supplied: supplied(kind, shown),
             })
             .collect())
     }
@@ -150,6 +163,30 @@ impl Orchestrator {
             "Die Attribute wurden nicht geändert",
         )
     }
+}
+
+/// The entries Formwerk supplies of `kind`, each with its values as `shown` makes them.
+fn supplied(
+    kind: project_kernel::CadAttributeKind,
+    shown: impl Fn(Vec<project_kernel::ParameterSetting>) -> Vec<ObjectParameter>,
+) -> Vec<SuppliedCadAttribute> {
+    project_kernel::supplied_cad_attribute_values(kind)
+        .into_iter()
+        .map(|settings| {
+            let name = settings
+                .iter()
+                .find(|setting| setting.key == "name")
+                .and_then(|setting| match &setting.value {
+                    Some(project_kernel::ParameterValue::Text(name)) => Some(name.clone()),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            SuppliedCadAttribute {
+                name,
+                values: shown(settings),
+            }
+        })
+        .collect()
 }
 
 impl From<CadAttributeKind> for project_kernel::CadAttributeKind {

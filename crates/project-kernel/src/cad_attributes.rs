@@ -10,8 +10,9 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::id_counters::IdAssignment;
+use crate::pen_sets::{complete_pens, supplied_pen_set_entries};
 use crate::validation::RECORD_SCHEMA_VERSION;
-use crate::writing::format_project_record;
+use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{ChangedRecord, ProjectSnapshot};
 
 /// The names of the supplied textures a Surface may name as `builtin:<name>`. The UI
@@ -167,7 +168,7 @@ pub(crate) const WALL_LAYER_NAME: &str = "Wand";
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
 pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind, String)> {
     let layer = ids.next_id("layer");
-    let pen_set = ids.next_id("pen-set");
+    let pen_sets = supplied_pen_set_entries(ids);
     let hatches = [(); 6].map(|()| ids.next_id("hatch"));
     let surfaces = [(); 5].map(|()| ids.next_id("surface"));
     let materials = [(); 5].map(|()| ids.next_id("material"));
@@ -183,21 +184,6 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     let [concrete, masonry, insulation, plaster, timber] = &materials;
 
     let layers = vec![json!({ "id": layer, "name": WALL_LAYER_NAME, "visible": true })];
-
-    let pens = [
-        (1, "#000000", 0.13),
-        (2, "#000000", 0.18),
-        (3, "#000000", 0.25),
-        (4, "#000000", 0.35),
-        (5, "#000000", 0.5),
-        (6, "#000000", 0.7),
-        (7, "#808080", 0.13),
-        (8, "#808080", 0.25),
-        (9, "#ffffff", 0.1),
-        (10, "#d9d9d9", 0.1),
-    ]
-    .map(|(number, color, width)| json!({ "number": number, "color": color, "width": width }));
-    let pen_sets = vec![json!({ "id": pen_set, "name": "Standard", "pens": pens })];
 
     let solid = |id: &str, name: &str, pen: u32| {
         json!({
@@ -346,7 +332,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     ]
     .into_iter()
     .zip(CadAttributeKind::STANDARD)
-    .map(|(entries, kind)| (kind, cad_file_text(&entries)))
+    .map(|(entries, kind)| (kind, cad_file_text(kind, &entries)))
     .collect()
 }
 
@@ -383,6 +369,9 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
 /// `core` of every Assembly layer ([`complete_layer_kinds`]); then `id-counters.json` if IDs
 /// were given out. Nothing for a project that has all of it. Other fields of a record keep
 /// their order.
+///
+/// Whether or not the files were there, every Pen Set gets the pens 1–255 it lacks (#184,
+/// see [`complete_pens`]).
 pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<ChangedRecord> {
     let mut ids = IdAssignment::new(snapshot);
     let has_cad_files = CadAttributeKind::STANDARD
@@ -419,6 +408,7 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
         }
     }
     records.extend(complete_layer_kinds(snapshot));
+    records.extend(complete_pens(snapshot));
     records.extend(ids.changed_record());
     records
 }
@@ -457,12 +447,24 @@ fn complete_layer_kinds(snapshot: &ProjectSnapshot) -> Option<ChangedRecord> {
     changed.then(|| ChangedRecord::new(snapshot, path, Some(format_project_record(&json))))
 }
 
-/// Text of a CAD Attribute file with `entries`.
-fn cad_file_text(entries: &[Value]) -> String {
-    format_project_record(&CadFileJson {
-        record_schema_version: RECORD_SCHEMA_VERSION,
-        entries,
-    })
+/// Text of a CAD Attribute file of `kind` with `entries`.
+fn cad_file_text(kind: CadAttributeKind, entries: &[Value]) -> String {
+    cad_record_text(
+        kind,
+        &CadFileJson {
+            record_schema_version: RECORD_SCHEMA_VERSION,
+            entries,
+        },
+    )
+}
+
+/// Text of the CAD Attribute file of `kind` with the content `json`, in the format of a
+/// Project Record; in `cad/pen-sets.json` each pen on one line (#184).
+pub(crate) fn cad_record_text(kind: CadAttributeKind, json: &impl Serialize) -> String {
+    match kind {
+        CadAttributeKind::PenSet => format_project_record_one_line_from(json, 5),
+        _ => format_project_record(json),
+    }
 }
 
 #[derive(Serialize)]

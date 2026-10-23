@@ -807,9 +807,15 @@ fn a_pen_keeps_a_field_that_is_no_column_when_its_colour_changes() {
     );
     let mut expected = before;
     expected["entries"][0]["pens"][2]["color"] = json!("#ff0000");
-    assert_eq!(
-        std::fs::read_to_string(fixture.path().join(path)).unwrap(),
-        record_text(&expected)
+    let written = std::fs::read_to_string(fixture.path().join(path)).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&written).unwrap(), expected);
+    // Each pen on its line (#184), the fields in their order.
+    assert!(
+        written.contains(
+            "\n        { \"number\": 3, \"future\": { \"pen\": 3 }, \"color\": \"#ff0000\", \"width\": 0.25 },\n"
+        ),
+        "{}",
+        &written[..800]
     );
 }
 
@@ -936,4 +942,145 @@ fn the_position_of_a_row_is_a_whole_number_from_0() {
         ),
         other => panic!("expected an invalid change, got {other:?}"),
     }
+}
+
+// --- 255 pens with a description and the supplied Pen Sets (#184) ----------------------
+
+#[test]
+fn a_pen_has_a_description_that_may_stay_empty() {
+    let pen_set = cad_attribute_parameter_list(CadAttributeKind::PenSet);
+    let ParameterKind::Table(columns) = &pen_set[1].kind else {
+        panic!("the pens of a Pen Set are a table: {:?}", pen_set[1].kind);
+    };
+    let columns: Vec<(&str, &ParameterKind, bool)> = columns
+        .iter()
+        .map(|column| (column.key.as_str(), &column.kind, column.optional))
+        .collect();
+    assert_eq!(
+        columns,
+        [
+            ("number", &ParameterKind::Integer, false),
+            ("color", &ParameterKind::Color, false),
+            ("width", &ParameterKind::Number, false),
+            ("description", &ParameterKind::Text, true),
+        ]
+    );
+    let fixture = new_project();
+    let mut pens = table(fixture.path(), "pen-set-001", "pens");
+    assert_eq!(
+        pens[4],
+        [
+            set("number", number(5.0)),
+            set("color", text("#000000")),
+            set("width", number(0.5)),
+            set("description", text("Schnitt dick")),
+            set("row", number(4.0)),
+        ]
+    );
+    pens[4] = pens[4]
+        .iter()
+        .map(|cell| {
+            if cell.key == "description" {
+                none("description")
+            } else {
+                cell.clone()
+            }
+        })
+        .collect();
+    pens[5] = with_cell(&pens[5], "description", text("Schnitt Tragwerk"));
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change("pen-set-001", vec![set("pens", rows(pens))]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        messages(&outcome)
+    );
+    let written = entry(fixture.path(), "cad/pen-sets.json", "pen-set-001");
+    assert_eq!(
+        written["pens"][4],
+        json!({ "number": 5, "color": "#000000", "width": 0.5 })
+    );
+    assert_eq!(written["pens"][5]["description"], "Schnitt Tragwerk");
+}
+
+#[test]
+fn a_new_pen_set_starts_from_one_of_the_supplied_ones() {
+    let fixture = new_project();
+    let supplied = project_kernel::supplied_cad_attribute_values(CadAttributeKind::PenSet);
+    let names = supplied
+        .iter()
+        .map(|settings| settings[0].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            set("name", text("Standard")),
+            set("name", text("Graustufen")),
+            set("name", text("Entwurf")),
+        ]
+    );
+    assert_eq!(
+        project_kernel::supplied_cad_attribute_values(CadAttributeKind::Layer),
+        Vec::<Vec<ParameterSetting>>::new()
+    );
+
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeCadAttributes(
+            supplied
+                .into_iter()
+                .map(|settings| CadAttributeEdit::Create {
+                    kind: CadAttributeKind::PenSet,
+                    settings,
+                })
+                .collect(),
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        messages(&outcome)
+    );
+    // Like the Pen Sets the new project got.
+    for (new, supplied) in [
+        ("pen-set-004", "pen-set-001"),
+        ("pen-set-005", "pen-set-002"),
+        ("pen-set-006", "pen-set-003"),
+    ] {
+        let new = entry(fixture.path(), "cad/pen-sets.json", new);
+        let supplied = entry(fixture.path(), "cad/pen-sets.json", supplied);
+        assert_eq!(new["name"], supplied["name"]);
+        assert_eq!(new["pens"], supplied["pens"]);
+    }
+}
+
+#[test]
+fn the_last_pen_set_cannot_be_deleted() {
+    let fixture = new_project();
+    let delete = |id: &str| CadAttributeEdit::Delete { id: id.to_string() };
+
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeCadAttributes(vec![
+            delete("pen-set-001"),
+            delete("pen-set-002"),
+            delete("pen-set-003"),
+        ]),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert_eq!(
+        messages(&outcome),
+        ["cad/pen-sets.json must contain at least one Pen Set"]
+    );
 }
