@@ -322,6 +322,8 @@ function mockAttributeParameters(
         physical("physical.conductivity", "Wärmeleitfähigkeit (W/mK)"),
         physical("physical.density", "Rohdichte (kg/m³)"),
         physical("physical.heatCapacity", "Wärmekapazität (J/kgK)"),
+        physical("environmental.embodiedEnergy", "Graue Energie (MJ/kg)"),
+        physical("environmental.embodiedCarbon", "CO₂-Äquivalent (kg CO₂-eq/kg)"),
       ];
     }
     case "assembly":

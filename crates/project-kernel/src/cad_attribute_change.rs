@@ -240,6 +240,13 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 physical("physical.conductivity", "Wärmeleitfähigkeit (W/mK)"),
                 physical("physical.density", "Rohdichte (kg/m³)"),
                 physical("physical.heatCapacity", "Wärmekapazität (J/kgK)"),
+                // The environmental values are optional numbers of at least 0 like the
+                // physical ones (#183).
+                physical("environmental.embodiedEnergy", "Graue Energie (MJ/kg)"),
+                physical(
+                    "environmental.embodiedCarbon",
+                    "CO₂-Äquivalent (kg CO₂-eq/kg)",
+                ),
             ]);
         }
         CadAttributeKind::Assembly => list.push(parameter(

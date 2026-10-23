@@ -127,7 +127,9 @@ fn every_kind_lists_the_fields_of_its_entries() {
             "priority",
             "physical.conductivity",
             "physical.density",
-            "physical.heatCapacity"
+            "physical.heatCapacity",
+            "environmental.embodiedEnergy",
+            "environmental.embodiedCarbon"
         ]
     );
     assert_eq!(keys(CadAttributeKind::Assembly), ["name", "layers"]);
@@ -242,6 +244,81 @@ fn a_building_material_gets_its_cut_surface_priority_and_physical_values() {
             "priority": 850,
             "physical": { "conductivity": 0.44, "heatCapacity": 1000.0 }
         })
+    );
+}
+
+#[test]
+fn a_building_material_gets_environmental_values_and_loses_them_when_left_empty() {
+    let fixture = new_project();
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change(
+            "material-001",
+            vec![
+                set("environmental.embodiedEnergy", number(1.2)),
+                set("environmental.embodiedCarbon", number(0.15)),
+            ],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        messages(&outcome)
+    );
+    let beton = entry(
+        fixture.path(),
+        "cad/building-materials.json",
+        "material-001",
+    );
+    assert_eq!(
+        beton["environmental"],
+        json!({ "embodiedEnergy": 1.2, "embodiedCarbon": 0.15 })
+    );
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change(
+            "material-001",
+            vec![
+                none("environmental.embodiedEnergy"),
+                none("environmental.embodiedCarbon"),
+            ],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    let beton = entry(
+        fixture.path(),
+        "cad/building-materials.json",
+        "material-001",
+    );
+    assert_eq!(beton.get("environmental"), None, "{beton}");
+}
+
+#[test]
+fn a_negative_environmental_value_is_blocked_with_the_kernels_message() {
+    let fixture = new_project();
+
+    let outcome = apply_change(
+        fixture.path(),
+        &change(
+            "material-001",
+            vec![set("environmental.embodiedCarbon", number(-0.5))],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert_eq!(
+        messages(&outcome),
+        [
+            "Building Material material-001 environmental.embodiedCarbon must be a number of at least 0"
+        ]
     );
 }
 

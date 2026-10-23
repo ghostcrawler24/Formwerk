@@ -12,6 +12,11 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
+import {
+  MaterialPriorityView,
+  MaterialViewSwitch,
+  type PriorityMaterial,
+} from "./MaterialPriorityView";
 import { changedSettings, fieldValue, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
@@ -110,6 +115,10 @@ interface Draft {
  * blocked or an error, it stays open and shows the core's message. While a field holds no
  * valid value, OK is greyed out. „Abbrechen“ and Escape throw everything away. It is
  * mounted only while it is open, so it loads anew every time.
+ *
+ * The editor of the Building Materials switches the right side between „Liste“ (the
+ * parameter list) and „Nach Priorität“ (#183, see {@link MaterialPriorityView}), where
+ * dragging a material sets the field „Verschneidungspriorität“ of the drafts it changes.
  */
 export function AttributeEditor({
   kind,
@@ -132,6 +141,8 @@ export function AttributeEditor({
   // Why the core did not change the attributes, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The view „Nach Priorität“ of the Building Materials (#183) instead of the parameter list.
+  const [byPriority, setByPriority] = useState(false);
   const close = () => contract.closeDialog(dialogId);
 
   useEffect(() => {
@@ -291,7 +302,27 @@ export function AttributeEditor({
           </div>
         </div>
         <div className="attribute-settings">
-          {chosen === null ? null : (
+          {kind !== "buildingMaterial" ? null : (
+            <MaterialViewSwitch byPriority={byPriority} onChange={setByPriority} />
+          )}
+          {!byPriority ? null : (
+            <MaterialPriorityView
+              materials={priorityMaterials(parameters, drafts, units)}
+              chosen={selected}
+              onChoose={setSelected}
+              onPriorities={(priorities) =>
+                setDrafts((current) =>
+                  current.map((draft) => {
+                    const priority = priorities.get(draft.key);
+                    return priority === undefined
+                      ? draft
+                      : { ...draft, form: { ...draft.form, priority: String(priority) } };
+                  }),
+                )
+              }
+            />
+          )}
+          {chosen === null || byPriority ? null : (
             <ParameterList
               parameters={parameters}
               values={chosen.values}
@@ -353,6 +384,23 @@ function totalThickness(
 /** The name a draft shows in the list: what its field „Name“ holds. */
 function nameOf(draft: Draft): string {
   return draft.form.name ?? "";
+}
+
+/** The Building Materials of `drafts` with what their field „Verschneidungspriorität“ holds. */
+function priorityMaterials(
+  parameters: readonly ParameterDefinition[],
+  drafts: readonly Draft[],
+  units: ProjectUnits,
+): PriorityMaterial[] {
+  const priority = parameters.find((parameter) => parameter.key === "priority");
+  return drafts.map((draft) => {
+    const value = priority === undefined ? undefined : fieldValue(priority, draft.form, units);
+    return {
+      key: draft.key,
+      name: nameOf(draft),
+      priority: typeof value === "number" ? value : null,
+    };
+  });
 }
 
 /**

@@ -451,10 +451,33 @@ impl EntryCheck<'_> {
                 self.error("physical values must be numbers of at least 0");
             }
         }
+        self.environmental(entry);
         self.reference(entry, "cutHatchRef", CadAttributeKind::HatchPattern, "");
         self.reference(entry, "surfaceRef", CadAttributeKind::Surface, "");
         self.pen(entry, "cutForegroundPen", false);
         self.pen(entry, "cutBackgroundPen", true);
+    }
+
+    /// The optional environmental values of a Building Material (#183), e.g.
+    /// `environmental.embodiedCarbon`, each a number of at least 0 like the physical ones.
+    fn environmental(&mut self, entry: &Value) {
+        let Some(environmental) = entry.get("environmental") else {
+            return;
+        };
+        let Some(values) = environmental.as_object() else {
+            self.error("environmental must be an object of numbers of at least 0");
+            return;
+        };
+        for (key, value) in values {
+            if !value
+                .as_f64()
+                .is_some_and(|value| value.is_finite() && value >= 0.0)
+            {
+                self.error(format_args!(
+                    "environmental.{key} must be a number of at least 0"
+                ));
+            }
+        }
     }
 
     fn assembly(&mut self, entry: &Value) {
