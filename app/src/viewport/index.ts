@@ -34,6 +34,7 @@ export {
   type ViewportContent,
   type ViewportCutPolygon,
   type ViewportHatchPattern,
+  type ViewportHatchOrientation,
   type ViewportGrid,
   type ViewportGridLine,
   type ViewportLine,

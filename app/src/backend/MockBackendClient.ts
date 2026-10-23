@@ -930,6 +930,12 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       attributeKind: "layer",
       options: MOCK_LAYERS,
     }),
+    parameter("hatchOrientation", "Ausrichtung der Schnittschraffur", "display", "choice", {
+      options: [
+        { value: "global", label: "Global" },
+        { value: "element", label: "Am Element" },
+      ],
+    }),
     // None is pen 1 and solid, as in the record (#178).
     parameter("cutContourPen", "Konturstift", "display", "integer", {
       optional: true,
@@ -963,6 +969,7 @@ const MOCK_WALL_PRESETS: MockWallParameters = {
   materialRef: null,
   assemblyRef: null,
   layerRef: MOCK_LAYERS[0].value,
+  hatchOrientation: "global",
 };
 
 /**
@@ -2088,6 +2095,7 @@ export class MockBackendClient implements BackendClient {
       cutContourPen: 1,
       cutContourLineTypeRef: null,
       inclination: 0,
+      hatchOrientation: "global",
       referenceSide: side,
       referenceLayerBoundary: null,
       referenceOffset: side === "free" ? wall.referenceOffset : null,

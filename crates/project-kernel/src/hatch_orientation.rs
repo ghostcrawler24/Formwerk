@@ -1,0 +1,89 @@
+//! Ausrichtung der Schnittschraffur (#182): `parameters.hatchOrientation` of a wall aligns
+//! the hatch of its cut areas in plan `global`, at the project origin along x (the standard,
+//! also without the field), or at the `element`, from the start of its axis along it, for an
+//! arc along its chord. Any other value is a Validation Error; the wall then aligns globally.
+
+use serde_json::Value;
+
+use crate::ProjectRecord;
+use crate::representation::string_field;
+use crate::validation::ValidationDiagnostic;
+
+/// Key of the orientation among the wall's parameters, `parameters.hatchOrientation`.
+pub(crate) const HATCH_ORIENTATION: &str = "hatchOrientation";
+
+/// How the cut hatch of a wall is aligned in plan (see the module).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HatchOrientation {
+    /// At the project origin, the pattern's x along the project's x (`global`).
+    #[default]
+    Global,
+    /// At the start of the wall's axis, the pattern's x along the axis, for an arc along its
+    /// chord, and its y to the left of it (`element`). It moves, turns and mirrors with the
+    /// axis.
+    Element,
+}
+
+impl HatchOrientation {
+    /// Both, in the order of the parameter list.
+    pub const ALL: [Self; 2] = [Self::Global, Self::Element];
+
+    /// The value in the record.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Global => "global",
+            Self::Element => "element",
+        }
+    }
+
+    /// Label in the parameter list.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Global => "Global",
+            Self::Element => "Am Element",
+        }
+    }
+
+    fn of_key(key: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|orientation| orientation.key() == key)
+    }
+}
+
+/// The orientation of the wall `json`: global without `parameters.hatchOrientation` or with a
+/// value that is neither (a Validation Error).
+pub(crate) fn wall_hatch_orientation(json: &Value) -> HatchOrientation {
+    json.get("parameters")
+        .and_then(|parameters| string_field(parameters, HATCH_ORIENTATION))
+        .and_then(HatchOrientation::of_key)
+        .unwrap_or_default()
+}
+
+/// Requires `parameters.hatchOrientation` of a wall to be missing, `global` or `element`.
+pub(crate) fn validate_wall_hatch_orientation(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    if string_field(json, "type") != Some("wall") {
+        return;
+    }
+    let Some(orientation) = json
+        .get("parameters")
+        .and_then(|parameters| parameters.get(HATCH_ORIENTATION))
+    else {
+        return;
+    };
+    if orientation
+        .as_str()
+        .and_then(HatchOrientation::of_key)
+        .is_none()
+    {
+        let id = string_field(json, "id").unwrap_or("<unknown>");
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!("wall {id} parameters.{HATCH_ORIENTATION} must be global or element"),
+        ));
+    }
+}

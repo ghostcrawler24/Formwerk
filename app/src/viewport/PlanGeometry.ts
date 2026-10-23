@@ -90,12 +90,63 @@ export function dashSegments(
 }
 
 /**
+ * How a hatch lies in plan: the origin and the axes of the pattern's own coordinates, in
+ * which its angles, spacings and offsets are measured; the point `(u, v)` of the pattern
+ * lies at `origin + u · xAxis + v · yAxis`. The axes may be turned, but also scaled or
+ * skewed (a distorted hatch).
+ */
+export interface HatchOrientation {
+  readonly origin: PlanCoordinates;
+  readonly xAxis: PlanCoordinates;
+  readonly yAxis: PlanCoordinates;
+}
+
+/** A hatch at the project origin along x and y. */
+export const GLOBAL_HATCH_ORIENTATION: HatchOrientation = {
+  origin: [0, 0],
+  xAxis: [1, 0],
+  yAxis: [0, 1],
+};
+
+/**
  * The pieces of a family of parallel lines inside `polygon` (closed, its corners without
  * repeating the first): lines in the direction `angle` (degrees, counter-clockwise from x),
- * `spacing` apart, shifted by `offset` across their direction from the project origin. Each
- * line is cut at the edges of the polygon, so a concave polygon gives several pieces per line.
+ * `spacing` apart, shifted by `offset` across their direction from the origin, all in the
+ * pattern's coordinates of `orientation` (globally the project's). Each line is cut at the
+ * edges of the polygon, so a concave polygon gives several pieces per line. Axes that lie
+ * on one line give none.
  */
 export function hatchSegments(
+  polygon: readonly PlanCoordinates[],
+  angle: number,
+  spacing: number,
+  offset: number,
+  orientation: HatchOrientation = GLOBAL_HATCH_ORIENTATION,
+): PlanSegment[] {
+  const { origin, xAxis, yAxis } = orientation;
+  const determinant = xAxis[0] * yAxis[1] - xAxis[1] * yAxis[0];
+  if (determinant === 0) {
+    return [];
+  }
+  // The polygon in the pattern's coordinates, and the pieces back in plan.
+  const inPattern = polygon.map(([x, y]): PlanCoordinates => {
+    const [dx, dy] = [x - origin[0], y - origin[1]];
+    return [
+      (dx * yAxis[1] - dy * yAxis[0]) / determinant,
+      (xAxis[0] * dy - xAxis[1] * dx) / determinant,
+    ];
+  });
+  const inPlan = ([u, v]: PlanCoordinates): PlanCoordinates => [
+    origin[0] + u * xAxis[0] + v * yAxis[0],
+    origin[1] + u * xAxis[1] + v * yAxis[1],
+  ];
+  return familySegments(inPattern, angle, spacing, offset).map(
+    ([from, to]): PlanSegment => [inPlan(from), inPlan(to)],
+  );
+}
+
+/** {@link hatchSegments} at the project origin along x and y. */
+function familySegments(
   polygon: readonly PlanCoordinates[],
   angle: number,
   spacing: number,

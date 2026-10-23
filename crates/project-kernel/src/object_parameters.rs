@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::connection::RecordEdits;
 use crate::derivation::{DEFAULT_CUT_CONTOUR_PEN, ReferenceSide, WallLayer, wall_layers};
+use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
 use crate::numerical_interpretation::{
     json_number, reference_side, resolved_wall_height, round_coordinate, wall_base_offset,
     wall_top_storey,
@@ -217,6 +218,7 @@ pub fn tool_standard_values(
                     "referenceSide" => text(ReferenceSide::Center.key()),
                     STRUCTURE => text("thickness"),
                     "layerRef" => wall_layer(snapshot).map(ParameterValue::Text),
+                    HATCH_ORIENTATION => text(HatchOrientation::Global.key()),
                     _ => None,
                 };
                 ParameterSetting {
@@ -491,6 +493,17 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
             ParameterGroup::Display,
             ParameterKind::CadAttribute(CadAttributeKind::Layer),
         ),
+        // #182: global without the field.
+        parameter(
+            HATCH_ORIENTATION,
+            "Ausrichtung der Schnittschraffur",
+            ParameterGroup::Display,
+            ParameterKind::Choice(
+                HatchOrientation::ALL
+                    .map(|orientation| ParameterOption::new(orientation.key(), orientation.label()))
+                    .to_vec(),
+            ),
+        ),
         // Pen and Line Type of the contour, also of the view lines (#178). None is pen 1
         // and solid, as in the record.
         ParameterDefinition {
@@ -604,6 +617,11 @@ fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<Param
             return Some(ParameterValue::Number(f64::from(DEFAULT_CUT_CONTOUR_PEN)));
         }
         "layerRef" => json.get(key),
+        HATCH_ORIENTATION if field(key).is_none() => {
+            return Some(ParameterValue::Text(
+                HatchOrientation::Global.key().to_string(),
+            ));
+        }
         _ if side_of_key(key).is_some() => side_surface_field(json, key),
         ARC_ANGLE => {
             return match json.pointer("/placement/arcAngle") {
@@ -991,6 +1009,10 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
         return;
     }
     let value = value.filter(|_| !(key == "inclination" && zero));
+    // Global is the standard, like a missing field: the field goes (#182).
+    let value = value.filter(|value| {
+        !(key == HATCH_ORIENTATION && value.as_str() == Some(HatchOrientation::Global.key()))
+    });
     let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) else {
         return;
     };

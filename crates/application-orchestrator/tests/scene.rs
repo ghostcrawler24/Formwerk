@@ -9,7 +9,7 @@ use application_orchestrator::{
     SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall,
     WallConnections, WallEnd, WallEndRef,
 };
-use application_orchestrator::{LineKind, SceneLine};
+use application_orchestrator::{LineKind, SceneHatchOrientation, SceneLine};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with};
@@ -486,6 +486,11 @@ fn the_floor_plan_holds_a_cut_polygon_per_layer_with_the_hatch_and_pens_of_its_m
             hatch_pattern_id: "hatch-solid".to_string(),
             foreground_pen: 1,
             background_pen: None,
+            hatch_orientation: SceneHatchOrientation {
+                origin: [0.0, 0.0],
+                x_axis: [1.0, 0.0],
+                y_axis: [0.0, 1.0],
+            },
         }
     );
     assert_eq!(

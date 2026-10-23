@@ -1221,7 +1221,11 @@ foregroundPen: number;
 /**
  * Pen number of the fill behind the pattern; `null` for a transparent background.
  */
-backgroundPen: number | null }
+backgroundPen: number | null; 
+/**
+ * How the pattern lies in plan: the wall's `hatchOrientation` (#182).
+ */
+hatchOrientation: SceneHatchOrientation }
 /**
  * A dash of a Line Type and the gap after it, in the Line Type's scale.
  */
@@ -1267,7 +1271,8 @@ surfaceId: string | null }
  */
 export type SceneHatchLine = { 
 /**
- * Direction in degrees, counter-clockwise from the x axis.
+ * Direction in degrees, counter-clockwise from the x axis of the cut polygon's
+ * `hatchOrientation` (globally the project's).
  */
 angle: number; 
 /**
@@ -1275,10 +1280,31 @@ angle: number;
  */
 spacing: number; 
 /**
- * Shift of the lines across their direction from the project origin, in the
- * pattern's scale.
+ * Shift of the lines across their direction from the origin of the cut polygon's
+ * `hatchOrientation` (globally the project origin), in the pattern's scale.
  */
 offset: number }
+/**
+ * The orientation of a hatch in plan: the origin and the axes of the pattern's own
+ * coordinates, in which its angles, spacings and offsets are measured. A point at `(u, v)`
+ * of the pattern lies at `origin + u · xAxis + v · yAxis`. Globally the project origin with
+ * x and y; at the element the start of the wall's axis, `xAxis` along the axis (for an arc
+ * along its chord) and `yAxis` to the left of it, both 1 long. Other axes, e.g. distorted
+ * ones, draw the same way.
+ */
+export type SceneHatchOrientation = { 
+/**
+ * The pattern's origin, `[x, y]` in metres.
+ */
+origin: [number, number]; 
+/**
+ * Where the pattern's x runs, `[x, y]` per unit of it.
+ */
+xAxis: [number, number]; 
+/**
+ * Where the pattern's y runs, `[x, y]` per unit of it.
+ */
+yAxis: [number, number] }
 /**
  * A Hatch Pattern (CAD Attribute) as the floor plan draws it.
  */

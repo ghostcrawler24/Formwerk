@@ -71,6 +71,7 @@ import {
   hatchSegments,
   penWidth,
   polylineSegments,
+  type HatchOrientation,
   type PlanGrid,
   type PlanSegment,
 } from "./PlanGeometry";
@@ -125,7 +126,17 @@ export interface ViewportCutPolygon {
   readonly foregroundPen: number;
   /** Pen number of the fill behind the pattern; `null`: transparent. */
   readonly backgroundPen: number | null;
+  /** How its pattern lies; without one at the project origin along x and y. */
+  readonly hatchOrientation?: ViewportHatchOrientation;
 }
+
+/**
+ * How a hatch lies in plan: the origin and the axes of the pattern's own coordinates, in
+ * which its angles, spacings and offsets are measured; the point `(u, v)` of the pattern
+ * lies at `origin + u · xAxis + v · yAxis`. Every hatch is drawn this way, with turned,
+ * scaled or skewed axes alike.
+ */
+export type ViewportHatchOrientation = HatchOrientation;
 
 /**
  * A closed outline of the floor plan in a pen: of a cut area (`"cut"`), or a view line of a
@@ -223,6 +234,8 @@ export interface ViewportPlanArea {
    * {@link ViewportPlanLine}; `null` for a solid fill.
    */
   readonly width: number | null;
+  /** The pieces of its lines as drawn, each from one edge of the area to another, in metres. */
+  readonly hatchLines: readonly PlanSegment[];
 }
 
 /**
@@ -1844,11 +1857,17 @@ export class Viewport {
         for (const family of pattern.lines) {
           const spacing = hatchLength(family.spacing, pattern.scale, pixelsPerMetre);
           spacings.push(spacing);
-          // Lines closer than a pixel would only grey the area; the background shows.
-          if (spacing * pixelsPerMetre >= 1) {
-            const offset = hatchLength(family.offset, pattern.scale, pixelsPerMetre);
-            segments.push(...hatchSegments(polygon.points, family.angle, spacing, offset));
-          }
+          // Always true, also with lines closer than a pixel (#182).
+          const offset = hatchLength(family.offset, pattern.scale, pixelsPerMetre);
+          segments.push(
+            ...hatchSegments(
+              polygon.points,
+              family.angle,
+              spacing,
+              offset,
+              polygon.hatchOrientation,
+            ),
+          );
         }
         if (segments.length > 0) {
           const stroke = strokeOf(segments, widthOf(polygon.foregroundPen));
@@ -1864,6 +1883,7 @@ export class Viewport {
         spacings,
         segments: segments.length,
         width: pattern.kind === "solid" ? null : widthOf(polygon.foregroundPen),
+        hatchLines: segments,
       });
     }
 

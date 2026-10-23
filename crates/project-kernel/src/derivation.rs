@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::connection::{WallConnections, wall_connections};
+use crate::hatch_orientation::{HatchOrientation, wall_hatch_orientation};
 use crate::intersection_group::{intersected_connections, layer_derivation_input};
 use crate::numerical_interpretation::{
     lean_across_axis, number_field, point3, resolved_wall_height, round_coordinate, wall_arc_angle,
@@ -158,6 +159,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 connections,
                 intersected_connections,
                 side_surfaces: wall_side_surfaces(snapshot, json),
+                hatch_orientation: wall_hatch_orientation(json),
             })
         })
         .collect()
@@ -216,6 +218,7 @@ pub struct WallParameters {
     metadata: DerivedOutputMetadata,
     intersected_connections: WallConnections,
     side_surfaces: BTreeMap<String, String>,
+    hatch_orientation: HatchOrientation,
 }
 
 /// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
@@ -335,6 +338,13 @@ impl WallParameters {
     /// ([`WallLayer::surface`]).
     pub fn side_surface(&self, side: &str) -> Option<&str> {
         self.side_surfaces.get(side).map(String::as_str)
+    }
+
+    /// How the hatch of the wall's cut areas is aligned in plan
+    /// (`parameters.hatchOrientation`, #182); global without one or for a value that is
+    /// neither `global` nor `element`.
+    pub fn hatch_orientation(&self) -> HatchOrientation {
+        self.hatch_orientation
     }
 }
 

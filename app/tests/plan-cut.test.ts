@@ -119,6 +119,16 @@ test("the floor plan draws each cut polygon with its hatch pattern and pens, and
       segments: 2,
       // Pen 1, 0.13 mm, would be 0.65 px at 50 px per metre: its lines draw 1 px wide.
       width: 1 / 50,
+      hatchLines: [
+        [
+          [0, -0.1],
+          [4, -0.1],
+        ],
+        [
+          [0, 0],
+          [4, 0],
+        ],
+      ],
     },
     {
       entityId: "wall-001",
@@ -129,6 +139,7 @@ test("the floor plan draws each cut polygon with its hatch pattern and pens, and
       spacings: [],
       segments: 0,
       width: null,
+      hatchLines: [],
     },
   ]);
   // Pen 3 is 0.25 mm on paper, at 1:100 0.025 m in the model.
@@ -282,4 +293,137 @@ test("a wall below the cut plane shows its view line, and a drag over it reports
   fireEvent.pointerMove(host, { buttons: 1, pointerId: 1, clientX: 500, clientY: 175 });
   fireEvent.pointerUp(host, { button: 0, pointerId: 1, clientX: 500, clientY: 175 });
   expect(onDrag.mock.calls.at(-1)?.[0].entityIds).toEqual(["wall-002"]);
+});
+
+/** A point of the plan, `[x, y]` in metres. */
+type Point = readonly [number, number];
+
+/** The orientation of a hatch: its origin and the directions of its x and y. */
+interface Orientation {
+  readonly origin: Point;
+  readonly xAxis: Point;
+  readonly yAxis: Point;
+}
+
+/**
+ * The cut of a slanted wall 0.24 m thick from `start` along (0.6, 0.8), 5 m long, in one
+ * area of lines at 0° every 0.1 m in the model, its hatch aligned at `orientation`; without
+ * one as before.
+ */
+function slantedWall(start: Point, orientation?: Orientation): ViewportScene {
+  const corner = (along: number, across: number): [number, number] => [
+    start[0] + 0.6 * along - 0.8 * across,
+    start[1] + 0.8 * along + 0.6 * across,
+  ];
+  const points = [corner(0, -0.12), corner(5, -0.12), corner(5, 0.12), corner(0, 0.12)];
+  return {
+    ...scene,
+    cutPolygons: [
+      {
+        ...scene.cutPolygons![0],
+        points,
+        backgroundPen: null,
+        ...(orientation === undefined ? {} : { hatchOrientation: orientation }),
+      },
+    ],
+    outlines: [{ entityId: "wall-001", points, pen: 3, kind: "cut" }],
+  };
+}
+
+/** The pieces of the hatch lines of the first area of the plan in `host`. */
+function hatchLines(host: HTMLElement): readonly (readonly [Point, Point])[] {
+  return viewportContent(host)!.plan!.areas[0].hatchLines;
+}
+
+test("the hatch of a slanted wall aligned at the element runs parallel to it and moves with it", () => {
+  const { viewport, host } = openViewport();
+  const atElement = (start: Point): Orientation => ({
+    origin: start,
+    xAxis: [0.6, 0.8],
+    yAxis: [-0.8, 0.6],
+  });
+
+  viewport.setScene(slantedWall([1, 2], atElement([1, 2])));
+
+  // The lines at 0° of the pattern run along the axis, 0.1 m apart: on the axis and 0.1 m
+  // to either side of it, each the whole length of the wall.
+  const before = hatchLines(host);
+  expect(before).toHaveLength(3);
+  for (const [from, to] of before) {
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+    expect(Math.abs(dx * 0.8 - dy * 0.6)).toBeLessThan(1e-9);
+    expect(Math.hypot(dx, dy)).toBeCloseTo(5, 9);
+  }
+  const across = before
+    .map(([from]) => (from[0] - 1) * -0.8 + (from[1] - 2) * 0.6)
+    .sort((a, b) => a - b);
+  expect(across[0]).toBeCloseTo(-0.1, 9);
+  expect(across[1]).toBeCloseTo(0, 9);
+  expect(across[2]).toBeCloseTo(0.1, 9);
+
+  // Moved by (0.37, −0.21), no whole number of spacings: the lines move along.
+  viewport.setScene(slantedWall([1.37, 1.79], atElement([1.37, 1.79])));
+
+  const after = hatchLines(host);
+  expect(after).toHaveLength(3);
+  after.forEach(([from, to], index) => {
+    const [beforeFrom, beforeTo] = before[index];
+    for (const [moved, original] of [
+      [from, beforeFrom],
+      [to, beforeTo],
+    ]) {
+      expect(moved[0]).toBeCloseTo(original[0] + 0.37, 9);
+      expect(moved[1]).toBeCloseTo(original[1] - 0.21, 9);
+    }
+  });
+});
+
+test("the hatch of a slanted wall aligned globally stays at the project origin, as before", () => {
+  const { viewport, host } = openViewport();
+  const global: Orientation = { origin: [0, 0], xAxis: [1, 0], yAxis: [0, 1] };
+
+  for (const orientation of [global, undefined]) {
+    for (const start of [
+      [1, 2],
+      [1.37, 1.79],
+    ] as const) {
+      viewport.setScene(slantedWall(start, orientation));
+
+      // Lines along x on whole multiples of 0.1 m, wherever the wall lies.
+      const lines = hatchLines(host);
+      expect(lines.length).toBeGreaterThan(40);
+      for (const [from, to] of lines) {
+        expect(from[1]).toBe(to[1]);
+        expect(Math.abs(from[1] / 0.1 - Math.round(from[1] / 0.1))).toBeLessThan(1e-9);
+      }
+    }
+  }
+});
+
+test("a hatch is drawn true at every zoom: lines bound to the model closer than a pixel stay", () => {
+  let pixelsPerMetre = 0;
+  const { viewport, host } = openViewport({
+    onPointer: (pointer) => {
+      pixelsPerMetre = pointer.pixelsPerMetre;
+    },
+  });
+  viewport.setScene(scene);
+
+  fireEvent.wheel(host, { deltaY: 1500, clientX: 400, clientY: 300 });
+  fireEvent.pointerMove(host, { clientX: 400, clientY: 300 });
+
+  // 0.1 m are less than a pixel now; the lines on y = −0.1 and y = 0 are still drawn.
+  expect(0.1 * pixelsPerMetre).toBeLessThan(1);
+  const area = viewportContent(host)!.plan!.areas[0];
+  expect(area.segments).toBe(2);
+  expect(area.hatchLines).toEqual([
+    [
+      [0, -0.1],
+      [4, -0.1],
+    ],
+    [
+      [0, 0],
+      [4, 0],
+    ],
+  ]);
 });

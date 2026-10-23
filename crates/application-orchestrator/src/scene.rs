@@ -17,9 +17,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, WallBody};
 use project_kernel::{
-    ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_line_types,
-    derive_pens, derive_surfaces, derive_wall_parameters, objects_on_hidden_layers,
-    objects_on_locked_layers, objects_on_wireframe_layers,
+    HatchOrientation, ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns,
+    derive_line_types, derive_pens, derive_surfaces, derive_wall_parameters,
+    objects_on_hidden_layers, objects_on_locked_layers, objects_on_wireframe_layers,
 };
 use serde::{Deserialize, Serialize};
 
@@ -163,6 +163,25 @@ pub struct SceneCutPolygon {
     pub foreground_pen: u32,
     /// Pen number of the fill behind the pattern; `null` for a transparent background.
     pub background_pen: Option<u32>,
+    /// How the pattern lies in plan: the wall's `hatchOrientation` (#182).
+    pub hatch_orientation: SceneHatchOrientation,
+}
+
+/// The orientation of a hatch in plan: the origin and the axes of the pattern's own
+/// coordinates, in which its angles, spacings and offsets are measured. A point at `(u, v)`
+/// of the pattern lies at `origin + u · xAxis + v · yAxis`. Globally the project origin with
+/// x and y; at the element the start of the wall's axis, `xAxis` along the axis (for an arc
+/// along its chord) and `yAxis` to the left of it, both 1 long. Other axes, e.g. distorted
+/// ones, draw the same way.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneHatchOrientation {
+    /// The pattern's origin, `[x, y]` in metres.
+    pub origin: [f64; 2],
+    /// Where the pattern's x runs, `[x, y]` per unit of it.
+    pub x_axis: [f64; 2],
+    /// Where the pattern's y runs, `[x, y]` per unit of it.
+    pub y_axis: [f64; 2],
 }
 
 /// A closed outline in the floor plan, drawn with a pen.
@@ -229,12 +248,13 @@ pub enum HatchScale {
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneHatchLine {
-    /// Direction in degrees, counter-clockwise from the x axis.
+    /// Direction in degrees, counter-clockwise from the x axis of the cut polygon's
+    /// `hatchOrientation` (globally the project's).
     pub angle: f64,
     /// Distance between neighbouring lines, in the pattern's scale.
     pub spacing: f64,
-    /// Shift of the lines across their direction from the project origin, in the
-    /// pattern's scale.
+    /// Shift of the lines across their direction from the origin of the cut polygon's
+    /// `hatchOrientation` (globally the project origin), in the pattern's scale.
     pub offset: f64,
 }
 
@@ -799,6 +819,7 @@ impl PlanAttributes {
                                 hatch_pattern_id: fill.hatch_pattern().to_string(),
                                 foreground_pen: fill.foreground_pen(),
                                 background_pen: fill.background_pen(),
+                                hatch_orientation: SceneHatchOrientation::of(wall),
                             });
                         }
                         outlines.push(outline(area.polygon, OutlineKind::Cut));
@@ -952,6 +973,30 @@ impl From<&project_kernel::LineType> for SceneLineType {
             scale: match line_type.scale() {
                 project_kernel::LineTypeScale::Paper => LineTypeScale::Paper,
                 project_kernel::LineTypeScale::Model => LineTypeScale::Model,
+            },
+        }
+    }
+}
+
+impl SceneHatchOrientation {
+    /// Of the hatch of `wall`'s cut areas, by its `hatchOrientation` (see the type).
+    fn of(wall: &WallParameters) -> Self {
+        let [start, end] = wall.axis();
+        let along = [end[0] - start[0], end[1] - start[1]];
+        let length = (along[0] * along[0] + along[1] * along[1]).sqrt();
+        match wall.hatch_orientation() {
+            HatchOrientation::Element if length > 0.0 => {
+                let x_axis = [along[0] / length, along[1] / length];
+                Self {
+                    origin: [start[0], start[1]],
+                    x_axis,
+                    y_axis: [-x_axis[1], x_axis[0]],
+                }
+            }
+            _ => Self {
+                origin: [0.0, 0.0],
+                x_axis: [1.0, 0.0],
+                y_axis: [0.0, 1.0],
             },
         }
     }

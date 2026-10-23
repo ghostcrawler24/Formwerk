@@ -12,6 +12,7 @@ use serde_json::Value;
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::connection::{WallEndRef, on_reference_line, wall_connections};
 use crate::derivation::{WallLayer, wall_layers};
+use crate::hatch_orientation::validate_wall_hatch_orientation;
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
     number_field, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
@@ -502,6 +503,7 @@ fn validate_object_records(
         validate_wall_reference_side(record, json, snapshot, diagnostics);
         validate_wall_inclination(record, json, diagnostics);
         validate_wall_connections(record, json, snapshot, diagnostics);
+        validate_wall_hatch_orientation(record, json, diagnostics);
     }
 }
 

@@ -73,6 +73,7 @@ pub use project_settings::{
 };
 pub use recent_projects::RecentProject;
 pub use scene::SceneFaceGroup;
+pub use scene::SceneHatchOrientation;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
     SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
