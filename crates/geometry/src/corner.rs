@@ -688,6 +688,23 @@ pub(crate) fn strip(
     sided_strip(body, start, end, z, right, left, mitre).0
 }
 
+/// Whether the strip between `right` and `left` across the axis of `body` from `start` to
+/// `end` has a length: its end lies farther along the axis than its start on one of its two
+/// faces and not nearer on the other. A notch can leave a layer none where the layer ends
+/// at an L corner, e.g. where a wall butts into it flush with the face of the corner
+/// partner (#191).
+pub(crate) fn has_length(body: &Body, start: &EndCut, end: &EndCut, right: f64, left: f64) -> bool {
+    let alongs = |cut: &EndCut| {
+        let path = cut.path(body, right, left, false);
+        [path[0].point, path[path.len() - 1].point].map(|point| body.along(point))
+    };
+    let [start_right, start_left] = alongs(start);
+    let [end_right, end_left] = alongs(end);
+    let lengths = [end_right - start_right, end_left - start_left];
+    lengths.iter().any(|&length| length >= SAME_POINT)
+        && lengths.iter().all(|&length| length > -SAME_POINT)
+}
+
 /// Which side of a [`strip`] a segment of its outline runs along.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StripSide {
@@ -740,14 +757,29 @@ pub(crate) fn sided_strip(
     for pair in start_path.windows(2).rev() {
         go(pair[0].point, pair[1].through, &mut segments);
     }
-    if let Some(Segment::Line { end } | Segment::Arc { end, .. }) = segments.last_mut() {
-        *end = first;
-    }
     let sides = std::iter::once(StripSide::Right)
         .chain(std::iter::repeat_n(StripSide::End, end_path.len() - 1))
         .chain(std::iter::once(StripSide::Left))
-        .chain(std::iter::repeat_n(StripSide::Start, start_path.len() - 1))
-        .collect();
+        .chain(std::iter::repeat_n(StripSide::Start, start_path.len() - 1));
+    // A face without length is left out, e.g. that of a layer between a wall butting into it
+    // flush with the face of a corner partner and the mitre that starts there (#191). The
+    // ends stay, so a strip without width remains degenerate.
+    let mut from = first;
+    let (mut segments, sides): (Vec<Segment>, Vec<StripSide>) = segments
+        .into_iter()
+        .zip(sides)
+        .filter(|(segment, side)| {
+            let face = matches!(side, StripSide::Right | StripSide::Left);
+            let keep = !face || distance(from, segment.end()) >= SAME_POINT;
+            if keep {
+                from = segment.end();
+            }
+            keep
+        })
+        .unzip();
+    if let Some(Segment::Line { end } | Segment::Arc { end, .. }) = segments.last_mut() {
+        *end = first;
+    }
     let profile = Profile {
         z,
         start: first,

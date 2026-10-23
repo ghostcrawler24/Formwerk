@@ -1,0 +1,26 @@
+{
+  "id": "wall-inner-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Masonry Wall Inside",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "end": [{ "wallRef": "wall-exterior-001", "end": "body" }]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [3.76, 3.0, 0.0],
+      [3.76, 0.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24,
+    "materialRef": "material-masonry"
+  }
+}

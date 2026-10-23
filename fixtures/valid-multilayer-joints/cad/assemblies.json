@@ -1,0 +1,14 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "assembly-exterior-wall",
+      "name": "Außenwand",
+      "layers": [
+        { "materialRef": "material-white-plaster", "thickness": 0.015, "kind": "finish" },
+        { "materialRef": "material-concrete", "thickness": 0.2, "kind": "core" },
+        { "materialRef": "material-white-plaster", "thickness": 0.015, "kind": "finish" }
+      ]
+    }
+  ]
+}

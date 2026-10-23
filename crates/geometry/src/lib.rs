@@ -316,8 +316,10 @@ impl WallBody {
     /// plane: its footprint moved across the axis by its lean up to the plane, and its
     /// outline below the plane spans its bottom and its top. An inclined axis has no plan
     /// cut. A layer cut away where a wall butts into it at a T joint has one area per piece;
-    /// neighbouring layers of the same Building Material are one area only if they are cut
-    /// away alike.
+    /// a piece the notch leaves no length has none (the butting wall lies flush with the
+    /// face at which the layer ends at an L corner), and no area has a side without length
+    /// (#191). Neighbouring layers of the same Building Material are one area only if they
+    /// are cut away alike.
     pub fn plan_cut(&self, cut_z: f64) -> Result<PlanCut, GeometryError> {
         let footprint = match self.section(cut_z)? {
             Section::Above => return Ok(PlanCut::Above),
@@ -540,7 +542,7 @@ impl Footprint {
     /// where the notches of the layer `layer` cut it away, along the axis; a piece that the
     /// notches leave no length is dropped.
     fn pieces(&self, right: f64, left: f64, layer: usize) -> Vec<Profile> {
-        self.piece_ends(layer)
+        self.piece_ends(right, left, layer)
             .iter()
             .map(|(start, end)| corner::strip(&self.body, start, end, self.z, right, left, false))
             .collect()
@@ -556,15 +558,16 @@ impl Footprint {
         layer: usize,
         faces: &[String; 2],
     ) -> Vec<(Profile, FaceNames)> {
-        self.piece_ends(layer)
+        self.piece_ends(right, left, layer)
             .iter()
             .map(|(start, end)| self.named_strip(start, end, right, left, faces))
             .collect()
     }
 
-    /// The cuts at the start and the end of each piece the notches of the layer `layer`
-    /// leave, along the axis.
-    fn piece_ends(&self, layer: usize) -> Vec<(EndCut, EndCut)> {
+    /// The cuts at the start and the end of each piece of the strip between `right` and
+    /// `left` across the axis that the notches of the layer `layer` leave, along the axis;
+    /// a piece without length on the strip ([`corner::has_length`]) is dropped.
+    fn piece_ends(&self, right: f64, left: f64, layer: usize) -> Vec<(EndCut, EndCut)> {
         let notches: Vec<&Notch> = self
             .notches
             .iter()
@@ -580,7 +583,7 @@ impl Footprint {
         starts
             .into_iter()
             .zip(ends)
-            .filter(|(start, end)| start.along() < end.along())
+            .filter(|(start, end)| corner::has_length(&self.body, start, end, right, left))
             .collect()
     }
 

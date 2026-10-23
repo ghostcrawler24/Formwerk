@@ -1,0 +1,35 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "surface-concrete",
+      "name": "Beton",
+      "color": "#a6a6a6",
+      "texture": null,
+      "textureSize": [1.0, 1.0],
+      "roughness": 0.9,
+      "metalness": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "id": "surface-plaster",
+      "name": "Putz",
+      "color": "#f5f5f0",
+      "texture": null,
+      "textureSize": [1.0, 1.0],
+      "roughness": 0.8,
+      "metalness": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "id": "surface-masonry",
+      "name": "Mauerwerk",
+      "color": "#b5651d",
+      "texture": null,
+      "textureSize": [0.5, 0.25],
+      "roughness": 0.9,
+      "metalness": 0.0,
+      "transparency": 0.0
+    }
+  ]
+}

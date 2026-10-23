@@ -5,7 +5,7 @@
 //! layers they cross are cut away there. A core layer wins against a finish whatever their
 //! priorities (#179).
 
-use geometry::{CutArea, LayerKind, PlanCut, Solid, WallBody, WallEnd, WallTee};
+use geometry::{CutArea, LayerKind, PlanCut, Solid, WallBody, WallCorner, WallEnd, WallTee};
 
 /// A wall on z = 0 from `start` to `end`, 3 m high, with the layers `(thickness, priority)`
 /// from its left face to its right one, each of the Building Material `material-<index>`,
@@ -268,6 +268,85 @@ fn a_finish_reaches_through_other_layers_of_lower_priority_as_before() {
             &[[3.08, 3.0], [3.08, -0.125], [3.1, -0.125], [3.1, 3.0]],
             &[[2.92, 3.0], [2.92, 0.125], [3.08, 0.125], [3.08, 3.0]],
             &[[2.9, 3.0], [2.9, -0.125], [2.92, -0.125], [2.92, 3.0]],
+        ],
+    );
+}
+
+/// A multi-layer wall along x to its L corner at (4, 0) with `partner`, which runs up from
+/// there, and a wall of one layer (0.24, core of priority 300) butting into it from above,
+/// its axis at x = `butting_x`: the two of them as each sees its joints. The multi-layer
+/// wall has plaster (0.02, finish, priority 100) on its left face (+y), inside the corner,
+/// and a core (0.2, priority 500); its faces lie at y = 0.11, 0.09 and -0.11.
+fn tee_beside_a_corner(partner: &WallBody, butting_x: f64) -> (WallBody, WallBody) {
+    let through = with_kinds(
+        wall("wall-a", [0.0, 0.0], [4.0, 0.0], &[(0.02, 100), (0.2, 500)]),
+        &[LayerKind::Finish, LayerKind::Core],
+    );
+    let butting = with_kinds(
+        wall("wall-c", [butting_x, 3.0], [butting_x, 0.0], &[(0.24, 300)]),
+        &[LayerKind::Core],
+    );
+    let (mut through, butting) = connect(&through, &butting, WallEnd::End);
+    through.corners.push(WallCorner {
+        end: WallEnd::End,
+        partner: partner.clone(),
+        partner_end: WallEnd::Start,
+    });
+    (through, butting)
+}
+
+#[test]
+fn a_wall_butting_flush_with_the_inner_face_of_the_corner_partner_leaves_no_empty_piece() {
+    // The partner is concrete (0.24, core of priority 900) around its axis x = 4, its inner
+    // face at x = 3.88; the butting wall lies flush against it, its faces at x = 3.64 and
+    // 3.88 (#191).
+    let partner = with_kinds(
+        wall("wall-b", [4.0, 0.0], [4.0, 3.0], &[(0.24, 900)]),
+        &[LayerKind::Core],
+    );
+    let (through, butting) = tee_beside_a_corner(&partner, 3.76);
+
+    // The plaster ends at the partner's inner face, and the butting wall passes it up to the
+    // core right there: the plaster keeps its piece left of the butting wall and none of no
+    // length right of it; the core runs to the partner.
+    assert_polygons(
+        &cut_polygons(&through),
+        &[
+            &[[0.0, 0.09], [3.64, 0.09], [3.64, 0.11], [0.0, 0.11]],
+            &[[0.0, -0.11], [3.88, -0.11], [3.88, 0.09], [0.0, 0.09]],
+        ],
+    );
+    assert_polygons(
+        &cut_polygons(&butting),
+        &[&[[3.64, 3.0], [3.64, 0.09], [3.88, 0.09], [3.88, 3.0]]],
+    );
+    let plaster_area = layer_areas(&through)[0];
+    assert!((plaster_area - 0.02 * 3.64).abs() < 1e-9, "{plaster_area}");
+}
+
+#[test]
+fn the_piece_of_a_layer_between_a_flush_butting_wall_and_the_mitre_is_a_triangle() {
+    // The partner has the layers of the through wall (plaster inside the corner), around its
+    // axis x = 4: the plasters meet on the mitre from (3.89, 0.11) to (3.91, 0.09). The
+    // butting wall lies flush against the partner's inner face x = 3.89 (#191).
+    let partner = with_kinds(
+        wall("wall-b", [4.0, 0.0], [4.0, 3.0], &[(0.02, 100), (0.2, 500)]),
+        &[LayerKind::Finish, LayerKind::Core],
+    );
+    let (through, _) = tee_beside_a_corner(&partner, 3.77);
+
+    // Right of the butting wall the plaster keeps the triangle up to the mitre, without a
+    // side of no length on its left face.
+    let plaster: Vec<Vec<[f64; 2]>> = cut_areas(&through)
+        .into_iter()
+        .filter(|area| area.layers == [0])
+        .map(|area| area.polygon)
+        .collect();
+    assert_polygons(
+        &plaster,
+        &[
+            &[[0.0, 0.09], [3.65, 0.09], [3.65, 0.11], [0.0, 0.11]],
+            &[[3.89, 0.09], [3.91, 0.09], [3.89, 0.11]],
         ],
     );
 }

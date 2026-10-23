@@ -14,8 +14,8 @@ use git2::Repository;
 
 mod support;
 use support::{
-    ProjectFixture, UserDataFolder, hide_machine_git_configuration, history, orchestrator_with,
-    set_test_author,
+    ProjectFixture, UserDataFolder, fixture_project, hide_machine_git_configuration, history,
+    orchestrator_with, set_test_author,
 };
 
 #[test]
@@ -85,6 +85,69 @@ fn after_a_model_commit_and_reopening_from_the_recent_projects_the_wall_is_in_th
     assert_eq!(
         history(&Repository::open(folder.path()).unwrap()),
         ["Erste Wand\n"]
+    );
+}
+
+#[test]
+fn at_l_and_t_joints_of_walls_of_several_layers_and_of_one_layer_each_cut_area_shows_its_material()
+{
+    // The fixture (#191): the exterior wall (plaster, concrete core, plaster; faces at
+    // y = 0.115, 0.1, -0.1, -0.115) along x to its L corner with a masonry wall of one layer
+    // (core, 0.24, up from (4, 0)); a masonry wall butts into it from above, flush with the
+    // inner face x = 3.88 of the corner; a second exterior wall butts into the masonry wall
+    // from the right at y = 1.5.
+    let user_data = UserDataFolder::new();
+    let project = fixture_project("valid-multilayer-joints");
+    let mut orchestrator = orchestrator(&user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.diagnostics, [], "the fixture is valid");
+    assert_eq!(state.geometry_hints, [], "the engine builds every wall");
+    let extent = |points: &[[f64; 2]]| {
+        let range = |axis: usize| {
+            let values = points.iter().map(|point| point[axis] + 0.0);
+            let min = values.clone().fold(f64::INFINITY, f64::min);
+            let max = values.fold(f64::NEG_INFINITY, f64::max);
+            format!("{min:.3}..{max:.3}")
+        };
+        format!("{} × {}", range(0), range(1))
+    };
+    // Per cut area: wall, layers, Hatch Pattern, foreground/background pen, extent in x × y.
+    let mut areas: Vec<String> = state.scenes[0]
+        .cut_polygons
+        .iter()
+        .map(|polygon| {
+            format!(
+                "{} {:?} {} {}/{:?} {}",
+                polygon.entity_id,
+                polygon.layers,
+                polygon.hatch_pattern_id,
+                polygon.foreground_pen,
+                polygon.background_pen,
+                extent(&polygon.points)
+            )
+        })
+        .collect();
+    areas.sort();
+    assert_eq!(
+        areas,
+        [
+            // The masonry runs through the inner plaster up to the concrete, which runs
+            // through it to its outer face; the concrete of the second exterior wall runs
+            // through it, its plasters end at it.
+            "wall-corner-001 [0] hatch-cross 1/Some(9) 3.880..4.120 × 0.100..1.400",
+            "wall-corner-001 [0] hatch-cross 1/Some(9) 3.880..4.120 × 1.600..3.000",
+            // The inner plaster ends at the masonry, left of the masonry wall butting into it.
+            "wall-exterior-001 [0] hatch-solid 1/None 0.000..3.640 × 0.100..0.115",
+            "wall-exterior-001 [1] hatch-diagonal 1/Some(9) 0.000..4.120 × -0.100..0.100",
+            "wall-exterior-001 [2] hatch-solid 1/None 0.000..4.120 × -0.115..-0.100",
+            "wall-exterior-002 [0] hatch-solid 1/None 4.120..7.000 × 1.385..1.400",
+            "wall-exterior-002 [1] hatch-diagonal 1/Some(9) 3.880..7.000 × 1.400..1.600",
+            "wall-exterior-002 [2] hatch-solid 1/None 4.120..7.000 × 1.600..1.615",
+            "wall-inner-001 [0] hatch-cross 1/Some(9) 3.640..3.880 × 0.100..3.000",
+        ],
+        "each cut area with the hatch and pens of its Building Material, none missing or twice"
     );
 }
 

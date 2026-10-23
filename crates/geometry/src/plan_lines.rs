@@ -46,7 +46,7 @@ pub(crate) fn cut_lines(footprint: &Footprint, groups: &[CutGroup]) -> Vec<PlanL
         .iter()
         .map(|group| {
             footprint
-                .piece_ends(group.layers[0])
+                .piece_ends(group.right(), group.left(), group.layers[0])
                 .into_iter()
                 .filter_map(|(start, end)| Piece::of(body, start, end, group))
                 .collect()
