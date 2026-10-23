@@ -123,8 +123,9 @@ interface Draft {
  * components and other entries use it; while that is more than none, „Löschen“ is greyed
  * out, as it is for the last Pen Set. For a kind with supplied entries (Pen Sets, #184),
  * „Neu“ starts from the one chosen in its menu (see {@link NewEntryButton}). The editor of
- * the Surfaces has „Katalog“ instead, which closes it (without its changes) and shows the
- * panel „Oberflächen-Katalog“ (#189).
+ * the Surfaces has „Katalog“ instead, which closes it and shows the panel
+ * „Oberflächen-Katalog“ (#189); with unsaved changes it asks first: „Übernehmen“ (like OK,
+ * then the panel), „Verwerfen“ or „Abbrechen“ (stay, #211).
  *
  * Everything stays in the editor until OK, which sends every new, changed and deleted entry
  * as one `changeCadAttributes`, the Undo Step „Attribute ändern“; without a change it only
@@ -166,6 +167,8 @@ export function AttributeEditor({
   // Why the core did not change the attributes, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // „Katalog“ asks what to do with unsaved changes (#211).
+  const [asking, setAsking] = useState(false);
   // The view „Nach Priorität“ of the Building Materials (#183) instead of the parameter list.
   const [byPriority, setByPriority] = useState(false);
   const close = () => contract.closeDialog(dialogId);
@@ -237,13 +240,14 @@ export function AttributeEditor({
     setSelected(rest[Math.min(index, rest.length - 1)]?.key ?? null);
   }
 
-  async function confirm(event: FormEvent) {
-    event.preventDefault();
+  /** Sends the changes like OK; `after` runs once the editor has closed. */
+  async function accept(after?: () => void) {
     if (busy || edits === null) {
       return;
     }
     if (edits.length === 0) {
       close();
+      after?.();
       return;
     }
     setBusy(true);
@@ -253,14 +257,22 @@ export function AttributeEditor({
       const handleChange = changeHandler(onChanged, setRefusal);
       if (handleChange(await backend.changeCadAttributes(edits)) === "accepted") {
         close();
+        after?.();
       }
     } finally {
       setBusy(false);
     }
   }
 
+  function confirm(event: FormEvent) {
+    event.preventDefault();
+    void accept();
+  }
+
+  const showCatalogue = () => contract.showPanel(SURFACE_CATALOG_PANEL);
+
   return (
-    <form className="dialog-form attribute-form" onSubmit={(event) => void confirm(event)}>
+    <form className="dialog-form attribute-form" onSubmit={confirm}>
       <div className="attribute-editor">
         <div className="attribute-entries">
           <input
@@ -330,8 +342,13 @@ export function AttributeEditor({
                 className="btn"
                 title="Oberflächen-Katalog: mitgelieferte Oberflächen übernehmen"
                 onClick={() => {
+                  // Unsaved changes (or a field without a valid value) are asked about first.
+                  if (edits === null || edits.length > 0) {
+                    setAsking(true);
+                    return;
+                  }
                   close();
-                  contract.showPanel(SURFACE_CATALOG_PANEL);
+                  showCatalogue();
                 }}
               >
                 Katalog
@@ -379,6 +396,37 @@ export function AttributeEditor({
           )}
         </div>
       </div>
+      {!asking ? null : (
+        <div className="dialog-ask" role="alertdialog" aria-label="Ungespeicherte Änderungen">
+          <p>Der Editor hat ungespeicherte Änderungen.</p>
+          <div className="dialog-buttons">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy || edits === null}
+              onClick={() => {
+                setAsking(false);
+                void accept(showCatalogue);
+              }}
+            >
+              Übernehmen
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                close();
+                showCatalogue();
+              }}
+            >
+              Verwerfen
+            </button>
+            <button type="button" className="btn" onClick={() => setAsking(false)}>
+              Abbrechen
+            </button>
+          </div>
+        </div>
+      )}
       {refusal === null ? null : (
         <p className="dialog-refusal" role="alert">
           {refusal}

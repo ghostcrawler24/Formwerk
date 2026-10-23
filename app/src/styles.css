@@ -1154,6 +1154,14 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* The question of a dialog about unsaved changes (#211), above its buttons. */
+.dialog-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
 /* The buttons of a dialog at the bottom right, the one that does it first. */
 .dialog-buttons {
   display: flex;
