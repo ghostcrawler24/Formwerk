@@ -23,7 +23,8 @@ use crate::numerical_interpretation::{
 };
 use crate::reference_side_switch::move_reference_lines;
 use crate::side_surfaces::{
-    side_of_key, side_surface_field, side_surface_parameters, write_side_surface,
+    SEPARATE_SIDES, separate_sides, side_of_key, side_surface_field, side_surface_parameters,
+    write_separate_sides, write_side_surface,
 };
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -238,6 +239,7 @@ pub fn tool_standard_values(
                     STRUCTURE => text("thickness"),
                     "layerRef" => wall_layer(snapshot).map(ParameterValue::Text),
                     HATCH_ORIENTATION => text(HatchOrientation::Global.key()),
+                    SEPARATE_SIDES => Some(ParameterValue::Switch(false)),
                     _ => None,
                 };
                 ParameterSetting {
@@ -634,7 +636,7 @@ fn values_of(
 /// The value of the wall parameter `key` in the record `json`. A missing `baseOffset` is 0,
 /// and so is a missing `topOffset` of a wall with Top Storey; the height of such a wall is
 /// the one resolved from its Top Storey. A missing `cutContourPen` is pen 1. A side's
-/// Surface stands in `parameters.sideSurfaces`.
+/// Surface stands in `parameters.sideSurfaces`; „Seiten einzeln“ is on while one does (#196).
 fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<ParameterValue> {
     let parameters = json.get("parameters");
     let field = |key: &str| parameters.and_then(|parameters| parameters.get(key));
@@ -675,6 +677,7 @@ fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<Param
             ));
         }
         _ if side_of_key(key).is_some() => side_surface_field(json, key),
+        SEPARATE_SIDES => return Some(ParameterValue::Switch(separate_sides(json))),
         ARC_ANGLE => {
             return match json.pointer("/placement/arcAngle") {
                 None => Some(ParameterValue::Number(0.0)),
@@ -737,7 +740,9 @@ pub(crate) fn change_object_parameters(
             write(json, setting, height);
         }
         let values = values_of(snapshot, &list, json);
-        for setting in settings {
+        // Emptying a field never conflicts, e.g. the last side of a wall, which turns
+        // „Seiten einzeln“ off (#196).
+        for setting in settings.iter().filter(|setting| setting.value.is_some()) {
             check_condition(&list, &values, id, &setting.key)?;
         }
     }
@@ -1030,6 +1035,15 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
     if let Some(side) = side_of_key(key) {
         if let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) {
             write_side_surface(parameters, side, value);
+        }
+        return;
+    }
+    if key == SEPARATE_SIDES {
+        if let (Some(parameters), Some(ParameterValue::Switch(separate))) = (
+            object.get_mut("parameters").and_then(Value::as_object_mut),
+            &setting.value,
+        ) {
+            write_separate_sides(parameters, *separate);
         }
         return;
     }

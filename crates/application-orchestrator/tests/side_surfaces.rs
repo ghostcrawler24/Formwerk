@@ -234,3 +234,62 @@ fn a_new_wall_takes_the_sides_of_the_presets_and_a_surface_the_project_lacks_fal
         )
     );
 }
+
+#[test]
+fn a_surface_for_all_sides_shows_on_every_side_and_a_side_goes_before_it() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    project.write("cad/surfaces.json", SURFACES);
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+
+    let changed = orchestrator
+        .change_object_parameters(
+            &["wall-assembly-001".to_string()],
+            &[set("surface", "surface-wood")],
+        )
+        .unwrap();
+
+    assert_eq!(changed.status, ChangeStatus::Accepted);
+    assert_eq!(
+        groups(&changed.state, 0),
+        [
+            ("bottom", Some("surface-wood")),
+            ("boundary-1", Some("surface-plaster")),
+            ("end", Some("surface-wood")),
+            ("left", Some("surface-wood")),
+            ("start", Some("surface-wood")),
+            ("top", Some("surface-wood")),
+        ],
+        "Oberfläche für alle Seiten (#196): every side, the inside keeps its material"
+    );
+    assert_eq!(
+        groups(&changed.state, 2),
+        [
+            ("bottom", Some("surface-wood")),
+            ("boundary-2", Some("surface-plaster")),
+            ("end", Some("surface-wood")),
+            ("right", Some("surface-wood")),
+            ("start", Some("surface-wood")),
+            ("top", Some("surface-wood")),
+        ]
+    );
+
+    // A side beside all sides, as in a file edited by hand.
+    let path = "objects/wall-assembly-001/object.json";
+    let mut json: Value =
+        serde_json::from_str(&std::fs::read_to_string(project.path().join(path)).unwrap()).unwrap();
+    json["parameters"]["sideSurfaces"] = json!({ "top": "surface-concrete" });
+    project.write(
+        path,
+        format!("{}\n", serde_json::to_string_pretty(&json).unwrap()),
+    );
+    let reopened = orchestrator.open_project(project.path()).unwrap();
+
+    let layer = groups(&reopened, 0);
+    assert!(
+        layer.contains(&("top", Some("surface-concrete"))),
+        "{layer:?}"
+    );
+    assert!(layer.contains(&("left", Some("surface-wood"))), "{layer:?}");
+}

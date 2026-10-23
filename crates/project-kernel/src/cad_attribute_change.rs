@@ -703,7 +703,7 @@ fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
 /// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`,
 /// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
-/// `parameters.sideSurfaces`) and of other entries (a Building Material's `cutHatchRef` and
+/// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
 /// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
 /// Assembly's layers) that reference it, each counted once. An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
@@ -726,6 +726,7 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                 parameter("assemblyRef"),
                 parameter("cutContourLineTypeRef"),
                 parameter("boundaryLineTypeRef"),
+                parameter("surface"),
             ]
             .into_iter()
             .flatten()

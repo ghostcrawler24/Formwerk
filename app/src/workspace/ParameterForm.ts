@@ -134,6 +134,25 @@ export function withWallSides(
   return sides;
 }
 
+/** The key of the switch „Seiten einzeln“ of a wall and of its Surface „Alle Seiten“ (#196). */
+const SEPARATE_SIDES = "separateSides";
+const ALL_SIDES = "surface";
+
+/**
+ * `form` with `text` entered into the field `key`. Switching „Seiten einzeln“ of a wall on
+ * (#196) fills every side with what „Alle Seiten“ holds; switching it off asks nothing:
+ * „Alle Seiten“ holds again, and the sides, which then do not apply, are not sent.
+ */
+export function editedForm(form: ParameterForm, key: string, text: string): ParameterForm {
+  const edited = { ...form, [key]: text };
+  if (key === SEPARATE_SIDES && text === "true") {
+    for (const side of Object.keys(form).filter((field) => field.startsWith("sideSurfaces."))) {
+      edited[side] = form[ALL_SIDES] ?? "";
+    }
+  }
+  return edited;
+}
+
 /** Shown in an empty field whose components have different values. */
 export const VARIED = "verschieden";
 

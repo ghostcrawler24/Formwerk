@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::representation::{cad_entries, string_field};
-use crate::side_surfaces::{SIDE_SURFACES, WALL_SIDES};
+use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, WALL_SIDES};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
 use crate::{
     BUILTIN_TEXTURES, CadAttributeKind, Criterion, LayerKind, ProjectRecord, ProjectSnapshot,
@@ -90,7 +90,7 @@ pub(crate) fn validate_cad_records(
 /// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef`,
 /// `parameters.cutContourPen`, `parameters.boundaryPen` (#180), the Line Types
 /// (`parameters.cutContourLineTypeRef`, #178, `parameters.boundaryLineTypeRef`, #180) and
-/// `parameters.sideSurfaces` where they are given.
+/// `parameters.surface` (#196) and `parameters.sideSurfaces` where they are given.
 pub(crate) fn validate_object_cad_references(
     record: &ProjectRecord,
     json: &Value,
@@ -158,6 +158,21 @@ pub(crate) fn validate_object_cad_references(
             ))),
             None => diagnostics.push(error(format!(
                 "{object_type} {id} parameters.{field} must be the ID of a {}",
+                kind.label()
+            ))),
+        }
+    }
+    // The Surface of all sides (#196).
+    if let Some(target) = parameters.get(ALL_SIDES) {
+        let kind = CadAttributeKind::Surface;
+        match target.as_str() {
+            Some(target) if resolves(snapshot, target, kind) => {}
+            Some(target) => diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{ALL_SIDES} references missing {} {target}",
+                kind.label()
+            ))),
+            None => diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{ALL_SIDES} must be the ID of a {}",
                 kind.label()
             ))),
         }

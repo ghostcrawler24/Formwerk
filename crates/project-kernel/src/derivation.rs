@@ -16,7 +16,7 @@ use crate::representation::{
     deduplicate_preserving_order, object_host_reference, string_field,
     view_object_reference_groups,
 };
-use crate::side_surfaces::side_surface_ids;
+use crate::side_surfaces::{WALL_SIDES, all_sides_surface_id, side_surface_ids};
 
 const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v4";
 
@@ -192,7 +192,7 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
 /// builds the wall from them without reading Project Records. `metadata().cache_key()` is
 /// the wall's ID plus the hash of its Project Record's text, of the entries of its
 /// Assembly, Building Materials and their Surfaces and of the Surfaces of its sides
-/// (`parameters.sideSurfaces`), of the ID and elevation of its Base
+/// (`parameters.sideSurfaces`, `parameters.surface`), of the ID and elevation of its Base
 /// and Top Storey, and of the Project Record, CAD entries and Storeys of every wall it is
 /// connected to (its corners depend on them): it changes whenever one of them changes, and only then.
 /// Since #173 it also holds the intersection group and the visibility of the Layer of the
@@ -340,10 +340,11 @@ impl WallParameters {
         &self.intersected_connections
     }
 
-    /// ID of the Surface `parameters.sideSurfaces` gives the side `side` of the wall (#187):
+    /// ID of the Surface `parameters.sideSurfaces` gives the side `side` of the wall (#187),
+    /// else the one `parameters.surface` gives all sides (#196):
     /// `left` (the left face of the first layer), `right` (the right face of the last one),
     /// `start`, `end`, `top` or `bottom` (those of every layer), the names of the faces in
-    /// the geometry (ADR 0007). `None` for a side without one or whose Surface does not
+    /// the geometry (ADR 0007). `None` for a side without either or whose Surface does not
     /// exist, and for every other face: they show the Surface of their layer
     /// ([`WallLayer::surface`]).
     pub fn side_surface(&self, side: &str) -> Option<&str> {
@@ -1482,11 +1483,14 @@ fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
                 .and_then(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
         );
     }
-    // The Surfaces of the sides (#187): whether they exist decides what a side shows.
+    // The Surfaces of the sides (#187) and of all sides (#196): whether they exist decides
+    // what a side shows.
     entries.extend(
         side_surface_ids(json)
             .into_iter()
-            .filter_map(|(_, surface)| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
+            .map(|(_, surface)| surface)
+            .chain(all_sides_surface_id(json))
+            .filter_map(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
     );
     entries
         .iter()
@@ -1494,15 +1498,25 @@ fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
         .collect()
 }
 
-/// The Surface of each side of the wall `json` that `parameters.sideSurfaces` names and the
-/// project has, by side (see [`WallParameters::side_surface`]).
+/// The Surface of each side of the wall `json` that the project has, by side (see
+/// [`WallParameters::side_surface`]): the one `parameters.sideSurfaces` names for the side,
+/// else that of all sides, `parameters.surface` (#196).
 fn wall_side_surfaces(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, String> {
-    side_surface_ids(json)
-        .into_iter()
-        .filter(|(_, surface)| {
-            cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some()
+    let exists =
+        |surface: &&str| cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some();
+    let sides = side_surface_ids(json);
+    let all_sides = all_sides_surface_id(json).filter(exists);
+    WALL_SIDES
+        .iter()
+        .filter_map(|(side, _)| {
+            let own = sides
+                .iter()
+                .find(|(name, _)| name == side)
+                .map(|(_, surface)| *surface)
+                .filter(exists);
+            own.or(all_sides)
+                .map(|surface| (side.to_string(), surface.to_string()))
         })
-        .map(|(side, surface)| (side.to_string(), surface.to_string()))
         .collect()
 }
 

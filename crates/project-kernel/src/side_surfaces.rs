@@ -8,14 +8,29 @@
 //! the left face of the first layer, `right` the right face of the last one, `start`, `end`,
 //! `top` and `bottom` those of every layer. Faces inside the wall (`boundary-<n>`, `notch`)
 //! keep the Surface of their Building Material.
+//!
+//! Oberfläche für alle Seiten (#196): `parameters.surface` gives every side the same Surface,
+//! one line in the record; a side in `sideSurfaces` goes before it, and without both the side
+//! shows the Building Material of its layer. The switch „Seiten einzeln“ (`separateSides`) is
+//! no field of the record: a wall with sides has it on. Switched on, the common Surface goes
+//! (the dialog fills the sides with it); switched off, the sides go.
 
 use serde_json::{Map, Value};
 
 use crate::cad_attributes::CadAttributeKind;
-use crate::object_parameters::{ParameterDefinition, ParameterGroup, ParameterKind};
+use crate::object_parameters::{
+    ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind, ParameterValue,
+};
 
 /// Name of the object of the sides in `parameters`.
 pub(crate) const SIDE_SURFACES: &str = "sideSurfaces";
+
+/// Name of the Surface of all sides in `parameters` (#196).
+pub(crate) const ALL_SIDES: &str = "surface";
+
+/// Key of the switch „Seiten einzeln“ (#196), no field of the record: on while the wall has
+/// sides in [`SIDE_SURFACES`].
+pub(crate) const SEPARATE_SIDES: &str = "separateSides";
 
 /// The sides of a wall that can have a Surface of their own, with the label of their field,
 /// in the order of the parameter list and of the record.
@@ -28,25 +43,61 @@ pub(crate) const WALL_SIDES: [(&str, &str); 6] = [
     ("bottom", "Unten"),
 ];
 
-/// The parameters of the group „Oberflächen“: per side of [`WALL_SIDES`] a field
-/// `sideSurfaces.<side>` with the ID of a Surface, empty for the Surface of the Building
-/// Material. Which side is „außen“ follows the Reference Side; the UI labels them so.
+/// The parameters of the group „Oberflächen“: „Alle Seiten“ ([`ALL_SIDES`]) while
+/// „Seiten einzeln“ ([`SEPARATE_SIDES`]) is off, then the switch, then while it is on per side
+/// of [`WALL_SIDES`] a field `sideSurfaces.<side>`, each with the ID of a Surface, empty for
+/// the Surface of the Building Material. Which side is „außen“ follows the Reference Side;
+/// the UI labels them so.
 pub(crate) fn side_surface_parameters() -> Vec<ParameterDefinition> {
-    WALL_SIDES
-        .iter()
-        .map(|(side, label)| ParameterDefinition {
-            key: format!("{SIDE_SURFACES}.{side}"),
-            label: label.to_string(),
-            group: ParameterGroup::Surfaces,
-            kind: ParameterKind::CadAttribute(CadAttributeKind::Surface),
-            optional: true,
-            min: None,
-            max: None,
-            condition: None,
-            use_with: None,
-            grid: None,
-        })
+    let surface = |key: String, label: &str, separate: bool| ParameterDefinition {
+        key,
+        label: label.to_string(),
+        group: ParameterGroup::Surfaces,
+        kind: ParameterKind::CadAttribute(CadAttributeKind::Surface),
+        optional: true,
+        min: None,
+        max: None,
+        condition: Some(ParameterCondition {
+            key: SEPARATE_SIDES.to_string(),
+            values: vec![Some(ParameterValue::Switch(true))],
+            negated: !separate,
+        }),
+        use_with: None,
+        grid: None,
+    };
+    let switch = ParameterDefinition {
+        kind: ParameterKind::Switch,
+        optional: false,
+        condition: None,
+        ..surface(SEPARATE_SIDES.to_string(), "Seiten einzeln", true)
+    };
+    [surface(ALL_SIDES.to_string(), "Alle Seiten", false), switch]
+        .into_iter()
+        .chain(
+            WALL_SIDES
+                .iter()
+                .map(|(side, label)| surface(format!("{SIDE_SURFACES}.{side}"), label, true)),
+        )
         .collect()
+}
+
+/// Whether the wall `json` has its sides „einzeln“ (#196): some side in [`SIDE_SURFACES`].
+pub(crate) fn separate_sides(json: &Value) -> bool {
+    json.get("parameters")
+        .and_then(|parameters| parameters.get(SIDE_SURFACES))
+        .and_then(Value::as_object)
+        .is_some_and(|sides| !sides.is_empty())
+}
+
+/// „Seiten einzeln“ set to `separate` in `parameters` of a wall (#196): on removes the
+/// Surface of all sides, off the sides.
+pub(crate) fn write_separate_sides(parameters: &mut Map<String, Value>, separate: bool) {
+    parameters.shift_remove(if separate { ALL_SIDES } else { SIDE_SURFACES });
+}
+
+/// The ID of the Surface of all sides of the wall `json` (#196), if it names one by a text.
+pub(crate) fn all_sides_surface_id(json: &Value) -> Option<&str> {
+    json.get("parameters")?.get(ALL_SIDES)?.as_str()
 }
 
 /// The side of the parameter `key`, e.g. `left` for `sideSurfaces.left`; `None` for any

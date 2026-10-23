@@ -6,8 +6,8 @@
  * corner, cut in the floor plan, and a third wall apart → the third wall on „Bestand“, the
  * lock of „Bestand“ in the panel „Ebenen“: a click on the wall and Strg+A do not select it →
  * the second wall of the L on „Ausbau“: the corner is no longer cut, the walls stay
- * connected → Model Commit → in the settings dialog of the first wall the Surface „Holz“
- * outside („Außen“), inside („Innen“) the Surface of its Building Material: the tab 3D shows
+ * connected → Model Commit → in the settings dialog of the first wall „Seiten einzeln“
+ * (#196) and the Surface „Holz“ outside („Außen“), inside („Innen“) the Surface of its Building Material: the tab 3D shows
  * it, and `git diff` in the project folder shows under `sideSurfaces` only the line of that
  * side.
  *
@@ -284,6 +284,9 @@ test("the demo of M3.4: a Layer locked in the panel „Ebenen“ keeps its wall 
     const plan = await floorPlan();
     await selectAt(plan, ON_FIRST, FIRST_WALL);
     const dialog = await openSettings(plan, ON_FIRST);
+    // At first one Surface for all sides; „Seiten einzeln“ shows the sides (#196).
+    expect(await dialog.$('select[aria-label="Alle Seiten"]').getValue()).toBe("");
+    await dialog.$('input[aria-label="Seiten einzeln"]').click();
     const outside = dialog.$('select[aria-label="Außen"]');
     const inside = dialog.$('select[aria-label="Innen"]');
     // Empty: the Surface of the Building Material.

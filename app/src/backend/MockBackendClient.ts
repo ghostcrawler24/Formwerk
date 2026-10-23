@@ -955,6 +955,11 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
   });
   // Without a Top Storey the wall has a height of its own, with one an offset at the top.
   const unbound = (negated: boolean) => ({ key: "topStorey", values: [null], negated });
+  const separately = (negated: boolean) => ({
+    key: "separateSides",
+    values: [true],
+    negated,
+  });
   const onlyWithSide = (side: string) => ({
     key: "referenceSide",
     values: [side],
@@ -1070,11 +1075,19 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       options: MOCK_LINE_TYPES.map(({ value, label }) => ({ value, label })),
       optional: true,
     }),
-    // The options are the Surfaces of the open project (see `parameterList`).
+    // The options are the Surfaces of the open project (see `parameterList`). „Alle Seiten“
+    // while „Seiten einzeln“ is off, the sides while it is on (#196).
+    parameter("surface", "Alle Seiten", "surfaces", "cadAttribute", {
+      attributeKind: "surface",
+      optional: true,
+      condition: separately(true),
+    }),
+    parameter("separateSides", "Seiten einzeln", "surfaces", "switch"),
     ...MOCK_WALL_SIDES.map(([side, label]) =>
       parameter(`sideSurfaces.${side}`, label, "surfaces", "cadAttribute", {
         attributeKind: "surface",
         optional: true,
+        condition: separately(false),
       }),
     ),
   ];
@@ -1093,6 +1106,7 @@ const MOCK_WALL_PRESETS: MockWallParameters = {
   assemblyRef: null,
   layerRef: MOCK_LAYERS[0].value,
   hatchOrientation: "global",
+  separateSides: false,
 };
 
 /**
@@ -2236,6 +2250,7 @@ export class MockBackendClient implements BackendClient {
       boundaryLineTypeRef: null,
       inclination: 0,
       hatchOrientation: "global",
+      separateSides: false,
       referenceSide: side,
       referenceLayerBoundary: null,
       referenceOffset: side === "free" ? wall.referenceOffset : null,
@@ -4634,7 +4649,7 @@ function rebuiltMesh(mesh: SceneMesh, wall: SceneWall, height: number | null = n
 /**
  * The parameter values `values` of a wall with `settings`, like the kernel: a thickness, or
  * `structure` `thickness`, drops the Assembly; an Assembly, or `structure` `assembly`, drops
- * thickness and Building Material.
+ * thickness and Building Material; „Seiten einzeln“ on drops „Alle Seiten“, off the sides.
  */
 function withSettings(
   values: MockWallParameters,
@@ -4656,6 +4671,20 @@ function withSettings(
     if (key === "topStorey") {
       next.topOffset = value === null ? null : (next.topOffset ?? 0);
     }
+    // „Seiten einzeln“ on drops „Alle Seiten“, off the sides (#196).
+    if (key === "separateSides") {
+      if (value === true) {
+        next.surface = null;
+      } else {
+        for (const [side] of MOCK_WALL_SIDES) {
+          next[`sideSurfaces.${side}`] = null;
+        }
+      }
+    }
+  }
+  // On while a side has a Surface of its own, like the kernel.
+  if (settings.some(({ key }) => key === "separateSides" || key.startsWith("sideSurfaces."))) {
+    next.separateSides = MOCK_WALL_SIDES.some(([side]) => next[`sideSurfaces.${side}`] != null);
   }
   // The boundary and the offset only with their Reference Side.
   if (next.referenceSide !== "layer") {

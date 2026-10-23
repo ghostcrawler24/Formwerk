@@ -11,7 +11,7 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
-import { changedSettings, initialForm, type ParameterForm } from "./ParameterForm";
+import { changedSettings, editedForm, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
 import { useUnits } from "./Units";
 
@@ -155,7 +155,7 @@ export function ObjectSettingsDialog({
           parameters={loaded.parameters}
           values={loaded.values}
           form={form}
-          onEdit={(key, text) => setForm((current) => ({ ...current, [key]: text }))}
+          onEdit={(key, text) => setForm((current) => editedForm(current, key, text))}
         />
       )}
       {refusal === null ? null : (
