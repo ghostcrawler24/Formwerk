@@ -89,7 +89,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | offen | (Prototyp) |
 | M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | offen | |
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | offen | |
-| M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | Spec | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
+| M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | Tickets | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
 | M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
 | M12 | Dach und Objekt | M5, M11 | Werkzeuge | Pascal | offen | |
 | M13 | 2D-Werkzeuge | M2 | 2D/Pläne | Pascal | offen | |
