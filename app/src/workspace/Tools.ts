@@ -27,6 +27,7 @@ import {
   type HotspotActions,
 } from "./HotspotActions";
 import type { InputAids } from "./InputAids";
+import { useLayerEntries } from "./LayerEntries";
 import {
   MARQUEE_SCOPES,
   MARQUEE_SHAPES,
@@ -160,7 +161,8 @@ export interface Tools {
   ) => boolean;
   /**
    * The entries of the context menu: „Löschen“, „Bezugsseite“, „Schnittpunkt“,
-   * „Eigenschaften“ and „Alle gleichen auswählen“ (see {@link useContextPick}).
+   * „Eigenschaften“, „Alle gleichen auswählen“ and the Layer entries (see
+   * {@link useContextPick}).
    */
   readonly contextMenu: readonly ContextMenuItem[];
   /**
@@ -976,6 +978,7 @@ export function useTools({
     within,
     handleChange,
   });
+  const layers = useLayerEntries({ walls: scene.walls, handleChange });
   const contextPick = useContextPick({
     cancels: [
       userOrigin.cancel,
@@ -994,6 +997,7 @@ export function useTools({
     openSettings,
     comparable,
     selectSame,
+    layers,
   });
 
   // The fields of the infobox for the selected wall, or with „Wand“ on for the next wall.

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { ChangeCommand } from "./ChangeAction";
 import type { ContextMenuItem } from "./ContextMenu";
+import type { LayerEntries } from "./LayerEntries";
 import { SAMENESS_LABELS, type Sameness } from "./SelectSame";
 import type { Selection } from "./Selection";
 
@@ -15,7 +16,7 @@ export interface ContextPick {
   /**
    * The entries of the context menu: „Löschen“, „Bezugsseite“, „Schnittpunkt“,
    * „Eigenschaften“ and „Alle gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and
-   * *gleicher Layer*.
+   * *gleicher Layer*, then the Layer entries; on a locked Layer only those.
    */
   readonly contextMenu: readonly ContextMenuItem[];
 }
@@ -31,8 +32,11 @@ export interface ContextPick {
  * selected walls can meet) and `openSettings` („Eigenschaften“, the settings dialog
  * for the selection, as with a double click), and „Alle gleichen auswählen“ with *gleicher
  * Typ*, *gleicher Aufbau* and *gleicher Layer* runs `selectSame` for the component right-
- * clicked (#142), greyed out where `comparable` says it cannot be compared. Beside every
- * component, and with „Wand“ or „Messen“ on, it opens nothing and the selection stays.
+ * clicked (#142), greyed out where `comparable` says it cannot be compared. Last come the
+ * Layer entries of `layers` for the component right-clicked (#175). A right click on a
+ * component on a locked Layer (#171) keeps the selection, which cannot take it, and opens a
+ * menu of only its Layer entries. Beside every component, and with „Wand“ or „Messen“ on,
+ * it opens nothing and the selection stays.
  */
 export function useContextPick({
   cancels,
@@ -45,6 +49,7 @@ export function useContextPick({
   openSettings,
   comparable,
   selectSame,
+  layers,
 }: {
   cancels: readonly (() => boolean)[];
   clearTrack: () => void;
@@ -56,9 +61,34 @@ export function useContextPick({
   openSettings: (entityIds: readonly string[]) => void;
   comparable: (entityId: string) => boolean;
   selectSame: (entityId: string, sameness: Sameness) => void;
+  layers: LayerEntries;
 }): ContextPick {
   // The component of the last right click that opened the menu.
   const [picked, setPicked] = useState<string | null>(null);
+  // The entries for the selection, then the Layer entries (#175); on a component on a
+  // locked Layer (#171), which the selection cannot take, only those.
+  const forSelection: ContextMenuItem[] = [
+    { id: "delete", label: "Löschen", ...deletion },
+    { id: "reference-side", label: "Bezugsseite", ...referenceSide },
+    {
+      id: "intersection",
+      label: "Schnittpunkt",
+      run: intersection.run,
+      disabled: intersection.disabled,
+    },
+    // The settings dialog of M3, for the whole selection as with a double click.
+    { id: "properties", label: "Eigenschaften", run: () => openSettings([...selection.ids]) },
+    ...SAMENESS_LABELS.map(({ sameness, label }) => ({
+      id: `select-same-${sameness}`,
+      label,
+      disabled: picked === null || !comparable(picked),
+      run: () => {
+        if (picked !== null) {
+          selectSame(picked, sameness);
+        }
+      },
+    })),
+  ];
   return {
     onContextPick: (entityId) => {
       // Every one is called: a right click cancels all that is begun at once.
@@ -67,33 +97,15 @@ export function useContextPick({
       if (cancelled || !selecting || entityId === null) {
         return false;
       }
-      if (!selection.ids.has(entityId)) {
+      if (!selection.ids.has(entityId) && !layers.locked(entityId)) {
         selection.click(entityId, false);
       }
       setPicked(entityId);
       return true;
     },
     contextMenu: [
-      { id: "delete", label: "Löschen", ...deletion },
-      { id: "reference-side", label: "Bezugsseite", ...referenceSide },
-      {
-        id: "intersection",
-        label: "Schnittpunkt",
-        run: intersection.run,
-        disabled: intersection.disabled,
-      },
-      // The settings dialog of M3, for the whole selection as with a double click.
-      { id: "properties", label: "Eigenschaften", run: () => openSettings([...selection.ids]) },
-      ...SAMENESS_LABELS.map(({ sameness, label }) => ({
-        id: `select-same-${sameness}`,
-        label,
-        disabled: picked === null || !comparable(picked),
-        run: () => {
-          if (picked !== null) {
-            selectSame(picked, sameness);
-          }
-        },
-      })),
+      ...(picked !== null && layers.locked(picked) ? [] : forSelection),
+      ...layers.entries(picked),
     ],
   };
 }
