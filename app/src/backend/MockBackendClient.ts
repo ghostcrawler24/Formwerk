@@ -1518,7 +1518,8 @@ export class MockBackendClient implements BackendClient {
    * Moves the end of a wall of the scenes to the target, like the kernel without rounding:
    * the axis and the mesh (built anew, see {@link mockWallMesh}, with the height and
    * elevation of the old one) follow. The wall ends connected to it, directly or through
-   * others, go along and stay connected, and there the moved ends are connected to
+   * others, go along and stay connected, except those of the walls `staying` (see
+   * {@link leaveStaying}), and there the moved ends are connected to
    * `connections`, in both walls. An end that stays and connects to nothing new changes
    * nothing and is no Undo Step. Length zero and an end of `connections` that does not lie at
    * the target are blocked with the kernel's texts; an ID that is no wall of the scenes is
@@ -1528,6 +1529,7 @@ export class MockBackendClient implements BackendClient {
     corner,
     target,
     connections = [],
+    staying = [],
   }: CornerMove): Promise<Result<ChangeResult, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
@@ -1543,8 +1545,18 @@ export class MockBackendClient implements BackendClient {
     for (let next = 0; next < moving.length; next++) {
       const { wallId, end } = moving[next];
       const partners = walls.find((other) => other.entityId === wallId)?.connections[end] ?? [];
-      moving.push(...partners.filter((partner) => !moving.some(sameEnd(partner))));
+      moving.push(
+        ...partners.filter(
+          (partner) => !moving.some(sameEnd(partner)) && !staying.includes(partner.wallId),
+        ),
+      );
     }
+    // The ends of the partners that stay, connected to a moved end (#208).
+    const left = moving.flatMap((end) =>
+      (walls.find((other) => other.entityId === end.wallId)?.connections[end.end] ?? [])
+        .filter((partner) => !moving.some(sameEnd(partner)))
+        .map((partner) => ({ moving: end, staying: partner })),
+    );
     const joined = connections.filter((end) => !moving.some(sameEnd(end)));
     // An end that stays and connects to nothing new changes nothing, like in the kernel.
     const [oldX, oldY] = axisPoint(wall.axis, corner.end);
@@ -1553,7 +1565,9 @@ export class MockBackendClient implements BackendClient {
       return accepted(this.#state(project));
     }
 
-    const after = (other: SceneWall): SceneWall => {
+    const after = (other: SceneWall): SceneWall =>
+      leaveStaying(shifted(other), left, walls, stays ? null : target);
+    const shifted = (other: SceneWall): SceneWall => {
       const at = (end: WallEnd): WallEndRef => ({ wallId: other.entityId, end });
       const axis: SceneWall["axis"] = [...other.axis];
       const added = (end: WallEnd): WallEndRef[] => {
@@ -2291,6 +2305,17 @@ export class MockBackendClient implements BackendClient {
         key,
         value: key in saved ? (saved[key] ?? null) : (MOCK_WALL_PRESETS[key] ?? null),
       })),
+    });
+  }
+
+  /** Whether presets of `tool` are saved in the mock, from its state or by `saveToolPresets`. */
+  hasSavedToolPresets(tool: string): Promise<Result<boolean, ErrorMessage>> {
+    if (tool !== "wall") {
+      return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
+    }
+    return Promise.resolve({
+      status: "ok",
+      data: Object.keys(this.#toolPresets.get(tool) ?? {}).length > 0,
     });
   }
 
@@ -4431,6 +4456,64 @@ function newProject(folder: string): ProjectState {
 }
 
 /** Whether the wall end `b` is `a`: of the same wall, the same end. For `some` and `filter`. */
+/**
+ * `wall` after „Ecke verschieben“ to `target` (`null` if the corner stays in place, which
+ * changes nothing) with the partner ends `left` staying in place, like the kernel (#208):
+ * each connection of a moved end to an end that stays dissolves in both walls; where the
+ * end that stays lies on the moved straight wall strictly between its new ends, it is
+ * connected to its body as T instead. Arc walls, whose circle the kernel keeps when they
+ * are lengthened on it, always dissolve here.
+ */
+function leaveStaying(
+  wall: SceneWall,
+  left: readonly { readonly moving: WallEndRef; readonly staying: WallEndRef }[],
+  walls: readonly SceneWall[],
+  target: [number, number] | null,
+): SceneWall {
+  const own = left.filter(
+    ({ moving, staying }) => moving.wallId === wall.entityId || staying.wallId === wall.entityId,
+  );
+  if (target === null || own.length === 0) {
+    return wall;
+  }
+  const connections = { ...wall.connections };
+  const onBodyKey = (end: WallEnd) => (end === "start" ? "startOnBody" : "endOnBody");
+  for (const { moving, staying } of own) {
+    const movingWall = walls.find((other) => other.entityId === moving.wallId);
+    const stayingWall = walls.find((other) => other.entityId === staying.wallId);
+    if (movingWall === undefined || stayingWall === undefined) {
+      continue;
+    }
+    const axis: SceneWall["axis"] = [...movingWall.axis];
+    axis[endIndex(moving.end)] = target;
+    const [[x0, y0], [x1, y1]] = axis;
+    const [x, y] = axisPoint(stayingWall.axis, staying.end);
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    const along = ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / length;
+    const across = ((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)) / length;
+    const tee =
+      movingWall.arcAngle === 0 &&
+      length > 0 &&
+      Math.abs(across) <= 1e-9 &&
+      along > 1e-9 &&
+      length - along > 1e-9;
+    if (moving.wallId === wall.entityId) {
+      connections[moving.end] = connections[moving.end].filter((end) => !sameEnd(staying)(end));
+      if (tee) {
+        connections.body = [...(connections.body ?? []), staying];
+      }
+    }
+    if (staying.wallId === wall.entityId) {
+      connections[staying.end] = connections[staying.end].filter((end) => !sameEnd(moving)(end));
+      if (tee) {
+        const key = onBodyKey(staying.end);
+        connections[key] = [...(connections[key] ?? []), moving.wallId];
+      }
+    }
+  }
+  return { ...wall, connections };
+}
+
 function sameEnd(a: WallEndRef): (b: WallEndRef) => boolean {
   return (b) => a.wallId === b.wallId && a.end === b.end;
 }

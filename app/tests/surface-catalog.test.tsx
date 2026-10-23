@@ -161,3 +161,83 @@ test("the Surface editor reaches the catalogue: „Katalog“ closes it and show
   const right = await screen.findByRole("complementary", { name: "Rechtes Panel" });
   expect(within(right).getByRole("region", { name: "Oberflächen-Katalog" })).toBeInTheDocument();
 });
+
+/** The Surface editor with „Beton“ chosen and its field „Name“ edited to „Beton neu“. */
+async function editedSurfaceEditor(backend: MockBackendClient): Promise<HTMLElement> {
+  await openPlan(backend);
+  fireEvent.click(within(banner()).getByRole("button", { name: "Rechtes Panel" }));
+  fireEvent.click(within(banner()).getByRole("button", { name: "Attribute" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Oberflächen" }));
+  const editor = await screen.findByRole("dialog", { name: "Oberflächen" });
+  await within(within(editor).getByRole("listbox", { name: "Einträge" })).findByRole("option", {
+    name: "Beton",
+  });
+  fireEvent.change(within(editor).getByRole("textbox", { name: "Name" }), {
+    target: { value: "Beton neu" },
+  });
+  return editor;
+}
+
+test("„Katalog“ with unsaved changes asks; „Übernehmen“ sends them as „Attribute ändern“ and then shows the catalogue", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const editor = await editedSurfaceEditor(backend);
+
+  fireEvent.click(within(editor).getByRole("button", { name: "Katalog" }));
+  const ask = await screen.findByRole("alertdialog");
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.click(within(ask).getByRole("button", { name: "Übernehmen" }));
+
+  const right = await screen.findByRole("complementary", { name: "Rechtes Panel" });
+  expect(within(right).getByRole("region", { name: "Oberflächen-Katalog" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Oberflächen" })).toBeNull();
+  expect(change).toHaveBeenCalledTimes(1);
+});
+
+test("„Katalog“ with unsaved changes: „Verwerfen“ sends nothing and shows the catalogue", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const editor = await editedSurfaceEditor(backend);
+
+  fireEvent.click(within(editor).getByRole("button", { name: "Katalog" }));
+  fireEvent.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Verwerfen" }),
+  );
+
+  const right = await screen.findByRole("complementary", { name: "Rechtes Panel" });
+  expect(within(right).getByRole("region", { name: "Oberflächen-Katalog" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Oberflächen" })).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+});
+
+test("„Katalog“ with unsaved changes: „Abbrechen“ keeps the editor with its values", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const editor = await editedSurfaceEditor(backend);
+
+  fireEvent.click(within(editor).getByRole("button", { name: "Katalog" }));
+  fireEvent.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Abbrechen" }),
+  );
+
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Oberflächen" })).toBeInTheDocument();
+  expect(within(editor).getByRole("textbox", { name: "Name" })).toHaveValue("Beton neu");
+  expect(change).not.toHaveBeenCalled();
+});
+
+test("„Katalog“ without changes asks nothing", async () => {
+  await openPlan(musterhausBackend());
+  fireEvent.click(within(banner()).getByRole("button", { name: "Rechtes Panel" }));
+  fireEvent.click(within(banner()).getByRole("button", { name: "Attribute" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Oberflächen" }));
+  const editor = await screen.findByRole("dialog", { name: "Oberflächen" });
+  await within(within(editor).getByRole("listbox", { name: "Einträge" })).findByRole("option", {
+    name: "Beton",
+  });
+
+  fireEvent.click(within(editor).getByRole("button", { name: "Katalog" }));
+
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await screen.findByRole("region", { name: "Oberflächen-Katalog" });
+});

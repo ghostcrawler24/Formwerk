@@ -7,7 +7,7 @@ import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
 
 // Konstruktionsmethoden of the wall tool (#141): Einzeln, Polywand and Rechteck, chosen in
-// the palette at the pointer or in the infobox field „Methode“.
+// the infobox field „Methode“ (#201: there is no palette at the pointer).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -59,9 +59,16 @@ function click(plan: HTMLElement, x: number, y: number): void {
   fireEvent.click(plan, at(x, y));
 }
 
-/** The palette of the methods at the pointer; throws if it is not there. */
-function palette(): HTMLElement {
-  return screen.getByRole("toolbar", { name: "Methode" });
+/**
+ * Clicks the point (x, y) of `plan` as the user does: the pointer moves there, presses and
+ * releases, and the browser sends the click (#200).
+ */
+function userClick(plan: HTMLElement, x: number, y: number): void {
+  const pointer = { ...at(x, y), pointerId: 1, button: 0 };
+  fireEvent.pointerMove(plan, pointer);
+  fireEvent.pointerDown(plan, { ...pointer, buttons: 1 });
+  fireEvent.pointerUp(plan, pointer);
+  fireEvent.click(plan, pointer);
 }
 
 /** The infobox field „Methode“, once it is there. */
@@ -71,10 +78,11 @@ function methodField(): Promise<HTMLElement> {
   ).findByRole("combobox", { name: "Methode" });
 }
 
-/** Chooses the method `label` in the palette at the pointer. */
+/** Chooses the method `label` in the infobox field „Methode“. */
 async function chooseMethod(label: string): Promise<void> {
-  await methodField();
-  fireEvent.click(within(palette()).getByRole("button", { name: label }));
+  const field = await methodField();
+  const option = within(field).getByRole("option", { name: label });
+  fireEvent.change(field, { target: { value: (option as HTMLOptionElement).value } });
 }
 
 /** The command „Rückgängig“ in the topbar. */
@@ -102,41 +110,30 @@ function sentWall(
   };
 }
 
-test("until the first point the palette at the pointer offers the methods; its choice and that of the infobox field „Methode“ follow each other and stay for the session", async () => {
+test("the infobox field „Methode“ is the only place to choose the method: it offers all of them, no palette shows at the pointer, and the choice stays for the session", async () => {
   const plan = await openWallTool(musterhausBackend());
   const field = await methodField();
 
   expect(
-    within(palette())
-      .getAllByRole("button")
-      .map((button) => [button.textContent, button.getAttribute("aria-pressed")]),
+    within(field)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
   ).toEqual([
-    ["Einzeln", "true"],
-    ["Polywand", "false"],
-    ["Rechteck", "false"],
-    ["Gedrehtes Rechteck", "false"],
-    ["Bogen: Mitte und Radius", "false"],
-    ["Bogen: drei Punkte", "false"],
-    ["Bogen: tangential", "false"],
+    "Einzeln",
+    "Polywand",
+    "Rechteck",
+    "Gedrehtes Rechteck",
+    "Bogen: Mitte und Radius",
+    "Bogen: drei Punkte",
+    "Bogen: tangential",
   ]);
   expect(field).toHaveDisplayValue("Einzeln");
+  expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();
 
-  fireEvent.click(within(palette()).getByRole("button", { name: "Polywand" }));
-  await waitFor(() => expect(field).toHaveDisplayValue("Polywand"));
-  expect(within(palette()).getByRole("button", { name: "Polywand" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await chooseMethod("Rechteck");
+  await waitFor(() => expect(field).toHaveDisplayValue("Rechteck"));
 
-  fireEvent.change(field, { target: { value: "rectangle" } });
-  await waitFor(() =>
-    expect(within(palette()).getByRole("button", { name: "Rechteck" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    ),
-  );
-
-  // With the first point the palette goes; the field stays.
+  // With the first point the field stays, and still no palette.
   click(plan, 0, 0);
   expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();
   expect(await methodField()).toHaveDisplayValue("Rechteck");
@@ -247,7 +244,7 @@ test("in the Polywand Backspace takes back the last point and Escape the whole c
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(lines(plan)).toEqual([]);
   // The tool stays on with its method, ready for a new chain.
-  expect(palette()).toBeInTheDocument();
+  expect(await methodField()).toHaveDisplayValue("Polywand");
   fireEvent.keyDown(document.body, { key: "Enter" });
   expect(createWalls).not.toHaveBeenCalled();
 });
@@ -331,6 +328,61 @@ test("„Rechteck“ makes four walls from two opposite corners, connected all r
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
 });
 
+test("on the way of the user, the method chosen in the infobox field „Methode“ and each point pressed and released, „Rechteck“ and „Gedrehtes Rechteck“ send their four walls as one closed chain (#200)", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+
+  fireEvent.change(await methodField(), { target: { value: "rectangle" } });
+  userClick(plan, 0, 0);
+  userClick(plan, 5, 4);
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  expect(createWalls).toHaveBeenLastCalledWith(
+    [
+      sentWall([0, 0], [5, 0]),
+      sentWall([5, 0], [5, 4]),
+      sentWall([5, 4], [0, 4]),
+      sentWall([0, 4], [0, 0]),
+    ],
+    "closed",
+  );
+
+  fireEvent.change(await methodField(), { target: { value: "rotatedRectangle" } });
+  userClick(plan, -6, -2);
+  userClick(plan, -2, -2);
+  userClick(plan, -2, -5);
+  await waitFor(() => expect(createWalls).toHaveBeenCalledTimes(2));
+  expect(createWalls).toHaveBeenLastCalledWith(
+    [
+      sentWall([-6, -2], [-2, -2]),
+      sentWall([-2, -2], [-2, -5]),
+      sentWall([-2, -5], [-6, -5]),
+      sentWall([-6, -5], [-6, -2]),
+    ],
+    "closed",
+  );
+});
+
+test("choosing another method in the infobox while a chain is being drawn drops the points set so far (#201)", async () => {
+  const backend = musterhausBackend();
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await chooseMethod("Polywand");
+
+  click(plan, 0, 0);
+  click(plan, 4, 0);
+  fireEvent.pointerMove(plan, { ...at(4, 3), pointerId: 1 });
+  expect(lines(plan)).toHaveLength(2);
+
+  await chooseMethod("Rechteck");
+  expect(await methodField()).toHaveDisplayValue("Rechteck");
+  fireEvent.pointerMove(plan, { ...at(5, 5), pointerId: 1 });
+  expect(lines(plan)).toEqual([]);
+  expect(statusbar()).toHaveTextContent("Anfangspunkt klicken.");
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  expect(createWalls).not.toHaveBeenCalled();
+});
+
 // Gedrehtes Rechteck (#156): a side from two clicks, then the depth with a third.
 
 /** The status bar, with the hint of the tool. */
@@ -390,9 +442,9 @@ test("„Gedrehtes Rechteck“ takes a side from two clicks and its depth from a
     { start: [{ wallId: "wall-003", end: "end" }], end: [{ wallId: "wall-001", end: "start" }] },
   ]);
   expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)");
-  // Ready for the next rectangle, with the palette again.
+  // Ready for the next rectangle.
   expect(statusbar()).toHaveTextContent("Anfangspunkt klicken.");
-  expect(palette()).toBeInTheDocument();
+  expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();
 
   fireEvent.click(undoCommand());
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));

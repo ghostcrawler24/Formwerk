@@ -552,11 +552,13 @@ fn a_wall_without_building_material_shows_only_its_outline_in_its_contour_pen() 
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.create_project(folder.path()).unwrap();
-
-    let state = orchestrator
-        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
-        .unwrap()
-        .state;
+    // Explicitly without Building Material (the standard one is the first of the project).
+    let mut wall = wall_from([0.0, 0.0], [4.0, 0.0]);
+    wall.parameters.push(ParameterSetting {
+        key: "materialRef".to_string(),
+        value: None,
+    });
+    let state = orchestrator.create_wall(&wall).unwrap().state;
 
     let scene = &state.scenes[0];
     assert_eq!(scene.cut_polygons, []);
@@ -585,13 +587,98 @@ fn a_wall_without_building_material_shows_only_its_outline_in_its_contour_pen() 
     let record = fs::read_to_string(folder.path().join(path)).unwrap();
     fs::write(
         folder.path().join(path),
-        record.replace(r#""height": 2.8"#, r#""height": 2.8, "cutContourPen": 5"#),
+        record.replace(r#""cutContourPen": 1"#, r#""cutContourPen": 5"#),
     )
     .unwrap();
     let state = orchestrator.open_project(folder.path()).unwrap();
 
     assert_eq!(state.scenes[0].outlines[0].pen, 5);
     assert_eq!(state.scenes[0].pens[0].number, 5);
+}
+
+#[test]
+fn a_new_wall_without_presets_is_the_white_solid_of_the_general_material() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    let state = orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap()
+        .state;
+
+    let scene = &state.scenes[0];
+    assert_eq!(scene.cut_polygons.len(), 1, "the material gives a hatch");
+    let polygon = &scene.cut_polygons[0];
+    assert_eq!(polygon.entity_id, "wall-001");
+    assert_eq!(polygon.hatch_pattern_id, "hatch-007", "Vollfläche weiß");
+    assert_eq!(polygon.foreground_pen, 9, "the white pen of „Standard“");
+    assert_eq!(polygon.background_pen, None);
+    assert_eq!(scene.hatch_patterns[0].kind, HatchKind::Solid);
+    assert_eq!(scene.outlines[0].pen, 1, "contour pen 1");
+}
+
+#[test]
+fn at_an_l_corner_concrete_runs_through_against_the_general_material() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap();
+
+    let result = orchestrator
+        .create_wall(&NewWall {
+            parameters: vec![
+                ParameterSetting {
+                    key: "materialRef".to_string(),
+                    value: Some(ParameterValue::Text("material-001".to_string())),
+                },
+                ParameterSetting {
+                    key: "height".to_string(),
+                    value: Some(ParameterValue::Number(2.8)),
+                },
+                ParameterSetting {
+                    key: "thickness".to_string(),
+                    value: Some(ParameterValue::Number(0.24)),
+                },
+            ],
+            connections: WallConnections {
+                start: vec![WallEndRef {
+                    wall_id: "wall-001".to_string(),
+                    end: WallEnd::End,
+                }],
+                end: Vec::new(),
+                ..WallConnections::default()
+            },
+            ..wall_from([4.0, 0.0], [4.0, 3.0])
+        })
+        .unwrap();
+
+    assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.report);
+    let outline_of = |entity_id: &str| -> Vec<[f64; 2]> {
+        result.state.scenes[0]
+            .outlines
+            .iter()
+            .find(|outline| outline.entity_id == entity_id)
+            .expect("the wall should have an outline")
+            .points
+            .iter()
+            .map(|[x, y]| [(x * 1e6).round() / 1e6, (y * 1e6).round() / 1e6])
+            .collect()
+    };
+    assert_eq!(
+        outline_of("wall-002"),
+        [[4.12, -0.12], [4.12, 3.0], [3.88, 3.0], [3.88, -0.12]],
+        "the concrete wall keeps its full end"
+    );
+    assert_eq!(
+        outline_of("wall-001"),
+        [[0.0, -0.12], [3.88, -0.12], [3.88, 0.12], [0.0, 0.12]],
+        "the wall of the general material stops at the concrete"
+    );
 }
 
 #[test]

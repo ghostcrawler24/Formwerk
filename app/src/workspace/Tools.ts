@@ -19,7 +19,7 @@ import { useCurveMode } from "./CurveMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { intersectionRefusal, useIntersectionAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
-import { useEyedropper } from "./Eyedropper";
+import { type EyedropperAction, useEyedropper } from "./Eyedropper";
 import {
   actedHotspot,
   offeredActions,
@@ -70,7 +70,7 @@ import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginMode } from "./UserOriginMode";
 import { useWallInfobox } from "./WallInfobox";
-import { useWallTool, type WallMethod, type WallTool } from "./WallTool";
+import { useWallTool, type WallMethod, type WallSegment } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
 type Tool = "selection" | "wall" | "measure" | "marquee";
@@ -104,6 +104,12 @@ interface OpenPalette {
   readonly active: number | null;
 }
 
+/** The Segmentart of the next piece of a Polywand, and how to choose another (#202). */
+export interface SegmentChoice {
+  readonly chosen: WallSegment;
+  readonly choose: (segment: WallSegment) => void;
+}
+
 /** What the tools give the view: what to show besides the scene, and where the pointer goes. */
 export interface Tools {
   /** The IDs to show highlighted: the selection, and the walls „Messen“ measures. */
@@ -133,6 +139,16 @@ export interface Tools {
    * selection that opened it; `null` while it is closed.
    */
   readonly petPalette: readonly PetPaletteEntry[] | null;
+  /**
+   * The palette „Segment“ while a Polywand is being drawn, from its first point on (#202):
+   * the Segmentart of the next piece and how to choose another; `null` otherwise.
+   */
+  readonly segmentPalette: SegmentChoice | null;
+  /**
+   * The Pipette or Spritze a click would use now, which the pointer shows (#199); `null`
+   * if none.
+   */
+  readonly pointerTool: EyedropperAction | null;
   /** Hands the tools the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /**
@@ -165,11 +181,6 @@ export interface Tools {
    * {@link useContextPick}).
    */
   readonly contextMenu: readonly ContextMenuItem[];
-  /**
-   * The palette of the Konstruktionsmethoden at the pointer while the wall tool waits for
-   * its first point; `null` otherwise.
-   */
-  readonly methodPalette: Pick<WallTool, "method" | "chooseMethod"> | null;
 }
 
 /**
@@ -279,8 +290,8 @@ export interface Tools {
  * With exactly one wall selected, the infobox shows its thickness, height and Reference
  * Side, and a change there cancels a begun mode first; with „Wand“ on, the Konstruktionsmethode
  * `wallMethod` and those of the next wall from the Werkzeug-Voreinstellungen (see
- * {@link useWallInfobox}). A new method from the infobox or the palette at the pointer
- * ({@link Tools.methodPalette}) goes to `onWallMethodChange`, which keeps it for the session.
+ * {@link useWallInfobox}). A new method from the infobox goes to
+ * `onWallMethodChange`, which keeps it for the session (#201: the infobox is the only place).
  * With „Auswahl“ on, it shows first the field „Auswahlmethode“: how a rectangle selects,
  * `selectionMethod`, which the caller keeps for the session and changes on
  * `onSelectionMethodChange`.
@@ -453,7 +464,12 @@ export function useTools({
     handleChange: finished,
     onCopied: selection.selectNew,
   });
-  const corner = useCornerMode({ walls: scene.walls, aids: tracked, handleChange: finished });
+  const corner = useCornerMode({
+    selection: selection.ids,
+    walls: scene.walls,
+    aids: tracked,
+    handleChange: finished,
+  });
   const split = useSplitMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const offset = useOffsetMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const splitLine = useSplitLineMode({
@@ -750,7 +766,14 @@ export function useTools({
    * saved, the wall tool loads them anew.
    */
   const openPresets = () => {
-    onOpenSettings({ tool: "wall", entityIds: [], onPresetsSaved: wallTool.reloadPresets });
+    onOpenSettings({
+      tool: "wall",
+      entityIds: [],
+      onPresetsSaved: () => {
+        wallTool.reloadPresets();
+        eyedropper.markPickedUp();
+      },
+    });
     contract.openDialog(TOOL_PRESETS_DIALOG);
   };
 
@@ -762,6 +785,16 @@ export function useTools({
     onPicked: () => latestSwitchTo.current("wall"),
     handleChange,
   });
+  // What a click would do under the pointer (#199): on the wall under it as the last move
+  // reported it (for the wall tool), on the component under it (for „Auswahl“).
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const pointerTool = eyedropper.actionFor(
+    tool === "wall" && !overWall && !wallTool.drawing
+      ? eyedropper.wallUnderPointer
+      : tool === "selection" && editing === undefined
+        ? hoveredId
+        : null,
+  );
 
   /** Cancels a begun mode, and closes the Pet Palette. Whether one was on. */
   const cancelEdit = () => {
@@ -1065,6 +1098,11 @@ export function useTools({
         ? wallTool.field
         : (editing?.field ?? null),
     petPalette,
+    segmentPalette:
+      tool === "wall" && wallTool.segment !== null && !userOrigin.active
+        ? { chosen: wallTool.segment, choose: wallTool.chooseSegment }
+        : null,
+    pointerTool,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     onPointer: (pointer) => {
       if (userOrigin.active) {
@@ -1076,6 +1114,7 @@ export function useTools({
         setPalette(null);
       }
       trackPointer(pointer);
+      eyedropper.onPointer(pointer);
       // Before the first point of a wall, Alt+Klick on a wall is the Pipette (Strg+Alt+Klick
       // the Spritze), as in Archicad, and sets no point; beside every wall and once a wall is
       // being drawn, Alt only turns off the point snap.
@@ -1149,7 +1188,10 @@ export function useTools({
       }
     },
     // Tab steps through the components a click may select, none on a locked Layer (#171).
-    onHover: (entityIds) => stepThrough.onHover(selection.selectable(entityIds)),
+    onHover: (entityIds) => {
+      setHoveredId(entityIds[0] ?? null);
+      stepThrough.onHover(selection.selectable(entityIds));
+    },
     // While a mode is on, a drag selects nothing; with „Markierungsbereich“ it draws.
     onDrag: (drag) => {
       if (tool === "selection" && editing === undefined) {
@@ -1159,6 +1201,5 @@ export function useTools({
     },
     onContextPick: contextPick.onContextPick,
     contextMenu: contextPick.contextMenu,
-    methodPalette: tool === "wall" && wallTool.palette && !userOrigin.active ? wallTool : null,
   };
 }

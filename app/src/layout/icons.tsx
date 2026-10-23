@@ -1,0 +1,99 @@
+import type { ReactNode } from "react";
+
+import { type ActionIcon } from "./contract";
+
+/**
+ * The shell's set of symbols for {@link ActionIcon}: simple line drawings of M4L, which M4
+ * exchanges for uniform line icons. `size` in px: 18 in the toolbars, 16 in the topbar (#207).
+ */
+export function Icon({ name, size = 18 }: { name: ActionIcon; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 18 18"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+    >
+      {SYMBOLS[name]}
+    </svg>
+  );
+}
+
+const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
+  // An arrow pointer.
+  select: <path d="M4 2.5v12l3.2-3.2 2.3 5 2-0.9-2.3-5H13.5z" strokeLinejoin="round" />,
+  // A piece of wall in plan: two parallel lines, hatched between them.
+  wall: (
+    <>
+      <rect x="2.5" y="6.5" width="13" height="5" />
+      <path d="M5 11.5l3-5M9 11.5l3-5M13 11.5l2.5-4.2" />
+    </>
+  ),
+  // A dimension line with its two extension lines and arrow ticks.
+  measure: <path d="M2.5 5v8M15.5 5v8M2.5 9h13M4.5 7.5l-2 1.5 2 1.5M13.5 7.5l2 1.5-2 1.5" />,
+  // A magnet: a horseshoe, open at the top.
+  snap: <path d="M4 3v6a5 5 0 0 0 10 0V3M4 6h3M11 6h3M7 3v6a2 2 0 0 0 4 0V3" />,
+  // A square grid of three by three cells.
+  grid: <path d="M3 3h12v12H3zM7 3v12M11 3v12M3 7h12M3 11h12" strokeWidth="0.9" />,
+  // The grid, faint, with a point snapped onto one of its crossings.
+  "grid-snap": (
+    <>
+      <path d="M3 3h12v12H3zM7 3v12M11 3v12M3 7h12M3 11h12" strokeWidth="0.6" opacity="0.6" />
+      <circle cx="11" cy="7" r="2.2" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // A line divided into three parts by two ticks.
+  "special-snap": (
+    <>
+      <path d="M2.5 9h13M2.5 6.5v5M15.5 6.5v5" />
+      <path d="M6.8 7v4M11.2 7v4" strokeWidth="1.6" />
+    </>
+  ),
+  // The two axes of a coordinate system with a dot in their origin.
+  "user-origin": (
+    <>
+      <path d="M5 15.5V2.5M2.5 13h13M3.5 4L5 2.5 6.5 4M14 11.5l1.5 1.5-1.5 1.5" />
+      <circle cx="5" cy="13" r="1.6" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // The axes with an arrow turning back to the origin.
+  "user-origin-reset": (
+    <>
+      <path d="M5 15.5V2.5M2.5 13h13" />
+      <path d="M14 4.5a5 5 0 0 0-7 6M5.8 8.6l1.2 1.9 1.9-1.2" />
+    </>
+  ),
+  // A dashed rectangle, like the outline of a Markierungsbereich in the plan.
+  marquee: <rect x="2.5" y="3.5" width="13" height="11" strokeDasharray="2.2 1.6" />,
+  // An arrow bending back (Rückgängig).
+  undo: <path d="M7 4L3.5 7.5 7 11M3.5 7.5H11a4 4 0 0 1 0 8H8" />,
+  // The same, bending forward (Wiederholen).
+  redo: <path d="M11 4l3.5 3.5L11 11M14.5 7.5H7a4 4 0 0 0 0 8h3" />,
+  // A point on a line: a commit (Model Commit).
+  commit: (
+    <>
+      <path d="M2.5 9h4.3M11.2 9h4.3" />
+      <circle cx="9" cy="9" r="2.2" />
+    </>
+  ),
+  // A cube (3D).
+  "three-d": (
+    <path d="M9 2.5l6 3.2v6.6L9 15.5l-6-3.2V5.7zM3 5.7l6 3.3 6-3.3M9 9v6.5" strokeLinejoin="round" />
+  ),
+  // A magnifying glass (Suchen & Auswählen).
+  "find-select": <path d="M7.5 3a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.8 10.8l4.2 4.2" />,
+  // Two levels with an arrow between them (Auf Geschoss).
+  "move-storey": <path d="M3 3.5h12M3 14.5h12M9 6v6M7 10l2 2 2-2" />,
+  // A wall extended up to a target line (Anpassen).
+  adjust: <path d="M15 2.5v13M2.5 9H12M9.5 6.5L12 9l-2.5 2.5" />,
+  // A wall cut by a line (Teilen).
+  split: <path d="M2.5 11h13M9 3v12M2.5 11V8.5M15.5 11V8.5" />,
+  // Two lines meeting in a corner (Schnittpunkt).
+  intersection: <path d="M3 3v12h12M3 15L9 9" />,
+  // A waste bin (Löschen).
+  delete: <path d="M3.5 5h11M7 5V3h4v2M5 5l.7 10h6.6L13 5M7.5 8v4.5M10.5 8v4.5" />,
+  // A wall with its left, middle and right reference line (Bezugsseite).
+  "reference-side": <path d="M5.5 3v12M9 3v12M12.5 3v12" strokeWidth="1.1" />,
+};

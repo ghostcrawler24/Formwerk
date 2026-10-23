@@ -853,6 +853,67 @@ fn the_standard_values_of_the_wall_tool_are_those_of_the_kernel_on_the_layer_wan
     assert_eq!(tool_standard_values(&snapshot, "roof"), None);
 }
 
+/// `cad/line-types.json` with a dashed Line Type before a solid one.
+const LINE_TYPES: &str = r#"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    { "id": "linetype-dashed", "name": "Gestrichelt", "kind": "dashed", "dashes": [{ "dash": 3.0, "gap": 1.5 }], "scale": "paper" },
+    { "id": "linetype-solid", "name": "Durchgezogen", "kind": "solid", "scale": "paper" }
+  ]
+}
+"#;
+
+fn standard_value(fixture: &ProjectFixture, key: &str) -> Option<ParameterValue> {
+    let snapshot = load_project(fixture.path()).unwrap();
+    tool_standard_values(&snapshot, "wall")
+        .expect("the wall has a parameter list")
+        .into_iter()
+        .find(|setting| setting.key == key)
+        .and_then(|setting| setting.value)
+}
+
+#[test]
+fn the_standard_wall_has_the_first_wall_material_pen_1_and_the_first_solid_line_type() {
+    let fixture = project_with_cad_attributes();
+    fixture.write("cad/line-types.json", LINE_TYPES);
+
+    assert_eq!(
+        standard_value(&fixture, "materialRef"),
+        Some(text("material-concrete"))
+    );
+    assert_eq!(standard_value(&fixture, "cutContourPen"), Some(number(1.0)));
+    assert_eq!(
+        standard_value(&fixture, "cutContourLineTypeRef"),
+        Some(text("linetype-solid"))
+    );
+}
+
+#[test]
+fn the_standard_wall_skips_a_material_not_for_walls_and_stays_empty_without_material_or_line_type()
+{
+    let fixture = project_with_cad_attributes();
+    let materials =
+        include_str!("../../../fixtures/valid-thickness-rules/cad/building-materials.json")
+            .replacen(
+                "\"priority\": 900",
+                "\"priority\": 900, \"useWith\": [\"slab\"]",
+                1,
+            );
+    fixture.write("cad/building-materials.json", &materials);
+
+    assert_eq!(
+        standard_value(&fixture, "materialRef"),
+        Some(text("material-white-plaster")),
+        "the first material that may be used with walls"
+    );
+    assert_eq!(standard_value(&fixture, "cutContourLineTypeRef"), None);
+    assert_eq!(standard_value(&fixture, "cutContourPen"), Some(number(1.0)));
+
+    let bare = ProjectFixture::empty_project();
+    assert_eq!(standard_value(&bare, "materialRef"), None);
+    assert_eq!(standard_value(&bare, "cutContourLineTypeRef"), None);
+}
+
 #[test]
 fn applicable_settings_leave_out_what_does_not_apply_with_the_others_and_empty_values_that_cannot_be_empty()
  {

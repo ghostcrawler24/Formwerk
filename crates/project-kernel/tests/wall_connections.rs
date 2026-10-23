@@ -99,6 +99,7 @@ const WALL_001_CONNECTED: &str = r#"{
   "parameters": {
     "height": 2.8,
     "thickness": 0.24,
+    "cutContourPen": 1,
     "referenceSide": "center"
   }
 }
@@ -141,6 +142,7 @@ const WALL_002_CONNECTED: &str = r#"{
   "parameters": {
     "height": 2.8,
     "thickness": 0.24,
+    "cutContourPen": 1,
     "referenceSide": "center"
   }
 }

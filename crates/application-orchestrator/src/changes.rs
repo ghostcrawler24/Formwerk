@@ -63,6 +63,11 @@ pub struct CornerMove {
     /// target, e.g. the wall the pointer snapped to; none if left out.
     #[serde(default)]
     pub bodies: Vec<String>,
+    /// IDs of the walls whose ends connected to the corner stay where they are, e.g. the
+    /// partners that are not selected; none if left out, then every connected end goes
+    /// along.
+    #[serde(default)]
+    pub staying: Vec<String>,
 }
 
 /// Input of „Wand teilen“, as the UI sends it; in metres.
@@ -245,6 +250,7 @@ impl Orchestrator {
             target: corner_move.target,
             connections: corner_move.connections.iter().map(Into::into).collect(),
             bodies: corner_move.bodies.clone(),
+            staying: corner_move.staying.clone(),
         });
         self.apply(
             &change,

@@ -170,12 +170,14 @@ function connectedCornerBackend(): MockBackendClient {
   });
 }
 
-test("a connected corner takes the connected wall along in the preview, and a target near a wall end snaps onto it and connects the corner there", async () => {
+test("a connected corner with both walls selected takes the connected wall along in the preview, and a target near a wall end snaps onto it and connects the corner there", async () => {
   const backend = connectedCornerBackend();
   const moveCorner = vi.spyOn(backend, "moveCorner");
   const plan = await openPlan(backend);
-  // Selects wall-001 on its body, then starts at 1 px before its end (2, 0).
+  // Selects wall-001 on its body and wall-002 at (3.75, −0.03) with it, then starts at 1 px
+  // before the end (2, 0) of wall-001.
   fireEvent.click(plan, { clientX: 240, clientY: 300 });
+  fireEvent.click(plan, { clientX: 680, clientY: 305, shiftKey: true });
   fireEvent.click(plan, { clientX: 399, clientY: 300 });
 
   // 3 px right of and above the start (3, 1) of wall-003, within the snap radius of 10 px.
@@ -271,6 +273,55 @@ test("a connected corner takes the connected wall along in the preview, and a ta
       },
     },
   ]);
+});
+
+test("the corner of a wall selected alone leaves its partner that is not selected in place: the preview shows only the selected wall, and the move names the partner as staying", async () => {
+  const backend = connectedCornerBackend();
+  const moveCorner = vi.spyOn(backend, "moveCorner");
+  const plan = await openPlan(backend);
+  // Selects wall-001 on its body, then starts at 1 px before its end (2, 0).
+  fireEvent.click(plan, { clientX: 240, clientY: 300 });
+  fireEvent.click(plan, { clientX: 399, clientY: 300 });
+
+  // (2, 1), free of other walls.
+  const free = { clientX: 400, clientY: 140 };
+  fireEvent.pointerMove(plan, { ...free, pointerId: 1 });
+  const outlines = (viewportContent(plan)?.preview ?? []).filter(
+    (shape) => shape.kind === "polygon",
+  );
+  // Only wall-001 with its new end; wall-002 stays as the plan shows it.
+  expect(outlines).toHaveLength(1);
+  fireEvent.click(plan, free);
+
+  expect(moveCorner).toHaveBeenCalledExactlyOnceWith({
+    corner: { wallId: "wall-001", end: "end" },
+    target: [2, 1],
+    connections: [],
+    staying: ["wall-002"],
+  });
+  // The mock, like the kernel, leaves wall-002 in place and dissolves the connection.
+  await waitFor(async () => {
+    const state = await backend.projectState();
+    const walls = state.status === "ok" ? state.data.scenes[0].walls : [];
+    expect(walls.slice(0, 2).map(({ entityId, axis, connections }) => ({ entityId, axis, connections }))).toEqual([
+      {
+        entityId: "wall-001",
+        axis: [
+          [0, 0],
+          [2, 1],
+        ],
+        connections: { start: [], end: [] },
+      },
+      {
+        entityId: "wall-002",
+        axis: [
+          [2, 0],
+          [4, 0],
+        ],
+        connections: { start: [], end: [] },
+      },
+    ]);
+  });
 });
 
 test("a target within 10 px of the reference line of a wall, between its ends, snaps onto the line and connects the corner there as T", async () => {

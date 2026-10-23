@@ -86,7 +86,7 @@ pub(crate) fn curve_wall(
 }
 
 /// `placement.arcAngle` in its place or added at the end; removed for 0, a straight wall.
-fn set_arc_angle(placement: &mut Map<String, Value>, angle: f64) {
+pub(crate) fn set_arc_angle(placement: &mut Map<String, Value>, angle: f64) {
     if angle == 0.0 {
         placement.shift_remove("arcAngle");
     } else {

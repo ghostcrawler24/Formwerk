@@ -3,11 +3,12 @@
 //! verschieben“ and reloads the scenes.
 
 use application_orchestrator::{
-    ChangeStatus, CornerMove, ProjectState, SceneWall, WallEnd, WallEndRef,
+    ChangeStatus, CornerMove, NewWall, ProjectState, SceneWall, WallConnections, WallEnd,
+    WallEndRef,
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
 
 /// „Ecke verschieben“ of the end `end` of `wall_id` to `target`.
 fn corner_move(wall_id: &str, end: WallEnd, target: [f64; 2]) -> CornerMove {
@@ -19,6 +20,7 @@ fn corner_move(wall_id: &str, end: WallEnd, target: [f64; 2]) -> CornerMove {
         target,
         connections: Vec::new(),
         bodies: Vec::new(),
+        staying: Vec::new(),
     }
 }
 
@@ -153,6 +155,96 @@ fn a_corner_of_an_unknown_wall_is_an_error_with_the_kernels_text() {
         error.to_string(),
         "invalid change: wall-009 is no wall of the project"
     );
+}
+
+#[test]
+fn a_corner_lengthened_past_a_partner_that_stays_turns_the_l_corner_into_a_t_joint_in_one_undo_step()
+ {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0], Vec::new()))
+        .unwrap();
+    let created = orchestrator
+        .create_wall(&wall_from(
+            [4.0, 0.0],
+            [4.0, 3.0],
+            vec![WallEndRef {
+                wall_id: "wall-001".to_string(),
+                end: WallEnd::End,
+            }],
+        ))
+        .unwrap();
+    let built_before = engine.built_walls().len();
+
+    let moved = orchestrator
+        .move_corner(&CornerMove {
+            staying: vec!["wall-002".to_string()],
+            ..corner_move("wall-001", WallEnd::End, [6.0, 0.0])
+        })
+        .unwrap();
+
+    assert_eq!(moved.status, ChangeStatus::Accepted, "{:?}", moved.message);
+    assert_eq!(moved.state.undo.as_deref(), Some("Ecke verschieben"));
+    assert_eq!(
+        wall_of(&moved.state, "wall-001").axis,
+        [[0.0, 0.0], [6.0, 0.0]]
+    );
+    assert_eq!(
+        wall_of(&moved.state, "wall-002").axis,
+        [[4.0, 0.0], [4.0, 3.0]]
+    );
+    assert_eq!(
+        wall_of(&moved.state, "wall-001").connections.body,
+        [WallEndRef {
+            wall_id: "wall-002".to_string(),
+            end: WallEnd::Start,
+        }]
+    );
+    assert_eq!(
+        wall_of(&moved.state, "wall-002").connections.start_on_body,
+        ["wall-001"]
+    );
+    // 0.24 thick around the axes: wall-002 now ends at the near face y = 0.12 of wall-001.
+    let outline = moved.state.scenes[0]
+        .outlines
+        .iter()
+        .find(|outline| outline.entity_id == "wall-002")
+        .expect("wall-002 should have an outline");
+    let lowest = outline
+        .points
+        .iter()
+        .map(|point| point[1])
+        .fold(f64::INFINITY, f64::min);
+    assert!((lowest - 0.12).abs() < 1e-9, "{:?}", outline.points);
+    let mut rebuilt = engine.built_walls()[built_before..].to_vec();
+    rebuilt.sort();
+    assert_eq!(rebuilt, ["wall-001", "wall-002"]);
+
+    let undone = orchestrator.undo().unwrap();
+
+    assert_eq!(undone.status, ChangeStatus::Accepted);
+    assert_eq!(undone.state.scenes, created.state.scenes);
+}
+
+/// A wall on the ground Storey of a new project, connected at its start to `connections`.
+fn wall_from(start: [f64; 2], end: [f64; 2], connections: Vec<WallEndRef>) -> NewWall {
+    NewWall {
+        base_storey: "storey-ground".to_string(),
+        start,
+        end,
+        parameters: vec![
+            application_orchestrator::ParameterSetting::number("height", 2.8),
+            application_orchestrator::ParameterSetting::number("thickness", 0.24),
+        ],
+        connections: WallConnections {
+            start: connections,
+            ..WallConnections::default()
+        },
+    }
 }
 
 /// The wall data of `entity_id` in the scenes of `state`.

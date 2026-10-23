@@ -56,7 +56,9 @@ interface MovingEnd {
  * viewport: like in ArchiCAD, the end point of the axis of a selected wall that a click hit
  * goes to the next click, rounded to millimetres, through `BackendClient` („Neues Ende klicken,
  * Escape bricht ab.“, with the walls with their new ends as preview, → click); the other
- * end stays. The wall ends connected to it (Verknüpfung) go along. Like the wall tool, the
+ * end stays. The wall ends connected to it (Verknüpfung) of the walls in `selection` go
+ * along; a partner not selected stays in place (`staying`, #208), and the kernel turns
+ * the connection into a T joint or dissolves it. Like the wall tool, the
  * pointer snaps onto a wall end within the snap radius (see {@link drawingAid}), with the
  * snap marker in the preview, and the
  * corner is connected to that end and the ends connected to it; on the reference line of
@@ -72,10 +74,13 @@ interface MovingEnd {
  * (see `useTools`).
  */
 export function useCornerMode({
+  selection,
   walls,
   aids,
   handleChange,
 }: {
+  /** IDs of the selected 3D Objects: the partners whose ends go along. */
+  selection: ReadonlySet<string>;
   walls: readonly SceneWall[];
   /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
   aids: InputAids;
@@ -86,6 +91,8 @@ export function useCornerMode({
   // The ends of the corner being moved, the one clicked first, and the target
   // since; `null` without a corner move.
   const [corner, setCorner] = useState<readonly MovingEnd[] | null>(null);
+  // IDs of the partners not selected, whose ends stay in place.
+  const [staying, setStaying] = useState<readonly string[]>([]);
   // Where the corner would go, and the wall ends it would be connected to there.
   const [target, setTarget] = useState<ConnectedPoint | null>(null);
   // The shapes of the drawing aid at the pointer, e.g. the snap marker.
@@ -101,6 +108,7 @@ export function useCornerMode({
 
   const cancel = () => {
     setCorner(null);
+    setStaying([]);
     setTarget(null);
     setAidPreview([]);
     setLive(null);
@@ -113,17 +121,24 @@ export function useCornerMode({
       return;
     }
     const { end } = hotspot;
-    setCorner(connectedEnds({ wall, end }, walls));
+    const ends = connectedEnds({ wall, end }, walls, selection);
+    setCorner(ends.moving);
+    setStaying(ends.staying);
     setTarget({ point: pointOf(wall, end), connections: [] });
   };
 
-  async function moveCorner(moving: MovingEnd, to: ConnectedPoint): Promise<void> {
+  async function moveCorner(
+    moving: MovingEnd,
+    to: ConnectedPoint,
+    leaving: readonly string[],
+  ): Promise<void> {
     handleChange(
       await backend.moveCorner({
         corner: { wallId: moving.wall.entityId, end: moving.end },
         target: [to.point.x, to.point.y],
         connections: [...to.connections],
         ...(to.bodies?.length ? { bodies: [...to.bodies] } : {}),
+        ...(leaving.length > 0 ? { staying: [...leaving] } : {}),
       }),
     );
   }
@@ -146,6 +161,7 @@ export function useCornerMode({
 
   /** Ends the corner move of `first` at `to`; a click on the end itself moves nothing. */
   const finish = (first: MovingEnd, to: ConnectedPoint) => {
+    const leaving = staying;
     cancel();
     const current = pointOf(first.wall, first.end);
     if (
@@ -154,7 +170,7 @@ export function useCornerMode({
       to.connections.length > 0 ||
       (to.bodies?.length ?? 0) > 0
     ) {
-      void moveCorner(first, to);
+      void moveCorner(first, to, leaving);
     }
   };
 
@@ -223,12 +239,18 @@ export function useCornerMode({
 
 /**
  * `corner` and the ends of `walls` connected to it, directly or through other ends, like
- * the kernel moves them; `corner` first. It mirrors `connected_ends` in
- * `crates/project-kernel/src/corner_move.rs`, so that the preview shows what the kernel does;
- * change both together.
+ * the kernel moves them; `corner` first. Only ends of walls in `selection` go along; the
+ * IDs of the other partners stay (`staying`), and nothing beyond them goes along. It
+ * mirrors `connected_ends` in `crates/project-kernel/src/corner_move.rs`, so that the
+ * preview shows what the kernel does; change both together.
  */
-function connectedEnds(corner: MovingEnd, walls: readonly SceneWall[]): readonly MovingEnd[] {
+function connectedEnds(
+  corner: MovingEnd,
+  walls: readonly SceneWall[],
+  selection: ReadonlySet<string>,
+): { readonly moving: readonly MovingEnd[]; readonly staying: readonly string[] } {
   const ends = [corner];
+  const staying: string[] = [];
   for (let next = 0; next < ends.length; next++) {
     const { wall, end } = ends[next];
     for (const partner of wall.connections[end]) {
@@ -236,12 +258,19 @@ function connectedEnds(corner: MovingEnd, walls: readonly SceneWall[]): readonly
       const known = ends.some(
         (other) => other.wall.entityId === partner.wallId && other.end === partner.end,
       );
-      if (partnerWall !== undefined && !known) {
-        ends.push({ wall: partnerWall, end: partner.end });
+      if (partnerWall === undefined || known) {
+        continue;
       }
+      if (!selection.has(partner.wallId) && partner.wallId !== corner.wall.entityId) {
+        if (!staying.includes(partner.wallId)) {
+          staying.push(partner.wallId);
+        }
+        continue;
+      }
+      ends.push({ wall: partnerWall, end: partner.end });
     }
   }
-  return ends;
+  return { moving: ends, staying };
 }
 
 /** The end point `end` of the axis of `wall`. */

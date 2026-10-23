@@ -23,7 +23,8 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * which hands the other state to `onGridVisibleChange`, the switch „Rasterfang“, pressed
  * while points snap to the grid (`gridSnap`), which hands the other state to
  * `onGridSnapChange`, and „Sonderfang“, pressed while `specialSnap` is chosen, which opens
- * its dialog. It shows nothing itself.
+ * its dialog, and „Projekt schließen“ at the end of the menu „Projekt“, which hands on to
+ * `onCloseProject` (#206). It shows nothing itself.
  */
 export function ProjectActions({
   undo,
@@ -38,6 +39,7 @@ export function ProjectActions({
   gridSnap,
   onGridSnapChange,
   specialSnap,
+  onCloseProject,
 }: {
   undo: string | null;
   undoSteps: readonly string[];
@@ -51,6 +53,7 @@ export function ProjectActions({
   gridSnap: boolean;
   onGridSnapChange: (snap: boolean) => void;
   specialSnap: SpecialSnap | null;
+  onCloseProject: () => void;
 }): null {
   useHistoryActions({ undo, undoSteps, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction();
@@ -89,5 +92,12 @@ export function ProjectActions({
     run: () => onGridSnapChange(!gridSnap),
   });
   useSpecialSnapAction(specialSnap);
+  useAction({
+    id: "close-project",
+    label: "Projekt schließen",
+    title: "Projekt schließen und zur Startseite",
+    menu: "project",
+    run: onCloseProject,
+  });
   return null;
 }

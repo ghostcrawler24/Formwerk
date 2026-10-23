@@ -31,7 +31,7 @@ export function useIntersectionAction({
 }): ChangeCommand {
   const backend = useBackend();
   return useChangeAction({
-    action: { id: "intersection", label: "Schnittpunkt", title: "Schnittpunkt" },
+    action: { id: "intersection", icon: "intersection", label: "Schnittpunkt", title: "Schnittpunkt" },
     subject: joinableWalls(selection.ids, walls),
     before: onJoin,
     send: (pair) => backend.joinCorners(pair),

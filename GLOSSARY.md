@@ -246,6 +246,22 @@ _Avoid_: Project Origin
 **Magic Wand (Zauberstab)**:
 Erzeugt mit dem aktiven Werkzeug ein Element aus einer vorhandenen Kontur.
 
+**Construction Method (Konstruktionsmethode)**:
+Art, wie ein Werkzeug aus Klicks ein Element baut, gewählt im Feld *Methode* der Infobox; bei der Wand z. B. *Einzeln*, *Polywand*, *Rechteck* oder *Bogen: drei Punkte*.
+_Avoid_: Modus, Zeichenart
+
+**Segment Kind (Segmentart)**:
+Art des nächsten Stücks einer Polywand, gewählt in der Palette *Segment* ab dem ersten Punkt: *Gerade* oder ein Bogen (*tangential*, *drei Punkte*, *Mitte und Radius*). Jede neue Polywand beginnt mit *Gerade*.
+_Avoid_: Konstruktionsmethode, Segmenttyp
+
+**Eyedropper (Pipette)**:
+Alt+Klick auf ein Bauteil übernimmt seine Einstellungen in die Werkzeug-Voreinstellung seiner Art, wie in ArchiCAD. Kein Undo Step.
+_Avoid_: Einstellungen kopieren
+
+**Syringe (Spritze)**:
+Strg+Alt+Klick auf ein Bauteil überträgt die Werkzeug-Voreinstellung seiner Art auf es, ohne Lage und Geometrie; ein Undo Step. Wirkt erst, wenn Einstellungen aufgenommen oder gespeichert sind.
+_Avoid_: Einstellungen einfügen
+
 ## Git und Änderungen
 
 **Save**:

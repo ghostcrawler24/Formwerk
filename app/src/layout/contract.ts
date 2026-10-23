@@ -38,7 +38,7 @@ export interface Registration {
   /** Where the component would like to be. The shell decides; the component never learns. */
   readonly place: Place;
   /**
-   * The component as an element with its props, e.g. `<Topbar projectName="Musterhaus" … />`.
+   * The component as an element with its props, e.g. `<Statusbar counters="…" />`.
    * The shell renders it as it is and adds no props.
    */
   readonly component: ReactElement;
@@ -73,6 +73,11 @@ export interface LayoutContract {
    * hidden, and moves the focus to the first field or button in it.
    */
   showPanel(id: string): void;
+  /**
+   * Hides the panel registered as `id` (place `left` or `right`). It stays mounted and keeps
+   * its state; a side without a shown panel takes no space. `showPanel` shows it again.
+   */
+  hidePanel(id: string): void;
   /**
    * Writes `text` into the field `field` of the status bar, or with `null` gives the field
    * back to what the status bar shows by itself. The last text written stays: whoever
@@ -148,9 +153,17 @@ export interface Action {
   readonly group?: ActionGroup;
   /**
    * The key of a symbol from the shell's set ({@link ActionIcon}); the component gives no
-   * graphic. Without it, the shell shows the `label`.
+   * graphic. Without it, the shell shows the `label`; a command in the topbar must have
+   * one (#207), which a test checks.
    */
   readonly icon?: ActionIcon;
+  /**
+   * Makes the action the switch of the panel registered as this id (place `left` or
+   * `right`): the shell shows it pressed while the panel is shown, and a click hides or
+   * shows the panel (`hidePanel`/`showPanel`) instead of running `run`. `pressed` is
+   * ignored then: the state comes from the shell (#205).
+   */
+  readonly panel?: string;
   /**
    * Entries the shell folds out as a list beside the button, e.g. the history of
    * Rückgängig, in this order; with an empty list the fold-out button is greyed out.
@@ -201,7 +214,18 @@ export type ActionIcon =
   | "special-snap"
   | "user-origin"
   | "user-origin-reset"
-  | "marquee";
+  | "marquee"
+  | "undo"
+  | "redo"
+  | "commit"
+  | "three-d"
+  | "find-select"
+  | "move-storey"
+  | "adjust"
+  | "split"
+  | "intersection"
+  | "delete"
+  | "reference-side";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

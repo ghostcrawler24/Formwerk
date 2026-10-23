@@ -118,7 +118,11 @@ impl From<project_kernel::LayerKind> for LayerKind {
 /// butting wall ends at the near face of the through wall; its layers of higher
 /// intersection priority reach into the through wall up to its first layer of the same or
 /// higher priority (a finish never into a core, a core always through a finish), and the
-/// through wall's layers they pass are cut away there. The joint counts only if the end lies
+/// through wall's layers they pass are cut away there. Where two walls butt into the through
+/// wall at the same place from both sides (an X of two T joints) and their layers would
+/// overlap in it, they are cut against each other like the cells of an L corner, and the
+/// through wall is cut away there once (#209); a butting wall sees the other one among the
+/// `Receives` joints of its `through`. The joint counts only if the end lies
 /// on the axis of the through wall, strictly between its ends, and does not run parallel to
 /// it.
 #[derive(Debug, Clone, PartialEq)]
@@ -184,24 +188,38 @@ impl WallBody {
     /// in `walls`, and of the end of a wall in `walls` to its body. Only the connections the
     /// kernel names as intersected count (`WallParameters::intersected_connections`, by
     /// the intersection groups of the Layers, #173); at any other one the end stays square.
+    /// The through wall of a T joint comes with the walls butting into its body, so that two
+    /// walls butting into it at the same place from both sides are cut against each other
+    /// (an X of two T joints, #209).
     pub fn joined(wall: &WallParameters, walls: &[WallParameters]) -> Self {
         let mut joined = Self::from(wall);
         let find = |id: &str| walls.iter().find(|other| other.entity_id() == id);
+        let received = |wall: &WallParameters| {
+            wall.intersected_connections()
+                .body
+                .iter()
+                .filter_map(|partner| {
+                    Some(WallTee::Receives {
+                        partner: Self::from(find(&partner.wall_id)?),
+                        partner_end: partner.end.into(),
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
         let connections = wall.intersected_connections();
         joined.tees = connections
             .on_bodies()
             .filter_map(|(end, through)| {
+                let through = find(through)?;
                 Some(WallTee::Butts {
                     end: end.into(),
-                    through: Self::from(find(through)?),
+                    through: Self {
+                        tees: received(through),
+                        ..Self::from(through)
+                    },
                 })
             })
-            .chain(connections.body.iter().filter_map(|partner| {
-                Some(WallTee::Receives {
-                    partner: Self::from(find(&partner.wall_id)?),
-                    partner_end: partner.end.into(),
-                })
-            }))
+            .chain(received(wall))
             .collect();
         joined.corners = connections
             .iter()

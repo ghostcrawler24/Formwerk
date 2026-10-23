@@ -55,6 +55,18 @@ function move(plan: HTMLElement, x: number, y: number): void {
   fireEvent.pointerMove(plan, { ...at(x, y), pointerId: 1 });
 }
 
+/**
+ * Clicks the point (x, y) of `plan` as the user does: the pointer moves there, presses and
+ * releases, and the browser sends the click (#200).
+ */
+function userClick(plan: HTMLElement, x: number, y: number): void {
+  const pointer = { ...at(x, y), pointerId: 1, button: 0 };
+  fireEvent.pointerMove(plan, pointer);
+  fireEvent.pointerDown(plan, { ...pointer, buttons: 1 });
+  fireEvent.pointerUp(plan, pointer);
+  fireEvent.click(plan, pointer);
+}
+
 /** The infobox field „Methode“, once it is there. */
 function methodField(): Promise<HTMLElement> {
   return within(
@@ -62,12 +74,11 @@ function methodField(): Promise<HTMLElement> {
   ).findByRole("combobox", { name: "Methode" });
 }
 
-/** Chooses the method `label` in the palette at the pointer. */
+/** Chooses the method `label` in the infobox field „Methode“. */
 async function chooseMethod(label: string): Promise<void> {
-  await methodField();
-  fireEvent.click(
-    within(screen.getByRole("toolbar", { name: "Methode" })).getByRole("button", { name: label }),
-  );
+  const field = await methodField();
+  const option = within(field).getByRole("option", { name: label });
+  fireEvent.change(field, { target: { value: (option as HTMLOptionElement).value } });
 }
 
 /** The hint text and the other fields of the status bar. */
@@ -143,6 +154,37 @@ async function walls(backend: MockBackendClient) {
   }));
 }
 
+test("on the way of the user, the method chosen in the infobox field „Methode“ and each point pressed and released, each arc method sends one arc wall (#200)", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openWallTool(backend);
+
+  // Round the centre (0, 0) from (2, 0) the short way to (0, -2), clockwise.
+  fireEvent.change(await methodField(), { target: { value: "arcCentre" } });
+  userClick(plan, 0, 0);
+  userClick(plan, 2, 0);
+  userClick(plan, 0, -3);
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall).toHaveBeenLastCalledWith(sentArc([2, 0], [0, -2], 90));
+
+  fireEvent.change(await methodField(), { target: { value: "arcThreePoints" } });
+  userClick(plan, -6, 4);
+  userClick(plan, -4, 6);
+  userClick(plan, -2, 4);
+  await waitFor(() => expect(createWall).toHaveBeenCalledTimes(2));
+  expect(createWall).toHaveBeenLastCalledWith(sentArc([-6, 4], [-2, 4], 180));
+
+  // From the end (0, -2) of the first arc on round the same centre, along −x there.
+  fireEvent.change(await methodField(), { target: { value: "arcTangential" } });
+  await waitFor(async () => expect(await walls(backend)).toHaveLength(2));
+  userClick(plan, 0, -2);
+  userClick(plan, -2, 0);
+  await waitFor(() => expect(createWall).toHaveBeenCalledTimes(3));
+  expect(createWall).toHaveBeenLastCalledWith(
+    sentArc([0, -2], [-2, 0], 90, { start: [{ wallId: "wall-001", end: "end" }], end: [] }),
+  );
+});
+
 test("„Bogen: Mitte und Radius“: centre, start and end make one arc wall round the centre, in the direction the pointer goes, with radius and arc angle as live values", async () => {
   const backend = musterhausBackend();
   const createWall = vi.spyOn(backend, "createWall");
@@ -190,8 +232,8 @@ test("„Bogen: Mitte und Radius“: centre, start and end make one arc wall rou
       },
     ]),
   );
-  // Ready for the next arc, with the palette again.
-  expect(screen.getByRole("toolbar", { name: "Methode" })).toBeInTheDocument();
+  // Ready for the next arc.
+  expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();
   expect(hint()).toContain("Mittelpunkt klicken.");
 });
 
@@ -260,16 +302,12 @@ test("„Bogen: tangential“ starts at a wall end only and goes on in the direc
   // This time in the infobox field „Methode“.
   fireEvent.change(await methodField(), { target: { value: "arcTangential" } });
   await waitFor(() => expect(hint()).toContain("Anfangspunkt an einem Wandende klicken."));
-  expect(
-    within(screen.getByRole("toolbar", { name: "Methode" })).getByRole("button", {
-      name: "Bogen: tangential",
-    }),
-  ).toHaveAttribute("aria-pressed", "true");
+  expect(await methodField()).toHaveDisplayValue("Bogen: tangential");
 
   // Away from every wall end the click sets nothing, and the hint says why.
   click(plan, 2, 2);
   expect(hint()).toContain("Tangentialer Bogen beginnt an einem Wandende.");
-  expect(screen.getByRole("toolbar", { name: "Methode" })).toBeInTheDocument();
+  expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();
   move(plan, 2, 3);
   expect(lines(plan)).toEqual([]);
 

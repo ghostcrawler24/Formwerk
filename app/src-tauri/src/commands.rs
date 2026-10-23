@@ -254,6 +254,20 @@ pub fn tool_presets(
         .map_err(ErrorMessage::from)
 }
 
+/// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
+/// session; without, `tool_presets` gives the standard values. An error for a tool without a
+/// list.
+#[tauri::command]
+#[specta::specta]
+pub fn has_saved_tool_presets(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    tool: String,
+) -> Result<bool, ErrorMessage> {
+    lock(&orchestrator)
+        .has_saved_tool_presets(&tool)
+        .map_err(ErrorMessage::from)
+}
+
 /// Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the other values
 /// stay. No change to the project and no Undo Step. An error for a tool without a list, an
 /// unknown key or a value of the wrong kind („invalid change: …“), or if the file in the

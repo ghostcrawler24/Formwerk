@@ -118,7 +118,7 @@ test("the topbar shows the actions that name a menu in that menu and the others 
   expect(screen.queryByRole("menu")).toBeNull();
 });
 
-test("the menu „Projekt“ holds Projekt-Einstellungen and Geschosse", async () => {
+test("the menu „Projekt“ holds Projekt-Einstellungen, Geschosse and Projekt schließen (#206)", async () => {
   await openPlan(musterhausBackend());
   const topbar = screen.getByRole("banner");
 
@@ -129,7 +129,7 @@ test("the menu „Projekt“ holds Projekt-Einstellungen and Geschosse", async (
     within(screen.getByRole("menu", { name: "Projekt" }))
       .getAllByRole("menuitem")
       .map((item) => item.textContent),
-  ).toEqual(["Projekt-Einstellungen", "Geschosse"]);
+  ).toEqual(["Projekt-Einstellungen", "Geschosse", "Projekt schließen"]);
 
   fireEvent.click(screen.getByRole("menuitem", { name: "Geschosse" }));
 

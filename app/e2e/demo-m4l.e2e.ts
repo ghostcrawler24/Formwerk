@@ -39,7 +39,13 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { measureReference, snapButton, toolButton, type ToolName } from "./shellButtons";
+import {
+  commandButton,
+  measureReference,
+  snapButton,
+  toolButton,
+  type ToolName,
+} from "./shellButtons";
 import { step } from "./step";
 
 /** The folder of the new project; the app names the project after it. */
@@ -624,7 +630,7 @@ async function expectWallCount(count: number): Promise<void> {
  */
 async function expectHistory({ undo, redo }: { undo: string | null; redo: string | null }): Promise<void> {
   const shown = async (label: string) => {
-    const button = browser().$(`button=${label}`);
+    const button = commandButton(browser(), label);
     const title = await button.getAttribute("title");
     return (await button.isEnabled()) ? title : `${title}, greyed out`;
   };

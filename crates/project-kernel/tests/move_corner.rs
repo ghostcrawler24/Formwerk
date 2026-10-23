@@ -34,6 +34,24 @@ fn move_corner_onto(
         target,
         connections,
         bodies: Vec::new(),
+        staying: Vec::new(),
+    })
+}
+
+/// „Ecke verschieben“ of the end `end` of `wall_id` to `target`, the walls `staying` (not
+/// selected) staying where they are.
+fn move_corner_leaving(
+    wall_id: &str,
+    end: WallEnd,
+    target: [f64; 2],
+    staying: &[&str],
+) -> ProjectChange {
+    ProjectChange::MoveCorner(CornerMove {
+        corner: wall_end(wall_id, end),
+        target,
+        connections: Vec::new(),
+        bodies: Vec::new(),
+        staying: staying.iter().map(|id| id.to_string()).collect(),
     })
 }
 
@@ -537,4 +555,182 @@ fn a_corner_moved_beside_the_wall_end_it_is_to_be_connected_to_is_blocked_and_wr
         ]
     );
     assert_eq!(fixture.files(), files_before);
+}
+
+#[test]
+fn a_corner_lengthened_past_a_staying_partner_turns_the_l_corner_into_a_t_joint_in_both_files() {
+    let fixture = project_with_corner();
+    let files_before = fixture.files();
+    let partner_axis = json(&fixture, WALL_002)["placement"]["axis"].clone();
+
+    let outcome = apply_change(
+        fixture.path(),
+        &move_corner_leaving("wall-001", WallEnd::End, [6.0, 0.0], &["wall-002"]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(changed_paths(&outcome), [WALL_001, WALL_002]);
+    assert_eq!(
+        json(&fixture, WALL_001)["placement"]["axis"],
+        serde_json::json!([[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]])
+    );
+    assert_eq!(json(&fixture, WALL_002)["placement"]["axis"], partner_axis);
+    assert_eq!(
+        json(&fixture, WALL_001)["references"]["connections"],
+        serde_json::json!({ "body": [{ "wallRef": "wall-002", "end": "start" }] })
+    );
+    assert_eq!(
+        json(&fixture, WALL_002)["references"]["connections"],
+        serde_json::json!({ "start": [{ "wallRef": "wall-001", "end": "body" }] })
+    );
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+
+    let undone = apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+
+    assert_eq!(undone.status(), ChangeStatus::Accepted);
+    assert_eq!(fixture.files(), files_before);
+}
+
+#[test]
+fn a_corner_turned_or_shortened_away_from_a_staying_partner_dissolves_the_connection_in_both_files()
+{
+    // Turned: the angle changes. Shortened: the walls no longer touch.
+    for target in [[5.0, 1.0], [3.0, 0.0]] {
+        let fixture = project_with_corner();
+        let mut partner_before = json(&fixture, WALL_002);
+
+        let outcome = apply_change(
+            fixture.path(),
+            &move_corner_leaving("wall-001", WallEnd::End, target, &["wall-002"]),
+        )
+        .unwrap();
+
+        assert_eq!(
+            outcome.status(),
+            ChangeStatus::Accepted,
+            "{target:?}: {:?}",
+            outcome.report()
+        );
+        assert_eq!(changed_paths(&outcome), [WALL_001, WALL_002], "{target:?}");
+        assert_eq!(
+            json(&fixture, WALL_001)["placement"]["axis"],
+            serde_json::json!([[0.0, 0.0, 0.0], [target[0], target[1], 0.0]]),
+            "{target:?}"
+        );
+        assert_eq!(
+            json(&fixture, WALL_001)["references"]["connections"],
+            serde_json::Value::Null,
+            "{target:?}"
+        );
+        // The partner only loses its connection.
+        partner_before["references"]
+            .as_object_mut()
+            .unwrap()
+            .remove("connections");
+        assert_eq!(json(&fixture, WALL_002), partner_before, "{target:?}");
+        assert!(validate_project_path(fixture.path()).unwrap().is_success());
+    }
+}
+
+/// `project_with_corner` with wall-001 bent: from (0, 0) to (4, 0) on a quarter circle about
+/// (2, -2), bulging to the left.
+fn project_with_arc_corner() -> ProjectFixture {
+    let fixture = project_with_corner();
+    let mut wall = json(&fixture, WALL_001);
+    wall["placement"]["arcAngle"] = serde_json::json!(90);
+    fixture.write(WALL_001, serde_json::to_string_pretty(&wall).unwrap());
+    fixture
+}
+
+#[test]
+fn an_arc_wall_lengthened_on_its_circle_past_a_staying_partner_keeps_the_circle_and_connects_it_as_t()
+ {
+    let fixture = project_with_arc_corner();
+    let files_before = fixture.files();
+
+    // A further quarter circle about (2, -2): a half circle from (0, 0) to (4, -4).
+    let outcome = apply_change(
+        fixture.path(),
+        &move_corner_leaving("wall-001", WallEnd::End, [4.0, -4.0], &["wall-002"]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    let wall = json(&fixture, WALL_001);
+    assert_eq!(
+        wall["placement"]["axis"],
+        serde_json::json!([[0.0, 0.0, 0.0], [4.0, -4.0, 0.0]])
+    );
+    assert_eq!(wall["placement"]["arcAngle"].as_f64(), Some(180.0));
+    assert_eq!(
+        wall["references"]["connections"],
+        serde_json::json!({ "body": [{ "wallRef": "wall-002", "end": "start" }] })
+    );
+    assert_eq!(
+        json(&fixture, WALL_002)["references"]["connections"],
+        serde_json::json!({ "start": [{ "wallRef": "wall-001", "end": "body" }] })
+    );
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+
+    let undone = apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+
+    assert_eq!(undone.status(), ChangeStatus::Accepted);
+    assert_eq!(fixture.files(), files_before);
+}
+
+#[test]
+fn an_arc_wall_moved_off_its_circle_keeps_its_arc_angle_and_dissolves_the_connection_to_a_staying_partner()
+ {
+    let fixture = project_with_arc_corner();
+
+    let outcome = apply_change(
+        fixture.path(),
+        &move_corner_leaving("wall-001", WallEnd::End, [5.0, 0.0], &["wall-002"]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    let wall = json(&fixture, WALL_001);
+    assert_eq!(wall["placement"]["arcAngle"].as_f64(), Some(90.0));
+    assert_eq!(wall["references"]["connections"], serde_json::Value::Null);
+    assert_eq!(
+        json(&fixture, WALL_002)["references"]["connections"],
+        serde_json::Value::Null
+    );
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+}
+
+#[test]
+fn a_corner_whose_partners_all_move_along_ignores_staying_walls_that_are_not_connected_to_it() {
+    let fixture = project_with_corner();
+    create_wall(&fixture, [6.0, 0.0], [8.0, 2.0], Vec::new());
+
+    let outcome = apply_change(
+        fixture.path(),
+        &move_corner_leaving("wall-001", WallEnd::End, [5.0, 1.0], &["wall-003"]),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    assert_eq!(changed_paths(&outcome), [WALL_001, WALL_002]);
+    assert_eq!(
+        json(&fixture, WALL_002)["placement"]["axis"],
+        serde_json::json!([[5.0, 1.0, 0.0], [4.0, 3.0, 0.0]])
+    );
 }

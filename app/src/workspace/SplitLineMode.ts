@@ -120,6 +120,7 @@ export function useSplitLineMode({
 
   useAction({
     id: "split-objects",
+    icon: "split",
     label: "Teilen",
     title:
       "Teilen: die Auswahl an einer Linie aus zwei Klicks teilen, oder eine Wand mit einem Klick auf ihre Bezugslinie",

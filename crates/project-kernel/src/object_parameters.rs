@@ -16,7 +16,9 @@ use serde_json::{Map, Value};
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::connection::RecordEdits;
 use crate::derivation::{DEFAULT_CUT_CONTOUR_PEN, ReferenceSide, WallLayer, wall_layers};
+use crate::general_material::general_material;
 use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
+use crate::line_types::{LineTypeKind, derive_line_types};
 use crate::numerical_interpretation::{
     json_number, reference_side, resolved_wall_height, round_coordinate, wall_base_offset,
     wall_top_storey,
@@ -238,6 +240,13 @@ pub fn tool_standard_values(
                     "referenceSide" => text(ReferenceSide::Center.key()),
                     STRUCTURE => text("thickness"),
                     "layerRef" => wall_layer(snapshot).map(ParameterValue::Text),
+                    "materialRef" => first_wall_material(snapshot).map(ParameterValue::Text),
+                    CUT_CONTOUR_PEN => {
+                        Some(ParameterValue::Number(f64::from(DEFAULT_CUT_CONTOUR_PEN)))
+                    }
+                    CUT_CONTOUR_LINE_TYPE_REF => {
+                        first_solid_line_type(snapshot).map(ParameterValue::Text)
+                    }
                     HATCH_ORIENTATION => text(HatchOrientation::Global.key()),
                     SEPARATE_SIDES => Some(ParameterValue::Switch(false)),
                     _ => None,
@@ -249,6 +258,31 @@ pub fn tool_standard_values(
             })
             .collect(),
     )
+}
+
+/// The Building Material „Allgemein“ of the project if it may be used with walls (#214),
+/// else the first one, in the order of its file, that may (#210); `None` without one.
+fn first_wall_material(snapshot: &ProjectSnapshot) -> Option<String> {
+    general_material(snapshot).or_else(|| first_material_for_walls(snapshot))
+}
+
+fn first_material_for_walls(snapshot: &ProjectSnapshot) -> Option<String> {
+    snapshot
+        .cad_attributes()
+        .iter()
+        .find(|entry| {
+            entry.kind() == CadAttributeKind::BuildingMaterial && entry.is_used_with("wall")
+        })
+        .map(|entry| entry.id().to_string())
+}
+
+/// The first solid Line Type of the project, in the order of its file (#210); `None` without
+/// one, which draws solid as well.
+fn first_solid_line_type(snapshot: &ProjectSnapshot) -> Option<String> {
+    derive_line_types(snapshot)
+        .into_iter()
+        .find(|line_type| line_type.kind() == LineTypeKind::Solid)
+        .map(|line_type| line_type.id().to_string())
 }
 
 /// Height of a new wall without Werkzeug-Voreinstellungen (metres).
@@ -306,6 +340,10 @@ const TOP_OFFSET: &str = "topOffset";
 
 /// Key of the pen of the wall's contour, `parameters.cutContourPen`: pen 1 without one.
 const CUT_CONTOUR_PEN: &str = "cutContourPen";
+
+/// Key of the Line Type of the wall's contour, `parameters.cutContourLineTypeRef`: solid
+/// without one.
+const CUT_CONTOUR_LINE_TYPE_REF: &str = "cutContourLineTypeRef";
 
 /// Key of the pen of every boundary between two layers of the wall, `parameters.boundaryPen`
 /// (#180): those of its Assembly without one.
@@ -558,7 +596,7 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
         ParameterDefinition {
             optional: true,
             ..parameter(
-                "cutContourLineTypeRef",
+                CUT_CONTOUR_LINE_TYPE_REF,
                 "Linientyp der Kontur",
                 ParameterGroup::Display,
                 ParameterKind::CadAttribute(CadAttributeKind::LineType),
@@ -775,6 +813,24 @@ pub(crate) fn write_new_wall(
     for setting in settings {
         check_setting(&list, setting, "a wall")?;
     }
+    // #210: what the settings leave out of material, contour pen and contour Line Type is the
+    // standard value of the kernel; a Building Material only beside a direct thickness.
+    let assembly = settings.iter().any(|setting| {
+        setting.key == STRUCTURE
+            && setting.value == Some(ParameterValue::Text("assembly".to_string()))
+            || setting.key == "assemblyRef" && setting.value.is_some()
+    });
+    let defaults = tool_standard_values(snapshot, "wall")
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|standard| {
+            ["materialRef", CUT_CONTOUR_PEN, CUT_CONTOUR_LINE_TYPE_REF]
+                .contains(&standard.key.as_str())
+                && standard.value.is_some()
+                && !(assembly && standard.key == "materialRef")
+                && !settings.iter().any(|setting| setting.key == standard.key)
+        });
+    let settings = &settings.iter().cloned().chain(defaults).collect::<Vec<_>>();
     for setting in settings {
         if REFERENCE_LINE.contains(&setting.key.as_str()) {
             let value = setting

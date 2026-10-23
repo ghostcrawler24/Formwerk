@@ -80,10 +80,35 @@ fn without_saved_presets_the_wall_starts_with_the_standard_values_on_the_layer_w
     assert_eq!(value("structure"), text("thickness"));
     assert_eq!(value("referenceSide"), text("center"));
     assert_eq!(value("arcAngle"), number(0.0));
-    assert_eq!(value("materialRef"), None);
+    assert_eq!(value("materialRef"), text("material-006"), "#214");
+    assert_eq!(value("cutContourPen"), number(1.0));
+    assert_eq!(value("cutContourLineTypeRef"), text("line-type-001"));
     assert_eq!(value("layerRef"), text("layer-001"));
     assert_eq!(
         orchestrator.tool_presets("door"),
+        Err(OrchestratorError::NoParameterList {
+            tool: "door".to_string()
+        })
+    );
+}
+
+#[test]
+fn whether_presets_are_saved_outlasts_a_restart_and_is_per_tool() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    assert_eq!(orchestrator.has_saved_tool_presets("wall"), Ok(false));
+
+    orchestrator
+        .save_tool_presets("wall", &[set("height", number(3.1))])
+        .unwrap();
+
+    assert_eq!(orchestrator.has_saved_tool_presets("wall"), Ok(true));
+    let restarted = orchestrator_with(FakeEngine::new(), &user_data);
+    assert_eq!(restarted.has_saved_tool_presets("wall"), Ok(true));
+    assert_eq!(
+        restarted.has_saved_tool_presets("door"),
         Err(OrchestratorError::NoParameterList {
             tool: "door".to_string()
         })
@@ -188,7 +213,13 @@ fn a_new_wall_takes_every_parameter_of_the_presets() {
     let (parameters, layer) = wall_record(folder.path(), "wall-001");
     assert_eq!(
         parameters,
-        json!({ "height": 3.0, "referenceSide": "left", "assemblyRef": "assembly-002" })
+        json!({
+            "height": 3.0,
+            "referenceSide": "left",
+            "assemblyRef": "assembly-002",
+            "cutContourPen": 1,
+            "cutContourLineTypeRef": "line-type-001"
+        })
     );
     assert_eq!(layer, json!("layer-001"));
 }
@@ -218,7 +249,13 @@ fn a_reference_the_project_lacks_falls_back_and_the_result_says_so() {
     let (parameters, layer) = wall_record(folder.path(), "wall-001");
     assert_eq!(
         parameters,
-        json!({ "height": 2.8, "thickness": 0.24, "referenceSide": "center" })
+        json!({
+            "height": 2.8,
+            "thickness": 0.24,
+            "cutContourPen": 1,
+            "cutContourLineTypeRef": "line-type-001",
+            "referenceSide": "center"
+        })
     );
     assert_eq!(layer, json!("layer-001"));
     assert_eq!(

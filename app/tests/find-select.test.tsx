@@ -261,6 +261,29 @@ test("the command „Suchen & Auswählen“ shows the hidden right panel and goe
   );
 });
 
+test("„Suchen & Auswählen“ is a switch: it hides and shows the panel and the criteria stay (#205)", async () => {
+  await openPlan(musterhausBackend());
+  const switchButton = within(screen.getByRole("banner")).getByRole("button", {
+    name: "Suchen & Auswählen",
+  });
+  expect(switchButton).toHaveAttribute("aria-pressed", "true");
+  const field = within(within(panel()).getAllByRole("listitem")[0]).getByRole("combobox", {
+    name: "Feld",
+  });
+  const typed = (field as HTMLSelectElement).options[1].value;
+  fireEvent.change(field, { target: { value: typed } });
+
+  fireEvent.click(switchButton);
+  expect(switchButton).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByRole("region", { name: "Suchen & Auswählen" })).not.toBeInTheDocument();
+
+  fireEvent.click(switchButton);
+  expect(switchButton).toHaveAttribute("aria-pressed", "true");
+  expect(
+    within(within(panel()).getAllByRole("listitem")[0]).getByRole("combobox", { name: "Feld" }),
+  ).toHaveValue(typed);
+});
+
 /** The texts of the options of the value of `row`. */
 function valueOptions(row: HTMLElement): (string | null)[] {
   return within(within(row).getByRole("combobox", { name: "Wert" }))

@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 
 import type {
   ProjectPenSet,
@@ -22,13 +30,13 @@ import { marqueeOutline, type Marquee, type MarqueeSettings } from "./Marquee";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
+import { SegmentPalette } from "./SegmentPalette";
 import type { SelectionMethod } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import type { MultiplyTarget } from "./MultiplyDialog";
 import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
-import { WallMethodPalette } from "./WallMethodPalette";
 import type { WallMethod } from "./WallMethods";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
@@ -60,10 +68,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
- * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}),
- * and so does the palette of its Konstruktionsmethoden until its first point (see
- * {@link WallMethodPalette}); `wallMethod` is the method, which the caller keeps for every
- * tab and the session, and a new one goes to `onWallMethodChange`. The Pet Palette of the
+ * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput});
+ * `wallMethod` is the method, which the caller keeps for every
+ * tab and the session, and a new one from the infobox goes to `onWallMethodChange`. The Pet Palette of the
  * tools stands beside the click that opened it (see {@link PetPalette}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
  * in the middle again. The status bar offers its paper scale „Maßstab“ (`paperScale`,
@@ -194,12 +201,22 @@ export function FloorPlan({
   // Palette, which a click there opens; a click on the palette itself is none in the plan.
   const [clickAt, setClickAt] = useState<{ left: number; top: number } | null>(null);
   const trackClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target instanceof Element && event.target.closest(".pet-palette") !== null) {
+    if (
+      event.target instanceof Element &&
+      event.target.closest(".pet-palette, .segment-palette") !== null
+    ) {
       return;
     }
     const bounds = event.currentTarget.getBoundingClientRect();
     setClickAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
   };
+  // Where the palette „Segment“ stands while it is open: at the click that set the first point
+  // of the Polywand, which it does not leave as the pointer moves on (#202).
+  const segmentOpen = tools.segmentPalette !== null;
+  const [segmentAt, setSegmentAt] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    setSegmentAt(segmentOpen ? (at) => at ?? clickAt : null);
+  }, [segmentOpen, clickAt]);
   // The user origin and the Markierungsbereich, if set, in the preview of every tool.
   const preview = useMemo(
     (): readonly PreviewShape[] => [
@@ -208,6 +225,11 @@ export function FloorPlan({
       ...tools.preview,
     ],
     [userOrigin, marquee, tools.preview],
+  );
+  // The crosshair sits on the point the tool snapped to, which its snap marker names (#198).
+  const pointerSnap = useMemo(
+    () => preview.find((shape) => shape.kind === "snapMarker")?.point ?? null,
+    [preview],
   );
   // The paper scale in the status bar, and the zoom beside it in percent of the paper size,
   // anew after every zoom and with every other paper scale (#193).
@@ -265,6 +287,9 @@ export function FloorPlan({
         lineWeight={lineWeight}
         paperScale={paperScale}
         grid={aids.environment.grid.visible ? aids.environment.grid : null}
+        pointerStyle={aids.environment.pointer.style}
+        pointerSnap={pointerSnap}
+        pointerTool={tools.pointerTool}
         onPick={tools.onPick}
         onDoublePick={tools.onDoublePick}
         onContextPick={(entityId, pointer, hotspots) => {
@@ -300,11 +325,11 @@ export function FloorPlan({
       <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
       {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
-      {tools.methodPalette !== null && (
-        <WallMethodPalette
-          method={tools.methodPalette.method}
-          onChoose={tools.methodPalette.chooseMethod}
-          at={pointerAt}
+      {tools.segmentPalette !== null && (
+        <SegmentPalette
+          chosen={tools.segmentPalette.chosen}
+          onChoose={tools.segmentPalette.choose}
+          at={segmentAt}
         />
       )}
       {menu !== null && (

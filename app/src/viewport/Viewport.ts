@@ -680,7 +680,42 @@ export interface ViewportContent {
     readonly major: readonly ViewportGridLine[];
     readonly minor: readonly ViewportGridLine[];
   } | null;
+  /**
+   * The pointer the view draws itself (#198), `null` while the pointer is not over it. See
+   * {@link ViewportPointerShape}.
+   */
+  readonly pointer: ViewportPointerShape | null;
 }
+
+/** The two kinds the user chooses from (working environment, #198). */
+export type ViewportPointerStyle = "crosshair" | "arrow";
+
+/** The tool a click would use now (#199), shown instead of the chosen pointer. */
+export type ViewportPointerTool = "eyedropper" | "syringe";
+
+/**
+ * The kinds of pointer over the view: `crosshair` two lines across the whole view through the
+ * point, `arrow` an arrow with its tip at the point (the styles, {@link ViewportPointerStyle});
+ * `eyedropper` and `syringe` the Pipette and the Spritze with their tip at the point (the
+ * tools, {@link ViewportPointerTool}); `pan` the system's hand (moving the view with Space or
+ * the middle button), which the view does not draw itself.
+ */
+export type ViewportPointerKind = ViewportPointerStyle | ViewportPointerTool | "pan";
+
+/**
+ * What the view shows as its pointer, as plain data, e.g. for tests: its `kind`, its
+ * `colour` (always black, whatever lies under it) and the `point` it sits on in project
+ * coordinates: the snapped point if the caller named one (see
+ * {@link Viewport.setPointerSnap}), else the pointer itself.
+ */
+export interface ViewportPointerShape {
+  readonly kind: ViewportPointerKind;
+  readonly colour: string;
+  readonly point: ProjectPoint | null;
+}
+
+/** The colour of the pointer the view draws: black, also over the selection. */
+const POINTER_COLOUR = "#000000";
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
 const HANDLE_PIXELS = 7;
@@ -859,6 +894,16 @@ export class Viewport {
   #spaceHeld = false;
   /** Whether the pointer is over the view: then Space does nothing else, e.g. press a button. */
   #pointerOver = false;
+  /** The pointer as the last move reported it, in project coordinates; `null` outside. */
+  #pointerRaw: ProjectPoint | null = null;
+  /** The kind of pointer the user chose, see {@link setPointerStyle}. */
+  #pointerStyle: ViewportPointerStyle = "crosshair";
+  /** The Pipette or Spritze a click would use, see {@link setPointerTool}; `null`: none. */
+  #pointerTool: ViewportPointerTool | null = null;
+  /** The snapped point the pointer sits on, see {@link setPointerSnap}; `null`: none. */
+  #pointerSnap: ProjectPoint | null = null;
+  /** The layer the pointer is drawn on, over the canvas and under the palettes. */
+  readonly #pointerLayer: HTMLDivElement;
   /** While a button moves the view: its pointer and where it was last. */
   #pan: { pointerId: number; x: number; y: number } | null = null;
   /**
@@ -885,7 +930,12 @@ export class Viewport {
     this.#options = options;
     this.#canvas = document.createElement("canvas");
     this.#canvas.className = "viewport-canvas";
+    // The view draws its own pointer (#198).
+    this.#canvas.style.cursor = "none";
     host.append(this.#canvas);
+    this.#pointerLayer = document.createElement("div");
+    this.#pointerLayer.className = "viewport-pointer";
+    host.append(this.#pointerLayer);
     this.#renderer = createRenderer(this.#canvas, options.renderer);
 
     // Colours of the template, from the CSS variables of the page.
@@ -1203,7 +1253,45 @@ export class Viewport {
       referenceLines: this.#referenceLines(),
       plan: this.#planContent,
       grid: this.#gridContent,
+      pointer: this.#pointerShape(),
     };
+  }
+
+  /**
+   * Chooses the pointer drawn over the view (#198): a `crosshair` through the point or an
+   * `arrow`; the system pointer is hidden over it. Holds for later scenes too.
+   */
+  setPointerStyle(style: ViewportPointerStyle): void {
+    if (style !== this.#pointerStyle) {
+      this.#pointerStyle = style;
+      this.#showCursor();
+    }
+  }
+
+  /**
+   * Shows the Pipette or Spritze instead of the chosen pointer while a click would use it
+   * (#199); `null`: the chosen pointer again. The hand of moving the view goes before.
+   */
+  setPointerTool(tool: ViewportPointerTool | null): void {
+    if (tool !== this.#pointerTool) {
+      this.#pointerTool = tool;
+      this.#drawPointer();
+    }
+  }
+
+  /**
+   * Names the point the pointer sits on, e.g. the point a tool snapped to (#198); `null`:
+   * the pointer itself.
+   */
+  setPointerSnap(point: ProjectPoint | null): void {
+    const same =
+      point === null || this.#pointerSnap === null
+        ? point === this.#pointerSnap
+        : point.x === this.#pointerSnap.x && point.y === this.#pointerSnap.y;
+    if (!same) {
+      this.#pointerSnap = point;
+      this.#drawPointer();
+    }
   }
 
   /** Stops listening, frees the resources of three.js and removes the canvas. */
@@ -1235,6 +1323,7 @@ export class Viewport {
     this.#highlightLineMaterial.dispose();
     this.#renderer?.dispose();
     this.#canvas.remove();
+    this.#pointerLayer.remove();
   }
 
   #listen(): void {
@@ -1285,6 +1374,8 @@ export class Viewport {
       "pointermove",
       (event) => {
         this.#pointerOver = true;
+        this.#pointerRaw = this.#toProject(event);
+        this.#drawPointer();
         const pan = this.#pan;
         if (pan !== null && pan.pointerId === event.pointerId) {
           // The plan moves with the pointer.
@@ -1399,6 +1490,8 @@ export class Viewport {
       "pointerleave",
       () => {
         this.#pointerOver = false;
+        this.#pointerRaw = null;
+        this.#drawPointer();
         this.#hover([]);
       },
       options,
@@ -1422,6 +1515,30 @@ export class Viewport {
     };
     window.addEventListener("keydown", followSpace, options);
     window.addEventListener("keyup", followSpace, options);
+    // Alt and Strg change what a click does (#199): the tools hear it as a move of the pointer
+    // that stays where it is, so that the pointer follows without a move of the mouse.
+    const followModifiers = (event: KeyboardEvent) => {
+      if ((event.key !== "Alt" && event.key !== "Control") || !this.#pointerOver) {
+        return;
+      }
+      if (event.key === "Alt" && event.type === "keydown") {
+        // Alt alone would put the focus on the menu of the window.
+        event.preventDefault();
+      }
+      const point = this.#pointerRaw;
+      if (point !== null && this.#pan === null) {
+        this.#options.onPointer?.({
+          kind: "move",
+          point,
+          shift: event.shiftKey,
+          alt: event.altKey,
+          ctrl: event.ctrlKey,
+          pixelsPerMetre: this.#pixelsPerMetre,
+        });
+      }
+    };
+    window.addEventListener("keydown", followModifiers, options);
+    window.addEventListener("keyup", followModifiers, options);
     window.addEventListener(
       "blur",
       () => {
@@ -1457,7 +1574,59 @@ export class Viewport {
 
   /** The pointer: a closed hand while the view moves, an open one while Space is held. */
   #showCursor(): void {
-    this.#canvas.style.cursor = this.#pan !== null ? "grabbing" : this.#spaceHeld ? "grab" : "";
+    // The hand is the system's; otherwise the system pointer is hidden, the view draws its own.
+    this.#canvas.style.cursor = this.#pan !== null ? "grabbing" : this.#spaceHeld ? "grab" : "none";
+    this.#drawPointer();
+  }
+
+  /** The kind of pointer now: the hand while the view moves or Space is held. */
+  #pointerKind(): ViewportPointerKind {
+    return this.#pan !== null || this.#spaceHeld ? "pan" : (this.#pointerTool ?? this.#pointerStyle);
+  }
+
+  /** What the pointer shows now, `null` outside the view. */
+  #pointerShape(): ViewportPointerShape | null {
+    if (!this.#pointerOver) {
+      return null;
+    }
+    return {
+      kind: this.#pointerKind(),
+      colour: POINTER_COLOUR,
+      point: this.#pointerSnap ?? this.#pointerRaw,
+    };
+  }
+
+  /** Draws the pointer on its layer anew: two lines across the view, or an arrow. */
+  #drawPointer(): void {
+    const layer = this.#pointerLayer;
+    const shape = this.#pointerShape();
+    layer.replaceChildren();
+    if (shape === null || shape.point === null || shape.kind === "pan") {
+      return;
+    }
+    const device = new Vector3(shape.point.x, shape.point.y, 0).project(this.#camera);
+    const x = ((device.x + 1) / 2) * this.#width;
+    const y = ((1 - device.y) / 2) * this.#height;
+    if (shape.kind === "crosshair") {
+      const horizontal = document.createElement("div");
+      horizontal.className = "viewport-pointer-line";
+      horizontal.style.cssText = `left:0;width:100%;top:${y}px;height:1px;background:${shape.colour}`;
+      const vertical = document.createElement("div");
+      vertical.className = "viewport-pointer-line";
+      vertical.style.cssText = `top:0;height:100%;left:${x}px;width:1px;background:${shape.colour}`;
+      layer.append(horizontal, vertical);
+      return;
+    }
+    if (shape.kind === "eyedropper" || shape.kind === "syringe") {
+      // The tip sits on the point, the body reaches up and to the right.
+      const look = { left: x, top: y - 20, fill: "#ffffff", stroke: shape.colour, strokeWidth: 1.5 };
+      layer.append(
+        pointerSymbol(shape.kind, POINTER_TOOL_PATHS[shape.kind], { width: 20, height: 20 }, look),
+      );
+      return;
+    }
+    const look = { left: x, top: y, fill: shape.colour, stroke: "#ffffff", strokeWidth: 1 };
+    layer.append(pointerSymbol("arrow", POINTER_ARROW_PATH, { width: 14, height: 20 }, look));
   }
 
   /**
@@ -1749,6 +1918,7 @@ export class Viewport {
     } else if (this.#preview.some((shape) => SCREEN_BOUND_PREVIEW.has(shape.kind))) {
       this.#drawPreview();
     }
+    this.#drawPointer();
     this.#reportScale();
     this.#requestRender();
   }
@@ -2742,4 +2912,40 @@ function meets(geometry: BufferGeometry, box: Box3): boolean {
 
 function clampScale(pixelsPerMetre: number): number {
   return Math.min(MAX_PIXELS_PER_METRE, Math.max(MIN_PIXELS_PER_METRE, pixelsPerMetre));
+}
+
+/** The outline of the arrow pointer, its tip at (0, 0) of a 14 × 20 box. */
+const POINTER_ARROW_PATH = "M0 0 L0 16 L4 12 L7 19 L9.5 18 L6.5 11 L12 11 Z";
+
+/** The outlines of the Pipette and the Spritze, their tip at (1, 19) of a 20 × 20 box. */
+const POINTER_TOOL_PATHS: Readonly<Record<ViewportPointerTool, string>> = {
+  eyedropper: "M1 19 L3 13 L12 4 L16 8 L7 17 Z M12 4 L15 1 L19 5 L16 8",
+  syringe: "M1 19 L6 14 M5 10 L10 15 M7 8 L14 15 L17 12 L10 5 Z M12 3 L17 8",
+};
+
+/**
+ * A symbol of the pointer layer: an SVG `size` px with the class `viewport-pointer-{kind}`
+ * and the one path `d`, its top left corner at (`left`, `top`) px of the layer.
+ */
+function pointerSymbol(
+  kind: "arrow" | ViewportPointerTool,
+  d: string,
+  size: { width: number; height: number },
+  look: { left: number; top: number; fill: string; stroke: string; strokeWidth: number },
+): SVGSVGElement {
+  const svg = "http://www.w3.org/2000/svg";
+  const symbol = document.createElementNS(svg, "svg");
+  symbol.setAttribute("class", `viewport-pointer-${kind}`);
+  symbol.setAttribute("width", String(size.width));
+  symbol.setAttribute("height", String(size.height));
+  symbol.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
+  symbol.style.left = `${look.left}px`;
+  symbol.style.top = `${look.top}px`;
+  const path = document.createElementNS(svg, "path");
+  path.setAttribute("d", d);
+  path.setAttribute("fill", look.fill);
+  path.setAttribute("stroke", look.stroke);
+  path.setAttribute("stroke-width", String(look.strokeWidth));
+  symbol.append(path);
+  return symbol;
 }

@@ -10,8 +10,8 @@ import {
   type Registration,
 } from "../src/layout/contract";
 import { Shell } from "../src/layout/Shell";
+import { computedProperty } from "./computedColours";
 import { Statusbar } from "../src/workspace/Statusbar";
-import { Topbar } from "../src/workspace/Topbar";
 
 /** What each probe saw when it rendered last, by its name. */
 const seen = new Map<string, { props: object; contract: LayoutContract }>();
@@ -198,7 +198,7 @@ const topbar: Registration = {
   id: "topbar",
   title: "Topbar",
   place: "topbar",
-  component: <Topbar projectName="Musterhaus" onCloseProject={() => {}} />,
+  component: <span>Musterhaus</span>,
 };
 
 const statusbar: Registration = {
@@ -295,4 +295,81 @@ test("a duplicate id is an error, even at different places", () => {
   } finally {
     consoleError.mockRestore();
   }
+});
+
+/** A panel with a field of its own and the switch that shows and hides it (#205). */
+function SwitchedPanel() {
+  const [text, setText] = useState("");
+  useAction({
+    id: "probe-panel",
+    label: "Probe-Panel",
+    group: "command",
+    panel: "probe-panel",
+    run: () => {},
+  });
+  return <input aria-label="Kriterium" value={text} onChange={(e) => setText(e.target.value)} />;
+}
+
+const switchedPanel: Registration = {
+  id: "probe-panel",
+  title: "Probe-Panel",
+  place: "right",
+  component: <SwitchedPanel />,
+};
+
+test("the switch of a panel hides and shows it, aria-pressed follows, and the field keeps what was typed", () => {
+  render(<Shell registrations={[topbar, switchedPanel]} />);
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const toggle = within(screen.getByRole("banner")).getByRole("button", { name: "Probe-Panel" });
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  fireEvent.change(within(right).getByRole("textbox", { name: "Kriterium" }), {
+    target: { value: "Wand" },
+  });
+
+  fireEvent.click(toggle);
+
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByRole("region", { name: "Probe-Panel" })).not.toBeInTheDocument();
+
+  fireEvent.click(toggle);
+
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(within(right).getByRole("textbox", { name: "Kriterium" })).toHaveValue("Wand");
+});
+
+test("a hidden component beside another one of its side is not displayed by the stylesheet (#212)", () => {
+  seen.clear();
+  const { container } = render(
+    <Shell registrations={[topbar, switchedPanel, probeAt("right", "Probe B")]} />,
+  );
+  act(() => contractOf("Probe B").hidePanel("probe-panel"));
+  // The class `shell-panel` sets `display: flex`; that must not beat the attribute `hidden`.
+  const hidden = container.querySelectorAll("section.shell-panel[hidden]");
+  expect(hidden).toHaveLength(1);
+  expect(computedProperty(hidden[0]!, "display")).toBe("none");
+  expect(computedProperty(container.querySelector("section.shell-panel:not([hidden])")!, "display")).toBe("flex");
+});
+
+test("a side panel whose only component is hidden takes no space; another component keeps it", () => {
+  seen.clear();
+  const { container } = render(
+    <Shell registrations={[topbar, switchedPanel, probeAt("right", "Probe B")]} />,
+  );
+  const shell = container.querySelector(".shell");
+  const toggle = within(screen.getByRole("banner")).getByRole("button", { name: "Probe-Panel" });
+
+  fireEvent.click(toggle);
+  expect(shell).not.toHaveClass("shell--no-right");
+  expect(screen.getByRole("complementary", { name: "Rechtes Panel" })).toBeVisible();
+
+  act(() => contractOf("Probe B").hidePanel("Probe B"));
+  expect(shell).toHaveClass("shell--no-right");
+  expect(screen.getByRole("button", { name: "Rechtes Panel" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  act(() => contractOf("Probe B").showPanel("probe-panel"));
+  expect(shell).not.toHaveClass("shell--no-right");
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
 });

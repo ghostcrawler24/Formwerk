@@ -10,7 +10,21 @@ export interface WorkEnvironment {
   readonly grid: ConstructionGrid;
   /** Gruppe „Ebenen“ (#177). */
   readonly layers: LayerEnvironment;
+  /** Gruppe „Zeiger“ (#198). */
+  readonly pointer: PointerEnvironment;
 }
+
+/** Gruppe „Zeiger“ der Arbeitsumgebung (#198). */
+export interface PointerEnvironment {
+  /**
+   * Der Zeiger im Grundriss, immer schwarz: `crosshair` (Fadenkreuz über die ganze View durch
+   * den gefangenen Punkt, Standard) oder `arrow` (Mauszeiger).
+   */
+  readonly style: PointerStyle;
+}
+
+/** Die Arten des Zeigers, die der Nutzer wählt (#198). */
+export type PointerStyle = "crosshair" | "arrow";
 
 /** Gruppe „Ebenen“ der Arbeitsumgebung (#177). */
 export interface LayerEnvironment {
@@ -39,4 +53,4 @@ export interface ConstructionGrid {
   readonly snap: boolean;
 }
 
-export const DEFAULT_WORK_ENVIRONMENT: WorkEnvironment = defaults;
+export const DEFAULT_WORK_ENVIRONMENT: WorkEnvironment = defaults as WorkEnvironment;

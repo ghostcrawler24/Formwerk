@@ -748,7 +748,7 @@ test("with Space held the pointer is the hand, and a drag with the primary butto
   const { viewport, host } = openViewport({ onPick, onDoublePick, onPointer, onDrag });
   viewport.setScene({ meshes: [wall001, wall002] });
   const canvas = host.querySelector("canvas")!;
-  expect(canvas.style.cursor).toBe("");
+  expect(canvas.style.cursor).toBe("none");
 
   fireEvent.keyDown(window, { key: " " });
   expect(canvas.style.cursor).toBe("grab");
@@ -763,7 +763,7 @@ test("with Space held the pointer is the hand, and a drag with the primary butto
   // A double click with Space held opens nothing either.
   fireEvent.dblClick(host, { button: 0, clientX: 400, clientY: 200 });
   fireEvent.keyUp(window, { key: " " });
-  expect(canvas.style.cursor).toBe("");
+  expect(canvas.style.cursor).toBe("none");
 
   expect(onPick).not.toHaveBeenCalled();
   expect(onDoublePick).not.toHaveBeenCalled();
@@ -782,20 +782,20 @@ test("Space typed into an input field or with a dialog open is no hand; released
   document.body.append(input);
 
   fireEvent.keyDown(input, { key: " " });
-  expect(canvas.style.cursor).toBe("");
+  expect(canvas.style.cursor).toBe("none");
 
   const dialog = document.createElement("dialog");
   dialog.open = true;
   document.body.append(dialog);
   fireEvent.keyDown(window, { key: " " });
-  expect(canvas.style.cursor).toBe("");
+  expect(canvas.style.cursor).toBe("none");
   dialog.remove();
 
   // Held over the plan, then the focus went into the field (e.g. the tracker opened).
   fireEvent.keyDown(window, { key: " " });
   expect(canvas.style.cursor).toBe("grab");
   fireEvent.keyUp(input, { key: " " });
-  expect(canvas.style.cursor).toBe("");
+  expect(canvas.style.cursor).toBe("none");
   input.remove();
 });
 

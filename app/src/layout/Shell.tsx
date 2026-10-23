@@ -1,9 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { Commands } from "./Commands";
+import { ClosedViews, ClosedViewsList } from "./ClosedViews";
+import { Commands, Menus, PanelSwitches } from "./Commands";
 import { registrationsById, type Place, type Registration } from "./contract";
 import { Infobox } from "./Infobox";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
+import { TitleBar } from "./TitleBar";
 import { Toolbar } from "./Toolbar";
 
 /**
@@ -18,21 +20,21 @@ import { Toolbar } from "./Toolbar";
  * Every tab has a × that closes it and calls its `onClose`; the shell remembers closed tabs
  * by id, and `openTab` opens one again and makes it active. Closing the active tab makes the
  * one to its right active, without one the one to its left; without open tabs the middle
- * says „Keine View geöffnet.“. A registration that comes is open; one that goes is
- * forgotten, closed or not.
+ * says „Keine View geöffnet.“ with the closed tabs listed below it. A registration that
+ * comes is open; one that goes is forgotten, closed or not.
  *
  * Two toggles at the top right of the topbar (like VS Code) hide and show the left and the
  * right panel. A hidden panel takes no space, but its components stay mounted and keep
  * their state. A side panel without registrations takes no space either, and its toggle
- * is greyed out. `showPanel` shows the side of a panel and moves the focus into it. Which panels are shown lives only in memory (saving it per user comes
- * with M4).
+ * is greyed out. `showPanel` shows the side of a panel and moves the focus into it. Which
+ * panels are shown lives only in memory (saving it per user comes with M4).
  *
  * Where the offered actions stand, the shell decides: those of the group `tool` as symbols
  * in a toolbar at the left edge of the middle (`Toolbar`), those of the group `snap` (the
- * input aids) below it in the snap palette, set off by a line, the other ones (commands, with
- * the menus „Projekt“, „Attribute“ and „Einstellungen“) in the topbar after the registered
- * components there (`Commands`). When the topbar is too narrow for all of it, it wraps onto
- * a further row instead of letting parts overlap.
+ * input aids) below it in the snap palette, set off by a line, the commands in the topbar
+ * after the registered components there (`Commands`), those of the menus „Projekt“,
+ * „Attribute“ and „Einstellungen“ in the title bar. When the topbar is too narrow for all of
+ * it, it wraps onto a further row instead of letting parts overlap.
  *
  * The infobox (`Infobox`, the fields offered with `useInfobox`) has a row of its own at the
  * bottom of the topbar, below the commands and the toggles of the panels. The row is there
@@ -40,10 +42,20 @@ import { Toolbar } from "./Toolbar";
  * (a selection, another tool) and the middle does not move, e.g. between the two clicks of
  * a double click.
  *
+ * Above everything stands the title bar (`TitleBar`, #206) as the first row of the topbar:
+ * logo, the menus (`Menus`, the actions that name a menu), `title` (the name of the open
+ * project) and the window buttons.
+ *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
  */
-export function Shell({ registrations }: { registrations: readonly Registration[] }) {
+export function Shell({
+  registrations,
+  title,
+}: {
+  registrations: readonly Registration[];
+  title?: string;
+}) {
   const byId = useMemo(() => registrationsById(registrations), [registrations]);
   const [openDialogId, setOpenDialogId] = useState<string | null>(null);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -51,6 +63,8 @@ export function Shell({ registrations }: { registrations: readonly Registration[
   const [closedTabIds, setClosedTabIds] = useState<ReadonlySet<string>>(() => new Set());
   const [leftShown, setLeftShown] = useState(true);
   const [rightShown, setRightShown] = useState(true);
+  // The ids of the panels hidden one by one (`hidePanel`), apart from the side they are on.
+  const [hiddenPanelIds, setHiddenPanelIds] = useState<ReadonlySet<string>>(() => new Set());
   // The panel `showPanel` went to last, to move the focus into it once it is shown; a new
   // object for every call, so that the same panel gets the focus again.
   const [focusedPanel, setFocusedPanel] = useState<{ readonly id: string } | null>(null);
@@ -90,7 +104,12 @@ export function Shell({ registrations }: { registrations: readonly Registration[
       showPanel(id) {
         const place = require(id, "left", "right");
         (place === "left" ? setLeftShown : setRightShown)(true);
+        setHiddenPanelIds((hidden) => without(hidden, id));
         setFocusedPanel({ id });
+      },
+      hidePanel(id) {
+        require(id, "left", "right");
+        setHiddenPanelIds((hidden) => new Set(hidden).add(id));
       },
     };
   }, []);
@@ -120,8 +139,29 @@ export function Shell({ registrations }: { registrations: readonly Registration[
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
   const left = at("left");
   const right = at("right");
-  const leftVisible = leftShown && left.length > 0;
-  const rightVisible = rightShown && right.length > 0;
+  // A side takes space only with a panel that is not hidden.
+  const leftVisible = leftShown && left.some((panel) => !hiddenPanelIds.has(panel.id));
+  const rightVisible = rightShown && right.some((panel) => !hiddenPanelIds.has(panel.id));
+  const shownPanels = new Set(
+    [...(leftVisible ? left : []), ...(rightVisible ? right : [])]
+      .filter((panel) => !hiddenPanelIds.has(panel.id))
+      .map((panel) => panel.id),
+  );
+  // A side whose panels are all hidden one by one is shown by its toggle: the panels come back.
+  const toggleSide = (
+    panels: readonly Registration[],
+    shown: boolean,
+    visible: boolean,
+    setShown: (shown: boolean) => void,
+  ) => {
+    if (shown && !visible) {
+      setHiddenPanelIds(
+        (hidden) => new Set([...hidden].filter((id) => !panels.some((panel) => panel.id === id))),
+      );
+    } else {
+      setShown(!shown);
+    }
+  };
   const shellClass = [
     "shell",
     leftVisible ? "" : "shell--no-left",
@@ -131,9 +171,10 @@ export function Shell({ registrations }: { registrations: readonly Registration[
     .join(" ");
 
   return (
-    <LayoutContractProvider navigation={navigation}>
+    <LayoutContractProvider navigation={navigation} shownPanels={shownPanels}>
       <div className={shellClass}>
         <header className="shell-topbar">
+          <TitleBar title={title} menus={<Menus />} />
           {at("topbar").map((registration) => (
             <BarItem key={registration.id} registration={registration} />
           ))}
@@ -144,14 +185,15 @@ export function Shell({ registrations }: { registrations: readonly Registration[
               label="Linkes Panel"
               shown={leftVisible}
               disabled={left.length === 0}
-              onToggle={() => setLeftShown((shown) => !shown)}
+              onToggle={() => toggleSide(left, leftShown, leftVisible, setLeftShown)}
             />
+            <PanelSwitches />
             <PanelToggle
               side="right"
               label="Rechtes Panel"
               shown={rightVisible}
               disabled={right.length === 0}
-              onToggle={() => setRightShown((shown) => !shown)}
+              onToggle={() => toggleSide(right, rightShown, rightVisible, setRightShown)}
             />
           </div>
           <Infobox />
@@ -161,12 +203,20 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           label="Linkes Panel"
           registrations={left}
           hidden={!leftVisible}
+          hiddenIds={hiddenPanelIds}
           focused={focusedPanel}
         />
         <main className="shell-center">
           <Toolbar />
           <div className="shell-views">
-            <Tabs tabs={tabs} active={activeTab} onSelect={setActiveTabId} onClose={closeTab} />
+            <Tabs
+              tabs={tabs}
+              active={activeTab}
+              onSelect={setActiveTabId}
+              onClose={closeTab}
+              closed={centre.filter((tab) => closedTabIds.has(tab.id))}
+              onReopen={navigation.openTab}
+            />
           </div>
         </main>
         <SidePanel
@@ -174,6 +224,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           label="Rechtes Panel"
           registrations={right}
           hidden={!rightVisible}
+          hiddenIds={hiddenPanelIds}
           focused={focusedPanel}
         />
         <footer className="shell-statusbar">
@@ -266,12 +317,15 @@ function SidePanel({
   label,
   registrations,
   hidden,
+  hiddenIds,
   focused,
 }: {
   className: string;
   label: string;
   registrations: readonly Registration[];
   hidden: boolean;
+  /** The panels hidden one by one: they stay mounted like a hidden side. */
+  hiddenIds: ReadonlySet<string>;
   focused: { readonly id: string } | null;
 }) {
   return (
@@ -280,6 +334,7 @@ function SidePanel({
         <PanelSection
           key={registration.id}
           registration={registration}
+          hidden={hiddenIds.has(registration.id)}
           focused={focused?.id === registration.id ? focused : null}
         />
       ))}
@@ -292,9 +347,11 @@ const FOCUSABLE = "input, select, textarea, button, [tabindex]";
 
 function PanelSection({
   registration,
+  hidden,
   focused,
 }: {
   registration: Registration;
+  hidden: boolean;
   focused: { readonly id: string } | null;
 }) {
   const headingId = useId();
@@ -308,7 +365,7 @@ function PanelSection({
     }
   }, [focused]);
   return (
-    <section ref={section} className="shell-panel" aria-labelledby={headingId}>
+    <section ref={section} className="shell-panel" aria-labelledby={headingId} hidden={hidden}>
       <h2 id={headingId} className="shell-panel-head">
         {registration.title}
       </h2>
@@ -323,50 +380,62 @@ function Tabs({
   active,
   onSelect,
   onClose,
+  closed,
+  onReopen,
 }: {
   tabs: readonly Registration[];
   active: Registration | undefined;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
+  closed: readonly Registration[];
+  onReopen: (id: string) => void;
 }) {
   const prefix = useId();
   if (active === undefined) {
-    return <p className="shell-empty">Keine View geöffnet.</p>;
+    return (
+      <div className="shell-empty-views">
+        <p className="shell-empty">Keine View geöffnet.</p>
+        <ClosedViewsList closed={closed} onOpen={onReopen} />
+      </div>
+    );
   }
   // By position, not by the registration's id, which may contain anything.
   const tabId = (tab: Registration) => `${prefix}-tab-${tabs.indexOf(tab)}`;
   const panelId = `${prefix}-panel`;
   return (
     <>
-      <div className="shell-tabs" role="tablist">
-        {tabs.map((tab) => (
-          <div
-            key={tab.id}
-            className={tab === active ? "shell-tab-item shell-tab-item--active" : "shell-tab-item"}
-            role="presentation"
-          >
-            <button
-              type="button"
-              id={tabId(tab)}
-              className="shell-tab"
-              role="tab"
-              aria-selected={tab === active}
-              aria-controls={tab === active ? panelId : undefined}
-              onClick={() => onSelect(tab.id)}
+      <div className="shell-tabbar">
+        <div className="shell-tabs" role="tablist">
+          {tabs.map((tab) => (
+            <div
+              key={tab.id}
+              className={tab === active ? "shell-tab-item shell-tab-item--active" : "shell-tab-item"}
+              role="presentation"
             >
-              {tab.title}
-            </button>
-            <button
-              type="button"
-              className="shell-tab-close"
-              aria-label={`${tab.title} schließen`}
-              title={`${tab.title} schließen`}
-              onClick={() => onClose(tab.id)}
-            >
-              ×
-            </button>
-          </div>
-        ))}
+              <button
+                type="button"
+                id={tabId(tab)}
+                className="shell-tab"
+                role="tab"
+                aria-selected={tab === active}
+                aria-controls={tab === active ? panelId : undefined}
+                onClick={() => onSelect(tab.id)}
+              >
+                {tab.title}
+              </button>
+              <button
+                type="button"
+                className="shell-tab-close"
+                aria-label={`${tab.title} schließen`}
+                title={`${tab.title} schließen`}
+                onClick={() => onClose(tab.id)}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+        <ClosedViews closed={closed} onOpen={onReopen} />
       </div>
       <div
         key={active.id}

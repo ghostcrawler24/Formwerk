@@ -407,3 +407,60 @@ fn a_new_wall_with_the_parameter_arc_angle_is_an_arc_wall_connected_like_wand_an
     );
     assert_eq!(fixture.files(), files_before);
 }
+
+#[test]
+fn an_open_chain_with_an_arc_piece_is_valid_and_connected_end_to_start() {
+    // A Polywand with the Segment „Bogen: tangential“ (#202): a straight wall, the arc on
+    // from its end along +x to (6, 2), a quarter circle bulging right, and a straight wall
+    // on from the tangent at the end of the arc, along +y.
+    let fixture = ProjectFixture::empty_project();
+    let mut change = create_walls(
+        &[[0.0, 0.0], [4.0, 0.0], [6.0, 2.0], [6.0, 5.0]],
+        WallChain::Open,
+    );
+    let ProjectChange::CreateWalls { walls, .. } = &mut change else {
+        unreachable!()
+    };
+    walls[1]
+        .parameters
+        .push(project_kernel::ParameterSetting::number("arcAngle", -90.0));
+
+    let outcome = apply_change(fixture.path(), &change).unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(
+        outcome.new_entity_ids(),
+        ["wall-001", "wall-002", "wall-003"]
+    );
+    assert!(wall(&fixture, "wall-001")["placement"]["arcAngle"].is_null());
+    assert_eq!(
+        wall(&fixture, "wall-002")["placement"],
+        json!({
+            "coordinateFrame": "project",
+            "axis": [[4.0, 0.0, 0.0], [6.0, 2.0, 0.0]],
+            "arcAngle": -90.0,
+        })
+    );
+    assert!(wall(&fixture, "wall-003")["placement"]["arcAngle"].is_null());
+    assert_eq!(
+        wall(&fixture, "wall-001")["references"]["connections"],
+        json!({ "end": [{ "wallRef": "wall-002", "end": "start" }] })
+    );
+    assert_eq!(
+        wall(&fixture, "wall-002")["references"]["connections"],
+        json!({
+            "start": [{ "wallRef": "wall-001", "end": "end" }],
+            "end": [{ "wallRef": "wall-003", "end": "start" }],
+        })
+    );
+    assert_eq!(
+        wall(&fixture, "wall-003")["references"]["connections"],
+        json!({ "start": [{ "wallRef": "wall-002", "end": "end" }] })
+    );
+    assert!(validate_project_path(fixture.path()).unwrap().is_success());
+}

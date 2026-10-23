@@ -118,6 +118,7 @@ fn switching_from_center_to_right_moves_the_axis_by_half_the_thickness_and_keeps
   "parameters": {
     "height": 2.8,
     "thickness": 0.24,
+    "cutContourPen": 1,
     "referenceSide": "right"
   }
 }

@@ -33,7 +33,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { toolButton, type ToolName } from "./shellButtons";
+import { commandButton, toolButton, type ToolName } from "./shellButtons";
 import { step } from "./step";
 
 /** The folder of the new project; the app names the project after it. */
@@ -270,7 +270,7 @@ test("the demo of M3.4: a Layer locked in the panel „Ebenen“ keeps its wall 
   });
 
   await step("„Model Commit“ records the project with a message", async () => {
-    await browser().$("button=Model Commit").click();
+    await commandButton(browser(), "Model Commit").click();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
     await dialog.$("input").setValue(COMMIT_MESSAGE);
@@ -471,7 +471,7 @@ async function expectHint(text: string): Promise<void> {
  */
 async function expectHistory({ undo, redo }: { undo: string | null; redo: string | null }): Promise<void> {
   const shown = async (label: string) => {
-    const button = browser().$(`button=${label}`);
+    const button = commandButton(browser(), label);
     const title = await button.getAttribute("title");
     return (await button.isEnabled()) ? title : `${title}, greyed out`;
   };

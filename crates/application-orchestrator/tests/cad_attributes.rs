@@ -232,8 +232,12 @@ fn the_layers_of_an_assembly_come_as_rows_of_a_table_with_its_columns() {
             .iter()
             .map(|option| option.value.as_str())
             .collect::<Vec<_>>(),
-        ["material-concrete", "material-white-plaster"],
-        "the Building Materials of the project to choose from"
+        [
+            "material-concrete",
+            "material-white-plaster",
+            "material-001"
+        ],
+        "the Building Materials of the project to choose from, with „Allgemein“ (#214) that opening added"
     );
     let Some(ParameterValue::Rows(rows)) = &assemblies.entries[0].values[1].value else {
         panic!("{:?}", assemblies.entries[0].values);

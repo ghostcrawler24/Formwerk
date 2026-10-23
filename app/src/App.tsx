@@ -2,7 +2,9 @@ import { useCallback, useState } from "react";
 
 import type { BackendClient, ProjectState } from "./backend/BackendClient";
 import { BackendProvider } from "./backend/BackendContext";
+import { TitleBar } from "./layout/TitleBar";
 import { StartScreen } from "./start/StartScreen";
+import { AppWindowProvider, type AppWindow } from "./window/AppWindow";
 import { Workspace } from "./workspace/Workspace";
 
 /**
@@ -10,8 +12,11 @@ import { Workspace } from "./workspace/Workspace";
  * it shows the start screen, with one the workspace in the shell; the open project's state
  * lives here, so the start screen and the workspace stay apart. After a change, the state
  * the backend returns replaces it, and everything shown of the project follows.
+ *
+ * The window buttons of the title bar go to `appWindow` (#206); without one they do
+ * nothing. The start screen has the title bar without menus.
  */
-export function App({ backend }: { backend: BackendClient }) {
+export function App({ backend, appWindow }: { backend: BackendClient; appWindow?: AppWindow }) {
   const [project, setProject] = useState<ProjectState | null>(null);
   const closed = useCallback(() => setProject(null), []);
   // A state that arrives after its project was closed opens nothing again.
@@ -21,13 +26,21 @@ export function App({ backend }: { backend: BackendClient }) {
     [],
   );
 
-  return (
+  const content = (
     <BackendProvider backend={backend}>
       {project === null ? (
-        <StartScreen onProjectOpened={setProject} />
+        <div className="start-frame">
+          <TitleBar />
+          <StartScreen onProjectOpened={setProject} />
+        </div>
       ) : (
         <Workspace project={project} onChanged={changed} onClosed={closed} />
       )}
     </BackendProvider>
+  );
+  return appWindow === undefined ? (
+    content
+  ) : (
+    <AppWindowProvider appWindow={appWindow}>{content}</AppWindowProvider>
   );
 }

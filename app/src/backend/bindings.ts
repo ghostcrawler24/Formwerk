@@ -599,6 +599,19 @@ async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Resu
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
+ * session; without, `tool_presets` gives the standard values. An error for a tool without a
+ * list.
+ */
+async hasSavedToolPresets(tool: string) : Promise<Result<boolean, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("has_saved_tool_presets", { tool }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -796,7 +809,13 @@ connections?: WallEndRef[];
  * IDs of the walls on whose body (reference line) the corner is connected as T at the
  * target, e.g. the wall the pointer snapped to; none if left out.
  */
-bodies?: string[] }
+bodies?: string[]; 
+/**
+ * IDs of the walls whose ends connected to the corner stay where they are, e.g. the
+ * partners that are not selected; none if left out, then every connected end goes
+ * along.
+ */
+staying?: string[] }
 /**
  * One condition on the components, in the format of the entries of `cad/criteria.json`:
  * `field` `operator` `value`, e.g. `assembly is assembly-exterior-wall`.

@@ -1,7 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Rechte des Hauptfensters. Die eigenen Befehle der App sind ohne Eintrag erlaubt.",
+  "description": "Rechte des Hauptfensters. Die eigenen Befehle der App sind ohne Eintrag erlaubt. Das Fenster hat keine nativen Rahmen: Die Titelleiste der Shell braucht Minimieren, Maximieren umschalten, Schließen und Ziehen (#206).",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging"
+  ]
 }

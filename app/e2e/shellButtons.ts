@@ -5,7 +5,7 @@
  */
 
 /** The tools of the floor plan. */
-export type ToolName = "Auswahl" | "Wand" | "Messen";
+export type ToolName = "Auswahl" | "Wand" | "Messen" | "Markierungsbereich";
 
 /** The input aids of M3.2: snapping, grid and user origin. */
 export type SnapName =
@@ -41,4 +41,35 @@ export function measureReference(browser: WebdriverIO.Browser) {
   const field =
     '[role="group"][aria-label="Infobox"] .infobox-field:has(> button[aria-label="Bezug weiterschalten"])';
   return { value: browser.$(`${field} > output`), next: browser.$(`${field} > button`) };
+}
+
+/**
+ * The command `name` as a symbol in the topbar (#207), found by its accessible name: e.g.
+ * „Rückgängig“, „Model Commit“, „Löschen“ or the panel switch „Suchen & Auswählen“.
+ */
+export function commandButton(browser: WebdriverIO.Browser, name: string) {
+  return browser.$(`header.shell-topbar button[aria-label="${name}"]`);
+}
+
+/** The menus in the title bar at the top of the window (#206). */
+export type MenuName = "Projekt" | "Attribute" | "Einstellungen";
+
+/** The title bar at the top of the window, with the menus and the window buttons (#206). */
+export function titleBar(browser: WebdriverIO.Browser) {
+  return browser.$('[role="group"][aria-label="Titelleiste"]');
+}
+
+/** The button of the menu `name` in the title bar. */
+export function menuButton(browser: WebdriverIO.Browser, name: MenuName) {
+  return titleBar(browser).$(`button[aria-haspopup="menu"]=${name}`);
+}
+
+/** Opens the menu `menu` in the title bar and chooses its entry `entry`. */
+export async function chooseFromMenu(
+  browser: WebdriverIO.Browser,
+  menu: MenuName,
+  entry: string,
+): Promise<void> {
+  await menuButton(browser, menu).click();
+  await browser.$(`[role="menu"][aria-label="${menu}"]`).$(`button=${entry}`).click();
 }

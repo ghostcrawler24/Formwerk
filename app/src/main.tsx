@@ -7,6 +7,9 @@ import type { BackendClient } from "./backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "./backend/MockBackendClient";
 import { TauriBackendClient } from "./backend/TauriBackendClient";
 import "./styles.css";
+import type { AppWindow } from "./window/AppWindow";
+import { MockAppWindow } from "./window/MockAppWindow";
+import { TauriAppWindow } from "./window/TauriAppWindow";
 
 /**
  * Tauri in the desktop app. In the browser (`npm run dev`) the UI runs against the mock
@@ -72,6 +75,11 @@ function backendClient(): BackendClient {
   });
 }
 
+/** The window of the desktop app; in the browser a mock that only remembers „maximiert“. */
+function appWindow(): AppWindow {
+  return isTauri() ? new TauriAppWindow() : new MockAppWindow();
+}
+
 const root = document.getElementById("root");
 if (root === null) {
   throw new Error("index.html has no element with id \"root\"");
@@ -79,6 +87,6 @@ if (root === null) {
 
 createRoot(root).render(
   <StrictMode>
-    <App backend={backendClient()} />
+    <App backend={backendClient()} appWindow={appWindow()} />
   </StrictMode>,
 );

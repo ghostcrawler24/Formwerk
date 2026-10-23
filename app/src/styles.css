@@ -372,19 +372,46 @@ body {
   height: 44px;
 }
 
-/* The commands of the shell in the topbar (menus and buttons); they wrap among themselves
-   when the row is too narrow even for them alone. Buttons in the topbar are narrower than
-   elsewhere, so that the project, the commands and the panel toggles fit into one row in
-   the window of 1280 px. */
+/* The commands of the shell in the topbar: symbol buttons that never wrap among themselves,
+   so that the commands and the panel toggles fit into one row in the window of 1280 px. */
 .shell-commands {
   display: flex;
   flex: 0 1 auto;
-  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
   min-width: 0;
   min-height: 44px;
   padding: 6px 4px;
+}
+
+/* A command of the topbar is a symbol of 16 px (#207): a square button without text, so the
+   row does not wrap any more. */
+.shell-command {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+}
+
+/* The switch of a panel beside the toggles of the sides looks like them: bare, in the accent
+   colour while the panel is shown. */
+.shell-panel-toggles .shell-command {
+  width: 28px;
+  border-color: transparent;
+  background: none;
+  color: var(--dim);
+}
+
+.shell-panel-toggles .shell-command:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.shell-panel-toggles .shell-command[aria-pressed="true"] {
+  border-color: transparent;
+  background: none;
+  color: var(--accent);
 }
 
 .shell-topbar .btn:not(.action-items-toggle) {
@@ -436,6 +463,11 @@ body {
   flex: 1 1 0;
   flex-direction: column;
   min-height: 0;
+}
+
+/* A panel hidden by its switch (#205) takes no space: `display: flex` would beat `hidden`. */
+.shell-panel[hidden] {
+  display: none;
 }
 
 .shell-panel + .shell-panel {
@@ -545,6 +577,56 @@ body {
   overflow-x: auto;
 }
 
+/* The tabs scroll, so the button „Geschlossene Views“ stands beside them, not inside. */
+.shell-tabbar {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.shell-tabbar .shell-tabs {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+.closed-views {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 6px;
+}
+
+.closed-views-list {
+  right: 6px;
+  left: auto;
+}
+
+.shell-empty-views {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.shell-empty-views .shell-empty {
+  margin: 0;
+}
+
+.closed-views-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .shell-tab {
   padding: 8px 14px;
   border: 0;
@@ -639,7 +721,7 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: crosshair;
+  cursor: none;
 }
 
 /* The hint text of a snap marker beside its symbol, e.g. „Endpunkt“; the viewport places
@@ -895,28 +977,39 @@ body {
   color: var(--dim);
 }
 
-/* The palette of the Konstruktionsmethoden of the wall tool, right below the pointer. */
-.wall-method-palette {
+/* The palette „Segment“ of a Polywand (#202): above and left of its first point, like the
+   Pet Palette, away from the labels and the tracker at the pointer; near the edge of the
+   plan on the other side (US 23), `SegmentPalette` places it. Only its buttons take clicks;
+   a pressed one follows the rule of every button. */
+.segment-palette {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: 0;
+  top: 0;
+  z-index: 5;
   display: flex;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
   background: var(--panel);
-  transform: translate(16px, 16px);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  pointer-events: none;
 }
 
-.wall-method-palette .btn {
-  padding: 2px 6px;
-  font-size: 11px;
+.segment-palette .btn {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: auto;
 }
 
-.wall-method-palette .btn[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
+.segment-palette-shortcut {
+  font-family: var(--mono);
+  font-size: 10px;
+  opacity: 0.7;
 }
 
 /* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
@@ -939,25 +1032,6 @@ body {
   position: absolute;
   top: 10px;
   right: 10px;
-}
-
-/* The workspace's part of the topbar, like the template's: logo, project name and closing
-   the project; the offered actions follow it, placed by the shell. */
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 0 12px;
-}
-
-.topbar-project {
-  max-width: 240px;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 /* The menus Projekt, Attribute, Einstellungen: a button with its list below it. */
@@ -1152,6 +1226,14 @@ body {
   font-size: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+/* The question of a dialog about unsaved changes (#211), above its buttons. */
+.dialog-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
 }
 
 /* The buttons of a dialog at the bottom right, the one that does it first. */
@@ -2048,4 +2130,127 @@ body {
 .layer-combination-name .field-input {
   flex: 1;
   min-width: 0;
+}
+
+/* #198: der Zeiger des Grundrisses, selbst gezeichnet (immer schwarz); der Systemzeiger ist
+   am Canvas ausgeblendet. Die Schicht fängt keine Ereignisse; Paletten, Tracker und Leisten
+   sind Geschwister des Viewports und behalten den normalen Zeiger. */
+.viewport-pointer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.viewport-pointer-line {
+  position: absolute;
+}
+
+.viewport-pointer-arrow,
+.viewport-pointer-eyedropper,
+.viewport-pointer-syringe {
+  position: absolute;
+}
+
+/* The title bar like VS Code (#206): a row of 30px above everything, the first row of the
+   topbar and the top of the start screen. Logo, menus, the drag area with the project name
+   and the window buttons; the free parts drag the window (data-tauri-drag-region). */
+.titlebar {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding-left: 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  user-select: none;
+}
+
+.titlebar-logo {
+  flex: none;
+  font-size: 12px;
+}
+
+.titlebar .topbar-menus {
+  gap: 0;
+}
+
+.titlebar .topbar-menu > .btn {
+  height: 24px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: none;
+  font-size: 12px;
+}
+
+.titlebar .topbar-menu > .btn:hover,
+.titlebar .topbar-menu > .btn[aria-expanded="true"] {
+  background: var(--panel2);
+  color: var(--text);
+}
+
+.titlebar-drag {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  align-self: stretch;
+  justify-content: center;
+  min-width: 0;
+}
+
+.titlebar-project {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.titlebar-window-buttons {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+
+.titlebar-window-button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: default;
+}
+
+.titlebar-window-button:hover {
+  background: var(--panel2);
+}
+
+.titlebar-window-button.titlebar-close:hover {
+  background: #e81123;
+  color: #fff;
+}
+
+.titlebar-window-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The start screen below the title bar, the rest of the window high. */
+.start-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* In the column the 100 % basis of the title bar (a row of the topbar) would be its height. */
+.start-frame > .titlebar {
+  flex: none;
+}
+
+.start-frame > .start-screen {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
 }

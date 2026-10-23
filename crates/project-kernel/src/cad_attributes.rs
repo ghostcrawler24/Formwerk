@@ -10,6 +10,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
 use crate::pen_sets::{complete_pens, supplied_pen_set_entries};
@@ -246,7 +247,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     };
     let family =
         |angle: f64, spacing: f64| json!({ "angle": angle, "spacing": spacing, "offset": 0.0 });
-    let hatch_patterns = vec![
+    let mut hatch_patterns = vec![
         solid(solid_black, "Vollfläche schwarz", 1),
         solid(solid_light, "Vollfläche hell", 10),
         lines(diagonal, "Schraffur 45°", json!([family(45.0, 2.0)])),
@@ -273,7 +274,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
                 "transparency": 0.0
             })
         };
-    let surface_entries = vec![
+    let mut surface_entries = vec![
         surface(&surfaces[0], "Beton", "#a6a6a6", "beton", [1.0, 1.0], 0.9),
         surface(
             &surfaces[1],
@@ -308,7 +309,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
                 }
             })
         };
-    let material_entries = vec![
+    let mut material_entries = vec![
         material(
             concrete,
             "Beton",
@@ -350,6 +351,12 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
             [0.13, 500.0, 1600.0],
         ),
     ];
+
+    // „Allgemein“ (#214) follows the others, so that no ID of them moves.
+    let (general_hatch, general_surface, general_material) = general_entries(ids);
+    hatch_patterns.push(general_hatch);
+    surface_entries.push(general_surface);
+    material_entries.push(general_material);
 
     let layer_of = |material: &str, thickness: f64, kind: LayerKind| json!({ "materialRef": material, "thickness": thickness, "kind": kind.value() });
     let assembly_entries = vec![
@@ -460,6 +467,7 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
         }
     }
     records.extend(complete_line_types(snapshot, &mut ids, &records));
+    records.extend(complete_general_material(snapshot, &mut ids, &records));
     records.extend(complete_layer_kinds(snapshot));
     records.extend(complete_pens(snapshot));
     records.extend(ids.changed_record());

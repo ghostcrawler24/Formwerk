@@ -9,7 +9,7 @@ import {
   type MockWall,
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -130,6 +130,11 @@ test("Strg+Alt over the overhang marks nothing, and Strg+Alt+Klick is the Spritz
   const trimWall = vi.spyOn(backend, "trimWall");
   const sprayToolPresets = vi.spyOn(backend, "sprayToolPresets");
   const plan = await openPlan(backend);
+
+  // The Spritze needs settings picked up (#199).
+  fireEvent.click(plan, { ...at(3.5, 0.05), altKey: true });
+  await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
+  fireEvent.click(toolButton("Auswahl"));
 
   fireEvent.pointerMove(plan, { ...at(3.5, 0.05), pointerId: 1, ctrlKey: true, altKey: true });
   expect(viewportContent(plan)?.preview).toEqual([]);
