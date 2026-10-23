@@ -97,7 +97,10 @@ fn every_kind_lists_the_fields_of_its_entries() {
             "scale",
             "foregroundPen",
             "backgroundPen",
-            "opacity"
+            "opacity",
+            "useWith.drafting",
+            "useWith.cut",
+            "useWith.cover"
         ]
     );
     assert_eq!(
@@ -132,7 +135,16 @@ fn every_kind_lists_the_fields_of_its_entries() {
             "environmental.embodiedCarbon"
         ]
     );
-    assert_eq!(keys(CadAttributeKind::Assembly), ["name", "layers"]);
+    assert_eq!(
+        keys(CadAttributeKind::Assembly),
+        [
+            "name",
+            "layers",
+            "useWith.wall",
+            "useWith.slab",
+            "useWith.roof"
+        ]
+    );
 
     let assembly = cad_attribute_parameter_list(CadAttributeKind::Assembly);
     let ParameterKind::Table(columns) = &assembly[1].kind else {
@@ -202,6 +214,9 @@ fn the_values_of_an_assembly_hold_its_layers_as_rows() {
                     layer("material-004", 0.01, "finish", 2.0),
                 ])
             ),
+            set("useWith.wall", ParameterValue::Switch(true)),
+            set("useWith.slab", ParameterValue::Switch(true)),
+            set("useWith.roof", ParameterValue::Switch(true)),
         ]
     );
 }

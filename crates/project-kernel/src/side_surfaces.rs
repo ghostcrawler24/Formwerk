@@ -43,6 +43,7 @@ pub(crate) fn side_surface_parameters() -> Vec<ParameterDefinition> {
             min: None,
             max: None,
             condition: None,
+            use_with: None,
         })
         .collect()
 }

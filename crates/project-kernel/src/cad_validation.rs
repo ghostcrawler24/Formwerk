@@ -73,6 +73,7 @@ pub(crate) fn validate_cad_records(
                 CadAttributeKind::Assembly => check.assembly(entry),
                 CadAttributeKind::CriteriaSet => check.criteria_set(entry),
             }
+            check.use_with(entry, kind);
         }
     }
 }
@@ -144,6 +145,16 @@ pub(crate) fn validate_object_cad_references(
             diagnostics.push(error(message));
         }
     }
+    // The Assembly is one for the type of the component, e.g. `wall` (#181).
+    if CadAttributeKind::Assembly.uses().contains(&object_type)
+        && let Some(target) = string_field(parameters, "assemblyRef")
+        && let Some(message) =
+            not_used_with(snapshot, target, CadAttributeKind::Assembly, object_type)
+    {
+        diagnostics.push(error(format!(
+            "{object_type} {id} parameters.assemblyRef {message}"
+        )));
+    }
 }
 
 /// The errors of `parameters.sideSurfaces` of `subject` (#187): an object whose every key is
@@ -181,6 +192,23 @@ fn resolves(snapshot: &ProjectSnapshot, id: &str, kind: CadAttributeKind) -> boo
         .cad_attributes()
         .iter()
         .any(|entry| entry.id() == id && entry.kind() == kind)
+}
+
+/// The end of the message, e.g. `hatch-004 is no Hatch Pattern used with cut`, if `id`
+/// names an entry of `kind` that is not for the use `use_with` (#181); `None` if it is, or if
+/// there is no such entry.
+fn not_used_with(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+    kind: CadAttributeKind,
+    use_with: &str,
+) -> Option<String> {
+    snapshot
+        .cad_attributes()
+        .iter()
+        .find(|entry| entry.id() == id && entry.kind() == kind)
+        .filter(|entry| !entry.is_used_with(use_with))
+        .map(|_| format!("{id} is no {} used with {use_with}", kind.label()))
 }
 
 /// A pen number: an integer from 1 to 255.
@@ -346,6 +374,16 @@ impl EntryCheck<'_> {
         }
     }
 
+    /// The entry of `kind` that `field` names, if it exists, is for the use `use_with`
+    /// (#181); [`Self::reference`] reports a missing one.
+    fn used_with(&mut self, entry: &Value, field: &str, kind: CadAttributeKind, use_with: &str) {
+        if let Some(target) = string_field(entry, field)
+            && let Some(message) = not_used_with(self.snapshot, target, kind, use_with)
+        {
+            self.error(format_args!("{field} {message}"));
+        }
+    }
+
     /// A Layer: `visible`, `wireframe` (standard `false`), `intersectionGroup` (#173, standard
     /// 1) and `locked` (#171, standard `false`: open).
     fn layer(&mut self, entry: &Value) {
@@ -489,6 +527,7 @@ impl EntryCheck<'_> {
         }
         self.environmental(entry);
         self.reference(entry, "cutHatchRef", CadAttributeKind::HatchPattern, "");
+        self.used_with(entry, "cutHatchRef", CadAttributeKind::HatchPattern, "cut");
         self.reference(entry, "surfaceRef", CadAttributeKind::Surface, "");
         self.pen(entry, "cutForegroundPen", false);
         self.pen(entry, "cutBackgroundPen", true);
@@ -554,6 +593,33 @@ impl EntryCheck<'_> {
                 CadAttributeKind::BuildingMaterial,
                 &prefix,
             );
+        }
+    }
+
+    /// `useWith` of an entry of `kind` that has uses (see [`CadAttributeKind::uses`]) is
+    /// missing, or a list of at least one of them (#181).
+    fn use_with(&mut self, entry: &Value, kind: CadAttributeKind) {
+        let uses = kind.uses();
+        let Some(field) = entry.get("useWith").filter(|_| !uses.is_empty()) else {
+            return;
+        };
+        let named = field.as_array().map(Vec::as_slice).unwrap_or_default();
+        if named.is_empty() {
+            self.error(format_args!(
+                "useWith must name at least one of {}",
+                uses.join(", ")
+            ));
+        }
+        for value in named {
+            if !value.as_str().is_some_and(|value| uses.contains(&value)) {
+                let value = value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_string);
+                self.error(format_args!(
+                    "useWith {value} is none of {}",
+                    uses.join(", ")
+                ));
+            }
         }
     }
 

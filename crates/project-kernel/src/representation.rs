@@ -584,6 +584,12 @@ impl CadAttribute {
     pub fn json(&self) -> &Value {
         &self.json
     }
+
+    /// Whether the entry is for the use `use_with`, one of [`CadAttributeKind::uses`]
+    /// (#181): its list `useWith` names it, and an entry without the list is for every use.
+    pub fn is_used_with(&self, use_with: &str) -> bool {
+        crate::cad_attributes::lists_use(self.json.get("useWith"), use_with)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

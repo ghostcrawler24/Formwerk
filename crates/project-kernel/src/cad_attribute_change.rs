@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind};
+use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, lists_use};
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::id_counters::IdAssignment;
 use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
@@ -68,6 +68,7 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
         min: None,
         max: None,
         condition: None,
+        use_with: None,
     };
     let bound = |value, inclusive| Some(ParameterBound { value, inclusive });
     let within = |key: &str, label: &str, kind, low: f64, high: f64| ParameterDefinition {
@@ -219,11 +220,14 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 ..parameter(key, label, ParameterKind::Number)
             };
             list.extend([
-                parameter(
-                    "cutHatchRef",
-                    "Schnittschraffur",
-                    ParameterKind::CadAttribute(CadAttributeKind::HatchPattern),
-                ),
+                ParameterDefinition {
+                    use_with: Some("cut".to_string()),
+                    ..parameter(
+                        "cutHatchRef",
+                        "Schnittschraffur",
+                        ParameterKind::CadAttribute(CadAttributeKind::HatchPattern),
+                    )
+                },
                 pen("cutForegroundPen", "Vordergrundstift", false),
                 pen("cutBackgroundPen", "Hintergrundstift", true),
                 parameter(
@@ -306,7 +310,32 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
             ));
         }
     }
+    // „Verwenden mit“: a switch per use, which `write` turns into the list `useWith`.
+    list.extend(kind.uses().iter().map(|use_with| {
+        parameter(
+            &format!("{USE_WITH}.{use_with}"),
+            use_label(use_with),
+            ParameterKind::Switch,
+        )
+    }));
     list
+}
+
+/// The field of the uses of a Hatch Pattern or Assembly (see [`CadAttributeKind::uses`]).
+const USE_WITH: &str = "useWith";
+
+/// The label of the switch for the use `use_with`, e.g. „Verwenden mit Schnittschraffur“
+/// for `cut`.
+fn use_label(use_with: &str) -> &'static str {
+    match use_with {
+        "drafting" => "Verwenden mit Zeichnungsschraffur",
+        "cut" => "Verwenden mit Schnittschraffur",
+        "cover" => "Verwenden mit Deckschraffur",
+        "wall" => "Verwenden mit Wand",
+        "slab" => "Verwenden mit Decke",
+        "roof" => "Verwenden mit Dach",
+        _ => "Verwenden mit",
+    }
 }
 
 /// The label of the supplied texture `name`, e.g. „Dämmung“ for `daemmung`.
@@ -335,7 +364,8 @@ fn layer_kind_label(kind: LayerKind) -> &'static str {
 
 /// The values of a new entry of `kind` in `snapshot`, for each parameter of its list: a
 /// valid entry, e.g. „Neuer Layer“, shown, or „Neuer Baustoff“ with the first Hatch Pattern
-/// and Surface of the project.
+/// for the cut and the first Surface of the project; a new Hatch Pattern or Assembly is for
+/// every use.
 pub fn new_cad_attribute_values(
     snapshot: &ProjectSnapshot,
     kind: CadAttributeKind,
@@ -345,6 +375,20 @@ pub fn new_cad_attribute_values(
             .cad_attributes()
             .iter()
             .find(|entry| entry.kind() == kind)
+            .map(|entry| ParameterValue::Text(entry.id().to_string()))
+    };
+    // The first entry the reference `parameter` offers, by its filter.
+    let first_for = |parameter: &ParameterDefinition, kind: CadAttributeKind| {
+        snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == kind)
+            .find(|entry| {
+                parameter
+                    .use_with
+                    .as_deref()
+                    .is_none_or(|use_with| entry.is_used_with(use_with))
+            })
             .map(|entry| ParameterValue::Text(entry.id().to_string()))
     };
     let text = |text: &str| Some(ParameterValue::Text(text.to_string()));
@@ -384,7 +428,7 @@ pub fn new_cad_attribute_values(
                 "textureSize.0" | "textureSize.1" => number(1.0),
                 "roughness" => number(0.5),
                 "metalness" | "transparency" => number(0.0),
-                "cutHatchRef" => first(CadAttributeKind::HatchPattern),
+                "cutHatchRef" => first_for(&parameter, CadAttributeKind::HatchPattern),
                 "surfaceRef" => first(CadAttributeKind::Surface),
                 "priority" => number(500.0),
                 "layers" => Some(ParameterValue::Rows(
@@ -401,6 +445,8 @@ pub fn new_cad_attribute_values(
                 )),
                 // No criteria: every component.
                 "criteria" => Some(ParameterValue::Rows(Vec::new())),
+                // For every use.
+                key if key.starts_with("useWith.") => Some(ParameterValue::Switch(true)),
                 _ => None,
             },
             key: parameter.key,
@@ -414,12 +460,21 @@ pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
     cad_attribute_parameter_list(entry.kind())
         .into_iter()
         .map(|parameter| ParameterSetting {
-            value: field_at(entry.json(), parameter.key.split('.'))
-                .and_then(|value| value_of(value, &parameter.kind))
-                .or_else(|| standard_value(entry.kind(), &parameter.key)),
+            value: use_with_value(entry, &parameter.key).or_else(|| {
+                field_at(entry.json(), parameter.key.split('.'))
+                    .and_then(|value| value_of(value, &parameter.kind))
+                    .or_else(|| standard_value(entry.kind(), &parameter.key))
+            }),
             key: parameter.key,
         })
         .collect()
+}
+
+/// The value of the switch `key` of `entry` if it is one of „Verwenden mit“
+/// (`useWith.<use>`): whether the entry is for that use, also without `useWith` (#181).
+fn use_with_value(entry: &CadAttribute, key: &str) -> Option<ParameterValue> {
+    let use_with = key.strip_prefix(USE_WITH)?.strip_prefix('.')?;
+    Some(ParameterValue::Switch(entry.is_used_with(use_with)))
 }
 
 /// The value the field `key` of an entry of `kind` has while the entry does not name it,
@@ -700,9 +755,14 @@ fn unreadable(path: &str) -> ProjectKernelError {
 /// [`NULLABLE`]); an object left empty goes too. A table replaces its rows, each with the
 /// fields of the row it was read from (see [`json_rows`]). A Hatch Pattern that is `solid`
 /// has no line families; a criterion of a Criteria Set without value has the value `null`.
+/// The switches of „Verwenden mit“ go into the list `useWith` (see [`write_use_with`]).
 fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[ParameterSetting]) {
     let list = cad_attribute_parameter_list(kind);
+    write_use_with(entry, kind, settings);
     for setting in settings {
+        if use_with_switch(setting).is_some() {
+            continue;
+        }
         let path: Vec<&str> = setting.key.split('.').collect();
         match &setting.value {
             None if NULLABLE.contains(&setting.key.as_str()) => put(entry, &path, Value::Null),
@@ -736,6 +796,45 @@ fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[Par
         for criterion in criteria.iter_mut().filter_map(Value::as_object_mut) {
             criterion.entry("value").or_insert(Value::Null);
         }
+    }
+}
+
+/// Writes the switches `useWith.<use>` of `settings` into the list `useWith` of `entry`, an
+/// entry of `kind`: the uses of the kind that are switched on, or that the entry has and
+/// `settings` do not switch, in the order of [`CadAttributeKind::uses`]. An entry without
+/// the list counts as having every use; one that gets no switch keeps its list or its lack
+/// of one.
+fn write_use_with(
+    entry: &mut Map<String, Value>,
+    kind: CadAttributeKind,
+    settings: &[ParameterSetting],
+) {
+    let switches: Vec<(&str, bool)> = settings.iter().filter_map(use_with_switch).collect();
+    if switches.is_empty() {
+        return;
+    }
+    let had = |use_with: &str| lists_use(entry.get(USE_WITH), use_with);
+    let uses: Vec<Value> = kind
+        .uses()
+        .iter()
+        .filter(|use_with| {
+            switches
+                .iter()
+                .rev()
+                .find(|(switched, _)| switched == *use_with)
+                .map_or_else(|| had(use_with), |(_, on)| *on)
+        })
+        .map(|use_with| Value::from(*use_with))
+        .collect();
+    entry.insert(USE_WITH.to_string(), Value::Array(uses));
+}
+
+/// The use and its state if `setting` is a switch of „Verwenden mit“ (`useWith.<use>`).
+fn use_with_switch(setting: &ParameterSetting) -> Option<(&str, bool)> {
+    let use_with = setting.key.strip_prefix(USE_WITH)?.strip_prefix('.')?;
+    match setting.value {
+        Some(ParameterValue::Switch(on)) => Some((use_with, on)),
+        _ => None,
     }
 }
 

@@ -140,6 +140,11 @@ pub struct ParameterDefinition {
     pub max: Option<ParameterBound>,
     /// When the parameter applies; always without one.
     pub condition: Option<ParameterCondition>,
+    /// The filter of a reference ([`ParameterKind::CadAttribute`]): the use its entry must
+    /// be for, one of [`CadAttributeKind::uses`], e.g. `cut` for the cut fill of a Building
+    /// Material (#181). Only entries for it are offered, and validation refuses the others.
+    /// `None` for any entry of the kind.
+    pub use_with: Option<String>,
 }
 
 /// The value of a parameter: a number for lengths, angles and numbers, a text for choices,
@@ -332,6 +337,7 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
         min: None,
         max: None,
         condition: None,
+        use_with: None,
     };
     vec![
         ParameterDefinition {
@@ -468,6 +474,7 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
         },
         ParameterDefinition {
             condition: only_with("assembly"),
+            use_with: Some("wall".to_string()),
             ..parameter(
                 "assemblyRef",
                 "Aufbau",

@@ -327,7 +327,8 @@ impl Orchestrator {
 }
 
 /// `parameter` of the kernel as the UI gets it, with the CAD Attributes and Storeys of
-/// `snapshot` as the options of the fields that reference them.
+/// `snapshot` as the options of the fields that reference them; a reference with a filter
+/// offers only the entries for its use.
 pub(crate) fn definition(
     snapshot: &ProjectSnapshot,
     parameter: project_kernel::ParameterDefinition,
@@ -369,6 +370,13 @@ pub(crate) fn definition(
                 .cad_attributes()
                 .iter()
                 .filter(|entry| entry.kind() == kind)
+                // Only the entries for the use of the reference, e.g. the cut (#181).
+                .filter(|entry| {
+                    parameter
+                        .use_with
+                        .as_deref()
+                        .is_none_or(|use_with| entry.is_used_with(use_with))
+                })
                 .map(|entry| ParameterOption {
                     value: entry.id().to_string(),
                     label: entry.name().to_string(),

@@ -105,6 +105,28 @@ impl CadAttributeKind {
             CadAttributeKind::CriteriaSet => "Criteria Set",
         }
     }
+
+    /// What an entry of this kind can be used with, the values its field `useWith` may name
+    /// (#181): a Hatch Pattern with drawings, the cut and covers, an Assembly with walls,
+    /// slabs and roofs. None for the other kinds, which have no such field.
+    pub fn uses(self) -> &'static [&'static str] {
+        match self {
+            CadAttributeKind::HatchPattern => &["drafting", "cut", "cover"],
+            CadAttributeKind::Assembly => &["wall", "slab", "roof"],
+            _ => &[],
+        }
+    }
+}
+
+/// Whether the field `useWith` of an entry, `uses` (`None` if it has none), names the use
+/// `use_with`: an entry without the field is for every use (#181).
+pub(crate) fn lists_use(uses: Option<&Value>, use_with: &str) -> bool {
+    match uses {
+        None => true,
+        Some(uses) => uses
+            .as_array()
+            .is_some_and(|uses| uses.iter().any(|value| value.as_str() == Some(use_with))),
+    }
 }
 
 /// Schichtart of a layer of an Assembly, its field `kind` (#179). At an L corner and a T

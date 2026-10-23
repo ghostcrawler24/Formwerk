@@ -218,14 +218,27 @@ function mockAttributeParameters(
   const positive = { min: { value: 0, inclusive: false } };
   const pen = (key: string, label: string, optional: boolean) =>
     parameter(key, label, "integer", { optional, ...within(1, 255) });
-  const reference = (key: string, label: string, attributeKind: CadAttributeKind) =>
+  // A reference with a filter `useWith` offers only the entries for that use (#181).
+  const reference = (
+    key: string,
+    label: string,
+    attributeKind: CadAttributeKind,
+    useWith?: string,
+  ) =>
     parameter(key, label, "cadAttribute", {
       attributeKind,
-      options: attributes[attributeKind].map((entry) => ({
-        value: entry.id,
-        label: String(entry.values.name ?? ""),
-      })),
+      options: attributes[attributeKind]
+        .filter((entry) => useWith === undefined || isMockUsedWith(entry, useWith))
+        .map((entry) => ({
+          value: entry.id,
+          label: String(entry.values.name ?? ""),
+        })),
     });
+  // „Verwenden mit“: a switch per use of the kind.
+  const useWith = (of: CadAttributeKind) =>
+    (MOCK_USES[of] ?? []).map(([use, label]) =>
+      parameter(`useWith.${use}`, `Verwenden mit ${label}`, "switch"),
+    );
   const name = parameter("name", "Name", "text");
   switch (kind) {
     case "layer":
@@ -276,6 +289,7 @@ function mockAttributeParameters(
         pen("foregroundPen", "Vordergrundstift", false),
         pen("backgroundPen", "Hintergrundstift", true),
         parameter("opacity", "Deckkraft (%)", "integer", within(0, 100)),
+        ...useWith("hatchPattern"),
       ];
     case "surface":
       return [
@@ -314,7 +328,7 @@ function mockAttributeParameters(
         parameter(key, label, "number", { optional: true, min: { value: 0, inclusive: true } });
       return [
         name,
-        reference("cutHatchRef", "Schnittschraffur", "hatchPattern"),
+        reference("cutHatchRef", "Schnittschraffur", "hatchPattern", "cut"),
         pen("cutForegroundPen", "Vordergrundstift", false),
         pen("cutBackgroundPen", "Hintergrundstift", true),
         reference("surfaceRef", "Oberfläche", "surface"),
@@ -342,6 +356,7 @@ function mockAttributeParameters(
             }),
           ],
         }),
+        ...useWith("assembly"),
       ];
     case "criteriaSet": {
       const options = (entries: readonly (readonly [string, string])[]) =>
@@ -425,8 +440,31 @@ function mockStandardAttributeValue(kind: CadAttributeKind, key: string): Parame
     case "layer.intersectionGroup":
       return 1;
     default:
-      return null;
+      // Without `useWith` an entry is for every use (#181).
+      return key.startsWith("useWith.") && kind in MOCK_USES ? true : null;
   }
+}
+
+/**
+ * The uses of a Hatch Pattern and of an Assembly with the labels of their switches, like the
+ * kernel's `useWith` (#181); the mock keeps them as switches `useWith.<use>`.
+ */
+const MOCK_USES: Partial<Record<CadAttributeKind, readonly (readonly [string, string])[]>> = {
+  hatchPattern: [
+    ["drafting", "Zeichnungsschraffur"],
+    ["cut", "Schnittschraffur"],
+    ["cover", "Deckschraffur"],
+  ],
+  assembly: [
+    ["wall", "Wand"],
+    ["slab", "Decke"],
+    ["roof", "Dach"],
+  ],
+};
+
+/** Whether `entry` is for the use `use`: its switch `useWith.<use>` is not off (#181). */
+function isMockUsedWith(entry: MockAttributeEntry, use: string): boolean {
+  return entry.values[`useWith.${use}`] !== false;
 }
 
 /** The values a new entry of `kind` starts with, like the kernel's. */
@@ -464,7 +502,9 @@ function mockNewAttributeValues(
     case "buildingMaterial":
       return {
         name: "Neuer Baustoff",
-        cutHatchRef: first("hatchPattern"),
+        // The first Hatch Pattern for the cut (#181).
+        cutHatchRef:
+          attributes.hatchPattern.find((entry) => isMockUsedWith(entry, "cut"))?.id ?? null,
         cutForegroundPen: 1,
         cutBackgroundPen: null,
         surfaceRef: first("surface"),
@@ -652,6 +692,37 @@ function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
         "layer",
         entry.id,
         `Layer ${entry.id} intersectionGroup must be a whole number of at least 0`,
+      );
+    }
+  }
+  errors.push(...mockUseWithErrors(attributes));
+  return errors;
+}
+
+/**
+ * The errors of „Verwenden mit“ in `attributes`, like the kernel's (#181): a Hatch Pattern
+ * or Assembly without any use, a Building Material whose cut fill is not for the cut.
+ */
+function mockUseWithErrors(attributes: MockAttributes): ProjectDiagnostic[] {
+  const errors: ProjectDiagnostic[] = [];
+  const error = (kind: CadAttributeKind, entityId: string, message: string) =>
+    errors.push({ severity: "error", entityId, recordPath: `cad/${kind}.json`, message });
+  for (const { kind, label } of MOCK_ATTRIBUTE_KINDS) {
+    const uses = (MOCK_USES[kind] ?? []).map(([use]) => use);
+    for (const entry of uses.length === 0 ? [] : attributes[kind]) {
+      if (uses.every((use) => !isMockUsedWith(entry, use))) {
+        const message = `${label} ${entry.id} useWith must name at least one of`;
+        error(kind, entry.id, `${message} ${uses.join(", ")}`);
+      }
+    }
+  }
+  for (const entry of attributes.buildingMaterial) {
+    const hatch = attributes.hatchPattern.find(({ id }) => id === entry.values.cutHatchRef);
+    if (hatch !== undefined && !isMockUsedWith(hatch, "cut")) {
+      error(
+        "buildingMaterial",
+        entry.id,
+        `Building Material ${entry.id} cutHatchRef ${hatch.id} is no Hatch Pattern used with cut`,
       );
     }
   }
@@ -1380,9 +1451,22 @@ export class MockBackendClient implements BackendClient {
     }
     const storeys = open.project.storeys.map(({ id, name }) => ({ value: id, label: name }));
     const list = structuredClone(MOCK_WALL_PARAMETERS).map((parameter) =>
-      parameter.kind === "storey" ? { ...parameter, options: storeys } : parameter,
+      parameter.kind === "storey" ? { ...parameter, options: storeys } : this.#forWalls(parameter),
     );
     return Promise.resolve({ status: "ok", data: this.#withSurfaceOptions(list) });
+  }
+
+  /** `parameter` of the wall with only the Assemblies for walls as options (#181). */
+  #forWalls(parameter: ParameterDefinition): ParameterDefinition {
+    if (parameter.key !== "assemblyRef") {
+      return parameter;
+    }
+    const notForWalls = (id: string) =>
+      this.#attributes.assembly.some((entry) => entry.id === id && !isMockUsedWith(entry, "wall"));
+    return {
+      ...parameter,
+      options: parameter.options.filter(({ value }) => !notForWalls(value)),
+    };
   }
 
   /**
@@ -1798,6 +1882,7 @@ export class MockBackendClient implements BackendClient {
       })),
     );
     errors.push(...mockAttributeErrors(after));
+    errors.push(...this.#wallAssemblyErrors(project, after));
     if (errors.length > 0) {
       return blocked(this.#state(project), "Die Attribute wurden nicht geändert", errors);
     }
@@ -1825,6 +1910,28 @@ export class MockBackendClient implements BackendClient {
       }
     }
     return usages;
+  }
+
+  /** The errors of the walls of `project` whose Assembly in `attributes` is not for walls. */
+  #wallAssemblyErrors(project: ProjectState, attributes: MockAttributes): ProjectDiagnostic[] {
+    return project.scenes
+      .flatMap((scene) => scene.walls)
+      .flatMap(({ entityId }) => {
+        const assembly = this.#wallParameters(project, entityId)?.assemblyRef;
+        const entry = attributes.assembly.find(({ id }) => id === assembly);
+        if (entry === undefined || isMockUsedWith(entry, "wall")) {
+          return [];
+        }
+        const message = `wall ${entityId} parameters.assemblyRef ${entry.id}`;
+        return [
+          {
+            severity: "error" as const,
+            entityId,
+            recordPath: `objects/${entityId}/object.json`,
+            message: `${message} is no Assembly used with wall`,
+          },
+        ];
+      });
   }
 
   /**
