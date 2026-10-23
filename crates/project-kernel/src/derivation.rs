@@ -139,10 +139,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 inclination: wall_inclination(json)?,
                 cut_contour_pen: json
                     .get("parameters")
-                    .and_then(|parameters| parameters.get("cutContourPen"))
-                    .and_then(Value::as_u64)
-                    .and_then(|pen| u32::try_from(pen).ok())
-                    .unwrap_or(DEFAULT_CUT_CONTOUR_PEN),
+                    .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
                 cut_contour_line_type: line_type_reference(json, "cutContourLineTypeRef"),
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
@@ -230,6 +227,19 @@ fn line_type_reference(json: &Value, key: &str) -> Option<String> {
     json.get("parameters")
         .and_then(|parameters| string_field(parameters, key))
         .map(str::to_string)
+}
+
+/// The pen of the wall's contour in its `parameters`: `cutContourPen`, pen 1 without one.
+fn cut_contour_pen(parameters: &Value) -> u32 {
+    pen_field(parameters, "cutContourPen").unwrap_or(DEFAULT_CUT_CONTOUR_PEN)
+}
+
+/// The pen number in the field `key` of `json`; `None` without one or for a value that is
+/// no whole number.
+fn pen_field(json: &Value, key: &str) -> Option<u32> {
+    json.get(key)
+        .and_then(Value::as_u64)
+        .and_then(|pen| u32::try_from(pen).ok())
 }
 
 impl WallParameters {
@@ -356,6 +366,45 @@ pub struct WallLayer {
     surface: Option<String>,
     priority: u32,
     kind: LayerKind,
+    lines: LayerLines,
+}
+
+/// Pens and Line Types of the lines of a wall layer in plan, resolved (#180).
+#[derive(Debug, Clone, PartialEq)]
+struct LayerLines {
+    boundary_pen: u32,
+    boundary_line_type: Option<String>,
+    end_pen: u32,
+    end_line_type: Option<String>,
+}
+
+impl LayerLines {
+    /// The lines of a layer of the wall with `parameters`, of the Assembly layer `layer` if
+    /// it has one: the wall's `boundaryPen` and `boundaryLineTypeRef` before the layer's own
+    /// for the boundary, the layer's `endPen` and `endLineTypeRef` for the end lines. A
+    /// missing pen is the wall's contour pen, a missing Line Type solid (`None`).
+    fn of(parameters: &Value, layer: Option<&Value>) -> Self {
+        let contour_pen = cut_contour_pen(parameters);
+        let pen = |key| {
+            layer
+                .and_then(|layer| pen_field(layer, key))
+                .unwrap_or(contour_pen)
+        };
+        let line_type = |key| {
+            layer
+                .and_then(|layer| string_field(layer, key))
+                .map(str::to_string)
+        };
+        Self {
+            boundary_pen: pen_field(parameters, "boundaryPen")
+                .unwrap_or_else(|| pen("boundaryPen")),
+            boundary_line_type: string_field(parameters, "boundaryLineTypeRef")
+                .map(str::to_string)
+                .or_else(|| line_type("boundaryLineTypeRef")),
+            end_pen: pen("endPen"),
+            end_line_type: line_type("endLineTypeRef"),
+        }
+    }
 }
 
 impl WallLayer {
@@ -385,6 +434,33 @@ impl WallLayer {
     /// core layer.
     pub fn kind(&self) -> LayerKind {
         self.kind
+    }
+
+    /// Pen number of the boundary between this layer and the next one in plan (Schichtlinie,
+    /// #180): the wall's `parameters.boundaryPen`, else the layer's `boundaryPen` in the
+    /// Assembly, else the wall's contour pen ([`WallParameters::cut_contour_pen`]). The last
+    /// layer has no boundary; its value does nothing.
+    pub fn boundary_pen(&self) -> u32 {
+        self.lines.boundary_pen
+    }
+
+    /// ID of the Line Type of the boundary to the next layer (#180): the wall's
+    /// `parameters.boundaryLineTypeRef`, else the layer's `boundaryLineTypeRef`; `None` for a
+    /// solid line. As named, also of a Line Type that does not exist.
+    pub fn boundary_line_type(&self) -> Option<&str> {
+        self.lines.boundary_line_type.as_deref()
+    }
+
+    /// Pen number of the end lines of this layer at a free end of the wall (Endlinie, #180):
+    /// the layer's `endPen` in the Assembly, else the wall's contour pen.
+    pub fn end_pen(&self) -> u32 {
+        self.lines.end_pen
+    }
+
+    /// ID of the Line Type of the end lines of this layer (#180): the layer's
+    /// `endLineTypeRef`; `None` for a solid line.
+    pub fn end_line_type(&self) -> Option<&str> {
+        self.lines.end_line_type.as_deref()
     }
 }
 
@@ -1278,6 +1354,7 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
             surface,
             priority,
             kind: LayerKind::Core,
+            lines: LayerLines::of(parameters, None),
         }]);
     }
     let assembly = cad_attribute(
@@ -1296,6 +1373,7 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
                 surface,
                 priority,
                 kind: string_field(layer, "kind").and_then(LayerKind::from_value)?,
+                lines: LayerLines::of(parameters, Some(layer)),
             })
         })
         .collect::<Option<Vec<_>>>()?;

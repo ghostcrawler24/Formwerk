@@ -157,8 +157,9 @@ fn every_kind_lists_the_fields_of_its_entries() {
         .iter()
         .map(|column| (column.key.as_str(), &column.kind))
         .collect();
+    // Then pens and Line Types of the boundary and end lines (#180, see layer_lines.rs).
     assert_eq!(
-        columns,
+        columns[..3],
         [
             (
                 "materialRef",
@@ -193,12 +194,21 @@ fn the_values_of_an_assembly_hold_its_layers_as_rows() {
         .find(|entry| entry.id() == "assembly-002")
         .unwrap();
 
-    // Each row with its position after the columns (#168).
+    // Each row with its position after the columns (#168); without pens and Line Types of
+    // its boundary and end lines (#180).
+    let empty = |key: &str| ParameterSetting {
+        key: key.to_string(),
+        value: None,
+    };
     let layer = |material: &str, thickness: f64, kind: &str, row: f64| {
         vec![
             set("materialRef", text(material)),
             set("thickness", number(thickness)),
             set("kind", text(kind)),
+            empty("boundaryPen"),
+            empty("boundaryLineTypeRef"),
+            empty("endPen"),
+            empty("endLineTypeRef"),
             set("row", number(row)),
         ]
     };

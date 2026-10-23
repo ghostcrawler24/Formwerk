@@ -203,7 +203,12 @@ fn the_layers_of_an_assembly_come_as_rows_of_a_table_with_its_columns() {
         [
             ("materialRef", ParameterKind::CadAttribute),
             ("thickness", ParameterKind::Length),
-            ("kind", ParameterKind::Choice)
+            ("kind", ParameterKind::Choice),
+            // The boundary and end lines of the layer (#180).
+            ("boundaryPen", ParameterKind::Pen),
+            ("boundaryLineTypeRef", ParameterKind::CadAttribute),
+            ("endPen", ParameterKind::Pen),
+            ("endLineTypeRef", ParameterKind::CadAttribute)
         ]
     );
     assert_eq!(

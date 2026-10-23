@@ -1390,7 +1390,9 @@ entityId: string;
  */
 points: ([number, number])[]; 
 /**
- * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+ * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`); for a boundary or
+ * an end line that of its layer (#180), the wall's `boundaryPen` or the layer's
+ * `boundaryPen` or `endPen` in the Assembly, else the contour pen.
  */
 pen: number; 
 /**
@@ -1404,8 +1406,9 @@ kind: LineKind;
 layer: number | null; 
 /**
  * ID of the Line Type (see `lineTypes`): for contour and view lines the wall's
- * `cutContourLineTypeRef` (#178); `null` for a solid line, also for one whose Line Type
- * does not exist or is unreadable.
+ * `cutContourLineTypeRef` (#178), for a boundary the wall's or its layer's
+ * `boundaryLineTypeRef`, for an end line its layer's `endLineTypeRef` (#180); `null` for
+ * a solid line, also for one whose Line Type does not exist or is unreadable.
  */
 lineType: string | null }
 /**

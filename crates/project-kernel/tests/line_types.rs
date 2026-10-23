@@ -423,8 +423,9 @@ fn the_wall_sets_pen_and_line_type_of_its_contour_under_darstellung() {
         .filter(|parameter| parameter.group == ParameterGroup::Display)
         .map(|parameter| (parameter.key, parameter.kind, parameter.optional))
         .collect();
+    // Then those of the boundaries (#180).
     assert_eq!(
-        display,
+        display[..4],
         [
             (
                 "layerRef".to_string(),

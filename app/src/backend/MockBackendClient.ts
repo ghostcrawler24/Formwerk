@@ -387,6 +387,18 @@ function mockAttributeParameters(
                 { value: "finish", label: "Endbearbeitung" },
               ],
             }),
+            // The boundary to the next layer and the end lines (#180): empty for the wall's
+            // contour pen and solid.
+            pen("boundaryPen", "Stift der Schichtlinie", true),
+            {
+              ...reference("boundaryLineTypeRef", "Linientyp der Schichtlinie", "lineType"),
+              optional: true,
+            },
+            pen("endPen", "Stift der Endlinie", true),
+            {
+              ...reference("endLineTypeRef", "Linientyp der Endlinie", "lineType"),
+              optional: true,
+            },
           ],
         }),
         ...useWith("assembly"),
@@ -1011,6 +1023,17 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       max: { value: 255, inclusive: true },
     }),
     parameter("cutContourLineTypeRef", "Linientyp der Kontur", "display", "cadAttribute", {
+      attributeKind: "lineType",
+      options: MOCK_LINE_TYPES.map(({ value, label }) => ({ value, label })),
+      optional: true,
+    }),
+    // None takes those of each layer of the Assembly (#180).
+    parameter("boundaryPen", "Stift der Schichtlinien", "display", "pen", {
+      optional: true,
+      min: { value: 1, inclusive: true },
+      max: { value: 255, inclusive: true },
+    }),
+    parameter("boundaryLineTypeRef", "Linientyp der Schichtlinien", "display", "cadAttribute", {
       attributeKind: "lineType",
       options: MOCK_LINE_TYPES.map(({ value, label }) => ({ value, label })),
       optional: true,
@@ -2111,13 +2134,17 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * The walls of the scenes of `project` on each Layer and with each Line Type of their
-   * contour, by its ID.
+   * contour or of their boundaries (#180), by its ID.
    */
   #attributeUsages(project: ProjectState): Map<string, string[]> {
     const usages = new Map<string, string[]>();
     for (const wall of project.scenes.flatMap((scene) => scene.walls)) {
       const values = this.#wallParameters(project, wall.entityId);
-      for (const id of [values?.layerRef, values?.cutContourLineTypeRef]) {
+      for (const id of [
+        values?.layerRef,
+        values?.cutContourLineTypeRef,
+        values?.boundaryLineTypeRef,
+      ]) {
         if (typeof id === "string") {
           usages.set(id, [...(usages.get(id) ?? []), wall.entityId]);
         }
@@ -2176,6 +2203,8 @@ export class MockBackendClient implements BackendClient {
       layerRef: MOCK_LAYERS[0].value,
       cutContourPen: 1,
       cutContourLineTypeRef: null,
+      boundaryPen: null,
+      boundaryLineTypeRef: null,
       inclination: 0,
       hatchOrientation: "global",
       referenceSide: side,

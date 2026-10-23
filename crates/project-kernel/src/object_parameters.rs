@@ -305,6 +305,10 @@ const TOP_OFFSET: &str = "topOffset";
 /// Key of the pen of the wall's contour, `parameters.cutContourPen`: pen 1 without one.
 const CUT_CONTOUR_PEN: &str = "cutContourPen";
 
+/// Key of the pen of every boundary between two layers of the wall, `parameters.boundaryPen`
+/// (#180): those of its Assembly without one.
+const BOUNDARY_PEN: &str = "boundaryPen";
+
 /// Key of the wall's arc angle, which lives in `placement`, not in `parameters`: 0 for a
 /// straight wall, also without the field, which a value of 0 removes.
 const ARC_ANGLE: &str = "arcAngle";
@@ -548,6 +552,34 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
             ..parameter(
                 "cutContourLineTypeRef",
                 "Linientyp der Kontur",
+                ParameterGroup::Display,
+                ParameterKind::CadAttribute(CadAttributeKind::LineType),
+            )
+        },
+        // Pen and Line Type of every boundary between two layers (#180). None takes those of
+        // each layer of the Assembly.
+        ParameterDefinition {
+            optional: true,
+            min: Some(ParameterBound {
+                value: 1.0,
+                inclusive: true,
+            }),
+            max: Some(ParameterBound {
+                value: 255.0,
+                inclusive: true,
+            }),
+            ..parameter(
+                BOUNDARY_PEN,
+                "Stift der Schichtlinien",
+                ParameterGroup::Display,
+                ParameterKind::Pen,
+            )
+        },
+        ParameterDefinition {
+            optional: true,
+            ..parameter(
+                "boundaryLineTypeRef",
+                "Linientyp der Schichtlinien",
                 ParameterGroup::Display,
                 ParameterKind::CadAttribute(CadAttributeKind::LineType),
             )
@@ -984,7 +1016,7 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
     }
     // A pen without decimals.
     let kind = match key {
-        CUT_CONTOUR_PEN => ParameterKind::Pen,
+        CUT_CONTOUR_PEN | BOUNDARY_PEN => ParameterKind::Pen,
         _ => ParameterKind::Number,
     };
     let value = setting.value.as_ref().map(|value| json_value(value, &kind));

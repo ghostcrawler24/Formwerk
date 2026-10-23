@@ -297,6 +297,26 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                             .collect(),
                     ),
                 ),
+                // The boundary to the next layer and the end lines at a free end (#180);
+                // without a pen the wall's contour pen, without a Line Type solid.
+                pen("boundaryPen", "Stift der Schichtlinie", true),
+                ParameterDefinition {
+                    optional: true,
+                    ..parameter(
+                        "boundaryLineTypeRef",
+                        "Linientyp der Schichtlinie",
+                        ParameterKind::CadAttribute(CadAttributeKind::LineType),
+                    )
+                },
+                pen("endPen", "Stift der Endlinie", true),
+                ParameterDefinition {
+                    optional: true,
+                    ..parameter(
+                        "endLineTypeRef",
+                        "Linientyp der Endlinie",
+                        ParameterKind::CadAttribute(CadAttributeKind::LineType),
+                    )
+                },
             ]),
         )),
         CadAttributeKind::LineType => list.extend([
@@ -693,9 +713,10 @@ fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
 
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
 /// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`,
-/// `parameters.cutContourLineTypeRef`, the Surfaces of `parameters.sideSurfaces`) and of
-/// other entries (a Building Material's `cutHatchRef` and `surfaceRef`, the `materialRef` of
-/// an Assembly's layers) that reference it, each counted once. An unused entry is missing.
+/// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
+/// `parameters.sideSurfaces`) and of other entries (a Building Material's `cutHatchRef` and
+/// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
+/// Assembly's layers) that reference it, each counted once. An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
     let mut count = |references: BTreeSet<&str>| {
@@ -715,6 +736,7 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                 parameter("materialRef"),
                 parameter("assemblyRef"),
                 parameter("cutContourLineTypeRef"),
+                parameter("boundaryLineTypeRef"),
             ]
             .into_iter()
             .flatten()
@@ -742,7 +764,11 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                 .map(|layers| {
                     layers
                         .iter()
-                        .filter_map(|layer| string_field(layer, "materialRef"))
+                        .flat_map(|layer| {
+                            ["materialRef", "boundaryLineTypeRef", "endLineTypeRef"]
+                                .map(|field| string_field(layer, field))
+                        })
+                        .flatten()
                         .collect()
                 })
                 .unwrap_or_default(),

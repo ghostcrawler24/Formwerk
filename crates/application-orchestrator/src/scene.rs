@@ -80,7 +80,9 @@ pub struct SceneLine {
     /// chords no farther than 1 mm from them. A closed line repeats its first point at the
     /// end.
     pub points: Vec<[f64; 2]>,
-    /// Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+    /// Pen number: the wall's `cutContourPen`, 1 without one (see `pens`); for a boundary or
+    /// an end line that of its layer (#180), the wall's `boundaryPen` or the layer's
+    /// `boundaryPen` or `endPen` in the Assembly, else the contour pen.
     pub pen: u32,
     /// What the line shows of the wall.
     pub kind: LineKind,
@@ -88,8 +90,9 @@ pub struct SceneLine {
     /// before it, for an end line its layer; `null` for contour and view lines.
     pub layer: Option<u32>,
     /// ID of the Line Type (see `lineTypes`): for contour and view lines the wall's
-    /// `cutContourLineTypeRef` (#178); `null` for a solid line, also for one whose Line Type
-    /// does not exist or is unreadable.
+    /// `cutContourLineTypeRef` (#178), for a boundary the wall's or its layer's
+    /// `boundaryLineTypeRef`, for an end line its layer's `endLineTypeRef` (#180); `null` for
+    /// a solid line, also for one whose Line Type does not exist or is unreadable.
     pub line_type: Option<String>,
 }
 
@@ -812,7 +815,8 @@ impl PlanAttributes {
             lines.extend(
                 SceneLine::of_wall(wall, &body, cut_z)
                     .into_iter()
-                    .map(|line| line.with_contour_line_type(contour_line_type)),
+                    .map(|line| line.with_contour_line_type(contour_line_type))
+                    .map(|line| line.with_layer_line(wall, self)),
             );
             match body.plan_cut(cut_z) {
                 Ok(PlanCut::Cut(areas)) => {
@@ -964,6 +968,31 @@ impl SceneLine {
                 ..self
             },
             LineKind::Boundary | LineKind::End => self,
+        }
+    }
+
+    /// The line with the pen and Line Type of its layer of `wall`, if it is a boundary or an
+    /// end line (#180): those the wall's typed parameters resolve from its Assembly and its
+    /// override of the boundaries; a Line Type `attributes` cannot read draws solid. Other
+    /// lines stay as they are.
+    fn with_layer_line(self, wall: &WallParameters, attributes: &PlanAttributes) -> Self {
+        let Some(layer) = self
+            .layer
+            .and_then(|index| wall.layers().get(usize::try_from(index).ok()?))
+        else {
+            return self;
+        };
+        let (pen, line_type) = match self.kind {
+            LineKind::Boundary => (layer.boundary_pen(), layer.boundary_line_type()),
+            LineKind::End => (layer.end_pen(), layer.end_line_type()),
+            LineKind::Contour | LineKind::View => return self,
+        };
+        Self {
+            pen,
+            line_type: attributes
+                .line_type(line_type)
+                .map(|line_type| line_type.id().to_string()),
+            ..self
         }
     }
 }

@@ -47,15 +47,20 @@ export function tableText(rows: readonly TableRow[]): string {
 }
 
 /**
- * A new row of a table with `columns`: the first option of a choice, a switch off, the
- * other cells empty.
+ * A new row of a table with `columns`: the first option of a choice that needs a value, a
+ * switch off, the other cells empty, also an optional choice, e.g. the Line Type of a layer's
+ * boundary (#180).
  */
 export function newRow(columns: readonly ParameterDefinition[]): TableRow {
   return {
     cells: Object.fromEntries(
       columns.map((column) => [
         column.key,
-        column.kind === "switch" ? "false" : (column.options[0]?.value ?? ""),
+        column.kind === "switch"
+          ? "false"
+          : column.optional
+            ? ""
+            : (column.options[0]?.value ?? ""),
       ]),
     ),
     original: null,

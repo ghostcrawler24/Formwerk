@@ -88,8 +88,9 @@ pub(crate) fn validate_cad_records(
 
 /// Checks the references of the 3D Object in `record` to CAD Attributes: `layerRef`,
 /// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef`,
-/// `parameters.cutContourPen`, the Line Types (`parameters.cutContourLineTypeRef`, #178)
-/// and `parameters.sideSurfaces` where they are given.
+/// `parameters.cutContourPen`, `parameters.boundaryPen` (#180), the Line Types
+/// (`parameters.cutContourLineTypeRef`, #178, `parameters.boundaryLineTypeRef`, #180) and
+/// `parameters.sideSurfaces` where they are given.
 pub(crate) fn validate_object_cad_references(
     record: &ProjectRecord,
     json: &Value,
@@ -133,15 +134,18 @@ pub(crate) fn validate_object_cad_references(
             )));
         }
     }
-    if let Some(pen) = parameters.get("cutContourPen")
-        && pen_number(pen).is_none()
-    {
-        diagnostics.push(error(format!(
-            "{object_type} {id} parameters.cutContourPen must be a pen number"
-        )));
+    // The pens of the contour and, overriding the Assembly, of the boundaries (#180).
+    for field in ["cutContourPen", "boundaryPen"] {
+        if let Some(pen) = parameters.get(field)
+            && pen_number(pen).is_none()
+        {
+            diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{field} must be a pen number"
+            )));
+        }
     }
     // The Line Types of the wall; a missing one is solid (#178).
-    for field in ["cutContourLineTypeRef"] {
+    for field in ["cutContourLineTypeRef", "boundaryLineTypeRef"] {
         let Some(target) = parameters.get(field) else {
             continue;
         };
@@ -612,6 +616,29 @@ impl EntryCheck<'_> {
                 CadAttributeKind::BuildingMaterial,
                 &prefix,
             );
+            self.layer_lines(layer, &prefix);
+        }
+    }
+
+    /// The optional pens and Line Types of an Assembly layer's boundary to the next layer and
+    /// of its end lines (#180): each a pen number or the ID of a Line Type.
+    fn layer_lines(&mut self, layer: &Value, prefix: &str) {
+        for field in [
+            "boundaryPen",
+            "boundaryLineTypeRef",
+            "endPen",
+            "endLineTypeRef",
+        ] {
+            let Some(value) = layer.get(field) else {
+                continue;
+            };
+            if field.ends_with("Pen") {
+                if pen_number(value).is_none() {
+                    self.error(format_args!("{prefix}{field} must be a pen number"));
+                }
+            } else {
+                self.reference(layer, field, CadAttributeKind::LineType, prefix);
+            }
         }
     }
 

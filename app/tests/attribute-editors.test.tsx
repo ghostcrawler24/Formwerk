@@ -108,11 +108,16 @@ test("the layers of an assembly can be reordered, changed and added, with the to
 
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Aufbauten" })).toBeNull());
   // A row read from the core goes back with its position `row`, the cell that is no column,
-  // wherever it moved, so the core keeps its other fields; a new row has none (#168).
+  // wherever it moved, so the core keeps its other fields; a new row has none (#168). The
+  // pens and Line Types of the boundary and end lines stay empty (#180).
   const row = (material: string, thickness: number, kind: string, position?: number) => [
     { key: "materialRef", value: material },
     { key: "thickness", value: thickness },
     { key: "kind", value: kind },
+    { key: "boundaryPen", value: null },
+    { key: "boundaryLineTypeRef", value: null },
+    { key: "endPen", value: null },
+    { key: "endLineTypeRef", value: null },
     ...(position === undefined ? [] : [{ key: "row", value: position }]),
   ];
   expect(change).toHaveBeenCalledWith([
