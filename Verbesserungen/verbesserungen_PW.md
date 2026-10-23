@@ -1,5 +1,29 @@
 
 ## Noch Offen:
+Erweiterungen für Git und review:
+- man kann kommentare zu einzelnen elemente hinzufügen wie in word und ändrungen zu besprechen.
+- es Mode (mit farbilcher unterscheidung) geben der zeigt was geändert wurde.soll einen Visuellen Review. (schwarz/grau=bestand und zwei farben für gelöst und hinzugefügt)
+    - im review mode solle es auch ein ein- und aus-stelbares nodepad haben wo man einfache notizen mit refernzen zu elementen machen die man in meatings oder anderen situationen geschieben hat.
+- bei jedem View fenster egal ob 2D oder 3D muss der branch gespeichert werden. wenn man auf verschiedenen branches kann man beide stände in verschiedenen view offen halten und auch als Ausschnitt speichern anschlischen in einen Plan/Layout plazieren.
+    - wann man mehrere view offen hat von verschiedenen branches kann man dies wie aktuell mit der Entwurf darstellung in verschiedenen farben anzeigen lassen zur unterscheidung
+- Beschreibung pro commits
+    - *23.10.2026 → M8 (Review, Kommentare, Notizblock, Branch pro View, Commit-Beschreibung), M9 (Kommentar mit GitHub-Issue), M14 (Saved View mit Branch auf Layout); Erweiterungen in `docs/plan.md`, Doku: Git-Struktur, Review und Kommentare*
+
+Verbesserungen 3.5:
+- UI Darstellung:
+    - grundsätzlich weniger Text und mehr symbole und erst beim hover kurze beschreibung. 
+    - Aufbauten passt nicht in das fenster ohne zur seit zu wischen. das ist umstäntlich.
+    - minimal schärfere kanten bei allen UI Darstellungen forallem in den Einstellungen, Projekt und Artibut Popups.
+    - darstellung des Popup paneles beim Aufbauten (atribute) ist zu breit und man muss deswegen rüber wisch und das ist umstäntlich
+    - die auswahl pallete soll auch symbole haben und nicht text.
+- Maus ist eine andere im 3d wie in den 2D views. beide gleich halten.
+    - *23.10.2026 → neuer M3.7 „Bedienung mit Symbolen“ (alle UI-Punkte oben und Zeiger), `docs/plan.md`*
+- neubau, Abbruch und bestand Identifizierung mit den ansichts möglichkeiten wie Standart, graustuffen und Entwurf. Dies sind keine Ebenen/layers. sie sind ihre eigene zustände die unabhängig von Ebenen/layers sind.
+    - *23.10.2026 → Feld und Setzen mit M5, Darstellung (Umbau-Filter je Stiftset) mit M14; Erweiterungen in `docs/plan.md`*
+- Klick mit kleiner Mausbewegung (> 4 px) wird beim Zeichnen als Ziehen gewertet und verschluckt; Rechteck lässt sich nicht aufziehen (gefunden in #200).
+    - *23.10.2026 → M4, Erweiterung in `docs/plan.md` (Erweiterungen bestehender Meilensteine)*
+
+
 Verbesserungen 3.4:
 - Schraffuren können etwerde an Element orientirt oder projekt orientiert sein. Wenn sie Element orientirt ist dreht siech die schraffur mit dem element. Wenn es projekt gebunden ist dan immer die selbe darstellung egal wie das Element plaziert wird.
     - diese funktion ist für jedes einzel element direkt einstellbar oder Mehrschitige bauteil im editor pro schraffur.

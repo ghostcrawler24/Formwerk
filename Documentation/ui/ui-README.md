@@ -40,17 +40,17 @@ Formwerk ist ein Arbeitswerkzeug und soll nicht nach austauschbarer Web-App auss
 
 **Stand:** Beschlossen am 13.10.2026
 
-Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. Grundlage sind die Radius-Tokens von VS Code (`cornerRadius.*` in [`baseSizes.ts`](https://github.com/microsoft/vscode/blob/main/src/vs/platform/theme/common/sizes/baseSizes.ts), Stand 13.10.2026). Formwerk nimmt pro Stufe einen ganzen Pixelwert aus dem erlaubten Bereich.
+Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. **Seit 23.10.2026 eine Stufe schärfer** (M3.7, aus `verbesserungen_PW.md`): Die Spalte *Formwerk* nennt die neuen Werte, in Klammern die bisherigen; der Bereich −20 bis −50 % gilt für `s` bis `xl` nicht mehr. Grundlage sind die Radius-Tokens von VS Code (`cornerRadius.*` in [`baseSizes.ts`](https://github.com/microsoft/vscode/blob/main/src/vs/platform/theme/common/sizes/baseSizes.ts), Stand 13.10.2026). Formwerk nimmt pro Stufe einen ganzen Pixelwert aus dem erlaubten Bereich.
 
 | Stufe | VS Code | Erlaubt (−20 bis −50 %) | **Formwerk** | Verwendung (wie in VS Code) |
 | --- | --- | --- | --- | --- |
 | `xs` | 2 px | 1–1,6 px | **1 px** | Checkboxen, Toggles, kleine Markierungen |
-| `s` | 4 px | 2–3,2 px | **3 px** | Buttons, Eingabefelder, Toasts |
-| `m` | 6 px | 3–4,8 px | **4 px** | Basiswert, z. B. Listeneinträge, Tooltips |
-| `l` | 8 px | 4–6,4 px | **6 px** | Menüs, Kontextmenüs |
-| `xl` | 12 px | 6–9,6 px | **8 px** | Dialoge, Befehlspalette |
+| `s` | 4 px | 2–3,2 px | **2 px** (3) | Buttons, Eingabefelder, Toasts |
+| `m` | 6 px | 3–4,8 px | **3 px** (4) | Basiswert, z. B. Listeneinträge, Tooltips |
+| `l` | 8 px | 4–6,4 px | **4 px** (6) | Menüs, Kontextmenüs |
+| `xl` | 12 px | 6–9,6 px | **5 px** (8) | Dialoge, Befehlspalette |
 
-- **Größer als 8 px wird nichts gerundet.**
+- **Größer als 5 px wird nichts gerundet** (bis 23.10.2026: 8 px).
 - **Voll rund** (`50 %`) nur für Elemente, die wirklich rund sind, z. B. Statuspunkte. Nie für Buttons oder Felder (keine [Pillen-Buttons](#gestaltung-was-vermeiden)). Den Wert `cornerRadius.circle` von VS Code übernimmt Formwerk deshalb nicht.
 - Panels, View und Leisten, die am Fensterrand oder aneinander anliegen, haben **keine** Rundung.
 
@@ -465,6 +465,15 @@ Seit dem Nachtrag vom 21.10.2026 wieder in **M4L** (siehe [Plan](../../docs/plan
 - **Tabs wieder einblenden:** Ein geschlossener View-Tab lässt sich sichtbar wieder öffnen, ohne die Tastenkürzel zu kennen. Vorher ging das nur über F2, F3 und den Storey-Wechsler (siehe [Mitte](#mitte-tabs-und-split-views)). **Gebaut** mit [#204](https://github.com/ghostcrawler24/Formwerk/issues/204): Knopf *Geschlossene Views* am rechten Ende der Tab-Leiste; geprüft in `demo-m3-5`. Ohne offenen Tab steht unter „Keine View geöffnet.“ die Liste der geschlossenen Views direkt als Einträge (`ClosedViewsList`, Liste „Geschlossene Views“); Escape im Menü schließt es und gibt den Fokus an den Knopf zurück (Review von M3.5, [#197](https://github.com/ghostcrawler24/Formwerk/issues/197)).
 - **Panel *Suchen & Auswählen* ein- und ausblendbar** (siehe [Auswahl nach Archicad](#auswahl-nach-archicad)). **Gebaut** mit [#205](https://github.com/ghostcrawler24/Formwerk/issues/205): Der Befehl ist ein Schalter in der Topbar (`aria-pressed` = sichtbar); geprüft in `demo-m3-5`.
 - **Titelleiste wie in VS Code** (aus M4 vorgezogen): Die Menüs *Projekt*, *Attribute* und *Einstellungen* stehen in einer eigenen, dünnen Leiste auf der Höhe der Fensterknöpfe (Minimieren, Maximieren, Schließen). Die Topbar darunter trägt nur einfache Schalter und kleine Symbole, möglichst ohne Text; die [Infobox](#infobox) bleibt dort. M4 übernimmt beides über den [Layout-Vertrag](#layout-vertrag). Gebaut in [#206](https://github.com/ghostcrawler24/Formwerk/issues/206) (siehe [Layout-Vertrag](#layout-vertrag), *Titelleiste*).
+
+### M3.7: Bedienung mit Symbolen
+
+**Stand:** Beschlossen am 23.10.2026 (aus `verbesserungen_PW.md`, Verbesserungen 3.5), nicht gebaut. Aus der Gestaltung von M4 vorgezogen wie die Topbar in M3.5.
+
+- **Weniger Text, mehr Symbole:** Grundsatz für alle Knöpfe: ein einfarbiges Linien-Symbol statt Text, erst beim Hover ein kurzer Tooltip mit Name und Kürzel (wie die Topbar seit [#207](https://github.com/ghostcrawler24/Formwerk/issues/207)); der zugängliche Name bleibt der Name. Umgestellt werden die **Pet Palette**, die Palette **Segment**, die **Fang-Palette**, die **Methoden in der Infobox** (Einzeln, Polywand, Rechteck, gedrehtes Rechteck, Bögen) und die **Werkzeugleiste**. Wo ein Symbol nicht eindeutig ist (z. B. Namen von Attributen in Listen), bleibt Text.
+- **Aufbau-Editor und Attribut-Popup schmaler:** *Attribute › Aufbauten* und das Popup der Attribute sind heute so breit, dass man bei 1280 px seitlich wischen muss. Sie passen künftig ohne waagrechten Scrollbalken ins Fenster (Spalten schmaler oder umbrechend statt breiter).
+- **Schärfere Ecken:** siehe [Eckradien](#eckradien), vor allem an Einstellungen, Projekt- und Attribut-Dialogen.
+- **Zeiger in 3D wie im Grundriss:** Die Einstellung des Zeigers aus M3.5 (Fadenkreuz oder Mauszeiger, immer schwarz, siehe [M3.5](#m35-zeichnen-und-shell)) gilt auch über der *3D*-View; heute zeigt sie einen anderen Zeiger.
 
 ### M3.4: Darstellung im Grundriss
 

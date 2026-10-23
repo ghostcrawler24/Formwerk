@@ -32,7 +32,7 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 
 **Stand:** Beschlossen am 21.10.2026, nicht gebaut. Felder am Rahmen jeder Bauteil-Datei (siehe [Aufbau einer Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)):
 
-- **Umbau-Status** (F2): Bestand, Abbruch oder Neu (Standard Neu). Die Saved View filtert und färbt danach (siehe [Pläne](../plaene/plaene-README.md#darstellung-nach-archicad)).
+- **Umbau-Status** (F2): Bestand, Abbruch oder Neu (Standard Neu). Die Saved View filtert und färbt danach (siehe [Pläne](../plaene/plaene-README.md#darstellung-nach-archicad)). Ein **eigener Zustand, keine Ebene**: unabhängig vom Layer, ein Bauteil auf jedem Layer kann jeden Status haben (präzisiert am 23.10.2026). Feld, Setzen in Einstellungsdialog, Infobox und Werkzeug-Voreinstellung und Kriterium in *Suchen & Auswählen* kommen mit M5, die Darstellung mit M14.
 - **Darstellen auf Geschossen** (F3): nur Heimatgeschoss (Standard), eins darüber, eins darunter, alle relevanten, alle.
 - **Eigenschaften, Klassifizierung, Nummer** (I1–I4, siehe [BIM-Daten](../bim-daten/bim-daten-README.md)).
 - **Oberfläche pro Seite** (OF1) bei Bauteilen mit Fläche (siehe [Oberfläche](cad-attribute.md#oberfläche)).

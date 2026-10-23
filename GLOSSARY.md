@@ -295,6 +295,14 @@ _Avoid_: Save Point, Version
 Git-Branch aus Modellsicht.
 _Avoid_: Copy
 
+**Review Mode (Review-Modus)**:
+Darstellung, die den Vergleich zweier Projektstände farbig zeigt: Bestand, gelöscht, hinzugefügt und geändert.
+_Avoid_: Diff View, Umbau-Darstellung
+
+**Comment Thread (Kommentar)**:
+An ein Bauteil gehefteter Gesprächsfaden im Projekt, mit Antworten und erledigt-Status.
+_Avoid_: Issue (das liegt auf GitHub), Notiz
+
 **Validation Error (Fehler)**:
 Prüfergebnis des Project Kernel, das eine Änderung ungültig macht und blockiert.
 

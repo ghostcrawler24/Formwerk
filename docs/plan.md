@@ -66,7 +66,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 - **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
 - **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
 - **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
-- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.5`, `M4L`, `P1`, `P2`.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.7`, `M4L`, `P1`, `P2`.
 - **Layout-Vertrag:** Jede UI-Komponente (Panel, Dialog, Popup) meldet sich nur über den Layout-Vertrag aus M1 an und kennt ihren Platz im Layout nicht. So lässt sich M4L durch M4 ersetzen, ohne die Komponenten anzufassen.
 
 ## Übersicht
@@ -83,7 +83,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | fertig | [#98](https://github.com/ghostcrawler24/Formwerk/issues/98) |
 | M4L | Minimal-Shell | M1 | UI | Pascal | fertig | [#81](https://github.com/ghostcrawler24/Formwerk/issues/81) |
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
-| M5 | Decke, Fenster, Tür | M3.6 | Werkzeuge | Pascal | offen | |
+| M5 | Decke, Fenster, Tür | M3.7 | Werkzeuge | Pascal | offen | |
 | M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
 | M7 | Blöcke und Verschachtelung | M5 | Werkzeuge | Pascal | offen | |
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | offen | (Prototyp) |
@@ -102,6 +102,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | fertig | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
 | M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | fertig | [#197](https://github.com/ghostcrawler24/Formwerk/issues/197) |
 | M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | offen | |
+| M3.7 | Bedienung mit Symbolen | M3.6 | UI | Pascal | offen | |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
 | M20 | Verschneidung und Öffnung | M12 | Werkzeuge | Pascal | offen | |
@@ -122,7 +123,7 @@ flowchart TB
     M3 & M4L --> M10["M10 KI"] --> M17["M17 Formwerk-Konto"]
     M3 & M4L --> M11["M11 Node-Ansicht und Freiform"]
     M4L --> M33 & M8
-    M33 --> M35["M3.5 Nachbesserungen"] --> M36["M3.6 Struktur verbessern"] --> M5["M5 Decke, Fenster, Tür"]
+    M33 --> M35["M3.5 Nachbesserungen"] --> M36["M3.6 Struktur verbessern"] --> M37["M3.7 Bedienung mit Symbolen"] --> M5["M5 Decke, Fenster, Tür"]
     M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"]
     P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"]
     M5 & M11 --> M12["M12 Dach und Objekt"]
@@ -138,7 +139,7 @@ flowchart TB
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
     class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L done
-    class M36,M4,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M36,M37,M4,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -147,7 +148,7 @@ flowchart TB
 
 **Parallel möglich:** Ab M1 laufen **UI** (M4L) und **Werkzeuge** (M2 →) nebeneinander; **M4** baut der Partner unabhängig von allen Meilensteinen. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M5 wartet auf beide, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M3.7 stellt Paletten, Infobox und Popups auf Symbole und schmale Breiten um, damit M5 seine Werkzeuge gleich so einhängt; M5 wartet auf alle drei, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
 
 ## Meilensteine
 
@@ -257,6 +258,15 @@ flowchart TB
 - **Fertig, wenn:** Die im Spec gewählten Kandidaten sind umgebaut; Rust-Workspace, clippy, `npm test` und alle E2E-Demos sind grün; der PR zeigt für jeden Kandidaten an einer typischen Änderung (z. B. „neuer Befehl“, „neues Feld der Wand“), welche Dateien sie vorher und nachher berührt; das abschließende Code-Review hat keine harten Befunde; `GLOSSARY.md` und ADRs sind nachgeführt.
 - **Doku:** [ADR 0001](adr/0001-teststrategie.md), [ADR 0003](adr/0003-trait-und-umsetzung-in-getrennten-crates.md), `app/README.md` (Layout-Vertrag), `GLOSSARY.md`
 
+### M3.7 – Bedienung mit Symbolen
+
+- **Ziel:** Weniger Text, mehr Symbole: Paletten, Infobox und Werkzeugleiste zeigen Symbole mit kurzem Tooltip, Popups und Attribut-Editoren passen ohne seitliches Wischen ins Fenster, Ecken sind schärfer, und der Zeiger ist in 2D und 3D derselbe. Zwischenmeilenstein, beschlossen am 23.10.2026 (aus `verbesserungen_PW.md`, Verbesserungen 3.5); vorgezogen aus der Gestaltung von M4 wie die Topbar in M3.5, damit M5 seine Werkzeuge gleich so einhängt.
+- **Umfang** ([UI](../Documentation/ui/ui-README.md#m37-bedienung-mit-symbolen)): **Symbole statt Text** mit Tooltip (Name und Kürzel, `aria-label` bleibt der Name) in Pet Palette, Palette *Segment*, Fang-Palette, den Methoden der Infobox (Einzeln, Polywand, Rechteck, gedrehtes Rechteck, Bögen) und der Werkzeugleiste; Grundsatz für alle neuen Knöpfe. **Aufbau-Editor** (*Attribute › Aufbauten*) und das Popup der Attribute passen bei 1280 px ohne waagrechtes Scrollen (Tabelle *Schichten* und Parameterliste schmaler bzw. umbrechend statt breiter). **Eckradien** eine Stufe schärfer: 1 / 2 / 3 / 4 / 5 px statt 1 / 3 / 4 / 6 / 8 px, vor allem sichtbar an Einstellungen, Projekt- und Attribut-Dialogen ([Eckradien](../Documentation/ui/ui-README.md#eckradien)). **Zeiger in 3D wie im Grundriss:** dieselbe Einstellung (Fadenkreuz oder Mauszeiger, immer schwarz) gilt auch in der *3D*-View.
+- **Im Spec zu entscheiden:** welche Symbole (Satz der Shell aus [#207](https://github.com/ghostcrawler24/Formwerk/issues/207) erweitern); wo ein Text bleiben muss, weil ein Symbol nicht eindeutig ist (z. B. Namen von Attributen in Listen).
+- **Nicht drin:** Farbkonzept, Schrift, 4-px-Raster und die visuellen Werkzeug-Popups (M4); Arbeiten im 3D (M18).
+- **Fertig, wenn:** Pet Palette, Segment-, Fang-Palette und Methoden der Infobox zeigen nur Symbole, und jedes nennt beim Hover Name und Kürzel; ein Test schlägt fehl, wenn ein Knopf dort Text statt Symbol zeigt; der Aufbau-Editor mit vier Schichten und das Attribut-Popup brauchen bei 1280 × 800 px keinen waagrechten Scrollbalken; Dialoge haben 5 px Eckradius; der Zeiger über der *3D*-View ist derselbe wie im Grundriss.
+- **Doku:** [M3.7: Bedienung mit Symbolen](../Documentation/ui/ui-README.md#m37-bedienung-mit-symbolen), [Eckradien](../Documentation/ui/ui-README.md#eckradien)
+
 ### M4L – Minimal-Shell
 
 - **Ziel:** Eine vereinfachte Grundanordnung, die den Layout-Vertrag erfüllt, damit M8, M10 und M11 ihre Panels einhängen können, ohne auf M4 zu warten.
@@ -271,7 +281,7 @@ flowchart TB
 ### M4 – UI-Grundanordnung
 
 - **Ziel:** Die Oberfläche hat ihre volle Grundanordnung und lässt sich per Snapping umstellen. **Unabhängig von allen Meilensteinen** (beschlossen am 21.10.2026): Der Partner baut M4 parallel auf dem Layout-Vertrag aus M1; ist es fertig, ersetzt es die Shell aus M4L. Der Layout-Vertrag bleibt, sodass alle Panels unverändert weiterlaufen. Kein anderer Meilenstein wartet auf M4.
-- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Bedienung des Grundrisses** kommt seit dem Nachtrag vom 21.10.2026 aus M4L ([UI](../Documentation/ui/ui-README.md#m4l-bedienung-des-grundrisses)); M4 übernimmt sie über den Layout-Vertrag, ebenso Zeiger, Titelleiste und Topbar aus M3.5 (seit 22.10.2026 vorgezogen), und ergänzt die Einträge aus M3.3/M3.4 im Rechtsklick-Menü (z. B. *Ebene sperren*). **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist. **Gestaltung** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): reduziertes Farbkonzept (Weiß und Schwarzgrau, Orange nur als Akzent), Linien statt Kästen mit 1 px, eigene Schrift und festes 4-px-Raster, einheitliche Linien-Icons für die Werkzeugleiste.
+- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Bedienung des Grundrisses** kommt seit dem Nachtrag vom 21.10.2026 aus M4L ([UI](../Documentation/ui/ui-README.md#m4l-bedienung-des-grundrisses)); M4 übernimmt sie über den Layout-Vertrag, ebenso Zeiger, Titelleiste und Topbar aus M3.5 (seit 22.10.2026 vorgezogen) und Symbole, Eckradien und schmale Popups aus M3.7 (seit 23.10.2026 vorgezogen), und ergänzt die Einträge aus M3.3/M3.4 im Rechtsklick-Menü (z. B. *Ebene sperren*). **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist. **Gestaltung** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): reduziertes Farbkonzept (Weiß und Schwarzgrau, Orange nur als Akzent), Linien statt Kästen mit 1 px, eigene Schrift und festes 4-px-Raster, einheitliche Linien-Icons für die Werkzeugleiste.
 - **Vorher entscheiden:** ob es eine Befehlsleiste (Strg+K) gibt; die UI-Doku schließt sie bisher aus.
 - **Nicht drin:** Flow Mode (wird überarbeitet). Das Topbar-Design kommt vorgezogen mit M3.5.
 - **Fertig, wenn:** Das rechte Panel per Ziehen nach links docken, App neu starten, die Anordnung ist erhalten; „Grundanordnung“ stellt sie wieder her; alle bis dahin eingehängten Panels laufen ohne Änderung weiter; Doppelklick auf eine Wand öffnet das visuelle Popup mit 2D- und 3D-Vorschau, und Einschalten des Sockels blendet seinen Abschnitt ein.
@@ -406,15 +416,17 @@ flowchart TB
 - **Kernel anpassen:** `groups/` und `modules/` als Project Records; Bauteile einer Instanz berechnen und als `<instanz-id>/<id>` ansprechen; Zyklen prüfen.
 - **Fertig, wenn:** Ein Wohnungstyp als Modul dreimal platziert; eine Wand im Original verschoben, alle drei Instanzen folgen, und der Diff zeigt nur die Wand im Original.
 
-### Erweiterungen bestehender Meilensteine (21.10.2026)
+### Erweiterungen bestehender Meilensteine (seit 21.10.2026)
 
 | Meilenstein | Kommt dazu | Doku |
 | --- | --- | --- |
 | M4 | Bedienung: Ein Druck mit mehr als 4 px Bewegung bis zum Loslassen zählt im Grundriss als Ziehen und verschluckt den Klick, auch beim Zeichnen; ein Rechteck lässt sich nicht aufziehen. Beim Zeichnen zählt er künftig als Klick an der Stelle des Loslassens, oder Aufziehen wird unterstützt (aus #200, 23.10.2026) | [Bedienung des Grundrisses](../Documentation/ui/ui-README.md#m4l-bedienung-des-grundrisses) |
-| M5 | Deckschraffur der Decke mit verzerrter Ausrichtung (aus M3.4, seit dem Spec #167) | [Schraffur-Muster](../Documentation/zeichenwerkzeuge/cad-attribute.md#schraffur-muster) |
+| M5 | Deckschraffur der Decke mit verzerrter Ausrichtung (aus M3.4, seit dem Spec #167); **Umbau-Status** (Bestand, Abbruch, Neu) als Feld an jedem Bauteil, setzbar in Einstellungsdialog, Infobox und Werkzeug-Voreinstellung und als Kriterium in *Suchen & Auswählen*; ein eigener Zustand, unabhängig von Layern (aus `verbesserungen_PW.md`, 23.10.2026; die Darstellung kommt mit M14) | [Schraffur-Muster](../Documentation/zeichenwerkzeuge/cad-attribute.md#schraffur-muster), [Umbau-Status](../Documentation/zeichenwerkzeuge/zeichenwerkzeuge-README.md#gemeinsam-für-alle-3d-bauteile) |
+| M8 | **Review** (aus `verbesserungen_PW.md`, 23.10.2026): Review-Modus färbt den Vergleich zweier Stände im Grundriss und in 3D (Bestand schwarz/grau, gelöscht orange, hinzugefügt blau; geändert wahlweise alt und neu überlagert oder violett; Farben in der Arbeitsumgebung änderbar), Basis frei wählbar (Working Changes gegen letzten Commit, gegen einen anderen Branch oder Commit); **Kommentare** zu Bauteilen wie in Word, als Threads im Projekt (Git, pro Thread mergebar); **Notizblock** im Review-Modus, ein- und ausblendbar, mit Verweisen auf Bauteile, im Projekt; **Branch pro View:** jede 2D- und 3D-View hält ihren Branch, Views verschiedener Branches sind gleichzeitig offen, jede mit farbiger Kennung, und eine View kann weitere Branches in eigener Farbe überlagern; **Commit mit Titel und Beschreibung**. Groß genug für zwei Specs (Git / Review) | [Review](../Documentation/git-struktur/git-struktur-README.md#review-und-kommentare) |
+| M9 | Ein Kommentar-Thread aus M8 lässt sich mit einem GitHub-Issue verknüpfen (aus `verbesserungen_PW.md`, 23.10.2026) | [Review](../Documentation/git-struktur/git-struktur-README.md#review-und-kommentare) |
 | M11 | Profile aus dem Node *Profil*, Symbollinie aus Nodes | [Profile](../Documentation/zeichenwerkzeuge/cad-attribute.md#profile) |
 | M12 | Bibliothek mit rund 30 Objekten als Freiformen, Gravitation; *Wand an Dach anpassen* wandert nach M20; Deckschraffur des Dachs mit verzerrter Ausrichtung (aus M3.4, seit dem Spec #167) | [Objekt](../Documentation/zeichenwerkzeuge/objekt.md) |
 | M13 | *Größe ändern* (aus M3.3, seit dem Spec #136), Beschriftung (Label), Radius-, Winkel- und Höhenkote, automatische Bemaßung, Autotext, dauerhafte Hilfslinien, Änderungswolke, Zauberstab für 2D-Konturen, verzerrte Ausrichtung der Schraffur (aus M3.4, seit dem Spec #167); eine am Element ausgerichtete schräge Linienschar wird beim Spiegeln spiegelbildlich (aus dem Code-Review von M3.4, 23.10.2026) | [2D-Annotationen](../Documentation/zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
-| M14 | Modellansichtsoptionen, Override-Regeln, Umbau-Status und -Filter, Darstellen auf Geschossen, Schnitthöhe, Trace & Reference, 3D-Schnitt, Weißmodell, verdeckte Linien, Sonnenschatten, Marker, Masterlayout, Zeichnungstitel, Änderungsliste aus Git, Layer im Layout, Vektorschraffur der Oberfläche | [Pläne](../Documentation/plaene/plaene-README.md#darstellung-nach-archicad) |
+| M14 | Modellansichtsoptionen, Override-Regeln, Umbau-Status und -Filter, Darstellen auf Geschossen, Schnitthöhe, Trace & Reference, 3D-Schnitt, Weißmodell, verdeckte Linien, Sonnenschatten, Marker, Masterlayout, Zeichnungstitel, Änderungsliste aus Git, Layer im Layout, Vektorschraffur der Oberfläche; Saved View hält ihren Branch (folgt dem neuesten Stand, optional auf einen Commit fixiert) und lässt sich so auf ein Layout setzen, z. B. zwei Varianten nebeneinander; der Umbau-Filter legt je Status Stift, Farbe und Linientyp fest und wirkt zusätzlich zum Stiftset, Standard, Graustufen und Entwurf bekommen je einen passenden mitgelieferten Umbau-Filter (aus `verbesserungen_PW.md`, 23.10.2026) | [Pläne](../Documentation/plaene/plaene-README.md#darstellung-nach-archicad) |
 | M15 | Ausgabe über Plansets; Stiftsets als JSON (Export und Import, aus M3.4 seit dem Spec #167) | [Plansets](../Documentation/plaene/plaene-README.md#plansets) |
 | M18 | Auswahl in *3D* an Drahtmodell-Wänden: heute über die unsichtbare Fläche anklickbar, die Hervorhebung ist nicht zu sehen (aus dem Code-Review von M3.4, 23.10.2026) | [CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md#layer) |
