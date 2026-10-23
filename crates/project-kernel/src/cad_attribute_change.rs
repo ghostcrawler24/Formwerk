@@ -17,6 +17,7 @@ use serde_json::{Map, Value};
 use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind};
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::id_counters::IdAssignment;
+use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, ROW, check_setting, json_rows, json_value,
@@ -90,6 +91,14 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 "3D als Drahtmodell",
                 ParameterKind::Switch,
             ));
+            list.push(ParameterDefinition {
+                min: bound(0.0, true),
+                ..parameter(
+                    "intersectionGroup",
+                    "Verschneidungsgruppe",
+                    ParameterKind::Integer,
+                )
+            });
             list.push(parameter("locked", "Gesperrt", ParameterKind::Switch));
         }
         CadAttributeKind::PenSet => list.push(parameter(
@@ -334,6 +343,7 @@ pub fn new_cad_attribute_values(
                 "name" => text(name),
                 "visible" => Some(ParameterValue::Switch(true)),
                 "wireframe" => Some(ParameterValue::Switch(false)),
+                "intersectionGroup" => number(DEFAULT_INTERSECTION_GROUP as f64),
                 "locked" => Some(ParameterValue::Switch(false)),
                 "pens" => Some(ParameterValue::Rows(vec![vec![
                     cell("number", number(1.0)),
@@ -392,6 +402,9 @@ pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
 fn standard_value(kind: CadAttributeKind, key: &str) -> Option<ParameterValue> {
     match (kind, key) {
         (CadAttributeKind::Layer, "wireframe") => Some(ParameterValue::Switch(false)),
+        (CadAttributeKind::Layer, "intersectionGroup") => {
+            Some(ParameterValue::Number(DEFAULT_INTERSECTION_GROUP as f64))
+        }
         (CadAttributeKind::Layer, "locked") => Some(ParameterValue::Switch(false)),
         (CadAttributeKind::Surface, "textureAlpha") => Some(ParameterValue::Switch(false)),
         _ => None,

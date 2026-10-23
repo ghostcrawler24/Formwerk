@@ -233,6 +233,9 @@ function mockAttributeParameters(
         name,
         parameter("visible", "Sichtbar", "switch"),
         parameter("wireframe", "3D als Drahtmodell", "switch"),
+        parameter("intersectionGroup", "Verschneidungsgruppe", "integer", {
+          min: { value: 0, inclusive: true },
+        }),
         parameter("locked", "Gesperrt", "switch"),
       ];
     case "penSet":
@@ -403,7 +406,7 @@ function withoutRowPositions(value: ParameterValue | null): ParameterValue | nul
 /**
  * The value the field `key` of an entry of `kind` has while the entry does not name it, like
  * the kernel's, e.g. a Layer's `wireframe` or `locked` (open, #171) or a Surface's
- * `textureAlpha`, `false`; `null`: none.
+ * `textureAlpha`, `false`, a Layer's `intersectionGroup`, 1 (#173); `null`: none.
  */
 function mockStandardAttributeValue(kind: CadAttributeKind, key: string): ParameterValue | null {
   switch (`${kind}.${key}`) {
@@ -411,6 +414,8 @@ function mockStandardAttributeValue(kind: CadAttributeKind, key: string): Parame
     case "layer.locked":
     case "surface.textureAlpha":
       return false;
+    case "layer.intersectionGroup":
+      return 1;
     default:
       return null;
   }
@@ -424,7 +429,7 @@ function mockNewAttributeValues(
   const first = (of: CadAttributeKind) => attributes[of][0]?.id ?? null;
   switch (kind) {
     case "layer":
-      return { name: "Neuer Layer", visible: true, wireframe: false, locked: false };
+      return { name: "Neuer Layer", visible: true, wireframe: false, intersectionGroup: 1, locked: false };
     case "penSet":
       return { name: "Neues Stiftset", pens: [mockRow({ number: 1, color: "#000000", width: 0.25 })] };
     case "hatchPattern":
@@ -574,7 +579,7 @@ const MOCK_ATTRIBUTES: MockAttributes = {
 /**
  * The errors with which the kernel's validation blocks `attributes`: a priority outside 0 to
  * 999, an Assembly without a layer, a pen number used twice, a criterion of a Criteria Set
- * that does not fit.
+ * that does not fit, an intersection group of a Layer that is no whole number of at least 0.
  */
 function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
   const errors: ProjectDiagnostic[] = [];
@@ -628,6 +633,17 @@ function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
           `Criteria Set ${entry.id} criterion ${index + 1}: ${problem}`,
         );
       }
+    }
+  }
+  for (const entry of attributes.layer) {
+    const group = entry.values.intersectionGroup;
+    const whole = typeof group === "number" && Number.isInteger(group) && group >= 0;
+    if (group !== undefined && !whole) {
+      error(
+        "layer",
+        entry.id,
+        `Layer ${entry.id} intersectionGroup must be a whole number of at least 0`,
+      );
     }
   }
   return errors;

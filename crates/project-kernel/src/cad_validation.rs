@@ -238,6 +238,17 @@ impl EntryCheck<'_> {
         }
     }
 
+    /// `field` may be missing: then it has its standard value. Otherwise it is a whole number
+    /// of at least 0.
+    fn optional_whole_number(&mut self, entry: &Value, field: &str) {
+        if entry
+            .get(field)
+            .is_some_and(|value| value.as_u64().is_none())
+        {
+            self.error(format_args!("{field} must be a whole number of at least 0"));
+        }
+    }
+
     /// `field` is a number within `low..=high`.
     fn number_in(&mut self, entry: &Value, field: &str, low: f64, high: f64) {
         let valid = entry
@@ -297,11 +308,12 @@ impl EntryCheck<'_> {
         }
     }
 
-    /// A Layer: `visible`, `wireframe` (standard `false`) and `locked` (#171, standard
-    /// `false`: open).
+    /// A Layer: `visible`, `wireframe` (standard `false`), `intersectionGroup` (#173, standard
+    /// 1) and `locked` (#171, standard `false`: open).
     fn layer(&mut self, entry: &Value) {
         self.boolean(entry, "visible");
         self.optional_boolean(entry, "wireframe");
+        self.optional_whole_number(entry, "intersectionGroup");
         self.optional_boolean(entry, "locked");
     }
 

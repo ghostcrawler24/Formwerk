@@ -146,11 +146,13 @@ impl WallBody {
 
     /// The wall of `wall` with the L corners and T joints of its connections to the walls
     /// among `walls`: every connection of one of its ends to the end or the body of a wall
-    /// in `walls`, and of the end of a wall in `walls` to its body.
+    /// in `walls`, and of the end of a wall in `walls` to its body. Only the connections the
+    /// kernel names as intersected count (`WallParameters::intersected_connections`, by
+    /// the intersection groups of the Layers, #173); at any other one the end stays square.
     pub fn joined(wall: &WallParameters, walls: &[WallParameters]) -> Self {
         let mut joined = Self::from(wall);
         let find = |id: &str| walls.iter().find(|other| other.entity_id() == id);
-        let connections = wall.connections();
+        let connections = wall.intersected_connections();
         joined.tees = connections
             .on_bodies()
             .filter_map(|(end, through)| {
@@ -166,8 +168,7 @@ impl WallBody {
                 })
             }))
             .collect();
-        joined.corners = wall
-            .connections()
+        joined.corners = connections
             .iter()
             .filter_map(|(end, partner)| {
                 let partner_wall = walls

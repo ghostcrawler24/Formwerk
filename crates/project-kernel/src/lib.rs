@@ -18,6 +18,7 @@ mod criteria;
 mod deletion;
 mod derivation;
 mod id_counters;
+mod intersection_group;
 mod layer_lock;
 mod moving;
 mod numerical_interpretation;

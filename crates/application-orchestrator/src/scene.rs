@@ -523,14 +523,20 @@ impl WallMeshes {
     ) -> ProjectScenes {
         let storeys = snapshot.storeys();
         let hidden = objects_on_hidden_layers(snapshot);
-        let walls: Vec<WallParameters> = derive_wall_parameters(snapshot)
+        // Corners join with every wall on a Storey; whether a hidden partner is cut against
+        // is the kernel's intersected connections (#173), not this filter.
+        let all_walls: Vec<WallParameters> = derive_wall_parameters(snapshot)
             .into_iter()
             .filter(|wall| {
                 storeys
                     .iter()
                     .any(|storey| storey.id() == wall.base_storey())
             })
+            .collect();
+        let walls: Vec<WallParameters> = all_walls
+            .iter()
             .filter(|wall| !hidden.contains(wall.entity_id()))
+            .cloned()
             .collect();
 
         let current_keys: HashSet<&str> = walls.iter().map(cache_key).collect();
@@ -540,7 +546,7 @@ impl WallMeshes {
             self.built
                 .entry(cache_key(wall).to_string())
                 .or_insert_with(|| {
-                    WallBody::joined(wall, &walls)
+                    WallBody::joined(wall, &all_walls)
                         .display_meshes(engine)
                         .map(|meshes| {
                             meshes
@@ -584,8 +590,11 @@ impl WallMeshes {
                         .filter(|wall| wall.base_storey() == storey.id())
                         .filter(|wall| built(wall).is_ok())
                         .collect();
-                    let plan =
-                        plan_attributes.plan(&shown, &walls, storey.elevation() + CUT_PLANE_HEIGHT);
+                    let plan = plan_attributes.plan(
+                        &shown,
+                        &all_walls,
+                        storey.elevation() + CUT_PLANE_HEIGHT,
+                    );
                     StoreyScene {
                         cut_polygons: plan.cut_polygons,
                         outlines: plan.outlines,

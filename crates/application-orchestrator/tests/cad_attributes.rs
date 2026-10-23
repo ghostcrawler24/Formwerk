@@ -53,6 +53,7 @@ fn the_layers_come_with_their_parameter_list_values_and_usages() {
             ("name", ParameterKind::Text),
             ("visible", ParameterKind::Switch),
             ("wireframe", ParameterKind::Switch),
+            ("intersectionGroup", ParameterKind::Integer),
             ("locked", ParameterKind::Switch),
         ]
     );

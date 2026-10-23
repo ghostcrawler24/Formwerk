@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::connection::{WallConnections, wall_connections};
+use crate::intersection_group::{intersected_connections, layer_derivation_input};
 use crate::numerical_interpretation::{
     lean_across_axis, number_field, point3, resolved_wall_height, round_coordinate, wall_arc_angle,
     wall_axis, wall_axis_arc, wall_axis_length, wall_inclination, wall_reference_side,
@@ -121,6 +122,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 &layers.iter().map(WallLayer::thickness).collect::<Vec<_>>(),
             )?;
             let connections = wall_connections(json).unwrap_or_default();
+            let intersected_connections = intersected_connections(snapshot, json, &connections);
 
             Some(WallParameters {
                 entity_id: object.id().to_string(),
@@ -143,14 +145,16 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                     object.id(),
                     DerivedOutputKind::WallParameters,
                     &format!(
-                        "{}{}{}{}",
+                        "{}{}{}{}{}",
                         record.text(),
                         cad_derivation_input(snapshot, json),
                         storey_derivation_input(snapshot, json),
+                        layer_derivation_input(snapshot, json),
                         partner_derivation_input(snapshot, &connections)
                     ),
                 ),
                 connections,
+                intersected_connections,
             })
         })
         .collect()
@@ -158,8 +162,9 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
 
 /// The derivation input of the walls `connections` names (L and T), each once in the order of its
 /// ID: its Project Record's text, its CAD Attribute entries and the entries of its Base and
-/// Top Storey, since the shape of a corner depends on both walls. A partner that does not
-/// exist adds nothing.
+/// Top Storey, since the shape of a corner depends on both walls, and since #173 the
+/// intersection group and visibility of its Layer, which decide whether the corner is cut. A
+/// partner that does not exist adds nothing.
 fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnections) -> String {
     let partners: BTreeSet<&str> = connections.partner_ids().collect();
     partners
@@ -170,7 +175,9 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
             let cad = record
                 .json()
                 .map(|json| {
-                    cad_derivation_input(snapshot, json) + &storey_derivation_input(snapshot, json)
+                    cad_derivation_input(snapshot, json)
+                        + &storey_derivation_input(snapshot, json)
+                        + &layer_derivation_input(snapshot, json)
                 })
                 .unwrap_or_default();
             Some(format!("\n# partner {id}\n{}{cad}", record.text()))
@@ -185,6 +192,8 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
 /// Assembly, Building Materials and their Surfaces, of the ID and elevation of its Base
 /// and Top Storey, and of the Project Record, CAD entries and Storeys of every wall it is
 /// connected to (its corners depend on them): it changes whenever one of them changes, and only then.
+/// Since #173 it also holds the intersection group and the visibility of the Layer of the
+/// wall and of each wall it is connected to, but nothing else of a Layer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WallParameters {
     entity_id: String,
@@ -200,6 +209,7 @@ pub struct WallParameters {
     connections: WallConnections,
     cut_contour_pen: u32,
     metadata: DerivedOutputMetadata,
+    intersected_connections: WallConnections,
 }
 
 /// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
@@ -285,6 +295,14 @@ impl WallParameters {
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {
         &self.metadata
+    }
+
+    /// The connections among [`Self::connections`] whose corner or joint is cut: those to a
+    /// wall whose Layer and the wall's own are both shown and in the same intersection group
+    /// above 0 (#173). The geometry joins the wall only at these; at any other connection
+    /// its end stays square.
+    pub fn intersected_connections(&self) -> &WallConnections {
+        &self.intersected_connections
     }
 }
 

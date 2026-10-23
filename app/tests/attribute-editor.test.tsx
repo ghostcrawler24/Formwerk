@@ -93,6 +93,7 @@ test("Neu, Duplizieren and changes go to the core as one change on OK", async ()
         { key: "name", value: "Wand Kopie" },
         { key: "visible", value: false },
         { key: "wireframe", value: false },
+        { key: "intersectionGroup", value: 1 },
         { key: "locked", value: false },
       ],
     },
@@ -103,6 +104,7 @@ test("Neu, Duplizieren and changes go to the core as one change on OK", async ()
         { key: "name", value: "Möbel" },
         { key: "visible", value: true },
         { key: "wireframe", value: false },
+        { key: "intersectionGroup", value: 1 },
         { key: "locked", value: false },
       ],
     },
@@ -158,4 +160,27 @@ test("a change the core blocks keeps the editor open with its message", async ()
     "Die Attribute wurden nicht geändert: Layer layer-002 must contain name.",
   );
   expect(screen.getByRole("dialog", { name: "Layer" })).toBeInTheDocument();
+});
+
+test("the intersection group starts at 1, takes whole numbers from 0, and an invalid one greys out OK", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const dialog = await openLayerEditor(backend);
+  const group = within(dialog).getByRole("textbox", { name: "Verschneidungsgruppe" });
+  const ok = within(dialog).getByRole("button", { name: "OK" });
+  expect(group).toHaveValue("1");
+
+  for (const invalid of ["-1", "1.5", ""]) {
+    fireEvent.change(group, { target: { value: invalid } });
+    expect(group).toHaveAttribute("aria-invalid", "true");
+    expect(ok).toBeDisabled();
+  }
+  fireEvent.change(group, { target: { value: "0" } });
+  expect(ok).toBeEnabled();
+  fireEvent.click(ok);
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Layer" })).toBeNull());
+  expect(change).toHaveBeenCalledWith([
+    { action: "change", id: "layer-001", settings: [{ key: "intersectionGroup", value: 0 }] },
+  ]);
 });
