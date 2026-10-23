@@ -1,4 +1,5 @@
 import type {
+  AiAccess,
   AllStoreysScene,
   BackendClient,
   CadAttributeEdit,
@@ -59,7 +60,7 @@ import {
   type PlanPoint,
 } from "../plan/WallPlan";
 import { lineCuts, wallParts } from "../plan/LineCuts";
-import { mockComponentList } from "./MockComponents";
+import { mockComponentList, mockLockedForAi, withAiAccess } from "./MockComponents";
 import type { AiOrderEnded } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { adjustedWalls, nearerEnd } from "../plan/WallAdjust";
@@ -147,6 +148,8 @@ interface MockUndoStep {
   projectInfo?: { before: MockProjectInfo; after: MockProjectInfo };
   /** For „Attribute ändern“: the CAD Attributes the mock keeps, before and after. */
   attributes?: { before: MockAttributes; after: MockAttributes };
+  /** For „AI Access ändern“: the components locked for the AI, before and after. */
+  lockedForAi?: { before: ReadonlySet<string>; after: ReadonlySet<string> };
 }
 
 /** An entry of a CAD Attribute in the mock: its ID and its values by parameter key. */
@@ -1294,6 +1297,8 @@ export class MockBackendClient implements BackendClient {
   #planPenSets = new Map<string, string>();
   /** The AI of the mock (#217). */
   readonly #ai: MockAi;
+  /** The components of the open project locked for the AI (#225), by „AI Access ändern“. */
+  #lockedForAi: ReadonlySet<string> = new Set();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -3877,7 +3882,7 @@ export class MockBackendClient implements BackendClient {
     }
     return Promise.resolve({
       status: "ok",
-      data: mockComponentList(open.project, open.components),
+      data: mockComponentList(open.project, open.components, this.#lockedForAi),
     });
   }
 
@@ -3893,6 +3898,46 @@ export class MockBackendClient implements BackendClient {
 
   onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void {
     return this.#ai.onEnded(listener);
+  }
+
+  /**
+   * „AI Access ändern“ (#225): the components `entityIds` of the Bauteil-Liste get `access`,
+   * one Undo Step „Für KI sperren“ or „Für KI freigeben“; no ID or one the list lacks is an
+   * error, like in the core.
+   */
+  changeAiAccess(
+    entityIds: string[],
+    access: AiAccess,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const known = new Set(mockComponentList(open.project, open.components).map(({ id }) => id));
+    const unknown = entityIds.find((id) => !known.has(id));
+    if (entityIds.length === 0 || unknown !== undefined) {
+      return error(
+        `Die Änderung ist ungültig: ${unknown ?? "kein Bauteil"} is no 3D Object of the project`,
+      );
+    }
+    const before = this.#lockedForAi;
+    const after = new Set(before);
+    for (const id of entityIds) {
+      if (access === "locked") {
+        after.add(id);
+      } else {
+        after.delete(id);
+      }
+    }
+    this.#lockedForAi = after;
+    this.#folders.set(open.folder, { ...open, workingChanges: true });
+    const entries = this.#record({
+      name: access === "locked" ? "Für KI sperren" : "Für KI freigeben",
+      before: open.project,
+      after: open.project,
+      lockedForAi: { before, after },
+    });
+    return accepted(this.#state(open.project), entries);
   }
 
   /**
@@ -3989,7 +4034,10 @@ export class MockBackendClient implements BackendClient {
         direction === "undo" ? step.parameters.before : step.parameters.after,
       );
     }
-    this.#folders.set(folder, { project, workingChanges: true });
+    if (step.lockedForAi !== undefined) {
+      this.#lockedForAi = direction === "undo" ? step.lockedForAi.before : step.lockedForAi.after;
+    }
+    this.#folders.set(folder, { project, workingChanges: true, components: open.components });
     return accepted(this.#state(project), entries);
   }
 
@@ -4032,10 +4080,11 @@ export class MockBackendClient implements BackendClient {
       ...scene,
       meshes: scene.meshes
         .filter((mesh) => !hidden.has(mesh.entityId))
-        .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked)),
+        .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
+        .map((mesh) => withAiAccess(mesh, this.#lockedForAi)),
       walls: scene.walls
         .filter((wall) => !hidden.has(wall.entityId))
-        .map((wall) => withLock(wall, locked)),
+        .map((wall) => withAiAccess(withLock(wall, locked), this.#lockedForAi)),
     }));
     return {
       ...copy,
@@ -4108,6 +4157,10 @@ export class MockBackendClient implements BackendClient {
     this.#projectInfo = NO_PROJECT_INFO;
     this.#attributes = this.#startAttributes;
     this.#planPenSets = new Map();
+    const contents = this.#folders.get(project.folder);
+    this.#lockedForAi = mockLockedForAi(
+      contents !== undefined && "project" in contents ? contents.components : undefined,
+    );
     this.#undoSteps = [];
     this.#redoSteps = [];
     const entry: RecentProject = {

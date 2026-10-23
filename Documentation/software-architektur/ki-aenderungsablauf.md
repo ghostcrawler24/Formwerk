@@ -45,7 +45,7 @@ Was danach mit den Working Changes passiert: [Git-Struktur](../git-struktur/git-
 
 ## Sperre für die KI
 
-**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+**Stand:** Beschlossen am 12.10.2026, für ganze Bauteile gebaut mit [#225](https://github.com/ghostcrawler24/Formwerk/issues/225)
 
 Jedes Element hat eine von zwei Stufen für den **AI Access**:
 
@@ -62,6 +62,7 @@ Jedes Element hat eine von zwei Stufen für den **AI Access**:
 - **Warnungen** an einem gesperrten Element bleiben möglich. Kürzt die KI eine freie Wand, sodass ein gesperrtes Fenster herausragt, bleibt das Fenster unverändert und wird nur markiert (siehe [Fehler und Warnungen](software-architektur-README.md#fehler-und-warnungen)).
 - **Ablage:** Die Stufe steht in der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md), auch die für einzelne Nodes und Parameter. So wird sie mitcommittet und gilt für alle im Team.
 - **Gesperrte Layer** (beschlossen am 21.10.2026, [Layer](../zeichenwerkzeuge/cad-attribute.md#layer)): Ein Element auf einem gesperrten Layer behandelt die KI wie ein Element mit AI Access `locked`, mit derselben Nachfrage. Anders als AI Access gilt die Layer-Sperre auch für den Nutzer in der UI.
+- **Gebaut für ganze Bauteile mit [#225](https://github.com/ghostcrawler24/Formwerk/issues/225) (M10):** Das Feld heißt `aiAccess` am Rahmen der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md) (`"locked"`; fehlt es, gilt `free`, und `free` wird nie geschrieben). Sperren und Freigeben ist die Änderung *AI Access ändern* des Project Kernels (`ProjectChange::ChangeAiAccess { entity_ids, access }`) für eine Liste von Bauteilen, ein Undo-Schritt „Für KI sperren“ bzw. „Für KI freigeben“ (Orchestrator `change_ai_access`, Tauri-Command `change_ai_access`, `BackendClient.changeAiAccess`); die Layer-Sperre blockiert sie nicht. Die Prüfung sitzt in *Änderung anwenden* und *Prüfen ohne Anwenden* und richtet sich nach der Herkunft (`ChangeSource`): Für die KI (`ChangeSource::Ai { allowed_once }`) ist jede Änderung blockiert, deren Change Entries ein Bauteil mit `aiAccess: "locked"` vorher oder nachher nennen, auch ein mitgelöschtes Fenster, mit der Meldung „Das Fenster window-002 ist für die KI gesperrt“; ein Bauteil auf einem gesperrten Layer ist für die KI genauso gesperrt, mit der Meldung des Layers. Eigene Fehlerart ist `ChangeOutcome::locked_for_ai()`: **alle** gesperrten Bauteile der Änderung, je mit `AiLock::AiAccess` oder `AiLock::Layer` (der Layer geht vor, wenn beides gilt), Grundlage der Nachfrage ([#226](https://github.com/ghostcrawler24/Formwerk/issues/226)). Was in `allowed_once` steht, ändert die KI trotz beider Sperren. Ausgenommen sind wie bei der Layer-Sperre Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* und ein Bauteil, dessen Datei sich nur in `references.connections` ändert (die KI darf eine Wand löschen, die mit einer gesperrten verknüpft ist). Für den Nutzer ändert sich nichts. Die Bauteil-Liste und die Szene (`SceneWall`, `SceneMesh`) tragen `aiAccess` je Bauteil. **Abweichung:** Ein Fenster, das nach dem Kürzen der Wand herausragt, ist im Kernel heute noch ein Validation Error (Warnung erst mit M5, siehe [Wand](../zeichenwerkzeuge/wand.md)); gebaut und getestet ist, dass die KI eine freie Wand mit gesperrtem Fenster kürzen darf, solange das Fenster passt, und das Fenster dabei unverändert bleibt.
 - **Befehle mit vielen Bauteilen** (seit 21.10.2026, z. B. Spritze, Neu nummerieren, Multiplizieren): Die KI schlägt sie als AI Change Set vor, mit einem Eintrag pro Bauteil; gesperrte Bauteile bleiben unverändert.
 - **KI-Auswahl** (seit 21.10.2026): „wähle alle Außenwände im EG“ ändert nichts; die KI übersetzt den Auftrag in Kriterien, der Project Kernel wertet sie aus (siehe [Auswahl nach Archicad](../ui/ui-README.md#auswahl-nach-archicad)). Das gilt auch im Ask Mode.
 
@@ -103,6 +104,6 @@ Formwerk steuert die KI selbst über den AI Orchestrator: Er schickt den Auftrag
 ## Offen
 
 - **OpenAI über das ChatGPT-Abo:** prüft Pascal. Bis dahin gilt der API-Key.
-- **Beim Bauen festzulegen:** Feldname für den AI Access in der Bauteil-Datei, auch für einzelne Nodes und Parameter
+- **Beim Bauen festzulegen:** Feldname für den AI Access einzelner Nodes und Parameter (für ganze Bauteile: `aiAccess`, gebaut mit [#225](https://github.com/ghostcrawler24/Formwerk/issues/225))
 
 Quellen: ADR [0019](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0019-full-access-mode-applies-directly-with-reviewable-summary.md), [0023](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md)–[0027](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0027-ai-provenance-stores-structured-results-not-raw-responses.md)

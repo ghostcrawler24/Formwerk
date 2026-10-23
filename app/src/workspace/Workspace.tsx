@@ -665,6 +665,7 @@ function workspaceRegistrations({
           project={project}
           targets={selectionTargets}
           placement={componentListPlacement}
+          handleChange={handleChange}
         />
       ),
     },

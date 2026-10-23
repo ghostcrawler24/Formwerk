@@ -1,12 +1,12 @@
-//! Die Bauteil-Liste (#224): every 3D Object of the open project with ID, type, name, Storey
-//! and host, for the panel „Bauteile“ and later for the AI of M10 (AI Access, #225). It
+//! Die Bauteil-Liste (#224): every 3D Object of the open project with ID, type, name, Storey,
+//! host and AI Access (#225), for the panel „Bauteile“ and later for the AI of M10. It
 //! reads the Project Kernel's snapshot, not the scenes, because the scenes show only walls
 //! and Subblocks (windows, doors) are no part of them. It changes nothing and is no Undo
 //! Step.
 
 use serde::Serialize;
 
-use crate::{Orchestrator, OrchestratorError};
+use crate::{AiAccess, Orchestrator, OrchestratorError};
 
 /// One component in the list of „Bauteile“.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -26,6 +26,10 @@ pub struct ComponentEntry {
     /// The ID of the host of a Subblock, e.g. the wall of a window.
     #[specta(optional)]
     pub host_id: Option<String>,
+    /// Whether the AI may change the component (#225), switched by the Schloss of its row.
+    /// Optional in TypeScript, so that a component without it is free.
+    #[specta(optional)]
+    pub ai_access: AiAccess,
 }
 
 impl Orchestrator {
@@ -33,6 +37,7 @@ impl Orchestrator {
     /// An error without an open project.
     pub fn component_list(&self) -> Result<Vec<ComponentEntry>, OrchestratorError> {
         let snapshot = &self.current_project()?.snapshot;
+        let locked = project_kernel::objects_locked_for_ai(snapshot);
         Ok(snapshot
             .objects()
             .iter()
@@ -42,6 +47,7 @@ impl Orchestrator {
                 name: object.name().map(str::to_string),
                 storey_id: object.storey_references().first().cloned(),
                 host_id: object.host_reference().map(str::to_string),
+                ai_access: AiAccess::locked_if(locked.contains(object.id())),
             })
             .collect())
     }

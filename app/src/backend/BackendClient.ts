@@ -50,7 +50,7 @@ import type {
   ProjectPenSet,
   TableGrid,
 } from "./bindings";
-import type { ComponentEntry } from "./bindings";
+import type { AiAccess, ComponentEntry } from "./bindings";
 import type { AiOrder, AiOrderEnded } from "./bindings";
 
 export type {
@@ -106,7 +106,7 @@ export type {
   TableGrid,
 };
 
-export type { ComponentEntry } from "./bindings";
+export type { AiAccess, ComponentEntry } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 
 /**
@@ -621,4 +621,16 @@ export interface BackendClient {
    * {@link sendAiOrder} gave and how it ended); the result stops it.
    */
   onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void;
+
+  /**
+   * „AI Access ändern“ (#225), the Schloss of the Bauteil-Liste: the components `entityIds`
+   * get the AI Access `access` (`locked`: the AI may change them in no way; `free`), as one
+   * Undo Step „Für KI sperren“ or „Für KI freigeben“. For the user nothing else changes; the
+   * list and the scene carry the new `aiAccess`. An error without an open project, without
+   * an ID or for one that names no component.
+   */
+  changeAiAccess(
+    entityIds: string[],
+    access: AiAccess,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
 }

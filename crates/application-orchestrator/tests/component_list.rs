@@ -2,7 +2,7 @@
 //! lists every 3D Object with ID, type, name, Storey and host, straight from the Project
 //! Kernel's snapshot, and changes nothing.
 
-use application_orchestrator::{ComponentEntry, OrchestratorError};
+use application_orchestrator::{AiAccess, ComponentEntry, OrchestratorError};
 
 mod support;
 use support::{FakeEngine, UserDataFolder, orchestrator_with};
@@ -20,6 +20,7 @@ fn entry(
         name: name.map(str::to_string),
         storey_id: storey_id.map(str::to_string),
         host_id: host_id.map(str::to_string),
+        ai_access: AiAccess::Free,
     }
 }
 

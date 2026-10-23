@@ -627,6 +627,22 @@ async componentList() : Promise<Result<ComponentEntry[], ErrorMessage>> {
 }
 },
 /**
+ * „AI Access ändern“ (#225): the components `entity_ids` of the open project get the AI
+ * Access `access` (`locked`: the AI may change them in no way; `free`), as one Undo Step
+ * „Für KI sperren“ or „Für KI freigeben“; the result holds the state of the project
+ * afterwards. For the user nothing else changes. An error means there is no open project,
+ * no ID or one that names no component, or the project folder could not be read or
+ * written.
+ */
+async changeAiAccess(entityIds: string[], access: AiAccess) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_ai_access", { entityIds, access }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Sends the order `order` to the AI and returns its ID at once; the order runs in the
  * background and reports its end as the event `aiOrderEnded`. The project stays usable
  * meanwhile. In the mode Ask the AI reads the project and changes nothing.
@@ -658,6 +674,19 @@ aiOrderEnded: "ai-order-ended"
 
 /** user-defined types **/
 
+/**
+ * Whether the AI may change a component: `locked` in the Bauteil-Datei, `free` without it.
+ */
+export type AiAccess = 
+/**
+ * The AI may change it.
+ */
+"free" | 
+/**
+ * The AI may change it in no way, unless the user allows it once; the user changes it
+ * like any other.
+ */
+"locked"
 /**
  * A line of the chat that an order adds.
  */
@@ -918,7 +947,12 @@ storeyId?: string | null;
 /**
  * The ID of the host of a Subblock, e.g. the wall of a window.
  */
-hostId?: string | null }
+hostId?: string | null; 
+/**
+ * Whether the AI may change the component (#225), switched by the Schloss of its row.
+ * Optional in TypeScript, so that a component without it is free.
+ */
+aiAccess?: AiAccess }
 /**
  * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
  */
@@ -1628,6 +1662,10 @@ wireframe: boolean;
  */
 locked?: boolean; 
 /**
+ * Whether the AI may change the 3D Object (#225), as [`SceneWall::ai_access`].
+ */
+aiAccess?: AiAccess; 
+/**
  * The triangles by the name of the faces they lie on (ADR 0007), each group with the
  * Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
  * one after the other that together hold every triangle once.
@@ -1756,7 +1794,13 @@ connections: WallConnections;
  * Whether the wall's Layer is locked (#171): it is shown, but neither selected nor
  * changed. Optional in TypeScript, so that a wall without it is open.
  */
-locked?: boolean }
+locked?: boolean; 
+/**
+ * Whether the AI may change the wall (#225). It comes from the record as it is now and
+ * is not part of the wall's cache key. Optional in TypeScript, so that a wall without it
+ * is free.
+ */
+aiAccess?: AiAccess }
 /**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */

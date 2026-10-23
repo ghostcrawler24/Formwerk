@@ -504,6 +504,7 @@ fn validate_object_records(
         validate_wall_inclination(record, json, diagnostics);
         validate_wall_connections(record, json, snapshot, diagnostics);
         validate_wall_hatch_orientation(record, json, diagnostics);
+        diagnostics.extend(crate::ai_access::ai_access_error(record, json));
     }
 }
 

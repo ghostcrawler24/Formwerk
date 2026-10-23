@@ -126,6 +126,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::choose_plan_pen_set,
             commands::has_saved_tool_presets,
             component_commands::component_list,
+            component_commands::change_ai_access,
             ai_commands::send_ai_order,
             ai_commands::cancel_ai_order,
         ])

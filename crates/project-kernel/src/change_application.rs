@@ -10,6 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::ai_access::{AiAccess, LockedForAi, change_ai_access, locked_for_ai};
 use crate::cad_attribute_change::{CadAttributeEdit, change_cad_attributes};
 use crate::cad_attributes::complete_cad_attributes;
 use crate::change_summary::{ChangeEntry, change_summary};
@@ -211,6 +212,12 @@ pub enum ProjectChange {
     /// ([`crate::parallel_to_target`] names them). No wall, the target among them, an ID that
     /// is no wall and an arc wall (comes later) are an invalid change.
     AdjustWalls(WallAdjust),
+    /// „AI Access ändern“ (#225): the 3D Objects `entity_ids` (at least one) get the AI
+    /// Access `access`; see `ai_access.rs`. The AI cannot propose it.
+    ChangeAiAccess {
+        entity_ids: Vec<String>,
+        access: AiAccess,
+    },
 }
 
 /// Input of „Wand anlegen“, in metres.
@@ -300,6 +307,7 @@ pub struct ChangeOutcome {
     entries: Vec<ChangeEntry>,
     undo: Option<ProjectChange>,
     redo: Option<ProjectChange>,
+    locked_for_ai: Vec<LockedForAi>,
 }
 
 impl ChangeOutcome {
@@ -313,6 +321,7 @@ impl ChangeOutcome {
             entries: Vec::new(),
             undo: None,
             redo: None,
+            locked_for_ai: Vec::new(),
         }
     }
 
@@ -360,6 +369,14 @@ impl ChangeOutcome {
     pub fn redo(&self) -> Option<&ProjectChange> {
         self.redo.as_ref()
     }
+
+    /// The 3D Objects a change of the AI would change though they are locked for it (AI
+    /// Access `locked` or a locked Layer, #225), in the order of its Change Entries: the
+    /// kind of error that blocked it, each also an error of the report. Empty for an
+    /// accepted change, a change of the user and a change of the AI blocked otherwise.
+    pub fn locked_for_ai(&self) -> &[LockedForAi] {
+        &self.locked_for_ai
+    }
 }
 
 /// Applies `change` to the project in the folder `project`, as it is on disk now, as a change
@@ -398,7 +415,8 @@ pub enum ChangeSource {
     /// The user, through the UI or any other way than the AI.
     User,
     /// The AI, with the IDs of the Project Entities the user allowed it to change once
-    /// („einmalig erlauben“). The list has no effect yet.
+    /// („einmalig erlauben“): neither their AI Access nor their locked Layer blocks it
+    /// (`ai_access.rs`, #225).
     Ai { allowed_once: Vec<String> },
 }
 
@@ -444,7 +462,7 @@ impl ChangeCheck {
 pub fn check_change(
     snapshot: &ProjectSnapshot,
     change: &ProjectChange,
-    _source: &ChangeSource,
+    source: &ChangeSource,
 ) -> Result<ChangeCheck, ProjectKernelError> {
     let (new_entity_ids, changed_records) = match change {
         ProjectChange::CreateWall(wall) => create_wall(snapshot, wall),
@@ -498,6 +516,9 @@ pub fn check_change(
         ProjectChange::AdjustWalls(adjust) => {
             adjust_walls(snapshot, adjust).map(|records| (Vec::new(), records))
         }
+        ProjectChange::ChangeAiAccess { entity_ids, access } => {
+            change_ai_access(snapshot, entity_ids, *access).map(|records| (Vec::new(), records))
+        }
     }?;
 
     let after = snapshot.with_changes(&changed_records);
@@ -511,8 +532,24 @@ pub fn check_change(
     }
 
     let entries = change_summary(snapshot, &after, &report).into_entries();
-    if let Some(error) = locked_object_error(change, snapshot, &after, &entries) {
-        return Ok(ChangeCheck::blocked(report.with_error(error)));
+    match source {
+        ChangeSource::User => {
+            if let Some(error) = locked_object_error(change, snapshot, &after, &entries) {
+                return Ok(ChangeCheck::blocked(report.with_error(error)));
+            }
+        }
+        ChangeSource::Ai { allowed_once } => {
+            let locked = locked_for_ai(change, snapshot, &after, &entries, allowed_once);
+            if !locked.is_empty() {
+                let (locked, errors): (Vec<_>, Vec<_>) = locked.into_iter().unzip();
+                let report = errors
+                    .into_iter()
+                    .fold(report, ValidationReport::with_error);
+                let mut check = ChangeCheck::blocked(report);
+                check.outcome.locked_for_ai = locked;
+                return Ok(check);
+            }
+        }
     }
     let (undo, redo) = undo_and_redo(&changed_records);
     Ok(ChangeCheck {
@@ -524,6 +561,7 @@ pub fn check_change(
             entries,
             undo: Some(undo),
             redo: Some(redo),
+            locked_for_ai: Vec::new(),
         },
         after: Some(after),
     })

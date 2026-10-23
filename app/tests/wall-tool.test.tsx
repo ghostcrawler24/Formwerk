@@ -217,6 +217,7 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
   expect(state.status === "ok" && state.data.scenes[0].walls).toEqual([
     {
       entityId: "wall-001",
+      aiAccess: "free",
       axis: [
         [0, 0],
         [4, 0],
@@ -229,6 +230,7 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
     },
     {
       entityId: "wall-002",
+      aiAccess: "free",
       axis: [
         [4, 0],
         [4, 3],

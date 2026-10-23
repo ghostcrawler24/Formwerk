@@ -6,6 +6,7 @@ import type { Registration } from "../layout/contract";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
 import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
+import type { ChangeHandler } from "./Changes";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 
 /** The id of the panel „Bauteile“ in the layout contract. */
@@ -53,8 +54,11 @@ export function placedNextToChat(
  * parameters. Without a selection they stand by Storey, each Subblock (window, door)
  * indented under its host; with one, the components selected in the view shown (read from
  * `targets`) stand at the top with their Subblocks, under „Auswahl“. A click on a row selects
- * that component in the view shown instead of its selection. It changes nothing in the
- * project.
+ * that component in the view shown instead of its selection.
+ *
+ * The Schloss of each row („Für KI gesperrt: <Name>“, pressed while locked) switches the AI
+ * Access of its component (#225), as the Undo Step „Für KI sperren“ or „Für KI freigeben“,
+ * whose answer goes to `handleChange`. It is the only change the panel makes.
  *
  * The button „Unter dem Chat“ puts the list below the KI-Chat instead of above it, for the
  * session (`placement`).
@@ -66,12 +70,15 @@ export function ComponentListPanel({
   project,
   targets,
   placement,
+  handleChange,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
   placement: ComponentListPlacement;
+  handleChange: ChangeHandler;
 }) {
   const contract = useLayoutContract();
+  const backend = useBackend();
   useAction({
     id: COMPONENT_LIST_PANEL,
     icon: "component-list",
@@ -89,6 +96,11 @@ export function ComponentListPanel({
     [entries, project.storeys, selected],
   );
   const select = (entityId: string) => target?.select([entityId], "replace");
+  const lock = (entry: ComponentEntry) =>
+    void backend
+      .changeAiAccess([entry.id], entry.aiAccess === "locked" ? "free" : "locked")
+      .then(handleChange);
+  const actions = { selected: selected ?? NOTHING, select, lock };
 
   return (
     <div className="component-list">
@@ -105,12 +117,7 @@ export function ComponentListPanel({
           <h3 className="component-list-heading">{group.title}</h3>
           <ul className="component-list-rows">
             {group.rows.map((row) => (
-              <ComponentItem
-                key={row.entry.id}
-                row={row}
-                selected={selected ?? NOTHING}
-                select={select}
-              />
+              <ComponentItem key={row.entry.id} row={row} actions={actions} />
             ))}
           </ul>
         </section>
@@ -121,24 +128,23 @@ export function ComponentListPanel({
 
 const NOTHING: ReadonlySet<string> = new Set();
 
+/** What every row needs: the selected IDs, selecting a component and switching its Schloss. */
+interface RowActions {
+  readonly selected: ReadonlySet<string>;
+  readonly select: (entityId: string) => void;
+  readonly lock: (entry: ComponentEntry) => void;
+}
+
 /** A component with the list of its Subblocks, indented under it. */
-function ComponentItem({
-  row,
-  selected,
-  select,
-}: {
-  row: ComponentRow;
-  selected: ReadonlySet<string>;
-  select: (entityId: string) => void;
-}) {
+function ComponentItem({ row, actions }: { row: ComponentRow; actions: RowActions }) {
   return (
     <li className="component-list-item">
-      <ComponentButton entry={row.entry} selected={selected} select={select} />
+      <ComponentButton entry={row.entry} actions={actions} />
       {row.subblocks.length > 0 && (
         <ul className="component-list-rows component-list-subblocks">
           {row.subblocks.map((subblock) => (
             <li key={subblock.id} className="component-list-item">
-              <ComponentButton entry={subblock} selected={selected} select={select} />
+              <ComponentButton entry={subblock} actions={actions} />
             </li>
           ))}
         </ul>
@@ -147,26 +153,37 @@ function ComponentItem({
   );
 }
 
-/** The row of one component: its name, else its ID; its ID and type as the tooltip. */
-function ComponentButton({
-  entry,
-  selected,
-  select,
-}: {
-  entry: ComponentEntry;
-  selected: ReadonlySet<string>;
-  select: (entityId: string) => void;
-}) {
+/**
+ * The row of one component: its name, else its ID, with its ID and type as the tooltip; then
+ * its Schloss, pressed while the component is locked for the AI.
+ */
+function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: RowActions }) {
+  const label = `Für KI gesperrt: ${componentLabel(entry)}`;
   return (
-    <button
-      type="button"
-      className="component-list-row"
-      aria-pressed={selected.has(entry.id)}
-      title={`${entry.id} (${entry.objectType})`}
-      onClick={() => select(entry.id)}
-    >
-      {componentLabel(entry)}
-    </button>
+    <div className="component-list-line">
+      <button
+        type="button"
+        className="component-list-row"
+        aria-pressed={actions.selected.has(entry.id)}
+        title={`${entry.id} (${entry.objectType})`}
+        onClick={() => actions.select(entry.id)}
+      >
+        {componentLabel(entry)}
+      </button>
+      <button
+        type="button"
+        className="component-list-lock"
+        aria-label={label}
+        title={label}
+        aria-pressed={entry.aiAccess === "locked"}
+        onClick={() => actions.lock(entry)}
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+          <rect x="2.5" y="6" width="9" height="6.5" rx="1" fill="none" stroke="currentColor" />
+          <path d="M4.5 6V4.2a2.5 2.5 0 0 1 5 0V6" fill="none" stroke="currentColor" />
+        </svg>
+      </button>
+    </div>
   );
 }
 

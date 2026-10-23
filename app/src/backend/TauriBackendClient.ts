@@ -23,7 +23,7 @@ import type {
   WallSplit,
   WallTrim,
 } from "./BackendClient";
-import { commands, type ComponentEntry } from "./bindings";
+import { commands, type AiAccess, type ComponentEntry } from "./bindings";
 import { events, type AiOrder, type AiOrderEnded } from "./bindings";
 
 /**
@@ -226,5 +226,12 @@ export class TauriBackendClient implements BackendClient {
   onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void {
     const listening = events.aiOrderEnded.listen((event) => listener(event.payload));
     return () => void listening.then((stop) => stop());
+  }
+
+  changeAiAccess(
+    entityIds: string[],
+    access: AiAccess,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeAiAccess(entityIds, access);
   }
 }

@@ -2,6 +2,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+mod ai_access;
 mod axis_arc;
 mod cad_attribute_change;
 mod cad_attributes;
@@ -47,6 +48,7 @@ mod wall_split;
 mod wall_trim;
 mod writing;
 
+pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
 pub use axis_arc::AxisArc;
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,

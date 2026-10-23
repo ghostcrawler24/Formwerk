@@ -2370,3 +2370,33 @@ body {
   resize: vertical;
   font: inherit;
 }
+
+/* Schloss der Bauteil-Liste (#225): sperrt das Bauteil nur für die KI, rechts neben der Zeile. */
+.component-list-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: center;
+}
+
+.component-list-lock {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  opacity: 0.45;
+  cursor: pointer;
+}
+
+.component-list-lock[aria-pressed="true"] {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.component-list-lock:hover {
+  border-color: var(--line);
+}

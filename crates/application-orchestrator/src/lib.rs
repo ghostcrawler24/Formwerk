@@ -17,7 +17,8 @@
 //! `cad_attributes.rs` (the CAD Attributes and „Attribute ändern“, on the same path),
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
 //! `model_commit.rs` (the Model Commit) and `criteria.rs` („nach Kriterien auswählen“,
-//! which changes nothing). `scene.rs` builds the scene of each Storey and
+//! which changes nothing), `components.rs` (the Bauteil-Liste) and `ai_access.rs` („AI
+//! Access ändern“, on the path of `changes.rs`). `scene.rs` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory; `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
 //! Pen Set chosen for each floor plan.
@@ -39,6 +40,7 @@ use crate::plan_pen_sets::PlanPenSets;
 use crate::scene::{ProjectScenes, WallMeshes};
 
 pub mod ai;
+mod ai_access;
 mod cad_attributes;
 mod changes;
 mod components;
@@ -62,6 +64,7 @@ mod wall_creation;
 mod wall_curve;
 mod wall_offset;
 
+pub use ai_access::AiAccess;
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
 };

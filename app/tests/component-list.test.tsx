@@ -17,7 +17,8 @@ import { findToolButton } from "./shellButtons";
  * Panel *Bauteile* (#224): die Bauteil-Liste im rechten Panel. Ohne Auswahl nach Geschoss
  * geordnet, Subblöcke eingerückt unter ihrem Host; mit Auswahl stehen die gewählten Bauteile
  * mit ihren Subblöcken ganz oben. Ein Klick auf eine Zeile wählt das Bauteil in der aktiven
- * View. Die Daten kommen aus `componentList` des Backends.
+ * View. Die Daten kommen aus `componentList` des Backends. Das Schloss jeder Zeile schaltet
+ * AI Access (#225).
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -86,10 +87,13 @@ async function panel(): Promise<HTMLElement> {
   return region;
 }
 
-/** The names of the buttons of the rows in `list`, each with those of its Subblocks after it. */
+/**
+ * The names of the buttons of the rows in `list`, each with those of its Subblocks after it,
+ * without their Schloss.
+ */
 function rowNames(list: HTMLElement): string[] {
   return within(list)
-    .getAllByRole("button")
+    .getAllByRole("button", { name: (name) => !name.startsWith("Für KI gesperrt") })
     .map((button) => button.textContent ?? "");
 }
 
@@ -129,6 +133,77 @@ test("without a selection the components stand by Storey, with the Subblocks ind
     within(southItem as HTMLElement).getByRole("button", { name: "Fenster Süd" }),
   ).toBeInTheDocument();
   expect(within(region).queryAllByRole("button", { pressed: true })).toHaveLength(0);
+});
+
+test("the Schloss of a row locks the component for the AI as an Undo Step, and frees it again (#225)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  const region = await panel();
+  const undo = () => within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" });
+
+  const lock = within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" });
+  expect(lock).toHaveAttribute("aria-pressed", "false");
+  // Without a name, the row names the ID.
+  expect(
+    within(region).getByRole("button", { name: "Für KI gesperrt: wall-002" }),
+  ).toBeInTheDocument();
+
+  fireEvent.click(lock);
+
+  await waitFor(() =>
+    expect(
+      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" }),
+    ).toHaveAttribute("aria-pressed", "true"),
+  );
+  expect(undo()).toHaveAttribute("title", expect.stringContaining("Für KI sperren"));
+  const listed = await backend.componentList();
+  expect(
+    listed.status === "ok" && listed.data.find(({ id }) => id === "window-001")?.aiAccess,
+  ).toBe("locked");
+
+  fireEvent.click(within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" }));
+
+  await waitFor(() =>
+    expect(
+      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" }),
+    ).toHaveAttribute("aria-pressed", "false"),
+  );
+  expect(undo()).toHaveAttribute("title", expect.stringContaining("Für KI freigeben"));
+
+  // Rückgängig locks it again.
+  fireEvent.click(undo());
+  await waitFor(() =>
+    expect(
+      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" }),
+    ).toHaveAttribute("aria-pressed", "true"),
+  );
+});
+
+test("a component the core lists as locked has its Schloss pressed, and the scene carries it (#225)", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: {
+        project: musterhaus(),
+        components: COMPONENTS.map((entry) =>
+          entry.id === "wall-001" ? { ...entry, aiAccess: "locked" } : entry,
+        ),
+      },
+    },
+  });
+  await openPlan(backend);
+  const region = await panel();
+
+  expect(
+    within(region).getByRole("button", { name: "Für KI gesperrt: Südwand" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const state = await backend.projectState();
+  const walls = state.status === "ok" ? state.data.scenes[0].walls : [];
+  expect(walls.map((wall) => [wall.entityId, wall.aiAccess ?? "free"])).toEqual([
+    ["wall-001", "locked"],
+    ["wall-002", "free"],
+    ["wall-003", "free"],
+  ]);
 });
 
 test("a click on a row selects the component in the view shown, and the selected ones move to the top with their Subblocks", async () => {
