@@ -111,72 +111,36 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 ---
 config:
   layout: elk
-  elk:
-    nodePlacementStrategy: NETWORK_SIMPLEX
 ---
 flowchart TB
-    subgraph basis["Basis"]
-        M0["M0 Übernahme und Tooling"] --> P1["P1 Prototyp OpenCascade"] --> M1["M1 Walking Skeleton"]
-    end
-    subgraph ui["UI"]
-        M4L["M4L Minimal-Shell"]
-        M4["M4 UI-Grundanordnung<br/>Partner, unabhängig"]
-    end
-    subgraph werkzeuge["Werkzeuge"]
-        M2["M2 Bearbeiten und Storeys"] --> M3["M3 Wand und CAD-Attribute"]
-        M35["M3.5 Nachbesserungen nach M3.3"] --> M5["M5 Decke, Fenster, Tür"]
-        M5 --> M6["M6 Treppe"]
-        M5 --> M7["M7 Blöcke und Verschachtelung"]
-        M12["M12 Dach und Objekt"]
-        M16["M16 Import"]
-    end
-    subgraph archicad["Archicad-Kernfunktionen"]
-        M31["M3.1 Zeichenhilfen und Messen"] --> M32["M3.2 Eingabehilfen"] --> M33["M3.3 Bearbeiten und Auswahl"]
-        M34["M3.4 Attribute"]
-        M18["M18 Arbeiten im 3D"]
-        M19["M19 Zone und Raum"]
-        M20["M20 Verschneidung und Öffnung"]
-        M22["M22 Gruppen und Module"]
-    end
-    subgraph git["Git"]
-        P2["P2 Prototyp Merge"] --> M8["M8 Git lokal"] --> M9["M9 GitHub"]
-    end
-    subgraph kinodes["KI und Nodes"]
-        M10["M10 KI"] --> M17["M17 Formwerk-Konto"]
-        M11["M11 Node-Ansicht und Freiform"]
-    end
-    subgraph plaene["2D, Pläne und BIM"]
-        M13["M13 2D-Werkzeuge"] --> M14["M14 Pläne"] --> M15["M15 Export"]
-        M14 --> M21["M21 BIM-Daten und Listen"]
-    end
-
-    M1 --> M2 & M4L
-    M2 --> M13
-    M3 --> M31 & M34 & M10 & M11
-    M4L --> M33 & M34 & M8 & M10 & M11
-    M5 --> P2 & M19
-    M5 & M11 --> M12
-    M8 --> M14
-    M12 --> M15 & M16 & M20
-    M7 --> M16 & M22
-    M33 --> M22 & M18 & M35
-    M34 & M11 --> M18
-    M19 --> M21
+    M0["M0 Übernahme und Tooling"] --> P1["P1 Prototyp OpenCascade"] --> M1["M1 Walking Skeleton"]
+    M1 --> M2["M2 Bearbeiten und Storeys"] & M4L["M4L Minimal-Shell"]
+    M2 --> M3["M3 Wand und CAD-Attribute"] & M13["M13 2D-Werkzeuge"]
+    M3 --> M31["M3.1 Zeichenhilfen und Messen"] --> M32["M3.2 Eingabehilfen"] --> M33["M3.3 Bearbeiten und Auswahl"]
+    M3 & M4L --> M34["M3.4 Attribute"]
+    M3 & M4L --> M10["M10 KI"] --> M17["M17 Formwerk-Konto"]
+    M3 & M4L --> M11["M11 Node-Ansicht und Freiform"]
+    M4L --> M33 & M8
+    M33 --> M35["M3.5 Nachbesserungen"] --> M5["M5 Decke, Fenster, Tür"]
+    M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"]
+    P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"]
+    M5 & M11 --> M12["M12 Dach und Objekt"]
+    M33 & M34 & M11 --> M18["M18 Arbeiten im 3D"]
+    M7 & M33 --> M22["M22 Gruppen und Module"]
+    M7 & M12 --> M16["M16 Import"]
+    M12 --> M20["M20 Verschneidung und Öffnung"]
+    M13 & M8 --> M14["M14 Pläne"]
+    M12 & M14 --> M15["M15 Export"]
+    M14 & M19 --> M21["M21 BIM-Daten und Listen"]
+    M4["M4 UI-Grundanordnung<br/>Partner, unabhängig"]
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
-    classDef doing fill:#ffe0b2,stroke:#ef6c00,color:#000
-    classDef archicad fill:#e3f2fd,stroke:#1565c0,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    classDef partner fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#455a64
     class M0,P1,M1,M2,M3,M31,M32,M33,M34,M4L done
-    class M18,M19,M20,M21,M22 archicad
-    class M35,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17 open
-    class M4 partner
-    classDef strand fill:#fafafa,stroke:#b0bec5,color:#37474f
-    class basis,ui,werkzeuge,archicad,git,kinodes,plaene strand
+    class M35,M4,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
-**Legende:** grün = fertig · orange = in Arbeit · blau = Archicad-Kernfunktionen · weiß = offen · grau gestrichelt = beim Partner, ohne Abhängigkeit. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
+**Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
 
 *Als Datei: [SVG](diagramme/svg/plan-abhaengigkeiten.svg) · [PNG](diagramme/png/plan-abhaengigkeiten.png)*
 
