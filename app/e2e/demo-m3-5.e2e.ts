@@ -5,7 +5,9 @@
  * chain begins straight, goes on as an arc through the palette „Segment“ and back to
  * straight, and is one Undo Step → „Rechteck“ and „Gedrehtes Rechteck“ from the infobox
  * (the palette „Methode“ is gone, so the click after the first point hits the plan) → the
- * pointer over a selected wall stays black, as the lines of the crosshair and as the arrow
+ * three arc methods from the infobox, each one arc wall → the palette „Segment“ near the left
+ * edge of the plan stays inside it and can be clicked → the pointer over a selected wall
+ * stays black, as the lines of the crosshair and as the arrow
  * of the Arbeitsumgebung → the tab of the floor plan closed and opened again by „Geschlossene
  * Views“ → the panel „Suchen & Auswählen“ hidden and shown again by its switch, without a
  * shortcut.
@@ -50,6 +52,16 @@ const CHAIN = {
 /** The rectangle by two opposite corners, and the rotated one by a side and its depth. */
 const RECTANGLE = { first: { x: -180, y: 20 }, opposite: { x: -80, y: 100 } };
 const ROTATED = { first: { x: 40, y: 60 }, side: { x: 140, y: 20 }, depth: { x: 100, y: 120 } };
+/**
+ * The arc methods: by centre and radius a quarter circle round the centre (the pointer goes
+ * the short way round), by three points a half circle, and tangential on from the end of
+ * that half circle a quarter circle.
+ */
+const ARC_CENTRE = { centre: { x: -260, y: -110 }, start: { x: -220, y: -110 }, end: { x: -260, y: -150 } };
+const ARC_THREE_POINTS = { start: { x: 220, y: -140 }, onArc: { x: 260, y: -100 }, end: { x: 220, y: -60 } };
+const ARC_TANGENTIAL = { start: ARC_THREE_POINTS.end, end: { x: 180, y: -20 } };
+/** The first point of a Polywand near the left edge of the plan. */
+const NEAR_LEFT_EDGE = { x: -330, y: -20 };
 /** A point on the first wall of the chain, away from its middle and ends. */
 const ON_FIRST_PIECE = { x: 100, y: -120 };
 
@@ -57,6 +69,7 @@ const ON_FIRST_PIECE = { x: 100, y: -120 };
 const CHAIN_WALLS = ["wall-001", "wall-002", "wall-003"];
 const RECTANGLE_WALLS = ["wall-004", "wall-005", "wall-006", "wall-007"];
 const ROTATED_WALLS = ["wall-008", "wall-009", "wall-010", "wall-011"];
+const ARC_WALLS = { centre: "wall-012", threePoints: "wall-013", tangential: "wall-014" };
 
 /** The title of the tab of the floor plan, and the panel that gets hidden and shown. */
 const PLAN_TITLE = "Grundriss Erdgeschoss";
@@ -201,6 +214,55 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
     expect(Math.abs(end![0] - start![0]), "the first side is not parallel to an axis").toBeGreaterThan(0.5);
   });
 
+  await step("the three arc methods from the infobox: „Bogen: Mitte und Radius“, „Bogen: drei Punkte“ and „Bogen: tangential“ each draw one arc wall with its arc angle, one Undo Step „Wand anlegen“", async () => {
+    const plan = await floorPlan();
+    await methodField().selectByVisibleText("Bogen: Mitte und Radius");
+    expect(await methodField().getValue()).toBe("arcCentre");
+    await plan.click(ARC_CENTRE.centre);
+    await plan.click(ARC_CENTRE.start);
+    await plan.click(ARC_CENTRE.end);
+    await expectWallCount(12);
+    await expectHistory({ undo: "Wand anlegen", redo: null });
+    expectArcAngle(ARC_WALLS.centre, 90);
+
+    await methodField().selectByVisibleText("Bogen: drei Punkte");
+    expect(await methodField().getValue()).toBe("arcThreePoints");
+    await plan.click(ARC_THREE_POINTS.start);
+    await plan.click(ARC_THREE_POINTS.onArc);
+    await plan.click(ARC_THREE_POINTS.end);
+    await expectWallCount(13);
+    expectArcAngle(ARC_WALLS.threePoints, 180);
+
+    await methodField().selectByVisibleText("Bogen: tangential");
+    expect(await methodField().getValue()).toBe("arcTangential");
+    await plan.click(ARC_TANGENTIAL.start);
+    await plan.click(ARC_TANGENTIAL.end);
+    await expectWallCount(14);
+    await expectHistory({ undo: "Wand anlegen", redo: null });
+    expectArcAngle(ARC_WALLS.tangential, 90);
+    expect(wallRecord(ARC_WALLS.tangential).references.connections?.start).toEqual([
+      { wallRef: ARC_WALLS.threePoints, end: "end" },
+    ]);
+  });
+
+  await step("„Polywand“ with its first point near the left edge of the plan: the palette „Segment“ stays inside the plan, and its entries take a click", async () => {
+    const plan = await floorPlan();
+    await methodField().selectByVisibleText("Polywand");
+    await plan.click(NEAR_LEFT_EDGE);
+    await segmentPalette().waitForDisplayed();
+    const planLeft = await plan.getLocation("x");
+    const planRight = planLeft + (await plan.getSize("width"));
+    const paletteLeft = await segmentPalette().getLocation("x");
+    const paletteRight = paletteLeft + (await segmentPalette().getSize("width"));
+    expect(paletteLeft, "the palette begins inside the plan").toBeGreaterThanOrEqual(planLeft);
+    expect(paletteRight, "the palette ends inside the plan").toBeLessThanOrEqual(planRight);
+    await segmentEntry("Bogen: tangential").click();
+    expect(await segmentEntry("Bogen: tangential").getAttribute("aria-pressed")).toBe("true");
+    await browser().keys("Escape");
+    await expect.poll(() => segmentPalette().isExisting(), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
+    await expectWallCount(14);
+  });
+
   await step("„Auswahl“ selects the first wall of the chain; the pointer above it is black: two lines of the crosshair through the pointer, the system cursor off", async () => {
     await chooseTool("Auswahl");
     const plan = await floorPlan();
@@ -255,7 +317,7 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
     await expect.poll(() => panelSwitch.getAttribute("aria-pressed"), { timeout: WAIT_TIMEOUT_MS }).toBe("true");
     await expect.poll(() => findSelect().isDisplayed(), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
     // Nothing of this is an Undo Step.
-    await expectHistory({ undo: "Wände anlegen", redo: null });
+    await expectHistory({ undo: "Wand anlegen", redo: null });
   });
 
   passed = true;
@@ -404,6 +466,12 @@ async function expectWallCount(count: number): Promise<void> {
       { timeout: WAIT_TIMEOUT_MS },
     )
     .toBe(count);
+}
+
+/** The wall `entityId` is an arc of about `degrees` (either way round). */
+function expectArcAngle(entityId: string, degrees: number): void {
+  const arcAngle = wallRecord(entityId).placement.arcAngle ?? 0;
+  expect(Math.abs(Math.abs(arcAngle) - degrees), `the arc angle of ${entityId}: ${arcAngle}`).toBeLessThan(3);
 }
 
 /** Every wall of `walls` is connected at both ends, in a ring: end to start, round. */

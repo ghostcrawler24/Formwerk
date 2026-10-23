@@ -7,7 +7,8 @@ import { useDismiss } from "./useDismiss";
  * The button „Geschlossene Views“ and its menu: the tabs closed with their ×, in the order
  * of their registration, each with its title. An entry opens the tab again and makes it
  * active (`onOpen`). Greyed out without closed tabs. Operated like the menus of the topbar,
- * and with the arrow keys, Enter and Escape in the list.
+ * and with the arrow keys, Enter and Escape in the list; Escape gives the focus back to the
+ * button.
  */
 export function ClosedViews({
   closed,
@@ -18,6 +19,7 @@ export function ClosedViews({
 }) {
   const menuId = useId();
   const element = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const shown = open && closed.length > 0;
 
@@ -40,6 +42,7 @@ export function ClosedViews({
       items[(at + step + items.length) % items.length]?.focus();
     } else if (event.key === "Escape") {
       setOpen(false);
+      button.current?.focus();
     } else {
       return;
     }
@@ -50,6 +53,7 @@ export function ClosedViews({
   return (
     <div className="closed-views" ref={element}>
       <button
+        ref={button}
         type="button"
         className="btn"
         aria-haspopup="menu"
@@ -85,5 +89,33 @@ export function ClosedViews({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The closed tabs as a list of their own, without the menu, for the empty middle (US 43):
+ * one entry per tab, in the order of their registration; an entry opens the tab again and
+ * makes it active (`onOpen`). Nothing without closed tabs.
+ */
+export function ClosedViewsList({
+  closed,
+  onOpen,
+}: {
+  closed: readonly Registration[];
+  onOpen: (id: string) => void;
+}) {
+  if (closed.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="closed-views-entries" aria-label="Geschlossene Views">
+      {closed.map((tab) => (
+        <li key={tab.id}>
+          <button type="button" className="btn" onClick={() => onOpen(tab.id)}>
+            {tab.title}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

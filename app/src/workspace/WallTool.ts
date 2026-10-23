@@ -480,12 +480,15 @@ export function useWallTool({
             end();
           },
           // The last point goes with the Segmentart it was set with; back in a piece not
-          // complete, e.g. an arc after its end, that piece is drawn on in its Segmentart.
+          // complete, e.g. an arc after its end, that piece is drawn on in its Segmentart. An
+          // empty chain starts anew with Gerade, as after Escape.
           Backspace: () => {
             const kept = segments.slice(0, -1);
             setPoints(points.slice(0, -1));
             setSegments(kept);
-            setSegment(pendingPiece(kept)?.segment ?? segment);
+            setSegment(
+              kept.length === 0 ? "straight" : (pendingPiece(kept)?.segment ?? segment),
+            );
             setPointerWalls(null);
           },
         }

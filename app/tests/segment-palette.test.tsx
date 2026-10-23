@@ -169,13 +169,49 @@ test("the palette „Segment“ shows with „Polywand“ only, from the first p
   move(plan, 3, -2);
   expect((palette() as HTMLElement).style.left).toBe(left);
   expect((palette() as HTMLElement).style.top).toBe(top);
-  expect(left).toBe("400px");
-  expect(top).toBe("300px");
+  // 12 px above and left of the point (400, 300) px; jsdom lays the palette out 0 px wide.
+  expect(left).toBe("388px");
+  expect(top).toBe("288px");
 
   userClick(plan, 4, 0);
   expect(palette()).not.toBeNull();
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(palette()).toBeNull();
+});
+
+test("the palette „Segment“ stays within the plan: near its left edge it stands right of the first point, near its top below it (US 23)", async () => {
+  // The palette as wide and high as in the app.
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains("segment-palette") ? 490 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains("segment-palette") ? 30 : 0;
+  });
+  const plan = await openWallTool(musterhausBackend());
+  await chooseMethod("Polywand");
+  const place = () => {
+    const { left, top } = (palette() as HTMLElement).style;
+    return [parseFloat(left), parseFloat(top)];
+  };
+
+  // Far from the edges: above and left of the point (600, 300) px, as before.
+  userClick(plan, 4, 0);
+  expect(place()).toEqual([600 - 12 - 490, 300 - 12 - 30]);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+
+  // At (50, 25) px, near the top left corner: right of and below the point, inside the plan,
+  // where the next click does not land.
+  userClick(plan, -7, 5.5);
+  expect(place()).toEqual([50 + 12, 25 + 12]);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+
+  // At (300, 300) px: no room left of it, none right of it either: at the left edge.
+  userClick(plan, -2, 0);
+  expect(place()).toEqual([0, 300 - 12 - 30]);
 });
 
 test("Gerade, then „Bogen: tangential“ on from it without a kink, then Gerade again sends one „Wände anlegen“ of three connected walls, the arc angle on the middle one only; one Undo Step", async () => {
@@ -284,6 +320,19 @@ test("Backspace takes back the last piece with its Segmentart, the pieces before
     [sentWall([0, 0], [4, 0]), sentWall([4, 0], [6, 2])],
     "open",
   );
+});
+
+test("Backspace on the only point empties the chain, and the new Polywand starts with Gerade", async () => {
+  const plan = await openWallTool(musterhausBackend());
+  await chooseMethod("Polywand");
+
+  userClick(plan, 0, 0);
+  fireEvent.click(entry("Bogen: tangential"));
+  fireEvent.keyDown(document.body, { key: "Backspace" });
+
+  userClick(plan, 1, -3);
+  expect(entry("Gerade")).toHaveAttribute("aria-pressed", "true");
+  expect(entry("Bogen: tangential")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("after an arc a double click ends the Polywand, a click on the first point closes it and Escape drops it", async () => {

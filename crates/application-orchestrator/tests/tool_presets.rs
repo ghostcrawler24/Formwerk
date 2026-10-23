@@ -93,6 +93,29 @@ fn without_saved_presets_the_wall_starts_with_the_standard_values_on_the_layer_w
 }
 
 #[test]
+fn whether_presets_are_saved_outlasts_a_restart_and_is_per_tool() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    assert_eq!(orchestrator.has_saved_tool_presets("wall"), Ok(false));
+
+    orchestrator
+        .save_tool_presets("wall", &[set("height", number(3.1))])
+        .unwrap();
+
+    assert_eq!(orchestrator.has_saved_tool_presets("wall"), Ok(true));
+    let restarted = orchestrator_with(FakeEngine::new(), &user_data);
+    assert_eq!(restarted.has_saved_tool_presets("wall"), Ok(true));
+    assert_eq!(
+        restarted.has_saved_tool_presets("door"),
+        Err(OrchestratorError::NoParameterList {
+            tool: "door".to_string()
+        })
+    );
+}
+
+#[test]
 fn saved_presets_outlast_a_restart_live_in_the_user_folder_and_change_nothing_in_the_project() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");

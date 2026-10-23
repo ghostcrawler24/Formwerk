@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { ClosedViews } from "./ClosedViews";
+import { ClosedViews, ClosedViewsList } from "./ClosedViews";
 import { Commands, Menus, PanelSwitches } from "./Commands";
 import { registrationsById, type Place, type Registration } from "./contract";
 import { Infobox } from "./Infobox";
@@ -20,21 +20,21 @@ import { Toolbar } from "./Toolbar";
  * Every tab has a × that closes it and calls its `onClose`; the shell remembers closed tabs
  * by id, and `openTab` opens one again and makes it active. Closing the active tab makes the
  * one to its right active, without one the one to its left; without open tabs the middle
- * says „Keine View geöffnet.“. A registration that comes is open; one that goes is
- * forgotten, closed or not.
+ * says „Keine View geöffnet.“ with the closed tabs listed below it. A registration that
+ * comes is open; one that goes is forgotten, closed or not.
  *
  * Two toggles at the top right of the topbar (like VS Code) hide and show the left and the
  * right panel. A hidden panel takes no space, but its components stay mounted and keep
  * their state. A side panel without registrations takes no space either, and its toggle
- * is greyed out. `showPanel` shows the side of a panel and moves the focus into it. Which panels are shown lives only in memory (saving it per user comes
- * with M4).
+ * is greyed out. `showPanel` shows the side of a panel and moves the focus into it. Which
+ * panels are shown lives only in memory (saving it per user comes with M4).
  *
  * Where the offered actions stand, the shell decides: those of the group `tool` as symbols
  * in a toolbar at the left edge of the middle (`Toolbar`), those of the group `snap` (the
  * input aids) below it in the snap palette, set off by a line, the commands in the topbar
  * after the registered components there (`Commands`), those of the menus „Projekt“,
- * „Attribute“ and „Einstellungen“ in the title bar. When the topbar is too narrow for all of it, it wraps onto
- * a further row instead of letting parts overlap.
+ * „Attribute“ and „Einstellungen“ in the title bar. When the topbar is too narrow for all of
+ * it, it wraps onto a further row instead of letting parts overlap.
  *
  * The infobox (`Infobox`, the fields offered with `useInfobox`) has a row of its own at the
  * bottom of the topbar, below the commands and the toggles of the panels. The row is there
@@ -395,7 +395,7 @@ function Tabs({
     return (
       <div className="shell-empty-views">
         <p className="shell-empty">Keine View geöffnet.</p>
-        <ClosedViews closed={closed} onOpen={onReopen} />
+        <ClosedViewsList closed={closed} onOpen={onReopen} />
       </div>
     );
   }

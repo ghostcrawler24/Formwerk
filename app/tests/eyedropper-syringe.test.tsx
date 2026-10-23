@@ -94,8 +94,32 @@ test("Alt+Klick auf eine Wand (Pipette) übernimmt ihre Einstellungen in die Vor
   );
 });
 
-test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die Voreinstellung auf sie, als Undo-Schritt „Spritze“", async () => {
+test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die gespeicherte Voreinstellung auf sie, als Undo-Schritt „Spritze“", async () => {
+  // Presets saved before, e.g. in an earlier session, count as picked up (#199).
   const backend = musterhausBackend();
+  const sprayToolPresets = vi.spyOn(backend, "sprayToolPresets");
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  const plan = await openPlan(backend);
+
+  fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
+
+  await waitFor(() => expect(sprayToolPresets).toHaveBeenCalledOnce());
+  expect(sprayToolPresets).toHaveBeenCalledWith("wall-002");
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Spritze (Strg+Z)"),
+  );
+  expect(saveToolPresets).not.toHaveBeenCalled();
+  expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(plan, ON_WALL_002);
+  expect(await field("Dicke")).toHaveValue("0.30");
+  expect(await field("Höhe")).toHaveValue("3.00");
+});
+
+test("ohne gespeicherte Voreinstellung tut Strg+Alt+Klick nichts, auch keine Auswahl, bis die Pipette Einstellungen aufnimmt", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
   const sprayToolPresets = vi.spyOn(backend, "sprayToolPresets");
   const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
   const plan = await openPlan(backend);
@@ -108,9 +132,11 @@ test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die Voreinstellung auf 
     ],
   );
 
-  // Strg+Alt gives only what is picked up (#199): no Spritze before the Pipette ran.
   fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
+  await new Promise((resolve) => setTimeout(resolve, 50));
   expect(sprayToolPresets).not.toHaveBeenCalled();
+  expect(within(infobox()).queryByRole("textbox", { name: "Dicke" })).toBeNull();
+
   fireEvent.click(plan, { ...ON_WALL_001, altKey: true });
   await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
   fireEvent.click(toolButton("Auswahl"));
@@ -118,14 +144,11 @@ test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die Voreinstellung auf 
 
   fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
 
-  await waitFor(() => expect(sprayToolPresets).toHaveBeenCalledOnce());
-  expect(sprayToolPresets).toHaveBeenCalledWith("wall-002");
+  await waitFor(() => expect(sprayToolPresets).toHaveBeenCalledExactlyOnceWith("wall-002"));
   await waitFor(() =>
     expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Spritze (Strg+Z)"),
   );
   expect(saveToolPresets).toHaveBeenCalledTimes(savedByPipette);
-  expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
-
   // The presets are those the Pipette picked up from wall-001.
   fireEvent.click(plan, ON_WALL_002);
   expect(await field("Dicke")).toHaveValue("0.24");

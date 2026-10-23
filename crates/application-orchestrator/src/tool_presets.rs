@@ -68,6 +68,22 @@ impl Orchestrator {
             .collect())
     }
 
+    /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an
+    /// earlier session; without, [`Orchestrator::tool_presets`] gives the standard values. No
+    /// open project needed. An error for a tool without a list.
+    pub fn has_saved_tool_presets(&self, tool: &str) -> Result<bool, OrchestratorError> {
+        if project_kernel::parameter_list(tool).is_none() {
+            return Err(OrchestratorError::NoParameterList {
+                tool: tool.to_string(),
+            });
+        }
+        Ok(self
+            .read_tool_presets()
+            .get(tool)
+            .and_then(Value::as_object)
+            .is_some_and(|saved| !saved.is_empty()))
+    }
+
     /// Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the values of
     /// other parameters and tools stay. No change to the project and no Undo Step. An error
     /// for a tool without a list, an unknown key or a value of the wrong kind (the kernel's

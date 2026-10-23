@@ -275,6 +275,13 @@ export interface BackendClient {
   toolPresets(tool: string): Promise<Result<ParameterSetting[], ErrorMessage>>;
 
   /**
+   * Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
+   * session; without, {@link toolPresets} gives the standard values. An error for a tool
+   * without a list.
+   */
+  hasSavedToolPresets(tool: string): Promise<Result<boolean, ErrorMessage>>;
+
+  /**
    * Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the other values
    * stay, and they outlast a restart. No change to the project and no Undo Step. An error
    * for a tool without a list, an unknown key or a value of the wrong kind („invalid change:

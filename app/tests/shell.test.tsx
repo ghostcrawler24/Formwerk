@@ -485,14 +485,19 @@ test("with no open tab the list stands under „Keine View geöffnet.“", () =>
   const main = within(screen.getByRole("main"));
   expect(main.getByText("Keine View geöffnet.")).toBeInTheDocument();
 
-  fireEvent.click(main.getByRole("button", { name: "Geschlossene Views" }));
-  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Grundriss EG" }));
+  // The entries stand there themselves, without the menu (US 43).
+  const list = main.getByRole("list", { name: "Geschlossene Views" });
+  expect(within(list).getAllByRole("button").map((entry) => entry.textContent)).toEqual([
+    "Grundriss EG",
+  ]);
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  fireEvent.click(within(list).getByRole("button", { name: "Grundriss EG" }));
 
   expect(tabTitles()).toEqual(["Grundriss EG"]);
   expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss EG");
 });
 
-test("the list of closed views is operated with arrow keys, Enter and Escape", () => {
+test("the list of closed views is operated with arrow keys, Enter and Escape, which gives the focus back to its button", () => {
   render(<Shell registrations={[tabAt("EG"), tabAt("OG"), tabAt("DG")]} />);
   fireEvent.click(screen.getByRole("button", { name: "Grundriss EG schließen" }));
   fireEvent.click(screen.getByRole("button", { name: "Grundriss OG schließen" }));
@@ -506,6 +511,7 @@ test("the list of closed views is operated with arrow keys, Enter and Escape", (
 
   fireEvent.keyDown(second, { key: "Escape" });
   expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  expect(closedViewsButton()).toHaveFocus();
 
   fireEvent.click(closedViewsButton());
   const [again, next] = within(screen.getByRole("menu")).getAllByRole("menuitem");

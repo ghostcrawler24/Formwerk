@@ -687,18 +687,20 @@ export interface ViewportContent {
   readonly pointer: ViewportPointerShape | null;
 }
 
-/**
- * The kinds of pointer over the view: `crosshair` two lines across the whole view through the
- * point, `arrow` an arrow with its tip at the point, `pan` the system's hand (moving the
- * view with Space or the middle button), which the view does not draw itself.
- */
-export type ViewportPointerKind = "crosshair" | "arrow" | "pan" | "eyedropper" | "syringe";
-
 /** The two kinds the user chooses from (working environment, #198). */
 export type ViewportPointerStyle = "crosshair" | "arrow";
 
 /** The tool a click would use now (#199), shown instead of the chosen pointer. */
 export type ViewportPointerTool = "eyedropper" | "syringe";
+
+/**
+ * The kinds of pointer over the view: `crosshair` two lines across the whole view through the
+ * point, `arrow` an arrow with its tip at the point (the styles, {@link ViewportPointerStyle});
+ * `eyedropper` and `syringe` the Pipette and the Spritze with their tip at the point (the
+ * tools, {@link ViewportPointerTool}); `pan` the system's hand (moving the view with Space or
+ * the middle button), which the view does not draw itself.
+ */
+export type ViewportPointerKind = ViewportPointerStyle | ViewportPointerTool | "pan";
 
 /**
  * What the view shows as its pointer, as plain data, e.g. for tests: its `kind`, its
@@ -1615,44 +1617,16 @@ export class Viewport {
       layer.append(horizontal, vertical);
       return;
     }
-    const svg = "http://www.w3.org/2000/svg";
     if (shape.kind === "eyedropper" || shape.kind === "syringe") {
-      const tool = document.createElementNS(svg, "svg");
-      tool.setAttribute("class", `viewport-pointer-${shape.kind}`);
-      tool.setAttribute("width", "20");
-      tool.setAttribute("height", "20");
-      tool.setAttribute("viewBox", "0 0 20 20");
       // The tip sits on the point, the body reaches up and to the right.
-      tool.style.left = `${x}px`;
-      tool.style.top = `${y - 20}px`;
-      const body = document.createElementNS(svg, "path");
-      body.setAttribute(
-        "d",
-        shape.kind === "eyedropper"
-          ? "M1 19 L3 13 L12 4 L16 8 L7 17 Z M12 4 L15 1 L19 5 L16 8"
-          : "M1 19 L6 14 M5 10 L10 15 M7 8 L14 15 L17 12 L10 5 Z M12 3 L17 8",
+      const look = { left: x, top: y - 20, fill: "#ffffff", stroke: shape.colour, strokeWidth: 1.5 };
+      layer.append(
+        pointerSymbol(shape.kind, POINTER_TOOL_PATHS[shape.kind], { width: 20, height: 20 }, look),
       );
-      body.setAttribute("fill", "#ffffff");
-      body.setAttribute("stroke", shape.colour);
-      body.setAttribute("stroke-width", "1.5");
-      tool.append(body);
-      layer.append(tool);
       return;
     }
-    const arrow = document.createElementNS(svg, "svg");
-    arrow.setAttribute("class", "viewport-pointer-arrow");
-    arrow.setAttribute("width", "14");
-    arrow.setAttribute("height", "20");
-    arrow.setAttribute("viewBox", "0 0 14 20");
-    arrow.style.left = `${x}px`;
-    arrow.style.top = `${y}px`;
-    const outline = document.createElementNS(svg, "path");
-    outline.setAttribute("d", "M0 0 L0 16 L4 12 L7 19 L9.5 18 L6.5 11 L12 11 Z");
-    outline.setAttribute("fill", shape.colour);
-    outline.setAttribute("stroke", "#ffffff");
-    outline.setAttribute("stroke-width", "1");
-    arrow.append(outline);
-    layer.append(arrow);
+    const look = { left: x, top: y, fill: shape.colour, stroke: "#ffffff", strokeWidth: 1 };
+    layer.append(pointerSymbol("arrow", POINTER_ARROW_PATH, { width: 14, height: 20 }, look));
   }
 
   /**
@@ -2938,4 +2912,40 @@ function meets(geometry: BufferGeometry, box: Box3): boolean {
 
 function clampScale(pixelsPerMetre: number): number {
   return Math.min(MAX_PIXELS_PER_METRE, Math.max(MIN_PIXELS_PER_METRE, pixelsPerMetre));
+}
+
+/** The outline of the arrow pointer, its tip at (0, 0) of a 14 × 20 box. */
+const POINTER_ARROW_PATH = "M0 0 L0 16 L4 12 L7 19 L9.5 18 L6.5 11 L12 11 Z";
+
+/** The outlines of the Pipette and the Spritze, their tip at (1, 19) of a 20 × 20 box. */
+const POINTER_TOOL_PATHS: Readonly<Record<ViewportPointerTool, string>> = {
+  eyedropper: "M1 19 L3 13 L12 4 L16 8 L7 17 Z M12 4 L15 1 L19 5 L16 8",
+  syringe: "M1 19 L6 14 M5 10 L10 15 M7 8 L14 15 L17 12 L10 5 Z M12 3 L17 8",
+};
+
+/**
+ * A symbol of the pointer layer: an SVG `size` px with the class `viewport-pointer-{kind}`
+ * and the one path `d`, its top left corner at (`left`, `top`) px of the layer.
+ */
+function pointerSymbol(
+  kind: "arrow" | ViewportPointerTool,
+  d: string,
+  size: { width: number; height: number },
+  look: { left: number; top: number; fill: string; stroke: string; strokeWidth: number },
+): SVGSVGElement {
+  const svg = "http://www.w3.org/2000/svg";
+  const symbol = document.createElementNS(svg, "svg");
+  symbol.setAttribute("class", `viewport-pointer-${kind}`);
+  symbol.setAttribute("width", String(size.width));
+  symbol.setAttribute("height", String(size.height));
+  symbol.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
+  symbol.style.left = `${look.left}px`;
+  symbol.style.top = `${look.top}px`;
+  const path = document.createElementNS(svg, "path");
+  path.setAttribute("d", d);
+  path.setAttribute("fill", look.fill);
+  path.setAttribute("stroke", look.stroke);
+  path.setAttribute("stroke-width", String(look.strokeWidth));
+  symbol.append(path);
+  return symbol;
 }

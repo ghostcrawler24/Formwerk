@@ -104,6 +104,10 @@ export class TauriBackendClient implements BackendClient {
     return commands.saveToolPresets(tool, settings);
   }
 
+  hasSavedToolPresets(tool: string): Promise<Result<boolean, ErrorMessage>> {
+    return commands.hasSavedToolPresets(tool);
+  }
+
   cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>> {
     return commands.cadAttributes();
   }

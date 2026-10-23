@@ -159,7 +159,8 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
   const backend = musterhausBackend();
   await openMusterhaus(backend);
   const called = Object.getOwnPropertyNames(Object.getPrototypeOf(backend))
-    .filter((name) => name !== "constructor")
+    // The floor plan asks once whether tool presets are saved (Spritze, #199); not about 3D.
+    .filter((name) => name !== "constructor" && name !== "hasSavedToolPresets")
     .map((name) => vi.spyOn(backend, name as keyof MockBackendClient));
   let view = await openThreeD();
   const mode = screen.getByRole("radiogroup", { name: "Darstellungsart" });

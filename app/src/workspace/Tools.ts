@@ -766,7 +766,10 @@ export function useTools({
    * saved, the wall tool loads them anew.
    */
   const openPresets = () => {
-    onOpenSettings({ tool: "wall", entityIds: [], onPresetsSaved: () => {
+    onOpenSettings({
+      tool: "wall",
+      entityIds: [],
+      onPresetsSaved: () => {
         wallTool.reloadPresets();
         eyedropper.markPickedUp();
       },
@@ -782,21 +785,15 @@ export function useTools({
     onPicked: () => latestSwitchTo.current("wall"),
     handleChange,
   });
-  // What a click would do under the pointer (#199): the keys and the wall as the last move
-  // reported them (for the wall tool), the component under it (for „Auswahl“).
-  const [pointerKeys, setPointerKeys] = useState<{
-    alt: boolean;
-    ctrl: boolean;
-    wallId: string | null;
-  }>({ alt: false, ctrl: false, wallId: null });
+  // What a click would do under the pointer (#199): on the wall under it as the last move
+  // reported it (for the wall tool), on the component under it (for „Auswahl“).
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const pointerTool = eyedropper.actionFor(
     tool === "wall" && !overWall && !wallTool.drawing
-      ? pointerKeys.wallId
+      ? eyedropper.wallUnderPointer
       : tool === "selection" && editing === undefined
         ? hoveredId
         : null,
-    pointerKeys,
   );
 
   /** Cancels a begun mode, and closes the Pet Palette. Whether one was on. */
@@ -1117,14 +1114,7 @@ export function useTools({
         setPalette(null);
       }
       trackPointer(pointer);
-      if (pointer.kind === "move") {
-        const wallId = pointer.alt ? (wallUnder(pointer.point, 0, scene.walls, true) ?? null) : null;
-        setPointerKeys((was) =>
-          was.alt === pointer.alt && was.ctrl === pointer.ctrl && was.wallId === wallId
-            ? was
-            : { alt: pointer.alt, ctrl: pointer.ctrl, wallId },
-        );
-      }
+      eyedropper.onPointer(pointer);
       // Before the first point of a wall, Alt+Klick on a wall is the Pipette (Strg+Alt+Klick
       // the Spritze), as in Archicad, and sets no point; beside every wall and once a wall is
       // being drawn, Alt only turns off the point snap.

@@ -2308,6 +2308,17 @@ export class MockBackendClient implements BackendClient {
     });
   }
 
+  /** Whether presets of `tool` are saved in the mock, from its state or by `saveToolPresets`. */
+  hasSavedToolPresets(tool: string): Promise<Result<boolean, ErrorMessage>> {
+    if (tool !== "wall") {
+      return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
+    }
+    return Promise.resolve({
+      status: "ok",
+      data: Object.keys(this.#toolPresets.get(tool) ?? {}).length > 0,
+    });
+  }
+
   /** Saves `settings` into the presets of `tool`; like the core, an unknown key is an error. */
   saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>> {
     if (tool !== "wall") {

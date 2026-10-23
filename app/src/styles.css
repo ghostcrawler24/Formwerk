@@ -618,6 +618,15 @@ body {
   margin: 0;
 }
 
+.closed-views-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .shell-tab {
   padding: 8px 14px;
   border: 0;
@@ -969,12 +978,13 @@ body {
 }
 
 /* The palette „Segment“ of a Polywand (#202): above and left of its first point, like the
-   Pet Palette, away from the labels and the tracker at the pointer. Only its buttons take
-   clicks; a pressed one follows the rule of every button. */
+   Pet Palette, away from the labels and the tracker at the pointer; near the edge of the
+   plan on the other side (US 23), `SegmentPalette` places it. Only its buttons take clicks;
+   a pressed one follows the rule of every button. */
 .segment-palette {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: 0;
+  top: 0;
   z-index: 5;
   display: flex;
   gap: 2px;
@@ -983,7 +993,6 @@ body {
   border-radius: var(--radius-m);
   background: var(--panel);
   box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
-  transform: translate(calc(-100% - 12px), calc(-100% - 12px));
   pointer-events: none;
 }
 

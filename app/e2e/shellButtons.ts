@@ -5,7 +5,7 @@
  */
 
 /** The tools of the floor plan. */
-export type ToolName = "Auswahl" | "Wand" | "Messen";
+export type ToolName = "Auswahl" | "Wand" | "Messen" | "Markierungsbereich";
 
 /** The input aids of M3.2: snapping, grid and user origin. */
 export type SnapName =

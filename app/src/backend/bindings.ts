@@ -599,6 +599,19 @@ async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Resu
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
+ * session; without, `tool_presets` gives the standard values. An error for a tool without a
+ * list.
+ */
+async hasSavedToolPresets(tool: string) : Promise<Result<boolean, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("has_saved_tool_presets", { tool }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

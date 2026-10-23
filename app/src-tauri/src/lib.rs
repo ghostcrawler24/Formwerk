@@ -109,5 +109,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::adjust_walls,
         commands::multiply_objects,
         commands::choose_plan_pen_set,
+        commands::has_saved_tool_presets,
     ])
 }

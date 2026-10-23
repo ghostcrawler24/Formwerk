@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { ParameterSetting, SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
+import { wallUnder } from "./Track";
 import type { WallTool } from "./WallTool";
 
 /** What a click does with the keys held: the Pipette, the Spritze, or nothing of both. */
@@ -13,8 +14,8 @@ export type EyedropperAction = "eyedropper" | "syringe";
 /**
  * The one decision of what a click on `entityId` does (#155, #199), for the click and for
  * the pointer alike: Alt on a wall is the Pipette; Strg+Alt on a wall the Spritze, once
- * settings are picked up (`pickedUp`), before that nothing. `null`: neither, the click is a
- * click like any other.
+ * settings are picked up (`pickedUp`), before that nothing. `null`: neither, see
+ * {@link altClick} for whether the click is a click like any other.
  */
 export function eyedropperAction(
   entityId: string | null,
@@ -22,25 +23,39 @@ export function eyedropperAction(
   walls: readonly SceneWall[],
   pickedUp: boolean,
 ): EyedropperAction | null {
-  if (!keys.alt || entityId === null || !walls.some((wall) => wall.entityId === entityId)) {
+  return altClick(entityId, keys, walls, pickedUp)?.action ?? null;
+}
+
+/**
+ * The click with Alt on the wall `entityId` and what it does there, see
+ * {@link eyedropperAction}; Strg+Alt before settings are picked up takes the click and does
+ * nothing (`action` `null`), not even a selection. `null` beside the walls or without Alt:
+ * the click is a click like any other.
+ */
+function altClick(
+  entityId: string | null,
+  keys: Pick<ViewportPointer, "alt" | "ctrl">,
+  walls: readonly SceneWall[],
+  pickedUp: boolean,
+): { wall: SceneWall; action: EyedropperAction | null } | null {
+  const wall = keys.alt ? walls.find((candidate) => candidate.entityId === entityId) : undefined;
+  if (wall === undefined) {
     return null;
   }
-  if (keys.ctrl) {
-    return pickedUp ? "syringe" : null;
-  }
-  return "eyedropper";
+  return { wall, action: !keys.ctrl ? "eyedropper" : pickedUp ? "syringe" : null };
 }
 
 /** Pipette and Spritze of the floor plan, see {@link useEyedropper}. */
 export interface Eyedropper {
   /**
-   * What a click on `entityId` with these keys would do, see {@link eyedropperAction}; the
-   * pointer shows it.
+   * What a click on `entityId` with the keys held at the last move would do, see
+   * {@link eyedropperAction}; the pointer shows it.
    */
-  readonly actionFor: (
-    entityId: string | null,
-    keys: Pick<ViewportPointer, "alt" | "ctrl">,
-  ) => EyedropperAction | null;
+  readonly actionFor: (entityId: string | null) => EyedropperAction | null;
+  /** The wall under the pointer while Alt is held, as the last move reported it. */
+  readonly wallUnderPointer: string | null;
+  /** Takes the keys held and the wall under the pointer from a move of the pointer. */
+  readonly onPointer: (pointer: ViewportPointer) => void;
   /**
    * Counts the presets as picked up, e.g. saved in the dialog: the Spritze may then give them.
    */
@@ -68,7 +83,8 @@ export interface Eyedropper {
  *   presets (which changes nothing and so would show none).
  *
  * The Spritze needs settings picked up: after the Pipette, or after the presets were saved in
- * the dialog, in this session of the project; before that Strg+Alt does nothing (#199).
+ * the dialog, in this session of the project, or presets saved before (`hasSavedToolPresets`,
+ * e.g. in an earlier session); before that Strg+Alt+Klick on a wall does nothing (#199).
  *
  * An error of the backend goes to `handleChange` as well, which shows its message.
  */
@@ -85,6 +101,23 @@ export function useEyedropper({
 }): Eyedropper {
   const backend = useBackend();
   const [pickedUp, setPickedUp] = useState(false);
+  // The keys held and the wall under the pointer, as the last move reported them (#199).
+  const [held, setHeld] = useState<{ alt: boolean; ctrl: boolean; wallId: string | null }>({
+    alt: false,
+    ctrl: false,
+    wallId: null,
+  });
+  useEffect(() => {
+    let current = true;
+    void backend.hasSavedToolPresets("wall").then((saved) => {
+      if (current && saved.status === "ok" && saved.data) {
+        setPickedUp(true);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend]);
 
   async function pick(wallId: string): Promise<void> {
     const [list, values] = await Promise.all([
@@ -142,19 +175,32 @@ export function useEyedropper({
   }
 
   return {
-    actionFor: (entityId, keys) => eyedropperAction(entityId, keys, walls, pickedUp),
+    actionFor: (entityId) => eyedropperAction(entityId, held, walls, pickedUp),
+    wallUnderPointer: held.wallId,
+    onPointer: (pointer) => {
+      if (pointer.kind !== "move") {
+        return;
+      }
+      const wallId = pointer.alt ? (wallUnder(pointer.point, 0, walls, true) ?? null) : null;
+      setHeld((was) =>
+        was.alt === pointer.alt && was.ctrl === pointer.ctrl && was.wallId === wallId
+          ? was
+          : { alt: pointer.alt, ctrl: pointer.ctrl, wallId },
+      );
+    },
     markPickedUp: () => setPickedUp(true),
     onPick: (entityId, pointer) => {
-      const action = eyedropperAction(entityId, pointer, walls, pickedUp);
-      if (action === null || entityId === null) {
+      const click = altClick(entityId, pointer, walls, pickedUp);
+      if (click === null) {
         return false;
       }
-      if (action === "syringe" && walls.some((wall) => wall.entityId === entityId && wall.locked)) {
-        void refuseLocked(entityId);
+      const { wall, action } = click;
+      if (action === "syringe" && wall.locked) {
+        void refuseLocked(wall.entityId);
       } else if (action === "syringe") {
-        void backend.sprayToolPresets(entityId).then(handleChange);
-      } else {
-        void pick(entityId);
+        void backend.sprayToolPresets(wall.entityId).then(handleChange);
+      } else if (action === "eyedropper") {
+        void pick(wall.entityId);
       }
       return true;
     },
