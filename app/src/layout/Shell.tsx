@@ -15,10 +15,11 @@ import { Toolbar } from "./Toolbar";
  * active when tabs come or go beside it; only when it goes itself, the first one is
  * active. At most one dialog is open, modally over everything.
  *
- * Every tab has a × that closes it; the shell remembers closed tabs by id, and `openTab`
- * opens one again and makes it active. Closing the active tab makes the one to its right
- * active, without one the one to its left; without open tabs the middle says „Keine View
- * geöffnet.“. A registration that comes is open; one that goes is forgotten, closed or not.
+ * Every tab has a × that closes it and calls its `onClose`; the shell remembers closed tabs
+ * by id, and `openTab` opens one again and makes it active. Closing the active tab makes the
+ * one to its right active, without one the one to its left; without open tabs the middle
+ * says „Keine View geöffnet.“. A registration that comes is open; one that goes is
+ * forgotten, closed or not.
  *
  * Two toggles at the top right of the topbar (like VS Code) hide and show the left and the
  * right panel. A hidden panel takes no space, but its components stay mounted and keep
@@ -114,6 +115,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
       setActiveTabId(neighbour === undefined ? null : neighbour.id);
     }
     setClosedTabIds((closed) => new Set(closed).add(id));
+    byId.get(id)?.onClose?.();
   };
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
   const left = at("left");

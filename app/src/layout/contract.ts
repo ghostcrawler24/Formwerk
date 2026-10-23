@@ -17,6 +17,7 @@ import type { AttributePreview } from "../preview";
 
 export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutContractProvider";
 export { useInfobox, useInfoboxFields } from "./LayoutContractProvider";
+export { useStatusChoice, useStatusChoices } from "./LayoutContractProvider";
 
 /**
  * The places of the layout: the bar at the top, the panels on the left and on the right,
@@ -41,6 +42,12 @@ export interface Registration {
    * The shell renders it as it is and adds no props.
    */
   readonly component: ReactElement;
+  /**
+   * For a tab: called when the user closes it with its ×, e.g. to forget what holds only
+   * while the tab is open (the paper scale of a floor plan, #193); not when another tab is
+   * shown.
+   */
+  readonly onClose?: () => void;
 }
 
 /**
@@ -75,13 +82,31 @@ export interface LayoutContract {
 }
 
 /**
- * The fields of the status bar: the coordinates of the pointer, the scale of the view
- * (e.g. "1:76"), the Live-Anzeige (length and angle of the wall being drawn, e.g.
- * "3.50 m · 90.0°"), the hint text, the counters
- * (e.g. "1 Fehler · 0 Warnungen") and the values of a measurement, apart by " · "
+ * The fields of the status bar: the coordinates of the pointer, the zoom of the view in
+ * percent of the paper size at its paper scale (e.g. "392 %", #193), the Live-Anzeige
+ * (length and angle of the wall being drawn, e.g. "3.50 m · 90.0°"), the hint text, the
+ * counters (e.g. "1 Fehler · 0 Warnungen") and the values of a measurement, apart by " · "
  * (e.g. "5.00 m · 53.1° · Δx 3.00 · Δy 4.00"), each of which the status bar copies on a click.
  */
-export type StatusField = "coordinates" | "scale" | "live" | "hint" | "counters" | "measurement";
+export type StatusField = "coordinates" | "zoom" | "live" | "hint" | "counters" | "measurement";
+
+/**
+ * A choice a component offers in the status bar with {@link useStatusChoice} while it is
+ * mounted, e.g. the paper scale „Maßstab“ of the floor plan shown (#193). The status bar
+ * shows it as a list before the zoom.
+ */
+export interface StatusChoice {
+  /** Names it for screen readers, e.g. „Maßstab“; unique among the choices offered at once. */
+  readonly label: string;
+  /** The tooltip. */
+  readonly title: string;
+  /** The value chosen, one of `options`. */
+  readonly value: string;
+  /** What can be chosen, in this order: the value and how it is shown. */
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+  /** Chooses `value`, another than the one chosen. */
+  readonly onChoose: (value: string) => void;
+}
 
 /** What is written into the status bar, by field; `null` where nothing is written. */
 export type Status = Readonly<Record<StatusField, string | null>>;

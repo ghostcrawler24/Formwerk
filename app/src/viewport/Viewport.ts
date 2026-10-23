@@ -64,6 +64,7 @@ import {
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
   dashLength,
+  DEFAULT_PAPER_SCALE,
   dashSegments,
   edges,
   gridSegments,
@@ -820,6 +821,8 @@ export class Viewport {
   #planContent: ViewportContent["plan"] = null;
   /** How the plan draws its lines, see {@link setLineWeight}. */
   #lineWeight: ViewportLineWeight = "pen";
+  /** The paper scale of the plan, 1:n, see {@link setPaperScale}. */
+  #paperScale = DEFAULT_PAPER_SCALE;
   /** The construction grid, see {@link setGrid}; `null`: none. */
   #grid: ViewportGrid | null = null;
   /** The lines of the grid, under everything else. */
@@ -1114,6 +1117,20 @@ export class Viewport {
       return;
     }
     this.#lineWeight = lineWeight;
+    this.#drawPlan();
+  }
+
+  /**
+   * Draws the floor plan at the paper scale (Papiermaßstab) 1:`paperScale`, 1:100 at the
+   * start: pen widths and the lengths of hatch patterns and Line Types bound to paper are
+   * millimetres on paper at this scale, the same in the model at every zoom (#193). The zoom
+   * never changes it. It holds for later scenes too and changes nothing but the picture.
+   */
+  setPaperScale(paperScale: number): void {
+    if (paperScale === this.#paperScale) {
+      return;
+    }
+    this.#paperScale = paperScale;
     this.#drawPlan();
   }
 
@@ -1796,8 +1813,9 @@ export class Viewport {
    * Draws the floor plan of the scene at the current zoom, instead of the objects before:
    * per component the fills and hatch lines of its cut polygons, its outlines in their pens
    * (its lines instead where the scene has `lines`, dashed in their Line Types) and, under
-   * each outline, the area a click hits. Hatch patterns bound to paper and the
-   * smallest line width depend on the zoom, so it draws again when the zoom changes.
+   * each outline, the area a click hits. Pens and lengths bound to paper hold at the paper
+   * scale (#193); only the smallest line width (1 px, and every line with thin lines)
+   * depends on the zoom, so it draws again when the zoom changes.
    */
   #drawPlan(): void {
     const plan = this.#plan;
@@ -1806,6 +1824,7 @@ export class Viewport {
     }
     this.#clearObjects();
     const pixelsPerMetre = this.#pixelsPerMetre;
+    const paperScale = this.#paperScale;
     this.#planScale = pixelsPerMetre;
     const pens = new Map(plan.pens.map((pen) => [pen.number, pen]));
     const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
@@ -1815,7 +1834,7 @@ export class Viewport {
     const widthOf = (pen: number) =>
       this.#lineWeight === "thin"
         ? 1 / pixelsPerMetre
-        : penWidth(pens.get(pen)?.width ?? 0, pixelsPerMetre);
+        : penWidth(pens.get(pen)?.width ?? 0, paperScale, pixelsPerMetre);
     const byId = new Map<string, Group>();
     const objectOf = (entityId: string): Group => {
       let object = byId.get(entityId);
@@ -1855,10 +1874,10 @@ export class Viewport {
         );
       } else {
         for (const family of pattern.lines) {
-          const spacing = hatchLength(family.spacing, pattern.scale, pixelsPerMetre);
+          const spacing = hatchLength(family.spacing, pattern.scale, paperScale);
           spacings.push(spacing);
           // Always true, also with lines closer than a pixel (#182).
-          const offset = hatchLength(family.offset, pattern.scale, pixelsPerMetre);
+          const offset = hatchLength(family.offset, pattern.scale, paperScale);
           segments.push(
             ...hatchSegments(
               polygon.points,
@@ -1903,8 +1922,8 @@ export class Viewport {
       const dashes =
         type?.kind === "dashed"
           ? type.dashes.map(({ dash, gap }) => ({
-              dash: dashLength(dash, type.scale),
-              gap: dashLength(gap, type.scale),
+              dash: dashLength(dash, type.scale, paperScale),
+              gap: dashLength(gap, type.scale, paperScale),
             }))
           : undefined;
       const pieces =

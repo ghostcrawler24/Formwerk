@@ -1,6 +1,6 @@
 /**
  * The arithmetic of the floor plan, without three.js: how wide a pen draws, how dense a
- * hatch pattern is at a zoom, and which segments of a line family lie in a polygon. All
+ * hatch pattern is at a paper scale, and which segments of a line family lie in a polygon. All
  * lengths are in metres in the model, unless a name says otherwise.
  */
 
@@ -10,40 +10,52 @@ export type PlanCoordinates = readonly [number, number];
 /** A straight piece of a line from one point to another. */
 export type PlanSegment = readonly [PlanCoordinates, PlanCoordinates];
 
-/** The scale at which pen widths hold: 1:100, so 1 mm on paper is 0.1 m in the model. */
-export const PLAN_SCALE = 100;
-
-/** Pixels per millimetre on the screen (CSS: 96 px per inch): the paper of the screen. */
-export const PIXELS_PER_PAPER_MILLIMETRE = 96 / 25.4;
+/**
+ * The paper scale (Papiermaßstab) of a floor plan until Saved Views (M14) set one: 1:100, so
+ * 1 mm on paper is 0.1 m in the model. Pen widths and lengths bound to paper hold in the
+ * paper scale, never in the zoom (#193).
+ */
+export const DEFAULT_PAPER_SCALE = 100;
 
 /**
- * How wide a pen of `widthMillimetres` on paper draws in the model at {@link PLAN_SCALE},
- * but at least one pixel at `pixelsPerMetre`, so that thin pens stay visible from afar.
+ * A length of `millimetres` on paper in the model at the paper scale 1:`paperScale`, e.g.
+ * 0.5 mm at 1:100 are 0.05 m, at 1:50 0.025 m.
  */
-export function penWidth(widthMillimetres: number, pixelsPerMetre: number): number {
-  return Math.max((widthMillimetres * PLAN_SCALE) / 1000, 1 / pixelsPerMetre);
+function paperLength(millimetres: number, paperScale: number): number {
+  return (millimetres * paperScale) / 1000;
+}
+
+/**
+ * How wide a pen of `widthMillimetres` on paper draws in the model at the paper scale
+ * 1:`paperScale`, but at least one pixel at `pixelsPerMetre`, so that thin pens stay
+ * visible from afar.
+ */
+export function penWidth(
+  widthMillimetres: number,
+  paperScale: number,
+  pixelsPerMetre: number,
+): number {
+  return Math.max(paperLength(widthMillimetres, paperScale), 1 / pixelsPerMetre);
 }
 
 /**
  * A length of a hatch pattern in the model: one bound to the model (`"model"`) is metres
- * already; one bound to paper (`"paper"`) is millimetres on the screen, so it stays equally
- * dense at every zoom and changes in the model with `pixelsPerMetre`.
+ * already; one bound to paper (`"paper"`) is millimetres on paper at the paper scale
+ * 1:`paperScale`, like the width of a pen, so it keeps its size in the model at every zoom
+ * (Archicad: *Scale-independent*, #193).
  */
-export function hatchLength(
-  length: number,
-  scale: "paper" | "model",
-  pixelsPerMetre: number,
-): number {
-  return scale === "model" ? length : (length * PIXELS_PER_PAPER_MILLIMETRE) / pixelsPerMetre;
+export function hatchLength(length: number, scale: "paper" | "model", paperScale: number): number {
+  return scale === "model" ? length : paperLength(length, paperScale);
 }
 
 /**
  * A length of a Line Type in the model (#178): one bound to the model (`"model"`) is metres
- * already; one bound to paper (`"paper"`) is millimetres on paper at {@link PLAN_SCALE}, so
- * its dashes keep their length in the model when zooming, like the width of a pen.
+ * already; one bound to paper (`"paper"`) is millimetres on paper at the paper scale
+ * 1:`paperScale`, so its dashes keep their length in the model when zooming, like the width
+ * of a pen.
  */
-export function dashLength(length: number, scale: "paper" | "model"): number {
-  return scale === "model" ? length : (length * PLAN_SCALE) / 1000;
+export function dashLength(length: number, scale: "paper" | "model", paperScale: number): number {
+  return scale === "model" ? length : paperLength(length, paperScale);
 }
 
 /**

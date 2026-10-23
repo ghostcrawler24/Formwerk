@@ -190,7 +190,7 @@ test("thin lines draw every line of the plan 1 px wide, the outlines, the view l
   expect(viewportContent(host)?.plan).toEqual(pens);
 });
 
-test("a pattern bound to paper keeps its density on the screen when zooming, one bound to the model its size", () => {
+test("a pattern bound to paper has its spacing in mm on paper at the scale of the plan, the same in the model at every zoom; one bound to the model its size (#193)", () => {
   let pixelsPerMetre = 0;
   const { viewport, host } = openViewport({
     onPointer: (pointer) => {
@@ -214,18 +214,54 @@ test("a pattern bound to paper keeps its density on the screen when zooming, one
     ],
   };
   viewport.setScene(paper);
-  const millimetre = 96 / 25.4;
 
-  // 2 mm on the screen at 50 px per metre.
-  expect(viewportContent(host)?.plan?.areas[0].spacings[0]).toBeCloseTo((2 * millimetre) / 50, 9);
+  // 2 mm on paper at 1:100 are 0.2 m in the model.
+  expect(viewportContent(host)?.plan?.areas[0].spacings[0]).toBeCloseTo(0.2, 9);
 
   fireEvent.wheel(host, { deltaY: -300, clientX: 400, clientY: 300 });
   fireEvent.pointerMove(host, { clientX: 400, clientY: 300 });
 
   expect(pixelsPerMetre).toBeGreaterThan(50);
-  const areas = viewportContent(host)?.plan?.areas;
-  expect(areas?.[0].spacings[0]).toBeCloseTo((2 * millimetre) / pixelsPerMetre, 9);
+  let areas = viewportContent(host)?.plan?.areas;
+  expect(areas?.[0].spacings[0]).toBeCloseTo(0.2, 9);
   expect(areas?.[1].spacings).toEqual([0.1]);
+
+  // At 1:50 the same 2 mm are 0.1 m; the pattern bound to the model keeps its size.
+  viewport.setPaperScale(50);
+
+  areas = viewportContent(host)?.plan?.areas;
+  expect(areas?.[0].spacings[0]).toBeCloseTo(0.1, 9);
+  expect(areas?.[1].spacings).toEqual([0.1]);
+});
+
+test("pens are mm on paper at the scale of the plan, not at the zoom: at 1:100 twice as wide in the model as at 1:50, and zooming changes neither (#193)", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene(scene);
+  // Close enough that every pen is wider than 1 px.
+  viewport.showAll();
+  const widths = () => {
+    const plan = viewportContent(host)!.plan!;
+    return [...plan.lines.map((line) => line.width), plan.areas[0].width];
+  };
+  // Pen 3 of the outlines 0.25 mm, pen 1 of the hatch lines 0.13 mm.
+  const expectWidths = (expected: number[]) => {
+    const actual = widths();
+    expect(actual).toHaveLength(expected.length);
+    actual.forEach((width, index) => expect(width).toBeCloseTo(expected[index], 9));
+  };
+  expectWidths([0.025, 0.025, 0.013]);
+
+  viewport.setPaperScale(50);
+
+  expectWidths([0.0125, 0.0125, 0.0065]);
+
+  fireEvent.wheel(host, { deltaY: -200, clientX: 400, clientY: 300 });
+
+  expectWidths([0.0125, 0.0125, 0.0065]);
+
+  viewport.setPaperScale(100);
+
+  expectWidths([0.025, 0.025, 0.013]);
 });
 
 test("a wall without building material shows only its outline, and its body, hotspots and highlight work on it", () => {

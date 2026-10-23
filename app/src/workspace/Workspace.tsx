@@ -7,7 +7,7 @@ import type {
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
-import type { ModelDisplayMode, ViewportLineWeight } from "../viewport";
+import { DEFAULT_PAPER_SCALE, type ModelDisplayMode, type ViewportLineWeight } from "../viewport";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
@@ -98,6 +98,22 @@ export function Workspace({
   const setLineWeight = useCallback(
     (storeyId: string, lineWeight: ViewportLineWeight) =>
       setLineWeights((weights) => new Map(weights).set(storeyId, lineWeight)),
+    [],
+  );
+  // The paper scale of each floor plan by Storey ID while its tab is open, kept here while it
+  // is not shown; not in the project (#193). Without an entry, 1:100; closing the tab drops it.
+  const [paperScales, setPaperScales] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const setPaperScale = useCallback(
+    (storeyId: string, paperScale: number | null) =>
+      setPaperScales((current) => {
+        const next = new Map(current);
+        if (paperScale === null) {
+          next.delete(storeyId);
+        } else {
+          next.set(storeyId, paperScale);
+        }
+        return next;
+      }),
     [],
   );
   // The input aids (Eingabehilfen), e.g. the switch „Fang“, for every tab and the session;
@@ -215,6 +231,8 @@ export function Workspace({
         editorStart,
         setEditorStart,
         choosePenSet,
+        paperScales,
+        setPaperScale,
       }),
     [
       project,
@@ -243,6 +261,8 @@ export function Workspace({
       lastStoreyId,
       editorStart,
       choosePenSet,
+      paperScales,
+      setPaperScale,
     ],
   );
   return (
@@ -278,7 +298,8 @@ export function Workspace({
  * with `setMultiplySettings`. `editorStart` is the entry an attribute editor opens on, which
  * the panel „Ebenen“ sets with `setEditorStart` before it opens the Layer editor, and which
  * the editor drops once it has opened. A floor plan chooses the Pen Set it is drawn with through
- * `choosePenSet` (#185).
+ * `choosePenSet` (#185). `paperScales` is the paper scale of each floor plan by Storey ID,
+ * which it changes with `setPaperScale` and which closing its tab drops (`null`, #193).
  */
 function workspaceRegistrations({
   project,
@@ -317,6 +338,8 @@ function workspaceRegistrations({
   editorStart,
   setEditorStart,
   choosePenSet,
+  paperScales,
+  setPaperScale,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -354,6 +377,8 @@ function workspaceRegistrations({
   editorStart: AttributeEditorStart | null;
   setEditorStart: (start: AttributeEditorStart | null) => void;
   choosePenSet: (storeyId: string, penSetId: string) => void;
+  paperScales: ReadonlyMap<string, number>;
+  setPaperScale: (storeyId: string, paperScale: number | null) => void;
 }): Registration[] {
   return [
     {
@@ -395,6 +420,7 @@ function workspaceRegistrations({
         id: floorPlanId(storey.id),
         title: floorPlanTitle(storey),
         place: "center",
+        onClose: () => setPaperScale(storey.id, null),
         component: (
           <FloorPlanTab id={floorPlanId(storey.id)} onShown={viewSwitch.floorPlanShown}>
             <FloorPlan
@@ -424,6 +450,8 @@ function workspaceRegistrations({
               onMarqueeSettingsChange={setMarqueeSettings}
               penSets={project.penSets ?? []}
               onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
+              paperScale={paperScales.get(storey.id) ?? DEFAULT_PAPER_SCALE}
+              onPaperScaleChange={(paperScale) => setPaperScale(storey.id, paperScale)}
             />
           </FloorPlanTab>
         ),

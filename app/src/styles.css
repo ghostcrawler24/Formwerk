@@ -1063,8 +1063,19 @@ body {
   color: var(--text);
 }
 
-.statusbar-scale {
+.statusbar-zoom {
   flex: none;
+  color: var(--text);
+}
+
+/* A choice of the view shown, e.g. its paper scale (#193): a small list in the mono type. */
+.statusbar-choice {
+  flex: none;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: transparent;
+  font: inherit;
   color: var(--text);
 }
 

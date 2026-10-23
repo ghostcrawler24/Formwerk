@@ -16,6 +16,7 @@ import type {
   InfoboxField,
   LayoutContract,
   Status,
+  StatusChoice,
   StatusField,
 } from "./contract";
 import { liveField, shownField } from "./infoboxKinds";
@@ -39,7 +40,7 @@ export type ShellNavigation = Pick<
 class LayoutContractBoard {
   #status: Status = {
     coordinates: null,
-    scale: null,
+    zoom: null,
     live: null,
     hint: null,
     counters: null,
@@ -51,6 +52,9 @@ class LayoutContractBoard {
   /** The fields of the infobox by the component that offers them, in the order first offered. */
   readonly #infobox = new Map<string, readonly InfoboxField[]>();
   #infoboxList: readonly InfoboxField[] = [];
+  /** The choices of the status bar by the component that offers them, in the order offered. */
+  readonly #choices = new Map<string, StatusChoice>();
+  #choiceList: readonly StatusChoice[] = [];
   readonly #listeners = new Set<() => void>();
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -63,6 +67,25 @@ class LayoutContractBoard {
   readonly actions = (): readonly Action[] => this.#actionList;
 
   readonly infobox = (): readonly InfoboxField[] => this.#infoboxList;
+
+  readonly choices = (): readonly StatusChoice[] => this.#choiceList;
+
+  /** Offers `choice` for `owner` in the status bar, replacing what `owner` offered before. */
+  offerChoice(owner: string, choice: StatusChoice): void {
+    this.#choices.set(owner, choice);
+    this.#choicesChanged();
+  }
+
+  withdrawChoice(owner: string): void {
+    if (this.#choices.delete(owner)) {
+      this.#choicesChanged();
+    }
+  }
+
+  #choicesChanged(): void {
+    this.#choiceList = [...this.#choices.values()];
+    this.#changed();
+  }
 
   setStatus(field: StatusField, text: string | null): void {
     if (this.#status[field] === text) {
@@ -285,4 +308,36 @@ export function useInfobox(fields: readonly InfoboxField[]): void {
 export function useInfoboxFields(): readonly InfoboxField[] {
   const { board } = useLayoutContractContext();
   return useSyncExternalStore(board.subscribe, board.infobox);
+}
+
+/**
+ * Offers `choice` in the status bar while the component is mounted; whatever shows the
+ * status bar ({@link useStatusChoices}) keeps it up to date when label, title, value or
+ * options change. The `onChoose` of the latest render counts.
+ */
+export function useStatusChoice(choice: StatusChoice): void {
+  const { board } = useLayoutContractContext();
+  const owner = useId();
+  const onChoose = useRef(choice.onChoose);
+  useLayoutEffect(() => {
+    onChoose.current = choice.onChoose;
+  });
+  const { label, title, value } = choice;
+  const options = JSON.stringify(choice.options);
+  useEffect(() => {
+    board.offerChoice(owner, {
+      label,
+      title,
+      value,
+      options: JSON.parse(options),
+      onChoose: (chosen) => onChoose.current(chosen),
+    });
+  }, [board, owner, label, title, value, options]);
+  useEffect(() => () => board.withdrawChoice(owner), [board, owner]);
+}
+
+/** The choices offered to the status bar, in the order first offered: for the status bar. */
+export function useStatusChoices(): readonly StatusChoice[] {
+  const { board } = useLayoutContractContext();
+  return useSyncExternalStore(board.subscribe, board.choices);
 }
