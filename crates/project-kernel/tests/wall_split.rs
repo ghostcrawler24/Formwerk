@@ -164,6 +164,7 @@ fn splitting_a_wall_in_the_middle_with_a_target_beside_it_gives_two_connected_wa
   "parameters": {
     "height": 2.8,
     "thickness": 0.24,
+    "cutContourPen": 1,
     "referenceSide": "center"
   }
 }

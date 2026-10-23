@@ -287,11 +287,16 @@ fn without_assembly(
         position += 1;
         keep
     });
-    for setting in parameters {
+    for setting in parameters.iter_mut() {
         if setting.key == "structure" {
             setting.value = Some(ParameterValue::Text("thickness".to_string()));
         }
     }
+    // Explicitly without Building Material: the kernel's standard one (#210) is not meant.
+    parameters.push(ParameterSetting {
+        key: "materialRef".to_string(),
+        value: None,
+    });
 }
 
 /// `value`, a length in metres, as the notices write it, e.g. `0,30`.

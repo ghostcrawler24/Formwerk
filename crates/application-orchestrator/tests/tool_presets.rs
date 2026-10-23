@@ -80,7 +80,9 @@ fn without_saved_presets_the_wall_starts_with_the_standard_values_on_the_layer_w
     assert_eq!(value("structure"), text("thickness"));
     assert_eq!(value("referenceSide"), text("center"));
     assert_eq!(value("arcAngle"), number(0.0));
-    assert_eq!(value("materialRef"), None);
+    assert_eq!(value("materialRef"), text("material-001"), "#210");
+    assert_eq!(value("cutContourPen"), number(1.0));
+    assert_eq!(value("cutContourLineTypeRef"), text("line-type-001"));
     assert_eq!(value("layerRef"), text("layer-001"));
     assert_eq!(
         orchestrator.tool_presets("door"),
@@ -188,7 +190,13 @@ fn a_new_wall_takes_every_parameter_of_the_presets() {
     let (parameters, layer) = wall_record(folder.path(), "wall-001");
     assert_eq!(
         parameters,
-        json!({ "height": 3.0, "referenceSide": "left", "assemblyRef": "assembly-002" })
+        json!({
+            "height": 3.0,
+            "referenceSide": "left",
+            "assemblyRef": "assembly-002",
+            "cutContourPen": 1,
+            "cutContourLineTypeRef": "line-type-001"
+        })
     );
     assert_eq!(layer, json!("layer-001"));
 }
@@ -218,7 +226,13 @@ fn a_reference_the_project_lacks_falls_back_and_the_result_says_so() {
     let (parameters, layer) = wall_record(folder.path(), "wall-001");
     assert_eq!(
         parameters,
-        json!({ "height": 2.8, "thickness": 0.24, "referenceSide": "center" })
+        json!({
+            "height": 2.8,
+            "thickness": 0.24,
+            "cutContourPen": 1,
+            "cutContourLineTypeRef": "line-type-001",
+            "referenceSide": "center"
+        })
     );
     assert_eq!(layer, json!("layer-001"));
     assert_eq!(

@@ -552,11 +552,13 @@ fn a_wall_without_building_material_shows_only_its_outline_in_its_contour_pen() 
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.create_project(folder.path()).unwrap();
-
-    let state = orchestrator
-        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
-        .unwrap()
-        .state;
+    // Explicitly without Building Material (the standard one is the first of the project).
+    let mut wall = wall_from([0.0, 0.0], [4.0, 0.0]);
+    wall.parameters.push(ParameterSetting {
+        key: "materialRef".to_string(),
+        value: None,
+    });
+    let state = orchestrator.create_wall(&wall).unwrap().state;
 
     let scene = &state.scenes[0];
     assert_eq!(scene.cut_polygons, []);
@@ -585,13 +587,31 @@ fn a_wall_without_building_material_shows_only_its_outline_in_its_contour_pen() 
     let record = fs::read_to_string(folder.path().join(path)).unwrap();
     fs::write(
         folder.path().join(path),
-        record.replace(r#""height": 2.8"#, r#""height": 2.8, "cutContourPen": 5"#),
+        record.replace(r#""cutContourPen": 1"#, r#""cutContourPen": 5"#),
     )
     .unwrap();
     let state = orchestrator.open_project(folder.path()).unwrap();
 
     assert_eq!(state.scenes[0].outlines[0].pen, 5);
     assert_eq!(state.scenes[0].pens[0].number, 5);
+}
+
+#[test]
+fn a_new_wall_without_presets_has_the_hatch_of_the_first_building_material_of_the_project() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    let state = orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap()
+        .state;
+
+    let scene = &state.scenes[0];
+    assert_eq!(scene.cut_polygons.len(), 1, "the material gives a hatch");
+    assert_eq!(scene.cut_polygons[0].entity_id, "wall-001");
+    assert_eq!(scene.outlines[0].pen, 1, "contour pen 1");
 }
 
 #[test]

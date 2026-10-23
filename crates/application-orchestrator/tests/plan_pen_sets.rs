@@ -73,7 +73,10 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     );
     let standard = created.scenes[0].clone();
     assert_eq!(standard.pen_set_id.as_deref(), Some("pen-set-001"));
-    assert_eq!(standard.pens, [pen(1, "#000000", 0.13)]);
+    assert_eq!(
+        standard.pens,
+        [pen(1, "#000000", 0.13), pen(9, "#ffffff", 0.1)]
+    );
     let files = project_files(folder.path());
     let built = engine.built_walls().len();
 
@@ -84,7 +87,10 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     // Pen 1 of „Entwurf“; nothing else of the scene changes.
     let draft = &chosen.scenes[0];
     assert_eq!(draft.pen_set_id.as_deref(), Some("pen-set-003"));
-    assert_eq!(draft.pens, [pen(1, "#1d4ed8", 0.13)]);
+    assert_eq!(
+        draft.pens,
+        [pen(1, "#1d4ed8", 0.13), pen(9, "#ffffff", 0.1)]
+    );
     assert_eq!(
         StoreyScene {
             pens: standard.pens.clone(),
@@ -182,7 +188,10 @@ fn the_chosen_pen_set_holds_for_its_storey_through_changes_and_a_changed_pen_sho
         panic!("two Storeys: {:?}", changed.state.scenes);
     };
     assert_eq!(ground.pen_set_id.as_deref(), Some("pen-set-003"));
-    assert_eq!(ground.pens, [pen(1, "#ff0000", 0.5)]);
+    assert_eq!(
+        ground.pens,
+        [pen(1, "#ff0000", 0.5), pen(9, "#ffffff", 0.1)]
+    );
     assert_eq!(engine.built_walls().len(), built, "no mesh changes");
     // The other Storey keeps the first Pen Set.
     assert_eq!(upper.pen_set_id.as_deref(), Some("pen-set-001"));
@@ -193,7 +202,10 @@ fn the_chosen_pen_set_holds_for_its_storey_through_changes_and_a_changed_pen_sho
         undone.state.scenes[0].pen_set_id.as_deref(),
         Some("pen-set-003")
     );
-    assert_eq!(undone.state.scenes[0].pens, [pen(1, "#1d4ed8", 0.13)]);
+    assert_eq!(
+        undone.state.scenes[0].pens,
+        [pen(1, "#1d4ed8", 0.13), pen(9, "#ffffff", 0.1)]
+    );
 }
 
 #[test]
@@ -210,5 +222,8 @@ fn a_project_opened_anew_draws_with_the_first_pen_set_again() {
     let opened = orchestrator.open_project(folder.path()).unwrap();
 
     assert_eq!(opened.scenes[0].pen_set_id.as_deref(), Some("pen-set-001"));
-    assert_eq!(opened.scenes[0].pens, [pen(1, "#000000", 0.13)]);
+    assert_eq!(
+        opened.scenes[0].pens,
+        [pen(1, "#000000", 0.13), pen(9, "#ffffff", 0.1)]
+    );
 }

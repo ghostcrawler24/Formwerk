@@ -54,6 +54,7 @@ const NEW_WALL_RECORD: &str = r#"{
   "parameters": {
     "height": 2.8,
     "thickness": 0.24,
+    "cutContourPen": 1,
     "referenceSide": "center"
   }
 }
@@ -143,6 +144,54 @@ fn creating_the_first_wall_writes_its_object_record_and_id_counters_byte_for_byt
         report.diagnostics()
     );
     assert_eq!(report.status(), ValidationStatus::Valid);
+}
+
+#[test]
+fn a_wall_made_without_values_gets_the_first_wall_material_pen_1_and_the_first_solid_line_type() {
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "cad/building-materials.json",
+        include_str!("../../../fixtures/valid-thickness-rules/cad/building-materials.json"),
+    );
+    fixture.write(
+        "cad/hatch-patterns.json",
+        include_str!("../../../fixtures/valid-thickness-rules/cad/hatch-patterns.json"),
+    );
+    fixture.write(
+        "cad/pen-sets.json",
+        include_str!("../../../fixtures/valid-thickness-rules/cad/pen-sets.json"),
+    );
+    fixture.write(
+        "cad/surfaces.json",
+        include_str!("../../../fixtures/valid-thickness-rules/cad/surfaces.json"),
+    );
+    fixture.write(
+        "cad/line-types.json",
+        r#"{ "recordSchemaVersion": 1, "entries": [
+  { "id": "linetype-solid", "name": "Durchgezogen", "kind": "solid", "scale": "paper" } ] }
+"#,
+    );
+
+    let outcome = apply_change(
+        fixture.path(),
+        &create_wall("storey-ground", [0.0, 0.0], [4.0, 0.0]),
+    )
+    .expect("the project should be readable and writable");
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report().diagnostics()
+    );
+
+    let record: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(fixture.path().join("objects/wall-001/object.json")).unwrap(),
+    )
+    .unwrap();
+    let parameters = &record["parameters"];
+    assert_eq!(parameters["materialRef"], json!("material-concrete"));
+    assert_eq!(parameters["cutContourPen"], json!(1));
+    assert_eq!(parameters["cutContourLineTypeRef"], json!("linetype-solid"));
 }
 
 /// Paths of all files in the project folder but the CAD Attributes under `cad/`.
