@@ -331,7 +331,13 @@ function mockAttributeParameters(
           columns: [
             reference("materialRef", "Baustoff", "buildingMaterial"),
             parameter("thickness", "Dicke", "length", positive),
-            parameter("core", "Kern", "switch"),
+            parameter("kind", "Schichtart", "choice", {
+              options: [
+                { value: "core", label: "Kern" },
+                { value: "other", label: "andere Schicht" },
+                { value: "finish", label: "Endbearbeitung" },
+              ],
+            }),
           ],
         }),
       ];
@@ -467,7 +473,7 @@ function mockNewAttributeValues(
       return {
         name: "Neuer Aufbau",
         layers:
-          material === null ? [] : [mockRow({ materialRef: material, thickness: 0.2, core: true })],
+          material === null ? [] : [mockRow({ materialRef: material, thickness: 0.2, kind: "core" })],
       };
     }
     case "criteriaSet":
@@ -561,13 +567,14 @@ const MOCK_ATTRIBUTES: MockAttributes = {
     id: value,
     values: {
       name: label,
-      // The thickest layer is the core, of the second material; the others of the first.
+      // The thickest layer is the core, of the second material; the others finishes of the
+      // first.
       layers: layers.map((thickness) => {
         const core = thickness === Math.max(...layers);
         return mockRow({
           materialRef: core ? "material-002" : "material-001",
           thickness,
-          core,
+          kind: core ? "core" : "finish",
         });
       }),
     },

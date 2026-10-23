@@ -12,7 +12,8 @@
 //!
 //! At an L corner ([`WallCorner`]) and a T joint ([`WallTee`]) the layers of both walls are
 //! cut against each other by the intersection priority of their Building Materials, also on
-//! arc walls, before solids and plan cut are made from them.
+//! arc walls, before solids and plan cut are made from them; a core layer wins against a
+//! finish whatever their priorities ([`LayerKind`]).
 //!
 //! Every face of a solid carries a name through the engine, and the display mesh groups
 //! its triangles by them (ADR 0007): the faces of a wall's layers are named after the
@@ -86,14 +87,40 @@ pub struct WallBody {
     /// the ends of other walls that butt against its body. An end with exactly one joint,
     /// L or T, is cut against it.
     pub tees: Vec<WallTee>,
+    /// Schichtart of each layer, in the order of `layer_thicknesses`; [`LayerKind::Other`]
+    /// for a layer beyond the end of the list. At an L corner and a T joint a core layer
+    /// wins against a finish whatever their priorities (#179).
+    pub layer_kinds: Vec<LayerKind>,
+}
+
+/// Schichtart of a layer of a [`WallBody`], as `project_kernel::LayerKind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayerKind {
+    /// Kern, e.g. the masonry.
+    Core,
+    /// Andere Schicht, e.g. the insulation.
+    Other,
+    /// Endbearbeitung, e.g. the plaster.
+    Finish,
+}
+
+impl From<project_kernel::LayerKind> for LayerKind {
+    fn from(kind: project_kernel::LayerKind) -> Self {
+        match kind {
+            project_kernel::LayerKind::Core => Self::Core,
+            project_kernel::LayerKind::Other => Self::Other,
+            project_kernel::LayerKind::Finish => Self::Finish,
+        }
+    }
 }
 
 /// A T joint (Verknüpfung end to body) of a [`WallBody`], as the wall sees it. The
 /// butting wall ends at the near face of the through wall; its layers of higher
 /// intersection priority reach into the through wall up to its first layer of the same or
-/// higher priority, and the through wall's layers they pass are cut away there. The joint
-/// counts only if the end lies on the axis of the through wall, strictly between its ends,
-/// and does not run parallel to it.
+/// higher priority (a finish never into a core, a core always through a finish), and the
+/// through wall's layers they pass are cut away there. The joint counts only if the end lies
+/// on the axis of the through wall, strictly between its ends, and does not run parallel to
+/// it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WallTee {
     /// The end `end` of the wall butts against the body of `through`.
@@ -142,6 +169,14 @@ impl WallBody {
     /// Intersection priority of the layer `index`; 0 beyond the end of `layer_priorities`.
     pub fn layer_priority(&self, index: usize) -> u32 {
         self.layer_priorities.get(index).copied().unwrap_or(0)
+    }
+
+    /// Schichtart of the layer `index`; [`LayerKind::Other`] beyond the end of `layer_kinds`.
+    pub fn layer_kind(&self, index: usize) -> LayerKind {
+        self.layer_kinds
+            .get(index)
+            .copied()
+            .unwrap_or(LayerKind::Other)
     }
 
     /// The wall of `wall` with the L corners and T joints of its connections to the walls
@@ -451,6 +486,11 @@ impl From<&WallParameters> for WallBody {
             height: wall.height(),
             reference_offset: wall.reference_offset(),
             inclination: wall.inclination(),
+            layer_kinds: wall
+                .layers()
+                .iter()
+                .map(|layer| layer.kind().into())
+                .collect(),
         }
     }
 }

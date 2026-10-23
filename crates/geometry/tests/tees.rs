@@ -2,9 +2,10 @@
 //! interface: a wall whose end is connected to the body of another wall ends at the near
 //! face of that wall. Its layers of higher intersection priority than the layer they meet
 //! reach into the other wall up to its first layer of the same or higher priority, and the
-//! layers they cross are cut away there.
+//! layers they cross are cut away there. A core layer wins against a finish whatever their
+//! priorities (#179).
 
-use geometry::{CutArea, PlanCut, Solid, WallBody, WallEnd, WallTee};
+use geometry::{CutArea, LayerKind, PlanCut, Solid, WallBody, WallEnd, WallTee};
 
 /// A wall on z = 0 from `start` to `end`, 3 m high, with the layers `(thickness, priority)`
 /// from its left face to its right one, each of the Building Material `material-<index>`,
@@ -25,6 +26,7 @@ fn wall(entity_id: &str, start: [f64; 2], end: [f64; 2], layers: &[(f64, u32)]) 
         reference_offset: layers.iter().map(|(thickness, _)| thickness).sum::<f64>() / 2.0,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
     }
 }
 
@@ -193,5 +195,79 @@ fn an_oblique_butting_wall_ends_on_the_near_face() {
     assert_polygons(
         &cut_polygons(&butting),
         &[&[[1.9, 1.9], [3.7, 0.1], [4.1, 0.1], [2.1, 2.1]]],
+    );
+}
+
+/// `wall` with the Schichtart `kinds` of its layers, from its left face to its right one.
+fn with_kinds(wall: WallBody, kinds: &[LayerKind]) -> WallBody {
+    WallBody {
+        layer_kinds: kinds.to_vec(),
+        ..wall
+    }
+}
+
+/// The through wall along x with plaster (0.05, priority 900) on its left face (+y) and a
+/// layer (0.2, priority 500) of the kind `through_kind`, its faces at y = 0.125, 0.075 and
+/// -0.125; the butting wall from (3, 3) down to its axis with plaster (0.02, priority 950),
+/// a layer (0.16, priority 300) of the kind `middle_kind` and plaster again.
+fn tee_of_plasters_of_high_priority(
+    through_kind: LayerKind,
+    middle_kind: LayerKind,
+) -> (WallBody, WallBody) {
+    let through = with_kinds(
+        wall("wall-a", [0.0, 0.0], [6.0, 0.0], &[(0.05, 900), (0.2, 500)]),
+        &[LayerKind::Finish, through_kind],
+    );
+    let butting = with_kinds(
+        wall(
+            "wall-b",
+            [3.0, 3.0],
+            [3.0, 0.0],
+            &[(0.02, 950), (0.16, 300), (0.02, 950)],
+        ),
+        &[LayerKind::Finish, middle_kind, LayerKind::Finish],
+    );
+    connect(&through, &butting, WallEnd::End)
+}
+
+#[test]
+fn a_finish_of_higher_priority_ends_at_the_core_and_a_core_passes_a_finish() {
+    let (through, butting) = tee_of_plasters_of_high_priority(LayerKind::Core, LayerKind::Core);
+
+    // Running down -y, the butting wall's left face lies at x = 3.1. Its plasters reach
+    // through the plaster of lower priority but not into the core; its core of lower
+    // priority than that plaster passes it anyway and ends at the other core.
+    assert_polygons(
+        &cut_polygons(&butting),
+        &[
+            &[[3.08, 3.0], [3.08, 0.075], [3.1, 0.075], [3.1, 3.0]],
+            &[[2.92, 3.0], [2.92, 0.075], [3.08, 0.075], [3.08, 3.0]],
+            &[[2.9, 3.0], [2.9, 0.075], [2.92, 0.075], [2.92, 3.0]],
+        ],
+    );
+    // The through wall's plaster is cut away where the butting wall passes; its core stays.
+    assert_polygons(
+        &cut_polygons(&through),
+        &[
+            &[[0.0, 0.075], [2.9, 0.075], [2.9, 0.125], [0.0, 0.125]],
+            &[[3.1, 0.075], [6.0, 0.075], [6.0, 0.125], [3.1, 0.125]],
+            &[[0.0, -0.125], [6.0, -0.125], [6.0, 0.075], [0.0, 0.075]],
+        ],
+    );
+}
+
+#[test]
+fn a_finish_reaches_through_other_layers_of_lower_priority_as_before() {
+    let (_, butting) = tee_of_plasters_of_high_priority(LayerKind::Other, LayerKind::Other);
+
+    // The plasters reach through both layers to the far face; the middle layer of lower
+    // priority than the plaster ends at the near face.
+    assert_polygons(
+        &cut_polygons(&butting),
+        &[
+            &[[3.08, 3.0], [3.08, -0.125], [3.1, -0.125], [3.1, 3.0]],
+            &[[2.92, 3.0], [2.92, 0.125], [3.08, 0.125], [3.08, 3.0]],
+            &[[2.9, 3.0], [2.9, -0.125], [2.92, -0.125], [2.92, 3.0]],
+        ],
     );
 }

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind};
+use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind};
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::id_counters::IdAssignment;
 use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
@@ -252,7 +252,16 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                     ParameterKind::CadAttribute(CadAttributeKind::BuildingMaterial),
                 ),
                 positive("thickness", "Dicke", ParameterKind::Length),
-                parameter("core", "Kern", ParameterKind::Switch),
+                parameter(
+                    "kind",
+                    "Schichtart",
+                    ParameterKind::Choice(
+                        LayerKind::ALL
+                            .into_iter()
+                            .map(|kind| ParameterOption::new(kind.value(), layer_kind_label(kind)))
+                            .collect(),
+                    ),
+                ),
             ]),
         )),
         CadAttributeKind::CriteriaSet => {
@@ -304,6 +313,15 @@ fn texture_label(name: &str) -> &'static str {
         "lochblech" => "Lochblech",
         "gitterrost" => "Gitterrost",
         _ => "Textur",
+    }
+}
+
+/// The label of the Schichtart `kind` in the editor, e.g. „Endbearbeitung“ for `finish`.
+fn layer_kind_label(kind: LayerKind) -> &'static str {
+    match kind {
+        LayerKind::Core => "Kern",
+        LayerKind::Other => "andere Schicht",
+        LayerKind::Finish => "Endbearbeitung",
     }
 }
 
@@ -367,7 +385,7 @@ pub fn new_cad_attribute_values(
                             vec![
                                 cell("materialRef", Some(material)),
                                 cell("thickness", number(0.2)),
-                                cell("core", Some(ParameterValue::Switch(true))),
+                                cell("kind", text(LayerKind::Core.value())),
                             ]
                         })
                         .into_iter()

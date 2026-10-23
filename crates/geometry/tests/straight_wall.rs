@@ -18,6 +18,7 @@ fn wall(reference_offset: f64) -> WallBody {
         reference_offset,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
         inclination: 0.0,
     }
 }

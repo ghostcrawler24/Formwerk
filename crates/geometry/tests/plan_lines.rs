@@ -24,6 +24,7 @@ fn wall() -> WallBody {
         reference_offset: 0.0,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
         inclination: 0.0,
     }
 }
@@ -47,6 +48,7 @@ fn layered(entity_id: &str, start: [f64; 2], end: [f64; 2], layers: &[(f64, u32)
         reference_offset: layers.iter().map(|(thickness, _)| thickness).sum::<f64>() / 2.0,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
     }
 }
 

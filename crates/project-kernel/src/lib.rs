@@ -47,7 +47,7 @@ pub use cad_attribute_change::{
     new_cad_attribute_values, objects_on_hidden_layers, objects_on_locked_layers,
     objects_on_wireframe_layers,
 };
-pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, wall_layer};
+pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
     ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
 };

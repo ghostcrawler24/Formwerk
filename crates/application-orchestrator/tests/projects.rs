@@ -197,6 +197,71 @@ fn opening_a_project_from_m2_completes_cad_attributes_and_layers_as_working_chan
 }
 
 #[test]
+fn opening_a_project_from_m3_writes_the_layer_kinds_in_place_of_core_as_working_changes() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    // The Assemblies as M3 wrote them, with `core` instead of `kind`.
+    let path = project.path().join("cad/assemblies.json");
+    let m3 = fs::read_to_string(&path)
+        .unwrap()
+        .replace(r#""kind": "core""#, r#""core": true"#)
+        .replace(r#""kind": "finish""#, r#""core": false"#);
+    fs::write(&path, m3).unwrap();
+    let repository = git2::Repository::init(project.path()).unwrap();
+    commit_everything(&repository);
+    let mut orchestrator = orchestrator(&user_data);
+
+    let state = orchestrator
+        .open_project(project.path())
+        .expect("a project from M3 should open");
+
+    assert_eq!(state.diagnostics, []);
+    assert_eq!(state.undo, None, "the completion is no Undo Step");
+    let assemblies: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let layers = assemblies["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|assembly| {
+            assembly["layers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|layer| layer.as_object().unwrap().keys().cloned().collect())
+                .collect::<Vec<Vec<String>>>()
+        })
+        .collect::<Vec<_>>();
+    let fields = || {
+        ["materialRef", "thickness", "kind"]
+            .map(String::from)
+            .to_vec()
+    };
+    assert_eq!(layers, [vec![fields(), fields(), fields()], vec![fields()]]);
+    let kinds = |assembly: usize| {
+        assemblies["entries"][assembly]["layers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|layer| layer["kind"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(0), ["other", "core", "other"]);
+    assert_eq!(kinds(1), ["core"]);
+    let changed = repository
+        .statuses(None)
+        .unwrap()
+        .iter()
+        .map(|entry| entry.path().unwrap().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        changed,
+        ["cad/assemblies.json"],
+        "the completion shows as Working Changes"
+    );
+}
+
+#[test]
 fn opening_a_project_from_m2_with_another_validation_error_still_completes_it() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Altbau");

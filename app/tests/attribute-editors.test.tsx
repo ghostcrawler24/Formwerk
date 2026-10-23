@@ -91,16 +91,24 @@ test("the layers of an assembly can be reordered, changed and added, with the to
   fireEvent.change(within(layers).getByRole("textbox", { name: "Dicke (m) in Zeile 4" }), {
     target: { value: "0.01" },
   });
-  fireEvent.click(within(layers).getByRole("checkbox", { name: "Kern in Zeile 4" }));
+  // The Schichtart of each layer is a choice (#179); a new layer starts as core.
+  const kind = within(layers).getByRole("combobox", { name: "Schichtart in Zeile 4" });
+  expect(within(kind).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Kern",
+    "andere Schicht",
+    "Endbearbeitung",
+  ]);
+  expect(kind).toHaveValue("core");
+  fireEvent.change(kind, { target: { value: "finish" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Aufbauten" })).toBeNull());
   // A row read from the core goes back with its position `row`, the cell that is no column,
   // wherever it moved, so the core keeps its other fields; a new row has none (#168).
-  const row = (material: string, thickness: number, core: boolean, position?: number) => [
+  const row = (material: string, thickness: number, kind: string, position?: number) => [
     { key: "materialRef", value: material },
     { key: "thickness", value: thickness },
-    { key: "core", value: core },
+    { key: "kind", value: kind },
     ...(position === undefined ? [] : [{ key: "row", value: position }]),
   ];
   expect(change).toHaveBeenCalledWith([
@@ -111,10 +119,10 @@ test("the layers of an assembly can be reordered, changed and added, with the to
         {
           key: "layers",
           value: [
-            row("material-002", 0.3, true, 1),
-            row("material-001", 0.015, false, 0),
-            row("material-001", 0.1, false, 2),
-            row("material-001", 0.01, true),
+            row("material-002", 0.3, "core", 1),
+            row("material-001", 0.015, "finish", 0),
+            row("material-001", 0.1, "finish", 2),
+            row("material-001", 0.01, "finish"),
           ],
         },
       ],

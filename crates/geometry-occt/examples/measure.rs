@@ -156,6 +156,7 @@ fn generated_walls(count: u32) -> Vec<WallBody> {
                 reference_offset: 0.12,
                 corners: Vec::new(),
                 tees: Vec::new(),
+                layer_kinds: Vec::new(),
                 inclination: 0.0,
             }
         })

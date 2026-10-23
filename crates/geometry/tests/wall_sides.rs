@@ -32,6 +32,7 @@ fn three_layers() -> WallBody {
         reference_offset: 0.0,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
         inclination: 0.0,
     }
 }

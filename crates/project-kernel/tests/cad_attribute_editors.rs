@@ -6,8 +6,8 @@
 use std::path::Path;
 
 use project_kernel::{
-    CadAttributeEdit, CadAttributeKind, ChangeStatus, ParameterKind, ParameterSetting,
-    ParameterValue, ProjectChange, apply_change, cad_attribute_parameter_list,
+    CadAttributeEdit, CadAttributeKind, ChangeStatus, ParameterKind, ParameterOption,
+    ParameterSetting, ParameterValue, ProjectChange, apply_change, cad_attribute_parameter_list,
     cad_attribute_values, create_project, load_project,
 };
 use serde_json::{Value, json};
@@ -151,7 +151,14 @@ fn every_kind_lists_the_fields_of_its_entries() {
                 &ParameterKind::CadAttribute(CadAttributeKind::BuildingMaterial)
             ),
             ("thickness", &ParameterKind::Length),
-            ("core", &ParameterKind::Switch),
+            (
+                "kind",
+                &ParameterKind::Choice(vec![
+                    ParameterOption::new("core", "Kern"),
+                    ParameterOption::new("other", "andere Schicht"),
+                    ParameterOption::new("finish", "Endbearbeitung"),
+                ])
+            ),
         ]
     );
     let priority = cad_attribute_parameter_list(CadAttributeKind::BuildingMaterial)
@@ -173,11 +180,11 @@ fn the_values_of_an_assembly_hold_its_layers_as_rows() {
         .unwrap();
 
     // Each row with its position after the columns (#168).
-    let layer = |material: &str, thickness: f64, core: bool, row: f64| {
+    let layer = |material: &str, thickness: f64, kind: &str, row: f64| {
         vec![
             set("materialRef", text(material)),
             set("thickness", number(thickness)),
-            set("core", ParameterValue::Switch(core)),
+            set("kind", text(kind)),
             set("row", number(row)),
         ]
     };
@@ -188,9 +195,9 @@ fn the_values_of_an_assembly_hold_its_layers_as_rows() {
             set(
                 "layers",
                 rows(vec![
-                    layer("material-004", 0.01, false, 0.0),
-                    layer("material-002", 0.115, true, 1.0),
-                    layer("material-004", 0.01, false, 2.0),
+                    layer("material-004", 0.01, "finish", 0.0),
+                    layer("material-002", 0.115, "core", 1.0),
+                    layer("material-004", 0.01, "finish", 2.0),
                 ])
             ),
         ]
@@ -272,12 +279,12 @@ fn the_layers_of_an_assembly_are_written_in_their_new_order() {
                     vec![
                         set("materialRef", text("material-002")),
                         set("thickness", number(0.24)),
-                        set("core", ParameterValue::Switch(true)),
+                        set("kind", text("core")),
                     ],
                     vec![
                         set("materialRef", text("material-004")),
                         set("thickness", number(0.015)),
-                        set("core", ParameterValue::Switch(false)),
+                        set("kind", text("finish")),
                     ],
                 ]),
             )],
@@ -294,8 +301,8 @@ fn the_layers_of_an_assembly_are_written_in_their_new_order() {
     assert_eq!(
         entry(fixture.path(), "cad/assemblies.json", "assembly-002")["layers"],
         json!([
-            { "materialRef": "material-002", "thickness": 0.24, "core": true },
-            { "materialRef": "material-004", "thickness": 0.015, "core": false }
+            { "materialRef": "material-002", "thickness": 0.24, "kind": "core" },
+            { "materialRef": "material-004", "thickness": 0.015, "kind": "finish" }
         ])
     );
 }
@@ -721,7 +728,7 @@ fn a_layer_of_an_assembly_and_a_line_family_keep_their_fields_that_are_no_column
     let hatch_patterns = "cad/hatch-patterns.json";
     let assemblies_before = edit_file(fixture.path(), assemblies, |json| {
         json["entries"][1]["layers"][1] = json!({
-            "materialRef": "material-002", "future": [1, 2], "thickness": 0.115, "core": true
+            "materialRef": "material-002", "future": [1, 2], "thickness": 0.115, "kind": "core"
         });
     });
     let hatch_patterns_before = edit_file(fixture.path(), hatch_patterns, |json| {
@@ -776,11 +783,11 @@ fn a_moved_row_takes_its_fields_along_a_new_one_has_none_and_a_removed_one_takes
     let before = edit_file(fixture.path(), path, |json| {
         let layers = &mut json["entries"][0]["layers"];
         layers[0] = json!({
-            "materialRef": "material-004", "thickness": 0.015, "core": false,
+            "materialRef": "material-004", "thickness": 0.015, "kind": "finish",
             "future": { "pen": 3 }
         });
         layers[3] = json!({
-            "materialRef": "material-004", "thickness": 0.01, "core": false, "future": "weg"
+            "materialRef": "material-004", "thickness": 0.01, "kind": "finish", "future": "weg"
         });
     });
     let mut layers = table(fixture.path(), "assembly-001", "layers");
@@ -789,7 +796,7 @@ fn a_moved_row_takes_its_fields_along_a_new_one_has_none_and_a_removed_one_takes
     layers.push(vec![
         set("materialRef", text("material-005")),
         set("thickness", number(0.02)),
-        set("core", ParameterValue::Switch(false)),
+        set("kind", text("other")),
     ]);
 
     let outcome = apply_change(
@@ -810,7 +817,7 @@ fn a_moved_row_takes_its_fields_along_a_new_one_has_none_and_a_removed_one_takes
         layers[1],
         layers[0],
         layers[2],
-        { "materialRef": "material-005", "thickness": 0.02, "core": false }
+        { "materialRef": "material-005", "thickness": 0.02, "kind": "other" }
     ]);
     assert_eq!(
         std::fs::read_to_string(fixture.path().join(path)).unwrap(),

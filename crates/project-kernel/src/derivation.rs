@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::cad_attributes::CadAttributeKind;
+use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::connection::{WallConnections, wall_connections};
 use crate::intersection_group::{intersected_connections, layer_derivation_input};
 use crate::numerical_interpretation::{
@@ -313,7 +313,7 @@ pub struct WallLayer {
     material: Option<String>,
     surface: Option<String>,
     priority: u32,
-    core: bool,
+    kind: LayerKind,
 }
 
 impl WallLayer {
@@ -339,9 +339,10 @@ impl WallLayer {
         self.priority
     }
 
-    /// Whether the layer is a core layer; the one layer of a wall with direct thickness is.
-    pub fn core(&self) -> bool {
-        self.core
+    /// Schichtart of the layer (#179); the one layer of a wall with direct thickness is a
+    /// core layer.
+    pub fn kind(&self) -> LayerKind {
+        self.kind
     }
 }
 
@@ -1234,7 +1235,7 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
             material,
             surface,
             priority,
-            core: true,
+            kind: LayerKind::Core,
         }]);
     }
     let assembly = cad_attribute(
@@ -1252,7 +1253,7 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
                 material: Some(material.to_string()),
                 surface,
                 priority,
-                core: layer.get("core")?.as_bool()?,
+                kind: string_field(layer, "kind").and_then(LayerKind::from_value)?,
             })
         })
         .collect::<Option<Vec<_>>>()?;

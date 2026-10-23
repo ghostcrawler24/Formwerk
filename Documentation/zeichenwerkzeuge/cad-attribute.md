@@ -16,7 +16,7 @@ Alle Längen in m, Winkel in Grad, Stiftdicken in mm auf dem Papier.
 | `cad/hatch-patterns.json` | `hatch-` | `id`, `name`, `kind` (`solid` oder `lines`), `lines: [{ angle, spacing, offset }]` (nur bei `lines`, mindestens eine Linienschar, `spacing` > 0), `scale` (`paper`: Abstände in mm auf dem Papier; `model`: in m), `foregroundPen`, `backgroundPen` (Nummer oder `null` = transparent), `opacity` (0–100, Mischschraffur) |
 | `cad/surfaces.json` | `surface-` | `id`, `name`, `color` (`#rrggbb`), `texture` (`null` oder `builtin:<name>`), `textureSize: [w, h]` (> 0), `roughness`, `metalness`, `transparency` (je 0–1). Seit [#188](https://github.com/ghostcrawler24/Formwerk/issues/188) optional `textureAlpha` (`true`/`false`, fehlt = `false`: Transparenz aus dem Alphakanal der Textur) und `emission: { color, strength }` (`#rrggbb`, Stärke ≥ 0; fehlt es oder ist die Stärke 0, leuchtet nichts) |
 | `cad/building-materials.json` | `material-` | `id`, `name`, `cutHatchRef`, `cutForegroundPen`, `cutBackgroundPen` (Nummer oder `null`), `surfaceRef`, `priority` (ganze Zahl 0–999), optional `physical: { conductivity, density, heatCapacity }` (Zahlen ≥ 0) |
-| `cad/assemblies.json` | `assembly-` | `id`, `name`, `layers: [{ materialRef, thickness, core }]` von der linken zur rechten Fläche (gesehen vom Anfang zum Ende der Achse); mindestens eine Schicht, jede dicker als null, `core` `true`/`false`. Die Gesamtdicke wird berechnet. |
+| `cad/assemblies.json` | `assembly-` | `id`, `name`, `layers: [{ materialRef, thickness, kind }]` von der linken zur rechten Fläche (gesehen vom Anfang zum Ende der Achse); mindestens eine Schicht, jede dicker als null, `kind` die [Schichtart](#aufbau) `core` (Kern), `other` (andere Schicht) oder `finish` (Endbearbeitung), seit [#179](https://github.com/ghostcrawler24/Formwerk/issues/179) statt `core` `true`/`false`. Eine Schicht mit `core` statt `kind` ist ein Validation Error (`Assembly assembly-002 layer 2 has core instead of kind (core, other or finish)`), den *CAD-Attribute ergänzen* beim Öffnen behebt. Die Gesamtdicke wird berechnet. |
 | `cad/criteria.json` | `criteria-` | `id`, `name`, `criteria: [{ field, operator, value }]`, die alle zusammen gelten (leere Liste = alle Bauteile), im Format von „nach Kriterien auswählen“ (siehe [Auswahl nach Archicad](../ui/ui-README.md#auswahl-nach-archicad)); `value` `null` = „keiner“. Seit [#161](https://github.com/ghostcrawler24/Formwerk/issues/161), nicht im Standardsatz: ohne Datei hat das Projekt keine Kriterien-Sets. |
 
 ### Prüfungen
@@ -42,11 +42,13 @@ Ein neues Projekt bekommt den Standardsatz, die IDs in dieser Reihenfolge über 
 - Schraffur-Muster: Vollfläche schwarz, Vollfläche hell, Schraffur 45°, Kreuzschraffur 45°, Schraffur 135° eng, Linien 0°
 - Oberflächen Beton, Mauerwerk, Dämmung, Putz, Holz, je mit der passenden mitgelieferten Textur (`beton`, `ziegel`, `daemmung`, `putz`, `holz`), damit *voll gerendert* sofort Texturen zeigt
 - Baustoffe Beton (Priorität 900), Mauerwerk (800), Dämmung (400), Putz (200) und Holz (600), mit physikalischen Werten
-- Aufbauten „Außenwand verputzt“ (Putz 1,5 cm, Mauerwerk 17,5 cm als Kern, Dämmung 16 cm, Putz 1 cm) und „Innenwand“ (Putz 1 cm, Mauerwerk 11,5 cm als Kern, Putz 1 cm)
+- Aufbauten „Außenwand verputzt“ (Putz 1,5 cm, Mauerwerk 17,5 cm als Kern, Dämmung 16 cm, Putz 1 cm) und „Innenwand“ (Putz 1 cm, Mauerwerk 11,5 cm als Kern, Putz 1 cm); Putz ist Endbearbeitung, Mauerwerk Kern, Dämmung andere Schicht ([#179](https://github.com/ghostcrawler24/Formwerk/issues/179))
 
 „Wand anlegen“ setzt `layerRef` auf den Layer „Wand“, gibt es keinen solchen, auf den ersten Layer.
 
 **Projekte aus M1 und M2** haben kein `cad/` und kein `layerRef`. Beim Öffnen ergänzt der Application Orchestrator sie über die Kernel-Änderung „CAD-Attribute ergänzen“ (`CompleteCadAttributes`): Fehlen alle sechs Dateien, schreibt sie den Standardsatz, und jedes 3D Object ohne `layerRef` bekommt den Layer „Wand“ (sonst den ersten Layer), neben `references`; alle anderen Felder bleiben samt Reihenfolge. Das ist kein Undo-Schritt und erscheint als Working Changes bis zum nächsten Model Commit. Ein Projekt, das beides schon hat, bleibt unverändert. Andere Validation Errors des Projekts halten das Ergänzen nicht auf, denn es behebt Fehler und erzeugt keine; nur ein Fehler, den es neu hinzufügen würde, blockiert es.
+
+**Projekte aus M3** ([#179](https://github.com/ghostcrawler24/Formwerk/issues/179)): Unabhängig davon, ob die sechs Dateien da sind, schreibt *CAD-Attribute ergänzen* in jeder Aufbau-Schicht mit `core` und ohne `kind` an derselben Stelle `kind` statt `core`: `core: true` wird `kind: "core"`, `core: false` wird `kind: "other"`. Alle anderen Felder bleiben samt Reihenfolge; auch das ist kein Undo-Schritt und erscheint als Working Changes.
 
 ### Attribut-Editoren
 
@@ -61,7 +63,7 @@ Die Parameterliste jeder Art beschreibt der Kernel (`cad_attribute_parameter_lis
 | Schraffur-Muster | Name, Art (Vollfläche, Linienscharen), Tabelle *Linienscharen* (Winkel, Abstand, Versatz; nur bei Linienscharen), Gebunden an (Papier, Modell), Vorder- und Hintergrundstift (leer = transparent), Deckkraft in % |
 | Oberflächen | Name, Farbe, Textur (leer oder eine mitgelieferte), Texturbreite und -höhe, Rauheit, Metall, Transparenz; seit [#188](https://github.com/ghostcrawler24/Formwerk/issues/188) *Transparenz aus der Textur* (`textureAlpha`, Schalter, nur sichtbar mit Textur, nach der Texturhöhe), *Leuchtfarbe* (`emission.color`) und *Leuchtstärke* (`emission.strength`) am Ende |
 | Baustoffe | Name, Schnittschraffur, Vorder- und Hintergrundstift, Oberfläche, Verschneidungspriorität, optional Wärmeleitfähigkeit, Rohdichte, Wärmekapazität |
-| Aufbauten | Name, Tabelle *Schichten* (Baustoff, Dicke, Kern) von links nach rechts; darunter die berechnete Gesamtdicke |
+| Aufbauten | Name, Tabelle *Schichten* (Baustoff, Dicke, Schichtart: Kern, andere Schicht oder Endbearbeitung, seit [#179](https://github.com/ghostcrawler24/Formwerk/issues/179); eine neue Zeile ist Kern) von links nach rechts; darunter die berechnete Gesamtdicke |
 
 Kriterien-Sets (`criteriaSet`, [#161](https://github.com/ghostcrawler24/Formwerk/issues/161)) haben keinen Editor im Menü *Attribute*; man speichert, benennt und löscht sie im Panel *Suchen & Auswählen*. Ihre Parameterliste ist *Name* und die Tabelle *Kriterien* (`criteria`) mit den Spalten *Feld* (`field`, Auswahl), *Vergleich* (`operator`, Auswahl) und *Wert* (`value`, Art `criterionValue`: Zahl oder Text, leer = `null`). Ein neues Set beginnt als „Neues Kriterien-Set“ ohne Kriterien.
 
@@ -215,7 +217,7 @@ Eine Wand oder Decke mit direkter Dicke (`thickness` + `materialRef`) verhält s
 **Seit 21.10.2026** (MB1–MB4, [Archicad-Kernfunktionen](../archicad-funktionen.md)):
 
 - **Verwenden mit:** pro Aufbau Wand, Decke und/oder Dach; die Auswahlliste eines Werkzeugs zeigt nur passende Aufbauten.
-- **Schichtart:** statt Kern ja/nein drei Arten wie in Archicad: **Kern**, **andere Schicht**, **Endbearbeitung**. Sie steuert, wie Schichten an Anschlüssen verschneiden (Endbearbeitung läuft nicht durch den Kern), und die Darstellung „nur Kern“ der [Modellansichtsoptionen](../plaene/plaene-README.md#darstellung-nach-archicad).
+- **Schichtart:** statt Kern ja/nein drei Arten wie in Archicad: **Kern**, **andere Schicht**, **Endbearbeitung**. Sie steuert, wie Schichten an Anschlüssen verschneiden (Endbearbeitung läuft nicht durch den Kern), und die Darstellung „nur Kern“ der [Modellansichtsoptionen](../plaene/plaene-README.md#darstellung-nach-archicad). **Gebaut** seit [#179](https://github.com/ghostcrawler24/Formwerk/issues/179): Feld `kind` (`core`, `other`, `finish`) je Schicht, Spalte *Schichtart* im Aufbau-Editor, in den typisierten Wandparametern (`WallLayer::kind`; eine Wand mit direkter Dicke ist eine Kern-Schicht) und an L-Ecke und T-Anschluss (siehe [Wand](wand.md), Ecken und Anschlüsse). Die Darstellung „nur Kern“ kommt mit M14.
 - **Schichtlinien und Endlinien:** pro Grenze zwischen zwei Schichten ein Stift und ein [Linientyp](#linientypen), pro Schicht ein Stift für die Endlinie am Bauteilende. Im Aufbau eingestellt, am Element überschreibbar.
 - **Editor:** bis M4 eine Tabelle; mit dem visuellen Popup von M4 eine Grafik des Schnitts, in der man Schichten zieht und Dicken ändert.
 

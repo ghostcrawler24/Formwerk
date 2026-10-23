@@ -17,7 +17,9 @@ use serde_json::Value;
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::representation::{cad_entries, string_field};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
-use crate::{BUILTIN_TEXTURES, CadAttributeKind, Criterion, ProjectRecord, ProjectSnapshot};
+use crate::{
+    BUILTIN_TEXTURES, CadAttributeKind, Criterion, LayerKind, ProjectRecord, ProjectSnapshot,
+};
 
 /// Checks every CAD Attribute file of `snapshot`.
 pub(crate) fn validate_cad_records(
@@ -474,8 +476,18 @@ impl EntryCheck<'_> {
                     "{prefix}thickness must be a number greater than zero"
                 ));
             }
-            if !layer.get("core").is_some_and(Value::is_boolean) {
-                self.error(format_args!("{prefix}core must be true or false"));
+            // `core` of M3 instead of `kind`: „CAD-Attribute ergänzen“ replaces it (#179).
+            if string_field(layer, "kind")
+                .and_then(LayerKind::from_value)
+                .is_none()
+            {
+                if layer.get("kind").is_none() && layer.get("core").is_some() {
+                    self.error(format_args!(
+                        "{prefix}has core instead of kind (core, other or finish)"
+                    ));
+                } else {
+                    self.error(format_args!("{prefix}kind must be core, other or finish"));
+                }
             }
             self.reference(
                 layer,

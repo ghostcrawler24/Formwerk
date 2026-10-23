@@ -107,6 +107,37 @@ impl CadAttributeKind {
     }
 }
 
+/// Schichtart of a layer of an Assembly, its field `kind` (#179). At an L corner and a T
+/// joint a core layer wins against a finish whatever their intersection priorities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LayerKind {
+    /// Kern (`core`), e.g. the masonry.
+    Core,
+    /// Andere Schicht (`other`), e.g. the insulation.
+    Other,
+    /// Endbearbeitung (`finish`), e.g. the plaster.
+    Finish,
+}
+
+impl LayerKind {
+    /// Every kind, in the order the editor offers them.
+    pub const ALL: [LayerKind; 3] = [LayerKind::Core, LayerKind::Other, LayerKind::Finish];
+
+    /// Value of the field `kind`: `core`, `other` or `finish`.
+    pub fn value(self) -> &'static str {
+        match self {
+            LayerKind::Core => "core",
+            LayerKind::Other => "other",
+            LayerKind::Finish => "finish",
+        }
+    }
+
+    /// The kind whose [`LayerKind::value`] is `value`.
+    pub fn from_value(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.value() == value)
+    }
+}
+
 /// Name of the Layer that „Wand anlegen“ and the completion of an old project use.
 pub(crate) const WALL_LAYER_NAME: &str = "Wand";
 
@@ -262,23 +293,23 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         ),
     ];
 
-    let layer_of = |material: &str, thickness: f64, core: bool| json!({ "materialRef": material, "thickness": thickness, "core": core });
+    let layer_of = |material: &str, thickness: f64, kind: LayerKind| json!({ "materialRef": material, "thickness": thickness, "kind": kind.value() });
     let assembly_entries = vec![
         json!({
             "id": assemblies[0], "name": "Außenwand verputzt",
             "layers": [
-                layer_of(plaster, 0.015, false),
-                layer_of(masonry, 0.175, true),
-                layer_of(insulation, 0.16, false),
-                layer_of(plaster, 0.01, false),
+                layer_of(plaster, 0.015, LayerKind::Finish),
+                layer_of(masonry, 0.175, LayerKind::Core),
+                layer_of(insulation, 0.16, LayerKind::Other),
+                layer_of(plaster, 0.01, LayerKind::Finish),
             ]
         }),
         json!({
             "id": assemblies[1], "name": "Innenwand",
             "layers": [
-                layer_of(plaster, 0.01, false),
-                layer_of(masonry, 0.115, true),
-                layer_of(plaster, 0.01, false),
+                layer_of(plaster, 0.01, LayerKind::Finish),
+                layer_of(masonry, 0.115, LayerKind::Core),
+                layer_of(plaster, 0.01, LayerKind::Finish),
             ]
         }),
     ];
@@ -326,8 +357,10 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
 
 /// „CAD-Attribute ergänzen“ for a project from M1 or M2: the standard set if the project has
 /// none of the six files under `cad/`, and `layerRef` with [`wall_layer`] for every 3D
-/// Object without one, beside its `references`; then `id-counters.json` if IDs were given
-/// out. Nothing for a project that has both. Other fields of a record keep their order.
+/// Object without one, beside its `references`; for a project from M3 `kind` in place of
+/// `core` of every Assembly layer ([`complete_layer_kinds`]); then `id-counters.json` if IDs
+/// were given out. Nothing for a project that has all of it. Other fields of a record keep
+/// their order.
 pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<ChangedRecord> {
     let mut ids = IdAssignment::new(snapshot);
     let has_cad_files = CadAttributeKind::STANDARD
@@ -363,8 +396,43 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
             ));
         }
     }
+    records.extend(complete_layer_kinds(snapshot));
     records.extend(ids.changed_record());
     records
+}
+
+/// `kind` in place of `core` for every layer of an Assembly with `core` `true` or `false` and
+/// without `kind`, as M3 wrote them (#179): `true` becomes `core`, `false` `other`. Every
+/// other field keeps its order; `None` if no layer has `core`.
+fn complete_layer_kinds(snapshot: &ProjectSnapshot) -> Option<ChangedRecord> {
+    let path = CadAttributeKind::Assembly.record_path();
+    let mut json = snapshot.record(path)?.json()?.clone();
+    let layers = json
+        .get_mut("entries")?
+        .as_array_mut()?
+        .iter_mut()
+        .filter_map(|entry| entry.get_mut("layers")?.as_array_mut())
+        .flatten()
+        .filter_map(Value::as_object_mut);
+    let mut changed = false;
+    for layer in layers {
+        let (Some(index), Some(core), false) = (
+            layer.keys().position(|key| key == "core"),
+            layer.get("core").and_then(Value::as_bool),
+            layer.contains_key("kind"),
+        ) else {
+            continue;
+        };
+        let kind = if core {
+            LayerKind::Core
+        } else {
+            LayerKind::Other
+        };
+        layer.shift_remove("core");
+        layer.shift_insert(index, "kind".to_string(), Value::from(kind.value()));
+        changed = true;
+    }
+    changed.then(|| ChangedRecord::new(snapshot, path, Some(format_project_record(&json))))
 }
 
 /// Text of a CAD Attribute file with `entries`.

@@ -21,6 +21,7 @@ fn half_circle_wall() -> WallBody {
         reference_offset: 0.12,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
         inclination: 0.0,
     }
 }

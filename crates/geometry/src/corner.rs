@@ -9,22 +9,26 @@
 //! through the inner corner (where the inner faces meet) and the outer corner (where the
 //! outer faces meet). If only one reaches it, that one gets it. So a layer of higher
 //! priority runs through to the outer face of the other wall, the lower one ends at it, and
-//! both walls together fill the corner without gap or overlap.
+//! both walls together fill the corner without gap or overlap. Before the priorities the
+//! Schichtart decides (#179): a core layer gets a cell against a finish, so a finish never
+//! runs into or through a core.
 //!
 //! At a T joint the end of a wall meets the body of another, the through wall: its layers
 //! cross the through wall's layers from its near face outwards, the same cells without a
 //! mitre. A layer of the butting wall reaches a cell while the through wall's layer there
-//! has a lower priority, so it ends at the near face or at the first layer of the same or
-//! higher priority; the through wall's layers it crosses are cut away there ([`Notch`]).
+//! has a lower priority (or is a finish against its core), so it ends at the near face or at
+//! the first layer of the same or higher priority; the through wall's layers it crosses are
+//! cut away there ([`Notch`]).
 //!
 //! An arc wall continues its faces as circles: which side is inside and which layer comes
 //! first follow from the tangent at its end, the corners of the cut are the crossings of
 //! the faces, lines and circles alike, and a layer ending on a face of an arc wall ends on
 //! an arc.
 
+use std::cmp::Ordering;
 use std::f64::consts::{PI, TAU};
 
-use crate::{Profile, Segment, WallBody, WallEnd, WallTee};
+use crate::{LayerKind, Profile, Segment, WallBody, WallEnd, WallTee};
 
 /// Largest distance between the two end points of a corner, smallest sine of the angle
 /// between the two walls, and the distance (metres) within which points count as the same.
@@ -843,16 +847,15 @@ fn corner_cut(
         for (column, &partner_layer) in partner_layers.iter().enumerate() {
             let own_reaches = column == 0 || owners[layer][column - 1] == Owner::Own;
             let partner_reaches = row == 0 || owners[own_layers[row - 1]][column] == Owner::Partner;
-            let own_priority = wall.layer_priority(layer);
-            let partner_priority = partner.layer_priority(partner_layer);
+            let precedence = precedence(wall, layer, partner, partner_layer);
             owners[layer][column] = if own_reaches != partner_reaches {
                 if own_reaches {
                     Owner::Own
                 } else {
                     Owner::Partner
                 }
-            } else if own_priority != partner_priority {
-                if own_priority > partner_priority {
+            } else if precedence.is_ne() {
+                if precedence.is_gt() {
                     Owner::Own
                 } else {
                     Owner::Partner
@@ -881,6 +884,19 @@ fn corner_cut(
     Some(cut)
 }
 
+/// How the layer `layer` of `wall` ranks against the layer `other_layer` of `other` in a
+/// cell: a core layer wins against a finish whatever their priorities (#179), otherwise the
+/// higher intersection priority wins; `Equal` for the same priority.
+fn precedence(wall: &WallBody, layer: usize, other: &WallBody, other_layer: usize) -> Ordering {
+    match (wall.layer_kind(layer), other.layer_kind(other_layer)) {
+        (LayerKind::Core, LayerKind::Finish) => Ordering::Greater,
+        (LayerKind::Finish, LayerKind::Core) => Ordering::Less,
+        _ => wall
+            .layer_priority(layer)
+            .cmp(&other.layer_priority(other_layer)),
+    }
+}
+
 /// Whether `wall` has an inclined axis or leans; such walls overlap at their joints in M3.
 fn leans(wall: &WallBody) -> bool {
     wall.axis_start[2] != wall.axis_end[2] || wall.inclination != 0.0
@@ -888,7 +904,7 @@ fn leans(wall: &WallBody) -> bool {
 
 /// The cut of the end `end` of `wall` (with the axis `body`) against the body of `through`
 /// at a T joint: each layer of the wall reaches through the layers of `through` from its
-/// near face while theirs have a lower intersection priority. `None` if the end does not
+/// near face while it ranks above theirs ([`precedence`]). `None` if the end does not
 /// lie on the axis of `through` strictly between its ends, the walls run parallel there,
 /// one of them has an inclined axis, leans or has no layer.
 fn tee_cut(wall: &WallBody, body: &Body, end: WallEnd, through: &WallBody) -> Option<CornerCut> {
@@ -925,12 +941,11 @@ fn tee_cut(wall: &WallBody, body: &Body, end: WallEnd, through: &WallBody) -> Op
     }
     let owners = (0..wall.layer_thicknesses.len())
         .map(|layer| {
-            let priority = wall.layer_priority(layer);
             let mut reaches = true;
             through_layers
                 .iter()
                 .map(|&through_layer| {
-                    reaches &= through.layer_priority(through_layer) < priority;
+                    reaches &= precedence(wall, layer, through, through_layer).is_gt();
                     if reaches { Owner::Own } else { Owner::Partner }
                 })
                 .collect()

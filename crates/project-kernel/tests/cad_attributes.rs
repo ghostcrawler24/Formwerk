@@ -159,6 +159,20 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
         assemblies[0]["id"], "assembly-001",
         "IDs are given out from the counters"
     );
+    // Plaster is a finish, masonry the core, insulation another layer (#179).
+    let layer_kinds = |assembly: &Value| {
+        assembly["layers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|layer| layer["kind"].as_str().unwrap_or("none").to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        layer_kinds(&assemblies[0]),
+        ["finish", "core", "other", "finish"]
+    );
+    assert_eq!(layer_kinds(&assemblies[1]), ["finish", "core", "finish"]);
 
     let counters = &read_json(root, "id-counters.json")["counters"];
     assert_eq!(counters["layer"], 1);
@@ -423,6 +437,52 @@ fn completing_a_project_that_has_its_cad_attributes_and_layers_changes_nothing()
     assert_eq!(fixture.files(), before);
 }
 
+#[test]
+fn completing_a_project_from_m3_replaces_core_by_the_layer_kind_in_its_place() {
+    let fixture = new_project();
+    let path = "cad/assemblies.json";
+    // The Assemblies as M3 wrote them, with `core`; one layer has a field of a later version
+    // after it, one has it first.
+    edit(&fixture, path, |json| {
+        json["entries"] = serde_json::json!([
+            {
+                "id": "assembly-001", "name": "Außenwand verputzt",
+                "layers": [
+                    { "materialRef": "material-004", "thickness": 0.015, "core": false, "future": [1, 2] },
+                    { "materialRef": "material-002", "thickness": 0.175, "core": true }
+                ]
+            },
+            {
+                "id": "assembly-002", "name": "Innenwand",
+                "layers": [{ "core": true, "materialRef": "material-002", "thickness": 0.115 }]
+            }
+        ]);
+    });
+    let m3 = std::fs::read_to_string(fixture.path().join(path)).unwrap();
+
+    let outcome = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    let changed = outcome
+        .changed_records()
+        .iter()
+        .map(|record| record.path().to_path_buf())
+        .collect::<Vec<_>>();
+    assert_eq!(changed, [Path::new(path)]);
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join(path)).unwrap(),
+        m3.replace("\"core\": false", "\"kind\": \"other\"")
+            .replace("\"core\": true", "\"kind\": \"core\""),
+        "`kind` takes the place of `core`, everything else stays"
+    );
+    assert_eq!(errors(fixture.path()), Vec::<(String, String)>::new());
+}
+
 // --- Validation -----------------------------------------------------------------------
 
 /// A new project in a fresh folder, with the standard set.
@@ -529,7 +589,7 @@ fn every_entry_is_checked_for_the_format_of_its_kind() {
     edit(&fixture, "cad/assemblies.json", |json| {
         let assemblies = json["entries"].as_array_mut().unwrap();
         assemblies[0]["layers"][1]["thickness"] = 0.into();
-        assemblies[0]["layers"][2]["core"] = "nein".into();
+        assemblies[0]["layers"][2]["kind"] = "nein".into();
         assemblies[1]["layers"] = serde_json::json!([]);
     });
 
@@ -555,9 +615,24 @@ fn every_entry_is_checked_for_the_format_of_its_kind() {
             "Building Material material-002 physical values must be numbers of at least 0",
             "Building Material material-003 cutForegroundPen must be a pen number",
             "Assembly assembly-001 layer 2 thickness must be a number greater than zero",
-            "Assembly assembly-001 layer 3 core must be true or false",
+            "Assembly assembly-001 layer 3 kind must be core, other or finish",
             "Assembly assembly-002 layers must contain at least one layer",
         ]
+    );
+}
+
+#[test]
+fn a_layer_with_core_instead_of_kind_is_an_error() {
+    let fixture = new_project();
+    edit(&fixture, "cad/assemblies.json", |json| {
+        let layer = json["entries"][1]["layers"][1].as_object_mut().unwrap();
+        layer.remove("kind");
+        layer.insert("core".to_string(), true.into());
+    });
+
+    assert_eq!(
+        error_messages(&fixture),
+        ["Assembly assembly-002 layer 2 has core instead of kind (core, other or finish)"]
     );
 }
 

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use project_kernel::{
-    DerivedOutputKind, ProjectSnapshot, ReferenceSide, ValidationSeverity, WallParameters,
-    derive_project_outputs, derive_wall_parameters, load_project, validate_project,
+    DerivedOutputKind, LayerKind, ProjectSnapshot, ReferenceSide, ValidationSeverity,
+    WallParameters, derive_project_outputs, derive_wall_parameters, load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -66,21 +66,21 @@ fn walls_with_direct_thickness_and_with_assembly_reference_have_typed_parameters
                 Some("material-white-plaster"),
                 Some("surface-plaster"),
                 200,
-                false
+                LayerKind::Finish
             ),
             (
                 0.2,
                 Some("material-concrete"),
                 Some("surface-concrete"),
                 900,
-                true
+                LayerKind::Core
             ),
             (
                 0.015,
                 Some("material-white-plaster"),
                 Some("surface-plaster"),
                 200,
-                false
+                LayerKind::Finish
             ),
         ]
     );
@@ -93,7 +93,7 @@ fn walls_with_direct_thickness_and_with_assembly_reference_have_typed_parameters
             Some("material-white-plaster"),
             Some("surface-plaster"),
             200,
-            true
+            LayerKind::Core
         )]
     );
     // Bounding box and quantities use the total thickness.
@@ -470,9 +470,9 @@ fn a_layer_boundary_the_assembly_no_longer_has_is_a_validation_error() {
         "cad/assemblies.json",
         changed(
             assemblies,
-            r#"{ "materialRef": "material-concrete", "thickness": 0.2, "core": true },
-        { "materialRef": "material-white-plaster", "thickness": 0.015, "core": false }"#,
-            r#"{ "materialRef": "material-concrete", "thickness": 0.2, "core": true }"#,
+            r#"{ "materialRef": "material-concrete", "thickness": 0.2, "kind": "core" },
+        { "materialRef": "material-white-plaster", "thickness": 0.015, "kind": "finish" }"#,
+            r#"{ "materialRef": "material-concrete", "thickness": 0.2, "kind": "core" }"#,
         ),
     );
     let snapshot = load_project(fixture.path()).expect("test project should load");
@@ -515,7 +515,10 @@ fn a_wall_with_direct_thickness_and_without_building_material_is_one_layer_witho
     let walls = derive_wall_parameters(&snapshot);
 
     assert_eq!(walls.len(), 1);
-    assert_eq!(layer_values(&walls[0]), [(0.3, None, None, 0, true)]);
+    assert_eq!(
+        layer_values(&walls[0]),
+        [(0.3, None, None, 0, LayerKind::Core)]
+    );
     assert_eq!(walls[0].thickness(), 0.3);
 }
 
@@ -690,9 +693,9 @@ fn cache_key_changes_with_the_connected_walls_and_their_building_materials() {
     );
 }
 
-type LayerValues<'a> = (f64, Option<&'a str>, Option<&'a str>, u32, bool);
+type LayerValues<'a> = (f64, Option<&'a str>, Option<&'a str>, u32, LayerKind);
 
-/// Thickness, Building Material, its Surface, priority and core of each layer.
+/// Thickness, Building Material, its Surface, priority and Schichtart of each layer.
 fn layer_values(wall: &WallParameters) -> Vec<LayerValues<'_>> {
     wall.layers()
         .iter()
@@ -702,7 +705,7 @@ fn layer_values(wall: &WallParameters) -> Vec<LayerValues<'_>> {
                 layer.material(),
                 layer.surface(),
                 layer.priority(),
-                layer.core(),
+                layer.kind(),
             )
         })
         .collect()

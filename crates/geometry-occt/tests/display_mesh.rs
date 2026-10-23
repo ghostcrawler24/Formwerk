@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, Profile, Segment, Solid, SolidDefect,
-    WallBody, contract, wall_meshes,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Profile, Segment, Solid,
+    SolidDefect, WallBody, contract, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
@@ -117,6 +117,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         reference_offset: 0.1,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: vec![LayerKind::Core],
         inclination: 0.0,
     };
     let snapshot = snapshot_with_wall(&wall);
@@ -151,6 +152,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
             reference_offset,
             corners: Vec::new(),
             tees: Vec::new(),
+            layer_kinds: vec![LayerKind::Core],
             inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
@@ -181,6 +183,7 @@ fn inclined_walls_match_kernel_bounds_and_volume() {
             inclination,
             corners: Vec::new(),
             tees: Vec::new(),
+            layer_kinds: vec![LayerKind::Core],
         };
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
@@ -210,6 +213,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
             reference_offset,
             corners: Vec::new(),
             tees: Vec::new(),
+            layer_kinds: vec![LayerKind::Core],
             inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
@@ -857,6 +861,7 @@ fn second_wall(entity_id: &str) -> WallBody {
         reference_offset: 0.12,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: vec![LayerKind::Core],
         inclination: 0.0,
     }
 }

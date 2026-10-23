@@ -30,6 +30,7 @@ fn wall(inclination: f64) -> WallBody {
         layer_priorities: Vec::new(),
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
     }
 }
 

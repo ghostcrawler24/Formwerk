@@ -202,8 +202,21 @@ fn the_layers_of_an_assembly_come_as_rows_of_a_table_with_its_columns() {
         [
             ("materialRef", ParameterKind::CadAttribute),
             ("thickness", ParameterKind::Length),
-            ("core", ParameterKind::Switch)
+            ("kind", ParameterKind::Choice)
         ]
+    );
+    assert_eq!(
+        layers.columns[2]
+            .options
+            .iter()
+            .map(|option| (option.value.as_str(), option.label.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("core", "Kern"),
+            ("other", "andere Schicht"),
+            ("finish", "Endbearbeitung")
+        ],
+        "the Schichtart of a layer (#179)"
     );
     assert_eq!(
         layers.columns[0]
