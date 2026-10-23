@@ -7,7 +7,7 @@ Erweiterungen für Git und review:
 - bei jedem View fenster egal ob 2D oder 3D muss der branch gespeichert werden. wenn man auf verschiedenen branches kann man beide stände in verschiedenen view offen halten und auch als Ausschnitt speichern anschlischen in einen Plan/Layout plazieren.
     - wann man mehrere view offen hat von verschiedenen branches kann man dies wie aktuell mit der Entwurf darstellung in verschiedenen farben anzeigen lassen zur unterscheidung
 - Beschreibung pro commits
-    - *23.10.2026 → M8 (Review, Kommentare, Notizblock, Branch pro View, Commit-Beschreibung), M9 (Kommentar mit GitHub-Issue), M14 (Saved View mit Branch auf Layout); Erweiterungen in `docs/plan.md`, Doku: Git-Struktur, Review und Kommentare*
+    - *23.10.2026 → M8 (Vergleichsansicht, Kommentare, Notizblock, Branch pro View, Commit-Beschreibung), M9 (Kommentar mit GitHub-Issue), M14 (Saved View mit Branch auf Layout); Erweiterungen in `docs/plan.md`, Doku: Git-Struktur, Vergleich und Kommentare*
 
 Verbesserungen 3.5:
 - UI Darstellung:

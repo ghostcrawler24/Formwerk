@@ -84,14 +84,14 @@ Formwerk mergt **nach Bedeutung, nicht nach Textzeilen** wie Git. Der Project Ke
 - **Keine Reservierung** wie in Archicad-Teamwork (J1): Parallel arbeiten alle auf Branches, Konflikte löst der Merge.
 - **Änderungsliste im Plankopf** kommt aus den Index-Commits eines Layouts (Tag und Änderungstext), sie wird nicht gespeichert (H4, siehe [Planindex](../plaene/plaene-README.md#planindex)).
 
-## Review und Kommentare
+## Vergleich und Kommentare
 
 **Stand:** Beschlossen am 23.10.2026 (aus `verbesserungen_PW.md`), nicht gebaut; kommt mit M8, die Verknüpfung mit GitHub-Issues mit M9 und Saved Views mit Branch auf Layouts mit M14.
 
-- **Review-Modus:** färbt den Vergleich zweier Stände im Grundriss und in 3D. Unverändertes (Bestand) erscheint schwarz/grau, **gelöscht orange**, **hinzugefügt blau**. Ein **geändertes** Bauteil zeigt standardmäßig alten und neuen Stand überlagert (alt in der Farbe für gelöscht, neu in der für hinzugefügt); per Schalter stattdessen nur den neuen Stand in einer dritten Farbe (**violett**). Die Farben sind in der Arbeitsumgebung änderbar. Sie sind bewusst andere als die des Umbau-Filters nach SIA (siehe [Pläne](../plaene/plaene-README.md#darstellung-nach-archicad)).
+- **Vergleichsansicht** (Compare Mode): färbt den Vergleich zweier Stände im Grundriss und in 3D. Unverändertes (Bestand) erscheint schwarz/grau, **gelöscht orange**, **hinzugefügt blau**. Ein **geändertes** Bauteil zeigt standardmäßig alten und neuen Stand überlagert (alt in der Farbe für gelöscht, neu in der für hinzugefügt); per Schalter stattdessen nur den neuen Stand in einer dritten Farbe (**violett**). Die Farben sind in der Arbeitsumgebung änderbar. Sie sind bewusst andere als die des Umbau-Filters nach SIA (siehe [Pläne](../plaene/plaene-README.md#darstellung-nach-archicad)).
 - **Basis frei wählbar:** Standard sind die Working Changes gegen den letzten Commit; wählbar sind der aktuelle Branch gegen einen anderen Branch oder gegen einen Commit aus dem Verlauf. Grundlage ist die Change Summary pro Bauteil und Parameter (M8, *Kernel anpassen*).
 - **Kommentare** wie in Word: An ein Bauteil lässt sich ein Kommentar heften und darauf antworten (Thread), um Änderungen zu besprechen; erledigt markieren statt löschen. Threads liegen **im Projekt** als eigene Project Records (eine Datei pro Thread, Ordner im Spec festzulegen), sind versioniert und mergen pro Thread. Mit M9 lässt sich ein Thread mit einem GitHub-Issue verknüpfen.
-- **Notizblock:** Im Review-Modus ein- und ausblendbar; einfache Notizen, z. B. aus einer Sitzung, mit Verweisen auf Bauteile in der Schreibweise `#wall-001` (ein Klick wählt das Bauteil aus, wie bei Issues). Liegt im Projekt.
+- **Notizblock:** In der Vergleichsansicht ein- und ausblendbar; einfache Notizen, z. B. aus einer Sitzung, mit Verweisen auf Bauteile in der Schreibweise `#wall-001` (ein Klick wählt das Bauteil aus, wie bei Issues). Liegt im Projekt.
 - **Branch pro View:** Jede View, 2D oder 3D, hält ihren Model Branch. Views verschiedener Branches sind gleichzeitig offen (z. B. in Split-Views), jede mit farbiger Kennung; eine View kann zusätzlich weitere Branches **überlagern**, jeder in eigener Farbe (wie Trace & Reference). Als Saved View aufs Layout: siehe [Saved Views](../plaene/plaene-README.md#saved-views).
 - **Commit mit Beschreibung:** Der Dialog des Model Commit hat eine Titelzeile und eine mehrzeilige **Beschreibung**; sie steht in der Nachricht zwischen Titel und dem Abschnitt `Warnungen:`. Der Verlauf zeigt den Titel, die Beschreibung beim Aufklappen.
 
