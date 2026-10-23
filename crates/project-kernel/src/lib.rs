@@ -55,7 +55,8 @@ pub use cad_attribute_change::{
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
-    ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
+    ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewWall, ProjectChange,
+    apply_change, apply_change_from, check_change,
 };
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,

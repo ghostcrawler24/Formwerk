@@ -4,6 +4,9 @@
 //! validated there. Only a state without Validation Error is written, all of its records or
 //! none; a blocked change leaves every file unchanged. An already invalid project therefore
 //! accepts no change until its errors are fixed. Validation Warnings never block.
+//!
+//! Checking a change (Prüfen ohne Anwenden) is the same up to writing: it works on a state in
+//! memory and gives the state after it, on which the next change can be checked.
 
 use std::path::{Path, PathBuf};
 
@@ -359,7 +362,8 @@ impl ChangeOutcome {
     }
 }
 
-/// Applies `change` to the project in the folder `project`, as it is on disk now.
+/// Applies `change` to the project in the folder `project`, as it is on disk now, as a change
+/// of the user ([`ChangeSource::User`]).
 ///
 /// The returned report always describes the project state with the change. An `Err` means the
 /// project could not be read, the change is invalid (and was not validated) or could not be
@@ -368,87 +372,160 @@ pub fn apply_change(
     project: impl AsRef<Path>,
     change: &ProjectChange,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
+    apply_change_from(project, change, &ChangeSource::User)
+}
+
+/// [`apply_change`] with the Herkunft `source` of the change: checks it like
+/// [`check_change`] on the project as it is on disk now and writes the state after it only
+/// when it is accepted.
+pub fn apply_change_from(
+    project: impl AsRef<Path>,
+    change: &ProjectChange,
+    source: &ChangeSource,
+) -> Result<ChangeOutcome, ProjectKernelError> {
     let snapshot = load_project(project)?;
+    let (outcome, _) = check_change(&snapshot, change, source)?.into_parts();
+    if outcome.status == ChangeStatus::Accepted {
+        write_changed_records(snapshot.root(), &outcome.changed_records)?;
+    }
+    Ok(outcome)
+}
+
+/// Where a change comes from: the Herkunft, which [`apply_change_from`] and [`check_change`]
+/// take.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChangeSource {
+    /// The user, through the UI or any other way than the AI.
+    User,
+    /// The AI, with the IDs of the Project Entities the user allowed it to change once
+    /// („einmalig erlauben“). The list has no effect yet.
+    Ai { allowed_once: Vec<String> },
+}
+
+/// Result of [`check_change`]: the outcome [`apply_change`] would give, and the project
+/// state after the change in memory when it is accepted.
+#[derive(Debug, Clone)]
+pub struct ChangeCheck {
+    outcome: ChangeOutcome,
+    after: Option<ProjectSnapshot>,
+}
+
+impl ChangeCheck {
+    /// A blocked change with the validation `report`, without a state after it.
+    fn blocked(report: ValidationReport) -> Self {
+        Self {
+            outcome: ChangeOutcome::blocked(report),
+            after: None,
+        }
+    }
+
+    /// The same [`ChangeOutcome`] as [`apply_change`] on a project folder with this state,
+    /// with status, report, changed records, Change Entries and Undo/Redo.
+    pub fn outcome(&self) -> &ChangeOutcome {
+        &self.outcome
+    }
+
+    /// The project state with the change, built in memory as if it had been loaded after
+    /// applying it; `None` when blocked. The next change of a sequence is checked on it, a
+    /// blocked one leaves the state before.
+    pub fn after(&self) -> Option<&ProjectSnapshot> {
+        self.after.as_ref()
+    }
+
+    pub fn into_parts(self) -> (ChangeOutcome, Option<ProjectSnapshot>) {
+        (self.outcome, self.after)
+    }
+}
+
+/// Prüfen ohne Anwenden: checks `change` with the Herkunft `source` on the project state
+/// `snapshot` exactly as [`apply_change_from`] does, without writing anything.
+///
+/// An `Err` means the change is invalid (and was not validated), not that it was blocked.
+pub fn check_change(
+    snapshot: &ProjectSnapshot,
+    change: &ProjectChange,
+    _source: &ChangeSource,
+) -> Result<ChangeCheck, ProjectKernelError> {
     let (new_entity_ids, changed_records) = match change {
-        ProjectChange::CreateWall(wall) => create_wall(&snapshot, wall),
+        ProjectChange::CreateWall(wall) => create_wall(snapshot, wall),
         ProjectChange::MoveObjects { entity_ids, offset } => {
-            move_objects(&snapshot, entity_ids, *offset).map(|records| (Vec::new(), records))
+            move_objects(snapshot, entity_ids, *offset).map(|records| (Vec::new(), records))
         }
         ProjectChange::MoveCorner(corner_move) => {
-            move_corner(&snapshot, corner_move).map(|records| (Vec::new(), records))
+            move_corner(snapshot, corner_move).map(|records| (Vec::new(), records))
         }
-        ProjectChange::SplitWall(split) => split_wall(&snapshot, split),
+        ProjectChange::SplitWall(split) => split_wall(snapshot, split),
         ProjectChange::DeleteObjects(ids) => {
-            delete_objects(&snapshot, ids).map(|records| (Vec::new(), records))
+            delete_objects(snapshot, ids).map(|records| (Vec::new(), records))
         }
         ProjectChange::ChangeObjectParameters {
             entity_ids,
             settings,
-        } => change_object_parameters(&snapshot, entity_ids, settings)
+        } => change_object_parameters(snapshot, entity_ids, settings)
             .map(|records| (Vec::new(), records)),
         ProjectChange::ChangeProjectSettings(settings) => {
-            change_project_settings(&snapshot, settings).map(|records| (Vec::new(), records))
+            change_project_settings(snapshot, settings).map(|records| (Vec::new(), records))
         }
-        ProjectChange::ChangeCadAttributes(edits) => change_cad_attributes(&snapshot, edits),
+        ProjectChange::ChangeCadAttributes(edits) => change_cad_attributes(snapshot, edits),
         ProjectChange::JoinCorners(wall_ids) => {
-            join_corners(&snapshot, wall_ids).map(|records| (Vec::new(), records))
+            join_corners(snapshot, wall_ids).map(|records| (Vec::new(), records))
         }
-        ProjectChange::ChangeStoreys(storeys) => change_storeys(&snapshot, storeys),
+        ProjectChange::ChangeStoreys(storeys) => change_storeys(snapshot, storeys),
         ProjectChange::SwitchReferenceSides(wall_ids) => {
-            switch_reference_sides(&snapshot, wall_ids).map(|records| (Vec::new(), records))
+            switch_reference_sides(snapshot, wall_ids).map(|records| (Vec::new(), records))
         }
         ProjectChange::OffsetWall { wall_id, distance } => {
-            offset_wall(&snapshot, wall_id, *distance).map(|records| (Vec::new(), records))
+            offset_wall(snapshot, wall_id, *distance).map(|records| (Vec::new(), records))
         }
         ProjectChange::MoveToStoreys {
             entity_ids,
             storeys,
             copy,
-        } => move_to_storeys(&snapshot, entity_ids, storeys, *copy),
-        ProjectChange::TransformObjects(transform) => transform_objects(&snapshot, transform),
-        ProjectChange::TrimWall(trim) => trim_wall(&snapshot, trim),
+        } => move_to_storeys(snapshot, entity_ids, storeys, *copy),
+        ProjectChange::TransformObjects(transform) => transform_objects(snapshot, transform),
+        ProjectChange::TrimWall(trim) => trim_wall(snapshot, trim),
         ProjectChange::SplitObjects { entity_ids, line } => {
-            split_objects(&snapshot, entity_ids, *line)
+            split_objects(snapshot, entity_ids, *line)
         }
         ProjectChange::CurveWall(curve) => {
-            curve_wall(&snapshot, curve).map(|records| (Vec::new(), records))
+            curve_wall(snapshot, curve).map(|records| (Vec::new(), records))
         }
         ProjectChange::RestoreRecords(restorations) => {
-            restore_records(&snapshot, restorations).map(|records| (Vec::new(), records))
+            restore_records(snapshot, restorations).map(|records| (Vec::new(), records))
         }
-        ProjectChange::CompleteCadAttributes => {
-            Ok((Vec::new(), complete_cad_attributes(&snapshot)))
-        }
-        ProjectChange::CreateWalls { walls, chain } => create_walls(&snapshot, walls, *chain),
+        ProjectChange::CompleteCadAttributes => Ok((Vec::new(), complete_cad_attributes(snapshot))),
+        ProjectChange::CreateWalls { walls, chain } => create_walls(snapshot, walls, *chain),
         ProjectChange::AdjustWalls(adjust) => {
-            adjust_walls(&snapshot, adjust).map(|records| (Vec::new(), records))
+            adjust_walls(snapshot, adjust).map(|records| (Vec::new(), records))
         }
     }?;
 
     let after = snapshot.with_changes(&changed_records);
     let report = validate_project(&after);
     let blocked = match change {
-        ProjectChange::CompleteCadAttributes => adds_errors(&validate_project(&snapshot), &report),
+        ProjectChange::CompleteCadAttributes => adds_errors(&validate_project(snapshot), &report),
         _ => !report.is_success(),
     };
     if blocked {
-        return Ok(ChangeOutcome::blocked(report));
+        return Ok(ChangeCheck::blocked(report));
     }
 
-    let entries = change_summary(&snapshot, &after, &report).into_entries();
-    if let Some(error) = locked_object_error(change, &snapshot, &after, &entries) {
-        return Ok(ChangeOutcome::blocked(report.with_error(error)));
+    let entries = change_summary(snapshot, &after, &report).into_entries();
+    if let Some(error) = locked_object_error(change, snapshot, &after, &entries) {
+        return Ok(ChangeCheck::blocked(report.with_error(error)));
     }
-    write_changed_records(snapshot.root(), &changed_records)?;
     let (undo, redo) = undo_and_redo(&changed_records);
-    Ok(ChangeOutcome {
-        status: ChangeStatus::Accepted,
-        report,
-        changed_records,
-        new_entity_ids,
-        entries,
-        undo: Some(undo),
-        redo: Some(redo),
+    Ok(ChangeCheck {
+        outcome: ChangeOutcome {
+            status: ChangeStatus::Accepted,
+            report,
+            changed_records,
+            new_entity_ids,
+            entries,
+            undo: Some(undo),
+            redo: Some(redo),
+        },
+        after: Some(after),
     })
 }
 
