@@ -11,7 +11,6 @@ import {
 } from "../src/layout/contract";
 import { Shell } from "../src/layout/Shell";
 import { Statusbar } from "../src/workspace/Statusbar";
-import { Topbar } from "../src/workspace/Topbar";
 
 /** What each probe saw when it rendered last, by its name. */
 const seen = new Map<string, { props: object; contract: LayoutContract }>();
@@ -198,7 +197,7 @@ const topbar: Registration = {
   id: "topbar",
   title: "Topbar",
   place: "topbar",
-  component: <Topbar projectName="Musterhaus" onCloseProject={() => {}} />,
+  component: <span>Musterhaus</span>,
 };
 
 const statusbar: Registration = {

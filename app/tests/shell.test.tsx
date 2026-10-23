@@ -12,7 +12,7 @@ import {
   type Registration,
 } from "../src/layout/contract";
 import { Shell } from "../src/layout/Shell";
-import { findToolButton, toolButton } from "./shellButtons";
+import { chooseFromMenu, findToolButton, toolButton } from "./shellButtons";
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -44,9 +44,9 @@ test("„Projekt schließen“ closes the project in the backend and shows the s
   const closeProject = vi.spyOn(backend, "closeProject");
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  const topbar = await screen.findByRole("banner");
+  await screen.findByRole("banner");
 
-  fireEvent.click(within(topbar).getByRole("button", { name: "Projekt schließen" }));
+  await chooseFromMenu("Projekt", "Projekt schließen");
 
   expect(await screen.findByRole("heading", { name: "Zuletzt verwendet" })).toBeInTheDocument();
   expect(closeProject).toHaveBeenCalledExactlyOnceWith();

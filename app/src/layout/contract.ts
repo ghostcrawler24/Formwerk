@@ -38,7 +38,7 @@ export interface Registration {
   /** Where the component would like to be. The shell decides; the component never learns. */
   readonly place: Place;
   /**
-   * The component as an element with its props, e.g. `<Topbar projectName="Musterhaus" … />`.
+   * The component as an element with its props, e.g. `<Statusbar counters="…" />`.
    * The shell renders it as it is and adds no props.
    */
   readonly component: ReactElement;

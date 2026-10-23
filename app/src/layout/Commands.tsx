@@ -7,46 +7,58 @@ import { useDismiss } from "./useDismiss";
 
 /**
  * The commands of the shell in the topbar: every offered action of the group `command`
- * (not the tools and the input aids, see `Toolbar`).
- * Actions that name a menu are entries of it: „Projekt“, „Attribute“ and „Einstellungen“,
- * in this order and only if one of them has an entry; the others (e.g. Rückgängig) are
- * buttons after the menus ({@link ActionButton}), with `title` as the tooltip, `doubleRun`
- * on a double click and `items` as a list to fold out beside the button.
- * Without commands there is nothing.
+ * (not the tools and the input aids, see `Toolbar`) that names no menu (e.g. Rückgängig),
+ * as buttons ({@link ActionButton}), with `title` as the tooltip, `doubleRun` on a double
+ * click and `items` as a list to fold out beside the button. The actions that name a menu
+ * stand in the title bar ({@link Menus}). Without such commands there is nothing.
  */
 export function Commands() {
-  const commands = useActions().filter((action) => (action.group ?? "command") === "command");
-  const [open, setOpen] = useState<Menu | null>(null);
+  const commands = useActions().filter(
+    (action) => (action.group ?? "command") === "command" && action.menu === undefined,
+  );
   if (commands.length === 0) {
     return null;
   }
   return (
     <div className="shell-commands">
-      <nav className="topbar-menus" aria-label="Menüs">
-        {MENUS.map(({ menu, label }) => {
-          const entries = commands.filter((action) => action.menu === menu);
-          return entries.length === 0 ? null : (
-            <CommandMenu
-              key={menu}
-              label={label}
-              entries={entries}
-              open={open === menu}
-              onOpen={(isOpen) => setOpen(isOpen ? menu : null)}
-            />
-          );
-        })}
-      </nav>
-      {commands
-        .filter((action) => action.menu === undefined)
-        .map((action) => (
-          <ActionButton key={action.id} action={action} />
-        ))}
+      {commands.map((action) => (
+        <ActionButton key={action.id} action={action} />
+      ))}
     </div>
   );
 }
 
 /**
- * A menu of the topbar: a button that opens the list of its `entries` below it. Choosing an
+ * The menus of the shell in the title bar (#206): the offered actions of the group
+ * `command` that name a menu are its entries, „Projekt“, „Attribute“ and „Einstellungen“ in
+ * this order and only if one of them has an entry. Without entries there is nothing.
+ */
+export function Menus() {
+  const commands = useActions().filter((action) => (action.group ?? "command") === "command");
+  const [open, setOpen] = useState<Menu | null>(null);
+  if (!commands.some((action) => action.menu !== undefined)) {
+    return null;
+  }
+  return (
+    <nav className="topbar-menus" aria-label="Menüs">
+      {MENUS.map(({ menu, label }) => {
+        const entries = commands.filter((action) => action.menu === menu);
+        return entries.length === 0 ? null : (
+          <CommandMenu
+            key={menu}
+            label={label}
+            entries={entries}
+            open={open === menu}
+            onOpen={(isOpen) => setOpen(isOpen ? menu : null)}
+          />
+        );
+      })}
+    </nav>
+  );
+}
+
+/**
+ * A menu of the title bar: a button that opens the list of its `entries` below it. Choosing an
  * entry, Escape, the button again or a click elsewhere closes it.
  */
 function CommandMenu({

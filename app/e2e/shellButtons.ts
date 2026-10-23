@@ -42,3 +42,26 @@ export function measureReference(browser: WebdriverIO.Browser) {
     '[role="group"][aria-label="Infobox"] .infobox-field:has(> button[aria-label="Bezug weiterschalten"])';
   return { value: browser.$(`${field} > output`), next: browser.$(`${field} > button`) };
 }
+
+/** The menus in the title bar at the top of the window (#206). */
+export type MenuName = "Projekt" | "Attribute" | "Einstellungen";
+
+/** The title bar at the top of the window, with the menus and the window buttons (#206). */
+export function titleBar(browser: WebdriverIO.Browser) {
+  return browser.$('[role="group"][aria-label="Titelleiste"]');
+}
+
+/** The button of the menu `name` in the title bar. */
+export function menuButton(browser: WebdriverIO.Browser, name: MenuName) {
+  return titleBar(browser).$(`button[aria-haspopup="menu"]=${name}`);
+}
+
+/** Opens the menu `menu` in the title bar and chooses its entry `entry`. */
+export async function chooseFromMenu(
+  browser: WebdriverIO.Browser,
+  menu: MenuName,
+  entry: string,
+): Promise<void> {
+  await menuButton(browser, menu).click();
+  await browser.$(`[role="menu"][aria-label="${menu}"] [role="menuitem"]=${entry}`).click();
+}

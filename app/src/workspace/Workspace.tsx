@@ -53,7 +53,6 @@ import {
   SurfaceCatalogPanel,
 } from "./SurfaceCatalogPanel";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
-import { Topbar } from "./Topbar";
 import { UnitsProvider } from "./Units";
 import type { WallMethod } from "./WallMethods";
 import { WORK_ENVIRONMENT_DIALOG, WorkEnvironmentDialog } from "./WorkEnvironmentDialog";
@@ -272,7 +271,7 @@ export function Workspace({
   );
   return (
     <UnitsProvider units={project.units}>
-      <Shell registrations={registrations} />
+      <Shell registrations={registrations} title={project.name} />
       {toast}
     </UnitsProvider>
   );
@@ -415,8 +414,8 @@ function workspaceRegistrations({
               }))
             }
             specialSnap={inputAids.specialSnap}
+            onCloseProject={closeProject}
           />
-          <Topbar projectName={project.name} onCloseProject={closeProject} />
         </>
       ),
     },

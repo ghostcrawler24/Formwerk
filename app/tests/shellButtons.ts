@@ -9,6 +9,9 @@
  * - The reference of „Messen“ is the field „Bezug“ of the infobox, only while „Messen“ is
  *   on, with the button „Bezug weiterschalten“.
  * - Commands stay in the topbar (`getByRole("banner")`), which the tests query directly.
+ * - The menus „Projekt“, „Attribute“ and „Einstellungen“ stand in the title bar at the top
+ *   of the window, beside the window buttons (#206); it is part of the `banner` while a
+ *   project is open.
  */
 
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -96,4 +99,25 @@ const INFOBOX = { name: "Infobox" } as const;
 async function measureReference(): Promise<HTMLElement> {
   const infobox = await screen.findByRole("group", INFOBOX);
   return within(infobox).findByRole("group", { name: "Bezug" });
+}
+
+/** The menus of the title bar. */
+export type MenuName = "Projekt" | "Attribute" | "Einstellungen";
+
+const TITLE_BAR = { name: "Titelleiste" } as const;
+
+/** The title bar at the top of the window (#206); throws if it is not there. */
+export function titleBar(): HTMLElement {
+  return screen.getByRole("group", TITLE_BAR);
+}
+
+/**
+ * Opens the menu `menu` in the title bar and chooses its entry `entry`. Waits for the menu,
+ * which comes with the actions of the open project.
+ */
+export async function chooseFromMenu(menu: MenuName, entry: string): Promise<void> {
+  fireEvent.click(await within(titleBar()).findByRole("button", { name: menu }));
+  fireEvent.click(
+    within(screen.getByRole("menu", { name: menu })).getByRole("menuitem", { name: entry }),
+  );
 }

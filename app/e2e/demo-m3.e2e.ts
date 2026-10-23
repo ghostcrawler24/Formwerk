@@ -36,7 +36,7 @@ type AnyElement = ChainablePromiseElement | WebdriverIO.Element;
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
-import { toolButton, type ToolName } from "./shellButtons";
+import { titleBar, toolButton, type ToolName } from "./shellButtons";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3";
@@ -348,16 +348,23 @@ async function layout(): Promise<{ topbar: number; tool: Box; plan: Box }> {
 }
 
 /**
- * The topbar in one row of 44 px: the project, the menus, the commands and the panel
- * toggles stand in it, the infobox right below.
+ * The topbar in one row of 44 px below the title bar (#206): the menus and the window
+ * buttons stand in the title bar, the commands and the panel toggles in the row below it,
+ * the infobox right below that.
  */
 async function expectTopbarInOneRow(): Promise<void> {
   const header = browser().$("header.shell-topbar");
-  const top = (await box(header)).y;
+  const bar = await box(titleBar(browser()));
   for (const selector of [
-    "button=Projekt schließen",
     "button=Projekt",
     "button=Einstellungen",
+    'button[aria-label="Schließen"]',
+  ]) {
+    const { y, height } = await box(titleBar(browser()).$(selector));
+    expect(y + height / 2, `${selector} in the title bar`).toBeLessThan(bar.y + bar.height);
+  }
+  const top = bar.y + bar.height;
+  for (const selector of [
     "button=Rückgängig",
     "button=Model Commit",
     "button=Bezugsseite",

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
-import { findToolButton, queryToolButton } from "./shellButtons";
+import { chooseFromMenu, findToolButton, queryToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -197,7 +197,7 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
   }
 
   // The project does not keep it: opened again, 3D is simply shaded.
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Projekt schließen" }));
+  await chooseFromMenu("Projekt", "Projekt schließen");
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Wand");

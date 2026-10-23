@@ -1,10 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ClosedViews } from "./ClosedViews";
-import { Commands } from "./Commands";
+import { Commands, Menus } from "./Commands";
 import { registrationsById, type Place, type Registration } from "./contract";
 import { Infobox } from "./Infobox";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
+import { TitleBar } from "./TitleBar";
 import { Toolbar } from "./Toolbar";
 
 /**
@@ -30,9 +31,9 @@ import { Toolbar } from "./Toolbar";
  *
  * Where the offered actions stand, the shell decides: those of the group `tool` as symbols
  * in a toolbar at the left edge of the middle (`Toolbar`), those of the group `snap` (the
- * input aids) below it in the snap palette, set off by a line, the other ones (commands, with
- * the menus „Projekt“, „Attribute“ and „Einstellungen“) in the topbar after the registered
- * components there (`Commands`). When the topbar is too narrow for all of it, it wraps onto
+ * input aids) below it in the snap palette, set off by a line, the commands in the topbar
+ * after the registered components there (`Commands`), those of the menus „Projekt“,
+ * „Attribute“ and „Einstellungen“ in the title bar. When the topbar is too narrow for all of it, it wraps onto
  * a further row instead of letting parts overlap.
  *
  * The infobox (`Infobox`, the fields offered with `useInfobox`) has a row of its own at the
@@ -41,10 +42,20 @@ import { Toolbar } from "./Toolbar";
  * (a selection, another tool) and the middle does not move, e.g. between the two clicks of
  * a double click.
  *
+ * Above everything stands the title bar (`TitleBar`, #206) as the first row of the topbar:
+ * logo, the menus (`Menus`, the actions that name a menu), `title` (the name of the open
+ * project) and the window buttons.
+ *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
  */
-export function Shell({ registrations }: { registrations: readonly Registration[] }) {
+export function Shell({
+  registrations,
+  title,
+}: {
+  registrations: readonly Registration[];
+  title?: string;
+}) {
   const byId = useMemo(() => registrationsById(registrations), [registrations]);
   const [openDialogId, setOpenDialogId] = useState<string | null>(null);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -163,6 +174,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
     <LayoutContractProvider navigation={navigation} shownPanels={shownPanels}>
       <div className={shellClass}>
         <header className="shell-topbar">
+          <TitleBar title={title} menus={<Menus />} />
           {at("topbar").map((registration) => (
             <BarItem key={registration.id} registration={registration} />
           ))}
