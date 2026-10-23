@@ -4,10 +4,10 @@
 
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeStatus, LineTypeScale, ParameterGroup, ParameterKind,
-    ParameterSetting, ParameterValue, ProjectChange, apply_change, cad_attribute_parameter_list,
-    cad_attribute_usages, cad_attribute_values, create_project, derive_line_types,
-    derive_wall_parameters, load_project, new_cad_attribute_values, object_parameters,
-    parameter_list,
+    ParameterOption, ParameterSetting, ParameterValue, ProjectChange, apply_change,
+    cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values, create_project,
+    derive_line_types, derive_wall_parameters, load_project, new_cad_attribute_values,
+    object_parameters, parameter_list,
 };
 use serde_json::{Value, json};
 
@@ -429,6 +429,15 @@ fn the_wall_sets_pen_and_line_type_of_its_contour_under_darstellung() {
             (
                 "layerRef".to_string(),
                 ParameterKind::CadAttribute(CadAttributeKind::Layer),
+                false
+            ),
+            // The orientation of the cut hatch (#182) between them.
+            (
+                "hatchOrientation".to_string(),
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("global", "Global"),
+                    ParameterOption::new("element", "Am Element"),
+                ]),
                 false
             ),
             ("cutContourPen".to_string(), ParameterKind::Integer, true),
