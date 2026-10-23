@@ -1,0 +1,85 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+
+import { App } from "../src/App";
+import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { findToolButton } from "./shellButtons";
+
+/*
+ * Topbar nur mit Symbolen (#207): jeder Befehl zeigt sein Symbol statt Text, mit dem Namen
+ * als zugänglichem Namen und dem Namen samt Kürzel als Tooltip; ein Befehl ohne `icon` zeigt
+ * seinen Text und fällt hier auf. Dass die Topbar bei 1280 px eine Zeile ist, sieht nur das
+ * E2E (`demo-m3`).
+ */
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+async function openProject(): Promise<HTMLElement> {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: mockProject(FOLDER, "Musterhaus") } },
+  });
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await findToolButton("Wand");
+  return screen.getByRole("banner");
+}
+
+/** The buttons of the commands and panel switches in the topbar, not those of the title bar. */
+function commandButtons(banner: HTMLElement): HTMLButtonElement[] {
+  return [
+    ...banner.querySelectorAll<HTMLButtonElement>(
+      ".shell-commands button, .shell-panel-toggles button",
+    ),
+  ];
+}
+
+test("every command of the topbar is a symbol without visible text", async () => {
+  const banner = await openProject();
+  const buttons = commandButtons(banner);
+
+  expect(buttons.length).toBeGreaterThanOrEqual(12);
+  for (const button of buttons) {
+    const name = button.getAttribute("aria-label") ?? button.textContent;
+    expect(button.textContent, `${name} shows text`).toBe("");
+    expect(button.querySelector("svg"), `${name} has no symbol`).not.toBeNull();
+  }
+});
+
+test("the symbols keep the names of the commands and carry the key in the tooltip", async () => {
+  const banner = await openProject();
+
+  for (const name of [
+    "Rückgängig",
+    "Wiederholen",
+    "Model Commit",
+    "3D",
+    "Suchen & Auswählen",
+    "Auf Geschoss",
+    "Anpassen",
+    "Teilen",
+    "Schnittpunkt",
+    "Löschen",
+    "Bezugsseite",
+  ]) {
+    expect(within(banner).getByRole("button", { name })).toBeInTheDocument();
+  }
+  expect(within(banner).getByRole("button", { name: "Rückgängig" })).toHaveAttribute(
+    "title",
+    expect.stringContaining("Strg+Z"),
+  );
+  expect(within(banner).getByRole("button", { name: "Löschen" })).toHaveAttribute(
+    "title",
+    "Löschen (Entf)",
+  );
+});
+
+test("the switches stand at the right: left panel, Suchen & Auswählen, right panel", async () => {
+  const banner = await openProject();
+  await waitFor(() => expect(commandButtons(banner).length).toBeGreaterThan(0));
+
+  const switches = [...banner.querySelectorAll(".shell-panel-toggles button")].map((button) =>
+    button.getAttribute("aria-label"),
+  );
+  expect(switches).toEqual(["Linkes Panel", "Suchen & Auswählen", "Rechtes Panel"]);
+});

@@ -34,6 +34,7 @@ export function useReferenceSideAction({
   return useChangeAction({
     action: {
       id: "reference-side",
+      icon: "reference-side",
       label: "Bezugsseite",
       title: "Bezugsseite: links, Mitte, rechts",
     },

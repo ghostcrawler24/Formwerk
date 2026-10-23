@@ -18,7 +18,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
-import { chooseFromMenu, toolButton } from "./shellButtons";
+import { chooseFromMenu, commandButton, toolButton } from "./shellButtons";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -94,7 +94,7 @@ test("the demo of M1: a wall drawn and committed is still there after reopening 
   });
 
   await step("„Model Commit“ records the project with a message", async () => {
-    await browser.$("button=Model Commit").click();
+    await commandButton(browser, "Model Commit").click();
     const dialog = browser.$("dialog[open]");
     await dialog.waitForDisplayed();
     await dialog.$("input").setValue(COMMIT_MESSAGE);

@@ -32,6 +32,7 @@ export function useStoreyMoveAction({
   const contract = useLayoutContract();
   useAction({
     id: STOREY_MOVE_DIALOG,
+    icon: "move-storey",
     label: "Auf Geschoss",
     title: "Die Auswahl auf ein Geschoss verschieben oder auf Geschosse kopieren",
     disabled: selection.ids.size === 0,

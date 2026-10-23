@@ -14,6 +14,7 @@ export function useModelCommitAction(): void {
   const contract = useLayoutContract();
   useAction({
     id: MODEL_COMMIT_DIALOG,
+    icon: "commit",
     label: "Model Commit",
     title: "Den Stand des Projekts mit einer Nachricht festhalten",
     run: () => contract.openDialog(MODEL_COMMIT_DIALOG),

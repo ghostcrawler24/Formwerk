@@ -14,7 +14,10 @@ import { useDismiss } from "./useDismiss";
  */
 export function Commands() {
   const commands = useActions().filter(
-    (action) => (action.group ?? "command") === "command" && action.menu === undefined,
+    (action) =>
+      (action.group ?? "command") === "command" &&
+      action.menu === undefined &&
+      action.panel === undefined,
   );
   if (commands.length === 0) {
     return null;
@@ -25,6 +28,22 @@ export function Commands() {
         <ActionButton key={action.id} action={action} />
       ))}
     </div>
+  );
+}
+
+/**
+ * The switches of panels (actions with `panel`, #205) in the topbar, between the switches of
+ * the sides at the right (#207); without such an action there is nothing.
+ */
+export function PanelSwitches() {
+  return (
+    <>
+      {useActions()
+        .filter((action) => action.panel !== undefined)
+        .map((action) => (
+          <ActionButton key={action.id} action={action} />
+        ))}
+    </>
   );
 }
 

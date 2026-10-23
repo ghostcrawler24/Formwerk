@@ -29,7 +29,7 @@ export function useDeleteAction({
 }): ChangeCommand {
   const backend = useBackend();
   const deleteSelection = useChangeAction({
-    action: { id: "delete", label: "Löschen", title: "Löschen (Entf)" },
+    action: { id: "delete", icon: "delete", label: "Löschen", title: "Löschen (Entf)" },
     subject: selection.ids.size === 0 ? null : [...selection.ids],
     before: onDelete,
     send: (entityIds) => backend.deleteObjects(entityIds),

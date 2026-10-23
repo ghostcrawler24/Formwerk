@@ -30,7 +30,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { toolButton, type ToolName } from "./shellButtons";
+import { commandButton, toolButton, type ToolName } from "./shellButtons";
 import { step } from "./step";
 
 /** The folder of the new project; the app names the project after it. */
@@ -288,7 +288,11 @@ test("the demo of M3.3: a wall turned by 90° with Strg+E, copied three times 3 
   });
 
   await step("„Suchen & Auswählen“: „Typ ist Wand“ and „Aufbau ist Außenwand verputzt“ saved as the Kriterien-Set „Aufbau Außenwand“, the Undo Step „Attribute ändern“, in cad/criteria.json", async () => {
-    await browser().$(".shell-commands").$("button=Suchen & Auswählen").click();
+    // The command is a switch of the panel now (#205): it is there from the start, so a click
+    // would hide it.
+    if (!(await findSelect().isDisplayed())) {
+      await commandButton(browser(), "Suchen & Auswählen").click();
+    }
     const panel = findSelect();
     await panel.waitForDisplayed();
     expect(await setChoice().$("option:checked").getText()).toBe("Neues Set");
@@ -526,7 +530,7 @@ async function shownRows(): Promise<string[][]> {
  */
 async function expectHistory({ undo, redo }: { undo: string | null; redo: string | null }): Promise<void> {
   const shown = async (label: string) => {
-    const button = browser().$(`button=${label}`);
+    const button = commandButton(browser(), label);
     const title = await button.getAttribute("title");
     return (await button.isEnabled()) ? title : `${title}, greyed out`;
   };

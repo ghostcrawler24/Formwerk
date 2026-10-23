@@ -372,19 +372,46 @@ body {
   height: 44px;
 }
 
-/* The commands of the shell in the topbar (menus and buttons); they wrap among themselves
-   when the row is too narrow even for them alone. Buttons in the topbar are narrower than
-   elsewhere, so that the project, the commands and the panel toggles fit into one row in
-   the window of 1280 px. */
+/* The commands of the shell in the topbar: symbol buttons that never wrap among themselves,
+   so that the commands and the panel toggles fit into one row in the window of 1280 px. */
 .shell-commands {
   display: flex;
   flex: 0 1 auto;
-  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
   min-width: 0;
   min-height: 44px;
   padding: 6px 4px;
+}
+
+/* A command of the topbar is a symbol of 16 px (#207): a square button without text, so the
+   row does not wrap any more. */
+.shell-command {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+}
+
+/* The switch of a panel beside the toggles of the sides looks like them: bare, in the accent
+   colour while the panel is shown. */
+.shell-panel-toggles .shell-command {
+  width: 28px;
+  border-color: transparent;
+  background: none;
+  color: var(--dim);
+}
+
+.shell-panel-toggles .shell-command:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.shell-panel-toggles .shell-command[aria-pressed="true"] {
+  border-color: transparent;
+  background: none;
+  color: var(--accent);
 }
 
 .shell-topbar .btn:not(.action-items-toggle) {
@@ -2166,6 +2193,11 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+/* In the column the 100 % basis of the title bar (a row of the topbar) would be its height. */
+.start-frame > .titlebar {
+  flex: none;
 }
 
 .start-frame > .start-screen {

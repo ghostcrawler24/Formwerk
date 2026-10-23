@@ -153,7 +153,8 @@ export interface Action {
   readonly group?: ActionGroup;
   /**
    * The key of a symbol from the shell's set ({@link ActionIcon}); the component gives no
-   * graphic. Without it, the shell shows the `label`.
+   * graphic. Without it, the shell shows the `label`; a command in the topbar must have
+   * one (#207), which a test checks.
    */
   readonly icon?: ActionIcon;
   /**
@@ -213,7 +214,18 @@ export type ActionIcon =
   | "special-snap"
   | "user-origin"
   | "user-origin-reset"
-  | "marquee";
+  | "marquee"
+  | "undo"
+  | "redo"
+  | "commit"
+  | "three-d"
+  | "find-select"
+  | "move-storey"
+  | "adjust"
+  | "split"
+  | "intersection"
+  | "delete"
+  | "reference-side";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

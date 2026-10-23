@@ -43,6 +43,14 @@ export function measureReference(browser: WebdriverIO.Browser) {
   return { value: browser.$(`${field} > output`), next: browser.$(`${field} > button`) };
 }
 
+/**
+ * The command `name` as a symbol in the topbar (#207), found by its accessible name: e.g.
+ * „Rückgängig“, „Model Commit“, „Löschen“ or the panel switch „Suchen & Auswählen“.
+ */
+export function commandButton(browser: WebdriverIO.Browser, name: string) {
+  return browser.$(`header.shell-topbar button[aria-label="${name}"]`);
+}
+
 /** The menus in the title bar at the top of the window (#206). */
 export type MenuName = "Projekt" | "Attribute" | "Einstellungen";
 
@@ -63,5 +71,5 @@ export async function chooseFromMenu(
   entry: string,
 ): Promise<void> {
   await menuButton(browser, menu).click();
-  await browser.$(`[role="menu"][aria-label="${menu}"] [role="menuitem"]=${entry}`).click();
+  await browser.$(`[role="menu"][aria-label="${menu}"]`).$(`button=${entry}`).click();
 }

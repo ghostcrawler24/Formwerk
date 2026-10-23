@@ -175,6 +175,7 @@ export function useThreeDAction(): void {
   const contract = useLayoutContract();
   useAction({
     id: "3d",
+    icon: "three-d",
     label: THREE_D_TITLE,
     title: "3D (F3)",
     run: () => contract.openTab(THREE_D_VIEW),

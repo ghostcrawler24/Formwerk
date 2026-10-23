@@ -96,6 +96,7 @@ export function useAdjustMode({
   };
   useAction({
     id: "adjust-walls",
+    icon: "adjust",
     label: "Anpassen",
     title:
       refusal === null

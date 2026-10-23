@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ClosedViews } from "./ClosedViews";
-import { Commands, Menus } from "./Commands";
+import { Commands, Menus, PanelSwitches } from "./Commands";
 import { registrationsById, type Place, type Registration } from "./contract";
 import { Infobox } from "./Infobox";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
@@ -187,6 +187,7 @@ export function Shell({
               disabled={left.length === 0}
               onToggle={() => toggleSide(left, leftShown, leftVisible, setLeftShown)}
             />
+            <PanelSwitches />
             <PanelToggle
               side="right"
               label="Rechtes Panel"

@@ -69,6 +69,7 @@ export function useHistoryActions({
 
   useAction({
     id: "undo",
+    icon: "undo",
     label: "Rückgängig",
     title: title("Rückgängig", undo, "Strg+Z"),
     disabled: undo === null,
@@ -82,6 +83,7 @@ export function useHistoryActions({
   });
   useAction({
     id: "redo",
+    icon: "redo",
     label: "Wiederholen",
     title: title("Wiederholen", redo, "Strg+Shift+Z"),
     disabled: redo === null,

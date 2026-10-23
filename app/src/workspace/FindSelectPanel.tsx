@@ -172,6 +172,7 @@ export function FindSelectPanel({
   const contract = useLayoutContract();
   useAction({
     id: "find-select",
+    icon: "find-select",
     label: FIND_SELECT_TITLE,
     title: "Suchen & Auswählen: nach Eigenschaften auswählen",
     group: "command",
