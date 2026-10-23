@@ -74,12 +74,11 @@ function methodField(): Promise<HTMLElement> {
   ).findByRole("combobox", { name: "Methode" });
 }
 
-/** Chooses the method `label` in the palette at the pointer. */
+/** Chooses the method `label` in the infobox field „Methode“. */
 async function chooseMethod(label: string): Promise<void> {
-  await methodField();
-  fireEvent.click(
-    within(screen.getByRole("toolbar", { name: "Methode" })).getByRole("button", { name: label }),
-  );
+  const field = await methodField();
+  const option = within(field).getByRole("option", { name: label });
+  fireEvent.change(field, { target: { value: (option as HTMLOptionElement).value } });
 }
 
 /** The hint text and the other fields of the status bar. */
@@ -233,8 +232,8 @@ test("„Bogen: Mitte und Radius“: centre, start and end make one arc wall rou
       },
     ]),
   );
-  // Ready for the next arc, with the palette again.
-  expect(screen.getByRole("toolbar", { name: "Methode" })).toBeInTheDocument();
+  // Ready for the next arc.
+  expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();
   expect(hint()).toContain("Mittelpunkt klicken.");
 });
 
@@ -303,16 +302,12 @@ test("„Bogen: tangential“ starts at a wall end only and goes on in the direc
   // This time in the infobox field „Methode“.
   fireEvent.change(await methodField(), { target: { value: "arcTangential" } });
   await waitFor(() => expect(hint()).toContain("Anfangspunkt an einem Wandende klicken."));
-  expect(
-    within(screen.getByRole("toolbar", { name: "Methode" })).getByRole("button", {
-      name: "Bogen: tangential",
-    }),
-  ).toHaveAttribute("aria-pressed", "true");
+  expect(await methodField()).toHaveDisplayValue("Bogen: tangential");
 
   // Away from every wall end the click sets nothing, and the hint says why.
   click(plan, 2, 2);
   expect(hint()).toContain("Tangentialer Bogen beginnt an einem Wandende.");
-  expect(screen.getByRole("toolbar", { name: "Methode" })).toBeInTheDocument();
+  expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();
   move(plan, 2, 3);
   expect(lines(plan)).toEqual([]);
 

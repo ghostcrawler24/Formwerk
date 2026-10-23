@@ -103,14 +103,17 @@ function at(x: number, y: number): { clientX: number; clientY: number } {
   return { clientX: 400 + 50 * x, clientY: 300 - 50 * y };
 }
 
-/** Switches the wall tool on with the method `label`, chosen in the palette at the pointer. */
+/** Switches the wall tool on with the method `label`, chosen in the infobox field „Methode“. */
 async function wallToolWith(label: string): Promise<void> {
   const button = await findToolButton("Wand");
   if (button.getAttribute("aria-pressed") !== "true") {
     fireEvent.click(button);
   }
-  const palette = await screen.findByRole("toolbar", { name: "Methode" });
-  fireEvent.click(within(palette).getByRole("button", { name: label }));
+  const field = await within(
+    within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" }),
+  ).findByRole("combobox", { name: "Methode" });
+  const option = within(field).getByRole("option", { name: label });
+  fireEvent.change(field, { target: { value: (option as HTMLOptionElement).value } });
 }
 
 /** The Layer of each wall `call` sent, a call of `createWall` or `createWalls`. */

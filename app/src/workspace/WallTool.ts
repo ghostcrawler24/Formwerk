@@ -68,10 +68,8 @@ export interface WallTool {
   readonly cancel: () => boolean;
   /** The Konstruktionsmethode the next walls are drawn with. */
   readonly method: WallMethod;
-  /** Chooses the method of the next walls, for the session. */
+  /** Chooses the method of the next walls, for the session; it drops the points set so far. */
   readonly chooseMethod: (method: WallMethod) => void;
-  /** Whether the palette of the methods shows at the pointer: while on, until the first point. */
-  readonly palette: boolean;
   /** Loads the Werkzeug-Voreinstellungen anew, e.g. after they were saved. */
   readonly reloadPresets: () => void;
   /** The Werkzeug-Voreinstellungen the next wall takes, once loaded; `null` before. */
@@ -120,8 +118,7 @@ export interface WallPresets {
  * radius and arc angle. The hint names the points as the method does („Mittelpunkt
  * klicken.“). Several walls go to the backend
  * as one change, „Wände anlegen“ (`createWalls`), connected end to start; the start of an
- * open chain and its end are connected to the walls there like a single wall. Until the
- * first point the palette of the methods shows at the pointer ({@link WallTool.palette}). Both points are rounded to millimetres, unless the pointer is within the
+ * open chain and its end are connected to the walls there like a single wall. Both points are rounded to millimetres, unless the pointer is within the
  * snap radius of an end of one of `walls` (see {@link drawingAid}): then the point is
  * exactly that end, the preview shows it with the snap marker of the drawing aid, before the
  * first point too, and the new wall is connected there to that end
@@ -498,8 +495,11 @@ export function useWallTool({
     },
     cancel,
     method,
-    chooseMethod: onMethodChange,
-    palette: active && !drawing,
+    // A chain begun with another method would not fit the new one.
+    chooseMethod: (next) => {
+      cancel();
+      onMethodChange(next);
+    },
     reloadPresets: () => setReloads((count) => count + 1),
     presets,
     activeLayer: presets === null ? null : newWallLayer(aids, presets.list),

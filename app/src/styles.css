@@ -936,27 +936,6 @@ body {
   color: var(--dim);
 }
 
-/* The palette of the Konstruktionsmethoden of the wall tool, right below the pointer. */
-.wall-method-palette {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-s);
-  background: var(--panel);
-  transform: translate(16px, 16px);
-}
-
-/* The chosen method is pressed like every button (.btn[aria-pressed="true"]): white on the
-   accent colour, no font colour of its own (#200). */
-.wall-method-palette .btn {
-  padding: 2px 6px;
-  font-size: 11px;
-}
-
 /* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
 .three-d-view {
   position: relative;

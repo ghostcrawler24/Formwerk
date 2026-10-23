@@ -28,7 +28,6 @@ import type { MultiplyTarget } from "./MultiplyDialog";
 import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
-import { WallMethodPalette } from "./WallMethodPalette";
 import type { WallMethod } from "./WallMethods";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
@@ -60,10 +59,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
- * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput}),
- * and so does the palette of its Konstruktionsmethoden until its first point (see
- * {@link WallMethodPalette}); `wallMethod` is the method, which the caller keeps for every
- * tab and the session, and a new one goes to `onWallMethodChange`. The Pet Palette of the
+ * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput});
+ * `wallMethod` is the method, which the caller keeps for every
+ * tab and the session, and a new one from the infobox goes to `onWallMethodChange`. The Pet Palette of the
  * tools stands beside the click that opened it (see {@link PetPalette}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
  * in the middle again. The status bar offers its paper scale „Maßstab“ (`paperScale`,
@@ -308,13 +306,6 @@ export function FloorPlan({
       <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
       {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
-      {tools.methodPalette !== null && (
-        <WallMethodPalette
-          method={tools.methodPalette.method}
-          onChoose={tools.methodPalette.chooseMethod}
-          at={pointerAt}
-        />
-      )}
       {menu !== null && (
         <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
       )}
