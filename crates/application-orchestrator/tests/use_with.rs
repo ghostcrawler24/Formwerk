@@ -56,7 +56,12 @@ fn the_cut_fill_and_the_assembly_of_a_wall_offer_only_entries_for_their_use() {
     assert_eq!(
         offered(&orchestrator),
         (
-            vec!["hatch-solid".to_string(), "hatch-diagonal".to_string()],
+            // „Allgemein“ (#214) was added on opening, with its Hatch Pattern.
+            vec![
+                "hatch-solid".to_string(),
+                "hatch-diagonal".to_string(),
+                "hatch-001".to_string()
+            ],
             vec![
                 "assembly-exterior-wall".to_string(),
                 "assembly-floor-slab".to_string()
@@ -91,7 +96,7 @@ fn the_cut_fill_and_the_assembly_of_a_wall_offer_only_entries_for_their_use() {
     assert_eq!(
         offered(&orchestrator),
         (
-            vec!["hatch-diagonal".to_string()],
+            vec!["hatch-diagonal".to_string(), "hatch-001".to_string()],
             vec!["assembly-exterior-wall".to_string()]
         )
     );

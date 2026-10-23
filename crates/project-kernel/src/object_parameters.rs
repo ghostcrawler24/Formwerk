@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::connection::RecordEdits;
 use crate::derivation::{DEFAULT_CUT_CONTOUR_PEN, ReferenceSide, WallLayer, wall_layers};
+use crate::general_material::general_material;
 use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
 use crate::line_types::{LineTypeKind, derive_line_types};
 use crate::numerical_interpretation::{
@@ -259,9 +260,13 @@ pub fn tool_standard_values(
     )
 }
 
-/// The first Building Material of the project, in the order of its file, that may be used
-/// with walls (#210); `None` without one.
+/// The Building Material „Allgemein“ of the project if it may be used with walls (#214),
+/// else the first one, in the order of its file, that may (#210); `None` without one.
 fn first_wall_material(snapshot: &ProjectSnapshot) -> Option<String> {
+    general_material(snapshot).or_else(|| first_material_for_walls(snapshot))
+}
+
+fn first_material_for_walls(snapshot: &ProjectSnapshot) -> Option<String> {
     snapshot
         .cad_attributes()
         .iter()

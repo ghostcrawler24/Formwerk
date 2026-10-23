@@ -257,10 +257,13 @@ fn opening_a_project_from_m3_writes_the_layer_kinds_in_place_of_core_as_working_
         .collect::<Vec<_>>();
     assert_eq!(
         changed,
-        // With the Line Types of the standard set (#178) and their IDs.
+        // With the Line Types of the standard set (#178) and „Allgemein“ (#214), and their IDs.
         [
             "cad/assemblies.json",
+            "cad/building-materials.json",
+            "cad/hatch-patterns.json",
             "cad/line-types.json",
+            "cad/surfaces.json",
             "id-counters.json"
         ],
         "the completion shows as Working Changes"
@@ -313,10 +316,13 @@ fn opening_a_project_from_m3_fills_its_pen_sets_up_to_255_pens_as_working_change
         .collect::<Vec<_>>();
     assert_eq!(
         changed,
-        // With the Line Types of the standard set (#178) and their IDs.
+        // With the Line Types of the standard set (#178) and „Allgemein“ (#214), and their IDs.
         [
+            "cad/building-materials.json",
+            "cad/hatch-patterns.json",
             "cad/line-types.json",
             "cad/pen-sets.json",
+            "cad/surfaces.json",
             "id-counters.json"
         ],
         "a Working Change"

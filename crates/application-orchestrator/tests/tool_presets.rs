@@ -80,7 +80,7 @@ fn without_saved_presets_the_wall_starts_with_the_standard_values_on_the_layer_w
     assert_eq!(value("structure"), text("thickness"));
     assert_eq!(value("referenceSide"), text("center"));
     assert_eq!(value("arcAngle"), number(0.0));
-    assert_eq!(value("materialRef"), text("material-001"), "#210");
+    assert_eq!(value("materialRef"), text("material-006"), "#214");
     assert_eq!(value("cutContourPen"), number(1.0));
     assert_eq!(value("cutContourLineTypeRef"), text("line-type-001"));
     assert_eq!(value("layerRef"), text("layer-001"));

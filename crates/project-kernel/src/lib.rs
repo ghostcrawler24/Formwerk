@@ -17,6 +17,7 @@ mod creation;
 mod criteria;
 mod deletion;
 mod derivation;
+mod general_material;
 mod hatch_orientation;
 mod id_counters;
 mod intersection_group;
