@@ -472,9 +472,10 @@ impl WallLayer {
         self.lines.end_line_type.as_deref()
     }
 
-    /// How the hatch of the layer's cut areas is aligned in plan (#182, #195): the wall's
-    /// `parameters.hatchOrientation`, else the layer's `hatchOrientation` in the Assembly,
-    /// else global. A value that is neither `global` nor `element` counts as missing.
+    /// How the hatch of the layer's cut areas is aligned in plan (#182, #195): the layer's
+    /// `hatchOrientation` in the Assembly, at a wall with direct thickness the wall's
+    /// `parameters.hatchOrientation`, else global. A value that is neither `global` nor
+    /// `element` counts as missing.
     pub fn hatch_orientation(&self) -> HatchOrientation {
         self.hatch_orientation
     }

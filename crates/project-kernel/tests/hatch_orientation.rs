@@ -99,8 +99,7 @@ fn the_wall_offers_the_orientation_of_its_cut_hatch_in_darstellung_global_by_sta
             ParameterOption::new("element", "Am Element"),
         ])
     );
-    // Empty is „aus dem Aufbau“ at a wall with Assembly (#195), global at one without.
-    assert!(orientation.optional);
+    assert!(!orientation.optional);
 
     let fixture = ProjectFixture::empty_project();
     write_wall(&fixture, r#"{"height":2.8,"thickness":0.24}"#);

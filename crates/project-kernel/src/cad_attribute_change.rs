@@ -76,7 +76,6 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
         condition: None,
         use_with: None,
         grid: None,
-        none_label: None,
     };
     let bound = |value, inclusive| Some(ParameterBound { value, inclusive });
     let within = |key: &str, label: &str, kind, low: f64, high: f64| ParameterDefinition {

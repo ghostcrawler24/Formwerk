@@ -22,7 +22,6 @@ import {
   tableText,
   type ParameterForm,
   type TableRow,
-  withWallHatchOrientation,
   withWallSides,
 } from "./ParameterForm";
 import { useUnits } from "./Units";
@@ -68,13 +67,10 @@ export function ParameterList({
   return (
     <div className="parameter-list">
       {PARAMETER_GROUPS.map(({ group, label }) => {
-        const shown = withWallHatchOrientation(
-          withWallSides(
-            parameters.filter(
-              (parameter) =>
-                parameter.group === group && applies(parameter, parameters, form, units),
-            ),
-            form,
+        const shown = withWallSides(
+          parameters.filter(
+            (parameter) =>
+              parameter.group === group && applies(parameter, parameters, form, units),
           ),
           form,
         );
@@ -180,9 +176,9 @@ function FieldInput({
   attributes: readonly CadAttributeList[] | null;
   onEdit: (text: string) => void;
 }) {
-  // An empty entry for none („keines“ for a Storey, the kernel's label where empty means
-  // more, e.g. „Aus dem Aufbau“, #195), for „verschieden“, or while nothing is chosen.
-  const none = parameter.noneLabel ?? (parameter.kind === "storey" ? "keines" : "–");
+  // An empty entry for none („keines“ for a Storey), for „verschieden“, or while nothing is
+  // chosen.
+  const none = parameter.kind === "storey" ? "keines" : "–";
   const empty = varied ? VARIED : parameter.optional ? none : text === "" ? "" : null;
   if (hasPreviews(parameter)) {
     const options = previewOptions(parameter, attributes);

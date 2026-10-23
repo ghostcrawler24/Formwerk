@@ -1058,11 +1058,10 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       attributeKind: "layer",
       options: MOCK_LAYERS,
     }),
-    // At a wall with Assembly empty takes the orientation of each layer (#195).
+    // Only with thickness: with an Assembly each layer has its own (#195).
     parameter("hatchOrientation", "Ausrichtung der Schnittschraffur", "display", "choice", {
-      optional: true,
-      noneLabel: "Aus dem Aufbau",
       options: MOCK_HATCH_ORIENTATIONS,
+      condition: onlyWith("thickness"),
     }),
     // None is pen 1 and solid, as in the record (#178).
     parameter("cutContourPen", "Konturstift", "display", "pen", {
@@ -2268,13 +2267,9 @@ export class MockBackendClient implements BackendClient {
       height: Math.round(height * 1e9) / 1e9,
       arcAngle: wall.arcAngle,
       thickness: given?.structure === "assembly" ? null : wall.thickness,
-      // At a wall with Assembly none is „aus dem Aufbau“ (#195), else global.
+      // At a wall with Assembly a field counts for nothing, its layers have their own (#195).
       hatchOrientation:
-        given?.hatchOrientation !== undefined
-          ? given.hatchOrientation
-          : given?.structure === "assembly"
-            ? null
-            : "global",
+        given?.structure === "assembly" ? "global" : (given?.hatchOrientation ?? "global"),
     };
   }
 
@@ -4683,6 +4678,7 @@ function withSettings(
       next.structure = "assembly";
       next.thickness = null;
       next.materialRef = null;
+      next.hatchOrientation = null;
     }
     // Like the kernel: a Top Storey brings an offset at the top of 0, none takes it away.
     if (key === "topStorey") {

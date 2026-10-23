@@ -45,11 +45,6 @@ pub struct ParameterDefinition {
     /// it is no grid.
     #[specta(optional)]
     pub grid: Option<TableGrid>,
-    /// For an optional field, the label of its empty entry where empty is not simply none,
-    /// e.g. „Aus dem Aufbau“ for the orientation of a wall's cut hatch (#195); `null` for
-    /// none („–“). Optional in TypeScript.
-    #[specta(optional)]
-    pub none_label: Option<String>,
 }
 
 /// A table with fixed rows, shown as a grid of fields, one per row: no row is added,
@@ -467,7 +462,6 @@ pub(crate) fn definition(
             color: grid.color,
             title: grid.title,
         }),
-        none_label: parameter.none_label,
     }
 }
 

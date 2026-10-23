@@ -150,8 +150,7 @@ fn layer_orientations(state: &ProjectState) -> Vec<(Vec<u32>, SceneHatchOrientat
 }
 
 #[test]
-fn the_cut_polygons_of_a_wall_with_assembly_carry_the_orientation_of_their_layer_unless_the_wall_overrides_it()
- {
+fn the_cut_polygons_of_a_wall_with_assembly_carry_the_orientation_of_their_layer_alone() {
     let user_data = UserDataFolder::new();
     let project = support::fixture_project("valid-thickness-rules");
     // The Außenwand of plaster, concrete, plaster from (0, 1) to (4, 1): only its concrete
@@ -162,6 +161,17 @@ fn the_cut_polygons_of_a_wall_with_assembly_carry_the_orientation_of_their_layer
         assemblies.replacen(
             r#""thickness": 0.2, "kind": "core""#,
             r#""thickness": 0.2, "kind": "core", "hatchOrientation": "element""#,
+            1,
+        ),
+    );
+    // A field of the wall counts for nothing beside an Assembly (correction of 23.10.2026).
+    let path = "objects/wall-assembly-001/object.json";
+    let record = std::fs::read_to_string(project.path().join(path)).unwrap();
+    project.write(
+        path,
+        record.replacen(
+            r#""height": 2.8,"#,
+            r#""height": 2.8, "hatchOrientation": "element","#,
             1,
         ),
     );
@@ -176,49 +186,22 @@ fn the_cut_polygons_of_a_wall_with_assembly_carry_the_orientation_of_their_layer
         layer_orientations(&opened),
         [
             (vec![0], global.clone()),
-            (vec![1], element.clone()),
-            (vec![2], global.clone())
+            (vec![1], element),
+            (vec![2], global)
         ],
         "each layer its own"
     );
-
-    let changed = orchestrator
-        .change_object_parameters(
-            &["wall-assembly-001".to_string()],
-            &[set_orientation("global")],
-        )
-        .unwrap();
-
-    assert_eq!(
-        changed.status,
-        ChangeStatus::Accepted,
-        "{:?}",
-        changed.message
-    );
-    assert_eq!(
-        layer_orientations(&changed.state),
-        [
-            (vec![0], global.clone()),
-            (vec![1], global.clone()),
-            (vec![2], global)
-        ],
-        "the wall's global overrides the core's element"
-    );
-
-    let changed = orchestrator
+    let error = orchestrator
         .change_object_parameters(
             &["wall-assembly-001".to_string()],
             &[set_orientation("element")],
         )
-        .unwrap();
-
-    assert_eq!(
-        layer_orientations(&changed.state),
-        [
-            (vec![0], element.clone()),
-            (vec![1], element.clone()),
-            (vec![2], element)
-        ]
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("hatchOrientation does not apply"),
+        "{error}"
     );
 }
 

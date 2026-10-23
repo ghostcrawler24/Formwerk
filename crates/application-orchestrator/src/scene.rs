@@ -174,7 +174,7 @@ pub struct SceneCutPolygon {
     /// Pen number of the fill behind the pattern; `null` for a transparent background.
     pub background_pen: Option<u32>,
     /// How the pattern lies in plan: the wall's `hatchOrientation` (#182), at a wall with
-    /// Assembly without one that of its (first) layer in the Assembly (#195).
+    /// Assembly that of its (first) layer in the Assembly (#195).
     pub hatch_orientation: SceneHatchOrientation,
 }
 
@@ -1027,7 +1027,7 @@ impl From<&project_kernel::LineType> for SceneLineType {
 
 impl SceneHatchOrientation {
     /// Of the hatch of the cut area of `wall`'s layer `layer`, by the `hatchOrientation` of
-    /// the wall or of the layer (see the type, #195), as the kernel places it
+    /// the wall or, with an Assembly, of the layer (see the type, #195), as the kernel places it
     /// ([`WallParameters::hatch_frame`]).
     fn of(wall: &WallParameters, layer: usize) -> Self {
         let frame = wall.hatch_frame(layer);

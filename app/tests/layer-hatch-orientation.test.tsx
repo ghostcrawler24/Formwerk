@@ -7,7 +7,8 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { findToolButton } from "./shellButtons";
 
 // Orientation of the cut hatch per layer of an Assembly (#195) at Seam C: the column of the
-// Aufbau-Editor and the field of the wall, empty „Aus dem Aufbau“ at a wall with Assembly.
+// Aufbau-Editor, and the field of the wall only with thickness: with an Assembly each layer
+// has its own (correction of 23.10.2026).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -88,15 +89,16 @@ test("each layer of an assembly sets the orientation of its cut hatch, empty for
   ).toEqual([null, "element", null]);
 });
 
-test("the field of the wall offers „Aus dem Aufbau“ for empty only at a wall with assembly", async () => {
+test("the field of the wall applies only with thickness: with an assembly the layers set it", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
   let dialog = await wallSettings(plan);
   const field = () =>
-    within(dialog).getByRole("combobox", { name: "Ausrichtung der Schnittschraffur" });
+    within(dialog).queryByRole("combobox", { name: "Ausrichtung der Schnittschraffur" });
   expect(field()).toHaveValue("global");
-  expect(optionsOf(field())).toEqual(["Global", "Am Element"]);
+  expect(optionsOf(field()!)).toEqual(["Global", "Am Element"]);
+  fireEvent.change(field()!, { target: { value: "element" } });
 
   fireEvent.change(within(dialog).getByRole("combobox", { name: "Dicke oder Aufbau" }), {
     target: { value: "assembly" },
@@ -104,16 +106,19 @@ test("the field of the wall offers „Aus dem Aufbau“ for empty only at a wall
   fireEvent.change(await within(dialog).findByRole("combobox", { name: "Aufbau" }), {
     target: { value: "assembly-001" },
   });
-  expect(optionsOf(field())).toEqual(["Aus dem Aufbau", "Global", "Am Element"]);
-  fireEvent.change(field(), { target: { value: "" } });
+  expect(field()).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Einstellungen" })).toBeNull());
   expect(change).toHaveBeenCalledWith(
     ["wall-001"],
-    expect.arrayContaining([{ key: "hatchOrientation", value: null }]),
+    expect.not.arrayContaining([expect.objectContaining({ key: "hatchOrientation" })]),
   );
 
   dialog = await wallSettings(plan);
-  expect(field()).toHaveValue("");
+  expect(field()).toBeNull();
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Dicke oder Aufbau" }), {
+    target: { value: "thickness" },
+  });
+  expect(field()).toHaveValue("global");
 });

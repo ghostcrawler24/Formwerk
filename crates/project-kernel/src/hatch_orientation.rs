@@ -4,8 +4,8 @@
 //! arc along its chord. Any other value is a Validation Error; the wall then aligns globally.
 //!
 //! Since #195 each layer of an Assembly has its own `hatchOrientation` (missing = `global`).
-//! At a wall with Assembly an empty field of the wall takes the one of each layer, a set one
-//! overrides all layers; at a wall with direct thickness the wall's field alone counts.
+//! The wall's field applies only with direct thickness (correction of 23.10.2026): at a wall
+//! with Assembly each layer has its own and a field of the wall counts for nothing.
 
 use serde_json::Value;
 
@@ -92,17 +92,15 @@ impl HatchFrame {
     }
 }
 
-/// The orientation of a layer of the wall with `parameters`, of the Assembly layer `layer` if
-/// it has one: the wall's `hatchOrientation`, else the layer's, else global. A value that is
-/// neither `global` nor `element` (a Validation Error) counts as missing.
+/// The orientation of a layer of the wall with `parameters`: of the Assembly layer `layer` its
+/// `hatchOrientation`, at a wall with direct thickness (`None`) the wall's, else global. A
+/// value that is neither `global` nor `element` (a Validation Error) counts as missing.
 pub(crate) fn layer_hatch_orientation(
     parameters: &Value,
     layer: Option<&Value>,
 ) -> HatchOrientation {
-    let of =
-        |json: &Value| string_field(json, HATCH_ORIENTATION).and_then(HatchOrientation::of_key);
-    of(parameters)
-        .or_else(|| layer.and_then(of))
+    string_field(layer.unwrap_or(parameters), HATCH_ORIENTATION)
+        .and_then(HatchOrientation::of_key)
         .unwrap_or_default()
 }
 

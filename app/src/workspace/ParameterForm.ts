@@ -153,24 +153,6 @@ export function editedForm(form: ParameterForm, key: string, text: string): Para
   return edited;
 }
 
-/**
- * `shown`, fields of one group in their order, with the orientation of a wall's cut hatch
- * offering no empty entry while `form` holds the structure `thickness` (#195): empty, „Aus
- * dem Aufbau“, only means something at a wall with Assembly. With an Assembly, or while the
- * walls differ, it keeps it.
- */
-export function withWallHatchOrientation(
-  shown: readonly ParameterDefinition[],
-  form: ParameterForm,
-): readonly ParameterDefinition[] {
-  if (form.structure !== "thickness") {
-    return shown;
-  }
-  return shown.map((parameter) =>
-    parameter.key === "hatchOrientation" ? { ...parameter, optional: false } : parameter,
-  );
-}
-
 /** Shown in an empty field whose components have different values. */
 export const VARIED = "verschieden";
 

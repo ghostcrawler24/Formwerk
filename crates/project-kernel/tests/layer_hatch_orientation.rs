@@ -1,14 +1,16 @@
 //! Orientation of the cut hatch per layer of an Assembly at Seam A (ADR 0001, #195): the
 //! table „Schichten“ has the optional column `hatchOrientation` (`global` or `element`,
-//! missing = `global`), checked like the wall's field. At a wall with Assembly an empty
-//! `hatchOrientation` takes each layer's own, a set one overrides all layers; the typed wall
+//! missing = `global`), checked like the wall's field. The wall's `hatchOrientation` applies
+//! only with thickness (correction of 23.10.2026): at a wall with Assembly each layer has its
+//! own, a field of the wall is ignored and goes on switching to an Assembly; the typed wall
 //! parameters carry the orientation resolved per layer.
 
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeStatus, HatchFrame, HatchOrientation, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, ProjectChange, ProjectSnapshot,
-    apply_change, cad_attribute_parameter_list, cad_attribute_values, create_project,
-    derive_wall_parameters, load_project, object_parameters, parameter_list, validate_project,
+    ParameterOption, ParameterSetting, ParameterValue, ProjectChange, ProjectKernelError,
+    ProjectSnapshot, apply_change, cad_attribute_parameter_list, cad_attribute_values,
+    create_project, derive_wall_parameters, load_project, object_parameters, parameter_list,
+    validate_project,
 };
 use serde_json::{Value, json};
 
@@ -231,15 +233,16 @@ fn an_orientation_of_a_layer_other_than_global_or_element_is_a_validation_error(
 }
 
 #[test]
-fn a_wall_with_assembly_takes_the_orientation_of_each_layer_unless_its_own_overrides_all() {
+fn a_wall_with_assembly_takes_the_orientation_of_each_layer_and_ignores_a_field_of_its_own() {
     let fixture = new_project();
     edit_layers(&fixture, "assembly-002", |layers| {
         layers[0]["hatchOrientation"] = json!("element");
         layers[1]["hatchOrientation"] = json!("global");
     });
+    // A field left from before the correction of 23.10.2026 (#195) counts for nothing.
     write_wall(
         &fixture,
-        json!({ "height": 2.8, "assemblyRef": "assembly-002" }),
+        json!({ "height": 2.8, "assemblyRef": "assembly-002", "hatchOrientation": "element" }),
     );
     let snapshot = load_project(fixture.path()).unwrap();
 
@@ -274,67 +277,45 @@ fn a_wall_with_assembly_takes_the_orientation_of_each_layer_unless_its_own_overr
             y_axis: [0.0, 1.0],
         }
     );
-    assert_eq!(setting_of(&snapshot), None, "empty: from the Assembly");
+    assert_eq!(
+        setting_of(&snapshot),
+        Some(text("global")),
+        "its own field is ignored: the standard, ready for a switch to thickness"
+    );
 
-    for (orientation, expected) in [
-        ("global", HatchOrientation::Global),
-        ("element", HatchOrientation::Element),
-    ] {
-        let outcome = apply_change(
-            fixture.path(),
-            &ProjectChange::ChangeObjectParameters {
-                entity_ids: vec!["wall-001".to_string()],
-                settings: vec![set("hatchOrientation", text(orientation))],
-            },
-        )
-        .unwrap();
-        assert_eq!(
-            outcome.status(),
-            ChangeStatus::Accepted,
-            "{:?}",
-            outcome.report()
-        );
-        assert_eq!(
-            read_json(&fixture, WALL_001)["parameters"]["hatchOrientation"],
-            json!(orientation),
-            "at a wall with Assembly also global is written: it overrides the layers"
-        );
-        let snapshot = load_project(fixture.path()).unwrap();
-        assert_eq!(setting_of(&snapshot), Some(text(orientation)));
-        assert_eq!(
-            layer_orientations(&snapshot),
-            [expected; 3],
-            "{orientation}"
-        );
-    }
-
-    let outcome = apply_change(
+    let error = apply_change(
         fixture.path(),
         &ProjectChange::ChangeObjectParameters {
             entity_ids: vec!["wall-001".to_string()],
-            settings: vec![empty("hatchOrientation")],
+            settings: vec![set("hatchOrientation", text("element"))],
         },
     )
-    .unwrap();
+    .unwrap_err();
 
-    assert_eq!(outcome.status(), ChangeStatus::Accepted);
-    assert_eq!(
-        read_json(&fixture, WALL_001)["parameters"],
-        json!({ "height": 2.8, "assemblyRef": "assembly-002" }),
-        "empty removes the field: from the Assembly again"
+    assert!(
+        matches!(&error, ProjectKernelError::InvalidChange { reason }
+            if reason == "hatchOrientation does not apply to wall-001 with structure assembly"),
+        "only the Assembly's layers are set: {error}"
     );
 }
 
 #[test]
-fn the_field_of_the_wall_offers_empty_as_from_the_assembly() {
+fn the_field_of_the_wall_applies_only_with_thickness() {
     let list = parameter_list("wall").unwrap();
     let orientation = list
         .iter()
         .find(|parameter| parameter.key == "hatchOrientation")
         .unwrap();
+    let material = list
+        .iter()
+        .find(|parameter| parameter.key == "materialRef")
+        .unwrap();
 
-    assert!(orientation.optional);
-    assert_eq!(orientation.none_label.as_deref(), Some("Aus dem Aufbau"));
+    assert!(!orientation.optional, "global without the field");
+    assert_eq!(
+        orientation.condition, material.condition,
+        "like the Building Material: only with thickness"
+    );
 
     let fixture = new_project();
     write_wall(
@@ -348,6 +329,44 @@ fn the_field_of_the_wall_offers_empty_as_from_the_assembly() {
         "a wall with direct thickness shows global without the field, as before"
     );
     assert_eq!(layer_orientations(&snapshot), [HatchOrientation::Global]);
+}
+
+#[test]
+fn switching_a_wall_to_an_assembly_removes_its_orientation() {
+    let fixture = new_project();
+    write_wall(
+        &fixture,
+        json!({
+            "height": 2.8,
+            "thickness": 0.24,
+            "materialRef": "material-002",
+            "hatchOrientation": "element"
+        }),
+    );
+
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeObjectParameters {
+            entity_ids: vec!["wall-001".to_string()],
+            settings: vec![
+                set("structure", text("assembly")),
+                set("assemblyRef", text("assembly-002")),
+            ],
+        },
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(
+        read_json(&fixture, WALL_001)["parameters"],
+        json!({ "height": 2.8, "assemblyRef": "assembly-002" }),
+        "like the Building Material"
+    );
 }
 
 #[test]
