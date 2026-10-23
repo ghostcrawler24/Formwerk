@@ -60,9 +60,10 @@ pub enum ParameterGroup {
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
 /// number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
-/// and off, a free text, a colour `#rrggbb`, a table of rows with a value per column, or
+/// and off, a free text, a colour `#rrggbb`, a table of rows with a value per column,
 /// the value of a criterion of a Criteria Set (a number or a text, by its field; none for
-/// no entry).
+/// no entry), or the number of a pen from 1 to 255 (#186), which the UI shows with the
+/// colour and width of the pen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterKind {
@@ -78,6 +79,7 @@ pub enum ParameterKind {
     Color,
     Table,
     CriterionValue,
+    Pen,
 }
 
 /// Kind of a CAD Attribute, one per file under `cad/`.
@@ -352,6 +354,7 @@ pub(crate) fn definition(
         project_kernel::ParameterKind::CriterionValue => {
             (ParameterKind::CriterionValue, None, vec![])
         }
+        project_kernel::ParameterKind::Pen => (ParameterKind::Pen, None, vec![]),
         project_kernel::ParameterKind::Table(cells) => {
             columns = cells
                 .into_iter()

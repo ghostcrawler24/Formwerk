@@ -440,7 +440,7 @@ fn the_wall_sets_pen_and_line_type_of_its_contour_under_darstellung() {
                 ]),
                 false
             ),
-            ("cutContourPen".to_string(), ParameterKind::Integer, true),
+            ("cutContourPen".to_string(), ParameterKind::Pen, true),
             (
                 "cutContourLineTypeRef".to_string(),
                 ParameterKind::CadAttribute(CadAttributeKind::LineType),

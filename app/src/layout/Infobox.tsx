@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ComponentType } from "react";
 
+import { PreviewSelect } from "../preview";
 import {
   useInfoboxFields,
   type InfoboxChoiceField,
@@ -144,6 +145,7 @@ function CycleField({ field }: { field: InfoboxCycleField }) {
  * One of the options to choose. The chosen one shows until `onChoose` settles, and nothing
  * more is chosen meanwhile; then, and whenever the value of the project changes, the field
  * shows that value again. A value of the project that is no option shows as an empty entry.
+ * Options with a preview make it the choice with preview of the parameter list (#186).
  */
 function ChoiceField({ field }: { field: InfoboxChoiceField }) {
   // What was chosen; `null` while the field shows the value of the project.
@@ -168,6 +170,21 @@ function ChoiceField({ field }: { field: InfoboxChoiceField }) {
     }
   }
   const known = field.options.some((option) => option.value === field.value);
+  if (field.options.some((option) => option.preview !== undefined)) {
+    const options = field.options.map((option) => ({ ...option, preview: option.preview ?? null }));
+    return (
+      <label className="infobox-field">
+        <span className="infobox-label">{field.label}</span>
+        <PreviewSelect
+          className="field-input infobox-choice"
+          label={field.label}
+          value={chosen ?? field.value}
+          options={known ? options : [{ value: field.value, label: "–", preview: null }, ...options]}
+          onChoose={(value) => void choose(value)}
+        />
+      </label>
+    );
+  }
   return (
     <label className="infobox-field">
       <span className="infobox-label">{field.label}</span>

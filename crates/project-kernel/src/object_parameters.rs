@@ -79,6 +79,9 @@ pub enum ParameterKind {
     /// The value of a criterion of a Criteria Set: a number or a text, of the kind its field
     /// takes (see [`crate::Criterion`]); validation checks that it fits.
     CriterionValue,
+    /// The number of a pen, a whole number from 1 to 255 (the bounds of the parameter), e.g.
+    /// the foreground pen of a Hatch Pattern: in every Pen Set the same pen (#186).
+    Pen,
 }
 
 /// One option of a [`ParameterKind::Choice`]: the value in the record and its label.
@@ -520,7 +523,7 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
                 CUT_CONTOUR_PEN,
                 "Konturstift",
                 ParameterGroup::Display,
-                ParameterKind::Integer,
+                ParameterKind::Pen,
             )
         },
         ParameterDefinition {
@@ -809,7 +812,9 @@ pub(crate) fn check_setting(
             ParameterKind::Length | ParameterKind::Angle | ParameterKind::Number,
             ParameterValue::Number(_),
         ) => true,
-        (ParameterKind::Integer, ParameterValue::Number(number)) => number.fract() == 0.0,
+        (ParameterKind::Integer | ParameterKind::Pen, ParameterValue::Number(number)) => {
+            number.fract() == 0.0
+        }
         (ParameterKind::Choice(options), ParameterValue::Text(text)) => {
             if !options.iter().any(|option| &option.value == text) {
                 let values = options
@@ -859,6 +864,7 @@ pub(crate) fn check_setting(
             | ParameterKind::Angle
             | ParameterKind::Number
             | ParameterKind::Integer => "a number",
+            ParameterKind::Pen => "a pen number",
             ParameterKind::Switch => "on or off",
             ParameterKind::Table(_) => "a list of rows",
             ParameterKind::CriterionValue => "a number or a text",
@@ -876,7 +882,9 @@ pub(crate) fn check_setting(
 pub(crate) fn json_value(value: &ParameterValue, kind: &ParameterKind) -> Value {
     match value {
         // `check_setting` made sure a whole number is one.
-        ParameterValue::Number(number) if *kind == ParameterKind::Integer => {
+        ParameterValue::Number(number)
+            if matches!(kind, ParameterKind::Integer | ParameterKind::Pen) =>
+        {
             Value::from(*number as i64)
         }
         ParameterValue::Number(number) => json_number(*number),
@@ -957,9 +965,9 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
             move_axis_up(json, offset - before);
         }
     }
-    // A whole number, e.g. a pen, without decimals.
+    // A pen without decimals.
     let kind = match key {
-        CUT_CONTOUR_PEN => ParameterKind::Integer,
+        CUT_CONTOUR_PEN => ParameterKind::Pen,
         _ => ParameterKind::Number,
     };
     let value = setting.value.as_ref().map(|value| json_value(value, &kind));

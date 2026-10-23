@@ -13,6 +13,8 @@
 
 import type { ReactElement } from "react";
 
+import type { AttributePreview } from "../preview";
+
 export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutContractProvider";
 export { useInfobox, useInfoboxFields } from "./LayoutContractProvider";
 
@@ -261,8 +263,16 @@ export interface InfoboxChoiceField {
   readonly label: string;
   /** The value of the project, one of `options` (or none of them, then nothing is chosen). */
   readonly value: string;
-  /** What can be chosen, in this order: the value and how it is shown. */
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  /**
+   * What can be chosen, in this order: the value and how it is shown. With a `preview` (also
+   * `null` for none) the field is a choice with preview (`PreviewSelect`, #186), like the same
+   * field of the settings dialog.
+   */
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+    readonly preview?: AttributePreview | null;
+  }[];
   /**
    * Changes the value to `value`, another than the value of the project. The field shows
    * `value` until the promise settles and sends nothing more, then the value of the project.

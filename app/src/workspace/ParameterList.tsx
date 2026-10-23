@@ -1,4 +1,11 @@
-import type { ObjectParameter, ParameterDefinition, ProjectUnits } from "../backend/BackendClient";
+import type {
+  CadAttributeList,
+  ObjectParameter,
+  ParameterDefinition,
+  ProjectUnits,
+} from "../backend/BackendClient";
+import { PreviewSelect } from "../preview";
+import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
 import {
   PARAMETER_GROUPS,
   VARIED,
@@ -25,6 +32,9 @@ import { useUnits } from "./Units";
  * is left out. Numbers are text fields (lengths in the length unit of the project, see
  * {@link useUnits}, angles in °, with its decimals), texts text fields, colours colour
  * fields, choices, CAD Attributes and Storeys lists to choose from, a switch a checkbox. A
+ * pen and a reference to a Hatch Pattern, Building Material, Surface, Assembly or Line Type
+ * is a choice with preview ({@link PreviewSelect}, #186), drawn from the CAD Attributes of the
+ * project, which the list loads for it. A
  * table (e.g. the layers of an Assembly) has a row per entry with a field per column,
  * buttons to move a row up or down or remove it, and „Zeile hinzufügen“. A field whose
  * components have different `values` starts empty with „verschieden“; one that holds no
@@ -44,6 +54,11 @@ export function ParameterList({
   onEdit: (key: string, text: string) => void;
 }) {
   const units = useUnits();
+  const attributes = useCadAttributeLists(
+    parameters.some(
+      (parameter) => hasPreviews(parameter) || parameter.columns.some(hasPreviews),
+    ),
+  );
   return (
     <div className="parameter-list">
       {PARAMETER_GROUPS.map(({ group, label }) => {
@@ -67,6 +82,7 @@ export function ParameterList({
                   parameter={parameter}
                   text={form[parameter.key] ?? ""}
                   units={units}
+                  attributes={attributes}
                   onEdit={(text) => onEdit(parameter.key, text)}
                 />
               ) : (
@@ -77,6 +93,7 @@ export function ParameterList({
                   text={form[parameter.key] ?? ""}
                   units={units}
                   invalid={isInvalid(parameter, values, form, units)}
+                  attributes={attributes}
                   onEdit={(text) => onEdit(parameter.key, text)}
                 />
               ),
@@ -95,6 +112,7 @@ function ParameterField({
   text,
   units,
   invalid,
+  attributes,
   onEdit,
 }: {
   parameter: ParameterDefinition;
@@ -102,6 +120,7 @@ function ParameterField({
   text: string;
   units: ProjectUnits;
   invalid: boolean;
+  attributes: readonly CadAttributeList[] | null;
   onEdit: (text: string) => void;
 }) {
   const label = fieldLabel(parameter, units);
@@ -114,19 +133,24 @@ function ParameterField({
         varied={varied}
         text={text}
         invalid={invalid}
+        attributes={attributes}
         onEdit={onEdit}
       />
     </label>
   );
 }
 
-/** The input of a field or of a cell of a table, named `label`. */
+/**
+ * The input of a field or of a cell of a table, named `label`; a choice with preview from
+ * `attributes` (see {@link hasPreviews}).
+ */
 function FieldInput({
   parameter,
   label,
   varied,
   text,
   invalid,
+  attributes,
   onEdit,
 }: {
   parameter: ParameterDefinition;
@@ -134,8 +158,26 @@ function FieldInput({
   varied: boolean;
   text: string;
   invalid: boolean;
+  attributes: readonly CadAttributeList[] | null;
   onEdit: (text: string) => void;
 }) {
+  // An empty entry for none („keines“ for a Storey), for „verschieden“, or while nothing is
+  // chosen.
+  const none = parameter.kind === "storey" ? "keines" : "–";
+  const empty = varied ? VARIED : parameter.optional ? none : text === "" ? "" : null;
+  if (hasPreviews(parameter)) {
+    const options = previewOptions(parameter, attributes);
+    return (
+      <PreviewSelect
+        className="field-input"
+        label={label}
+        value={text}
+        invalid={invalid}
+        options={empty === null ? options : [{ value: "", label: empty, preview: null }, ...options]}
+        onChoose={onEdit}
+      />
+    );
+  }
   if (parameter.kind === "text") {
     return (
       <input
@@ -185,10 +227,6 @@ function FieldInput({
       />
     );
   }
-  // An empty entry for none („keines“ for a Storey), for „verschieden“, or while nothing is
-  // chosen.
-  const none = parameter.kind === "storey" ? "keines" : "–";
-  const empty = varied ? VARIED : parameter.optional ? none : text === "" ? "" : null;
   return (
     <select
       className="field-input"
@@ -216,11 +254,13 @@ function TableField({
   parameter,
   text,
   units,
+  attributes,
   onEdit,
 }: {
   parameter: ParameterDefinition;
   text: string;
   units: ProjectUnits;
+  attributes: readonly CadAttributeList[] | null;
   onEdit: (text: string) => void;
 }) {
   const rows = tableRows(text) ?? [];
@@ -255,6 +295,7 @@ function TableField({
                     varied={false}
                     text={row.cells[column.key] ?? ""}
                     invalid={cellValue(column, row, units) === undefined}
+                    attributes={attributes}
                     onEdit={(cell) =>
                       edit(
                         rows.map((other, at) =>

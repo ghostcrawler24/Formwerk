@@ -136,7 +136,7 @@ test("the wall sets pen and line type of its contour under Darstellung, and a li
   const display = within(dialog)
     .getAllByRole("group")
     .find((group) => group.querySelector("legend")?.textContent === "Darstellung")!;
-  expect(within(display).getByRole("textbox", { name: "Konturstift" })).toHaveValue("1");
+  expect(within(display).getByRole("combobox", { name: "Konturstift" })).toHaveValue("1");
   const lineType = within(display).getByRole("combobox", { name: "Linientyp der Kontur" });
   expect(lineType).toHaveValue("");
   expect(within(lineType).getAllByRole("option").map((option) => option.textContent)).toEqual([

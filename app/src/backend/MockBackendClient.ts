@@ -246,7 +246,7 @@ function mockAttributeParameters(
   });
   const positive = { min: { value: 0, inclusive: false } };
   const pen = (key: string, label: string, optional: boolean) =>
-    parameter(key, label, "integer", { optional, ...within(1, 255) });
+    parameter(key, label, "pen", { optional, ...within(1, 255) });
   // A reference with a filter `useWith` offers only the entries for that use (#181).
   const reference = (
     key: string,
@@ -994,7 +994,7 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       ],
     }),
     // None is pen 1 and solid, as in the record (#178).
-    parameter("cutContourPen", "Konturstift", "display", "integer", {
+    parameter("cutContourPen", "Konturstift", "display", "pen", {
       optional: true,
       min: { value: 1, inclusive: true },
       max: { value: 255, inclusive: true },

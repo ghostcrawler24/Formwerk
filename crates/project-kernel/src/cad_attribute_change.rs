@@ -85,7 +85,7 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
     };
     let pen = |key: &str, label: &str, optional| ParameterDefinition {
         optional,
-        ..within(key, label, ParameterKind::Integer, 1.0, 255.0)
+        ..within(key, label, ParameterKind::Pen, 1.0, 255.0)
     };
     let mut list = vec![parameter("name", "Name", ParameterKind::Text)];
     match kind {

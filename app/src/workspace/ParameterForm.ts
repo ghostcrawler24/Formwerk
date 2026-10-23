@@ -132,9 +132,9 @@ export function withWallSides(
 /** Shown in an empty field whose components have different values. */
 export const VARIED = "verschieden";
 
-/** Whether `parameter` holds a number. */
+/** Whether `parameter` holds a number, also a pen (#186), which is a whole number. */
 export function isNumeric(parameter: ParameterDefinition): boolean {
-  return ["length", "angle", "number", "integer"].includes(parameter.kind);
+  return ["length", "angle", "number", "integer", "pen"].includes(parameter.kind);
 }
 
 /** The label of the field of `parameter`, with the unit of `units`, e.g. „Dicke (cm)“. */
@@ -218,7 +218,8 @@ function valueOfText(
       typedNumber !== null && parameter.kind === "length"
         ? roundToMillimetres(typedNumber)
         : typedNumber;
-    if (number === null || (parameter.kind === "integer" && !Number.isInteger(number))) {
+    const whole = parameter.kind === "integer" || parameter.kind === "pen";
+    if (number === null || (whole && !Number.isInteger(number))) {
       return undefined;
     }
     return withinBounds(parameter, number) ? number : undefined;
