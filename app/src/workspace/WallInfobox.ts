@@ -10,7 +10,9 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
+import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
+import { valueOf } from "./ParameterForm";
 import type { Selection } from "./Selection";
 import { WALL_METHODS, type WallMethod } from "./WallMethods";
 import type { WallPresets, WallTool } from "./WallTool";
@@ -22,11 +24,15 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
  * Konstruktionsmethoden, see {@link methodField}), then the fields of {@link wallFields} for
  * the next wall it draws, from its Werkzeug-Voreinstellungen (see {@link presetSource}); a change
  * there saves the presets (`saveToolPresets`), changes nothing in the project and is no Undo
- * Step, and an error of the backend goes to `handleChange`. Otherwise, with exactly one component
+ * Step, and an error of the backend goes to `handleChange`; while the next wall takes the
+ * active Layer (#177), last the field „Layer“ with it, read only (see {@link activeLayerField}).
+ * Otherwise, with exactly one component
  * selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in the
  * units of the project; otherwise nothing. Its values come from the parameter list of the
  * wall and from `objectParameters`, loaded anew for every new scene, so the infobox follows
- * Rückgängig, Wiederholen and every other change. „Aufbau“, „Dicke“ and „Höhe“ go to the
+ * Rückgängig, Wiederholen and every other change; so do the CAD Attributes of the project
+ * (`cadAttributes`), for the previews of „Aufbau“ (#186) and the total thickness of an Assembly
+ * of the presets. „Aufbau“, „Dicke“ and „Höhe“ go to the
  * core as `changeObjectParameters` (the Undo Step „Einstellungen ändern“); before it the
  * infobox calls `onChange`, so an input begun on the selection stops, and the answer of the
  * backend goes to `handleChange`. „Bezugsseite“ runs `switchReferenceSide`, the run of the
@@ -42,7 +48,10 @@ export function useWallInfobox({
 }: {
   selection: Selection;
   walls: readonly SceneWall[];
-  wallTool: Pick<WallTool, "presets" | "savePresets" | "method" | "chooseMethod"> | null;
+  wallTool: Pick<
+    WallTool,
+    "presets" | "savePresets" | "method" | "chooseMethod" | "activeLayer"
+  > | null;
   onChange: () => void;
   switchReferenceSide: () => void;
   handleChange: ChangeHandler;
@@ -54,12 +63,16 @@ export function useWallInfobox({
   const wall = walls.find((candidate) => candidate.entityId === selectedId);
   const loaded = useWallParameters(wall === undefined ? null : wall.entityId, walls);
   const presets = wallTool?.presets ?? null;
-  const assemblies = useAssemblyThicknesses(presets !== null && withAssembly(presets), walls);
+  const attributes = useCadAttributeLists(wall !== undefined || presets !== null, walls);
+  const assemblies =
+    presets !== null && withAssembly(presets) && attributes !== null
+      ? totalThicknesses(attributes)
+      : null;
   const fields =
     wallTool !== null
       ? presets === null
         ? [methodField(wallTool.method, wallTool.chooseMethod)]
-        : [methodField(wallTool.method, wallTool.chooseMethod), ...wallFields(presetSource(presets, assemblies), format, {
+        : [methodField(wallTool.method, wallTool.chooseMethod), ...wallFields({ ...presetSource(presets, assemblies), attributes }, format, {
             parameter: async (key, value) => {
               const saved = await wallTool.savePresets([{ key, value }]);
               if (saved.status === "error") {
@@ -77,10 +90,10 @@ export function useWallInfobox({
                 handleChange(saved);
               }
             },
-          })]
+          }), ...activeLayerField(presets, wallTool.activeLayer)]
       : wall === undefined || loaded === null
         ? []
-        : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded }, format, {
+        : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded, attributes }, format, {
           parameter: async (key, value) => {
             onChange();
             handleChange(await backend.changeObjectParameters([wall.entityId], [{ key, value }]));
@@ -109,6 +122,30 @@ function methodField(method: WallMethod, onChoose: (method: WallMethod) => void)
       }
     },
   };
+}
+
+/**
+ * The field „Layer“ of the next wall while it takes the active Layer `activeLayer` (#177):
+ * read only, the Layers of the project from the parameter list of `presets` as options (one
+ * the project lacks shows as an empty entry, the core falls back); none with `null`.
+ */
+function activeLayerField(presets: WallPresets, activeLayer: string | null): InfoboxField[] {
+  const layer = valueOf(presets.list, "layerRef");
+  if (activeLayer === null || layer === undefined) {
+    return [];
+  }
+  return [
+    {
+      kind: "choice",
+      id: "layer",
+      label: layer.label,
+      value: activeLayer,
+      options: layer.options,
+      readOnly: true,
+      note: "Aktive Ebene: im Panel „Ebenen“ wählen",
+      onChoose: () => undefined,
+    },
+  ];
 }
 
 /** The parameter list of the wall and the values of one wall, from the backend. */
@@ -171,45 +208,16 @@ function withAssembly(presets: WallPresets): boolean {
   return presets.parameters.some(({ key, value }) => key === "structure" && value === "assembly");
 }
 
-/**
- * The total thickness of each Assembly of the open project, by its ID: the sum of the
- * thicknesses of its layers from `cadAttributes`, loaded while `active` and anew whenever
- * `scene` (the walls of the view) is a new one, so it follows „Attribute ändern“; `null`
- * until loaded.
- */
-function useAssemblyThicknesses(
-  active: boolean,
-  scene: readonly SceneWall[],
-): ReadonlyMap<string, number> | null {
-  const backend = useBackend();
-  const [loaded, setLoaded] = useState<ReadonlyMap<string, number> | null>(null);
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    let current = true;
-    void backend.cadAttributes().then((attributes) => {
-      if (current) {
-        setLoaded(attributes.status === "ok" ? totalThicknesses(attributes.data) : null);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, active, scene]);
-  return active ? loaded : null;
-}
-
 /** The sum of the thicknesses of the layers of each Assembly of `attributes`, by its ID. */
 function totalThicknesses(attributes: readonly CadAttributeList[]): Map<string, number> {
   const thicknesses = new Map<string, number>();
   for (const entry of attributes.find((list) => list.kind === "assembly")?.entries ?? []) {
-    const layers = entry.values.find((value) => value.key === "layers")?.value;
+    const layers = valueOf(entry.values, "layers")?.value;
     if (!Array.isArray(layers)) {
       continue;
     }
     const sum = layers.reduce((total, row) => {
-      const thickness = row.find((cell) => cell.key === "thickness")?.value;
+      const thickness = valueOf(row, "thickness")?.value;
       return total + (typeof thickness === "number" ? thickness : 0);
     }, 0);
     // Rounded to a nanometre, so that 0.015 + 0.3 + 0.05 is 0.365.
@@ -227,8 +235,8 @@ function totalThicknesses(attributes: readonly CadAttributeList[]): Map<string, 
 function presetSource(
   presets: WallPresets,
   assemblies: ReadonlyMap<string, number> | null,
-): WallSource {
-  const value = (key: string) => presets.parameters.find((setting) => setting.key === key)?.value;
+): Omit<WallSource, "attributes"> {
+  const value = (key: string) => valueOf(presets.parameters, key)?.value;
   const length = (key: string) => {
     const metres = value(key);
     return typeof metres === "number" ? metres : null;
@@ -256,12 +264,14 @@ export function infoboxLengthFormat(units: ProjectUnits): LengthFormat {
 /**
  * What the infobox shows of a wall, drawn or (with the tool „Wand“) the next one: its
  * resolved total thickness, its resolved height, the parameter list of the wall and the
- * values of its parameters. A length that is `null` (e.g. the thickness of an Assembly of
- * the presets) leaves its field out.
+ * values of its parameters, and the CAD Attributes of the project for the previews (`null`
+ * until loaded). A length that is `null` (e.g. the thickness of an Assembly of the presets)
+ * leaves its field out.
  */
 export interface WallSource extends WallParameters {
   readonly thickness: number | null;
   readonly height: number | null;
+  readonly attributes: readonly CadAttributeList[] | null;
 }
 
 /** What changing each field does; the source decides (the project or the presets). */
@@ -274,7 +284,8 @@ export interface WallFieldChanges {
 
 /**
  * The fields of the infobox for the wall `source`, in their order: „Aufbau“ (a choice of
- * the Assemblies of the project, only while the parameter list says the Assembly applies),
+ * the Assemblies of the project with their previews, only while the parameter list says the
+ * Assembly applies),
  * „Dicke“ (a length, read only while the parameter list says the thickness does not apply,
  * i.e. with an Assembly, then the total thickness of the Assembly), „Höhe“ (a length, read
  * only while the height does not apply, i.e. with a Top Storey, then the resolved height up
@@ -290,13 +301,19 @@ export function wallFields(
   const fields: InfoboxField[] = [];
   const assembly = parameterOf(source, "assemblyRef");
   if (assembly !== undefined && applies(source, assembly)) {
-    const value = valueOf(source, "assemblyRef");
+    const value = sourceValue(source, "assemblyRef");
     fields.push({
       kind: "choice",
       id: "assembly",
       label: assembly.label,
       value: typeof value === "string" ? value : "",
-      options: assembly.options,
+      options: assembly.options.map((option) => ({
+        ...option,
+        preview:
+          source.attributes === null
+            ? null
+            : attributePreview(source.attributes, "assembly", option.value),
+      })),
       onChoose: (id) => change.parameter("assemblyRef", id),
     });
   }
@@ -330,7 +347,7 @@ export function wallFields(
   }
   const side = parameterOf(source, "referenceSide");
   if (side !== undefined) {
-    const value = valueOf(source, "referenceSide");
+    const value = sourceValue(source, "referenceSide");
     fields.push({
       kind: "cycle",
       id: "reference-side",
@@ -343,11 +360,11 @@ export function wallFields(
 }
 
 function parameterOf(source: WallSource, key: string): ParameterDefinition | undefined {
-  return source.parameters.find((parameter) => parameter.key === key);
+  return valueOf(source.parameters, key);
 }
 
-function valueOf(source: WallSource, key: string): ParameterValue | null {
-  return source.values.find((value) => value.key === key)?.value ?? null;
+function sourceValue(source: WallSource, key: string): ParameterValue | null {
+  return valueOf(source.values, key)?.value ?? null;
 }
 
 /**
@@ -359,6 +376,6 @@ function applies(source: WallSource, parameter: ParameterDefinition): boolean {
   const condition = parameter.condition;
   return (
     condition === null ||
-    condition.values.includes(valueOf(source, condition.key)) !== condition.negated
+    condition.values.includes(sourceValue(source, condition.key)) !== condition.negated
   );
 }

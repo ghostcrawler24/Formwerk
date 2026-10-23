@@ -34,8 +34,11 @@ export {
   type ViewportContent,
   type ViewportCutPolygon,
   type ViewportHatchPattern,
+  type ViewportHatchOrientation,
   type ViewportGrid,
   type ViewportGridLine,
+  type ViewportLine,
+  type ViewportLineType,
   type ViewportLineWeight,
   type ViewportOutline,
   type ViewportPen,
@@ -50,7 +53,7 @@ export {
   type ViewportScene,
   type ViewportWall,
 } from "./Viewport";
-export { GRID_MIN_PIXELS } from "./PlanGeometry";
+export { DEFAULT_PAPER_SCALE, GRID_MIN_PIXELS, hatchSegments } from "./PlanGeometry";
 export { ViewportView, type ViewportViewProps } from "./ViewportView";
 export {
   boxMappingUvs,
@@ -58,6 +61,8 @@ export {
   ModelViewport,
   modelViewportContent,
   type ModelDisplayMode,
+  type ModelEmission,
+  type ModelFaceGroup,
   type ModelMaterialContent,
   type ModelMesh,
   type ModelScene,
@@ -66,3 +71,4 @@ export {
   type ModelViewportOptions,
 } from "./ModelViewport";
 export { ModelViewportView, type ModelViewportViewProps } from "./ModelViewportView";
+export { BUILTIN_TEXTURE_PIXELS, builtinTexturePixels } from "./BuiltinTextures";

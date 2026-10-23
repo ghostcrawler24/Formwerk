@@ -2,8 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::cad_attributes::CadAttributeKind;
+use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::connection::{WallConnections, wall_connections};
+use crate::hatch_orientation::{HatchFrame, HatchOrientation, layer_hatch_orientation};
+use crate::intersection_group::{intersected_connections, layer_derivation_input};
 use crate::numerical_interpretation::{
     lean_across_axis, number_field, point3, resolved_wall_height, round_coordinate, wall_arc_angle,
     wall_axis, wall_axis_arc, wall_axis_length, wall_inclination, wall_reference_side,
@@ -14,6 +16,7 @@ use crate::representation::{
     deduplicate_preserving_order, object_host_reference, string_field,
     view_object_reference_groups,
 };
+use crate::side_surfaces::{WALL_SIDES, all_sides_surface_id, side_surface_ids};
 
 const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v4";
 
@@ -121,6 +124,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 &layers.iter().map(WallLayer::thickness).collect::<Vec<_>>(),
             )?;
             let connections = wall_connections(json).unwrap_or_default();
+            let intersected_connections = intersected_connections(snapshot, json, &connections);
 
             Some(WallParameters {
                 entity_id: object.id().to_string(),
@@ -135,22 +139,23 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 inclination: wall_inclination(json)?,
                 cut_contour_pen: json
                     .get("parameters")
-                    .and_then(|parameters| parameters.get("cutContourPen"))
-                    .and_then(Value::as_u64)
-                    .and_then(|pen| u32::try_from(pen).ok())
-                    .unwrap_or(DEFAULT_CUT_CONTOUR_PEN),
+                    .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
+                cut_contour_line_type: line_type_reference(json, "cutContourLineTypeRef"),
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::WallParameters,
                     &format!(
-                        "{}{}{}{}",
+                        "{}{}{}{}{}",
                         record.text(),
                         cad_derivation_input(snapshot, json),
                         storey_derivation_input(snapshot, json),
+                        layer_derivation_input(snapshot, json),
                         partner_derivation_input(snapshot, &connections)
                     ),
                 ),
                 connections,
+                intersected_connections,
+                side_surfaces: wall_side_surfaces(snapshot, json),
             })
         })
         .collect()
@@ -158,8 +163,9 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
 
 /// The derivation input of the walls `connections` names (L and T), each once in the order of its
 /// ID: its Project Record's text, its CAD Attribute entries and the entries of its Base and
-/// Top Storey, since the shape of a corner depends on both walls. A partner that does not
-/// exist adds nothing.
+/// Top Storey, since the shape of a corner depends on both walls, and since #173 the
+/// intersection group and visibility of its Layer, which decide whether the corner is cut. A
+/// partner that does not exist adds nothing.
 fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnections) -> String {
     let partners: BTreeSet<&str> = connections.partner_ids().collect();
     partners
@@ -170,7 +176,9 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
             let cad = record
                 .json()
                 .map(|json| {
-                    cad_derivation_input(snapshot, json) + &storey_derivation_input(snapshot, json)
+                    cad_derivation_input(snapshot, json)
+                        + &storey_derivation_input(snapshot, json)
+                        + &layer_derivation_input(snapshot, json)
                 })
                 .unwrap_or_default();
             Some(format!("\n# partner {id}\n{}{cad}", record.text()))
@@ -182,9 +190,12 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
 /// CAD Attributes it references, also for its bounding box and quantities. The geometry
 /// builds the wall from them without reading Project Records. `metadata().cache_key()` is
 /// the wall's ID plus the hash of its Project Record's text, of the entries of its
-/// Assembly, Building Materials and their Surfaces, of the ID and elevation of its Base
+/// Assembly, Building Materials and their Surfaces and of the Surfaces of its sides
+/// (`parameters.sideSurfaces`, `parameters.surface`), of the ID and elevation of its Base
 /// and Top Storey, and of the Project Record, CAD entries and Storeys of every wall it is
 /// connected to (its corners depend on them): it changes whenever one of them changes, and only then.
+/// Since #173 it also holds the intersection group and the visibility of the Layer of the
+/// wall and of each wall it is connected to, but nothing else of a Layer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WallParameters {
     entity_id: String,
@@ -199,11 +210,35 @@ pub struct WallParameters {
     inclination: f64,
     connections: WallConnections,
     cut_contour_pen: u32,
+    cut_contour_line_type: Option<String>,
     metadata: DerivedOutputMetadata,
+    intersected_connections: WallConnections,
+    side_surfaces: BTreeMap<String, String>,
 }
 
 /// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
-const DEFAULT_CUT_CONTOUR_PEN: u32 = 1;
+pub(crate) const DEFAULT_CUT_CONTOUR_PEN: u32 = 1;
+
+/// The Line Type the wall `json` references in `parameters.<key>`, e.g.
+/// `cutContourLineTypeRef`; `None` without one or for a value that is no text (#178).
+fn line_type_reference(json: &Value, key: &str) -> Option<String> {
+    json.get("parameters")
+        .and_then(|parameters| string_field(parameters, key))
+        .map(str::to_string)
+}
+
+/// The pen of the wall's contour in its `parameters`: `cutContourPen`, pen 1 without one.
+fn cut_contour_pen(parameters: &Value) -> u32 {
+    pen_field(parameters, "cutContourPen").unwrap_or(DEFAULT_CUT_CONTOUR_PEN)
+}
+
+/// The pen number in the field `key` of `json`; `None` without one or for a value that is
+/// no whole number.
+fn pen_field(json: &Value, key: &str) -> Option<u32> {
+    json.get(key)
+        .and_then(Value::as_u64)
+        .and_then(|pen| u32::try_from(pen).ok())
+}
 
 impl WallParameters {
     pub fn entity_id(&self) -> &str {
@@ -283,8 +318,51 @@ impl WallParameters {
         self.cut_contour_pen
     }
 
+    /// ID of the Line Type of the contour, also of the view lines
+    /// (`parameters.cutContourLineTypeRef`, #178); `None` for a solid line. The ID is as
+    /// the record names it, also of a Line Type that does not exist, which is a Validation
+    /// Error.
+    pub fn cut_contour_line_type(&self) -> Option<&str> {
+        self.cut_contour_line_type.as_deref()
+    }
+
     pub fn metadata(&self) -> &DerivedOutputMetadata {
         &self.metadata
+    }
+
+    /// The connections among [`Self::connections`] whose corner or joint is cut: those to a
+    /// wall whose Layer and the wall's own are both shown and in the same intersection group
+    /// above 0 (#173). The geometry joins the wall only at these; at any other connection
+    /// its end stays square.
+    pub fn intersected_connections(&self) -> &WallConnections {
+        &self.intersected_connections
+    }
+
+    /// ID of the Surface `parameters.sideSurfaces` gives the side `side` of the wall (#187),
+    /// else the one `parameters.surface` gives all sides (#196):
+    /// `left` (the left face of the first layer), `right` (the right face of the last one),
+    /// `start`, `end`, `top` or `bottom` (those of every layer), the names of the faces in
+    /// the geometry (ADR 0007). `None` for a side without either or whose Surface does not
+    /// exist, and for every other face: they show the Surface of their layer
+    /// ([`WallLayer::surface`]).
+    pub fn side_surface(&self, side: &str) -> Option<&str> {
+        self.side_surfaces.get(side).map(String::as_str)
+    }
+
+    /// Where the hatch of the cut areas of the layer `layer` (counted from 0 at the left
+    /// face) lies in plan by its [`WallLayer::hatch_orientation`]: at the element from the
+    /// start of the axis along it (for an arc along its chord), else at the project origin
+    /// (#182, #195). Global for a layer the wall does not have.
+    pub fn hatch_frame(&self, layer: usize) -> HatchFrame {
+        let [start, end] = self.axis;
+        HatchFrame::of(
+            self.layers
+                .get(layer)
+                .map(WallLayer::hatch_orientation)
+                .unwrap_or_default(),
+            [start[0], start[1]],
+            [end[0], end[1]],
+        )
     }
 }
 
@@ -295,7 +373,47 @@ pub struct WallLayer {
     material: Option<String>,
     surface: Option<String>,
     priority: u32,
-    core: bool,
+    kind: LayerKind,
+    lines: LayerLines,
+    hatch_orientation: HatchOrientation,
+}
+
+/// Pens and Line Types of the lines of a wall layer in plan, resolved (#180).
+#[derive(Debug, Clone, PartialEq)]
+struct LayerLines {
+    boundary_pen: u32,
+    boundary_line_type: Option<String>,
+    end_pen: u32,
+    end_line_type: Option<String>,
+}
+
+impl LayerLines {
+    /// The lines of a layer of the wall with `parameters`, of the Assembly layer `layer` if
+    /// it has one: the wall's `boundaryPen` and `boundaryLineTypeRef` before the layer's own
+    /// for the boundary, the layer's `endPen` and `endLineTypeRef` for the end lines. A
+    /// missing pen is the wall's contour pen, a missing Line Type solid (`None`).
+    fn of(parameters: &Value, layer: Option<&Value>) -> Self {
+        let contour_pen = cut_contour_pen(parameters);
+        let pen = |key| {
+            layer
+                .and_then(|layer| pen_field(layer, key))
+                .unwrap_or(contour_pen)
+        };
+        let line_type = |key| {
+            layer
+                .and_then(|layer| string_field(layer, key))
+                .map(str::to_string)
+        };
+        Self {
+            boundary_pen: pen_field(parameters, "boundaryPen")
+                .unwrap_or_else(|| pen("boundaryPen")),
+            boundary_line_type: string_field(parameters, "boundaryLineTypeRef")
+                .map(str::to_string)
+                .or_else(|| line_type("boundaryLineTypeRef")),
+            end_pen: pen("endPen"),
+            end_line_type: line_type("endLineTypeRef"),
+        }
+    }
 }
 
 impl WallLayer {
@@ -321,15 +439,53 @@ impl WallLayer {
         self.priority
     }
 
-    /// Whether the layer is a core layer; the one layer of a wall with direct thickness is.
-    pub fn core(&self) -> bool {
-        self.core
+    /// Schichtart of the layer (#179); the one layer of a wall with direct thickness is a
+    /// core layer.
+    pub fn kind(&self) -> LayerKind {
+        self.kind
+    }
+
+    /// Pen number of the boundary between this layer and the next one in plan (Schichtlinie,
+    /// #180): the wall's `parameters.boundaryPen`, else the layer's `boundaryPen` in the
+    /// Assembly, else the wall's contour pen ([`WallParameters::cut_contour_pen`]). The last
+    /// layer has no boundary; its value does nothing.
+    pub fn boundary_pen(&self) -> u32 {
+        self.lines.boundary_pen
+    }
+
+    /// ID of the Line Type of the boundary to the next layer (#180): the wall's
+    /// `parameters.boundaryLineTypeRef`, else the layer's `boundaryLineTypeRef`; `None` for a
+    /// solid line. As named, also of a Line Type that does not exist.
+    pub fn boundary_line_type(&self) -> Option<&str> {
+        self.lines.boundary_line_type.as_deref()
+    }
+
+    /// Pen number of the end lines of this layer at a free end of the wall (Endlinie, #180):
+    /// the layer's `endPen` in the Assembly, else the wall's contour pen.
+    pub fn end_pen(&self) -> u32 {
+        self.lines.end_pen
+    }
+
+    /// ID of the Line Type of the end lines of this layer (#180): the layer's
+    /// `endLineTypeRef`; `None` for a solid line.
+    pub fn end_line_type(&self) -> Option<&str> {
+        self.lines.end_line_type.as_deref()
+    }
+
+    /// How the hatch of the layer's cut areas is aligned in plan (#182, #195): the layer's
+    /// `hatchOrientation` in the Assembly, at a wall with direct thickness the wall's
+    /// `parameters.hatchOrientation`, else global. A value that is neither `global` nor
+    /// `element` counts as missing.
+    pub fn hatch_orientation(&self) -> HatchOrientation {
+        self.hatch_orientation
     }
 }
 
 /// Every Surface of `cad/surfaces.json` whose values are readable, in the order of the
 /// file: `color` a string, `texture` `null` or a string, `textureSize` two numbers, and
-/// `roughness`, `metalness` and `transparency` numbers. Validity is up to validation.
+/// `roughness`, `metalness` and `transparency` numbers; `textureAlpha`, if given, a bool,
+/// and `emission`, if given, a string `color` and a number `strength`. Validity is up to
+/// validation.
 pub fn derive_surfaces(snapshot: &ProjectSnapshot) -> Vec<Surface> {
     snapshot
         .cad_attributes()
@@ -350,6 +506,17 @@ pub fn derive_surfaces(snapshot: &ProjectSnapshot) -> Vec<Surface> {
                 roughness: number_field(json, "roughness")?,
                 metalness: number_field(json, "metalness")?,
                 transparency: number_field(json, "transparency")?,
+                texture_alpha: match json.get("textureAlpha") {
+                    None => false,
+                    Some(texture_alpha) => texture_alpha.as_bool()?,
+                },
+                emission: match json.get("emission") {
+                    None => None,
+                    Some(emission) => Some(Emission {
+                        color: string_field(emission, "color")?.to_string(),
+                        strength: number_field(emission, "strength")?,
+                    }),
+                },
             })
         })
         .collect()
@@ -366,6 +533,8 @@ pub struct Surface {
     roughness: f64,
     metalness: f64,
     transparency: f64,
+    texture_alpha: bool,
+    emission: Option<Emission>,
 }
 
 impl Surface {
@@ -405,6 +574,37 @@ impl Surface {
     /// Transparency from 0 (opaque) to 1.
     pub fn transparency(&self) -> f64 {
         self.transparency
+    }
+
+    /// Whether the alpha of the texture makes its pixels transparent (`textureAlpha`, off
+    /// without the field).
+    pub fn texture_alpha(&self) -> bool {
+        self.texture_alpha
+    }
+
+    /// How the Surface glows (`emission`); `None` without one.
+    pub fn emission(&self) -> Option<&Emission> {
+        self.emission.as_ref()
+    }
+}
+
+/// The glow of a Surface (`emission` of `cad/surfaces.json`, #188): a colour and its
+/// strength. With a strength of 0 it does not glow.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Emission {
+    color: String,
+    strength: f64,
+}
+
+impl Emission {
+    /// Colour as `#rrggbb`.
+    pub fn color(&self) -> &str {
+        &self.color
+    }
+
+    /// Strength, at least 0.
+    pub fn strength(&self) -> f64 {
+        self.strength
     }
 }
 
@@ -1170,7 +1370,9 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
             material,
             surface,
             priority,
-            core: true,
+            kind: LayerKind::Core,
+            lines: LayerLines::of(parameters, None),
+            hatch_orientation: layer_hatch_orientation(parameters, None),
         }]);
     }
     let assembly = cad_attribute(
@@ -1188,7 +1390,9 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
                 material: Some(material.to_string()),
                 surface,
                 priority,
-                core: layer.get("core")?.as_bool()?,
+                kind: string_field(layer, "kind").and_then(LayerKind::from_value)?,
+                lines: LayerLines::of(parameters, Some(layer)),
+                hatch_orientation: layer_hatch_orientation(parameters, Some(layer)),
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -1250,8 +1454,9 @@ fn storey_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
 }
 
 /// The entries of the Assembly, the Building Materials and their Surfaces the 3D Object
-/// `json` references, as text for its derivation input: what its layers and thickness
-/// depend on besides its record. Missing entries are left out.
+/// `json` references, and the Surfaces of its sides, as text for its derivation input: what
+/// its layers, thickness and sides depend on besides its record. Missing entries are left
+/// out.
 fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
     let Some(parameters) = json.get("parameters") else {
         return String::new();
@@ -1284,9 +1489,40 @@ fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
                 .and_then(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
         );
     }
+    // The Surfaces of the sides (#187) and of all sides (#196): whether they exist decides
+    // what a side shows.
+    entries.extend(
+        side_surface_ids(json)
+            .into_iter()
+            .map(|(_, surface)| surface)
+            .chain(all_sides_surface_id(json))
+            .filter_map(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
+    );
     entries
         .iter()
         .map(|entry| format!("\n# cad {}\n{}", entry.id(), entry.json()))
+        .collect()
+}
+
+/// The Surface of each side of the wall `json` that the project has, by side (see
+/// [`WallParameters::side_surface`]): the one `parameters.sideSurfaces` names for the side,
+/// else that of all sides, `parameters.surface` (#196).
+fn wall_side_surfaces(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, String> {
+    let exists =
+        |surface: &&str| cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some();
+    let sides = side_surface_ids(json);
+    let all_sides = all_sides_surface_id(json).filter(exists);
+    WALL_SIDES
+        .iter()
+        .filter_map(|(side, _)| {
+            let own = sides
+                .iter()
+                .find(|(name, _)| name == side)
+                .map(|(_, surface)| *surface)
+                .filter(exists);
+            own.or(all_sides)
+                .map(|surface| (side.to_string(), surface.to_string()))
+        })
         .collect()
 }
 

@@ -24,6 +24,18 @@ pub struct CadAttributeList {
     pub new_values: Vec<ObjectParameter>,
     /// The entries, in the order of their file.
     pub entries: Vec<CadAttributeEntry>,
+    /// The entries Formwerk supplies, each a start for a new entry: the Pen Sets
+    /// „Standard“, „Graustufen“ and „Entwurf“ (#184); none for the other kinds.
+    pub supplied: Vec<SuppliedCadAttribute>,
+}
+
+/// An entry Formwerk supplies, from which a new entry can start.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SuppliedCadAttribute {
+    pub name: String,
+    /// The values a new entry from it starts with, its name among them.
+    pub values: Vec<ObjectParameter>,
 }
 
 /// One entry of a CAD Attribute.
@@ -59,8 +71,8 @@ pub enum CadAttributeEdit {
 impl Orchestrator {
     /// The CAD Attributes of the open project, one list per kind in the order Layer, Pen
     /// Set, Hatch Pattern, Surface, Building Material, Assembly, Criteria Set (the saved
-    /// criteria of *Suchen & Auswählen*, none without `cad/criteria.json`). An error without
-    /// an open project.
+    /// criteria of *Suchen & Auswählen*, none without `cad/criteria.json`), Layer Combination
+    /// (none without `cad/layer-combinations.json`, #176). An error without an open project.
     pub fn cad_attributes(&self) -> Result<Vec<CadAttributeList>, OrchestratorError> {
         let snapshot = &self.current_project()?.snapshot;
         let usages = project_kernel::cad_attribute_usages(snapshot);
@@ -96,6 +108,7 @@ impl Orchestrator {
                             .map_or(0, |count| u32::try_from(*count).unwrap_or(u32::MAX)),
                     })
                     .collect(),
+                supplied: supplied(kind, shown),
             })
             .collect())
     }
@@ -112,6 +125,21 @@ impl Orchestrator {
     pub fn change_cad_attributes(
         &mut self,
         edits: &[CadAttributeEdit],
+    ) -> Result<ChangeResult, OrchestratorError> {
+        self.change_cad_attributes_named(edits, "Attribute ändern")
+    }
+
+    /// „Attribute ändern“ like [`Self::change_cad_attributes`], but an accepted change is the
+    /// Undo Step `step_name` (#174), which Rückgängig and Wiederholen show: the actions of
+    /// the Ebenen-Panel, the right-click menu, the Layer Combinations and the surface
+    /// catalogue each give theirs, e.g. „Layer ändern“, „Layer ausblenden“, „Layer
+    /// sperren“, „Layer entsperren“, „Alle anderen Layer ausblenden“, „Alle Layer
+    /// einblenden“, „Layer-Kombination anwenden“, „Layer-Kombination speichern“ or
+    /// „Oberfläche übernehmen“.
+    pub fn change_cad_attributes_named(
+        &mut self,
+        edits: &[CadAttributeEdit],
+        step_name: &str,
     ) -> Result<ChangeResult, OrchestratorError> {
         let settings = |settings: &[ParameterSetting]| {
             settings
@@ -144,12 +172,32 @@ impl Orchestrator {
                 })
                 .collect(),
         );
-        self.apply(
-            &change,
-            "Attribute ändern",
-            "Die Attribute wurden nicht geändert",
-        )
+        self.apply(&change, step_name, "Die Attribute wurden nicht geändert")
     }
+}
+
+/// The entries Formwerk supplies of `kind`, each with its values as `shown` makes them.
+fn supplied(
+    kind: project_kernel::CadAttributeKind,
+    shown: impl Fn(Vec<project_kernel::ParameterSetting>) -> Vec<ObjectParameter>,
+) -> Vec<SuppliedCadAttribute> {
+    project_kernel::supplied_cad_attribute_values(kind)
+        .into_iter()
+        .map(|settings| {
+            let name = settings
+                .iter()
+                .find(|setting| setting.key == "name")
+                .and_then(|setting| match &setting.value {
+                    Some(project_kernel::ParameterValue::Text(name)) => Some(name.clone()),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            SuppliedCadAttribute {
+                name,
+                values: shown(settings),
+            }
+        })
+        .collect()
 }
 
 impl From<CadAttributeKind> for project_kernel::CadAttributeKind {
@@ -161,7 +209,9 @@ impl From<CadAttributeKind> for project_kernel::CadAttributeKind {
             CadAttributeKind::Surface => Self::Surface,
             CadAttributeKind::BuildingMaterial => Self::BuildingMaterial,
             CadAttributeKind::Assembly => Self::Assembly,
+            CadAttributeKind::LineType => Self::LineType,
             CadAttributeKind::CriteriaSet => Self::CriteriaSet,
+            CadAttributeKind::LayerCombination => Self::LayerCombination,
         }
     }
 }

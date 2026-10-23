@@ -12,7 +12,12 @@
 //!
 //! At an L corner ([`WallCorner`]) and a T joint ([`WallTee`]) the layers of both walls are
 //! cut against each other by the intersection priority of their Building Materials, also on
-//! arc walls, before solids and plan cut are made from them.
+//! arc walls, before solids and plan cut are made from them; a core layer wins against a
+//! finish whatever their priorities ([`LayerKind`]).
+//!
+//! Every face of a solid carries a name through the engine, and the display mesh groups
+//! its triangles by them (ADR 0007): the faces of a wall's layers are named after the
+//! wall's Element Sides (`left`, `right`, `start`, `end`, `top`, `bottom`).
 //!
 //! The walls come from the Project Kernel's typed wall parameters ([`WallParameters`]);
 //! this crate reads no Project Records (ADR 0004).
@@ -25,11 +30,13 @@ use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
 mod buffer_geometry;
 pub mod contract;
 mod corner;
+mod plan_lines;
 mod solid;
 
-use corner::{Body, EndCut, Notch};
+use corner::{Body, EndCut, Notch, StripSide};
 
-pub use solid::{Profile, Segment, Solid, circle_through};
+pub use plan_lines::{PlanLine, PlanLineKind};
+pub use solid::{FaceNames, Profile, Segment, Solid, circle_through};
 
 /// A wall of one or more layers beside or around its axis, which lies `reference_offset`
 /// from its left face, reaching `height` upwards from the axis, like the Project Kernel's
@@ -80,14 +87,40 @@ pub struct WallBody {
     /// the ends of other walls that butt against its body. An end with exactly one joint,
     /// L or T, is cut against it.
     pub tees: Vec<WallTee>,
+    /// Schichtart of each layer, in the order of `layer_thicknesses`; [`LayerKind::Other`]
+    /// for a layer beyond the end of the list. At an L corner and a T joint a core layer
+    /// wins against a finish whatever their priorities (#179).
+    pub layer_kinds: Vec<LayerKind>,
+}
+
+/// Schichtart of a layer of a [`WallBody`], as `project_kernel::LayerKind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayerKind {
+    /// Kern, e.g. the masonry.
+    Core,
+    /// Andere Schicht, e.g. the insulation.
+    Other,
+    /// Endbearbeitung, e.g. the plaster.
+    Finish,
+}
+
+impl From<project_kernel::LayerKind> for LayerKind {
+    fn from(kind: project_kernel::LayerKind) -> Self {
+        match kind {
+            project_kernel::LayerKind::Core => Self::Core,
+            project_kernel::LayerKind::Other => Self::Other,
+            project_kernel::LayerKind::Finish => Self::Finish,
+        }
+    }
 }
 
 /// A T joint (Verknüpfung end to body) of a [`WallBody`], as the wall sees it. The
 /// butting wall ends at the near face of the through wall; its layers of higher
 /// intersection priority reach into the through wall up to its first layer of the same or
-/// higher priority, and the through wall's layers they pass are cut away there. The joint
-/// counts only if the end lies on the axis of the through wall, strictly between its ends,
-/// and does not run parallel to it.
+/// higher priority (a finish never into a core, a core always through a finish), and the
+/// through wall's layers they pass are cut away there. The joint counts only if the end lies
+/// on the axis of the through wall, strictly between its ends, and does not run parallel to
+/// it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WallTee {
     /// The end `end` of the wall butts against the body of `through`.
@@ -138,13 +171,23 @@ impl WallBody {
         self.layer_priorities.get(index).copied().unwrap_or(0)
     }
 
+    /// Schichtart of the layer `index`; [`LayerKind::Other`] beyond the end of `layer_kinds`.
+    pub fn layer_kind(&self, index: usize) -> LayerKind {
+        self.layer_kinds
+            .get(index)
+            .copied()
+            .unwrap_or(LayerKind::Other)
+    }
+
     /// The wall of `wall` with the L corners and T joints of its connections to the walls
     /// among `walls`: every connection of one of its ends to the end or the body of a wall
-    /// in `walls`, and of the end of a wall in `walls` to its body.
+    /// in `walls`, and of the end of a wall in `walls` to its body. Only the connections the
+    /// kernel names as intersected count (`WallParameters::intersected_connections`, by
+    /// the intersection groups of the Layers, #173); at any other one the end stays square.
     pub fn joined(wall: &WallParameters, walls: &[WallParameters]) -> Self {
         let mut joined = Self::from(wall);
         let find = |id: &str| walls.iter().find(|other| other.entity_id() == id);
-        let connections = wall.connections();
+        let connections = wall.intersected_connections();
         joined.tees = connections
             .on_bodies()
             .filter_map(|(end, through)| {
@@ -160,8 +203,7 @@ impl WallBody {
                 })
             }))
             .collect();
-        joined.corners = wall
-            .connections()
+        joined.corners = connections
             .iter()
             .filter_map(|(end, partner)| {
                 let partner_wall = walls
@@ -209,11 +251,20 @@ impl WallBody {
     ///
     /// Where the layers of a wall butting into this one at a T joint pass through a layer,
     /// the layer is cut away; its pieces on either side make one [`Solid::Union`].
+    ///
+    /// The faces carry the names of the wall's Element Sides (ADR 0007): `left` on the
+    /// left face of the first layer, `right` on the right face of the last, `start` and
+    /// `end` at the ends of the wall (also where they are cut at a joint), `bottom` and
+    /// `top` on every layer. A face between two layers is `boundary-<n>` in both of them,
+    /// with `n` from 1 counted from the left face like `referenceLayerBoundary`: the
+    /// boundary between the layers `n` and `n + 1`. Where a T joint cuts a layer away, the
+    /// pieces end on faces named `notch`.
     pub fn layer_solids(&self) -> Result<Vec<Solid>, GeometryError> {
         let footprint = self.footprint()?;
         let across = self.lean_per_height() * self.height;
         let left = footprint.body.left();
         let vector = [left[0] * across, left[1] * across, self.height];
+        let last = self.layer_thicknesses.len().saturating_sub(1);
         let mut layer_left = footprint.left_face;
         Ok(self
             .layer_thicknesses
@@ -221,14 +272,32 @@ impl WallBody {
             .enumerate()
             .map(|(index, thickness)| {
                 let layer_right = layer_left - thickness;
+                let faces = [
+                    side_name(index == last, "right", index + 1),
+                    side_name(index == 0, "left", index),
+                ];
                 let solid = footprint
-                    .pieces(layer_right, layer_left, index)
+                    .named_pieces(layer_right, layer_left, index, &faces)
                     .into_iter()
-                    .map(|profile| Solid::Extrude { profile, vector })
-                    .reduce(|union, piece| Solid::Union(Box::new(union), Box::new(piece)))
-                    .unwrap_or_else(|| Solid::Extrude {
-                        profile: footprint.strip(layer_right, layer_left, false),
+                    .map(|(profile, names)| Solid::Extrude {
+                        profile,
                         vector,
+                        names,
+                    })
+                    .reduce(|union, piece| Solid::Union(Box::new(union), Box::new(piece)))
+                    .unwrap_or_else(|| {
+                        let (profile, names) = footprint.named_strip(
+                            &footprint.start,
+                            &footprint.end,
+                            layer_right,
+                            layer_left,
+                            &faces,
+                        );
+                        Solid::Extrude {
+                            profile,
+                            vector,
+                            names,
+                        }
                     });
                 layer_left = layer_right;
                 solid
@@ -247,18 +316,74 @@ impl WallBody {
     /// plane: its footprint moved across the axis by its lean up to the plane, and its
     /// outline below the plane spans its bottom and its top. An inclined axis has no plan
     /// cut. A layer cut away where a wall butts into it at a T joint has one area per piece;
-    /// neighbouring layers of the same Building Material are one area only if they are cut
-    /// away alike.
+    /// a piece the notch leaves no length has none (the butting wall lies flush with the
+    /// face at which the layer ends at an L corner), and no area has a side without length
+    /// (#191). Neighbouring layers of the same Building Material are one area only if they
+    /// are cut away alike.
     pub fn plan_cut(&self, cut_z: f64) -> Result<PlanCut, GeometryError> {
+        let footprint = match self.section(cut_z)? {
+            Section::Above => return Ok(PlanCut::Above),
+            Section::Below(outline) => return Ok(PlanCut::Below(outline)),
+            Section::Cut(footprint) => footprint,
+        };
+        Ok(PlanCut::Cut(
+            self.cut_groups(&footprint)
+                .into_iter()
+                .flat_map(|group| {
+                    footprint
+                        .pieces(group.right(), group.left(), group.layers[0])
+                        .into_iter()
+                        .map(move |profile| CutArea {
+                            layers: group.layers.clone(),
+                            material: group.material.clone(),
+                            polygon: profile.polyline(CHORD_TOLERANCE),
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect(),
+        ))
+    }
+
+    /// The lines of the floor plan of the wall with the cut plane at the height `cut_z`
+    /// (see [`WallBody::plan_cut`]), each of its [`PlanLineKind`]. A cut wall shows its
+    /// contour, the boundary between two neighbouring layers where both of them are (none
+    /// within an area of layers of the same Building Material) and the end of each layer at
+    /// a free (square) end; at an end cut against an L corner or a T joint, and where a
+    /// wall butting into it at a T joint cuts a layer away, it shows contour instead. A
+    /// wall below the plane shows its view line, closed; one above it nothing. Together the
+    /// lines of a cut wall run along the outlines of its cut areas and nowhere else, so
+    /// they draw the same. Lines along a face run from the start of the wall towards its
+    /// end, lines across an end from the right to the left. An inclined axis has none.
+    pub fn plan_lines(&self, cut_z: f64) -> Result<Vec<PlanLine>, GeometryError> {
+        Ok(match self.section(cut_z)? {
+            Section::Above => Vec::new(),
+            Section::Below(mut outline) => {
+                if let Some(&first) = outline.first() {
+                    outline.push(first);
+                }
+                vec![PlanLine {
+                    kind: PlanLineKind::View,
+                    points: outline,
+                }]
+            }
+            Section::Cut(footprint) => {
+                plan_lines::cut_lines(&footprint, &self.cut_groups(&footprint))
+            }
+        })
+    }
+
+    /// How the plane at the height `cut_z` meets the wall: above it, below it with its
+    /// outline, or cutting it at its footprint where it leans to at the plane.
+    fn section(&self, cut_z: f64) -> Result<Section, GeometryError> {
         let mut footprint = self.footprint()?;
         let bottom = footprint.z;
         if cut_z < bottom {
-            return Ok(PlanCut::Above);
+            return Ok(Section::Above);
         }
         if cut_z >= bottom + self.height {
             let [right_face, left_face] = self.faces_across_axis();
             let top_shift = self.lean_per_height() * self.height;
-            return Ok(PlanCut::Below(
+            return Ok(Section::Below(
                 footprint
                     .strip(
                         right_face + top_shift.min(0.0),
@@ -269,42 +394,37 @@ impl WallBody {
             ));
         }
         footprint.left_face += self.lean_per_height() * (cut_z - bottom);
-        // Groups of neighbouring layers that show as one area: their layers, Building
-        // Material, right and left face across the axis.
-        let mut groups: Vec<(Vec<usize>, Option<String>, f64, f64)> = Vec::new();
+        Ok(Section::Cut(Box::new(footprint)))
+    }
+
+    /// The groups of neighbouring layers that show as one area in the cut at `footprint`,
+    /// from the left face to the right one: layers of the same Building Material that are
+    /// cut away alike.
+    fn cut_groups(&self, footprint: &Footprint) -> Vec<CutGroup> {
+        let mut groups: Vec<CutGroup> = Vec::new();
         let mut layer_left = footprint.left_face;
         for (index, thickness) in self.layer_thicknesses.iter().enumerate() {
             let layer_right = layer_left - thickness;
             let material = self.layer_materials.get(index).cloned().flatten();
             match groups.last_mut() {
-                Some((layers, group_material, group_right, _))
-                    if group_material.is_some()
-                        && *group_material == material
-                        && footprint.notch_sides(layers[0]) == footprint.notch_sides(index) =>
+                Some(group)
+                    if group.material.is_some()
+                        && group.material == material
+                        && footprint.notch_sides(group.layers[0])
+                            == footprint.notch_sides(index) =>
                 {
-                    layers.push(index);
-                    *group_right = layer_right;
+                    group.layers.push(index);
+                    group.faces.push(layer_right);
                 }
-                _ => groups.push((vec![index], material, layer_right, layer_left)),
+                _ => groups.push(CutGroup {
+                    layers: vec![index],
+                    material,
+                    faces: vec![layer_left, layer_right],
+                }),
             }
             layer_left = layer_right;
         }
-        Ok(PlanCut::Cut(
-            groups
-                .into_iter()
-                .flat_map(|(layers, material, right, left)| {
-                    footprint
-                        .pieces(right, left, layers[0])
-                        .into_iter()
-                        .map(move |profile| CutArea {
-                            layers: layers.clone(),
-                            material: material.clone(),
-                            polygon: profile.polyline(CHORD_TOLERANCE),
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .collect(),
-        ))
+        groups
     }
 
     /// The wall's footprint in plan at axis height; [`GeometryError::InclinedWallAxis`] for
@@ -368,6 +488,11 @@ impl From<&WallParameters> for WallBody {
             height: wall.height(),
             reference_offset: wall.reference_offset(),
             inclination: wall.inclination(),
+            layer_kinds: wall
+                .layers()
+                .iter()
+                .map(|layer| layer.kind().into())
+                .collect(),
         }
     }
 }
@@ -417,6 +542,32 @@ impl Footprint {
     /// where the notches of the layer `layer` cut it away, along the axis; a piece that the
     /// notches leave no length is dropped.
     fn pieces(&self, right: f64, left: f64, layer: usize) -> Vec<Profile> {
+        self.piece_ends(right, left, layer)
+            .iter()
+            .map(|(start, end)| corner::strip(&self.body, start, end, self.z, right, left, false))
+            .collect()
+    }
+
+    /// The [`pieces`](Self::pieces) with the names of their faces: `faces` on the right
+    /// and the left face, the wall's ends or the notches at the ends of each piece
+    /// ([`WallBody::layer_solids`]).
+    fn named_pieces(
+        &self,
+        right: f64,
+        left: f64,
+        layer: usize,
+        faces: &[String; 2],
+    ) -> Vec<(Profile, FaceNames)> {
+        self.piece_ends(right, left, layer)
+            .iter()
+            .map(|(start, end)| self.named_strip(start, end, right, left, faces))
+            .collect()
+    }
+
+    /// The cuts at the start and the end of each piece of the strip between `right` and
+    /// `left` across the axis that the notches of the layer `layer` leave, along the axis;
+    /// a piece without length on the strip ([`corner::has_length`]) is dropped.
+    fn piece_ends(&self, right: f64, left: f64, layer: usize) -> Vec<(EndCut, EndCut)> {
         let notches: Vec<&Notch> = self
             .notches
             .iter()
@@ -430,11 +581,87 @@ impl Footprint {
         }
         ends.push(self.end.clone());
         starts
-            .iter()
-            .zip(&ends)
-            .filter(|(start, end)| start.along() < end.along())
-            .map(|(start, end)| corner::strip(&self.body, start, end, self.z, right, left, false))
+            .into_iter()
+            .zip(ends)
+            .filter(|(start, end)| corner::has_length(&self.body, start, end, right, left))
             .collect()
+    }
+
+    /// The strip between `right` and `left` from `start` to `end` with the names of its
+    /// faces: `faces` on the right and the left face, `start` and `end` at the wall's ends,
+    /// `notch` at a notch, `bottom` and `top`.
+    fn named_strip(
+        &self,
+        start: &EndCut,
+        end: &EndCut,
+        right: f64,
+        left: f64,
+        faces: &[String; 2],
+    ) -> (Profile, FaceNames) {
+        let (profile, sides) =
+            corner::sided_strip(&self.body, start, end, self.z, right, left, false);
+        let cut_name = |cut: &EndCut, wall_end: &str| match cut {
+            EndCut::Notch { .. } => "notch".to_string(),
+            _ => wall_end.to_string(),
+        };
+        let edges = sides
+            .into_iter()
+            .map(|side| match side {
+                StripSide::Right => faces[0].clone(),
+                StripSide::Left => faces[1].clone(),
+                StripSide::Start => cut_name(start, "start"),
+                StripSide::End => cut_name(end, "end"),
+            })
+            .collect();
+        let names = FaceNames {
+            edges,
+            bottom: "bottom".to_string(),
+            top: "top".to_string(),
+        };
+        (profile, names)
+    }
+}
+
+/// The name of a long face of a layer: `outer` on the wall's own face, otherwise the
+/// layer boundary `boundary` ([`WallBody::layer_solids`]).
+fn side_name(on_wall_face: bool, outer: &str, boundary: usize) -> String {
+    if on_wall_face {
+        outer.to_string()
+    } else {
+        format!("boundary-{boundary}")
+    }
+}
+
+/// How the cut plane meets a wall ([`WallBody::plan_cut`]).
+enum Section {
+    /// The plane lies below the wall.
+    Above,
+    /// The wall lies below the plane: the outline of its footprint seen from above.
+    Below(Vec<[f64; 2]>),
+    /// The plane cuts the wall at this footprint.
+    Cut(Box<Footprint>),
+}
+
+/// Neighbouring layers of a wall that show as one area in its plan cut.
+struct CutGroup {
+    /// Indices of the layers, counted from 0 at the left face.
+    layers: Vec<usize>,
+    /// ID of their Building Material; `None` without one.
+    material: Option<String>,
+    /// The faces of the layers across the axis, from the left face of the first to the
+    /// right face of the last: one more than layers.
+    faces: Vec<f64>,
+}
+
+impl CutGroup {
+    /// The right face of the group across the axis.
+    fn right(&self) -> f64 {
+        self.faces[self.faces.len() - 1]
+    }
+
+    /// The left face of the group across the axis.
+    fn left(&self) -> f64 {
+        self.faces[0]
     }
 }
 
@@ -485,6 +712,23 @@ pub struct DisplayMesh {
     pub normals: Vec<f32>,
     /// Every three indices into the vertices form one triangle.
     pub indices: Vec<u32>,
+    /// The triangles by the name of the face of the solid they lie on (ADR 0007), like
+    /// the groups of a three.js `BufferGeometry`: one group per name, in the order of
+    /// [`Solid::face_names`], each a range of `indices` right after the one before; together
+    /// they hold every triangle once. A name whose faces the solid lost (cut away by a
+    /// difference) has no group.
+    pub groups: Vec<FaceGroup>,
+}
+
+/// The triangles of a [`DisplayMesh`] on the faces of one name: a range of its `indices`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FaceGroup {
+    /// The name of the faces ([`FaceNames`]).
+    pub name: String,
+    /// Position of the group's first index in `indices`.
+    pub start: u32,
+    /// Number of the group's indices, three per triangle.
+    pub count: u32,
 }
 
 /// Error of the geometry interface, for every engine alike; it carries no CAD-kernel
@@ -520,6 +764,8 @@ pub enum SolidDefect {
     /// An extrusion vector does not point upwards by at least the smallest dimension the
     /// engine builds.
     NotUpward,
+    /// An extrusion does not have one name per segment of its profile ([`FaceNames`]).
+    Unnamed,
 }
 
 impl fmt::Display for SolidDefect {
@@ -530,6 +776,7 @@ impl fmt::Display for SolidDefect {
             Self::NotClosed => "a profile is not closed",
             Self::SelfIntersecting => "a profile crosses or touches itself",
             Self::NotUpward => "an extrusion does not point upwards",
+            Self::Unnamed => "an extrusion does not have one name per profile segment",
         })
     }
 }
@@ -555,8 +802,9 @@ impl fmt::Display for GeometryError {
 impl Error for GeometryError {}
 
 /// Replaceable geometry kernel with general operations (ADR 0006): turns a [`Solid`] into
-/// a display mesh. What a solid is made from (walls and other building elements) is
-/// neutral code in this crate, so a new engine only has to build the operations.
+/// a display mesh, its triangles grouped by the names of the solid's faces (ADR 0007).
+/// What a solid is made from (walls and other building elements) is neutral code in this
+/// crate, so a new engine only has to build the operations.
 pub trait GeometryEngine {
     /// Builds the display mesh of `solid` and gives it the ID `entity_id` of the
     /// 3D Object it belongs to.

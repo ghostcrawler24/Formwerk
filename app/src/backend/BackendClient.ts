@@ -37,6 +37,7 @@ import type {
   SceneWall,
   StoreyEntry,
   StoreyScene,
+  SuppliedCadAttribute,
   Transformation,
   WallChain,
   WallConnections,
@@ -46,6 +47,8 @@ import type {
   WallAdjust,
   WallSplit,
   WallTrim,
+  ProjectPenSet,
+  TableGrid,
 } from "./bindings";
 
 export type {
@@ -87,6 +90,7 @@ export type {
   SceneWall,
   StoreyEntry,
   StoreyScene,
+  SuppliedCadAttribute,
   Transformation,
   WallChain,
   WallConnections,
@@ -96,6 +100,8 @@ export type {
   WallAdjust,
   WallSplit,
   WallTrim,
+  ProjectPenSet,
+  TableGrid,
 };
 
 /**
@@ -288,15 +294,19 @@ export interface BackendClient {
 
   /**
    * „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
-   * open project as `edits` say, all in one change, the Undo Step „Attribute ändern“; a new
-   * entry gets its ID from the core. A change that would give the project a Validation
-   * Error (e.g. deleting a Layer a wall is on) is `blocked`, nothing is written, and
-   * `message` reads „Die Attribute wurden nicht geändert: …“. An error means there is no
-   * open project, the kernel refuses the change as invalid („invalid change: …“: an unknown
-   * ID or key, a value of the wrong kind), or the project folder could not be read or
+   * open project as `edits` say, all in one change, the Undo Step `stepName` (#174, e.g.
+   * „Layer ändern“ from the panel „Ebenen“), without one „Attribute ändern“; a new entry
+   * gets its ID from the core. A change that would give the project a Validation Error
+   * (e.g. deleting a Layer a wall is on) is `blocked`, nothing is written, and `message`
+   * reads „Die Attribute wurden nicht geändert: …“. An error means there is no open
+   * project, the kernel refuses the change as invalid („invalid change: …“: an unknown ID
+   * or key, a value of the wrong kind), or the project folder could not be read or
    * written.
    */
-  changeCadAttributes(edits: CadAttributeEdit[]): Promise<Result<ChangeResult, ErrorMessage>>;
+  changeCadAttributes(
+    edits: CadAttributeEdit[],
+    stepName?: string,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
 
   /**
    * Rückgängig: takes back the latest change of the open project, its Undo Step, which
@@ -553,4 +563,17 @@ export interface BackendClient {
    * the errors of {@link transformObjects}, and nothing is written.
    */
   multiplyObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * Draws the floor plan of the Storey `storeyId` with the Pen Set `penSetId`, with `null`
+   * with the first one again (#185): the state of the project, whose scene of that Storey
+   * holds the pens of that Pen Set and its ID (`penSetId`); a Pen Set the project does not
+   * have draws with the first. The choice holds for the session through every change, until
+   * the project is opened again; nothing is written, so there is neither a Working Change
+   * nor an Undo Step, and no wall goes to the engine. An error without an open project.
+   */
+  choosePlanPenSet(
+    storeyId: string,
+    penSetId: string | null,
+  ): Promise<Result<ProjectState, ErrorMessage>>;
 }

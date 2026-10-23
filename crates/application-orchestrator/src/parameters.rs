@@ -39,11 +39,32 @@ pub struct ParameterDefinition {
     pub condition: Option<ParameterCondition>,
     /// For [`ParameterKind::Table`], the columns of a row; none for the other kinds.
     pub columns: Vec<ParameterDefinition>,
+    /// For a table with fixed rows shown as a grid, e.g. the 255 pens of a Pen Set (#185):
+    /// the columns its fields show; `null` for a table whose rows are added, removed and
+    /// moved, and for the other kinds. Optional in TypeScript, so that a definition without
+    /// it is no grid.
+    #[specta(optional)]
+    pub grid: Option<TableGrid>,
+}
+
+/// A table with fixed rows, shown as a grid of fields, one per row: no row is added,
+/// removed or moved. Each field shows the value of its row's column `label`, which does not
+/// change either, on the colour of its column `color`, with its column `title` as the
+/// title; beside the grid stand the fields of the other columns of the row chosen in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TableGrid {
+    /// Key of the column that names a row, e.g. `number`.
+    pub label: String,
+    /// Key of the column with the colour of a row, e.g. `color`.
+    pub color: String,
+    /// Key of the column with the title of a row, e.g. `description`.
+    pub title: String,
 }
 
 /// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
-/// for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, and „Allgemein“ for
-/// a CAD Attribute entry.
+/// for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
+/// a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterGroup {
@@ -55,13 +76,15 @@ pub enum ParameterGroup {
     Units,
     Elevation,
     General,
+    Surfaces,
 }
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
 /// number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
-/// and off, a free text, a colour `#rrggbb`, a table of rows with a value per column, or
+/// and off, a free text, a colour `#rrggbb`, a table of rows with a value per column,
 /// the value of a criterion of a Criteria Set (a number or a text, by its field; none for
-/// no entry).
+/// no entry), or the number of a pen from 1 to 255 (#186), which the UI shows with the
+/// colour and width of the pen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterKind {
@@ -77,6 +100,7 @@ pub enum ParameterKind {
     Color,
     Table,
     CriterionValue,
+    Pen,
 }
 
 /// Kind of a CAD Attribute, one per file under `cad/`.
@@ -89,9 +113,16 @@ pub enum CadAttributeKind {
     Surface,
     BuildingMaterial,
     Assembly,
+    /// How a line is drawn, in `cad/line-types.json`: `solid` or `dashed` with dashes and
+    /// gaps, bound to paper or to the model.
+    LineType,
     /// Saved criteria of *Suchen & Auswählen*, in `cad/criteria.json`: a name and the
     /// parameter `criteria`, a table of field, operator and value per criterion.
     CriteriaSet,
+    /// Saved states of the Layers, in `cad/layer-combinations.json` (#176): a name and the
+    /// parameter `layers`, a table of Layer, visible, locked, wireframe and intersection
+    /// group per Layer.
+    LayerCombination,
 }
 
 /// Something to choose: the value stored and its label.
@@ -326,7 +357,8 @@ impl Orchestrator {
 }
 
 /// `parameter` of the kernel as the UI gets it, with the CAD Attributes and Storeys of
-/// `snapshot` as the options of the fields that reference them.
+/// `snapshot` as the options of the fields that reference them; a reference with a filter
+/// offers only the entries for its use.
 pub(crate) fn definition(
     snapshot: &ProjectSnapshot,
     parameter: project_kernel::ParameterDefinition,
@@ -343,6 +375,7 @@ pub(crate) fn definition(
         project_kernel::ParameterKind::CriterionValue => {
             (ParameterKind::CriterionValue, None, vec![])
         }
+        project_kernel::ParameterKind::Pen => (ParameterKind::Pen, None, vec![]),
         project_kernel::ParameterKind::Table(cells) => {
             columns = cells
                 .into_iter()
@@ -368,6 +401,13 @@ pub(crate) fn definition(
                 .cad_attributes()
                 .iter()
                 .filter(|entry| entry.kind() == kind)
+                // Only the entries for the use of the reference, e.g. the cut (#181).
+                .filter(|entry| {
+                    parameter
+                        .use_with
+                        .as_deref()
+                        .is_none_or(|use_with| entry.is_used_with(use_with))
+                })
                 .map(|entry| ParameterOption {
                     value: entry.id().to_string(),
                     label: entry.name().to_string(),
@@ -399,6 +439,7 @@ pub(crate) fn definition(
             project_kernel::ParameterGroup::Units => ParameterGroup::Units,
             project_kernel::ParameterGroup::Elevation => ParameterGroup::Elevation,
             project_kernel::ParameterGroup::General => ParameterGroup::General,
+            project_kernel::ParameterGroup::Surfaces => ParameterGroup::Surfaces,
         },
         kind,
         attribute_kind,
@@ -416,6 +457,11 @@ pub(crate) fn definition(
             negated: condition.negated,
         }),
         columns,
+        grid: parameter.grid.map(|grid| TableGrid {
+            label: grid.label,
+            color: grid.color,
+            title: grid.title,
+        }),
     }
 }
 
@@ -428,7 +474,9 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::Surface => Self::Surface,
             project_kernel::CadAttributeKind::BuildingMaterial => Self::BuildingMaterial,
             project_kernel::CadAttributeKind::Assembly => Self::Assembly,
+            project_kernel::CadAttributeKind::LineType => Self::LineType,
             project_kernel::CadAttributeKind::CriteriaSet => Self::CriteriaSet,
+            project_kernel::CadAttributeKind::LayerCombination => Self::LayerCombination,
         }
     }
 }

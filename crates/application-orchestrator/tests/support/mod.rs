@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::Orchestrator;
-use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid};
+use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
 use git2::{ConfigLevel, ErrorCode, Repository};
 use version_control_git::GitVersionControl;
 
@@ -44,7 +44,9 @@ pub fn orchestrator_with(
 /// triangle and records every solid it is asked for, except the 3D Objects it rejects. A
 /// wall's solid is its footprint extruded upwards; the triangle stands on the line through
 /// the middle of the footprint (from the middle of its last side to the middle of its
-/// second side, the axis of a centred wall) and is as high as the extrusion. Clones share
+/// second side, the axis of a centred wall) and is as high as the extrusion. The triangle
+/// lies on no face of the solid; the mesh draws it once per face name of the solid, in the
+/// order of [`Solid::face_names`], so every name has a group of one triangle. Clones share
 /// the record, so a test keeps a clone of the engine it gives to the orchestrator.
 #[derive(Clone, Default)]
 pub struct FakeEngine {
@@ -127,7 +129,10 @@ impl GeometryEngine for FakeEngine {
                 message: REJECTION.to_string(),
             });
         }
-        let Solid::Extrude { profile, vector } = solid else {
+        let Solid::Extrude {
+            profile, vector, ..
+        } = solid
+        else {
             panic!("the fake engine builds extrusions only");
         };
         let corners: Vec<[f64; 2]> = profile.edges().map(|(from, _)| from).collect();
@@ -141,6 +146,16 @@ impl GeometryEngine for FakeEngine {
         let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
         let length = dx.hypot(dy);
         let normal = [dy / length, -dx / length, 0.0];
+        let groups: Vec<FaceGroup> = solid
+            .face_names()
+            .into_iter()
+            .zip(0u32..)
+            .map(|(name, index)| FaceGroup {
+                name: name.to_string(),
+                start: index * 3,
+                count: 3,
+            })
+            .collect();
         Ok(DisplayMesh {
             entity_id: entity_id.to_string(),
             positions: [start, end, top]
@@ -153,7 +168,8 @@ impl GeometryEngine for FakeEngine {
                 .iter()
                 .map(|&value| value as f32)
                 .collect(),
-            indices: vec![0, 1, 2],
+            indices: [0, 1, 2].repeat(groups.len()),
+            groups,
         })
     }
 }

@@ -95,6 +95,9 @@ test("the context menu of a component offers „Alle gleichen auswählen“ with
     "Alle gleichen auswählen: gleicher Typ",
     "Alle gleichen auswählen: gleicher Aufbau",
     "Alle gleichen auswählen: gleicher Layer",
+    "Layer ausblenden",
+    "Layer sperren",
+    "Alle anderen Layer ausblenden",
   ]);
 });
 

@@ -5,7 +5,9 @@
 
 use std::path::PathBuf;
 
-use project_kernel::{ValidationDiagnostic, ValidationSeverity, format_project_record_path};
+use project_kernel::{
+    CadAttributeKind, ValidationDiagnostic, ValidationSeverity, format_project_record_path,
+};
 use serde::Serialize;
 
 use crate::history::{Direction, History};
@@ -41,6 +43,21 @@ pub struct ProjectState {
     pub undo_steps: Vec<String>,
     /// Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
     pub redo: Option<String>,
+    /// The project's Pen Sets in the order of `cad/pen-sets.json`, from which the floor plan
+    /// of each Storey can be drawn (#185). Optional in TypeScript, so that a state without
+    /// them offers none.
+    #[specta(optional)]
+    pub pen_sets: Vec<ProjectPenSet>,
+}
+
+/// A Pen Set of the open project, to choose for a floor plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectPenSet {
+    /// ID of the Pen Set, e.g. `pen-set-001`.
+    pub id: String,
+    /// Name of the Pen Set, e.g. „Standard“.
+    pub name: String,
 }
 
 /// A Storey of the open project.
@@ -119,6 +136,16 @@ impl ProjectState {
             undo: history.next_name(Direction::Undo).map(String::from),
             undo_steps: history.names(Direction::Undo),
             redo: history.next_name(Direction::Redo).map(String::from),
+            pen_sets: project
+                .snapshot
+                .cad_attributes()
+                .iter()
+                .filter(|entry| entry.kind() == CadAttributeKind::PenSet)
+                .map(|entry| ProjectPenSet {
+                    id: entry.id().to_string(),
+                    name: entry.name().to_string(),
+                })
+                .collect(),
         }
     }
 }

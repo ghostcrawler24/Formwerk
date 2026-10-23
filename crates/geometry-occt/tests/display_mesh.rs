@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, GeometryEngine, GeometryError, Profile, Segment, Solid, SolidDefect, WallBody,
-    contract, wall_meshes,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Profile, Segment, Solid,
+    SolidDefect, WallBody, contract, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
@@ -117,6 +117,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
         reference_offset: 0.1,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: vec![LayerKind::Core],
         inclination: 0.0,
     };
     let snapshot = snapshot_with_wall(&wall);
@@ -151,6 +152,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
             reference_offset,
             corners: Vec::new(),
             tees: Vec::new(),
+            layer_kinds: vec![LayerKind::Core],
             inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
@@ -181,6 +183,7 @@ fn inclined_walls_match_kernel_bounds_and_volume() {
             inclination,
             corners: Vec::new(),
             tees: Vec::new(),
+            layer_kinds: vec![LayerKind::Core],
         };
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
@@ -210,6 +213,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
             reference_offset,
             corners: Vec::new(),
             tees: Vec::new(),
+            layer_kinds: vec![LayerKind::Core],
             inclination: 0.0,
         };
         let snapshot = snapshot_with_wall(&wall);
@@ -463,8 +467,8 @@ fn bent_wall_is_a_closed_mesh_that_follows_its_arcs() {
     // the arcs, and its volume misses the exact one by the chords only.
     let (outer, inner, height) = (5.0, 4.76, 2.8);
     let diagonal = std::f64::consts::FRAC_1_SQRT_2;
-    let solid = Solid::Extrude {
-        profile: Profile {
+    let solid = named_extrusion(
+        Profile {
             z: 0.0,
             start: [outer, 0.0],
             segments: vec![
@@ -480,8 +484,8 @@ fn bent_wall_is_a_closed_mesh_that_follows_its_arcs() {
                 Segment::Line { end: [outer, 0.0] },
             ],
         },
-        vector: [0.0, 0.0, height],
-    };
+        [0.0, 0.0, height],
+    );
 
     let mesh = OpenCascadeEngine
         .tessellate(&solid, "wall-bent")
@@ -614,10 +618,7 @@ fn degenerate_segments_are_reported_before_open_cascade() {
 #[test]
 fn extrusion_that_does_not_point_upwards_is_reported_before_open_cascade() {
     for vector in [[0.0, 0.0, -2.8], [1.0, 0.0, 0.0], [0.0, 0.0, 1e-7]] {
-        let solid = Solid::Extrude {
-            profile: rectangle(),
-            vector,
-        };
+        let solid = named_extrusion(rectangle(), vector);
 
         assert_eq!(
             OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
@@ -644,13 +645,7 @@ fn coordinates_beyond_any_building_are_reported_before_open_cascade() {
                 ..rectangle()
             }),
         ),
-        (
-            "vector",
-            Solid::Extrude {
-                profile: rectangle(),
-                vector: [0.0, 0.0, 1e7],
-            },
-        ),
+        ("vector", named_extrusion(rectangle(), [0.0, 0.0, 1e7])),
     ] {
         assert_eq!(
             OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
@@ -680,6 +675,121 @@ fn invalid_operand_of_a_boolean_is_reported_before_open_cascade() {
     }
 }
 
+#[test]
+fn extrusion_without_one_name_per_segment_is_reported_before_open_cascade() {
+    let Solid::Extrude {
+        profile,
+        vector,
+        mut names,
+    } = extrusion(rectangle())
+    else {
+        unreachable!("an extrusion");
+    };
+    names.edges.pop();
+
+    assert_invalid(
+        Solid::Extrude {
+            profile,
+            vector,
+            names,
+        },
+        SolidDefect::Unnamed,
+    );
+}
+
+#[test]
+fn through_wall_of_a_t_joint_keeps_its_sides_over_both_pieces_of_its_layer() {
+    // The through wall along x from 0 to 6, 0.2 thick around its axis; the butting wall of
+    // higher priority comes up from (2, -3) and reaches through it, so the through wall's
+    // layer lies in two pieces, from 0 to 1.9 and from 2.1 to 6.
+    let through = WallBody {
+        entity_id: "wall-a".to_string(),
+        axis_start: [0.0, 0.0, 0.0],
+        axis_end: [6.0, 0.0, 0.0],
+        layer_thicknesses: vec![0.2],
+        layer_priorities: vec![100],
+        height: 3.0,
+        reference_offset: 0.1,
+        ..second_wall("wall-a")
+    };
+    let butting = WallBody {
+        entity_id: "wall-b".to_string(),
+        axis_start: [2.0, -3.0, 0.0],
+        axis_end: [2.0, 0.0, 0.0],
+        layer_priorities: vec![900],
+        ..through.clone()
+    };
+    let through = WallBody {
+        tees: vec![geometry::WallTee::Receives {
+            partner: butting,
+            partner_end: geometry::WallEnd::End,
+        }],
+        ..through
+    };
+
+    let meshes = through
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the through wall should become a display mesh");
+
+    assert_eq!(
+        meshes.len(),
+        1,
+        "one display mesh for the layer and its pieces"
+    );
+    let mesh = &meshes[0];
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        ["bottom", "end", "left", "notch", "right", "start", "top"]
+    );
+    for (name, y) in [("left", 0.1), ("right", -0.1)] {
+        let (corners, area) = group_triangles(mesh, name);
+        assert!(
+            corners
+                .iter()
+                .all(|corner| (corner.y - y).abs() <= COORDINATE_TOLERANCE),
+            "`{name}` should lie on the face y = {y}"
+        );
+        assert!(
+            corners.iter().any(|corner| corner.x < 1.0)
+                && corners.iter().any(|corner| corner.x > 3.0),
+            "`{name}` should reach over both pieces"
+        );
+        let expected = (1.9 + 3.9) * 3.0;
+        assert!(
+            (area - expected).abs() <= 1e-5 * expected,
+            "`{name}` should cover both pieces, {expected} m², covers {area} m²"
+        );
+    }
+}
+
+/// The corners of the triangles of the group `name` and their total area.
+fn group_triangles(mesh: &DisplayMesh, name: &str) -> (Vec<DVec3>, f64) {
+    let group = mesh
+        .groups
+        .iter()
+        .find(|group| group.name == name)
+        .unwrap_or_else(|| panic!("the mesh should have the group `{name}`"));
+    let vertex = |index: u32| {
+        let at = index as usize * 3;
+        Vec3::from_slice(&mesh.positions[at..at + 3]).as_dvec3()
+    };
+    let indices = &mesh.indices[group.start as usize..(group.start + group.count) as usize];
+    let mut corners = Vec::new();
+    let mut area = 0.0;
+    for triangle in indices.chunks_exact(3) {
+        let [a, b, c] = [0, 1, 2].map(|corner| vertex(triangle[corner]));
+        area += (b - a).cross(c - a).length() / 2.0;
+        corners.extend([a, b, c]);
+    }
+    (corners, area)
+}
+
 /// Footprint of a 4 m × 0.24 m wall.
 fn rectangle() -> Profile {
     Profile::polygon(0.0, &[[0.0, 0.0], [4.0, 0.0], [4.0, 0.24], [0.0, 0.24]])
@@ -687,16 +797,29 @@ fn rectangle() -> Profile {
 
 /// The profile extruded 2.8 m straight up.
 fn extrusion(profile: Profile) -> Solid {
+    named_extrusion(profile, [0.0, 0.0, 2.8])
+}
+
+/// The profile extruded along `vector`, its faces named `side-0`, `side-1` … after the
+/// segments, `bottom` and `top`.
+fn named_extrusion(profile: Profile, vector: [f64; 3]) -> Solid {
     Solid::Extrude {
+        names: FaceNames {
+            edges: (0..profile.segments.len())
+                .map(|index| format!("side-{index}"))
+                .collect(),
+            bottom: "bottom".to_string(),
+            top: "top".to_string(),
+        },
         profile,
-        vector: [0.0, 0.0, 2.8],
+        vector,
     }
 }
 
 /// Axis-parallel box from `min` to `max`.
 fn cuboid(min: [f64; 3], max: [f64; 3]) -> Solid {
-    Solid::Extrude {
-        profile: Profile::polygon(
+    named_extrusion(
+        Profile::polygon(
             min[2],
             &[
                 [min[0], min[1]],
@@ -705,8 +828,8 @@ fn cuboid(min: [f64; 3], max: [f64; 3]) -> Solid {
                 [min[0], max[1]],
             ],
         ),
-        vector: [0.0, 0.0, max[2] - min[2]],
-    }
+        [0.0, 0.0, max[2] - min[2]],
+    )
 }
 
 fn invalid(defect: SolidDefect) -> GeometryError {
@@ -738,6 +861,7 @@ fn second_wall(entity_id: &str) -> WallBody {
         reference_offset: 0.12,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: vec![LayerKind::Core],
         inclination: 0.0,
     }
 }

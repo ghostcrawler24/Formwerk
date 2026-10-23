@@ -285,21 +285,26 @@ pub fn cad_attributes(
 }
 
 /// „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
-/// open project as `edits` say, all in one change, the Undo Step „Attribute ändern“. A new
-/// entry gets its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a
-/// Layer a wall is on) is a result with its message („Die Attribute wurden nicht geändert:
-/// …“), not an error; an error means there is no open project, the kernel refuses the
-/// change as invalid (an unknown ID or key, a value of the wrong kind), or the project
-/// folder could not be read or written.
+/// open project as `edits` say, all in one change, the Undo Step `step_name` (#174, e.g.
+/// „Layer ändern“ from the Ebenen-Panel), without one „Attribute ändern“. A new entry gets
+/// its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a Layer a wall
+/// is on) is a result with its message („Die Attribute wurden nicht geändert: …“), not an
+/// error; an error means there is no open project, the kernel refuses the change as invalid
+/// (an unknown ID or key, a value of the wrong kind), or the project folder could not be
+/// read or written.
 #[tauri::command]
 #[specta::specta]
 pub fn change_cad_attributes(
     orchestrator: State<'_, Mutex<Orchestrator>>,
     edits: Vec<CadAttributeEdit>,
+    step_name: Option<String>,
 ) -> Result<ChangeResult, ErrorMessage> {
-    lock(&orchestrator)
-        .change_cad_attributes(&edits)
-        .map_err(ErrorMessage::from)
+    let mut orchestrator = lock(&orchestrator);
+    match step_name {
+        Some(step_name) => orchestrator.change_cad_attributes_named(&edits, &step_name),
+        None => orchestrator.change_cad_attributes(&edits),
+    }
+    .map_err(ErrorMessage::from)
 }
 
 /// Rückgängig: takes back the latest change of the open project, its Undo Step (named in
@@ -624,6 +629,22 @@ pub fn multiply_objects(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .multiply_objects(&transform)
+        .map_err(ErrorMessage::from)
+}
+
+/// Draws the floor plan of the Storey `storey_id` with the Pen Set `pen_set_id`, with
+/// `null` with the first one again (#185): the state of the project with the scene of that
+/// Storey holding the pens of that Pen Set. Only for the session: nothing is written, there
+/// is no Undo Step and no wall goes to the engine. An error if no project is open.
+#[tauri::command]
+#[specta::specta]
+pub fn choose_plan_pen_set(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    storey_id: String,
+    pen_set_id: Option<String>,
+) -> Result<ProjectState, ErrorMessage> {
+    lock(&orchestrator)
+        .choose_plan_pen_set(&storey_id, pen_set_id.as_deref())
         .map_err(ErrorMessage::from)
 }
 

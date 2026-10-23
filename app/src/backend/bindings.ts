@@ -259,16 +259,17 @@ async cadAttributes() : Promise<Result<CadAttributeList[], ErrorMessage>> {
 },
 /**
  * „Attribute ändern“: creates, changes and deletes entries of the CAD Attributes of the
- * open project as `edits` say, all in one change, the Undo Step „Attribute ändern“. A new
- * entry gets its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a
- * Layer a wall is on) is a result with its message („Die Attribute wurden nicht geändert:
- * …“), not an error; an error means there is no open project, the kernel refuses the
- * change as invalid (an unknown ID or key, a value of the wrong kind), or the project
- * folder could not be read or written.
+ * open project as `edits` say, all in one change, the Undo Step `step_name` (#174, e.g.
+ * „Layer ändern“ from the Ebenen-Panel), without one „Attribute ändern“. A new entry gets
+ * its ID from the Project Kernel. A change the kernel blocks (e.g. deleting a Layer a wall
+ * is on) is a result with its message („Die Attribute wurden nicht geändert: …“), not an
+ * error; an error means there is no open project, the kernel refuses the change as invalid
+ * (an unknown ID or key, a value of the wrong kind), or the project folder could not be
+ * read or written.
  */
-async changeCadAttributes(edits: CadAttributeEdit[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+async changeCadAttributes(edits: CadAttributeEdit[], stepName: string | null) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("change_cad_attributes", { edits }) };
+    return { status: "ok", data: await TAURI_INVOKE("change_cad_attributes", { edits, stepName }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -584,6 +585,20 @@ async multiplyObjects(transform: ObjectTransform) : Promise<Result<ChangeResult,
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Draws the floor plan of the Storey `storey_id` with the Pen Set `pen_set_id`, with
+ * `null` with the first one again (#185): the state of the project with the scene of that
+ * Storey holding the pens of that Pen Set. Only for the session: nothing is written, there
+ * is no Undo Step and no wall goes to the engine. An error if no project is open.
+ */
+async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("choose_plan_pen_set", { storeyId, penSetId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -609,7 +624,8 @@ export type AllStoreysScene = {
  */
 meshes: SceneMesh[]; 
 /**
- * The Surfaces the meshes name, each once, in the order of their first mesh.
+ * The Surfaces the meshes and their groups name, each once, in the order of their
+ * first mesh.
  */
 surfaces: SceneSurface[] }
 /**
@@ -653,10 +669,21 @@ usages: number }
  */
 export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly" | 
 /**
+ * How a line is drawn, in `cad/line-types.json`: `solid` or `dashed` with dashes and
+ * gaps, bound to paper or to the model.
+ */
+"lineType" | 
+/**
  * Saved criteria of *Suchen & Auswählen*, in `cad/criteria.json`: a name and the
  * parameter `criteria`, a table of field, operator and value per criterion.
  */
-"criteriaSet"
+"criteriaSet" | 
+/**
+ * Saved states of the Layers, in `cad/layer-combinations.json` (#176): a name and the
+ * parameter `layers`, a table of Layer, visible, locked, wireframe and intersection
+ * group per Layer.
+ */
+"layerCombination"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */
@@ -672,7 +699,12 @@ newValues: ObjectParameter[];
 /**
  * The entries, in the order of their file.
  */
-entries: CadAttributeEntry[] }
+entries: CadAttributeEntry[]; 
+/**
+ * The entries Formwerk supplies, each a start for a new entry: the Pen Sets
+ * „Standard“, „Graustufen“ and „Entwurf“ (#184); none for the other kinds.
+ */
+supplied: SuppliedCadAttribute[] }
 /**
  * A Project Entity that a change created, updated or deleted (Change Entry), e.g. one wall
  * of „Verschieben“.
@@ -847,6 +879,52 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | Partial
  */
 export type LengthUnit = "m" | "cm" | "mm"
 /**
+ * What a line of the floor plan shows of a wall.
+ */
+export type LineKind = 
+/**
+ * A piece of the outline of the cut wall, at its faces and at its joints (Kontur).
+ */
+"contour" | 
+/**
+ * The boundary between a layer and the next one where both are cut (Schichtlinie);
+ * none between neighbouring layers of the same Building Material.
+ */
+"boundary" | 
+/**
+ * The end of a layer at a free end of the wall (Endlinie); none at an end cut against
+ * an L corner or a T joint.
+ */
+"end" | 
+/**
+ * The outline of a wall below the cut plane, seen from above (Ansichtslinie).
+ */
+"view"
+/**
+ * Whether a Line Type draws a solid line or one of dashes.
+ */
+export type LineTypeKind = 
+/**
+ * An unbroken line.
+ */
+"solid" | 
+/**
+ * Dashes and gaps, repeated along the line from its first point.
+ */
+"dashed"
+/**
+ * What the lengths of a Line Type are measured in.
+ */
+export type LineTypeScale = 
+/**
+ * Millimetres on paper at the scale of the floor plan.
+ */
+"paper" | 
+/**
+ * Metres in the model: the dashes have their true length.
+ */
+"model"
+/**
  * A Model Commit that was made.
  */
 export type ModelCommit = { 
@@ -984,21 +1062,29 @@ condition: ParameterCondition | null;
 /**
  * For [`ParameterKind::Table`], the columns of a row; none for the other kinds.
  */
-columns: ParameterDefinition[] }
+columns: ParameterDefinition[]; 
+/**
+ * For a table with fixed rows shown as a grid, e.g. the 255 pens of a Pen Set (#185):
+ * the columns its fields show; `null` for a table whose rows are added, removed and
+ * moved, and for the other kinds. Optional in TypeScript, so that a definition without
+ * it is no grid.
+ */
+grid?: TableGrid | null }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
- * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, and „Allgemein“ for
- * a CAD Attribute entry.
+ * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
+ * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
- * and off, a free text, a colour `#rrggbb`, a table of rows with a value per column, or
+ * and off, a free text, a colour `#rrggbb`, a table of rows with a value per column,
  * the value of a criterion of a Criteria Set (a number or a text, by its field; none for
- * no entry).
+ * no entry), or the number of a pen from 1 to 255 (#186), which the UI shows with the
+ * colour and width of the pen.
  */
-export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table" | "criterionValue"
+export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table" | "criterionValue" | "pen"
 /**
  * Something to choose: the value stored and its label.
  */
@@ -1033,6 +1119,18 @@ recordPath: string | null;
  * Message of the kernel in its wording (English in M1).
  */
 message: string }
+/**
+ * A Pen Set of the open project, to choose for a floor plan.
+ */
+export type ProjectPenSet = { 
+/**
+ * ID of the Pen Set, e.g. `pen-set-001`.
+ */
+id: string; 
+/**
+ * Name of the Pen Set, e.g. „Standard“.
+ */
+name: string }
 /**
  * The Project Settings for the dialog: the parameter list and the value of each of its
  * parameters (never `varied`).
@@ -1089,7 +1187,13 @@ undoSteps: string[];
 /**
  * Name of the Undo Step that Wiederholen applies again next; `null` if there is none.
  */
-redo: string | null }
+redo: string | null; 
+/**
+ * The project's Pen Sets in the order of `cad/pen-sets.json`, from which the floor plan
+ * of each Storey can be drawn (#185). Optional in TypeScript, so that a state without
+ * them offers none.
+ */
+penSets?: ProjectPenSet[] }
 /**
  * A Storey of the open project.
  */
@@ -1163,13 +1267,59 @@ foregroundPen: number;
 /**
  * Pen number of the fill behind the pattern; `null` for a transparent background.
  */
-backgroundPen: number | null }
+backgroundPen: number | null; 
+/**
+ * How the pattern lies in plan: the wall's `hatchOrientation` (#182), at a wall with
+ * Assembly that of its (first) layer in the Assembly (#195).
+ */
+hatchOrientation: SceneHatchOrientation }
+/**
+ * A dash of a Line Type and the gap after it, in the Line Type's scale.
+ */
+export type SceneDash = { dash: number; gap: number }
+/**
+ * The glow of a Surface (`emission`, #188): a colour and its strength; with a strength of
+ * 0 it does not glow.
+ */
+export type SceneEmission = { 
+/**
+ * Colour as `#rrggbb`.
+ */
+color: string; 
+/**
+ * Strength, at least 0.
+ */
+strength: number }
+/**
+ * The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
+ */
+export type SceneFaceGroup = { 
+/**
+ * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
+ * `bottom`), or a face inside it (`boundary-<n>` between layer n and n + 1, `notch`).
+ */
+name: string; 
+/**
+ * Position of the group's first index in `indices`.
+ */
+start: number; 
+/**
+ * Number of the group's indices, three per triangle.
+ */
+count: number; 
+/**
+ * ID of the Surface the faces show (see the Storey's `surfaces`): the one
+ * `parameters.sideSurfaces` gives their side (#187), else that of the layer's Building
+ * Material; `null` for none.
+ */
+surfaceId: string | null }
 /**
  * One family of parallel lines of a Hatch Pattern.
  */
 export type SceneHatchLine = { 
 /**
- * Direction in degrees, counter-clockwise from the x axis.
+ * Direction in degrees, counter-clockwise from the x axis of the cut polygon's
+ * `hatchOrientation` (globally the project's).
  */
 angle: number; 
 /**
@@ -1177,10 +1327,31 @@ angle: number;
  */
 spacing: number; 
 /**
- * Shift of the lines across their direction from the project origin, in the
- * pattern's scale.
+ * Shift of the lines across their direction from the origin of the cut polygon's
+ * `hatchOrientation` (globally the project origin), in the pattern's scale.
  */
 offset: number }
+/**
+ * The orientation of a hatch in plan: the origin and the axes of the pattern's own
+ * coordinates, in which its angles, spacings and offsets are measured. A point at `(u, v)`
+ * of the pattern lies at `origin + u · xAxis + v · yAxis`. Globally the project origin with
+ * x and y; at the element the start of the wall's axis, `xAxis` along the axis (for an arc
+ * along its chord) and `yAxis` to the left of it, both 1 long. Other axes, e.g. distorted
+ * ones, draw the same way.
+ */
+export type SceneHatchOrientation = { 
+/**
+ * The pattern's origin, `[x, y]` in metres.
+ */
+origin: [number, number]; 
+/**
+ * Where the pattern's x runs, `[x, y]` per unit of it.
+ */
+xAxis: [number, number]; 
+/**
+ * Where the pattern's y runs, `[x, y]` per unit of it.
+ */
+yAxis: [number, number] }
 /**
  * A Hatch Pattern (CAD Attribute) as the floor plan draws it.
  */
@@ -1205,6 +1376,63 @@ scale: HatchScale;
  * Opacity of the foreground from 0 to 100 (Mischschraffur).
  */
 opacity: number }
+/**
+ * A line of the floor plan, drawn with a pen.
+ */
+export type SceneLine = { 
+/**
+ * ID of the wall's 3D Object.
+ */
+entityId: string; 
+/**
+ * The polyline, `[x, y]` in metres, from its first point to its last; arcs split into
+ * chords no farther than 1 mm from them. A closed line repeats its first point at the
+ * end.
+ */
+points: ([number, number])[]; 
+/**
+ * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`); for a boundary or
+ * an end line that of its layer (#180), the wall's `boundaryPen` or the layer's
+ * `boundaryPen` or `endPen` in the Assembly, else the contour pen.
+ */
+pen: number; 
+/**
+ * What the line shows of the wall.
+ */
+kind: LineKind; 
+/**
+ * Index of the layer, counted from 0 at the wall's left face: for a boundary the layer
+ * before it, for an end line its layer; `null` for contour and view lines.
+ */
+layer: number | null; 
+/**
+ * ID of the Line Type (see `lineTypes`): for contour and view lines the wall's
+ * `cutContourLineTypeRef` (#178), for a boundary the wall's or its layer's
+ * `boundaryLineTypeRef`, for an end line its layer's `endLineTypeRef` (#180); `null` for
+ * a solid line, also for one whose Line Type does not exist or is unreadable.
+ */
+lineType: string | null }
+/**
+ * A Line Type (CAD Attribute) as the floor plan draws it (#178).
+ */
+export type SceneLineType = { 
+/**
+ * ID of the Line Type.
+ */
+id: string; 
+/**
+ * Solid or dashed.
+ */
+kind: LineTypeKind; 
+/**
+ * The dashes, each with the gap after it, repeated along the line; none for a solid
+ * line.
+ */
+dashes: SceneDash[]; 
+/**
+ * Whether the lengths are millimetres on paper or metres in the model.
+ */
+scale: LineTypeScale }
 /**
  * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
  * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
@@ -1236,7 +1464,25 @@ layerIndex: number;
  * ID of the Surface of the layer's Building Material (see the Storey's `surfaces`);
  * `null` for a layer without one.
  */
-surfaceId: string | null }
+surfaceId: string | null; 
+/**
+ * Whether the 3D Object lies on a Layer shown as wireframe („3D als Drahtmodell“): the
+ * 3D view then draws only the mesh's edges. The floor plan does not use it. It comes
+ * from the Layer as it is now and is not part of the wall's cache key.
+ */
+wireframe: boolean; 
+/**
+ * Whether the Layer of the 3D Object is locked (#171), as [`SceneWall::locked`]; the
+ * 3D view, which has no walls, selects by it. Optional in TypeScript, so that a mesh
+ * without it is open.
+ */
+locked?: boolean; 
+/**
+ * The triangles by the name of the faces they lie on (ADR 0007), each group with the
+ * Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
+ * one after the other that together hold every triangle once.
+ */
+groups: SceneFaceGroup[] }
 /**
  * A closed outline in the floor plan, drawn with a pen.
  */
@@ -1308,7 +1554,15 @@ metalness: number;
 /**
  * Transparency from 0 (opaque) to 1.
  */
-transparency: number }
+transparency: number; 
+/**
+ * Whether the alpha of the texture makes its pixels transparent (`textureAlpha`).
+ */
+textureAlpha: boolean; 
+/**
+ * How the Surface glows; `null` without emission.
+ */
+emission: SceneEmission | null }
 /**
  * A wall of a Storey's scene, from the Project Kernel's typed wall parameters (ADR 0004).
  */
@@ -1347,7 +1601,12 @@ referenceOffset: number;
  * The wall ends each end of the axis is connected to (Verknüpfung), the walls on whose
  * body its ends lie and the wall ends on its body (T).
  */
-connections: WallConnections }
+connections: WallConnections; 
+/**
+ * Whether the wall's Layer is locked (#171): it is shown, but neither selected nor
+ * changed. Optional in TypeScript, so that a wall without it is open.
+ */
+locked?: boolean }
 /**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */
@@ -1393,7 +1652,8 @@ meshes: SceneMesh[];
  */
 walls: SceneWall[]; 
 /**
- * The Surfaces the meshes name, each once, in the order of their first mesh.
+ * The Surfaces the meshes and their groups name, each once, in the order of their
+ * first mesh.
  */
 surfaces: SceneSurface[]; 
 /**
@@ -1416,7 +1676,50 @@ hatchPatterns: SceneHatchPattern[];
 /**
  * The pens the cut polygons and outlines name that the Pen Set has, by number.
  */
-pens: ScenePen[] }
+pens: ScenePen[]; 
+/**
+ * The floor plan's lines, each with its kind: of every wall with outlines its contour,
+ * the boundaries between its layers and the ends of its layers at a free end, or its
+ * view line, in the order of the walls. They run along the outlines and draw the same.
+ */
+lines: SceneLine[]; 
+/**
+ * The Line Types the lines name, each once, in the order of first use (#178).
+ */
+lineTypes: SceneLineType[]; 
+/**
+ * ID of the Pen Set whose pens `pens` are: the one chosen for the floor plan of the
+ * Storey, else the first of the project (#185); `null` without a Pen Set. Optional in
+ * TypeScript, so that a scene without it is drawn with the first.
+ */
+penSetId?: string | null }
+/**
+ * An entry Formwerk supplies, from which a new entry can start.
+ */
+export type SuppliedCadAttribute = { name: string; 
+/**
+ * The values a new entry from it starts with, its name among them.
+ */
+values: ObjectParameter[] }
+/**
+ * A table with fixed rows, shown as a grid of fields, one per row: no row is added,
+ * removed or moved. Each field shows the value of its row's column `label`, which does not
+ * change either, on the colour of its column `color`, with its column `title` as the
+ * title; beside the grid stand the fields of the other columns of the row chosen in it.
+ */
+export type TableGrid = { 
+/**
+ * Key of the column that names a row, e.g. `number`.
+ */
+label: string; 
+/**
+ * Key of the column with the colour of a row, e.g. `color`.
+ */
+color: string; 
+/**
+ * Key of the column with the title of a row, e.g. `description`.
+ */
+title: string }
 /**
  * A transformation in plan, as the UI sends it, by its `kind`.
  */

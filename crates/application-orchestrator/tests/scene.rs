@@ -4,10 +4,12 @@
 use std::fs;
 
 use application_orchestrator::{
-    ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind, ProjectState,
-    SceneCutPolygon, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    SceneSurface, SceneWall, WallConnections, WallEnd, WallEndRef,
+    CadAttributeEdit, ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind,
+    ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneEmission, SceneFaceGroup,
+    SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall,
+    WallConnections, WallEnd, WallEndRef,
 };
+use application_orchestrator::{LineKind, SceneHatchOrientation, SceneLine};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with};
@@ -34,9 +36,21 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             entity_id: "wall-001".to_string(),
             positions: vec![0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0, 0.0, 2.8],
             normals: vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0],
-            indices: vec![0, 1, 2],
+            indices: [0, 1, 2].repeat(6),
             layer_index: 0,
             surface_id: None,
+            wireframe: false,
+            locked: false,
+            groups: ["right", "end", "left", "start", "bottom", "top"]
+                .into_iter()
+                .zip(0..)
+                .map(|(name, index)| SceneFaceGroup {
+                    name: name.to_string(),
+                    start: index * 3,
+                    count: 3,
+                    surface_id: None,
+                })
+                .collect(),
         },
         "the scene holds the engine's mesh as number sequences in project coordinates"
     );
@@ -61,6 +75,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 height: 2.8,
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
+                locked: false,
             },
             SceneWall {
                 entity_id: "wall-003".to_string(),
@@ -70,6 +85,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 height: 2.8,
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
+                locked: false,
             },
         ],
         "the walls of the ground Storey in plan, without a Reference Side in the middle"
@@ -330,6 +346,8 @@ fn the_scene_holds_one_mesh_per_layer_with_its_surface_and_the_table_of_the_surf
                 roughness: 0.8,
                 metalness: 0.0,
                 transparency: 0.0,
+                texture_alpha: false,
+                emission: None,
             },
             SceneSurface {
                 id: "surface-concrete".to_string(),
@@ -340,10 +358,57 @@ fn the_scene_holds_one_mesh_per_layer_with_its_surface_and_the_table_of_the_surf
                 roughness: 0.9,
                 metalness: 0.0,
                 transparency: 0.0,
+                texture_alpha: false,
+                emission: None,
             },
         ],
         "the Surfaces the meshes of the Storey use, in the order of first use"
     );
+}
+
+#[test]
+fn a_surface_of_the_scene_carries_its_emission_and_whether_it_takes_the_alpha_of_its_texture() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let surfaces = fs::read_to_string(project.path().join("cad/surfaces.json")).unwrap();
+    let plaster = r#""roughness": 0.8,"#;
+    assert_eq!(surfaces.matches(plaster).count(), 1);
+    project.write(
+        "cad/surfaces.json",
+        surfaces.replace(
+            plaster,
+            r##""roughness": 0.8, "textureAlpha": true,
+      "emission": { "color": "#ffcc00", "strength": 2.5 },"##,
+        ),
+    );
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(state.diagnostics, []);
+    let surfaces = &state.scenes[0].surfaces;
+    assert_eq!(
+        surfaces
+            .iter()
+            .map(|surface| (
+                surface.id.as_str(),
+                surface.texture_alpha,
+                surface.emission.clone()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "surface-plaster",
+                true,
+                Some(SceneEmission {
+                    color: "#ffcc00".to_string(),
+                    strength: 2.5
+                })
+            ),
+            ("surface-concrete", false, None),
+        ]
+    );
+    assert_eq!(&state.all_storeys_scene.surfaces, surfaces);
 }
 
 #[test]
@@ -421,6 +486,11 @@ fn the_floor_plan_holds_a_cut_polygon_per_layer_with_the_hatch_and_pens_of_its_m
             hatch_pattern_id: "hatch-solid".to_string(),
             foreground_pen: 1,
             background_pen: None,
+            hatch_orientation: SceneHatchOrientation {
+                origin: [0.0, 0.0],
+                x_axis: [1.0, 0.0],
+                y_axis: [0.0, 1.0],
+            },
         }
     );
     assert_eq!(
@@ -735,6 +805,112 @@ fn walls_connected_at_an_l_corner_are_cut_on_it_and_a_change_of_one_builds_both_
     );
 }
 
+#[test]
+fn the_meshes_of_a_wall_on_a_wireframe_layer_are_wireframe_and_switching_builds_no_wall() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-two-storeys");
+    // wall-002 on the upper Storey lies on the Layer „Möbel“, shown as wireframe.
+    project.write(
+        "cad/layers.json",
+        r#"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    { "id": "layer-001", "name": "Wand", "visible": true },
+    { "id": "layer-002", "name": "Möbel", "visible": true, "wireframe": true }
+  ]
+}
+"#,
+    );
+    let wall_002 = fs::read_to_string(project.path().join("objects/wall-002/object.json")).unwrap();
+    project.write(
+        "objects/wall-002/object.json",
+        wall_002.replace("layer-001", "layer-002"),
+    );
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    let wireframe = |state: &ProjectState| -> Vec<(String, bool)> {
+        state
+            .all_storeys_scene
+            .meshes
+            .iter()
+            .chain(state.scenes.iter().flat_map(|scene| &scene.meshes))
+            .map(|mesh| (mesh.entity_id.clone(), mesh.wireframe))
+            .collect()
+    };
+    let plans = |state: &ProjectState| -> Vec<(Vec<SceneCutPolygon>, Vec<SceneOutline>)> {
+        state
+            .scenes
+            .iter()
+            .map(|scene| (scene.cut_polygons.clone(), scene.outlines.clone()))
+            .collect()
+    };
+
+    let opened = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(opened.diagnostics, []);
+    let wall = |id: &str, wireframe: bool| (id.to_string(), wireframe);
+    assert_eq!(
+        wireframe(&opened),
+        [
+            // The scene of all Storeys, then the ground and the upper Storey.
+            wall("wall-001", false),
+            wall("wall-002", true),
+            wall("wall-003", false),
+            wall("wall-001", false),
+            wall("wall-003", false),
+            wall("wall-002", true),
+        ]
+    );
+    let built = engine.built_walls();
+
+    let changed = orchestrator
+        .change_cad_attributes(&[
+            CadAttributeEdit::Change {
+                id: "layer-001".to_string(),
+                settings: vec![ParameterSetting {
+                    key: "wireframe".to_string(),
+                    value: Some(ParameterValue::Switch(true)),
+                }],
+            },
+            CadAttributeEdit::Change {
+                id: "layer-002".to_string(),
+                settings: vec![ParameterSetting {
+                    key: "wireframe".to_string(),
+                    value: Some(ParameterValue::Switch(false)),
+                }],
+            },
+        ])
+        .unwrap();
+
+    assert_eq!(
+        changed.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        changed.message
+    );
+    assert_eq!(
+        wireframe(&changed.state),
+        [
+            wall("wall-001", true),
+            wall("wall-002", false),
+            wall("wall-003", true),
+            wall("wall-001", true),
+            wall("wall-003", true),
+            wall("wall-002", false),
+        ]
+    );
+    assert_eq!(
+        engine.built_walls(),
+        built,
+        "switching the wireframe sends no wall to the engine"
+    );
+    assert_eq!(
+        plans(&changed.state),
+        plans(&opened),
+        "the floor plan stays as it is"
+    );
+}
+
 /// A wall on the ground Storey of a new project with the wall tool's start values.
 fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
     NewWall {
@@ -775,4 +951,110 @@ fn scene_walls(state: &ProjectState) -> Vec<(&str, Vec<&str>)> {
             )
         })
         .collect()
+}
+
+#[test]
+fn the_floor_plan_holds_the_lines_of_each_wall_by_kind_and_layer_in_its_contour_pen() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    // wall-assembly-001: plaster, concrete, plaster with free ends; wall-direct-001: one
+    // layer of plaster.
+    let lines = &state.scenes[0].lines;
+    let mut kinds: Vec<(&str, String)> = lines
+        .iter()
+        .map(|line| {
+            (
+                line.entity_id.as_str(),
+                format!("{:?} {:?}", line.kind, line.layer),
+            )
+        })
+        .collect();
+    kinds.sort();
+    let of = |id, kinds: &[&str]| -> Vec<(&str, String)> {
+        kinds.iter().map(|kind| (id, kind.to_string())).collect()
+    };
+    let mut expected = of(
+        "wall-assembly-001",
+        &[
+            "Contour None",
+            "Contour None",
+            "Boundary Some(0)",
+            "Boundary Some(1)",
+            "End Some(0)",
+            "End Some(0)",
+            "End Some(1)",
+            "End Some(1)",
+            "End Some(2)",
+            "End Some(2)",
+        ],
+    );
+    expected.extend(of(
+        "wall-direct-001",
+        &["Contour None", "Contour None", "End Some(0)", "End Some(0)"],
+    ));
+    expected.sort();
+    assert_eq!(kinds, expected);
+
+    let line = |points: Vec<[f64; 2]>, kind, layer| SceneLine {
+        entity_id: "wall-direct-001".to_string(),
+        points,
+        pen: 1,
+        kind,
+        layer,
+        line_type: None,
+    };
+    let mut direct: Vec<SceneLine> = lines
+        .iter()
+        .filter(|line| line.entity_id == "wall-direct-001")
+        .cloned()
+        .collect();
+    direct.sort_by(|a, b| a.points.partial_cmp(&b.points).unwrap());
+    assert_eq!(
+        direct,
+        [
+            line(vec![[0.0, -0.12], [0.0, 0.12]], LineKind::End, Some(0)),
+            line(vec![[0.0, -0.12], [4.0, -0.12]], LineKind::Contour, None),
+            line(vec![[0.0, 0.12], [4.0, 0.12]], LineKind::Contour, None),
+            line(vec![[4.0, -0.12], [4.0, 0.12]], LineKind::End, Some(0)),
+        ],
+        "each line in the contour pen, 1 without `cutContourPen`"
+    );
+}
+
+#[test]
+fn a_wall_below_the_cut_plane_shows_its_view_line_closed() {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::new();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let wall_001 =
+        include_str!("../../../fixtures/minimal-valid-project/objects/wall-001/object.json");
+
+    // By hand: wall-001 is 1.0 m high, below the cut plane 1.10 m above the Storey.
+    project.write(
+        "objects/wall-001/object.json",
+        wall_001.replace(r#""height": 2.8"#, r#""height": 1.0"#),
+    );
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(
+        state.scenes[0].lines,
+        [SceneLine {
+            entity_id: "wall-001".to_string(),
+            points: vec![
+                [0.0, -0.12],
+                [4.0, -0.12],
+                [4.0, 0.12],
+                [0.0, 0.12],
+                [0.0, -0.12]
+            ],
+            pen: 1,
+            kind: LineKind::View,
+            layer: None,
+            line_type: None,
+        }]
+    );
 }

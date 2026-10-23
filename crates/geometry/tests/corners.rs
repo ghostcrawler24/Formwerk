@@ -2,8 +2,9 @@
 //! interface: two walls connected end to end are cut against each other in plan instead of
 //! overlapping. Layers of the same intersection priority meet on a mitre; a layer of higher
 //! priority runs through to the outer face of the other wall, and the lower one ends at it.
+//! A core layer wins against a finish whatever their priorities (#179).
 
-use geometry::{CutArea, PlanCut, Solid, WallBody, WallCorner, WallEnd};
+use geometry::{CutArea, LayerKind, PlanCut, Solid, WallBody, WallCorner, WallEnd};
 
 /// Where the axis of a test wall lies: on its left face or in its middle.
 #[derive(Clone, Copy)]
@@ -41,6 +42,7 @@ fn wall(
         },
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
     }
 }
 
@@ -216,6 +218,75 @@ fn the_layers_of_a_corner_fill_it_without_overlap() {
 
     // The L: A up to the outer face of B (4.32 × 0.32) and B above it (0.32 × 3).
     assert!((total - (4.32 * 0.32 + 0.32 * 3.0)).abs() < 1e-9, "{total}");
+}
+
+/// `wall` with the Schichtart `kinds` of its layers, from its left face to its right one.
+fn with_kinds(wall: WallBody, kinds: &[LayerKind]) -> WallBody {
+    WallBody {
+        layer_kinds: kinds.to_vec(),
+        ..wall
+    }
+}
+
+/// Wall A along x to (4, 0) and wall B from there along y up to (4, 3), their axes on their
+/// inner faces (B turns left): A with an inner plaster as finish of the high priority 950
+/// and a core of masonry (500), B one layer of concrete (600) of the kind `b_kind`.
+fn corner_of_a_plaster_of_high_priority(b_kind: LayerKind) -> (WallBody, WallBody) {
+    let a = with_kinds(
+        wall(
+            "wall-a",
+            [0.0, 0.0],
+            [4.0, 0.0],
+            &[(0.02, 950), (0.2, 500)],
+            ReferenceSide::Left,
+        ),
+        &[LayerKind::Finish, LayerKind::Core],
+    );
+    let b = with_kinds(
+        wall(
+            "wall-b",
+            [4.0, 0.0],
+            [4.0, 3.0],
+            &[(0.3, 600)],
+            ReferenceSide::Left,
+        ),
+        &[b_kind],
+    );
+    connect(&a, WallEnd::End, &b, WallEnd::Start)
+}
+
+#[test]
+fn a_finish_of_higher_priority_ends_at_the_core_of_the_other_wall() {
+    let (a, b) = corner_of_a_plaster_of_high_priority(LayerKind::Core);
+
+    let a = cut_polygons(&a);
+    let b = cut_polygons(&b);
+
+    // The concrete core of B wins against the plaster and by priority against the
+    // masonry: it runs through to the outer face of A, and A ends at B's inner face.
+    assert_polygon(&a[0], &[[0.0, -0.02], [4.0, -0.02], [4.0, 0.0], [0.0, 0.0]]);
+    assert_polygon(
+        &a[1],
+        &[[0.0, -0.22], [4.0, -0.22], [4.0, -0.02], [0.0, -0.02]],
+    );
+    assert_polygon(&b[0], &[[4.3, -0.22], [4.3, 3.0], [4.0, 3.0], [4.0, -0.22]]);
+}
+
+#[test]
+fn a_finish_and_another_layer_meet_by_priority_as_before() {
+    let (a, b) = corner_of_a_plaster_of_high_priority(LayerKind::Other);
+
+    let a = cut_polygons(&a);
+    let b = cut_polygons(&b);
+
+    // The plaster wins by priority and runs through B; the masonry follows it, and B ends at
+    // the inner face of A.
+    assert_polygon(&a[0], &[[0.0, -0.02], [4.3, -0.02], [4.3, 0.0], [0.0, 0.0]]);
+    assert_polygon(
+        &a[1],
+        &[[0.0, -0.22], [4.3, -0.22], [4.3, -0.02], [0.0, -0.02]],
+    );
+    assert_polygon(&b[0], &[[4.3, 0.0], [4.3, 3.0], [4.0, 3.0], [4.0, 0.0]]);
 }
 
 #[test]

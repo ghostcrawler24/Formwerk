@@ -15,12 +15,17 @@ use serde_json::{Map, Value};
 
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::connection::RecordEdits;
-use crate::derivation::{ReferenceSide, WallLayer, wall_layers};
+use crate::derivation::{DEFAULT_CUT_CONTOUR_PEN, ReferenceSide, WallLayer, wall_layers};
+use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
 use crate::numerical_interpretation::{
     json_number, reference_side, resolved_wall_height, round_coordinate, wall_base_offset,
     wall_top_storey,
 };
 use crate::reference_side_switch::move_reference_lines;
+use crate::side_surfaces::{
+    SEPARATE_SIDES, separate_sides, side_of_key, side_surface_field, side_surface_parameters,
+    write_separate_sides, write_side_surface,
+};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// The group a parameter is shown in.
@@ -42,6 +47,8 @@ pub enum ParameterGroup {
     Elevation,
     /// „Allgemein“, of a CAD Attribute entry.
     General,
+    /// „Oberflächen“: the Surface of each side of a wall (#187).
+    Surfaces,
 }
 
 /// What a parameter holds and so which field the dialog shows for it.
@@ -73,6 +80,9 @@ pub enum ParameterKind {
     /// The value of a criterion of a Criteria Set: a number or a text, of the kind its field
     /// takes (see [`crate::Criterion`]); validation checks that it fits.
     CriterionValue,
+    /// The number of a pen, a whole number from 1 to 255 (the bounds of the parameter), e.g.
+    /// the foreground pen of a Hatch Pattern: in every Pen Set the same pen (#186).
+    Pen,
 }
 
 /// One option of a [`ParameterKind::Choice`]: the value in the record and its label.
@@ -135,6 +145,27 @@ pub struct ParameterDefinition {
     pub max: Option<ParameterBound>,
     /// When the parameter applies; always without one.
     pub condition: Option<ParameterCondition>,
+    /// The filter of a reference ([`ParameterKind::CadAttribute`]): the use its entry must
+    /// be for, one of [`CadAttributeKind::uses`], e.g. `cut` for the cut fill of a Building
+    /// Material (#181). Only entries for it are offered, and validation refuses the others.
+    /// `None` for any entry of the kind.
+    pub use_with: Option<String>,
+    /// For a table ([`ParameterKind::Table`]) with fixed rows, shown as a grid, e.g. the
+    /// pens of a Pen Set (#185): which of its columns the fields of the grid show. `None`
+    /// for a table whose rows are added, removed and moved, and for every other parameter.
+    pub grid: Option<TableGrid>,
+}
+
+/// A table with fixed rows, shown as a grid (Raster) of fields, one per row, e.g. the 255
+/// pens of a Pen Set (#185): no row is added, removed or moved. Each field shows the value
+/// of its row's column `label`, which does not change either, on the colour of its column
+/// `color`, with its column `title` as the title; beside the grid the dialog edits the
+/// other columns of the row chosen in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableGrid {
+    pub label: String,
+    pub color: String,
+    pub title: String,
 }
 
 /// The value of a parameter: a number for lengths, angles and numbers, a text for choices,
@@ -146,6 +177,13 @@ pub enum ParameterValue {
     Switch(bool),
     Rows(Vec<Vec<ParameterSetting>>),
 }
+
+/// The key of the cell that each row of a table has beside its columns when read: the
+/// position of the row in its field, from 0, as a number. An editor sends it back with the
+/// row, wherever the row moved; the row then keeps its fields that are no column, e.g. a
+/// field of a newer Formwerk, each in its place. A new row has none. No column is called
+/// so.
+pub(crate) const ROW: &str = "row";
 
 /// A parameter with its value, `None` for none: the value of a component, or one to set.
 #[derive(Debug, Clone, PartialEq)]
@@ -200,6 +238,8 @@ pub fn tool_standard_values(
                     "referenceSide" => text(ReferenceSide::Center.key()),
                     STRUCTURE => text("thickness"),
                     "layerRef" => wall_layer(snapshot).map(ParameterValue::Text),
+                    HATCH_ORIENTATION => text(HatchOrientation::Global.key()),
+                    SEPARATE_SIDES => Some(ParameterValue::Switch(false)),
                     _ => None,
                 };
                 ParameterSetting {
@@ -264,6 +304,13 @@ const TOP_STOREY: &str = "topStorey";
 /// Key of the offset of the wall's top from its Top Storey, `parameters.topOffset`.
 const TOP_OFFSET: &str = "topOffset";
 
+/// Key of the pen of the wall's contour, `parameters.cutContourPen`: pen 1 without one.
+const CUT_CONTOUR_PEN: &str = "cutContourPen";
+
+/// Key of the pen of every boundary between two layers of the wall, `parameters.boundaryPen`
+/// (#180): those of its Assembly without one.
+const BOUNDARY_PEN: &str = "boundaryPen";
+
 /// Key of the wall's arc angle, which lives in `placement`, not in `parameters`: 0 for a
 /// straight wall, also without the field, which a value of 0 removes.
 const ARC_ANGLE: &str = "arcAngle";
@@ -274,7 +321,15 @@ const FULL_CIRCLE: f64 = 360.0;
 /// The parameter list of the Main Node of the tool `tool`, by the type of its components,
 /// e.g. `wall`; `None` for a tool without one.
 pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
-    (tool == "wall").then(wall_parameters)
+    (tool == "wall").then(wall_parameter_list)
+}
+
+/// The parameters of the wall, in the order of the dialog, with the group „Oberflächen“
+/// last.
+fn wall_parameter_list() -> Vec<ParameterDefinition> {
+    let mut list = wall_parameters();
+    list.extend(side_surface_parameters());
+    list
 }
 
 /// The parameters of the wall, in the order of the dialog.
@@ -312,6 +367,8 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
         min: None,
         max: None,
         condition: None,
+        use_with: None,
+        grid: None,
     };
     vec![
         ParameterDefinition {
@@ -448,6 +505,7 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
         },
         ParameterDefinition {
             condition: only_with("assembly"),
+            use_with: Some("wall".to_string()),
             ..parameter(
                 "assemblyRef",
                 "Aufbau",
@@ -461,6 +519,79 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
             ParameterGroup::Display,
             ParameterKind::CadAttribute(CadAttributeKind::Layer),
         ),
+        // #182: global without the field. Only with thickness: with an Assembly each layer has
+        // its own (#195, correction of 23.10.2026).
+        ParameterDefinition {
+            condition: only_with("thickness"),
+            ..parameter(
+                HATCH_ORIENTATION,
+                "Ausrichtung der Schnittschraffur",
+                ParameterGroup::Display,
+                ParameterKind::Choice(
+                    HatchOrientation::ALL
+                        .map(|orientation| {
+                            ParameterOption::new(orientation.key(), orientation.label())
+                        })
+                        .to_vec(),
+                ),
+            )
+        },
+        // Pen and Line Type of the contour, also of the view lines (#178). None is pen 1
+        // and solid, as in the record.
+        ParameterDefinition {
+            optional: true,
+            min: Some(ParameterBound {
+                value: 1.0,
+                inclusive: true,
+            }),
+            max: Some(ParameterBound {
+                value: 255.0,
+                inclusive: true,
+            }),
+            ..parameter(
+                CUT_CONTOUR_PEN,
+                "Konturstift",
+                ParameterGroup::Display,
+                ParameterKind::Pen,
+            )
+        },
+        ParameterDefinition {
+            optional: true,
+            ..parameter(
+                "cutContourLineTypeRef",
+                "Linientyp der Kontur",
+                ParameterGroup::Display,
+                ParameterKind::CadAttribute(CadAttributeKind::LineType),
+            )
+        },
+        // Pen and Line Type of every boundary between two layers (#180). None takes those of
+        // each layer of the Assembly.
+        ParameterDefinition {
+            optional: true,
+            min: Some(ParameterBound {
+                value: 1.0,
+                inclusive: true,
+            }),
+            max: Some(ParameterBound {
+                value: 255.0,
+                inclusive: true,
+            }),
+            ..parameter(
+                BOUNDARY_PEN,
+                "Stift der Schichtlinien",
+                ParameterGroup::Display,
+                ParameterKind::Pen,
+            )
+        },
+        ParameterDefinition {
+            optional: true,
+            ..parameter(
+                "boundaryLineTypeRef",
+                "Linientyp der Schichtlinien",
+                ParameterGroup::Display,
+                ParameterKind::CadAttribute(CadAttributeKind::LineType),
+            )
+        },
     ]
 }
 
@@ -510,7 +641,8 @@ fn values_of(
 
 /// The value of the wall parameter `key` in the record `json`. A missing `baseOffset` is 0,
 /// and so is a missing `topOffset` of a wall with Top Storey; the height of such a wall is
-/// the one resolved from its Top Storey.
+/// the one resolved from its Top Storey. A missing `cutContourPen` is pen 1. A side's
+/// Surface stands in `parameters.sideSurfaces`; „Seiten einzeln“ is on while one does (#196).
 fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<ParameterValue> {
     let parameters = json.get("parameters");
     let field = |key: &str| parameters.and_then(|parameters| parameters.get(key));
@@ -541,7 +673,19 @@ fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<Param
             ));
         }
         "inclination" if field(key).is_none() => return Some(ParameterValue::Number(0.0)),
+        CUT_CONTOUR_PEN if field(key).is_none() => {
+            return Some(ParameterValue::Number(f64::from(DEFAULT_CUT_CONTOUR_PEN)));
+        }
         "layerRef" => json.get(key),
+        // At a wall with Assembly a field counts for nothing, its layers have their own (#195):
+        // the standard, ready for a switch to thickness.
+        HATCH_ORIENTATION if field(key).is_none() || field("assemblyRef").is_some() => {
+            return Some(ParameterValue::Text(
+                HatchOrientation::Global.key().to_string(),
+            ));
+        }
+        _ if side_of_key(key).is_some() => side_surface_field(json, key),
+        SEPARATE_SIDES => return Some(ParameterValue::Switch(separate_sides(json))),
         ARC_ANGLE => {
             return match json.pointer("/placement/arcAngle") {
                 None => Some(ParameterValue::Number(0.0)),
@@ -604,7 +748,9 @@ pub(crate) fn change_object_parameters(
             write(json, setting, height);
         }
         let values = values_of(snapshot, &list, json);
-        for setting in settings {
+        // Emptying a field never conflicts, e.g. the last side of a wall, which turns
+        // „Seiten einzeln“ off (#196).
+        for setting in settings.iter().filter(|setting| setting.value.is_some()) {
             check_condition(&list, &values, id, &setting.key)?;
         }
     }
@@ -625,7 +771,7 @@ pub(crate) fn write_new_wall(
     id: &str,
     settings: &[ParameterSetting],
 ) -> Result<(), ProjectKernelError> {
-    let list = wall_parameters();
+    let list = wall_parameter_list();
     for setting in settings {
         check_setting(&list, setting, "a wall")?;
     }
@@ -728,7 +874,9 @@ pub(crate) fn check_setting(
             ParameterKind::Length | ParameterKind::Angle | ParameterKind::Number,
             ParameterValue::Number(_),
         ) => true,
-        (ParameterKind::Integer, ParameterValue::Number(number)) => number.fract() == 0.0,
+        (ParameterKind::Integer | ParameterKind::Pen, ParameterValue::Number(number)) => {
+            number.fract() == 0.0
+        }
         (ParameterKind::Choice(options), ParameterValue::Text(text)) => {
             if !options.iter().any(|option| &option.value == text) {
                 let values = options
@@ -754,9 +902,16 @@ pub(crate) fn check_setting(
             true
         }
         (ParameterKind::Table(columns), ParameterValue::Rows(rows)) => {
+            let owner = format!("{key} of {owner}");
             for row in rows {
                 for cell in row {
-                    check_setting(columns, cell, &format!("{key} of {owner}"))?;
+                    if cell.key != ROW {
+                        check_setting(columns, cell, &owner)?;
+                    } else if row_position(cell).is_none() {
+                        return Err(ProjectKernelError::invalid_change(format!(
+                            "{ROW} of {owner} takes the position of a row, a whole number from 0"
+                        )));
+                    }
                 }
             }
             true
@@ -771,6 +926,7 @@ pub(crate) fn check_setting(
             | ParameterKind::Angle
             | ParameterKind::Number
             | ParameterKind::Integer => "a number",
+            ParameterKind::Pen => "a pen number",
             ParameterKind::Switch => "on or off",
             ParameterKind::Table(_) => "a list of rows",
             ParameterKind::CriterionValue => "a number or a text",
@@ -784,11 +940,13 @@ pub(crate) fn check_setting(
 
 /// `value` as JSON, for a parameter of `kind`: a whole number without decimals, the rows of
 /// a table as objects with the fields of their columns in the order of the columns, a
-/// column without value left out.
+/// column without value left out (see [`json_rows`]).
 pub(crate) fn json_value(value: &ParameterValue, kind: &ParameterKind) -> Value {
     match value {
         // `check_setting` made sure a whole number is one.
-        ParameterValue::Number(number) if *kind == ParameterKind::Integer => {
+        ParameterValue::Number(number)
+            if matches!(kind, ParameterKind::Integer | ParameterKind::Pen) =>
+        {
             Value::from(*number as i64)
         }
         ParameterValue::Number(number) => json_number(*number),
@@ -799,25 +957,54 @@ pub(crate) fn json_value(value: &ParameterValue, kind: &ParameterKind) -> Value 
                 ParameterKind::Table(columns) => columns.as_slice(),
                 _ => &[],
             };
-            Value::Array(
-                rows.iter()
-                    .map(|row| {
-                        let mut object = Map::new();
-                        for cell in row {
-                            let Some(value) = &cell.value else {
-                                continue;
-                            };
-                            let kind = columns
-                                .iter()
-                                .find(|column| column.key == cell.key)
-                                .map_or(&ParameterKind::Number, |column| &column.kind);
-                            object.insert(cell.key.clone(), json_value(value, kind));
-                        }
-                        Value::Object(object)
-                    })
-                    .collect(),
-            )
+            json_rows(rows, columns, None)
         }
+    }
+}
+
+/// `rows` of a table with `columns` as JSON, the rows `before` of the field replaced: each
+/// row an object with the fields of its cells, a cell without value removing its field. A
+/// row with the cell [`ROW`] starts from that row of `before` and so keeps its fields that
+/// are no column, each in its place; a row without it, or naming no row of `before`, has
+/// the fields of its cells only, in their order.
+pub(crate) fn json_rows(
+    rows: &[Vec<ParameterSetting>],
+    columns: &[ParameterDefinition],
+    before: Option<&Value>,
+) -> Value {
+    Value::Array(
+        rows.iter()
+            .map(|row| {
+                let mut object = row
+                    .iter()
+                    .find(|cell| cell.key == ROW)
+                    .and_then(row_position)
+                    .and_then(|position| before?.get(position)?.as_object().cloned())
+                    .unwrap_or_default();
+                for cell in row.iter().filter(|cell| cell.key != ROW) {
+                    let Some(value) = &cell.value else {
+                        object.shift_remove(&cell.key);
+                        continue;
+                    };
+                    let kind = columns
+                        .iter()
+                        .find(|column| column.key == cell.key)
+                        .map_or(&ParameterKind::Number, |column| &column.kind);
+                    object.insert(cell.key.clone(), json_value(value, kind));
+                }
+                Value::Object(object)
+            })
+            .collect(),
+    )
+}
+
+/// The position of a row that the cell [`ROW`] names; `None` for no whole number from 0.
+fn row_position(cell: &ParameterSetting) -> Option<usize> {
+    match cell.value {
+        Some(ParameterValue::Number(number)) if number >= 0.0 && number.fract() == 0.0 => {
+            Some(number as usize)
+        }
+        _ => None,
     }
 }
 
@@ -825,7 +1012,9 @@ pub(crate) fn json_value(value: &ParameterValue, kind: &ParameterKind) -> Value 
 /// `height`. The Reference Side is written with its axis, by [`move_reference_lines`]. A
 /// new `baseOffset` moves the z of the axis by its difference to the old one. A Top Storey
 /// removes the height and adds a `topOffset` of 0 where there is none; none removes the
-/// `topOffset` and gives a wall without height the one it had.
+/// `topOffset` and gives a wall without height the one it had. The Surface of a side
+/// (`sideSurfaces.<side>`) goes into the object `parameters.sideSurfaces`, in the order of
+/// the sides (see `side_surfaces.rs`).
 fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
     let key = setting.key.as_str();
     if REFERENCE_LINE.contains(&key) {
@@ -838,15 +1027,32 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
             move_axis_up(json, offset - before);
         }
     }
-    let value = setting
-        .value
-        .as_ref()
-        .map(|value| json_value(value, &ParameterKind::Number));
+    // A pen without decimals.
+    let kind = match key {
+        CUT_CONTOUR_PEN | BOUNDARY_PEN => ParameterKind::Pen,
+        _ => ParameterKind::Number,
+    };
+    let value = setting.value.as_ref().map(|value| json_value(value, &kind));
     let Some(object) = json.as_object_mut() else {
         return;
     };
     if key == "layerRef" {
         put(object, key, value);
+        return;
+    }
+    if let Some(side) = side_of_key(key) {
+        if let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) {
+            write_side_surface(parameters, side, value);
+        }
+        return;
+    }
+    if key == SEPARATE_SIDES {
+        if let (Some(parameters), Some(ParameterValue::Switch(separate))) = (
+            object.get_mut("parameters").and_then(Value::as_object_mut),
+            &setting.value,
+        ) {
+            write_separate_sides(parameters, *separate);
+        }
         return;
     }
     if key == TOP_STOREY {
@@ -882,6 +1088,10 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
         return;
     }
     let value = value.filter(|_| !(key == "inclination" && zero));
+    // Global is the standard, like a missing field: the field goes (#182).
+    let value = value.filter(|value| {
+        !(key == HATCH_ORIENTATION && value.as_str() == Some(HatchOrientation::Global.key()))
+    });
     let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) else {
         return;
     };
@@ -901,6 +1111,8 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
         "assembly" => {
             parameters.shift_remove("thickness");
             parameters.shift_remove("materialRef");
+            // The layers of the Assembly have their own (#195).
+            parameters.shift_remove(HATCH_ORIENTATION);
         }
         _ => {}
     }

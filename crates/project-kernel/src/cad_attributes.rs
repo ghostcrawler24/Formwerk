@@ -1,7 +1,8 @@
 //! CAD Attributes: Layers, Pen Sets, Hatch Patterns, Surfaces, Building Materials,
-//! Assemblies and Criteria Sets, each kind in one Project Record under `cad/` of the form
-//! `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every entry is a Project Entity with
-//! its own ID, given out by the kernel through `id-counters.json`.
+//! Assemblies, Line Types, Criteria Sets and Layer Combinations, each kind in one Project
+//! Record under `cad/` of the form `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every
+//! entry is a Project Entity with its own ID, given out by the kernel through
+//! `id-counters.json`.
 //!
 //! This module names the kinds and writes the standard set of a new project; validation
 //! owns the rules for the entries and for the references to them.
@@ -10,13 +11,26 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::id_counters::IdAssignment;
+use crate::line_types::{complete_line_types, standard_line_types};
+use crate::pen_sets::{complete_pens, supplied_pen_set_entries};
 use crate::validation::RECORD_SCHEMA_VERSION;
-use crate::writing::format_project_record;
+use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{ChangedRecord, ProjectSnapshot};
 
 /// The names of the supplied textures a Surface may name as `builtin:<name>`. The UI
-/// brings one picture for each; a Surface naming another is a Validation Error.
-pub const BUILTIN_TEXTURES: [&str; 6] = ["beton", "ziegel", "putz", "holz", "daemmung", "metall"];
+/// brings one picture for each; a Surface naming another is a Validation Error. The
+/// pictures of `lochblech` and `gitterrost` have an alpha channel, whose transparent
+/// pixels a Surface with `textureAlpha` cuts out (#188).
+pub const BUILTIN_TEXTURES: [&str; 8] = [
+    "beton",
+    "ziegel",
+    "putz",
+    "holz",
+    "daemmung",
+    "metall",
+    "lochblech",
+    "gitterrost",
+];
 
 /// Kind of a CAD Attribute, one per file under `cad/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -27,33 +41,41 @@ pub enum CadAttributeKind {
     Surface,
     BuildingMaterial,
     Assembly,
+    /// How a line is drawn (#178), in `cad/line-types.json`; see `line_types.rs`.
+    LineType,
     /// Saved criteria of *Suchen & Auswählen* (#161), in `cad/criteria.json`; not part of
     /// the standard set, a project without the file has none.
     CriteriaSet,
+    /// Saved states of the Layers (#176), in `cad/layer-combinations.json`; not part of the
+    /// standard set either.
+    LayerCombination,
 }
 
 impl CadAttributeKind {
     /// Every kind: those of the standard set in the order it gives out their IDs, then
-    /// Criteria Sets.
-    pub const ALL: [CadAttributeKind; 7] = [
+    /// Criteria Sets and Layer Combinations.
+    pub const ALL: [CadAttributeKind; 9] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
         CadAttributeKind::Surface,
         CadAttributeKind::BuildingMaterial,
         CadAttributeKind::Assembly,
+        CadAttributeKind::LineType,
         CadAttributeKind::CriteriaSet,
+        CadAttributeKind::LayerCombination,
     ];
 
-    /// The six kinds of the standard set of a new project, in the order it gives out their
-    /// IDs.
-    pub(crate) const STANDARD: [CadAttributeKind; 6] = [
+    /// The kinds of the standard set of a new project, in the order it gives out their
+    /// IDs; Line Types (#178) last, after the six of M3.
+    pub(crate) const STANDARD: [CadAttributeKind; 7] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
         CadAttributeKind::Surface,
         CadAttributeKind::BuildingMaterial,
         CadAttributeKind::Assembly,
+        CadAttributeKind::LineType,
     ];
 
     /// Path of the file of this kind, relative to the project folder.
@@ -65,7 +87,9 @@ impl CadAttributeKind {
             CadAttributeKind::Surface => "cad/surfaces.json",
             CadAttributeKind::BuildingMaterial => "cad/building-materials.json",
             CadAttributeKind::Assembly => "cad/assemblies.json",
+            CadAttributeKind::LineType => "cad/line-types.json",
             CadAttributeKind::CriteriaSet => "cad/criteria.json",
+            CadAttributeKind::LayerCombination => "cad/layer-combinations.json",
         }
     }
 
@@ -78,7 +102,9 @@ impl CadAttributeKind {
             CadAttributeKind::Surface => "surface",
             CadAttributeKind::BuildingMaterial => "material",
             CadAttributeKind::Assembly => "assembly",
+            CadAttributeKind::LineType => "line-type",
             CadAttributeKind::CriteriaSet => "criteria",
+            CadAttributeKind::LayerCombination => "layer-combination",
         }
     }
 
@@ -91,23 +117,109 @@ impl CadAttributeKind {
             CadAttributeKind::Surface => "Surface",
             CadAttributeKind::BuildingMaterial => "Building Material",
             CadAttributeKind::Assembly => "Assembly",
+            CadAttributeKind::LineType => "Line Type",
             CadAttributeKind::CriteriaSet => "Criteria Set",
+            CadAttributeKind::LayerCombination => "Layer Combination",
         }
+    }
+
+    /// What an entry of this kind can be used with, the values its field `useWith` may name
+    /// (#181): a Hatch Pattern with drawings, the cut and covers, an Assembly with walls,
+    /// slabs and roofs. None for the other kinds, which have no such field.
+    pub fn uses(self) -> Vec<&'static str> {
+        USES.iter()
+            .filter(|(kind, _, _)| *kind == self)
+            .map(|(_, use_with, _)| *use_with)
+            .collect()
+    }
+}
+
+/// Each use of „Verwenden mit“ (#181): the kind whose entries have it, its value in
+/// `useWith` and the label of its switch in the parameter list, in the order of the list.
+const USES: [(CadAttributeKind, &str, &str); 6] = [
+    (
+        CadAttributeKind::HatchPattern,
+        "drafting",
+        "Verwenden mit Zeichnungsschraffur",
+    ),
+    (
+        CadAttributeKind::HatchPattern,
+        "cut",
+        "Verwenden mit Schnittschraffur",
+    ),
+    (
+        CadAttributeKind::HatchPattern,
+        "cover",
+        "Verwenden mit Deckschraffur",
+    ),
+    (CadAttributeKind::Assembly, "wall", "Verwenden mit Wand"),
+    (CadAttributeKind::Assembly, "slab", "Verwenden mit Decke"),
+    (CadAttributeKind::Assembly, "roof", "Verwenden mit Dach"),
+];
+
+/// The label of the switch for the use `use_with`, e.g. „Verwenden mit Schnittschraffur“
+/// for `cut` (see [`USES`]).
+pub(crate) fn use_label(use_with: &str) -> &'static str {
+    USES.iter()
+        .find(|(_, value, _)| *value == use_with)
+        .map_or("Verwenden mit", |(_, _, label)| label)
+}
+
+/// Whether the field `useWith` of an entry, `uses` (`None` if it has none), names the use
+/// `use_with`: an entry without the field is for every use (#181).
+pub(crate) fn lists_use(uses: Option<&Value>, use_with: &str) -> bool {
+    match uses {
+        None => true,
+        Some(uses) => uses
+            .as_array()
+            .is_some_and(|uses| uses.iter().any(|value| value.as_str() == Some(use_with))),
+    }
+}
+
+/// Schichtart of a layer of an Assembly, its field `kind` (#179). At an L corner and a T
+/// joint a core layer wins against a finish whatever their intersection priorities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LayerKind {
+    /// Kern (`core`), e.g. the masonry.
+    Core,
+    /// Andere Schicht (`other`), e.g. the insulation.
+    Other,
+    /// Endbearbeitung (`finish`), e.g. the plaster.
+    Finish,
+}
+
+impl LayerKind {
+    /// Every kind, in the order the editor offers them.
+    pub const ALL: [LayerKind; 3] = [LayerKind::Core, LayerKind::Other, LayerKind::Finish];
+
+    /// Value of the field `kind`: `core`, `other` or `finish`.
+    pub fn value(self) -> &'static str {
+        match self {
+            LayerKind::Core => "core",
+            LayerKind::Other => "other",
+            LayerKind::Finish => "finish",
+        }
+    }
+
+    /// The kind whose [`LayerKind::value`] is `value`.
+    pub fn from_value(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.value() == value)
     }
 }
 
 /// Name of the Layer that „Wand anlegen“ and the completion of an old project use.
 pub(crate) const WALL_LAYER_NAME: &str = "Wand";
 
-/// The six files of the standard set with their texts, in the order of
+/// The files of the standard set with their texts, in the order of
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
 pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind, String)> {
     let layer = ids.next_id("layer");
-    let pen_set = ids.next_id("pen-set");
+    let pen_sets = supplied_pen_set_entries(ids);
     let hatches = [(); 6].map(|()| ids.next_id("hatch"));
     let surfaces = [(); 5].map(|()| ids.next_id("surface"));
     let materials = [(); 5].map(|()| ids.next_id("material"));
     let assemblies = [(); 2].map(|()| ids.next_id("assembly"));
+    let line_types = standard_line_types(ids);
     let [
         solid_black,
         solid_light,
@@ -119,21 +231,6 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     let [concrete, masonry, insulation, plaster, timber] = &materials;
 
     let layers = vec![json!({ "id": layer, "name": WALL_LAYER_NAME, "visible": true })];
-
-    let pens = [
-        (1, "#000000", 0.13),
-        (2, "#000000", 0.18),
-        (3, "#000000", 0.25),
-        (4, "#000000", 0.35),
-        (5, "#000000", 0.5),
-        (6, "#000000", 0.7),
-        (7, "#808080", 0.13),
-        (8, "#808080", 0.25),
-        (9, "#ffffff", 0.1),
-        (10, "#d9d9d9", 0.1),
-    ]
-    .map(|(number, color, width)| json!({ "number": number, "color": color, "width": width }));
-    let pen_sets = vec![json!({ "id": pen_set, "name": "Standard", "pens": pens })];
 
     let solid = |id: &str, name: &str, pen: u32| {
         json!({
@@ -198,10 +295,13 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         surface(&surfaces[4], "Holz", "#c49a6c", "holz", [1.0, 1.0], 0.6),
     ];
 
+    // The pen of the cut: the light pen 10 of „Standard“ for „Vollfläche hell“ (Putz), so
+    // that plaster is not drawn black; pen 1 for the others.
     let material =
         |id: &str, name: &str, hatch: &str, surface: &str, priority: u32, physical: [f64; 3]| {
+            let pen = if hatch == solid_light { 10 } else { 1 };
             json!({
-                "id": id, "name": name, "cutHatchRef": hatch, "cutForegroundPen": 1,
+                "id": id, "name": name, "cutHatchRef": hatch, "cutForegroundPen": pen,
                 "cutBackgroundPen": 9, "surfaceRef": surface, "priority": priority,
                 "physical": {
                     "conductivity": physical[0], "density": physical[1], "heatCapacity": physical[2]
@@ -251,23 +351,23 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         ),
     ];
 
-    let layer_of = |material: &str, thickness: f64, core: bool| json!({ "materialRef": material, "thickness": thickness, "core": core });
+    let layer_of = |material: &str, thickness: f64, kind: LayerKind| json!({ "materialRef": material, "thickness": thickness, "kind": kind.value() });
     let assembly_entries = vec![
         json!({
             "id": assemblies[0], "name": "Außenwand verputzt",
             "layers": [
-                layer_of(plaster, 0.015, false),
-                layer_of(masonry, 0.175, true),
-                layer_of(insulation, 0.16, false),
-                layer_of(plaster, 0.01, false),
+                layer_of(plaster, 0.015, LayerKind::Finish),
+                layer_of(masonry, 0.175, LayerKind::Core),
+                layer_of(insulation, 0.16, LayerKind::Other),
+                layer_of(plaster, 0.01, LayerKind::Finish),
             ]
         }),
         json!({
             "id": assemblies[1], "name": "Innenwand",
             "layers": [
-                layer_of(plaster, 0.01, false),
-                layer_of(masonry, 0.115, true),
-                layer_of(plaster, 0.01, false),
+                layer_of(plaster, 0.01, LayerKind::Finish),
+                layer_of(masonry, 0.115, LayerKind::Core),
+                layer_of(plaster, 0.01, LayerKind::Finish),
             ]
         }),
     ];
@@ -279,14 +379,15 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         surface_entries,
         material_entries,
         assembly_entries,
+        line_types,
     ]
     .into_iter()
     .zip(CadAttributeKind::STANDARD)
-    .map(|(entries, kind)| (kind, cad_file_text(&entries)))
+    .map(|(entries, kind)| (kind, cad_file_text(kind, &entries)))
     .collect()
 }
 
-/// The changed records that add the standard set to `snapshot`, which has none of the six
+/// The changed records that add the standard set to `snapshot`, which has none of its
 /// files; the IDs come from `ids`.
 pub(crate) fn standard_set_records(
     snapshot: &ProjectSnapshot,
@@ -314,9 +415,15 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
 }
 
 /// „CAD-Attribute ergänzen“ for a project from M1 or M2: the standard set if the project has
-/// none of the six files under `cad/`, and `layerRef` with [`wall_layer`] for every 3D
-/// Object without one, beside its `references`; then `id-counters.json` if IDs were given
-/// out. Nothing for a project that has both. Other fields of a record keep their order.
+/// none of the files under `cad/`, and `layerRef` with [`wall_layer`] for every 3D
+/// Object without one, beside its `references`; for a project from M3 the Line Types of the
+/// standard set if it has no `cad/line-types.json` (#178) and `kind` in place of `core` of
+/// every Assembly layer ([`complete_layer_kinds`]); then `id-counters.json` if IDs were
+/// given out. Nothing for a project that has all of it. Other fields of a record keep
+/// their order.
+///
+/// Whether or not the files were there, every Pen Set gets the pens 1–255 it lacks (#184,
+/// see [`complete_pens`]).
 pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<ChangedRecord> {
     let mut ids = IdAssignment::new(snapshot);
     let has_cad_files = CadAttributeKind::STANDARD
@@ -352,16 +459,65 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
             ));
         }
     }
+    records.extend(complete_line_types(snapshot, &mut ids, &records));
+    records.extend(complete_layer_kinds(snapshot));
+    records.extend(complete_pens(snapshot));
     records.extend(ids.changed_record());
     records
 }
 
-/// Text of a CAD Attribute file with `entries`.
-fn cad_file_text(entries: &[Value]) -> String {
-    format_project_record(&CadFileJson {
-        record_schema_version: RECORD_SCHEMA_VERSION,
-        entries,
-    })
+/// `kind` in place of `core` for every layer of an Assembly with `core` `true` or `false` and
+/// without `kind`, as M3 wrote them (#179): `true` becomes `core`, `false` `other`. Every
+/// other field keeps its order; `None` if no layer has `core`.
+fn complete_layer_kinds(snapshot: &ProjectSnapshot) -> Option<ChangedRecord> {
+    let path = CadAttributeKind::Assembly.record_path();
+    let mut json = snapshot.record(path)?.json()?.clone();
+    let layers = json
+        .get_mut("entries")?
+        .as_array_mut()?
+        .iter_mut()
+        .filter_map(|entry| entry.get_mut("layers")?.as_array_mut())
+        .flatten()
+        .filter_map(Value::as_object_mut);
+    let mut changed = false;
+    for layer in layers {
+        let (Some(index), Some(core), false) = (
+            layer.keys().position(|key| key == "core"),
+            layer.get("core").and_then(Value::as_bool),
+            layer.contains_key("kind"),
+        ) else {
+            continue;
+        };
+        let kind = if core {
+            LayerKind::Core
+        } else {
+            LayerKind::Other
+        };
+        layer.shift_remove("core");
+        layer.shift_insert(index, "kind".to_string(), Value::from(kind.value()));
+        changed = true;
+    }
+    changed.then(|| ChangedRecord::new(snapshot, path, Some(format_project_record(&json))))
+}
+
+/// Text of a CAD Attribute file of `kind` with `entries`.
+pub(crate) fn cad_file_text(kind: CadAttributeKind, entries: &[Value]) -> String {
+    cad_record_text(
+        kind,
+        &CadFileJson {
+            record_schema_version: RECORD_SCHEMA_VERSION,
+            entries,
+        },
+    )
+}
+
+/// Text of the CAD Attribute file of `kind` with the content `json`, in the format of a
+/// Project Record; in `cad/pen-sets.json` each pen on one line (#184).
+pub(crate) fn cad_record_text(kind: CadAttributeKind, json: &impl Serialize) -> String {
+    match kind {
+        CadAttributeKind::PenSet => format_project_record_one_line_from(json, 5),
+        _ => format_project_record(json),
+    }
 }
 
 #[derive(Serialize)]

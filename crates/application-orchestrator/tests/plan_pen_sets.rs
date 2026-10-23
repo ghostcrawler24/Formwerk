@@ -1,0 +1,214 @@
+//! The Pen Set of the floor plan, at Seam B (ADR 0001), with a fake geometry engine: the
+//! scene of a Storey holds the pens of the Pen Set chosen for its floor plan, of the first
+//! one without a choice. The choice holds for the session: it writes nothing and is no Undo
+//! Step (#185).
+
+use application_orchestrator::{
+    CadAttributeEdit, CadAttributeKind, ChangeStatus, NewWall, OrchestratorError, ParameterSetting,
+    ParameterValue, ProjectPenSet, ScenePen, StoreyEntry, StoreyScene,
+};
+
+mod support;
+use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
+
+/// A wall of 4 m along x on the ground Storey of a new project.
+fn wall() -> NewWall {
+    NewWall {
+        base_storey: "storey-ground".to_string(),
+        start: [0.0, 0.0],
+        end: [4.0, 0.0],
+        parameters: vec![
+            ParameterSetting::number("height", 2.8),
+            ParameterSetting::number("thickness", 0.24),
+        ],
+        connections: Default::default(),
+    }
+}
+
+fn pen(number: u32, color: &str, width: f64) -> ScenePen {
+    ScenePen {
+        number,
+        color: color.to_string(),
+        width,
+    }
+}
+
+/// The files of the project folder without the repository.
+fn project_files(folder: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    support::folder_contents(folder)
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with(".git/"))
+        .collect()
+}
+
+#[test]
+fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_choice_of_the_first() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    assert_eq!(
+        orchestrator.choose_plan_pen_set("storey-ground", Some("pen-set-003")),
+        Err(OrchestratorError::NoOpenProject)
+    );
+    orchestrator.create_project(folder.path()).unwrap();
+    let created = orchestrator.create_wall(&wall()).unwrap().state;
+    // The three supplied Pen Sets of a new project, in their order.
+    assert_eq!(
+        created.pen_sets,
+        [
+            ProjectPenSet {
+                id: "pen-set-001".to_string(),
+                name: "Standard".to_string(),
+            },
+            ProjectPenSet {
+                id: "pen-set-002".to_string(),
+                name: "Graustufen".to_string(),
+            },
+            ProjectPenSet {
+                id: "pen-set-003".to_string(),
+                name: "Entwurf".to_string(),
+            },
+        ]
+    );
+    let standard = created.scenes[0].clone();
+    assert_eq!(standard.pen_set_id.as_deref(), Some("pen-set-001"));
+    assert_eq!(standard.pens, [pen(1, "#000000", 0.13)]);
+    let files = project_files(folder.path());
+    let built = engine.built_walls().len();
+
+    let chosen = orchestrator
+        .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
+        .unwrap();
+
+    // Pen 1 of „Entwurf“; nothing else of the scene changes.
+    let draft = &chosen.scenes[0];
+    assert_eq!(draft.pen_set_id.as_deref(), Some("pen-set-003"));
+    assert_eq!(draft.pens, [pen(1, "#1d4ed8", 0.13)]);
+    assert_eq!(
+        StoreyScene {
+            pens: standard.pens.clone(),
+            pen_set_id: standard.pen_set_id.clone(),
+            ..draft.clone()
+        },
+        standard
+    );
+    // For the session only: no file written, no Undo Step, no wall built again.
+    assert_eq!(project_files(folder.path()), files);
+    assert_eq!(chosen.undo_steps, created.undo_steps);
+    assert_eq!(engine.built_walls().len(), built);
+    assert_eq!(orchestrator.project_state().unwrap(), chosen);
+
+    // Without a choice, and for a Pen Set the project does not have: the first.
+    let first = orchestrator
+        .choose_plan_pen_set("storey-ground", None)
+        .unwrap();
+    assert_eq!(first.scenes[0], standard);
+    let unknown = orchestrator
+        .choose_plan_pen_set("storey-ground", Some("pen-set-999"))
+        .unwrap();
+    assert_eq!(unknown.scenes[0], standard);
+}
+
+#[test]
+fn the_chosen_pen_set_holds_for_its_storey_through_changes_and_a_changed_pen_shows_without_the_engine()
+ {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    let storey = |id: Option<&str>, name: &str, elevation: f64| StoreyEntry {
+        id: id.map(str::to_string),
+        name: name.to_string(),
+        elevation,
+        height: 3.0,
+    };
+    let storeys = orchestrator
+        .change_storeys(&[
+            storey(Some("storey-ground"), "Erdgeschoss", 0.0),
+            storey(None, "Obergeschoss", 3.0),
+        ])
+        .unwrap();
+    assert_eq!(
+        storeys.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        storeys.message
+    );
+    orchestrator.create_wall(&wall()).unwrap();
+    orchestrator
+        .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
+        .unwrap();
+    let built = engine.built_walls().len();
+
+    // Pen 1 of „Entwurf“ red and 0.5 mm wide.
+    let attributes = orchestrator.cad_attributes().unwrap();
+    let Some(ParameterValue::Rows(mut pens)) = attributes
+        .iter()
+        .find(|list| list.kind == CadAttributeKind::PenSet)
+        .and_then(|list| list.entries.iter().find(|entry| entry.id == "pen-set-003"))
+        .and_then(|entry| entry.values.iter().find(|value| value.key == "pens"))
+        .and_then(|value| value.value.clone())
+    else {
+        panic!("„Entwurf“ has pens");
+    };
+    pens[0] = vec![
+        ParameterSetting::number("number", 1.0),
+        ParameterSetting {
+            key: "color".to_string(),
+            value: Some(ParameterValue::Text("#ff0000".to_string())),
+        },
+        ParameterSetting::number("width", 0.5),
+        ParameterSetting::number("row", 0.0),
+    ];
+    let changed = orchestrator
+        .change_cad_attributes(&[CadAttributeEdit::Change {
+            id: "pen-set-003".to_string(),
+            settings: vec![ParameterSetting {
+                key: "pens".to_string(),
+                value: Some(ParameterValue::Rows(pens)),
+            }],
+        }])
+        .unwrap();
+
+    assert_eq!(
+        changed.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        changed.message
+    );
+    let [ground, upper] = &changed.state.scenes[..] else {
+        panic!("two Storeys: {:?}", changed.state.scenes);
+    };
+    assert_eq!(ground.pen_set_id.as_deref(), Some("pen-set-003"));
+    assert_eq!(ground.pens, [pen(1, "#ff0000", 0.5)]);
+    assert_eq!(engine.built_walls().len(), built, "no mesh changes");
+    // The other Storey keeps the first Pen Set.
+    assert_eq!(upper.pen_set_id.as_deref(), Some("pen-set-001"));
+
+    // Rückgängig is a change too: the choice stays.
+    let undone = orchestrator.undo().unwrap();
+    assert_eq!(
+        undone.state.scenes[0].pen_set_id.as_deref(),
+        Some("pen-set-003")
+    );
+    assert_eq!(undone.state.scenes[0].pens, [pen(1, "#1d4ed8", 0.13)]);
+}
+
+#[test]
+fn a_project_opened_anew_draws_with_the_first_pen_set_again() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator.create_wall(&wall()).unwrap();
+    orchestrator
+        .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
+        .unwrap();
+
+    let opened = orchestrator.open_project(folder.path()).unwrap();
+
+    assert_eq!(opened.scenes[0].pen_set_id.as_deref(), Some("pen-set-001"));
+    assert_eq!(opened.scenes[0].pens, [pen(1, "#000000", 0.13)]);
+}

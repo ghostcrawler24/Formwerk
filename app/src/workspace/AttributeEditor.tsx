@@ -12,8 +12,15 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
+import {
+  MaterialPriorityView,
+  MaterialViewSwitch,
+  type PriorityMaterial,
+} from "./MaterialPriorityView";
+import { NewEntryButton } from "./NewEntryButton";
 import { changedSettings, fieldValue, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
+import { SURFACE_CATALOG_PANEL } from "./SurfaceCatalogPanel";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
 /**
@@ -63,6 +70,18 @@ export const ATTRIBUTE_EDITORS: readonly {
     label: "Aufbauten",
     title: "Aufbauten aus Schichten zusammenstellen",
   },
+  {
+    kind: "lineType",
+    id: "attributes-line-type",
+    label: "Linientypen",
+    title: "Linientypen durchgezogen oder gestrichelt aus Strichen und Lücken bearbeiten",
+  },
+  {
+    kind: "layerCombination",
+    id: "attributes-layer-combination",
+    label: "Layer-Kombinationen",
+    title: "Layer-Kombinationen umbenennen, duplizieren, löschen und als Tabelle bearbeiten",
+  },
 ];
 
 /**
@@ -102,7 +121,10 @@ interface Draft {
  * field, „Neu“, „Duplizieren“ and „Löschen“, on the right the building block
  * „Parameterliste“ for the chosen entry, below OK and „Abbrechen“. Each entry shows how many
  * components and other entries use it; while that is more than none, „Löschen“ is greyed
- * out.
+ * out, as it is for the last Pen Set. For a kind with supplied entries (Pen Sets, #184),
+ * „Neu“ starts from the one chosen in its menu (see {@link NewEntryButton}). The editor of
+ * the Surfaces has „Katalog“ instead, which closes it (without its changes) and shows the
+ * panel „Oberflächen-Katalog“ (#189).
  *
  * Everything stays in the editor until OK, which sends every new, changed and deleted entry
  * as one `changeCadAttributes`, the Undo Step „Attribute ändern“; without a change it only
@@ -110,15 +132,27 @@ interface Draft {
  * blocked or an error, it stays open and shows the core's message. While a field holds no
  * valid value, OK is greyed out. „Abbrechen“ and Escape throw everything away. It is
  * mounted only while it is open, so it loads anew every time.
+ *
+ * The editor of the Building Materials switches the right side between „Liste“ (the
+ * parameter list) and „Nach Priorität“ (#183, see {@link MaterialPriorityView}), where
+ * dragging a material sets the field „Verschneidungspriorität“ of the drafts it changes.
+ *
+ * It opens on the entry `start` if given (a double click in the panel „Ebenen“, #174),
+ * otherwise on the first, and then tells `onStarted`, so that the next time it opens on the
+ * first again.
  */
 export function AttributeEditor({
   kind,
   dialogId,
   onChanged,
+  start = null,
+  onStarted,
 }: {
   kind: CadAttributeKind;
   dialogId: string;
   onChanged: (state: ProjectState) => void;
+  start?: string | null;
+  onStarted?: () => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -132,7 +166,17 @@ export function AttributeEditor({
   // Why the core did not change the attributes, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The view „Nach Priorität“ of the Building Materials (#183) instead of the parameter list.
+  const [byPriority, setByPriority] = useState(false);
   const close = () => contract.closeDialog(dialogId);
+  // The entry to choose first, as the editor opened.
+  const [startId] = useState(start);
+  useEffect(() => {
+    if (startId !== null) {
+      onStarted?.();
+    }
+    // Once, as the editor opens.
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -156,19 +200,21 @@ export function AttributeEditor({
             usages: entry.usages,
           })),
         );
-        setSelected(loaded.entries[0]?.id ?? null);
+        const first = loaded.entries.find((entry) => entry.id === startId) ?? loaded.entries[0];
+        setSelected(first?.id ?? null);
       }
     });
     return () => {
       current = false;
     };
-  }, [backend, kind, units]);
+  }, [backend, kind, units, startId]);
 
   const parameters = list?.parameters ?? [];
   const edits = list === null ? null : editsOf(kind, list, drafts, deleted, units);
   const chosen = drafts.find((draft) => draft.key === selected) ?? null;
   const needle = search.trim().toLowerCase();
   const shown = drafts.filter((draft) => nameOf(draft).toLowerCase().includes(needle));
+  const keptBecause = chosen === null ? null : whyKept(kind, chosen, drafts);
 
   /** Adds a new entry with `form` after the others and chooses it. */
   function add(form: ParameterForm) {
@@ -179,7 +225,7 @@ export function AttributeEditor({
   }
 
   function remove(draft: Draft) {
-    if (draft.usages > 0) {
+    if (whyKept(kind, draft, drafts) !== null) {
       return;
     }
     if (draft.id !== null) {
@@ -247,18 +293,12 @@ export function AttributeEditor({
             ))}
           </ul>
           <div className="attribute-buttons">
-            <button
-              type="button"
-              className="btn"
-              disabled={list === null}
-              onClick={() => {
-                if (list !== null) {
-                  add(initialForm(list.parameters, list.newValues, units));
-                }
-              }}
-            >
-              Neu
-            </button>
+            <NewEntryButton
+              list={list}
+              onNew={(values) => add(initialForm(parameters, values, units))}
+              // The supplied Surfaces are the Oberflächen-Katalog, behind „Katalog“ (#189).
+              offersSupplied={kind !== "surface"}
+            />
             <button
               type="button"
               className="btn"
@@ -274,12 +314,8 @@ export function AttributeEditor({
             <button
               type="button"
               className="btn"
-              disabled={chosen === null || chosen.usages > 0}
-              title={
-                chosen !== null && chosen.usages > 0
-                  ? `Wird von ${chosen.usages} Bauteilen oder Attributen verwendet`
-                  : undefined
-              }
+              disabled={chosen === null || keptBecause !== null}
+              title={keptBecause ?? undefined}
               onClick={() => {
                 if (chosen !== null) {
                   remove(chosen);
@@ -288,10 +324,43 @@ export function AttributeEditor({
             >
               Löschen
             </button>
+            {kind !== "surface" ? null : (
+              <button
+                type="button"
+                className="btn"
+                title="Oberflächen-Katalog: mitgelieferte Oberflächen übernehmen"
+                onClick={() => {
+                  close();
+                  contract.showPanel(SURFACE_CATALOG_PANEL);
+                }}
+              >
+                Katalog
+              </button>
+            )}
           </div>
         </div>
         <div className="attribute-settings">
-          {chosen === null ? null : (
+          {kind !== "buildingMaterial" ? null : (
+            <MaterialViewSwitch byPriority={byPriority} onChange={setByPriority} />
+          )}
+          {!byPriority ? null : (
+            <MaterialPriorityView
+              materials={priorityMaterials(parameters, drafts, units)}
+              chosen={selected}
+              onChoose={setSelected}
+              onPriorities={(priorities) =>
+                setDrafts((current) =>
+                  current.map((draft) => {
+                    const priority = priorities.get(draft.key);
+                    return priority === undefined
+                      ? draft
+                      : { ...draft, form: { ...draft.form, priority: String(priority) } };
+                  }),
+                )
+              }
+            />
+          )}
+          {chosen === null || byPriority ? null : (
             <ParameterList
               parameters={parameters}
               values={chosen.values}
@@ -350,9 +419,40 @@ function totalThickness(
   return `Gesamtdicke: ${lengthText(rounded, units)} ${lengthSymbol(units)}`;
 }
 
+/**
+ * Why `draft` cannot be deleted, as the tooltip of the greyed out „Löschen“: a component or
+ * entry uses it, or it is the last Pen Set of the project (#184); `null` if it can.
+ */
+function whyKept(kind: CadAttributeKind, draft: Draft, drafts: readonly Draft[]): string | null {
+  if (draft.usages > 0) {
+    return `Wird von ${draft.usages} Bauteilen oder Attributen verwendet`;
+  }
+  if (kind === "penSet" && drafts.length === 1) {
+    return "Ein Projekt braucht mindestens ein Stiftset";
+  }
+  return null;
+}
+
 /** The name a draft shows in the list: what its field „Name“ holds. */
 function nameOf(draft: Draft): string {
   return draft.form.name ?? "";
+}
+
+/** The Building Materials of `drafts` with what their field „Verschneidungspriorität“ holds. */
+function priorityMaterials(
+  parameters: readonly ParameterDefinition[],
+  drafts: readonly Draft[],
+  units: ProjectUnits,
+): PriorityMaterial[] {
+  const priority = parameters.find((parameter) => parameter.key === "priority");
+  return drafts.map((draft) => {
+    const value = priority === undefined ? undefined : fieldValue(priority, draft.form, units);
+    return {
+      key: draft.key,
+      name: nameOf(draft),
+      priority: typeof value === "number" ? value : null,
+    };
+  });
 }
 
 /**

@@ -14,6 +14,7 @@ import { useBackend } from "../backend/BackendContext";
 import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
+import { activeLayerFallback, newWallLayer } from "./ActiveLayer";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
@@ -76,6 +77,12 @@ export interface WallTool {
   /** The Werkzeug-Voreinstellungen the next wall takes, once loaded; `null` before. */
   readonly presets: WallPresets | null;
   /**
+   * The Layer the next wall takes instead of that of the presets: with the switch „Neue
+   * Bauteile auf die aktive Ebene“ on, the active Layer (#177); `null` with it off, or while
+   * the presets load.
+   */
+  readonly activeLayer: string | null;
+  /**
    * Saves `settings` into the Werkzeug-Voreinstellungen (`saveToolPresets`, no change to the
    * project and no Undo Step) and, once saved, loads them anew; resolves with the answer of
    * `saveToolPresets` once the new presets are shown.
@@ -128,7 +135,10 @@ export interface WallPresets {
  * (Winkel-Einrasten, see {@link drawingAid}). Every wall gets the Storey
  * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
  * whenever it is switched on, with {@link WallTool.reloadPresets} and after
- * {@link WallTool.savePresets}; its hint names their
+ * {@link WallTool.savePresets}; with the switch „Neue Bauteile auf die aktive Ebene“ of `aids`
+ * on, the active Layer instead of theirs (#177, see {@link WallTool.activeLayer}), or the
+ * first Layer with a notice naming the active one once it is deleted; its hint
+ * names their
  * thickness or Assembly and height in the units of the project. The answer of the backend
  * goes to `handleChange`, so the new wall appears at once, and a wall the kernel blocks, a
  * preset that fell back, or an error of the backend, shows its message.
@@ -403,11 +413,30 @@ export function useWallTool({
   };
   const createWallsOf = async ({ walls: made, chain: madeChain }: PlannedWalls) => {
     const loaded = loadedPresets.current ?? (await (loading.current ?? loadPresets(backend)));
-    const sent = made.map((wall) => newWall(storeyId, wall, loaded));
-    handleChange(
+    let layer = newWallLayer(aids, loaded.list);
+    let notice: string | null = null;
+    if (layer !== null) {
+      // The active Layer may be deleted since the list was loaded (#177).
+      const current = await backend.parameterList("wall");
+      if (current.status === "ok") {
+        ({ layer, notice } = activeLayerFallback(layer, loaded.list, current.data, made.length));
+      }
+    }
+    const sent = made.map((wall) => newWall(storeyId, wall, loaded, layer));
+    const result =
       sent.length === 1
         ? await backend.createWall(sent[0])
-        : await backend.createWalls(sent, madeChain),
+        : await backend.createWalls(sent, madeChain);
+    handleChange(
+      notice === null || result.status === "error"
+        ? result
+        : {
+            ...result,
+            data: {
+              ...result.data,
+              notice: [notice, result.data.notice].filter((text) => text != null).join(" "),
+            },
+          },
     );
   };
 
@@ -473,6 +502,7 @@ export function useWallTool({
     palette: active && !drawing,
     reloadPresets: () => setReloads((count) => count + 1),
     presets,
+    activeLayer: presets === null ? null : newWallLayer(aids, presets.list),
     savePresets: async (settings) => {
       const saved = await backend.saveToolPresets("wall", settings);
       if (saved.status === "ok") {
@@ -492,20 +522,26 @@ export function useWallTool({
 
 /**
  * The new wall `wall` on `storeyId` with the presets `loaded`, as sent; a wall with an arc
- * angle of its method has that one instead of any of the presets (none for 0, straight).
+ * angle of its method has that one instead of any of the presets (none for 0, straight),
+ * and with the active Layer `layer` (#177) that one instead of the presets' (`null`: theirs).
  */
 function newWall(
   storeyId: string,
   { start, end, arcAngle }: PlannedWall,
   loaded: WallPresets,
+  layer: string | null,
 ): NewWall {
-  const parameters =
+  const arced =
     arcAngle === undefined
       ? loaded.parameters
       : [
           ...loaded.parameters.filter(({ key }) => key !== "arcAngle"),
           ...(arcAngle === 0 ? [] : [{ key: "arcAngle", value: arcAngle }]),
         ];
+  const parameters =
+    layer === null
+      ? arced
+      : [...arced.filter(({ key }) => key !== "layerRef"), { key: "layerRef", value: layer }];
   return {
     baseStorey: storeyId,
     start: [start.point.x, start.point.y],

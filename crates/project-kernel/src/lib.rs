@@ -17,18 +17,25 @@ mod creation;
 mod criteria;
 mod deletion;
 mod derivation;
+mod hatch_orientation;
 mod id_counters;
+mod intersection_group;
+mod layer_lock;
+mod line_types;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
+mod pen_sets;
 mod plan_attributes;
 mod project_settings;
 mod reference_side_switch;
 mod representation;
 mod restoration;
+mod side_surfaces;
 mod split_objects;
 mod storey_change;
 mod storey_move;
+mod surface_catalog;
 mod transform;
 mod validation;
 mod wall_adjust;
@@ -42,9 +49,10 @@ mod writing;
 pub use axis_arc::AxisArc;
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
-    new_cad_attribute_values, objects_on_hidden_layers,
+    new_cad_attribute_values, objects_on_hidden_layers, objects_on_locked_layers,
+    objects_on_wireframe_layers, supplied_cad_attribute_values,
 };
-pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, wall_layer};
+pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
     ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
 };
@@ -57,14 +65,16 @@ pub use corner_move::CornerMove;
 pub use creation::create_project;
 pub use criteria::{Criterion, select_by_criteria};
 pub use derivation::{
-    BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs,
+    BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs, Emission,
     GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
     WallLayer, WallParameters, derive_project_outputs, derive_surfaces, derive_wall_parameters,
 };
+pub use hatch_orientation::{HatchFrame, HatchOrientation};
+pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, applicable_settings, check_tool_setting,
-    object_parameters, parameter_list, tool_standard_values,
+    ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
+    check_tool_setting, object_parameters, parameter_list, tool_standard_values,
 };
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,

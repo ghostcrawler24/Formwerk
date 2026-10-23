@@ -174,6 +174,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                     end: vec![end_of("wall-002", WallEnd::Start)],
                     ..WallConnections::default()
                 },
+                locked: false,
             },
             SceneWall {
                 entity_id: "wall-002".to_string(),
@@ -187,6 +188,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                     end: Vec::new(),
                     ..WallConnections::default()
                 },
+                locked: false,
             },
         ]
     );

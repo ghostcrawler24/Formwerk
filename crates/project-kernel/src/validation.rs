@@ -12,6 +12,7 @@ use serde_json::Value;
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::connection::{WallEndRef, on_reference_line, wall_connections};
 use crate::derivation::{WallLayer, wall_layers};
+use crate::hatch_orientation::validate_wall_hatch_orientation;
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::numerical_interpretation::{
     number_field, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
@@ -104,6 +105,13 @@ impl ValidationReport {
         &self.diagnostics
     }
 
+    /// This report with `error` at the end, e.g. the error of a 3D Object on a locked
+    /// Layer (#171), which blocks a change although the project state itself is valid.
+    pub(crate) fn with_error(mut self, error: ValidationDiagnostic) -> Self {
+        self.diagnostics.push(error);
+        self
+    }
+
     /// The diagnostics of level `severity`, in the order of [`Self::diagnostics`].
     pub fn diagnostics_of(
         &self,
@@ -186,7 +194,11 @@ impl ValidationDiagnostic {
     }
 
     /// [`Self::entity_error`] for the record at `path`.
-    fn entity_error_at(path: &Path, entity_id: &str, message: impl Into<String>) -> Self {
+    pub(crate) fn entity_error_at(
+        path: &Path,
+        entity_id: &str,
+        message: impl Into<String>,
+    ) -> Self {
         Self {
             severity: ValidationSeverity::Error,
             path: Some(path.to_path_buf()),
@@ -491,6 +503,7 @@ fn validate_object_records(
         validate_wall_reference_side(record, json, snapshot, diagnostics);
         validate_wall_inclination(record, json, diagnostics);
         validate_wall_connections(record, json, snapshot, diagnostics);
+        validate_wall_hatch_orientation(record, json, diagnostics);
     }
 }
 

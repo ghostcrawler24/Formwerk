@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -39,6 +39,8 @@ function musterhausBackend(): MockBackendClient {
       roughness: 0.8,
       metalness: 0,
       transparency: 0,
+      textureAlpha: false,
+      emission: null,
     },
   ];
   project.scenes = [
@@ -175,6 +177,8 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
     roughness: 0.8,
     metalness: 0,
     opacity: 1,
+    emission: null,
+    textureAlpha: false,
   });
 
   // Away to the floor plan and back: the tab keeps its display mode.
@@ -239,4 +243,50 @@ test("F2 in 3D opens the floor plan shown last again, also when its tab was clos
 
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(selectedTab()).toBe("Grundriss Erdgeschoss");
+});
+
+test("a wall on a Layer with „3D als Drahtmodell“ shows in 3D only its edges, simply shaded and fully rendered; the floor plan stays as it is (#172)", async () => {
+  await openMusterhaus();
+  let view = await openThreeD();
+  const drawn = () =>
+    modelViewportContent(view)?.layers.map(({ entityId, faces, edges }) => ({
+      entityId,
+      faces,
+      edges,
+    }));
+  expect(drawn()).toEqual([
+    { entityId: "wall-001", faces: true, edges: true },
+    { entityId: "wall-002", faces: true, edges: true },
+  ]);
+  fireEvent.keyDown(document.body, { key: "F2" });
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  const planOf = () => {
+    const content = viewportContent(plan);
+    return { objectIds: content?.objectIds, plan: content?.plan };
+  };
+  const planBefore = planOf();
+
+  // Attribute › Layer: „3D als Drahtmodell“ for the Layer „Wand“ of both walls.
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Attribute" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Layer" }));
+  const dialog = await screen.findByRole("dialog", { name: "Layer" });
+  await within(dialog).findByRole("option", { name: /Wand/ });
+  const wireframe = within(dialog).getByRole("checkbox", { name: "3D als Drahtmodell" });
+  expect(wireframe).not.toBeChecked();
+  fireEvent.click(wireframe);
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Layer" })).toBeNull());
+
+  expect(planOf()).toEqual(planBefore);
+  fireEvent.keyDown(document.body, { key: "F3" });
+  view = await screen.findByRole("img", { name: "3D" });
+  expect(drawn()).toEqual([
+    { entityId: "wall-001", faces: false, edges: true },
+    { entityId: "wall-002", faces: false, edges: true },
+  ]);
+  fireEvent.click(screen.getByRole("radio", { name: "Voll gerendert" }));
+  expect(drawn()).toEqual([
+    { entityId: "wall-001", faces: false, edges: true },
+    { entityId: "wall-002", faces: false, edges: true },
+  ]);
 });

@@ -22,6 +22,9 @@ export type ParameterForm = Readonly<Record<string, string>>;
  * A row of a table field: what the field of each column holds, by key, like a
  * {@link ParameterForm}, and the values the row had when the dialog opened (`null` for a new
  * row). A cell that still shows its value as it was keeps it, even if it is shown rounded.
+ * The cells of `original` that are no column, e.g. the position `row` the core gives each row
+ * it reads, go back with the row unchanged, wherever it moved, so that the core keeps the
+ * fields of the row the dialog does not show (#168).
  */
 export interface TableRow {
   readonly cells: Readonly<Record<string, string>>;
@@ -44,15 +47,20 @@ export function tableText(rows: readonly TableRow[]): string {
 }
 
 /**
- * A new row of a table with `columns`: the first option of a choice, a switch off, the
- * other cells empty.
+ * A new row of a table with `columns`: the first option of a choice that needs a value, a
+ * switch off, the other cells empty, also an optional choice, e.g. the Line Type of a layer's
+ * boundary (#180).
  */
 export function newRow(columns: readonly ParameterDefinition[]): TableRow {
   return {
     cells: Object.fromEntries(
       columns.map((column) => [
         column.key,
-        column.kind === "switch" ? "false" : (column.options[0]?.value ?? ""),
+        column.kind === "switch"
+          ? "false"
+          : column.optional
+            ? ""
+            : (column.options[0]?.value ?? ""),
       ]),
     ),
     original: null,
@@ -76,6 +84,13 @@ export function cellValue(
   return valueOfText(column, typed, units);
 }
 
+/** The cells of `row` as it was read that are no column of the table `parameter`. */
+function cellsWithoutColumn(parameter: ParameterDefinition, row: TableRow): ParameterSetting[] {
+  return (row.original ?? []).filter(
+    (cell) => !parameter.columns.some((column) => column.key === cell.key),
+  );
+}
+
 /** The groups in the order of the dialog, with their headings. */
 export const PARAMETER_GROUPS: readonly {
   group: ParameterGroup;
@@ -89,14 +104,61 @@ export const PARAMETER_GROUPS: readonly {
   { group: "units", label: "Einheiten" },
   { group: "elevation", label: "Höhenbezug" },
   { group: "general", label: "Allgemein" },
+  { group: "surfaces", label: "Oberflächen" },
 ];
+
+/** The keys of the Surface of the left and of the right side of a wall (#187). */
+const WALL_SIDE_KEYS = { left: "sideSurfaces.left", right: "sideSurfaces.right" } as const;
+
+/**
+ * `shown`, fields of one group in their order, with the Surfaces of the left and the right
+ * side of a wall (#187) as „Außen“ and „Innen“, „Außen“ first: outside is the side of the
+ * reference line, the right one with the Reference Side `right`, else the left one (also
+ * centre, layer boundary and free). While `form` holds no Reference Side (walls with
+ * different ones), they keep their labels „Links“ and „Rechts“.
+ */
+export function withWallSides(
+  shown: readonly ParameterDefinition[],
+  form: ParameterForm,
+): readonly ParameterDefinition[] {
+  const side = form.referenceSide ?? "";
+  const left = shown.findIndex((parameter) => parameter.key === WALL_SIDE_KEYS.left);
+  const right = shown.findIndex((parameter) => parameter.key === WALL_SIDE_KEYS.right);
+  if (side === "" || left < 0 || right < 0) {
+    return shown;
+  }
+  const [outside, inside] = side === "right" ? [right, left] : [left, right];
+  const sides = shown.slice();
+  sides[Math.min(left, right)] = { ...shown[outside]!, label: "Außen" };
+  sides[Math.max(left, right)] = { ...shown[inside]!, label: "Innen" };
+  return sides;
+}
+
+/** The key of the switch „Seiten einzeln“ of a wall and of its Surface „Alle Seiten“ (#196). */
+const SEPARATE_SIDES = "separateSides";
+const ALL_SIDES = "surface";
+
+/**
+ * `form` with `text` entered into the field `key`. Switching „Seiten einzeln“ of a wall on
+ * (#196) fills every side with what „Alle Seiten“ holds; switching it off asks nothing:
+ * „Alle Seiten“ holds again, and the sides, which then do not apply, are not sent.
+ */
+export function editedForm(form: ParameterForm, key: string, text: string): ParameterForm {
+  const edited = { ...form, [key]: text };
+  if (key === SEPARATE_SIDES && text === "true") {
+    for (const side of Object.keys(form).filter((field) => field.startsWith("sideSurfaces."))) {
+      edited[side] = form[ALL_SIDES] ?? "";
+    }
+  }
+  return edited;
+}
 
 /** Shown in an empty field whose components have different values. */
 export const VARIED = "verschieden";
 
-/** Whether `parameter` holds a number. */
+/** Whether `parameter` holds a number, also a pen (#186), which is a whole number. */
 export function isNumeric(parameter: ParameterDefinition): boolean {
-  return ["length", "angle", "number", "integer"].includes(parameter.kind);
+  return ["length", "angle", "number", "integer", "pen"].includes(parameter.kind);
 }
 
 /** The label of the field of `parameter`, with the unit of `units`, e.g. „Dicke (cm)“. */
@@ -165,7 +227,7 @@ function valueOfText(
         }
         cells.push({ key: column.key, value });
       }
-      values.push(cells);
+      values.push([...cells, ...cellsWithoutColumn(parameter, row)]);
     }
     return values;
   }
@@ -180,7 +242,8 @@ function valueOfText(
       typedNumber !== null && parameter.kind === "length"
         ? roundToMillimetres(typedNumber)
         : typedNumber;
-    if (number === null || (parameter.kind === "integer" && !Number.isInteger(number))) {
+    const whole = parameter.kind === "integer" || parameter.kind === "pen";
+    if (number === null || (whole && !Number.isInteger(number))) {
       return undefined;
     }
     return withinBounds(parameter, number) ? number : undefined;
@@ -276,7 +339,14 @@ function sameValue(a: ParameterValue | null | undefined, b: ParameterValue | nul
   return a === b || (Array.isArray(a) && Array.isArray(b) && JSON.stringify(a) === JSON.stringify(b));
 }
 
-function valueOf(values: readonly ObjectParameter[], key: string): ObjectParameter | undefined {
+/**
+ * The field `key` among `values`, the values of an entry or component, the settings of a
+ * row of a table or the parameters of a list; `undefined` without it.
+ */
+export function valueOf<T extends { readonly key: string }>(
+  values: readonly T[],
+  key: string,
+): T | undefined {
   return values.find((value) => value.key === key);
 }
 

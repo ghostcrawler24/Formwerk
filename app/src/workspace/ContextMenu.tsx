@@ -25,11 +25,14 @@ export function ContextMenu({
   y,
   items,
   onClose,
+  label,
 }: {
   x: number;
   y: number;
   items: readonly ContextMenuItem[];
   onClose: () => void;
+  /** Name of the menu for assistive technology, e.g. „Neu aus mitgeliefertem Set“. */
+  label?: string;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const entries = () => [
@@ -85,6 +88,7 @@ export function ContextMenu({
         ref={menu}
         className="context-menu"
         role="menu"
+        aria-label={label}
         tabIndex={-1}
         style={{ left: `${x}px`, top: `${y}px` }}
         onKeyDown={onKeyDown}

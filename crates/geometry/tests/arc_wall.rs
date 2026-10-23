@@ -21,6 +21,7 @@ fn half_circle_wall() -> WallBody {
         reference_offset: 0.12,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
         inclination: 0.0,
     }
 }
@@ -36,7 +37,12 @@ fn assert_near(actual: [f64; 2], expected: [f64; 2], what: &str) {
 fn an_arc_wall_is_a_profile_of_two_exact_arcs_and_two_radial_ends_extruded_up() {
     let solids = half_circle_wall().layer_solids().unwrap();
 
-    let [Solid::Extrude { profile, vector }] = solids.as_slice() else {
+    let [
+        Solid::Extrude {
+            profile, vector, ..
+        },
+    ] = solids.as_slice()
+    else {
         panic!("one extrusion per layer: {solids:?}");
     };
     assert_eq!(*vector, [0.0, 0.0, 2.8]);

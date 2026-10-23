@@ -187,12 +187,139 @@ fn opening_a_project_from_m2_completes_cad_attributes_and_layers_as_working_chan
             "cad/building-materials.json",
             "cad/hatch-patterns.json",
             "cad/layers.json",
+            "cad/line-types.json",
             "cad/pen-sets.json",
             "cad/surfaces.json",
             "id-counters.json",
             "objects/wall-001/object.json",
         ],
         "the completion shows as Working Changes"
+    );
+}
+
+#[test]
+fn opening_a_project_from_m3_writes_the_layer_kinds_in_place_of_core_as_working_changes() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    // The Assemblies as M3 wrote them, with `core` instead of `kind`.
+    let path = project.path().join("cad/assemblies.json");
+    let m3 = fs::read_to_string(&path)
+        .unwrap()
+        .replace(r#""kind": "core""#, r#""core": true"#)
+        .replace(r#""kind": "finish""#, r#""core": false"#);
+    fs::write(&path, m3).unwrap();
+    let repository = git2::Repository::init(project.path()).unwrap();
+    commit_everything(&repository);
+    let mut orchestrator = orchestrator(&user_data);
+
+    let state = orchestrator
+        .open_project(project.path())
+        .expect("a project from M3 should open");
+
+    assert_eq!(state.diagnostics, []);
+    assert_eq!(state.undo, None, "the completion is no Undo Step");
+    let assemblies: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let layers = assemblies["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|assembly| {
+            assembly["layers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|layer| layer.as_object().unwrap().keys().cloned().collect())
+                .collect::<Vec<Vec<String>>>()
+        })
+        .collect::<Vec<_>>();
+    let fields = || {
+        ["materialRef", "thickness", "kind"]
+            .map(String::from)
+            .to_vec()
+    };
+    assert_eq!(layers, [vec![fields(), fields(), fields()], vec![fields()]]);
+    let kinds = |assembly: usize| {
+        assemblies["entries"][assembly]["layers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|layer| layer["kind"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(0), ["other", "core", "other"]);
+    assert_eq!(kinds(1), ["core"]);
+    let changed = repository
+        .statuses(None)
+        .unwrap()
+        .iter()
+        .map(|entry| entry.path().unwrap().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        changed,
+        // With the Line Types of the standard set (#178) and their IDs.
+        [
+            "cad/assemblies.json",
+            "cad/line-types.json",
+            "id-counters.json"
+        ],
+        "the completion shows as Working Changes"
+    );
+}
+
+#[test]
+fn opening_a_project_from_m3_fills_its_pen_sets_up_to_255_pens_as_working_changes() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    // „Standard“ as M3 wrote it, with ten pens.
+    let m3_pens = (1..=10)
+        .map(|number| serde_json::json!({ "number": number, "color": "#000000", "width": 0.25 }))
+        .collect::<Vec<_>>();
+    project.write(
+        "cad/pen-sets.json",
+        serde_json::to_string_pretty(&serde_json::json!({
+            "recordSchemaVersion": 1,
+            "entries": [{ "id": "pen-set-001", "name": "Standard", "pens": m3_pens }]
+        }))
+        .unwrap()
+            + "\n",
+    );
+    let repository = git2::Repository::init(project.path()).unwrap();
+    commit_everything(&repository);
+    let mut orchestrator = orchestrator(&user_data);
+
+    let state = orchestrator
+        .open_project(project.path())
+        .expect("a project from M3 should open");
+
+    assert_eq!(state.diagnostics, []);
+    let pen_sets: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(project.path().join("cad/pen-sets.json")).unwrap(),
+    )
+    .unwrap();
+    let pens = pen_sets["entries"][0]["pens"].as_array().unwrap();
+    assert_eq!(
+        pens.iter()
+            .map(|pen| pen["number"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        (1..=255).collect::<Vec<_>>()
+    );
+    assert_eq!(pens[..10], m3_pens[..], "the pens it had stay");
+    let changed = repository
+        .statuses(None)
+        .unwrap()
+        .iter()
+        .map(|entry| entry.path().unwrap().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        changed,
+        // With the Line Types of the standard set (#178) and their IDs.
+        [
+            "cad/line-types.json",
+            "cad/pen-sets.json",
+            "id-counters.json"
+        ],
+        "a Working Change"
     );
 }
 
@@ -280,6 +407,15 @@ fn a_project_inside_another_repository_gets_its_own_and_leaves_the_other_unchang
 fn opening_a_project_that_is_a_repository_leaves_the_repository_unchanged() {
     let user_data = UserDataFolder::new();
     let fixture = ProjectFixture::empty_project();
+    // A project of M3.4 with its Line Types, so opening completes nothing.
+    fixture.write(
+        "cad/line-types.json",
+        "{
+  \"recordSchemaVersion\": 1,
+  \"entries\": []
+}
+",
+    );
     commit_everything(&git2::Repository::init(fixture.path()).unwrap());
     let contents_before = support::folder_contents(fixture.path());
 

@@ -2,6 +2,7 @@ import type { ParameterSetting, SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import { valueOf } from "./ParameterForm";
 import type { WallTool } from "./WallTool";
 
 /** Pipette and Spritze of the floor plan, see {@link useEyedropper}. */
@@ -24,7 +25,9 @@ export interface Eyedropper {
  *   the infobox shows the values of the next wall.
  * - **Spritze** (Strg+Alt+Klick on a wall): `sprayToolPresets`, the Werkzeug-Voreinstellungen
  *   onto the wall without its place and geometry, the Undo Step „Spritze“; the answer goes to
- *   `handleChange`.
+ *   `handleChange`. On a wall whose Layer is locked (`SceneWall.locked`, #171) it sends
+ *   nothing and always shows the message of the kernel, also when the wall already has the
+ *   presets (which changes nothing and so would show none).
  *
  * An error of the backend goes to `handleChange` as well, which shows its message.
  */
@@ -68,12 +71,41 @@ export function useEyedropper({
     onPicked();
   }
 
+  /**
+   * The message of a Spritze on the locked wall `wallId`, worded like the kernel's, with the
+   * name of its Layer.
+   */
+  async function refuseLocked(wallId: string): Promise<void> {
+    const [values, attributes] = await Promise.all([
+      backend.objectParameters([wallId]),
+      backend.cadAttributes(),
+    ]);
+    const layerRef =
+      values.status === "ok" ? valueOf(values.data, "layerRef")?.value : undefined;
+    const layer =
+      attributes.status === "ok"
+        ? attributes.data
+            .find(({ kind }) => kind === "layer")
+            ?.entries.find(({ id }) => id === layerRef)
+        : undefined;
+    const where =
+      layer === undefined ? "einem gesperrten Layer" : `dem gesperrten Layer „${layer.name}“`;
+    handleChange({
+      status: "error",
+      error: {
+        message: `Die Voreinstellung wurde nicht übertragen: Die Wand ${wallId} liegt auf ${where}.`,
+      },
+    });
+  }
+
   return {
     onPick: (entityId, pointer) => {
       if (!pointer.alt || !walls.some((wall) => wall.entityId === entityId) || entityId === null) {
         return false;
       }
-      if (pointer.ctrl) {
+      if (pointer.ctrl && walls.some((wall) => wall.entityId === entityId && wall.locked)) {
+        void refuseLocked(entityId);
+      } else if (pointer.ctrl) {
         void backend.sprayToolPresets(entityId).then(handleChange);
       } else {
         void pick(entityId);

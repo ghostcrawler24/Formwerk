@@ -4,7 +4,8 @@
 //!
 //! Per solid: check → OpenCascade shape (extrusions of faces bounded by line and true
 //! circular-arc edges, fused or cut) → triangulation → conversion into flat sequences
-//! (ADR 0006). [`OpenCascadeEngine::tessellate_timed`] reports how long each of these
+//! (ADR 0006), its triangles grouped by the names of the solid's faces they lie on (ADR
+//! 0007, `names`). [`OpenCascadeEngine::tessellate_timed`] reports how long each of these
 //! steps took.
 //!
 //! opencascade-rs does not catch OpenCascade's C++ exceptions. An exception such as
@@ -22,6 +23,7 @@
 //! Validation Errors still opens and its walls still reach the engine.
 
 mod check;
+mod names;
 
 use std::ops::{AddAssign, Div};
 use std::time::{Duration, Instant};
@@ -78,7 +80,7 @@ impl OpenCascadeEngine {
         let mesher = Mesher::try_new(&shape, Self::LINEAR_DEFLECTION).map_err(engine_error)?;
         let triangulated = Instant::now();
         let mesh = mesher.mesh().map_err(engine_error)?;
-        let display_mesh = display_mesh(entity_id, &mesh)?;
+        let display_mesh = display_mesh(entity_id, solid, &mesh)?;
         let converted = Instant::now();
 
         let timings = StepTimings {
@@ -105,8 +107,9 @@ pub struct StepTimings {
     pub solid: Duration,
     /// OpenCascade's triangulation of the shape (`BRepMesh_IncrementalMesh`).
     pub triangulation: Duration,
-    /// Reading the triangulation out of OpenCascade (opencascade-rs `Mesher::mesh`) and
-    /// converting it into the flat `f32`/`u32` sequences of the display mesh.
+    /// Reading the triangulation out of OpenCascade (opencascade-rs `Mesher::mesh`),
+    /// converting it into the flat `f32`/`u32` sequences of the display mesh and grouping
+    /// its triangles by name.
     pub conversion: Duration,
 }
 
@@ -142,7 +145,9 @@ impl Div<u32> for StepTimings {
 /// The OpenCascade shape of a solid that passed [`check::check_solid`].
 fn build(solid: &Solid) -> Shape {
     match solid {
-        Solid::Extrude { profile, vector } => Face::from_wire(&wire(profile))
+        Solid::Extrude {
+            profile, vector, ..
+        } => Face::from_wire(&wire(profile))
             .extrude(DVec3::from(*vector))
             .into(),
         Solid::Union(first, second) => build(first).union(&build(second)).into(),
@@ -173,13 +178,14 @@ fn wire(profile: &Profile) -> Wire {
     Wire::from_edges(&edges)
 }
 
-/// Converts the OpenCascade mesh into flat `f32`/`u32` sequences.
+/// Converts the OpenCascade mesh of `solid` into flat `f32`/`u32` sequences, the triangles
+/// grouped by the names of the solid's faces.
 ///
 /// Normals come from the triangle winding instead of `Mesh::normals`: opencascade-rs
 /// reports the surface normal without the face orientation, so it points inwards on
 /// reversed faces. Each vertex gets the area-weighted mean of its triangles' normals:
 /// exact on planar faces, whose vertices are their own, and smooth on curved ones.
-fn display_mesh(entity_id: &str, mesh: &Mesh) -> Result<DisplayMesh, GeometryError> {
+fn display_mesh(entity_id: &str, solid: &Solid, mesh: &Mesh) -> Result<DisplayMesh, GeometryError> {
     let engine_error = |message: &str| GeometryError::Engine {
         entity_id: entity_id.to_string(),
         message: message.to_string(),
@@ -205,11 +211,13 @@ fn display_mesh(entity_id: &str, mesh: &Mesh) -> Result<DisplayMesh, GeometryErr
         .map(|&index| u32::try_from(index))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| engine_error("mesh has more vertices than 32-bit indices can address"))?;
+    let (indices, groups) = names::grouped(solid, &mesh.vertices, &indices);
     Ok(DisplayMesh {
         entity_id: entity_id.to_string(),
         positions: flatten(&mesh.vertices),
         normals: flatten(&normals),
         indices,
+        groups,
     })
 }
 

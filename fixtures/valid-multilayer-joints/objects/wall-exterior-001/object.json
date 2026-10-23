@@ -1,0 +1,26 @@
+{
+  "id": "wall-exterior-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Exterior Wall South",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "end": [{ "wallRef": "wall-corner-001", "end": "start" }],
+      "body": [{ "wallRef": "wall-inner-001", "end": "end" }]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [0.0, 0.0, 0.0],
+      [4.0, 0.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "assemblyRef": "assembly-exterior-wall"
+  }
+}

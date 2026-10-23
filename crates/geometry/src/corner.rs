@@ -9,22 +9,26 @@
 //! through the inner corner (where the inner faces meet) and the outer corner (where the
 //! outer faces meet). If only one reaches it, that one gets it. So a layer of higher
 //! priority runs through to the outer face of the other wall, the lower one ends at it, and
-//! both walls together fill the corner without gap or overlap.
+//! both walls together fill the corner without gap or overlap. Before the priorities the
+//! Schichtart decides (#179): a core layer gets a cell against a finish, so a finish never
+//! runs into or through a core.
 //!
 //! At a T joint the end of a wall meets the body of another, the through wall: its layers
 //! cross the through wall's layers from its near face outwards, the same cells without a
 //! mitre. A layer of the butting wall reaches a cell while the through wall's layer there
-//! has a lower priority, so it ends at the near face or at the first layer of the same or
-//! higher priority; the through wall's layers it crosses are cut away there ([`Notch`]).
+//! has a lower priority (or is a finish against its core), so it ends at the near face or at
+//! the first layer of the same or higher priority; the through wall's layers it crosses are
+//! cut away there ([`Notch`]).
 //!
 //! An arc wall continues its faces as circles: which side is inside and which layer comes
 //! first follow from the tangent at its end, the corners of the cut are the crossings of
 //! the faces, lines and circles alike, and a layer ending on a face of an arc wall ends on
 //! an arc.
 
+use std::cmp::Ordering;
 use std::f64::consts::{PI, TAU};
 
-use crate::{Profile, Segment, WallBody, WallEnd, WallTee};
+use crate::{LayerKind, Profile, Segment, WallBody, WallEnd, WallTee};
 
 /// Largest distance between the two end points of a corner, smallest sine of the angle
 /// between the two walls, and the distance (metres) within which points count as the same.
@@ -262,7 +266,7 @@ impl Body {
 
     /// How far along the axis `point` lies; on an arc between half the missing circle
     /// before the start and half of it after the end.
-    fn along(&self, point: [f64; 2]) -> f64 {
+    pub(crate) fn along(&self, point: [f64; 2]) -> f64 {
         match &self.arc {
             Some(arc) => {
                 let angle = (point[1] - arc.centre[1]).atan2(point[0] - arc.centre[0]);
@@ -288,7 +292,12 @@ impl Body {
 
     /// The point on the face `across` halfway along between `from` and `to` on it, for an
     /// arc wall; `None` for a straight one.
-    fn face_between(&self, across: f64, from: [f64; 2], to: [f64; 2]) -> Option<[f64; 2]> {
+    pub(crate) fn face_between(
+        &self,
+        across: f64,
+        from: [f64; 2],
+        to: [f64; 2],
+    ) -> Option<[f64; 2]> {
         self.arc.as_ref()?;
         Some(self.point((self.along(from) + self.along(to)) / 2.0, across))
     }
@@ -374,9 +383,9 @@ pub(crate) struct CornerCut {
 /// One corner of a path along the end of a band: the point and, if the path reaches it on
 /// an arc, a point of that arc in between.
 #[derive(Debug, Clone, Copy)]
-struct PathPoint {
-    point: [f64; 2],
-    through: Option<[f64; 2]>,
+pub(crate) struct PathPoint {
+    pub(crate) point: [f64; 2],
+    pub(crate) through: Option<[f64; 2]>,
 }
 
 impl EndCut {
@@ -422,7 +431,7 @@ impl EndCut {
     /// a path from the right to the left: the ends of the layers in it, or with `mitre` the
     /// end of the whole wall on the mitre (at a T joint on the near face). A square end is
     /// the line across the axis.
-    fn path(&self, body: &Body, right: f64, left: f64, mitre: bool) -> Vec<PathPoint> {
+    pub(crate) fn path(&self, body: &Body, right: f64, left: f64, mitre: bool) -> Vec<PathPoint> {
         let cut = match self {
             Self::Square { .. } => None,
             Self::Joint(cut) => cut.path(body, right, left, mitre),
@@ -676,6 +685,49 @@ pub(crate) fn strip(
     left: f64,
     mitre: bool,
 ) -> Profile {
+    sided_strip(body, start, end, z, right, left, mitre).0
+}
+
+/// Whether the strip between `right` and `left` across the axis of `body` from `start` to
+/// `end` has a length: its end lies farther along the axis than its start on one of its two
+/// faces and not nearer on the other. A notch can leave a layer none where the layer ends
+/// at an L corner, e.g. where a wall butts into it flush with the face of the corner
+/// partner (#191).
+pub(crate) fn has_length(body: &Body, start: &EndCut, end: &EndCut, right: f64, left: f64) -> bool {
+    let alongs = |cut: &EndCut| {
+        let path = cut.path(body, right, left, false);
+        [path[0].point, path[path.len() - 1].point].map(|point| body.along(point))
+    };
+    let [start_right, start_left] = alongs(start);
+    let [end_right, end_left] = alongs(end);
+    let lengths = [end_right - start_right, end_left - start_left];
+    lengths.iter().any(|&length| length >= SAME_POINT)
+        && lengths.iter().all(|&length| length > -SAME_POINT)
+}
+
+/// Which side of a [`strip`] a segment of its outline runs along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StripSide {
+    /// The face `right` across the axis.
+    Right,
+    /// The cut at the end of the strip.
+    End,
+    /// The face `left` across the axis.
+    Left,
+    /// The cut at the start of the strip.
+    Start,
+}
+
+/// The [`strip`] and the side each of its segments runs along, in their order.
+pub(crate) fn sided_strip(
+    body: &Body,
+    start: &EndCut,
+    end: &EndCut,
+    z: f64,
+    right: f64,
+    left: f64,
+    mitre: bool,
+) -> (Profile, Vec<StripSide>) {
     let start_path = start.path(body, right, left, mitre);
     let end_path = end.path(body, right, left, mitre);
     let first = start_path[0].point;
@@ -705,14 +757,35 @@ pub(crate) fn strip(
     for pair in start_path.windows(2).rev() {
         go(pair[0].point, pair[1].through, &mut segments);
     }
+    let sides = std::iter::once(StripSide::Right)
+        .chain(std::iter::repeat_n(StripSide::End, end_path.len() - 1))
+        .chain(std::iter::once(StripSide::Left))
+        .chain(std::iter::repeat_n(StripSide::Start, start_path.len() - 1));
+    // A face without length is left out, e.g. that of a layer between a wall butting into it
+    // flush with the face of a corner partner and the mitre that starts there (#191). The
+    // ends stay, so a strip without width remains degenerate.
+    let mut from = first;
+    let (mut segments, sides): (Vec<Segment>, Vec<StripSide>) = segments
+        .into_iter()
+        .zip(sides)
+        .filter(|(segment, side)| {
+            let face = matches!(side, StripSide::Right | StripSide::Left);
+            let keep = !face || distance(from, segment.end()) >= SAME_POINT;
+            if keep {
+                from = segment.end();
+            }
+            keep
+        })
+        .unzip();
     if let Some(Segment::Line { end } | Segment::Arc { end, .. }) = segments.last_mut() {
         *end = first;
     }
-    Profile {
+    let profile = Profile {
         z,
         start: first,
         segments,
-    }
+    };
+    (profile, sides)
 }
 
 /// The faces of `wall`'s layers across its axis, from its left face to its right one.
@@ -806,16 +879,15 @@ fn corner_cut(
         for (column, &partner_layer) in partner_layers.iter().enumerate() {
             let own_reaches = column == 0 || owners[layer][column - 1] == Owner::Own;
             let partner_reaches = row == 0 || owners[own_layers[row - 1]][column] == Owner::Partner;
-            let own_priority = wall.layer_priority(layer);
-            let partner_priority = partner.layer_priority(partner_layer);
+            let precedence = precedence(wall, layer, partner, partner_layer);
             owners[layer][column] = if own_reaches != partner_reaches {
                 if own_reaches {
                     Owner::Own
                 } else {
                     Owner::Partner
                 }
-            } else if own_priority != partner_priority {
-                if own_priority > partner_priority {
+            } else if precedence.is_ne() {
+                if precedence.is_gt() {
                     Owner::Own
                 } else {
                     Owner::Partner
@@ -844,6 +916,19 @@ fn corner_cut(
     Some(cut)
 }
 
+/// How the layer `layer` of `wall` ranks against the layer `other_layer` of `other` in a
+/// cell: a core layer wins against a finish whatever their priorities (#179), otherwise the
+/// higher intersection priority wins; `Equal` for the same priority.
+fn precedence(wall: &WallBody, layer: usize, other: &WallBody, other_layer: usize) -> Ordering {
+    match (wall.layer_kind(layer), other.layer_kind(other_layer)) {
+        (LayerKind::Core, LayerKind::Finish) => Ordering::Greater,
+        (LayerKind::Finish, LayerKind::Core) => Ordering::Less,
+        _ => wall
+            .layer_priority(layer)
+            .cmp(&other.layer_priority(other_layer)),
+    }
+}
+
 /// Whether `wall` has an inclined axis or leans; such walls overlap at their joints in M3.
 fn leans(wall: &WallBody) -> bool {
     wall.axis_start[2] != wall.axis_end[2] || wall.inclination != 0.0
@@ -851,7 +936,7 @@ fn leans(wall: &WallBody) -> bool {
 
 /// The cut of the end `end` of `wall` (with the axis `body`) against the body of `through`
 /// at a T joint: each layer of the wall reaches through the layers of `through` from its
-/// near face while theirs have a lower intersection priority. `None` if the end does not
+/// near face while it ranks above theirs ([`precedence`]). `None` if the end does not
 /// lie on the axis of `through` strictly between its ends, the walls run parallel there,
 /// one of them has an inclined axis, leans or has no layer.
 fn tee_cut(wall: &WallBody, body: &Body, end: WallEnd, through: &WallBody) -> Option<CornerCut> {
@@ -888,12 +973,11 @@ fn tee_cut(wall: &WallBody, body: &Body, end: WallEnd, through: &WallBody) -> Op
     }
     let owners = (0..wall.layer_thicknesses.len())
         .map(|layer| {
-            let priority = wall.layer_priority(layer);
             let mut reaches = true;
             through_layers
                 .iter()
                 .map(|&through_layer| {
-                    reaches &= through.layer_priority(through_layer) < priority;
+                    reaches &= precedence(wall, layer, through, through_layer).is_gt();
                     if reaches { Owner::Own } else { Owner::Partner }
                 })
                 .collect()

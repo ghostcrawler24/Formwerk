@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 
-import type { ProjectStorey, ProjectUnits, StoreyScene } from "../backend/BackendClient";
-import { useLayoutContract } from "../layout/contract";
+import type {
+  ProjectPenSet,
+  ProjectStorey,
+  ProjectUnits,
+  StoreyScene,
+} from "../backend/BackendClient";
+import { useLayoutContract, useStatusChoice } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
@@ -49,7 +54,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
  * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
- * keeps it while the tab is not shown and nothing goes to the backend. Its tools hand the
+ * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
+ * „Stiftset“ lists `penSets` and shows the one `scene` is drawn with; another goes to
+ * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -59,11 +66,13 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * tab and the session, and a new one goes to `onWallMethodChange`. The Pet Palette of the
  * tools stands beside the click that opened it (see {@link PetPalette}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
- * in the middle again. The status bar shows the scale of the plan („1:n“ at 96 CSS px per
- * inch), anew after every zoom. Over its top left corner the {@link StoreySwitcher} lists
- * the `storeys` of the project. A right click on a component opens the context menu of the
- * tools at the pointer (see {@link useTools}); it closes when the plan goes, e.g. with
- * another tab. While it is shown, its selection is the one `selectionTargets` hands to
+ * in the middle again. The status bar offers its paper scale „Maßstab“ (`paperScale`,
+ * which the caller keeps while the tab is open; another goes to `onPaperScaleChange`, #193),
+ * the reference of pen widths and patterns bound to paper, and shows the zoom beside it in
+ * percent of the paper size at that scale (96 CSS px per inch), anew after every zoom. Over
+ * its top left corner the {@link StoreySwitcher} lists the `storeys` of the project. A right
+ * click on a component opens the context menu of the tools at the pointer (see
+ * {@link useTools}); it closes when the plan goes, e.g. with another tab. While it is shown, its selection is the one `selectionTargets` hands to
  * the panel *Suchen & Auswählen*.
  *
  * Its Markierungsbereich `marquee`, which the caller keeps for the tab, shows dashed in the
@@ -96,6 +105,10 @@ export function FloorPlan({
   onMarqueeChange,
   marqueeSettings,
   onMarqueeSettingsChange,
+  penSets,
+  onPenSetChange,
+  paperScale,
+  onPaperScaleChange,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -125,6 +138,13 @@ export function FloorPlan({
   onMarqueeChange: (marquee: Marquee | null) => void;
   marqueeSettings: MarqueeSettings;
   onMarqueeSettingsChange: (settings: MarqueeSettings) => void;
+  /** The Pen Sets of the project, to choose the one the plan is drawn with (#185). */
+  penSets: readonly ProjectPenSet[];
+  /** Takes the Pen Set chosen for the plan; the scene drawn with it comes back as `scene`. */
+  onPenSetChange: (penSetId: string) => void;
+  /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
+  paperScale: number;
+  onPaperScaleChange: (paperScale: number) => void;
 }) {
   const contract = useLayoutContract();
   const units = useUnits();
@@ -189,13 +209,31 @@ export function FloorPlan({
     ],
     [userOrigin, marquee, tools.preview],
   );
-  const followScale = (pixelsPerMetre: number) =>
-    contract.setStatus("scale", formatScale(pixelsPerMetre));
-  // The coordinates and the scale hold only while the plan is there.
+  // The paper scale in the status bar, and the zoom beside it in percent of the paper size,
+  // anew after every zoom and with every other paper scale (#193).
+  useStatusChoice({
+    label: "Maßstab",
+    title: "Maßstab des Grundrisses: Bezug für Stiftdicken und Muster auf Papier",
+    value: String(paperScale),
+    options: PAPER_SCALES.map((scale) => ({ value: String(scale), label: `1:${scale}` })),
+    onChoose: (value) => onPaperScaleChange(Number(value)),
+  });
+  const pixelsPerMetre = useRef<number | null>(null);
+  const showZoom = () => {
+    if (pixelsPerMetre.current !== null) {
+      contract.setStatus("zoom", formatZoom(pixelsPerMetre.current, paperScale));
+    }
+  };
+  const followScale = (scale: number) => {
+    pixelsPerMetre.current = scale;
+    showZoom();
+  };
+  useEffect(showZoom);
+  // The coordinates and the zoom hold only while the plan is there.
   useEffect(
     () => () => {
       contract.setStatus("coordinates", null);
-      contract.setStatus("scale", null);
+      contract.setStatus("zoom", null);
     },
     [contract],
   );
@@ -225,6 +263,7 @@ export function FloorPlan({
         preview={preview}
         highlighted={tools.highlighted}
         lineWeight={lineWeight}
+        paperScale={paperScale}
         grid={aids.environment.grid.visible ? aids.environment.grid : null}
         onPick={tools.onPick}
         onDoublePick={tools.onDoublePick}
@@ -246,6 +285,11 @@ export function FloorPlan({
         <ThinLinesSwitch
           thin={lineWeight === "thin"}
           onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
+        />
+        <PenSetChoice
+          penSets={penSets}
+          chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
+          onChoose={onPenSetChange}
         />
         {marquee !== null && (
           <button type="button" className="btn" onClick={() => onMarqueeChange(null)}>
@@ -270,12 +314,19 @@ export function FloorPlan({
   );
 }
 
+/** The paper scales „Maßstab“ offers, 1:n by n, as in Archicad (#193). */
+const PAPER_SCALES: readonly number[] = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
+
 /** CSS pixels per metre at 1:1: 96 per inch of 25.4 mm. */
 const SCREEN_PIXELS_PER_METRE = 96 / 0.0254;
 
-/** The scale of a view at `pixelsPerMetre` for the status bar, e.g. „1:76“ at 50 px per metre. */
-function formatScale(pixelsPerMetre: number): string {
-  return `1:${Math.round(SCREEN_PIXELS_PER_METRE / pixelsPerMetre)}`;
+/**
+ * The zoom of a view at `pixelsPerMetre` for the status bar, as in Archicad in percent of the
+ * paper size at the paper scale 1:`paperScale` (96 CSS px per inch), e.g. „132 %“ at 50 px
+ * per metre and 1:100.
+ */
+function formatZoom(pixelsPerMetre: number, paperScale: number): string {
+  return `${Math.round((pixelsPerMetre * paperScale * 100) / SCREEN_PIXELS_PER_METRE)} %`;
 }
 
 /**
@@ -297,6 +348,37 @@ function ThinLinesSwitch({ thin, onToggle }: { thin: boolean; onToggle: () => vo
         <line x1="2" y1="11" x2="14" y2="11" stroke="currentColor" strokeWidth="3" />
       </svg>
     </button>
+  );
+}
+
+/**
+ * The choice „Stiftset“ at the plan (#185): the Pen Sets of the project by name, `chosen`
+ * the one the plan is drawn with; another goes to `onChoose`. Until Saved Views (M14) the
+ * choice holds for the session, not in the project.
+ */
+function PenSetChoice({
+  penSets,
+  chosen,
+  onChoose,
+}: {
+  penSets: readonly ProjectPenSet[];
+  chosen: string;
+  onChoose: (penSetId: string) => void;
+}) {
+  return (
+    <select
+      className="field-input floor-plan-pen-set"
+      aria-label="Stiftset"
+      title="Stiftset, mit dem der Grundriss gezeichnet wird"
+      value={chosen}
+      onChange={(event) => onChoose(event.target.value)}
+    >
+      {penSets.map((penSet) => (
+        <option key={penSet.id} value={penSet.id}>
+          {penSet.name}
+        </option>
+      ))}
+    </select>
   );
 }
 

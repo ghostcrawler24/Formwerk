@@ -1,12 +1,13 @@
 import { Fragment } from "react";
 
-import { useStatus } from "../layout/contract";
+import { useStatus, useStatusChoices } from "../layout/contract";
 
 /** Between two values of a measurement in the status bar. */
 const VALUE_SEPARATOR = " · ";
 
 /**
- * The status bar: the coordinates of the pointer, the scale of the view („1:n“), length
+ * The status bar: the coordinates of the pointer, the choices offered by the view shown
+ * (e.g. its paper scale „Maßstab“, #193), the zoom of the view („392 %“), length
  * and angle of what is being drawn (Live-Anzeige, empty otherwise), the values of a
  * measurement, the hint text and the counters, as other components write them through the
  * layout contract. A field nobody writes shows what the status bar shows by itself: the
@@ -17,12 +18,29 @@ const VALUE_SEPARATOR = " · ";
  */
 export function Statusbar({ counters }: { counters: string }) {
   const status = useStatus();
+  const choices = useStatusChoices();
   return (
     <div className="statusbar">
       <span className="statusbar-coordinates">{status.coordinates ?? "x — · y —"}</span>
-      {status.scale !== null && (
-        <span className="statusbar-scale" aria-label="Maßstab">
-          {status.scale}
+      {choices.map((choice) => (
+        <select
+          key={choice.label}
+          className="statusbar-choice"
+          aria-label={choice.label}
+          title={choice.title}
+          value={choice.value}
+          onChange={(event) => choice.onChoose(event.target.value)}
+        >
+          {choice.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      ))}
+      {status.zoom !== null && (
+        <span className="statusbar-zoom" aria-label="Zoom" title="Zoom">
+          {status.zoom}
         </span>
       )}
       <span className="statusbar-live" aria-label="Länge und Winkel">

@@ -196,7 +196,7 @@ impl Orchestrator {
             connections: (&wall.connections).into(),
         });
         let mut result = self.apply(&change, "Wand anlegen", "Die Wand wurde nicht angelegt")?;
-        result.notice = notice;
+        result.notice = self.new_walls_notice(&result, notice)?;
         Ok(result)
     }
 
@@ -402,7 +402,7 @@ impl Orchestrator {
     pub(crate) fn apply(
         &mut self,
         change: &ProjectChange,
-        step_name: &'static str,
+        step_name: &str,
         not_done: &str,
     ) -> Result<ChangeResult, OrchestratorError> {
         let folder = self.open_folder()?;

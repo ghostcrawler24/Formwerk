@@ -114,7 +114,8 @@ export function ThreeDView({
         onOpen={(entityId) => {
           if (selection.ids.has(entityId)) {
             openSettings([...selection.ids]);
-          } else {
+          } else if (selection.selectable([entityId]).length > 0) {
+            // A component on a locked Layer (#171) gets no settings.
             selection.click(entityId, false);
             openSettings([entityId]);
           }

@@ -1,22 +1,27 @@
-//! Contract every [`GeometryEngine`] must fulfil (ADR 0003, ADR 0006): the tests of each
-//! engine crate call [`assert_fulfilled_by`] with their engine, so another engine provably
-//! delivers what OpenCascade delivers. `geometry` runs it with an engine without
+//! Contract every [`GeometryEngine`] must fulfil (ADR 0003, ADR 0006, ADR 0007): the tests
+//! of each engine crate call [`assert_fulfilled_by`] with their engine, so another engine
+//! provably delivers what OpenCascade delivers. `geometry` runs it with an engine without
 //! OpenCascade.
 //!
 //! The contract tessellates a few [`Solid`]s, one per operation and kind of profile:
 //! extrusions upwards and oblique, a profile with arcs, a profile running clockwise, a
 //! union and a difference. It checks every display mesh: it carries the given entity ID,
 //! every index points at a vertex, every normal has unit length, and its bounding box and
-//! enclosed volume are the solid's. The expected values are worked out by hand for each
-//! solid.
+//! enclosed volume are the solid's. Its triangles are grouped by the names of the faces
+//! they lie on: exactly one group per name in the order of [`Solid::face_names`], every
+//! triangle in one group, each group with the area and centroid of the faces of its name;
+//! a union and a difference keep the names of both solids. The expected values are worked
+//! out by hand for each solid, those of plane faces from the corners of the profile.
 
-use crate::{DisplayMesh, GeometryEngine, Profile, Segment, Solid};
+use crate::{DisplayMesh, FaceNames, GeometryEngine, Profile, Segment, Solid};
 
 /// Allowed deviation of the `f32` vertices from a bounding box with plane faces only
 /// (metres).
 const COORDINATE_TOLERANCE: f64 = 1e-5;
 /// Allowed relative deviation of the enclosed volume of a solid with plane faces only.
 const VOLUME_TOLERANCE: f64 = 1e-5;
+/// Allowed relative deviation of the area of a plane face.
+const AREA_TOLERANCE: f64 = 1e-5;
 /// Allowed deviation of a normal's length from 1.
 const NORMAL_TOLERANCE: f64 = 1e-5;
 
@@ -41,20 +46,24 @@ pub fn assert_fulfilled_by(engine: &dyn GeometryEngine) {
         assert_unit_normals(&mesh);
         assert_bounding_box(&mesh, &expected);
         assert_volume(&mesh, &expected);
+        assert_groups(&mesh, &expected);
     }
 }
 
-/// A solid of the contract with the bounding box and volume of its display mesh and how
-/// far the mesh may miss them.
+/// A solid of the contract with the bounding box, volume and groups of its display mesh
+/// and how far the mesh may miss them.
 struct ContractSolid {
     entity_id: &'static str,
     solid: Solid,
     min: [f64; 3],
     max: [f64; 3],
+    /// Allowed deviation of the bounding box and of the centroid of a group.
     coordinate_tolerance: f64,
     volume: f64,
     /// Allowed absolute deviation of the enclosed volume.
     volume_tolerance: f64,
+    /// The groups of the display mesh in their order.
+    groups: Vec<ExpectedGroup>,
 }
 
 impl ContractSolid {
@@ -62,9 +71,9 @@ impl ContractSolid {
     fn plane(
         entity_id: &'static str,
         solid: Solid,
-        min: [f64; 3],
-        max: [f64; 3],
+        [min, max]: [[f64; 3]; 2],
         volume: f64,
+        groups: Vec<ExpectedGroup>,
     ) -> Self {
         Self {
             entity_id,
@@ -74,30 +83,123 @@ impl ContractSolid {
             coordinate_tolerance: COORDINATE_TOLERANCE,
             volume,
             volume_tolerance: VOLUME_TOLERANCE * volume,
+            groups,
         }
     }
 }
 
-/// Extrusion of the polygon with the given corners at height `z` along `vector`.
-fn prism(z: f64, corners: &[[f64; 2]], vector: [f64; 3]) -> Solid {
-    Solid::Extrude {
-        profile: Profile::polygon(z, corners),
-        vector,
+/// A group of a contract solid's display mesh: the name, the area of the faces of that
+/// name, their centroid and how far the area of the group's triangles may miss it.
+#[derive(Debug, Clone)]
+struct ExpectedGroup {
+    name: String,
+    area: f64,
+    centroid: [f64; 3],
+    area_tolerance: f64,
+}
+
+impl ExpectedGroup {
+    /// A group of plane faces: its triangles are exact up to `f32`.
+    fn plane(name: &str, area: f64, centroid: [f64; 3]) -> Self {
+        Self {
+            name: name.to_string(),
+            area,
+            centroid,
+            area_tolerance: AREA_TOLERANCE * area,
+        }
     }
 }
 
-/// Axis-parallel box from `min` to `max`, extruded upwards.
-fn cuboid(min: [f64; 3], max: [f64; 3]) -> Solid {
-    prism(
-        min[2],
-        &[
-            [min[0], min[1]],
-            [max[0], min[1]],
-            [max[0], max[1]],
-            [min[0], max[1]],
+/// Names of the faces of an extrusion.
+fn names(edges: &[&str], bottom: &str, top: &str) -> FaceNames {
+    FaceNames {
+        edges: edges.iter().map(|edge| edge.to_string()).collect(),
+        bottom: bottom.to_string(),
+        top: top.to_string(),
+    }
+}
+
+/// Extrusion of the polygon with the given corners at height `z` along `vector`.
+fn prism(z: f64, corners: &[[f64; 2]], vector: [f64; 3], names: FaceNames) -> Solid {
+    Solid::Extrude {
+        profile: Profile::polygon(z, corners),
+        vector,
+        names,
+    }
+}
+
+/// The groups of the display mesh of [`prism`]: a parallelogram per edge of the polygon,
+/// spanned by the edge and the vector, then the polygon at the bottom and moved by the
+/// vector at the top.
+fn prism_groups(
+    z: f64,
+    corners: &[[f64; 2]],
+    vector: [f64; 3],
+    names: &FaceNames,
+) -> Vec<ExpectedGroup> {
+    let mut groups: Vec<ExpectedGroup> = Vec::new();
+    for (index, name) in names.edges.iter().enumerate() {
+        let [from, to] = [corners[index], corners[(index + 1) % corners.len()]];
+        let edge = [to[0] - from[0], to[1] - from[1], 0.0];
+        let middle = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0, z];
+        groups.push(ExpectedGroup::plane(
+            name,
+            length(cross(edge, vector)),
+            [0, 1, 2].map(|axis| middle[axis] + vector[axis] / 2.0),
+        ));
+    }
+    // Area and centroid of the polygon (shoelace formula).
+    let (mut doubled_area, mut x, mut y) = (0.0, 0.0, 0.0);
+    for (index, &[x1, y1]) in corners.iter().enumerate() {
+        let [x2, y2] = corners[(index + 1) % corners.len()];
+        let cross = x1 * y2 - x2 * y1;
+        doubled_area += cross;
+        x += (x1 + x2) * cross;
+        y += (y1 + y2) * cross;
+    }
+    let centroid = [x / (3.0 * doubled_area), y / (3.0 * doubled_area), z];
+    let area = doubled_area.abs() / 2.0;
+    let top = [0, 1, 2].map(|axis| centroid[axis] + vector[axis]);
+    merged(
+        groups,
+        vec![
+            ExpectedGroup::plane(&names.bottom, area, centroid),
+            ExpectedGroup::plane(&names.top, area, top),
         ],
-        [0.0, 0.0, max[2] - min[2]],
     )
+}
+
+/// The groups of two solids together: a name of both solids is one group, at the place of
+/// the first, with the area of both and their common centroid.
+fn merged(mut first: Vec<ExpectedGroup>, second: Vec<ExpectedGroup>) -> Vec<ExpectedGroup> {
+    for group in second {
+        match first.iter_mut().find(|other| other.name == group.name) {
+            Some(other) => {
+                let area = other.area + group.area;
+                other.centroid = [0, 1, 2].map(|axis| {
+                    (other.centroid[axis] * other.area + group.centroid[axis] * group.area) / area
+                });
+                other.area = area;
+                other.area_tolerance += group.area_tolerance;
+            }
+            None => first.push(group),
+        }
+    }
+    first
+}
+
+/// Axis-parallel box from `min` to `max`, extruded upwards, and its groups. Its edges run
+/// along the faces at `min[1]`, `max[0]`, `max[1]` and `min[0]`.
+fn cuboid(min: [f64; 3], max: [f64; 3], names: FaceNames) -> (Solid, Vec<ExpectedGroup>) {
+    let corners = [
+        [min[0], min[1]],
+        [max[0], min[1]],
+        [max[0], max[1]],
+        [min[0], max[1]],
+    ];
+    let vector = [0.0, 0.0, max[2] - min[2]];
+    let groups = prism_groups(min[2], &corners, vector, &names);
+    (prism(min[2], &corners, vector, names), groups)
 }
 
 fn contract_solids() -> Vec<ContractSolid> {
@@ -127,47 +229,107 @@ fn contract_solids() -> Vec<ContractSolid> {
             ],
         },
         vector: [0.0, 0.0, height],
+        names: names(
+            &["outer-arc", "west-end", "inner-arc", "east-end"],
+            "bottom",
+            "top",
+        ),
     };
     let arc_lengths = std::f64::consts::PI * (outer + inner);
+    let pi = std::f64::consts::PI;
+    // A half cylinder of radius r has its centroid 2r/π from the axis; a half ring of the
+    // radii R and r has it 4(R³ − r³) / (3π(R² − r²)) from the centre.
+    let ring_area = pi / 2.0 * (outer * outer - inner * inner);
+    let ring_centroid =
+        4.0 * (outer.powi(3) - inner.powi(3)) / (3.0 * pi * (outer * outer - inner * inner));
+    let curved = |name: &str, area: f64, centroid: [f64; 3]| ExpectedGroup {
+        name: name.to_string(),
+        area,
+        centroid,
+        area_tolerance: CHORD_TOLERANCE * arc_lengths,
+    };
+    let half_ring_groups = vec![
+        curved(
+            "outer-arc",
+            pi * outer * height,
+            [0.0, 2.0 * outer / pi, height / 2.0],
+        ),
+        curved(
+            "west-end",
+            (outer - inner) * height,
+            [-(outer + inner) / 2.0, 0.0, height / 2.0],
+        ),
+        curved(
+            "inner-arc",
+            pi * inner * height,
+            [0.0, 2.0 * inner / pi, height / 2.0],
+        ),
+        curved(
+            "east-end",
+            (outer - inner) * height,
+            [(outer + inner) / 2.0, 0.0, height / 2.0],
+        ),
+        curved("bottom", ring_area, [0.0, ring_centroid, 0.0]),
+        curved("top", ring_area, [0.0, ring_centroid, height]),
+    ];
+
+    // Like wall-001 of the fixture projects, its faces named like the sides of a wall
+    // running along x.
+    let wall = [[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]];
+    let wall_names = names(&["right", "end", "left", "start"], "bottom", "top");
+    // 5 m × 0.2 m in direction (0.6, 0.8) at 0.5 m, its corners clockwise seen from
+    // above.
+    let clockwise = [[1.08, 0.94], [0.92, 1.06], [3.92, 5.06], [4.08, 4.94]];
+    let numbered = names(&["side-0", "side-1", "side-2", "side-3"], "bottom", "top");
+    // Leaning 0.3 m towards +y over its height: a parallelepiped with the volume of
+    // the upright wall.
+    let oblique = [0.0, 0.3, 2.8];
+    // Two boxes 1 m apart: 4 × 0.24 × 2.8 and 0.24 × 3 × 2.8, both with a bottom and a
+    // top of the same names.
+    let (first_box, first_groups) = cuboid(
+        [0.0, 0.0, 0.0],
+        [4.0, 0.24, 2.8],
+        names(&["a-0", "a-1", "a-2", "a-3"], "bottom", "top"),
+    );
+    let (second_box, second_groups) = cuboid(
+        [5.0, 0.0, 0.0],
+        [5.24, 3.0, 2.8],
+        names(&["b-0", "b-1", "b-2", "b-3"], "bottom", "top"),
+    );
+    // A 4 × 2 × 3 box with a 2 × 1 × 1 cavity inside: the outside stays, the volume
+    // shrinks, and the faces of the cavity carry the names of the subtracted box.
+    let (kept, kept_groups) = cuboid([0.0, 0.0, 0.0], [4.0, 2.0, 3.0], numbered.clone());
+    let (cavity, cavity_groups) = cuboid(
+        [1.0, 0.5, 1.0],
+        [3.0, 1.5, 2.0],
+        names(
+            &["cavity-0", "cavity-1", "cavity-2", "cavity-3"],
+            "cavity-bottom",
+            "cavity-top",
+        ),
+    );
 
     vec![
-        // Like wall-001 of the fixture projects.
         ContractSolid::plane(
             "extrude-upwards",
-            prism(
-                0.0,
-                &[[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
-                [0.0, 0.0, 2.8],
-            ),
-            [0.0, -0.12, 0.0],
-            [4.0, 0.12, 2.8],
+            prism(0.0, &wall, [0.0, 0.0, 2.8], wall_names.clone()),
+            [[0.0, -0.12, 0.0], [4.0, 0.12, 2.8]],
             4.0 * 0.24 * 2.8,
+            prism_groups(0.0, &wall, [0.0, 0.0, 2.8], &wall_names),
         ),
-        // 5 m × 0.2 m in direction (0.6, 0.8) at 0.5 m, its corners clockwise seen from
-        // above.
         ContractSolid::plane(
             "extrude-clockwise-profile",
-            prism(
-                0.5,
-                &[[1.08, 0.94], [0.92, 1.06], [3.92, 5.06], [4.08, 4.94]],
-                [0.0, 0.0, 3.0],
-            ),
-            [0.92, 0.94, 0.5],
-            [4.08, 5.06, 3.5],
+            prism(0.5, &clockwise, [0.0, 0.0, 3.0], numbered.clone()),
+            [[0.92, 0.94, 0.5], [4.08, 5.06, 3.5]],
             5.0 * 0.2 * 3.0,
+            prism_groups(0.5, &clockwise, [0.0, 0.0, 3.0], &numbered),
         ),
-        // Leaning 0.3 m towards +y over its height: a parallelepiped with the volume of
-        // the upright wall.
         ContractSolid::plane(
             "extrude-oblique",
-            prism(
-                0.0,
-                &[[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
-                [0.0, 0.3, 2.8],
-            ),
-            [0.0, -0.12, 0.0],
-            [4.0, 0.42, 2.8],
+            prism(0.0, &wall, oblique, numbered.clone()),
+            [[0.0, -0.12, 0.0], [4.0, 0.42, 2.8]],
             4.0 * 0.24 * 2.8,
+            prism_groups(0.0, &wall, oblique, &numbered),
         ),
         ContractSolid {
             entity_id: "extrude-arcs",
@@ -177,29 +339,21 @@ fn contract_solids() -> Vec<ContractSolid> {
             coordinate_tolerance: CHORD_TOLERANCE + COORDINATE_TOLERANCE,
             volume: std::f64::consts::FRAC_PI_2 * (outer * outer - inner * inner) * height,
             volume_tolerance: CHORD_TOLERANCE * arc_lengths * height,
+            groups: half_ring_groups,
         },
-        // Two boxes 1 m apart: 4 × 0.24 × 2.8 and 0.24 × 3 × 2.8.
         ContractSolid::plane(
             "union",
-            Solid::Union(
-                Box::new(cuboid([0.0, 0.0, 0.0], [4.0, 0.24, 2.8])),
-                Box::new(cuboid([5.0, 0.0, 0.0], [5.24, 3.0, 2.8])),
-            ),
-            [0.0, 0.0, 0.0],
-            [5.24, 3.0, 2.8],
+            Solid::Union(Box::new(first_box), Box::new(second_box)),
+            [[0.0, 0.0, 0.0], [5.24, 3.0, 2.8]],
             (4.0 * 0.24 + 0.24 * 3.0) * 2.8,
+            merged(first_groups, second_groups),
         ),
-        // A 4 × 2 × 3 box with a 2 × 1 × 1 cavity inside: the outside stays, the volume
-        // shrinks.
         ContractSolid::plane(
             "difference",
-            Solid::Difference(
-                Box::new(cuboid([0.0, 0.0, 0.0], [4.0, 2.0, 3.0])),
-                Box::new(cuboid([1.0, 0.5, 1.0], [3.0, 1.5, 2.0])),
-            ),
-            [0.0, 0.0, 0.0],
-            [4.0, 2.0, 3.0],
+            Solid::Difference(Box::new(kept), Box::new(cavity)),
+            [[0.0, 0.0, 0.0], [4.0, 2.0, 3.0]],
             4.0 * 2.0 * 3.0 - 2.0 * 1.0 * 1.0,
+            merged(kept_groups, cavity_groups),
         ),
     ]
 }
@@ -291,6 +445,71 @@ fn assert_volume(mesh: &DisplayMesh, expected: &ContractSolid) {
     );
 }
 
+/// The groups hold every triangle once, one after the other, carry exactly the expected
+/// names in their order, and each has the area and centroid of the faces of its name.
+fn assert_groups(mesh: &DisplayMesh, expected: &ContractSolid) {
+    let entity_id = &mesh.entity_id;
+    let ranges: Vec<(u32, u32)> = mesh
+        .groups
+        .iter()
+        .map(|group| (group.start, group.count))
+        .collect();
+    let mut next = 0u64;
+    let consecutive = mesh.groups.iter().all(|group| {
+        let fits = u64::from(group.start) == next && group.count > 0 && group.count % 3 == 0;
+        next += u64::from(group.count);
+        fits
+    });
+    assert!(
+        consecutive && next == mesh.indices.len() as u64,
+        "every triangle of `{entity_id}` should lie in exactly one group: the groups \
+         (start, count) {ranges:?} should cover its {} indices one after the other",
+        mesh.indices.len()
+    );
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    let expected_names: Vec<&str> = expected
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(
+        names, expected_names,
+        "the groups of `{entity_id}` should be named after the faces of the solid"
+    );
+
+    let positions: Vec<[f64; 3]> = vectors(&mesh.positions).collect();
+    for (group, expected_group) in mesh.groups.iter().zip(&expected.groups) {
+        let name = &group.name;
+        let indices = &mesh.indices[group.start as usize..(group.start + group.count) as usize];
+        let (mut area, mut moment) = (0.0, [0.0; 3]);
+        for triangle in indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|corner| positions[triangle[corner] as usize]);
+            let triangle_area = length(cross(difference(b, a), difference(c, a))) / 2.0;
+            area += triangle_area;
+            moment = [0, 1, 2]
+                .map(|axis| moment[axis] + triangle_area * (a[axis] + b[axis] + c[axis]) / 3.0);
+        }
+        assert!(
+            (area - expected_group.area).abs() <= expected_group.area_tolerance,
+            "area of group `{name}` of `{entity_id}` is {area}, its faces' is {}",
+            expected_group.area
+        );
+        let centroid = moment.map(|value| value / area);
+        assert!(
+            (0..3).all(
+                |axis| (centroid[axis] - expected_group.centroid[axis]).abs()
+                    <= expected.coordinate_tolerance
+            ),
+            "centroid of group `{name}` of `{entity_id}` is {centroid:?}, its faces' is {:?}",
+            expected_group.centroid
+        );
+    }
+}
+
 /// Consecutive x, y, z as vectors in `f64`.
 fn vectors(values: &[f32]) -> impl Iterator<Item = [f64; 3]> + '_ {
     values
@@ -308,4 +527,12 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
         a[2] * b[0] - a[0] * b[2],
         a[0] * b[1] - a[1] * b[0],
     ]
+}
+
+fn difference(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn length(vector: [f64; 3]) -> f64 {
+    dot(vector, vector).sqrt()
 }

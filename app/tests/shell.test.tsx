@@ -54,13 +54,17 @@ test("„Projekt schließen“ closes the project in the backend and shows the s
   expect(await screen.findByRole("button", { name: /Musterhaus/ })).toBeInTheDocument();
 });
 
-test("the left panel of the open project is empty: it takes no space and its toggle is greyed out", async () => {
+test("the left panel of the open project holds the panel „Ebenen“ (#174), so its toggle is no longer greyed out", async () => {
   render(<App backend={musterhausBackend()} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const topbar = await screen.findByRole("banner");
 
-  expect(screen.queryByRole("complementary", { name: "Linkes Panel" })).not.toBeInTheDocument();
-  expect(within(topbar).getByRole("button", { name: "Linkes Panel" })).toBeDisabled();
+  const left = await screen.findByRole("complementary", { name: "Linkes Panel" });
+  expect(within(left).getByRole("heading", { name: "Ebenen" })).toBeInTheDocument();
+  expect(within(topbar).getByRole("button", { name: "Linkes Panel" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect(within(topbar).getByRole("button", { name: "Rechtes Panel" })).toBeEnabled();
 });
 

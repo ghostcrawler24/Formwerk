@@ -2,7 +2,7 @@
 //! wall becomes one extrusion per layer, each its strip of the footprint straight up by the
 //! wall's height, its left face as far from the axis as its reference line lies.
 
-use geometry::{GeometryError, Profile, Solid, WallBody};
+use geometry::{FaceNames, GeometryError, Profile, Solid, WallBody};
 
 /// A wall of 0.24 along x from 0 to 4 whose axis lies `reference_offset` from its left face.
 fn wall(reference_offset: f64) -> WallBody {
@@ -18,18 +18,31 @@ fn wall(reference_offset: f64) -> WallBody {
         reference_offset,
         corners: Vec::new(),
         tees: Vec::new(),
+        layer_kinds: Vec::new(),
         inclination: 0.0,
     }
 }
 
 /// A solid of a straight wall along x from 0 to 4: its footprint from `right` to `left`
-/// across the axis, extruded by 2.8 from z = 0.5.
-fn strip(right: f64, left: f64) -> Solid {
+/// across the axis, extruded by 2.8 from z = 0.5, its right and left face named `faces`.
+fn strip(right: f64, left: f64, faces: [&str; 2]) -> Solid {
     Solid::Extrude {
         profile: Profile::polygon(0.5, &[[0.0, right], [4.0, right], [4.0, left], [0.0, left]]),
         vector: [0.0, 0.0, 2.8],
+        names: FaceNames {
+            edges: [faces[0], "end", faces[1], "start"]
+                .map(String::from)
+                .to_vec(),
+            bottom: "bottom".to_string(),
+            top: "top".to_string(),
+        },
     }
 }
+
+/// The names of the right and the left face of the layers of a wall with three layers.
+const FIRST: [&str; 2] = ["boundary-1", "left"];
+const MIDDLE: [&str; 2] = ["boundary-2", "boundary-1"];
+const LAST: [&str; 2] = ["right", "boundary-2"];
 
 #[test]
 fn a_wall_of_one_layer_is_its_footprint_extruded_straight_up_by_its_height() {
@@ -47,7 +60,7 @@ fn a_wall_of_one_layer_is_its_footprint_extruded_straight_up_by_its_height() {
 
         assert_eq!(
             solids,
-            Ok(vec![strip(right_face, left_face)]),
+            Ok(vec![strip(right_face, left_face, ["right", "left"])]),
             "{reference_offset}"
         );
     }
@@ -67,9 +80,9 @@ fn the_layers_of_a_wall_lie_next_to_each_other_without_gap_from_its_left_face_to
     assert_eq!(
         solids,
         Ok(vec![
-            strip(-0.25, 0.0),
-            strip(-0.75, -0.25),
-            strip(-0.875, -0.75),
+            strip(-0.25, 0.0, FIRST),
+            strip(-0.75, -0.25, MIDDLE),
+            strip(-0.875, -0.75, LAST),
         ])
     );
 }
@@ -86,9 +99,9 @@ fn a_reference_line_on_a_layer_boundary_puts_the_layers_left_of_it_to_the_left_o
     assert_eq!(
         wall.layer_solids(),
         Ok(vec![
-            strip(0.0, 0.25),
-            strip(-0.5, 0.0),
-            strip(-0.625, -0.5),
+            strip(0.0, 0.25, FIRST),
+            strip(-0.5, 0.0, MIDDLE),
+            strip(-0.625, -0.5, LAST),
         ])
     );
 }

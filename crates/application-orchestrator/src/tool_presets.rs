@@ -132,7 +132,9 @@ impl Orchestrator {
 /// The parameters of a new wall in `snapshot` from `settings`, as „Wand anlegen“ sends them
 /// to the kernel, and the notice for the UI if one of them fell back. A reference the project
 /// lacks is replaced: a Layer by the first Layer, an Assembly by the thickness 0.24 m without
-/// Building Material, a Building Material by none. Which settings apply with the others is
+/// Building Material (one that is not for walls, #181, by the thickness of the presets, else
+/// 0.24 m), a Building Material by none, the Surface of a side by none, the
+/// Building Material's (#187). Which settings apply with the others is
 /// up to the kernel ([`project_kernel::applicable_settings`]); the others are left out, so
 /// the kernel's defaults apply.
 pub(crate) fn new_wall_parameters(
@@ -178,7 +180,27 @@ pub(crate) fn new_wall_parameters(
             continue;
         };
         if !missing(kind, id) {
-            index += 1;
+            // An Assembly that is not for walls (#181): the thickness of the presets.
+            let not_for_walls = kind == CadAttributeKind::Assembly
+                && snapshot.cad_attributes().iter().any(|entry| {
+                    entry.kind() == kind && entry.id() == id && !entry.is_used_with("wall")
+                });
+            if not_for_walls {
+                let thickness = parameters
+                    .iter()
+                    .find(|setting| setting.key == "thickness")
+                    .and_then(|setting| setting.value.clone())
+                    .or_else(|| standard_value(snapshot, "thickness"));
+                notices.push(format!(
+                    "Der Aufbau „{id}“ der Voreinstellung ist nicht für Wände; \
+                     die Wand hat die Dicke {} m ohne Baustoff.",
+                    metres(thickness.as_ref())
+                ));
+                without_assembly(&mut parameters, index, thickness);
+                index = 0;
+            } else {
+                index += 1;
+            }
             continue;
         }
         let id = id.clone();
@@ -203,29 +225,25 @@ pub(crate) fn new_wall_parameters(
                     "Den Aufbau „{id}“ der Voreinstellung gibt es im Projekt nicht; \
                      die Wand hat die Dicke 0,24 m ohne Baustoff."
                 ));
-                parameters[index] = ParameterSetting {
-                    key: "thickness".to_string(),
-                    value: standard_value(snapshot, "thickness"),
-                };
-                let thickness_at = index;
-                let mut position = 0;
-                parameters.retain(|setting| {
-                    let keep = position == thickness_at
-                        || !matches!(setting.key.as_str(), "thickness" | "materialRef");
-                    position += 1;
-                    keep
-                });
-                for setting in &mut parameters {
-                    if setting.key == "structure" {
-                        setting.value = Some(ParameterValue::Text("thickness".to_string()));
-                    }
-                }
+                without_assembly(
+                    &mut parameters,
+                    index,
+                    standard_value(snapshot, "thickness"),
+                );
                 index = 0;
             }
             CadAttributeKind::BuildingMaterial => {
                 notices.push(format!(
                     "Den Baustoff „{id}“ der Voreinstellung gibt es im Projekt nicht; \
                      die Wand hat keinen Baustoff."
+                ));
+                parameters[index].value = None;
+                index += 1;
+            }
+            CadAttributeKind::Surface => {
+                notices.push(format!(
+                    "Die Oberfläche „{id}“ der Voreinstellung gibt es im Projekt nicht; \
+                     die Seite zeigt die Oberfläche des Baustoffs."
                 ));
                 parameters[index].value = None;
                 index += 1;
@@ -249,6 +267,39 @@ pub(crate) fn new_wall_parameters(
     .collect();
     let notice = (!notices.is_empty()).then(|| notices.join(" "));
     (parameters, notice)
+}
+
+/// Replaces the Assembly at `index` of `parameters` by the thickness `thickness`, without
+/// another thickness or a Building Material, and the structure by `thickness`.
+fn without_assembly(
+    parameters: &mut Vec<ParameterSetting>,
+    index: usize,
+    thickness: Option<ParameterValue>,
+) {
+    parameters[index] = ParameterSetting {
+        key: "thickness".to_string(),
+        value: thickness,
+    };
+    let mut position = 0;
+    parameters.retain(|setting| {
+        let keep =
+            position == index || !matches!(setting.key.as_str(), "thickness" | "materialRef");
+        position += 1;
+        keep
+    });
+    for setting in parameters {
+        if setting.key == "structure" {
+            setting.value = Some(ParameterValue::Text("thickness".to_string()));
+        }
+    }
+}
+
+/// `value`, a length in metres, as the notices write it, e.g. `0,30`.
+fn metres(value: Option<&ParameterValue>) -> String {
+    match value {
+        Some(ParameterValue::Number(metres)) => format!("{metres:.2}").replace('.', ","),
+        _ => "0,24".to_string(),
+    }
 }
 
 /// The kernel's standard value of the wall parameter `key` in `snapshot`.

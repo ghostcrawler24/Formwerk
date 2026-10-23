@@ -1,7 +1,7 @@
 //! Checks of every operation of a solid before OpenCascade sees it (ADR 0002, ADR 0006).
 //! An extrusion fails with the first defect in this order: coordinates out of range,
-//! vector not upwards, degenerate segments, open profile, profile touching itself. A
-//! union or difference is as valid as its operands.
+//! vector not upwards, degenerate segments, open profile, profile touching itself, names
+//! not one per segment. A union or difference is as valid as its operands.
 //!
 //! Self-intersection is exact for lines and arcs: two segments that do not meet at a
 //! corner must stay [`OpenCascadeEngine::MIN_DIMENSION`] apart, and two that meet at a
@@ -22,7 +22,17 @@ const MIN_ANGLE: f64 = 1e-9;
 
 pub(crate) fn check_solid(solid: &Solid) -> Result<(), SolidDefect> {
     match solid {
-        Solid::Extrude { profile, vector } => check_extrusion(profile, *vector),
+        Solid::Extrude {
+            profile,
+            vector,
+            names,
+        } => {
+            check_extrusion(profile, *vector)?;
+            if names.edges.len() != profile.segments.len() {
+                return Err(SolidDefect::Unnamed);
+            }
+            Ok(())
+        }
         Solid::Union(first, second) | Solid::Difference(first, second) => {
             check_solid(first)?;
             check_solid(second)
@@ -65,7 +75,7 @@ fn check_extrusion(profile: &Profile, vector: [f64; 3]) -> Result<(), SolidDefec
 
 /// A segment of a profile with its geometry worked out.
 #[derive(Debug, Clone, Copy)]
-enum Curve {
+pub(crate) enum Curve {
     Line {
         from: DVec2,
         to: DVec2,
@@ -86,7 +96,7 @@ impl Curve {
     /// The segment's geometry, or `None` if it is degenerate: shorter than [`MIN`], or an
     /// arc whose middle point lies closer than [`MIN`] to its chord or whose radius is
     /// beyond [`MAX`].
-    fn new(from: [f64; 2], segment: Segment) -> Option<Self> {
+    pub(crate) fn new(from: [f64; 2], segment: Segment) -> Option<Self> {
         let from = DVec2::from(from);
         let to = DVec2::from(segment.end());
         if from.distance(to) < MIN {
@@ -157,7 +167,7 @@ impl Curve {
     }
 
     /// Unit direction of travel at `point` on the curve.
-    fn direction_at(&self, point: DVec2) -> DVec2 {
+    pub(crate) fn direction_at(&self, point: DVec2) -> DVec2 {
         match *self {
             Self::Line { from, to } => (to - from).normalize(),
             Self::Arc { centre, sweep, .. } => (point - centre).perp().normalize() * sweep.signum(),
@@ -197,7 +207,7 @@ impl Curve {
     }
 
     /// Distance of `point` from the curve.
-    fn distance_to(&self, point: DVec2) -> f64 {
+    pub(crate) fn distance_to(&self, point: DVec2) -> f64 {
         match *self {
             Self::Line { from, to } => {
                 let along =

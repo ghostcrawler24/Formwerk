@@ -126,10 +126,17 @@ CAD Attribute, das 2D und 3D verbindet: Schnittschraffur, Stifte der Schnittflä
 _Avoid_: Material
 
 **Surface (Oberfläche)**:
-Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz.
+Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz, Emission (Leuchten); Transparenz auch aus dem Alphakanal der Textur.
 
 **Hatch Pattern (Schraffur-Muster)**:
 Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut.
+
+**Assembly (Aufbau)**:
+CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann.
+_Avoid_: Composite, Mehrschichtaufbau
+
+**Layer Kind (Schichtart)**:
+Art einer Schicht eines Assembly, Feld `kind`: Kern (`core`), andere Schicht (`other`) oder Endbearbeitung (`finish`). An Anschlüssen gewinnt ein Kern gegen eine Endbearbeitung, sonst entscheidet die Verschneidungspriorität des Building Material.
 
 **Line Type (Linientyp)**:
 CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.

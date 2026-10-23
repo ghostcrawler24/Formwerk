@@ -25,7 +25,7 @@ Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es 
 
 - Eine Saved View hält **Ausschnitt, Maßstab und Darstellung** fest. Jede hat ihren **eigenen Maßstab**.
 - **Darstellung wie in ArchiCAD:** Die Saved View verweist auf **benannte Kombinationen** (Layer-Kombination, Stiftset, Override-Kombination, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Ändert man eine Kombination, ändern sich alle Saved Views, die sie nutzen. Alternativ hat eine Saved View **eigene** Einstellungen nur für sich.
-- **Ändern heißt speichern:** Man kann die Darstellung einer geöffneten Saved View jederzeit umstellen. Behalten wird die neue Kombination aber nur, wenn man sie **ausdrücklich speichert**.
+- **Ändern heißt speichern:** Man kann die Darstellung einer geöffneten Saved View jederzeit umstellen. Behalten wird die neue Kombination aber nur, wenn man sie **ausdrücklich speichert**. Ebenso der **Maßstab** (präzisiert am 22.10.2026, wie in Archicad): Die Saved View legt ihn als Standard fest; ein geänderter Maßstab gilt beim Arbeiten, beim nächsten Öffnen gilt wieder der Standard. Er ist ein Papiermaßstab, unabhängig vom Zoom, und Bezug für Stiftdicken und papiergebundene Muster (siehe [Darstellung im Grundriss](../ui/ui-README.md#m34-darstellung-im-grundriss)).
 
 ## Darstellung nach Archicad
 

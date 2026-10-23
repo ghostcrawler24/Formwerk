@@ -1,0 +1,32 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "material-concrete",
+      "name": "Beton",
+      "cutHatchRef": "hatch-diagonal",
+      "cutForegroundPen": 1,
+      "cutBackgroundPen": 9,
+      "surfaceRef": "surface-concrete",
+      "priority": 900
+    },
+    {
+      "id": "material-white-plaster",
+      "name": "Putz weiß",
+      "cutHatchRef": "hatch-solid",
+      "cutForegroundPen": 1,
+      "cutBackgroundPen": null,
+      "surfaceRef": "surface-plaster",
+      "priority": 200
+    },
+    {
+      "id": "material-masonry",
+      "name": "Mauerwerk",
+      "cutHatchRef": "hatch-cross",
+      "cutForegroundPen": 1,
+      "cutBackgroundPen": 9,
+      "surfaceRef": "surface-masonry",
+      "priority": 800
+    }
+  ]
+}

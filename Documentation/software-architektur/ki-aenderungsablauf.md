@@ -65,6 +65,8 @@ Jedes Element hat eine von zwei Stufen für den **AI Access**:
 - **Befehle mit vielen Bauteilen** (seit 21.10.2026, z. B. Spritze, Neu nummerieren, Multiplizieren): Die KI schlägt sie als AI Change Set vor, mit einem Eintrag pro Bauteil; gesperrte Bauteile bleiben unverändert.
 - **KI-Auswahl** (seit 21.10.2026): „wähle alle Außenwände im EG“ ändert nichts; die KI übersetzt den Auftrag in Kriterien, der Project Kernel wertet sie aus (siehe [Auswahl nach Archicad](../ui/ui-README.md#auswahl-nach-archicad)). Das gilt auch im Ask Mode.
 
+**Gesperrte Layer gebaut mit [#171](https://github.com/ghostcrawler24/Formwerk/issues/171):** Die Sperre sitzt in „Änderung anwenden“ des Project Kernels und gilt damit für Nutzer und KI gleich: Jede Änderung, deren Change Entries ein Bauteil auf einem vorher oder nachher gesperrten Layer nennen, ist blockiert, auch indirekt (Meldung `Die Wand wall-002 liegt auf dem gesperrten Layer „Tragwerk“`); ausgenommen sind Rückgängig/Wiederholen, *CAD-Attribute ergänzen*, *Attribute ändern* und eine Änderung, die am gesperrten Bauteil nur `references.connections` löst (Regeln und Feldname `locked` in [Layer](../zeichenwerkzeuge/cad-attribute.md#layer)). „Nach Kriterien auswählen“, die Operation der KI-Auswahl, lässt Bauteile auf ausgeblendeten und gesperrten Layern aus. Eine blockierte Änderung legt keinen Undo-Schritt an. M10 baut darauf nur noch die Nachfrage „einmalig erlauben“; der AI Access einzelner Elemente ist noch nicht gebaut.
+
 ## Kontext: Referenzen und Anhänge
 
 **Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut

@@ -1,13 +1,15 @@
 //! Validation of the CAD Attributes under `cad/` and of the references of 3D Objects to
 //! them: the format of every entry, resolved references between entries and from 3D
-//! Objects, and pen numbers that stand in the Pen Set. Duplicate IDs are checked with all
+//! Objects, pen numbers from 1 to 255 and Pen Sets that have each of them, at least one Pen
+//! Set in `cad/pen-sets.json` (#184). Duplicate IDs are checked with all
 //! other Project Entities in `validation.rs`. A criterion of a Criteria Set that does not
 //! fit is an error; one naming a Layer, Assembly, Building Material or Storey that does not
-//! exist is only a warning, it hits nothing for it (#161).
+//! exist is only a warning, it hits nothing for it (#161). So is a Layer Combination naming
+//! a Layer that does not exist, which applying it passes over (#176).
 //!
 //! Each file is checked entry by entry in file order, the files in the order of
 //! [`CadAttributeKind::ALL`]; for an entry first its format, then its references, then its
-//! pen numbers.
+//! pen numbers; for a Pen Set first each pen, then the pens it lacks.
 
 use std::collections::BTreeSet;
 
@@ -15,16 +17,19 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::criteria::{CriterionReference, check_criterion};
+use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::representation::{cad_entries, string_field};
+use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, WALL_SIDES};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
-use crate::{BUILTIN_TEXTURES, CadAttributeKind, Criterion, ProjectRecord, ProjectSnapshot};
+use crate::{
+    BUILTIN_TEXTURES, CadAttributeKind, Criterion, LayerKind, ProjectRecord, ProjectSnapshot,
+};
 
 /// Checks every CAD Attribute file of `snapshot`.
 pub(crate) fn validate_cad_records(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    let pens = PenNumbers::of(snapshot);
     for kind in CadAttributeKind::ALL {
         let Some(record) = snapshot.record(kind.record_path()) else {
             continue;
@@ -39,6 +44,12 @@ pub(crate) fn validate_cad_records(
                 format!("{} must contain an entries array", kind.record_path()),
             ));
             continue;
+        }
+        if kind == CadAttributeKind::PenSet && cad_entries(record).is_empty() {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("{} must contain at least one Pen Set", kind.record_path()),
+            ));
         }
         for entry in cad_entries(record) {
             let Some(id) = string_field(entry, "id") else {
@@ -57,26 +68,30 @@ pub(crate) fn validate_cad_records(
                 record,
                 id,
                 subject: format!("{} {id}", kind.label()),
-                pens: &pens,
                 diagnostics,
             };
             check.string(entry, "name");
             match kind {
-                CadAttributeKind::Layer => check.boolean(entry, "visible"),
+                CadAttributeKind::Layer => check.layer(entry),
                 CadAttributeKind::PenSet => check.pen_set(entry),
                 CadAttributeKind::HatchPattern => check.hatch_pattern(entry),
                 CadAttributeKind::Surface => check.surface(entry),
                 CadAttributeKind::BuildingMaterial => check.building_material(entry),
                 CadAttributeKind::Assembly => check.assembly(entry),
+                CadAttributeKind::LineType => check.line_type(entry),
                 CadAttributeKind::CriteriaSet => check.criteria_set(entry),
+                CadAttributeKind::LayerCombination => check.layer_combination(entry),
             }
+            check.use_with(entry, kind);
         }
     }
 }
 
 /// Checks the references of the 3D Object in `record` to CAD Attributes: `layerRef`,
-/// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef` and
-/// `parameters.cutContourPen` where they are given.
+/// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef`,
+/// `parameters.cutContourPen`, `parameters.boundaryPen` (#180), the Line Types
+/// (`parameters.cutContourLineTypeRef`, #178, `parameters.boundaryLineTypeRef`, #180) and
+/// `parameters.surface` (#196) and `parameters.sideSurfaces` where they are given.
 pub(crate) fn validate_object_cad_references(
     record: &ProjectRecord,
     json: &Value,
@@ -120,21 +135,94 @@ pub(crate) fn validate_object_cad_references(
             )));
         }
     }
-    if let Some(pen) = parameters.get("cutContourPen") {
-        let subject = format!("{object_type} {id}");
-        match pen_number(pen) {
-            None => diagnostics.push(error(format!(
-                "{subject} parameters.cutContourPen must be a pen number"
-            ))),
-            Some(number) => {
-                if let Some(message) =
-                    PenNumbers::of(snapshot).missing(&subject, "parameters.cutContourPen", number)
-                {
-                    diagnostics.push(error(message));
-                }
-            }
+    // The pens of the contour and, overriding the Assembly, of the boundaries (#180).
+    for field in ["cutContourPen", "boundaryPen"] {
+        if let Some(pen) = parameters.get(field)
+            && pen_number(pen).is_none()
+        {
+            diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{field} must be a pen number"
+            )));
         }
     }
+    // The Line Types of the wall; a missing one is solid (#178).
+    for field in ["cutContourLineTypeRef", "boundaryLineTypeRef"] {
+        let Some(target) = parameters.get(field) else {
+            continue;
+        };
+        let kind = CadAttributeKind::LineType;
+        match target.as_str() {
+            Some(target) if resolves(snapshot, target, kind) => {}
+            Some(target) => diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{field} references missing {} {target}",
+                kind.label()
+            ))),
+            None => diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{field} must be the ID of a {}",
+                kind.label()
+            ))),
+        }
+    }
+    // The Surface of all sides (#196).
+    if let Some(target) = parameters.get(ALL_SIDES) {
+        let kind = CadAttributeKind::Surface;
+        match target.as_str() {
+            Some(target) if resolves(snapshot, target, kind) => {}
+            Some(target) => diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{ALL_SIDES} references missing {} {target}",
+                kind.label()
+            ))),
+            None => diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{ALL_SIDES} must be the ID of a {}",
+                kind.label()
+            ))),
+        }
+    }
+    if let Some(sides) = parameters.get(SIDE_SURFACES) {
+        let subject = format!("{object_type} {id}");
+        for message in side_surface_errors(&subject, sides, snapshot) {
+            diagnostics.push(error(message));
+        }
+    }
+    // The Assembly is one for the type of the component, e.g. `wall` (#181).
+    if CadAttributeKind::Assembly.uses().contains(&object_type)
+        && let Some(target) = string_field(parameters, "assemblyRef")
+        && let Some(message) =
+            not_used_with(snapshot, target, CadAttributeKind::Assembly, object_type)
+    {
+        diagnostics.push(error(format!(
+            "{object_type} {id} parameters.assemblyRef {message}"
+        )));
+    }
+}
+
+/// The errors of `parameters.sideSurfaces` of `subject` (#187): an object whose every key is
+/// a side of [`WALL_SIDES`] with the ID of a Surface, in the order of the object.
+fn side_surface_errors(subject: &str, sides: &Value, snapshot: &ProjectSnapshot) -> Vec<String> {
+    let field = format!("{subject} parameters.{SIDE_SURFACES}");
+    let Some(sides) = sides.as_object() else {
+        return vec![format!("{field} must be an object with a Surface per side")];
+    };
+    let names = WALL_SIDES.map(|(side, _)| side);
+    let (last, others) = names.split_last().expect("a wall has sides");
+    sides
+        .iter()
+        .filter_map(|(side, surface)| {
+            if !names.contains(&side.as_str()) {
+                return Some(format!(
+                    "{field}.{side} is no side of a wall: {} or {last}",
+                    others.join(", ")
+                ));
+            }
+            match surface.as_str() {
+                None => Some(format!("{field}.{side} must be the ID of a Surface")),
+                Some(surface) if !resolves(snapshot, surface, CadAttributeKind::Surface) => Some(
+                    format!("{field}.{side} references missing Surface {surface}"),
+                ),
+                Some(_) => None,
+            }
+        })
+        .collect()
 }
 
 /// Whether `id` names a CAD Attribute entry of `kind`.
@@ -145,50 +233,49 @@ fn resolves(snapshot: &ProjectSnapshot, id: &str, kind: CadAttributeKind) -> boo
         .any(|entry| entry.id() == id && entry.kind() == kind)
 }
 
-/// A pen number: an integer from 1 to 255.
+/// The end of the message, e.g. `hatch-004 is no Hatch Pattern used with cut`, if `id`
+/// names an entry of `kind` that is not for the use `use_with` (#181); `None` if it is, or if
+/// there is no such entry.
+fn not_used_with(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+    kind: CadAttributeKind,
+    use_with: &str,
+) -> Option<String> {
+    snapshot
+        .cad_attributes()
+        .iter()
+        .find(|entry| entry.id() == id && entry.kind() == kind)
+        .filter(|entry| !entry.is_used_with(use_with))
+        .map(|_| format!("{id} is no {} used with {use_with}", kind.label()))
+}
+
+/// A pen number: an integer from 1 to 255. Every Pen Set has each of them (#184), so a
+/// pen number names a pen whichever Pen Set draws.
 fn pen_number(value: &Value) -> Option<u64> {
     value.as_u64().filter(|number| (1..=255).contains(number))
 }
 
-/// The pen numbers of the Pen Set of the project: its first one. In M3 there is exactly one.
-struct PenNumbers {
-    pen_set: Option<(String, BTreeSet<u64>)>,
-}
-
-impl PenNumbers {
-    fn of(snapshot: &ProjectSnapshot) -> Self {
-        let pen_set = snapshot
-            .cad_attributes()
-            .iter()
-            .find(|entry| entry.kind() == CadAttributeKind::PenSet)
-            .map(|entry| {
-                let numbers = entry
-                    .json()
-                    .get("pens")
-                    .and_then(Value::as_array)
-                    .map(|pens| {
-                        pens.iter()
-                            .filter_map(|pen| pen.get("number").and_then(pen_number))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                (entry.id().to_string(), numbers)
-            });
-        Self { pen_set }
-    }
-
-    /// The message if pen `number` of `field` of `subject` is not in the Pen Set.
-    fn missing(&self, subject: &str, field: &str, number: u64) -> Option<String> {
-        match &self.pen_set {
-            Some((_, numbers)) if numbers.contains(&number) => None,
-            Some((id, _)) => Some(format!(
-                "{subject} {field} {number} is missing in Pen Set {id}"
-            )),
-            None => Some(format!(
-                "{subject} {field} {number} is missing: the project has no Pen Set"
-            )),
+/// `numbers` (ascending) as a list with runs as ranges, e.g. `42, 100-102`.
+fn number_ranges(numbers: &[u64]) -> String {
+    let mut ranges: Vec<(u64, u64)> = Vec::new();
+    for &number in numbers {
+        match ranges.last_mut() {
+            Some((_, last)) if *last + 1 == number => *last = number,
+            _ => ranges.push((number, number)),
         }
     }
+    ranges
+        .iter()
+        .map(|&(first, last)| {
+            if first == last {
+                first.to_string()
+            } else {
+                format!("{first}-{last}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The checks of one entry, with its errors naming the entry as their Project Entity.
@@ -198,7 +285,6 @@ struct EntryCheck<'a> {
     id: &'a str,
     /// Kind and ID, e.g. `Layer layer-001`.
     subject: String,
-    pens: &'a PenNumbers,
     diagnostics: &'a mut Vec<ValidationDiagnostic>,
 }
 
@@ -231,6 +317,24 @@ impl EntryCheck<'_> {
         }
     }
 
+    /// Like [`Self::boolean`], but `field` may be missing: then it has its standard value.
+    fn optional_boolean(&mut self, entry: &Value, field: &str) {
+        if entry.get(field).is_some() {
+            self.boolean(entry, field);
+        }
+    }
+
+    /// `field` may be missing: then it has its standard value. Otherwise it is a whole number
+    /// of at least 0.
+    fn optional_whole_number(&mut self, entry: &Value, field: &str) {
+        if entry
+            .get(field)
+            .is_some_and(|value| value.as_u64().is_none())
+        {
+            self.error(format_args!("{field} must be a whole number of at least 0"));
+        }
+    }
+
     /// `field` is a number within `low..=high`.
     fn number_in(&mut self, entry: &Value, field: &str, low: f64, high: f64) {
         let valid = entry
@@ -250,26 +354,18 @@ impl EntryCheck<'_> {
         }
     }
 
-    /// A pen number in `field`, which may be `null` if `nullable`, and in the Pen Set.
+    /// A pen number in `field`, which may be `null` if `nullable`.
     fn pen(&mut self, entry: &Value, field: &str, nullable: bool) {
         let value = entry.get(field).unwrap_or(&Value::Null);
         if nullable && value.is_null() {
             return;
         }
-        let Some(number) = pen_number(value) else {
+        if pen_number(value).is_none() {
             if nullable {
                 self.error(format_args!("{field} must be a pen number or null"));
             } else {
                 self.error(format_args!("{field} must be a pen number"));
             }
-            return;
-        };
-        if let Some(message) = self.pens.missing(&self.subject, field, number) {
-            self.diagnostics.push(ValidationDiagnostic::entity_error(
-                self.record,
-                Some(self.id),
-                message,
-            ));
         }
     }
 
@@ -288,6 +384,42 @@ impl EntryCheck<'_> {
             }
             Some(_) => {}
         }
+    }
+
+    /// The entry of `kind` that `field` names, if it exists, is for the use `use_with`
+    /// (#181); [`Self::reference`] reports a missing one.
+    fn used_with(&mut self, entry: &Value, field: &str, kind: CadAttributeKind, use_with: &str) {
+        if let Some(target) = string_field(entry, field)
+            && let Some(message) = not_used_with(self.snapshot, target, kind, use_with)
+        {
+            self.error(format_args!("{field} {message}"));
+        }
+    }
+
+    /// `field` may be missing: then it is `""`, the top. Otherwise it is a path of folders
+    /// with „/“ and no empty part, like „Tragwerk/Wände“, or `""`.
+    fn optional_path(&mut self, entry: &Value, field: &str) {
+        let valid =
+            |path: &str| path.is_empty() || path.split('/').all(|part| !part.trim().is_empty());
+        if entry
+            .get(field)
+            .is_some_and(|value| !value.as_str().is_some_and(valid))
+        {
+            self.error(format_args!(
+                r#"{field} must be a path like "Tragwerk/Wände""#
+            ));
+        }
+    }
+
+    /// A Layer: `visible`, `wireframe` (standard `false`), `intersectionGroup` (#173, standard
+    /// 1), `locked` (#171, standard `false`: open) and `folder` (#174, standard `""`: at the
+    /// top).
+    fn layer(&mut self, entry: &Value) {
+        self.boolean(entry, "visible");
+        self.optional_boolean(entry, "wireframe");
+        self.optional_whole_number(entry, "intersectionGroup");
+        self.optional_boolean(entry, "locked");
+        self.optional_path(entry, "folder");
     }
 
     fn pen_set(&mut self, entry: &Value) {
@@ -315,6 +447,16 @@ impl EntryCheck<'_> {
                     "pen {number} width must be a number greater than zero"
                 ));
             }
+            if pen.get("description").is_some_and(|text| !text.is_string()) {
+                self.error(format_args!("pen {number} description must be a string"));
+            }
+        }
+        let missing: Vec<u64> = (1..=255).filter(|number| !seen.contains(number)).collect();
+        if !missing.is_empty() {
+            self.error(format_args!(
+                "lacks pen numbers {} (every Pen Set has the pens 1 to 255)",
+                number_ranges(&missing)
+            ));
         }
     }
 
@@ -378,6 +520,28 @@ impl EntryCheck<'_> {
         for field in ["roughness", "metalness", "transparency"] {
             self.number_in(entry, field, 0.0, 1.0);
         }
+        self.optional_boolean(entry, "textureAlpha");
+        self.emission(entry);
+    }
+
+    /// The optional `emission` of a Surface: an object with `color` and a `strength` of at
+    /// least 0 (#188).
+    fn emission(&mut self, entry: &Value) {
+        let Some(emission) = entry.get("emission") else {
+            return;
+        };
+        if !emission.is_object() {
+            self.error("emission must be an object with color and strength");
+            return;
+        }
+        self.color(emission, "color", "emission.");
+        let strength_valid = emission
+            .get("strength")
+            .and_then(Value::as_f64)
+            .is_some_and(|strength| strength.is_finite() && strength >= 0.0);
+        if !strength_valid {
+            self.error("emission.strength must be a number of at least 0");
+        }
     }
 
     fn building_material(&mut self, entry: &Value) {
@@ -400,10 +564,34 @@ impl EntryCheck<'_> {
                 self.error("physical values must be numbers of at least 0");
             }
         }
+        self.environmental(entry);
         self.reference(entry, "cutHatchRef", CadAttributeKind::HatchPattern, "");
+        self.used_with(entry, "cutHatchRef", CadAttributeKind::HatchPattern, "cut");
         self.reference(entry, "surfaceRef", CadAttributeKind::Surface, "");
         self.pen(entry, "cutForegroundPen", false);
         self.pen(entry, "cutBackgroundPen", true);
+    }
+
+    /// The optional environmental values of a Building Material (#183), e.g.
+    /// `environmental.embodiedCarbon`, each a number of at least 0 like the physical ones.
+    fn environmental(&mut self, entry: &Value) {
+        let Some(environmental) = entry.get("environmental") else {
+            return;
+        };
+        let Some(values) = environmental.as_object() else {
+            self.error("environmental must be an object of numbers of at least 0");
+            return;
+        };
+        for (key, value) in values {
+            if !value
+                .as_f64()
+                .is_some_and(|value| value.is_finite() && value >= 0.0)
+            {
+                self.error(format_args!(
+                    "environmental.{key} must be a number of at least 0"
+                ));
+            }
+        }
     }
 
     fn assembly(&mut self, entry: &Value) {
@@ -425,8 +613,18 @@ impl EntryCheck<'_> {
                     "{prefix}thickness must be a number greater than zero"
                 ));
             }
-            if !layer.get("core").is_some_and(Value::is_boolean) {
-                self.error(format_args!("{prefix}core must be true or false"));
+            // `core` of M3 instead of `kind`: „CAD-Attribute ergänzen“ replaces it (#179).
+            if string_field(layer, "kind")
+                .and_then(LayerKind::from_value)
+                .is_none()
+            {
+                if layer.get("kind").is_none() && layer.get("core").is_some() {
+                    self.error(format_args!(
+                        "{prefix}has core instead of kind (core, other or finish)"
+                    ));
+                } else {
+                    self.error(format_args!("{prefix}kind must be core, other or finish"));
+                }
             }
             self.reference(
                 layer,
@@ -434,6 +632,91 @@ impl EntryCheck<'_> {
                 CadAttributeKind::BuildingMaterial,
                 &prefix,
             );
+            self.layer_lines(layer, &prefix);
+            // Missing is global, like at the wall (#195).
+            if layer
+                .get(HATCH_ORIENTATION)
+                .is_some_and(|orientation| !is_hatch_orientation(orientation))
+            {
+                self.error(format_args!(
+                    "{prefix}{HATCH_ORIENTATION} must be global or element"
+                ));
+            }
+        }
+    }
+
+    /// The optional pens and Line Types of an Assembly layer's boundary to the next layer and
+    /// of its end lines (#180): each a pen number or the ID of a Line Type.
+    fn layer_lines(&mut self, layer: &Value, prefix: &str) {
+        for field in [
+            "boundaryPen",
+            "boundaryLineTypeRef",
+            "endPen",
+            "endLineTypeRef",
+        ] {
+            let Some(value) = layer.get(field) else {
+                continue;
+            };
+            if field.ends_with("Pen") {
+                if pen_number(value).is_none() {
+                    self.error(format_args!("{prefix}{field} must be a pen number"));
+                }
+            } else {
+                self.reference(layer, field, CadAttributeKind::LineType, prefix);
+            }
+        }
+    }
+
+    /// `useWith` of an entry of `kind` that has uses (see [`CadAttributeKind::uses`]) is
+    /// missing, or a list of at least one of them (#181).
+    fn use_with(&mut self, entry: &Value, kind: CadAttributeKind) {
+        let uses = kind.uses();
+        let Some(field) = entry.get("useWith").filter(|_| !uses.is_empty()) else {
+            return;
+        };
+        let named = field.as_array().map(Vec::as_slice).unwrap_or_default();
+        if named.is_empty() {
+            self.error(format_args!(
+                "useWith must name at least one of {}",
+                uses.join(", ")
+            ));
+        }
+        for value in named {
+            if !value.as_str().is_some_and(|value| uses.contains(&value)) {
+                let value = value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_string);
+                self.error(format_args!(
+                    "useWith {value} is none of {}",
+                    uses.join(", ")
+                ));
+            }
+        }
+    }
+
+    /// A Line Type (#178): `kind` `solid` or `dashed`, with `dashed` a non-empty list of
+    /// `dashes` whose `dash` and `gap` are greater than zero, and `scale` `paper` or `model`,
+    /// missing for `paper`. Dashes beside `solid` do nothing.
+    fn line_type(&mut self, entry: &Value) {
+        match string_field(entry, "kind") {
+            Some("solid") => {}
+            Some("dashed") => {
+                let valid = entry
+                    .get("dashes")
+                    .and_then(Value::as_array)
+                    .is_some_and(|dashes| !dashes.is_empty() && dashes.iter().all(is_dash));
+                if !valid {
+                    self.error(
+                        "dashes must be a non-empty list of dashes with dash and gap greater than zero",
+                    );
+                }
+            }
+            _ => self.error("kind must be solid or dashed"),
+        }
+        if entry.get("scale").is_some()
+            && !matches!(string_field(entry, "scale"), Some("paper" | "model"))
+        {
+            self.error("scale must be paper or model");
         }
     }
 
@@ -486,6 +769,46 @@ impl EntryCheck<'_> {
             }
         }
     }
+
+    /// `layers` is a list of Layers `{layerRef, visible, locked, wireframe,
+    /// intersectionGroup}`, each named once (#176). A Layer the project lacks is only a
+    /// warning: applying the combination passes over it.
+    fn layer_combination(&mut self, entry: &Value) {
+        let Some(layers) = entry.get("layers").and_then(Value::as_array) else {
+            self.error("layers must be a list of Layers");
+            return;
+        };
+        let mut named = BTreeSet::new();
+        for (index, layer) in layers.iter().enumerate() {
+            let prefix = format!("layer {} ", index + 1);
+            match string_field(layer, "layerRef") {
+                None => self.error(format_args!("{prefix}layerRef must be the ID of a Layer")),
+                Some(target) if !named.insert(target) => self.error(format_args!(
+                    "{prefix}layerRef names Layer {target} a second time"
+                )),
+                Some(target) if !resolves(self.snapshot, target, CadAttributeKind::Layer) => {
+                    self.warning(format_args!(
+                        "{prefix}layerRef references missing Layer {target}"
+                    ));
+                }
+                Some(_) => {}
+            }
+            for field in ["visible", "locked", "wireframe"] {
+                if !layer.get(field).is_some_and(Value::is_boolean) {
+                    self.error(format_args!("{prefix}{field} must be true or false"));
+                }
+            }
+            if layer
+                .get("intersectionGroup")
+                .and_then(Value::as_u64)
+                .is_none()
+            {
+                self.error(format_args!(
+                    "{prefix}intersectionGroup must be a whole number of at least 0"
+                ));
+            }
+        }
+    }
 }
 
 /// `#rrggbb` with hexadecimal digits.
@@ -493,6 +816,15 @@ fn is_color(color: &str) -> bool {
     color.len() == 7
         && color.starts_with('#')
         && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// A dash of a Line Type: `dash` and `gap` numbers above zero.
+fn is_dash(dash: &Value) -> bool {
+    ["dash", "gap"].into_iter().all(|field| {
+        dash.get(field)
+            .and_then(Value::as_f64)
+            .is_some_and(|length| length.is_finite() && length > 0.0)
+    })
 }
 
 /// A line family of a Hatch Pattern: `angle` and `offset` numbers, `spacing` above zero.

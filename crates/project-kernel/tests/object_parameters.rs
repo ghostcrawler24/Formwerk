@@ -138,6 +138,19 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             ("materialRef", ParameterGroup::Structure),
             ("assemblyRef", ParameterGroup::Structure),
             ("layerRef", ParameterGroup::Display),
+            ("hatchOrientation", ParameterGroup::Display),
+            ("cutContourPen", ParameterGroup::Display),
+            ("cutContourLineTypeRef", ParameterGroup::Display),
+            ("boundaryPen", ParameterGroup::Display),
+            ("boundaryLineTypeRef", ParameterGroup::Display),
+            ("surface", ParameterGroup::Surfaces),
+            ("separateSides", ParameterGroup::Surfaces),
+            ("sideSurfaces.left", ParameterGroup::Surfaces),
+            ("sideSurfaces.right", ParameterGroup::Surfaces),
+            ("sideSurfaces.start", ParameterGroup::Surfaces),
+            ("sideSurfaces.end", ParameterGroup::Surfaces),
+            ("sideSurfaces.top", ParameterGroup::Surfaces),
+            ("sideSurfaces.bottom", ParameterGroup::Surfaces),
         ]
     );
     let parameter = |key: &str| list.iter().find(|parameter| parameter.key == key).unwrap();
@@ -290,6 +303,22 @@ fn the_values_of_a_wall_come_from_its_record() {
             ("materialRef".to_string(), None),
             ("assemblyRef".to_string(), None),
             ("layerRef".to_string(), Some(text("layer-001"))),
+            ("hatchOrientation".to_string(), Some(text("global"))),
+            ("cutContourPen".to_string(), Some(number(1.0))),
+            ("cutContourLineTypeRef".to_string(), None),
+            ("boundaryPen".to_string(), None),
+            ("boundaryLineTypeRef".to_string(), None),
+            ("surface".to_string(), None),
+            (
+                "separateSides".to_string(),
+                Some(ParameterValue::Switch(false))
+            ),
+            ("sideSurfaces.left".to_string(), None),
+            ("sideSurfaces.right".to_string(), None),
+            ("sideSurfaces.start".to_string(), None),
+            ("sideSurfaces.end".to_string(), None),
+            ("sideSurfaces.top".to_string(), None),
+            ("sideSurfaces.bottom".to_string(), None),
         ]
     );
     let wall_002 = values("wall-002");
@@ -816,6 +845,11 @@ fn the_standard_values_of_the_wall_tool_are_those_of_the_kernel_on_the_layer_wan
     assert_eq!(value("layerRef"), Some(text("layer-001")));
     assert_eq!(value("assemblyRef"), None);
     assert_eq!(value("topStorey"), None);
+    assert_eq!(
+        value("separateSides"),
+        Some(ParameterValue::Switch(false)),
+        "all sides alike (#196)"
+    );
     assert_eq!(tool_standard_values(&snapshot, "roof"), None);
 }
 

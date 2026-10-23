@@ -189,11 +189,12 @@ impl Pen {
     }
 }
 
-/// The readable pens (a pen number, a `color` string and a numeric `width`) of the first
-/// Pen Set in `cad/pen-sets.json`, the one that holds in M3, in its order.
-pub fn derive_pens(snapshot: &ProjectSnapshot) -> Vec<Pen> {
+/// The readable pens (a pen number, a `color` string and a numeric `width`) of the Pen Set
+/// `pen_set_id` in `cad/pen-sets.json`, in its order: the one a floor plan is drawn with
+/// (#185). Without an ID those of the first Pen Set, with an ID that is no Pen Set none.
+pub fn derive_pens(snapshot: &ProjectSnapshot, pen_set_id: Option<&str>) -> Vec<Pen> {
     entries_of(snapshot, CadAttributeKind::PenSet)
-        .next()
+        .find(|(id, _)| pen_set_id.is_none_or(|chosen| *id == chosen))
         .and_then(|(_, json)| json.get("pens")?.as_array())
         .into_iter()
         .flatten()

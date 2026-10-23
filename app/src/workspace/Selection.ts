@@ -2,9 +2,12 @@ import { useMemo, useState } from "react";
 
 import type { PreviewShape, ViewportDrag } from "../viewport";
 
-/** What the selection needs of a scene: the IDs of the components it shows. */
+/**
+ * What the selection needs of a scene: the IDs of the components it shows, and whether each
+ * is on a locked Layer (#171), which no selection takes.
+ */
 export interface SelectableScene {
-  readonly meshes: readonly { readonly entityId: string }[];
+  readonly meshes: readonly { readonly entityId: string; readonly locked?: boolean }[];
 }
 
 /**
@@ -52,6 +55,11 @@ export interface Selection {
   /** Selects nothing and drops a rectangle being dragged. Whether something was selected. */
   readonly clear: () => boolean;
   /**
+   * Those of `entityIds` a selection may take: all but the components on a locked Layer
+   * (#171), e.g. of those under the pointer that Tab steps through.
+   */
+  readonly selectable: (entityIds: readonly string[]) => string[];
+  /**
    * Selects those of `entityIds` the scene shows, e.g. the hits of „nach Kriterien
    * auswählen“: instead of the selection (`"replace"`, the default), in addition to it
    * (`"add"`) or takes them out of it (`"remove"`).
@@ -78,6 +86,8 @@ const NOTHING: ReadonlySet<string> = new Set();
  * next action applies to. It is no part of the project; selecting calls no backend and is
  * no Undo Step. It lives as long as the calling component; when `scene` changes, only the
  * IDs it still shows stay selected. A rectangle selects by `method`, by default „berührt“.
+ * A component on a locked Layer (#171) is never selected: a click on it is a click beside
+ * every component, a rectangle, {@link Selection.select} and the next scene leave it out.
  */
 export function useSelection(
   scene: SelectableScene,
@@ -104,7 +114,8 @@ export function useSelection(
     ids,
     hint:
       ids.size === 0 ? null : ids.size === 1 ? [...ids][0] : `${ids.size} Bauteile ausgewählt`,
-    click: (entityId, shift) => {
+    click: (clicked, shift) => {
+      const entityId = clicked !== null && lockedIn(scene).has(clicked) ? null : clicked;
       if (!shift) {
         setIds(entityId === null ? NOTHING : new Set([entityId]));
       } else if (entityId !== null) {
@@ -114,7 +125,10 @@ export function useSelection(
     drag: (drag) => {
       setRectangle(drag.kind === "move" ? drag.corners : null);
       if (drag.kind === "end") {
-        const hit = method === "contained" ? drag.containedEntityIds : drag.entityIds;
+        const hit = unlocked(
+          method === "contained" ? drag.containedEntityIds : drag.entityIds,
+          scene,
+        );
         setIds((current) => (drag.shift ? added(current, hit) : added(NOTHING, hit)));
       }
     },
@@ -131,6 +145,7 @@ export function useSelection(
       );
     },
     selectNew: (entityIds) => setIds(new Set(entityIds)),
+    selectable: (entityIds) => unlocked(entityIds, scene),
   };
 }
 
@@ -160,9 +175,23 @@ function toggled(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
   return next;
 }
 
-/** Those of `ids` that `scene` shows; `ids` itself if it shows all of them. */
+/**
+ * Those of `ids` that `scene` shows and that are not on a locked Layer; `ids` itself if
+ * that is all of them.
+ */
 function shownIn(ids: ReadonlySet<string>, scene: SelectableScene): ReadonlySet<string> {
   const shown = new Set(scene.meshes.map((mesh) => mesh.entityId));
-  const kept = [...ids].filter((id) => shown.has(id));
+  const kept = unlocked([...ids], scene).filter((id) => shown.has(id));
   return kept.length === ids.size ? ids : new Set(kept);
+}
+
+/** The IDs of the components of `scene` on a locked Layer (#171). */
+function lockedIn(scene: SelectableScene): ReadonlySet<string> {
+  return new Set(scene.meshes.filter((mesh) => mesh.locked === true).map((mesh) => mesh.entityId));
+}
+
+/** Those of `ids` that are not on a locked Layer of `scene`. */
+function unlocked(ids: readonly string[], scene: SelectableScene): string[] {
+  const locked = lockedIn(scene);
+  return ids.filter((id) => !locked.has(id));
 }

@@ -11,7 +11,7 @@ import { findToolButton, snapButton, toolButton } from "./shellButtons";
  * Rechtsklick-Menü am Bauteil (#84): ein Rechtsklick auf ein Bauteil öffnet am Zeiger
  * *Löschen*, *Bezugsseite*, *Schnittpunkt* (seit #151) und *Eigenschaften* (öffnet seit #96
  * den Einstellungsdialog aus M3), seit #142 auch *Alle gleichen auswählen* (siehe
- * `select-same.test.tsx`);
+ * `select-same.test.tsx`), seit #175 die Layer-Einträge (siehe `layer-context-menu.test.tsx`);
  * eine begonnene Aktion
  * bricht er ab wie Escape, ohne Menü.
  */
@@ -117,6 +117,9 @@ test("a right click on a wall not selected selects it and opens the menu at the 
     "Alle gleichen auswählen: gleicher Typ",
     "Alle gleichen auswählen: gleicher Aufbau",
     "Alle gleichen auswählen: gleicher Layer",
+    "Layer ausblenden",
+    "Layer sperren",
+    "Alle anderen Layer ausblenden",
   ]);
   expect(within(menu).getByRole("menuitem", { name: "Eigenschaften" })).not.toHaveAttribute(
     "aria-disabled",
@@ -329,7 +332,7 @@ test("the arrow keys move between the entries and go round at the ends, Enter ru
   press("ArrowUp");
   expect(entry("Löschen")).toHaveFocus();
   press("ArrowUp");
-  expect(entry("Alle gleichen auswählen: gleicher Layer")).toHaveFocus();
+  expect(entry("Alle anderen Layer ausblenden")).toHaveFocus();
   press("ArrowDown");
   expect(entry("Löschen")).toHaveFocus();
   press("ArrowDown");

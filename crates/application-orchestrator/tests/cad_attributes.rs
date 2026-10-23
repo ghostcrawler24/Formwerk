@@ -51,7 +51,11 @@ fn the_layers_come_with_their_parameter_list_values_and_usages() {
             .collect::<Vec<_>>(),
         [
             ("name", ParameterKind::Text),
-            ("visible", ParameterKind::Switch)
+            ("visible", ParameterKind::Switch),
+            ("wireframe", ParameterKind::Switch),
+            ("intersectionGroup", ParameterKind::Integer),
+            ("locked", ParameterKind::Switch),
+            ("folder", ParameterKind::Text),
         ]
     );
     assert_eq!(layers.entries.len(), 1);
@@ -69,6 +73,14 @@ fn the_layers_come_with_their_parameter_list_values_and_usages() {
         value: Some(ParameterValue::Text("Neuer Layer".to_string())),
         varied: false,
     }));
+    // The fixture's Layer has no `locked`: open, like a new one (#171).
+    let open = ObjectParameter {
+        key: "locked".to_string(),
+        value: Some(ParameterValue::Switch(false)),
+        varied: false,
+    };
+    assert!(wand.values.contains(&open));
+    assert!(layers.new_values.contains(&open));
 }
 
 #[test]
@@ -191,8 +203,28 @@ fn the_layers_of_an_assembly_come_as_rows_of_a_table_with_its_columns() {
         [
             ("materialRef", ParameterKind::CadAttribute),
             ("thickness", ParameterKind::Length),
-            ("core", ParameterKind::Switch)
+            ("kind", ParameterKind::Choice),
+            // The boundary and end lines of the layer (#180).
+            ("boundaryPen", ParameterKind::Pen),
+            ("boundaryLineTypeRef", ParameterKind::CadAttribute),
+            ("endPen", ParameterKind::Pen),
+            ("endLineTypeRef", ParameterKind::CadAttribute),
+            // The orientation of its cut hatch (#195).
+            ("hatchOrientation", ParameterKind::Choice)
         ]
+    );
+    assert_eq!(
+        layers.columns[2]
+            .options
+            .iter()
+            .map(|option| (option.value.as_str(), option.label.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("core", "Kern"),
+            ("other", "andere Schicht"),
+            ("finish", "Endbearbeitung")
+        ],
+        "the Schichtart of a layer (#179)"
     );
     assert_eq!(
         layers.columns[0]
@@ -267,22 +299,32 @@ fn a_changed_pen_or_hatch_pattern_changes_the_floor_plan_without_the_engine() {
     let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
     let built_before = engine.built_walls().len();
-    let pen = |number: f64, color: &str, width: f64| {
-        vec![
-            set("number", ParameterValue::Number(number)),
-            set("color", ParameterValue::Text(color.to_string())),
-            set("width", ParameterValue::Number(width)),
-        ]
+    // All 255 pens, pen 1 red and 0.5 mm wide.
+    let attributes = orchestrator.cad_attributes().unwrap();
+    let Some(ParameterValue::Rows(mut pens)) = attributes
+        .iter()
+        .find(|list| list.kind == CadAttributeKind::PenSet)
+        .and_then(|list| {
+            list.entries[0]
+                .values
+                .iter()
+                .find(|value| value.key == "pens")
+        })
+        .and_then(|value| value.value.clone())
+    else {
+        panic!("the Pen Set has pens");
     };
+    pens[0] = vec![
+        set("number", ParameterValue::Number(1.0)),
+        set("color", ParameterValue::Text("#ff0000".to_string())),
+        set("width", ParameterValue::Number(0.5)),
+    ];
 
     let changed = orchestrator
         .change_cad_attributes(&[
             CadAttributeEdit::Change {
                 id: "pen-set-001".to_string(),
-                settings: vec![set(
-                    "pens",
-                    ParameterValue::Rows(vec![pen(1.0, "#ff0000", 0.5), pen(9.0, "#ffffff", 0.1)]),
-                )],
+                settings: vec![set("pens", ParameterValue::Rows(pens))],
             },
             CadAttributeEdit::Change {
                 id: "hatch-diagonal".to_string(),
@@ -307,6 +349,86 @@ fn a_changed_pen_or_hatch_pattern_changes_the_floor_plan_without_the_engine() {
         .find(|pattern| pattern.id == "hatch-diagonal")
         .unwrap();
     assert_eq!(diagonal.opacity, 50.0);
+}
+
+#[test]
+fn a_new_pen_set_starts_from_one_of_the_supplied_ones() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    let attributes = orchestrator.cad_attributes().unwrap();
+    let pen_sets = attributes
+        .iter()
+        .find(|list| list.kind == CadAttributeKind::PenSet)
+        .unwrap();
+    assert_eq!(
+        pen_sets
+            .supplied
+            .iter()
+            .map(|supplied| supplied.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Standard", "Graustufen", "Entwurf"]
+    );
+    assert!(
+        attributes
+            .iter()
+            // The Surfaces bring the Oberflächen-Katalog (#189).
+            .filter(|list| !matches!(
+                list.kind,
+                CadAttributeKind::PenSet | CadAttributeKind::Surface
+            ))
+            .all(|list| list.supplied.is_empty())
+    );
+    let settings = pen_sets.supplied[1]
+        .values
+        .iter()
+        .map(|value| ParameterSetting {
+            key: value.key.clone(),
+            value: value.value.clone(),
+        })
+        .collect();
+
+    let created = orchestrator
+        .change_cad_attributes(&[CadAttributeEdit::Create {
+            kind: CadAttributeKind::PenSet,
+            settings,
+        }])
+        .unwrap();
+
+    assert_eq!(
+        created.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        created.message
+    );
+    let attributes = orchestrator.cad_attributes().unwrap();
+    let new = attributes
+        .iter()
+        .find(|list| list.kind == CadAttributeKind::PenSet)
+        .and_then(|list| list.entries.last())
+        .unwrap();
+    assert_eq!(new.name, "Graustufen");
+    let Some(ParameterValue::Rows(pens)) = new
+        .values
+        .iter()
+        .find(|value| value.key == "pens")
+        .and_then(|value| value.value.clone())
+    else {
+        panic!("a Pen Set has pens: {:?}", new.values);
+    };
+    assert_eq!(pens.len(), 255);
+    let grey = |pen: &Vec<ParameterSetting>| match pen
+        .iter()
+        .find(|cell| cell.key == "color")
+        .and_then(|cell| cell.value.clone())
+    {
+        Some(ParameterValue::Text(color)) => {
+            color[1..3] == color[3..5] && color[3..5] == color[5..7]
+        }
+        _ => false,
+    };
+    assert!(pens.iter().all(grey), "{pens:?}");
 }
 
 #[test]

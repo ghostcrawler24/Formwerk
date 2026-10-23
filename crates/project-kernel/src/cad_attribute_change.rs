@@ -14,16 +14,23 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind};
+use crate::cad_attributes::{
+    BUILTIN_TEXTURES, CadAttributeKind, LayerKind, cad_record_text, lists_use, use_label,
+};
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
+use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
 use crate::id_counters::IdAssignment;
+use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, check_setting, json_value,
+    ParameterOption, ParameterSetting, ParameterValue, ROW, TableGrid, check_setting, json_rows,
+    json_value,
 };
+use crate::pen_sets::supplied_pen_sets;
 use crate::representation::string_field;
+use crate::side_surfaces::side_surface_ids;
+use crate::surface_catalog::surface_catalog;
 use crate::validation::RECORD_SCHEMA_VERSION;
-use crate::writing::format_project_record;
 use crate::{CadAttribute, ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// One edit of „Attribute ändern“.
@@ -51,8 +58,9 @@ const NULLABLE: [&str; 3] = ["backgroundPen", "cutBackgroundPen", "texture"];
 /// The parameter list of the entries of `kind`, in the order of the editor, with the fields
 /// of `cad/` (see `Documentation/zeichenwerkzeuge/cad-attribute.md`). A key names the field
 /// of the entry; a field inside an object or array has the path to it, with dots, e.g.
-/// `physical.density` or `textureSize.0`. Pens, line families and the layers of an
-/// Assembly are tables, a row per pen, line family or layer, in their order.
+/// `physical.density` or `textureSize.0`. Pens, line families, the layers of an Assembly
+/// and the dashes of a Line Type are tables, a row per pen, line family, layer or dash, in
+/// their order.
 ///
 /// The bounds are those of validation. A value outside them is still written if sent, and
 /// validation blocks it.
@@ -66,6 +74,8 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
         min: None,
         max: None,
         condition: None,
+        use_with: None,
+        grid: None,
     };
     let bound = |value, inclusive| Some(ParameterBound { value, inclusive });
     let within = |key: &str, label: &str, kind, low: f64, high: f64| ParameterDefinition {
@@ -79,22 +89,54 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
     };
     let pen = |key: &str, label: &str, optional| ParameterDefinition {
         optional,
-        ..within(key, label, ParameterKind::Integer, 1.0, 255.0)
+        ..within(key, label, ParameterKind::Pen, 1.0, 255.0)
     };
     let mut list = vec![parameter("name", "Name", ParameterKind::Text)];
     match kind {
         CadAttributeKind::Layer => {
             list.push(parameter("visible", "Sichtbar", ParameterKind::Switch));
+            list.push(parameter(
+                "wireframe",
+                "3D als Drahtmodell",
+                ParameterKind::Switch,
+            ));
+            list.push(ParameterDefinition {
+                min: bound(0.0, true),
+                ..parameter(
+                    "intersectionGroup",
+                    "Verschneidungsgruppe",
+                    ParameterKind::Integer,
+                )
+            });
+            list.push(parameter("locked", "Gesperrt", ParameterKind::Switch));
+            // Empty: at the top (#174).
+            list.push(ParameterDefinition {
+                optional: true,
+                ..parameter("folder", "Ordner", ParameterKind::Text)
+            });
         }
-        CadAttributeKind::PenSet => list.push(parameter(
-            "pens",
-            "Stifte",
-            ParameterKind::Table(vec![
-                within("number", "Nummer", ParameterKind::Integer, 1.0, 255.0),
-                parameter("color", "Farbe", ParameterKind::Color),
-                positive("width", "Dicke (mm)", ParameterKind::Number),
-            ]),
-        )),
+        CadAttributeKind::PenSet => list.push(ParameterDefinition {
+            // The pens 1–255, each once (#184), as a grid of their colours (#185).
+            grid: Some(TableGrid {
+                label: "number".to_string(),
+                color: "color".to_string(),
+                title: "description".to_string(),
+            }),
+            ..parameter(
+                "pens",
+                "Stifte",
+                ParameterKind::Table(vec![
+                    within("number", "Nummer", ParameterKind::Integer, 1.0, 255.0),
+                    parameter("color", "Farbe", ParameterKind::Color),
+                    positive("width", "Dicke (mm)", ParameterKind::Number),
+                    // Empty by default (#184).
+                    ParameterDefinition {
+                        optional: true,
+                        ..parameter("description", "Beschreibung", ParameterKind::Text)
+                    },
+                ]),
+            )
+        }),
         CadAttributeKind::HatchPattern => list.extend([
             parameter(
                 "kind",
@@ -162,6 +204,20 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
             },
             positive("textureSize.0", "Texturbreite", ParameterKind::Length),
             positive("textureSize.1", "Texturhöhe", ParameterKind::Length),
+            ParameterDefinition {
+                // Off without the field; only with a texture, whose alpha it takes.
+                optional: true,
+                condition: Some(ParameterCondition {
+                    key: "texture".to_string(),
+                    values: vec![None],
+                    negated: true,
+                }),
+                ..parameter(
+                    "textureAlpha",
+                    "Transparenz aus der Textur",
+                    ParameterKind::Switch,
+                )
+            },
             within("roughness", "Rauheit", ParameterKind::Number, 0.0, 1.0),
             within("metalness", "Metall", ParameterKind::Number, 0.0, 1.0),
             within(
@@ -171,6 +227,16 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 0.0,
                 1.0,
             ),
+            // Without both the Surface does not glow (#188).
+            ParameterDefinition {
+                optional: true,
+                ..parameter("emission.color", "Leuchtfarbe", ParameterKind::Color)
+            },
+            ParameterDefinition {
+                optional: true,
+                min: bound(0.0, true),
+                ..parameter("emission.strength", "Leuchtstärke", ParameterKind::Number)
+            },
         ]),
         CadAttributeKind::BuildingMaterial => {
             let physical = |key: &str, label: &str| ParameterDefinition {
@@ -179,11 +245,14 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 ..parameter(key, label, ParameterKind::Number)
             };
             list.extend([
-                parameter(
-                    "cutHatchRef",
-                    "Schnittschraffur",
-                    ParameterKind::CadAttribute(CadAttributeKind::HatchPattern),
-                ),
+                ParameterDefinition {
+                    use_with: Some("cut".to_string()),
+                    ..parameter(
+                        "cutHatchRef",
+                        "Schnittschraffur",
+                        ParameterKind::CadAttribute(CadAttributeKind::HatchPattern),
+                    )
+                },
                 pen("cutForegroundPen", "Vordergrundstift", false),
                 pen("cutBackgroundPen", "Hintergrundstift", true),
                 parameter(
@@ -201,6 +270,13 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 physical("physical.conductivity", "Wärmeleitfähigkeit (W/mK)"),
                 physical("physical.density", "Rohdichte (kg/m³)"),
                 physical("physical.heatCapacity", "Wärmekapazität (J/kgK)"),
+                // The environmental values are optional numbers of at least 0 like the
+                // physical ones (#183).
+                physical("environmental.embodiedEnergy", "Graue Energie (MJ/kg)"),
+                physical(
+                    "environmental.embodiedCarbon",
+                    "CO₂-Äquivalent (kg CO₂-eq/kg)",
+                ),
             ]);
         }
         CadAttributeKind::Assembly => list.push(parameter(
@@ -213,9 +289,88 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                     ParameterKind::CadAttribute(CadAttributeKind::BuildingMaterial),
                 ),
                 positive("thickness", "Dicke", ParameterKind::Length),
-                parameter("core", "Kern", ParameterKind::Switch),
+                parameter(
+                    "kind",
+                    "Schichtart",
+                    ParameterKind::Choice(
+                        LayerKind::ALL
+                            .into_iter()
+                            .map(|kind| ParameterOption::new(kind.value(), layer_kind_label(kind)))
+                            .collect(),
+                    ),
+                ),
+                // The boundary to the next layer and the end lines at a free end (#180);
+                // without a pen the wall's contour pen, without a Line Type solid.
+                pen("boundaryPen", "Stift der Schichtlinie", true),
+                ParameterDefinition {
+                    optional: true,
+                    ..parameter(
+                        "boundaryLineTypeRef",
+                        "Linientyp der Schichtlinie",
+                        ParameterKind::CadAttribute(CadAttributeKind::LineType),
+                    )
+                },
+                pen("endPen", "Stift der Endlinie", true),
+                ParameterDefinition {
+                    optional: true,
+                    ..parameter(
+                        "endLineTypeRef",
+                        "Linientyp der Endlinie",
+                        ParameterKind::CadAttribute(CadAttributeKind::LineType),
+                    )
+                },
+                // The orientation of the layer's cut hatch (#195); empty is global.
+                ParameterDefinition {
+                    optional: true,
+                    ..parameter(
+                        HATCH_ORIENTATION,
+                        "Ausrichtung der Schnittschraffur",
+                        ParameterKind::Choice(
+                            HatchOrientation::ALL
+                                .map(|orientation| {
+                                    ParameterOption::new(orientation.key(), orientation.label())
+                                })
+                                .to_vec(),
+                        ),
+                    )
+                },
             ]),
         )),
+        CadAttributeKind::LineType => list.extend([
+            parameter(
+                "kind",
+                "Art",
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("solid", "Durchgezogen"),
+                    ParameterOption::new("dashed", "Gestrichelt"),
+                ]),
+            ),
+            ParameterDefinition {
+                // Without dashes while solid.
+                optional: true,
+                condition: Some(ParameterCondition {
+                    key: "kind".to_string(),
+                    values: vec![Some(ParameterValue::Text("dashed".to_string()))],
+                    negated: false,
+                }),
+                ..parameter(
+                    "dashes",
+                    "Striche",
+                    ParameterKind::Table(vec![
+                        positive("dash", "Strich", ParameterKind::Number),
+                        positive("gap", "Lücke", ParameterKind::Number),
+                    ]),
+                )
+            },
+            parameter(
+                "scale",
+                "Gebunden an",
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("paper", "Papier (mm)"),
+                    ParameterOption::new("model", "Modell (m)"),
+                ]),
+            ),
+        ]),
         CadAttributeKind::CriteriaSet => {
             let field_labels: [&str; CRITERION_FIELDS.len()] = [
                 "Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name",
@@ -249,9 +404,43 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 ]),
             ));
         }
+        // A row per Layer with its four values, like the Layer itself (#176).
+        CadAttributeKind::LayerCombination => list.push(parameter(
+            "layers",
+            "Layer",
+            ParameterKind::Table(vec![
+                parameter(
+                    "layerRef",
+                    "Layer",
+                    ParameterKind::CadAttribute(CadAttributeKind::Layer),
+                ),
+                parameter("visible", "Sichtbar", ParameterKind::Switch),
+                parameter("locked", "Gesperrt", ParameterKind::Switch),
+                parameter("wireframe", "Drahtmodell", ParameterKind::Switch),
+                ParameterDefinition {
+                    min: bound(0.0, true),
+                    ..parameter(
+                        "intersectionGroup",
+                        "Verschneidungsgruppe",
+                        ParameterKind::Integer,
+                    )
+                },
+            ]),
+        )),
     }
+    // „Verwenden mit“: a switch per use, which `write` turns into the list `useWith`.
+    list.extend(kind.uses().iter().map(|use_with| {
+        parameter(
+            &format!("{USE_WITH}.{use_with}"),
+            use_label(use_with),
+            ParameterKind::Switch,
+        )
+    }));
     list
 }
+
+/// The field of the uses of a Hatch Pattern or Assembly (see [`CadAttributeKind::uses`]).
+const USE_WITH: &str = "useWith";
 
 /// The label of the supplied texture `name`, e.g. „Dämmung“ for `daemmung`.
 fn texture_label(name: &str) -> &'static str {
@@ -262,13 +451,25 @@ fn texture_label(name: &str) -> &'static str {
         "holz" => "Holz",
         "daemmung" => "Dämmung",
         "metall" => "Metall",
+        "lochblech" => "Lochblech",
+        "gitterrost" => "Gitterrost",
         _ => "Textur",
+    }
+}
+
+/// The label of the Schichtart `kind` in the editor, e.g. „Endbearbeitung“ for `finish`.
+fn layer_kind_label(kind: LayerKind) -> &'static str {
+    match kind {
+        LayerKind::Core => "Kern",
+        LayerKind::Other => "andere Schicht",
+        LayerKind::Finish => "Endbearbeitung",
     }
 }
 
 /// The values of a new entry of `kind` in `snapshot`, for each parameter of its list: a
 /// valid entry, e.g. „Neuer Layer“, shown, or „Neuer Baustoff“ with the first Hatch Pattern
-/// and Surface of the project.
+/// for the cut and the first Surface of the project; a new Hatch Pattern or Assembly is for
+/// every use.
 pub fn new_cad_attribute_values(
     snapshot: &ProjectSnapshot,
     kind: CadAttributeKind,
@@ -278,6 +479,20 @@ pub fn new_cad_attribute_values(
             .cad_attributes()
             .iter()
             .find(|entry| entry.kind() == kind)
+            .map(|entry| ParameterValue::Text(entry.id().to_string()))
+    };
+    // The first entry the reference `parameter` offers, by its filter.
+    let first_for = |parameter: &ParameterDefinition, kind: CadAttributeKind| {
+        snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == kind)
+            .find(|entry| {
+                parameter
+                    .use_with
+                    .as_deref()
+                    .is_none_or(|use_with| entry.is_used_with(use_with))
+            })
             .map(|entry| ParameterValue::Text(entry.id().to_string()))
     };
     let text = |text: &str| Some(ParameterValue::Text(text.to_string()));
@@ -293,7 +508,9 @@ pub fn new_cad_attribute_values(
         CadAttributeKind::Surface => "Neue Oberfläche",
         CadAttributeKind::BuildingMaterial => "Neuer Baustoff",
         CadAttributeKind::Assembly => "Neuer Aufbau",
+        CadAttributeKind::LineType => "Neuer Linientyp",
         CadAttributeKind::CriteriaSet => "Neues Kriterien-Set",
+        CadAttributeKind::LayerCombination => "Neue Layer-Kombination",
     };
     cad_attribute_parameter_list(kind)
         .into_iter()
@@ -301,11 +518,13 @@ pub fn new_cad_attribute_values(
             value: match parameter.key.as_str() {
                 "name" => text(name),
                 "visible" => Some(ParameterValue::Switch(true)),
-                "pens" => Some(ParameterValue::Rows(vec![vec![
-                    cell("number", number(1.0)),
-                    cell("color", text("#000000")),
-                    cell("width", number(0.25)),
-                ]])),
+                "wireframe" => Some(ParameterValue::Switch(false)),
+                "intersectionGroup" => number(DEFAULT_INTERSECTION_GROUP as f64),
+                "locked" => Some(ParameterValue::Switch(false)),
+                // Every Pen Set has the pens 1–255: those of „Standard“.
+                "pens" => supplied_pen_sets()
+                    .first()
+                    .and_then(|standard| new_value_of(standard.get("pens")?, &parameter.kind)),
                 "kind" => text("solid"),
                 "scale" => text("paper"),
                 "foregroundPen" | "cutForegroundPen" => number(1.0),
@@ -314,16 +533,19 @@ pub fn new_cad_attribute_values(
                 "textureSize.0" | "textureSize.1" => number(1.0),
                 "roughness" => number(0.5),
                 "metalness" | "transparency" => number(0.0),
-                "cutHatchRef" => first(CadAttributeKind::HatchPattern),
+                "cutHatchRef" => first_for(&parameter, CadAttributeKind::HatchPattern),
                 "surfaceRef" => first(CadAttributeKind::Surface),
                 "priority" => number(500.0),
+                "layers" if kind == CadAttributeKind::LayerCombination => {
+                    Some(layer_states(snapshot))
+                }
                 "layers" => Some(ParameterValue::Rows(
                     first(CadAttributeKind::BuildingMaterial)
                         .map(|material| {
                             vec![
                                 cell("materialRef", Some(material)),
                                 cell("thickness", number(0.2)),
-                                cell("core", Some(ParameterValue::Switch(true))),
+                                cell("kind", text(LayerKind::Core.value())),
                             ]
                         })
                         .into_iter()
@@ -331,6 +553,8 @@ pub fn new_cad_attribute_values(
                 )),
                 // No criteria: every component.
                 "criteria" => Some(ParameterValue::Rows(Vec::new())),
+                // For every use.
+                key if key.starts_with("useWith.") => Some(ParameterValue::Switch(true)),
                 _ => None,
             },
             key: parameter.key,
@@ -338,35 +562,137 @@ pub fn new_cad_attribute_values(
         .collect()
 }
 
-/// The values of `entry` for each parameter of the list of its kind, in its order; `None`
-/// where the entry has none.
+/// The rows of a Layer Combination with the state of every Layer of `snapshot`, in the order
+/// of its file (#176): its ID and its four values, the standard value where it names none.
+fn layer_states(snapshot: &ProjectSnapshot) -> ParameterValue {
+    ParameterValue::Rows(
+        snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == CadAttributeKind::Layer)
+            .map(|layer| {
+                let values = cad_attribute_values(layer);
+                let value = |key: &str| {
+                    values
+                        .iter()
+                        .find(|setting| setting.key == key)
+                        .and_then(|setting| setting.value.clone())
+                };
+                let id = ParameterSetting {
+                    key: "layerRef".to_string(),
+                    value: Some(ParameterValue::Text(layer.id().to_string())),
+                };
+                std::iter::once(id)
+                    .chain(
+                        ["visible", "locked", "wireframe", "intersectionGroup"].map(|key| {
+                            ParameterSetting {
+                                key: key.to_string(),
+                                value: value(key),
+                            }
+                        }),
+                    )
+                    .collect()
+            })
+            .collect(),
+    )
+}
+
+/// The values of `entry` for each parameter of the list of its kind, in its order; where the
+/// entry has none, the standard value of the field (see [`standard_value`]) or `None`.
 pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
     cad_attribute_parameter_list(entry.kind())
         .into_iter()
         .map(|parameter| ParameterSetting {
-            value: field_at(entry.json(), &parameter.key)
-                .and_then(|value| value_of(value, &parameter.kind)),
+            value: use_with_value(entry, &parameter.key).or_else(|| {
+                field_at(entry.json(), parameter.key.split('.'))
+                    .and_then(|value| value_of(value, &parameter.kind))
+                    .or_else(|| standard_value(entry.kind(), &parameter.key))
+            }),
             key: parameter.key,
         })
         .collect()
 }
 
-/// The field at `path` (keys and array indices, separated by dots) below `json`.
-fn field_at<'v>(json: &'v Value, path: &str) -> Option<&'v Value> {
-    path.split('.').try_fold(json, |json, key| match json {
+/// The value of the switch `key` of `entry` if it is one of „Verwenden mit“
+/// (`useWith.<use>`): whether the entry is for that use, also without `useWith` (#181).
+fn use_with_value(entry: &CadAttribute, key: &str) -> Option<ParameterValue> {
+    let use_with = key.strip_prefix(USE_WITH)?.strip_prefix('.')?;
+    Some(ParameterValue::Switch(entry.is_used_with(use_with)))
+}
+
+/// The values of a new entry of `kind` from each entry Formwerk supplies of that kind, for
+/// each parameter of its list: the Pen Sets „Standard“, „Graustufen“ and „Entwurf“ (#184),
+/// each with its name and all its pens; the 30 Surfaces of the Oberflächen-Katalog (#189);
+/// none for the other kinds.
+pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<ParameterSetting>> {
+    let supplied = match kind {
+        CadAttributeKind::PenSet => supplied_pen_sets(),
+        CadAttributeKind::Surface => surface_catalog(),
+        _ => Vec::new(),
+    };
+    supplied
+        .iter()
+        .map(|json| {
+            cad_attribute_parameter_list(kind)
+                .into_iter()
+                .map(|parameter| ParameterSetting {
+                    value: field_at(json, parameter.key.split('.'))
+                        .and_then(|value| new_value_of(value, &parameter.kind)),
+                    key: parameter.key,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// `value` of a field as the value of a parameter of `kind` for a new entry: each row of a
+/// table without its position, so that it gets its columns only.
+fn new_value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
+    value_of(value, kind).map(|value| match value {
+        ParameterValue::Rows(rows) => ParameterValue::Rows(
+            rows.into_iter()
+                .map(|row| row.into_iter().filter(|cell| cell.key != ROW).collect())
+                .collect(),
+        ),
+        value => value,
+    })
+}
+
+/// The value the field `key` of an entry of `kind` has while the entry does not name it,
+/// e.g. a Layer's `wireframe` or `locked` (open, #171) or a Surface's `textureAlpha`,
+/// `false`, or a Line Type's `scale`, `paper` (#178); `None` for a field without a standard
+/// value.
+fn standard_value(kind: CadAttributeKind, key: &str) -> Option<ParameterValue> {
+    match (kind, key) {
+        (CadAttributeKind::Layer, "wireframe") => Some(ParameterValue::Switch(false)),
+        (CadAttributeKind::Layer, "intersectionGroup") => {
+            Some(ParameterValue::Number(DEFAULT_INTERSECTION_GROUP as f64))
+        }
+        (CadAttributeKind::Layer, "locked") => Some(ParameterValue::Switch(false)),
+        (CadAttributeKind::Surface, "textureAlpha") => Some(ParameterValue::Switch(false)),
+        (CadAttributeKind::LineType, "scale") => Some(ParameterValue::Text("paper".to_string())),
+        _ => None,
+    }
+}
+
+/// The field at `path` (keys and array indices) below `json`.
+fn field_at<'v, 'k>(json: &'v Value, path: impl IntoIterator<Item = &'k str>) -> Option<&'v Value> {
+    path.into_iter().try_fold(json, |json, key| match json {
         Value::Array(items) => key.parse::<usize>().ok().and_then(|index| items.get(index)),
         _ => json.get(key),
     })
 }
 
 /// `value` of a field as the value of a parameter of `kind`; `None` for `null` or a value
-/// of another kind.
+/// of another kind. Each row of a table has a cell per column and then the cell [`ROW`]
+/// with its position.
 fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
     if let ParameterKind::Table(columns) = kind {
         return value.as_array().map(|rows| {
             ParameterValue::Rows(
                 rows.iter()
-                    .map(|row| {
+                    .enumerate()
+                    .map(|(position, row)| {
                         columns
                             .iter()
                             .map(|column| ParameterSetting {
@@ -375,6 +701,7 @@ fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
                                     .get(&column.key)
                                     .and_then(|value| value_of(value, &column.kind)),
                             })
+                            .chain([ParameterSetting::number(ROW, position as f64)])
                             .collect()
                     })
                     .collect(),
@@ -390,8 +717,10 @@ fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
 }
 
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
-/// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`) and of other
-/// entries (a Building Material's `cutHatchRef` and `surfaceRef`, the `materialRef` of an
+/// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`,
+/// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
+/// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
+/// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
 /// Assembly's layers) that reference it, each counted once. An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
@@ -411,9 +740,17 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                 string_field(json, "layerRef"),
                 parameter("materialRef"),
                 parameter("assemblyRef"),
+                parameter("cutContourLineTypeRef"),
+                parameter("boundaryLineTypeRef"),
+                parameter("surface"),
             ]
             .into_iter()
             .flatten()
+            .chain(
+                side_surface_ids(json)
+                    .into_iter()
+                    .map(|(_, surface)| surface),
+            )
             .collect(),
         );
     }
@@ -433,7 +770,11 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                 .map(|layers| {
                     layers
                         .iter()
-                        .filter_map(|layer| string_field(layer, "materialRef"))
+                        .flat_map(|layer| {
+                            ["materialRef", "boundaryLineTypeRef", "endLineTypeRef"]
+                                .map(|field| string_field(layer, field))
+                        })
+                        .flatten()
                         .collect()
                 })
                 .unwrap_or_default(),
@@ -447,17 +788,39 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
 /// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer that is hidden
 /// (`visible` false). They are left out of every scene.
 pub fn objects_on_hidden_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
-    let hidden: BTreeSet<&str> = snapshot
+    objects_on_layers_where(snapshot, "visible", false)
+}
+
+/// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer shown as wireframe
+/// (`wireframe` true; without it, false): the 3D view draws only their edges.
+pub fn objects_on_wireframe_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
+    objects_on_layers_where(snapshot, "wireframe", true)
+}
+
+/// IDs of the 3D Objects of `snapshot` whose `layerRef` names a locked Layer (`locked`
+/// true; without it, open; #171). They stay in every scene, but nothing selects them.
+pub fn objects_on_locked_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
+    objects_on_layers_where(snapshot, "locked", true)
+}
+
+/// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer with `field` equal to
+/// `value`.
+fn objects_on_layers_where(
+    snapshot: &ProjectSnapshot,
+    field: &str,
+    value: bool,
+) -> BTreeSet<String> {
+    let layers: BTreeSet<&str> = snapshot
         .cad_attributes()
         .iter()
         .filter(|entry| entry.kind() == CadAttributeKind::Layer)
-        .filter(|layer| layer.json().get("visible").and_then(Value::as_bool) == Some(false))
+        .filter(|layer| layer.json().get(field).and_then(Value::as_bool) == Some(value))
         .map(CadAttribute::id)
         .collect();
     snapshot
         .object_records()
         .filter_map(|record| record.json())
-        .filter(|json| string_field(json, "layerRef").is_some_and(|layer| hidden.contains(layer)))
+        .filter(|json| string_field(json, "layerRef").is_some_and(|layer| layers.contains(layer)))
         .filter_map(|json| string_field(json, "id").map(str::to_string))
         .collect()
 }
@@ -512,7 +875,7 @@ pub(crate) fn change_cad_attributes(
             ChangedRecord::new(
                 snapshot,
                 kind.record_path(),
-                Some(format_project_record(&json)),
+                Some(cad_record_text(kind, &json)),
             )
         })
         .filter(|record| record.before() != record.after())
@@ -580,11 +943,18 @@ fn unreadable(path: &str) -> ProjectKernelError {
 
 /// Writes `settings` into `entry`, an entry of `kind`: a value in its place or at the end,
 /// `None` removes the field, or makes it `null` where the format wants that (see
-/// [`NULLABLE`]); an object left empty goes too. A Hatch Pattern that is `solid` has no
-/// line families; a criterion of a Criteria Set without value has the value `null`.
+/// [`NULLABLE`]); an object left empty goes too. A table replaces its rows, each with the
+/// fields of the row it was read from (see [`json_rows`]). A Hatch Pattern that is `solid`
+/// has no line families, a Line Type that is `solid` no dashes; a criterion of a Criteria Set
+/// without value has the value `null`. The switches of „Verwenden mit“ go into the list
+/// `useWith` (see [`write_use_with`]).
 fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[ParameterSetting]) {
     let list = cad_attribute_parameter_list(kind);
+    write_use_with(entry, kind, settings);
     for setting in settings {
+        if use_with_switch(setting).is_some() {
+            continue;
+        }
         let path: Vec<&str> = setting.key.split('.').collect();
         match &setting.value {
             None if NULLABLE.contains(&setting.key.as_str()) => put(entry, &path, Value::Null),
@@ -594,7 +964,16 @@ fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[Par
                     .iter()
                     .find(|parameter| parameter.key == setting.key)
                     .map_or(&ParameterKind::Text, |parameter| &parameter.kind);
-                put(entry, &path, json_value(value, kind));
+                let json = match (value, kind) {
+                    (ParameterValue::Rows(rows), ParameterKind::Table(columns)) => {
+                        let before = path.split_first().and_then(|(first, rest)| {
+                            field_at(entry.get(*first)?, rest.iter().copied())
+                        });
+                        json_rows(rows, columns, before)
+                    }
+                    _ => json_value(value, kind),
+                };
+                put(entry, &path, json);
             }
         }
     }
@@ -603,12 +982,56 @@ fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[Par
     {
         entry.shift_remove("lines");
     }
+    if kind == CadAttributeKind::LineType
+        && entry.get("kind").and_then(Value::as_str) == Some("solid")
+    {
+        entry.shift_remove("dashes");
+    }
     if kind == CadAttributeKind::CriteriaSet
         && let Some(criteria) = entry.get_mut("criteria").and_then(Value::as_array_mut)
     {
         for criterion in criteria.iter_mut().filter_map(Value::as_object_mut) {
             criterion.entry("value").or_insert(Value::Null);
         }
+    }
+}
+
+/// Writes the switches `useWith.<use>` of `settings` into the list `useWith` of `entry`, an
+/// entry of `kind`: the uses of the kind that are switched on, or that the entry has and
+/// `settings` do not switch, in the order of [`CadAttributeKind::uses`]. An entry without
+/// the list counts as having every use; one that gets no switch keeps its list or its lack
+/// of one.
+fn write_use_with(
+    entry: &mut Map<String, Value>,
+    kind: CadAttributeKind,
+    settings: &[ParameterSetting],
+) {
+    let switches: Vec<(&str, bool)> = settings.iter().filter_map(use_with_switch).collect();
+    if switches.is_empty() {
+        return;
+    }
+    let had = |use_with: &str| lists_use(entry.get(USE_WITH), use_with);
+    let uses: Vec<Value> = kind
+        .uses()
+        .iter()
+        .filter(|use_with| {
+            switches
+                .iter()
+                .rev()
+                .find(|(switched, _)| switched == *use_with)
+                .map_or_else(|| had(use_with), |(_, on)| *on)
+        })
+        .map(|use_with| Value::from(*use_with))
+        .collect();
+    entry.insert(USE_WITH.to_string(), Value::Array(uses));
+}
+
+/// The use and its state if `setting` is a switch of „Verwenden mit“ (`useWith.<use>`).
+fn use_with_switch(setting: &ParameterSetting) -> Option<(&str, bool)> {
+    let use_with = setting.key.strip_prefix(USE_WITH)?.strip_prefix('.')?;
+    match setting.value {
+        Some(ParameterValue::Switch(on)) => Some((use_with, on)),
+        _ => None,
     }
 }
 

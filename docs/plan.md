@@ -35,7 +35,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 | Sa 17.10. | M1, M2 | |
 | So 18.10. – Di 20.10. | M3, Nachträge zu M2, M3.1 begonnen | |
 | Mi 21.10. | M3.1, M3.2, **M4L**, M3.3, M3.4 | M4 (unabhängig, eigene Planung) |
-| Do 22.10. | M5, M13 | |
+| Do 22.10. | M3.5, M5, M13 | |
 | Fr 23.10. | M6, M7 | |
 | Sa 24.10. | P2, M11 | |
 | So 25.10. | M8, M10 | |
@@ -66,7 +66,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 - **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
 - **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
 - **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
-- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.4`, `M4L`, `P1`, `P2`.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.5`, `M4L`, `P1`, `P2`.
 - **Layout-Vertrag:** Jede UI-Komponente (Panel, Dialog, Popup) meldet sich nur über den Layout-Vertrag aus M1 an und kennt ihren Platz im Layout nicht. So lässt sich M4L durch M4 ersetzen, ohne die Komponenten anzufassen.
 
 ## Übersicht
@@ -83,7 +83,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.1 | Zeichenhilfen und Messen | M3 | Werkzeuge | Pascal | fertig | [#98](https://github.com/ghostcrawler24/Formwerk/issues/98) |
 | M4L | Minimal-Shell | M1 | UI | Pascal | fertig | [#81](https://github.com/ghostcrawler24/Formwerk/issues/81) |
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
-| M5 | Decke, Fenster, Tür | M3 | Werkzeuge | Pascal | offen | |
+| M5 | Decke, Fenster, Tür | M3.5 | Werkzeuge | Pascal | offen | |
 | M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
 | M7 | Blöcke und Verschachtelung | M5 | Werkzeuge | Pascal | offen | |
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | offen | (Prototyp) |
@@ -99,7 +99,8 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M17 | Formwerk-Konto | M10, M4L | Basis | Pascal | offen | |
 | M3.2 | Eingabehilfen nach Archicad | M3.1 | Werkzeuge | Pascal | fertig | [#114](https://github.com/ghostcrawler24/Formwerk/issues/114) |
 | M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | fertig | [#136](https://github.com/ghostcrawler24/Formwerk/issues/136) |
-| M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | offen | |
+| M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | in Arbeit | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
+| M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | offen | |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
 | M20 | Verschneidung und Öffnung | M12 | Werkzeuge | Pascal | offen | |
@@ -122,7 +123,8 @@ flowchart TB
         M4["M4 UI-Grundanordnung<br/>Partner, unabhängig"]
     end
     subgraph werkzeuge["Werkzeuge"]
-        M2["M2 Bearbeiten und Storeys"] --> M3["M3 Wand und CAD-Attribute"] --> M5["M5 Decke, Fenster, Tür"]
+        M2["M2 Bearbeiten und Storeys"] --> M3["M3 Wand und CAD-Attribute"]
+        M35["M3.5 Nachbesserungen nach M3.3"] --> M5["M5 Decke, Fenster, Tür"]
         M5 --> M6["M6 Treppe"]
         M5 --> M7["M7 Blöcke und Verschachtelung"]
         M12["M12 Dach und Objekt"]
@@ -157,7 +159,7 @@ flowchart TB
     M8 --> M14
     M12 --> M15 & M16 & M20
     M7 --> M16 & M22
-    M33 --> M22 & M18
+    M33 --> M22 & M18 & M35
     M34 & M11 --> M18
     M19 --> M21
 
@@ -168,7 +170,7 @@ flowchart TB
     classDef partner fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#455a64
     class M0,P1,M1,M2,M3,M31,M32,M33,M4L done
     class M34,M18,M19,M20,M21,M22 archicad
-    class M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17 open
+    class M35,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17 open
     class M4 partner
     classDef strand fill:#fafafa,stroke:#b0bec5,color:#37474f
     class basis,ui,werkzeuge,archicad,git,kinodes,plaene strand
@@ -180,7 +182,7 @@ flowchart TB
 
 **Parallel möglich:** Ab M1 laufen **UI** (M4L) und **Werkzeuge** (M2 →) nebeneinander; **M4** baut der Partner unabhängig von allen Meilensteinen. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M5 wartet darauf, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
 
 ## Meilensteine
 
@@ -251,10 +253,23 @@ flowchart TB
 ### M3.4 – Attribute nach Archicad
 
 - **Ziel:** Die CAD-Attribute haben den Umfang von Archicad (Bereich A, ohne was 3D-Auswahl oder Pläne braucht).
-- **Umfang** ([CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md)): Layer mit gesperrt, Drahtmodell, Verschneidungsgruppe und Ordnern; Layer-Kombinationen mit allen Werten; Ebenen-Panel und Rechtsklick; Layer pro Werkzeug-Voreinstellung und aktive Ebene; Linientypen (durchgezogen, gestrichelt, Symbol aus Nodes sobald M11 steht) überall neben dem Stift; Schraffur-Kategorien, Deckschraffur, verzerrte Ausrichtung; Baustoff mit Prioritäten-Ansicht und Umweltwerten; Vorschau in jeder Auswahlliste; Aufbau mit „verwenden mit“, Schichtart und Schichtlinien/Endlinien; 255 Stifte mit Beschreibung, drei Sets, Raster, JSON-Austausch; Oberfläche pro Seite, Emission, Textur mit Alpha, Katalog.
+- **Umfang** ([CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md)): Layer mit gesperrt, Drahtmodell, Verschneidungsgruppe und Ordnern; Layer-Kombinationen mit allen Werten; Ebenen-Panel und Rechtsklick; Layer pro Werkzeug-Voreinstellung und aktive Ebene; Linientypen (durchgezogen, gestrichelt, Symbol aus Nodes sobald M11 steht) überall neben dem Stift; Schraffur-Kategorien (mit Deckschraffur), Ausrichtung global und am Element; Baustoff mit Prioritäten-Ansicht und Umweltwerten; Vorschau in jeder Auswahlliste; Aufbau mit „verwenden mit“, Schichtart und Schichtlinien/Endlinien; 255 Stifte mit Beschreibung, drei Sets, Raster; Oberfläche pro Seite, Emission, Textur mit Alpha, Katalog.
 - **Kernel anpassen:** Neue Dateien `cad/line-types.json`, Zonenkategorien folgen mit M19; neue Felder mit Standard, damit alte Projekte ohne Umschreiben gültig bleiben; Kernschicht → Schichtart migrieren; Verschneidung an Anschlüssen nur bei gleicher Verschneidungsgruppe.
-- **Nicht drin:** Oberflächen-Maler und Textur ausrichten (M18), Layer im Layout und Vektorschraffur der Oberfläche (M14), Profile (mit M11, Node *Profil*).
+- **Entschieden im Spec (#167, 22.10.2026):** Der Kernel blockiert jede Änderung an Bauteilen auf gesperrten Layern, für Nutzer und KI gleich, außer Rückgängig/Wiederholen und der Pflege von Verknüpfungen; „nach Kriterien auswählen“ lässt ausgeblendete und gesperrte Bauteile aus. Der Parameter Deckschraffur wandert zu Decke (M5) und Dach (M12), die verzerrte Ausrichtung zu M5, M12 und M13, der JSON-Austausch der Stiftsets nach M15. Textur mit Alpha über mitgelieferte Texturen; das Stiftset des Grundrisses und die aktive Ebene gelten bis M14 bzw. M4 für die Sitzung. Flächen tragen Namen durch die Geometry Engine (ADR 0007).
+- **Nachtrag 22.10.2026** (aus `verbesserungen_PW.md`, [UI](../Documentation/ui/ui-README.md#m34-darstellung-im-grundriss), Tickets [#191](https://github.com/ghostcrawler24/Formwerk/issues/191)–[#193](https://github.com/ghostcrawler24/Formwerk/issues/193)): **Darstellung im Grundriss wie in Archicad.** Schraffuren richtig, auch wo eine Mehrschichtwand auf eine einschichtige Wand trifft; *Dünne Linien* gilt für alle Linien, auch für Schraffuren und Kanten; der Maßstab des Grundrisses ist der Bezug für Stiftdicken und papiergebundene Muster (bisher fest 1:100), und zwar ein Papiermaßstab unabhängig vom Zoom, den wie in Archicad die Saved View als Standard festlegt (M14); bis dahin Standard 1:100, in der Statusleiste pro Tab für die Sitzung änderbar, nichts im Projekt. Scharf und geglättet in jedem Zoom wie eine Vektorgrafik; ein Wechsel weg von WebGL ist nicht festgelegt (beides entschieden 22.10.2026).
+- **Nachtrag 23.10.2026** (aus `verbesserungen_PW.md`, [CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md), Tickets [#195](https://github.com/ghostcrawler24/Formwerk/issues/195), [#196](https://github.com/ghostcrawler24/Formwerk/issues/196)): Die Ausrichtung der Schnittschraffur (global / am Element) ist zusätzlich pro Schicht im Aufbau einstellbar; das leere Wandfeld heißt bei Aufbau „aus dem Aufbau“. Der Oberflächen-Override einer Wand gilt standardmäßig für alle Seiten und wird erst mit *Seiten einzeln* pro Seite eingestellt.
+- **Nicht drin:** Oberflächen-Maler und Textur ausrichten (M18), Layer im Layout und Vektorschraffur der Oberfläche (M14), Profile (mit M11, Node *Profil*), Deckschraffur als Parameter und verzerrte Ausrichtung (M5, M12, M13), JSON-Austausch der Stiftsets (M15).
 - **Fertig, wenn:** Ein gesperrter Layer lässt seine Wand nicht auswählen und die KI nicht ändern; eine Wand auf Verschneidungsgruppe 0 verschneidet nicht mit ihrer Nachbarin; eine Wand bekommt außen eine andere Oberfläche als innen, und der Diff zeigt nur diese Seite.
+
+### M3.5 – Nachbesserungen nach M3.3
+
+- **Ziel:** Was im Durchgang nach M3.3 aufgefallen ist, ist behoben, bevor M5 die nächsten Werkzeuge auf dieselbe Bedienung setzt. Zwischenmeilenstein, weil es die fertigen M3.3 und M4L betrifft und beim Zeichnen stört; die Titelleiste ist aus M4 vorgezogen (beschlossen am 22.10.2026).
+- **Umfang** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m33)): **Zeiger** immer schwarz, auch über ausgewählten Bauteilen (heute kehrt das Fadenkreuz von Windows die Farbe um), einstellbar Fadenkreuz oder Mauszeiger; Pipette und Spritze zeigen sich beim Aktivieren. **Palette der Konstruktionsmethoden:** Die Methode (Einzeln, Polywand, Rechteck, gedrehtes Rechteck, Bögen) wählt man vorab in der Infobox; die Palette am Zeiger erscheint erst ab dem ersten Punkt und zwischen den Punkten und bietet nur die Segmentart des nächsten Stücks (gerade oder Bogen), sodass eine Polywand mitten im Zug von gerade auf rund wechselt. In der App gehen heute nur *Einzeln* und *Polywand*; Rechteck, gedrehtes Rechteck und die Bögen müssen dort funktionieren, und die gewählte Methode bleibt lesbar (heute verschwindet die Beschriftung des gedrückten Knopfs). **Tabs:** Geschlossene View-Tabs lassen sich sichtbar wieder einblenden (heute nur über F2, F3 und den Storey-Wechsler). **Panel *Suchen & Auswählen*** ein- und ausblendbar. **Titelleiste wie in VS Code** (aus M4 vorgezogen): die Menüs *Projekt*, *Attribute* und *Einstellungen* in einer dünnen Leiste auf der Höhe der Fensterknöpfe; die Topbar darunter nur mit Schaltern und kleinen Symbolen, möglichst ohne Text.
+- **Im Spec zu entscheiden:** welche Segmentarten die Palette bietet und ob die drei Bögen daneben eigene Methoden in der Infobox bleiben; das kippt „Polywand ohne Bogensegmente“ aus dem Spec von M3.3 ([#136](https://github.com/ghostcrawler24/Formwerk/issues/136)). Ein Bogensegment wird eine Wand mit `placement.arcAngle`, im Projekt kommt nichts Neues dazu. Wo die Einstellung des Zeigers liegt (Arbeitsumgebung; bis M4 für die Sitzung) und welche Symbole die Topbar bekommt.
+- **Nachtrag 23.10.2026** (aus dem Code-Review von M3.4, [#167](https://github.com/ghostcrawler24/Formwerk/issues/167)): Die E2E-Demo `demo-m3` ist rot, weil die Befehle aus M3.3 die Topbar bei 1280 px in eine zweite Zeile umbrechen; die neue Topbar mit Symbolen macht sie wieder grün (entschieden vom Nutzer). Außerdem: Ein X aus zwei T-Anschlüssen an derselben Stelle überlappt in der durchlaufenden Wand (doppelte Fläche, siehe [Wand](../Documentation/zeichenwerkzeuge/wand.md), „Offen“); eine neue Wand ohne Voreinstellung hat keinen Baustoff (keine Schraffur, Priorität 0); die Werkzeug-Voreinstellung lässt Konturstift und Linientyp der Kontur leer; der Knopf *Katalog* schließt den Oberflächen-Editor samt ungespeicherten Änderungen. Aus `verbesserungen_PW.md` (23.10.2026): Zieht man die gemeinsame Ecke zweier verbundener Wände und ist nur eine davon ausgewählt, löst sich heute die Verbindung; künftig bewegt sich nur die ausgewählte Wand, die Verbindung bleibt gespeichert und wird neu verschnitten (entschieden vom Nutzer; [Wand](../Documentation/zeichenwerkzeuge/wand.md), Ecken und Anschlüsse).
+- **Nicht drin:** Darstellung im Grundriss (Schraffuren, Linien, Maßstab; Nachtrag zu M3.4), Andocken und Umstellen der Panels und Speichern der Anordnung (M4).
+- **Fertig, wenn:** Eine Polywand beginnt gerade, wechselt über die Palette auf einen Bogen und wieder auf gerade und ist ein Undo-Schritt; Rechteck und gedrehtes Rechteck entstehen mit der Methode aus der Infobox; der Zeiger bleibt über einer ausgewählten Wand schwarz; ein geschlossener Grundriss-Tab und das Panel *Suchen & Auswählen* lassen sich ohne Tastenkürzel wieder einblenden; die Menüs stehen in der Titelleiste neben den Fensterknöpfen.
+- **Doku:** [Verbesserungen nach M3.3](../Documentation/ui/ui-README.md#verbesserungen-nach-m33), [Wände anlegen](../Documentation/zeichenwerkzeuge/wand.md#wände-anlegen-polywand-und-rechteck), [Geometriemethoden](../Documentation/zeichenwerkzeuge/zeichenwerkzeuge-README.md#geometriemethoden-und-gravitation)
 
 ### M4L – Minimal-Shell
 
@@ -270,9 +285,9 @@ flowchart TB
 ### M4 – UI-Grundanordnung
 
 - **Ziel:** Die Oberfläche hat ihre volle Grundanordnung und lässt sich per Snapping umstellen. **Unabhängig von allen Meilensteinen** (beschlossen am 21.10.2026): Der Partner baut M4 parallel auf dem Layout-Vertrag aus M1; ist es fertig, ersetzt es die Shell aus M4L. Der Layout-Vertrag bleibt, sodass alle Panels unverändert weiterlaufen. Kein anderer Meilenstein wartet auf M4.
-- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Bedienung des Grundrisses** kommt seit dem Nachtrag vom 21.10.2026 aus M4L ([UI](../Documentation/ui/ui-README.md#m4l-bedienung-des-grundrisses)); M4 übernimmt sie über den Layout-Vertrag und ergänzt den normalen Mauszeiger statt Fadenkreuz sowie die Einträge aus M3.3/M3.4 im Rechtsklick-Menü (z. B. *Ebene sperren*). **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist. **Gestaltung** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): reduziertes Farbkonzept (Weiß und Schwarzgrau, Orange nur als Akzent), Linien statt Kästen mit 1 px, eigene Schrift und festes 4-px-Raster, einheitliche Linien-Icons für die Werkzeugleiste.
+- **Umfang:** Alles, was M4L auslässt: Snapping und Andock-Zonen, Panels frei umstellen, Anordnung lokal pro Nutzer, zurück zur Grundanordnung, Tabs mit bis zu 4 Split-Views, View auf zweitem Bildschirm, Werkzeugleiste an 4 Seiten, Infobox wahlweise in Topbar oder Statusleiste. **Bedienung des Grundrisses** kommt seit dem Nachtrag vom 21.10.2026 aus M4L ([UI](../Documentation/ui/ui-README.md#m4l-bedienung-des-grundrisses)); M4 übernimmt sie über den Layout-Vertrag, ebenso Zeiger, Titelleiste und Topbar aus M3.5 (seit 22.10.2026 vorgezogen), und ergänzt die Einträge aus M3.3/M3.4 im Rechtsklick-Menü (z. B. *Ebene sperren*). **Visuelle Werkzeug-Popups** mit Vorschau in 2D und 3D, optionale Teile erst sichtbar, wenn sie eingeschaltet sind (siehe [Einstellungsdialog](../Documentation/ui/ui-README.md#einstellungsdialog)); sie bauen auf der Parameterliste aus M3 auf, ein Werkzeug nach dem anderen, sobald es gebaut ist. **Gestaltung** ([UI](../Documentation/ui/ui-README.md#verbesserungen-nach-m2)): reduziertes Farbkonzept (Weiß und Schwarzgrau, Orange nur als Akzent), Linien statt Kästen mit 1 px, eigene Schrift und festes 4-px-Raster, einheitliche Linien-Icons für die Werkzeugleiste.
 - **Vorher entscheiden:** ob es eine Befehlsleiste (Strg+K) gibt; die UI-Doku schließt sie bisher aus.
-- **Nicht drin:** Flow Mode und Topbar-Design (werden überarbeitet).
+- **Nicht drin:** Flow Mode (wird überarbeitet). Das Topbar-Design kommt vorgezogen mit M3.5.
 - **Fertig, wenn:** Das rechte Panel per Ziehen nach links docken, App neu starten, die Anordnung ist erhalten; „Grundanordnung“ stellt sie wieder her; alle bis dahin eingehängten Panels laufen ohne Änderung weiter; Doppelklick auf eine Wand öffnet das visuelle Popup mit 2D- und 3D-Vorschau, und Einschalten des Sockels blendet seinen Abschnitt ein.
 - **Doku:** [UI](../Documentation/ui/ui-README.md), [`Documentation/Refernez/formwerk-ui.html`](../Documentation/Refernez/formwerk-ui.html)
 
@@ -409,8 +424,10 @@ flowchart TB
 
 | Meilenstein | Kommt dazu | Doku |
 | --- | --- | --- |
+| M5 | Deckschraffur der Decke mit verzerrter Ausrichtung (aus M3.4, seit dem Spec #167) | [Schraffur-Muster](../Documentation/zeichenwerkzeuge/cad-attribute.md#schraffur-muster) |
 | M11 | Profile aus dem Node *Profil*, Symbollinie aus Nodes | [Profile](../Documentation/zeichenwerkzeuge/cad-attribute.md#profile) |
-| M12 | Bibliothek mit rund 30 Objekten als Freiformen, Gravitation; *Wand an Dach anpassen* wandert nach M20 | [Objekt](../Documentation/zeichenwerkzeuge/objekt.md) |
-| M13 | *Größe ändern* (aus M3.3, seit dem Spec #136), Beschriftung (Label), Radius-, Winkel- und Höhenkote, automatische Bemaßung, Autotext, dauerhafte Hilfslinien, Änderungswolke, Zauberstab für 2D-Konturen | [2D-Annotationen](../Documentation/zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
+| M12 | Bibliothek mit rund 30 Objekten als Freiformen, Gravitation; *Wand an Dach anpassen* wandert nach M20; Deckschraffur des Dachs mit verzerrter Ausrichtung (aus M3.4, seit dem Spec #167) | [Objekt](../Documentation/zeichenwerkzeuge/objekt.md) |
+| M13 | *Größe ändern* (aus M3.3, seit dem Spec #136), Beschriftung (Label), Radius-, Winkel- und Höhenkote, automatische Bemaßung, Autotext, dauerhafte Hilfslinien, Änderungswolke, Zauberstab für 2D-Konturen, verzerrte Ausrichtung der Schraffur (aus M3.4, seit dem Spec #167); eine am Element ausgerichtete schräge Linienschar wird beim Spiegeln spiegelbildlich (aus dem Code-Review von M3.4, 23.10.2026) | [2D-Annotationen](../Documentation/zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
 | M14 | Modellansichtsoptionen, Override-Regeln, Umbau-Status und -Filter, Darstellen auf Geschossen, Schnitthöhe, Trace & Reference, 3D-Schnitt, Weißmodell, verdeckte Linien, Sonnenschatten, Marker, Masterlayout, Zeichnungstitel, Änderungsliste aus Git, Layer im Layout, Vektorschraffur der Oberfläche | [Pläne](../Documentation/plaene/plaene-README.md#darstellung-nach-archicad) |
-| M15 | Ausgabe über Plansets; Stiftsets als JSON | [Plansets](../Documentation/plaene/plaene-README.md#plansets) |
+| M15 | Ausgabe über Plansets; Stiftsets als JSON (Export und Import, aus M3.4 seit dem Spec #167) | [Plansets](../Documentation/plaene/plaene-README.md#plansets) |
+| M18 | Auswahl in *3D* an Drahtmodell-Wänden: heute über die unsichtbare Fläche anklickbar, die Hervorhebung ist nicht zu sehen (aus dem Code-Review von M3.4, 23.10.2026) | [CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md#layer) |

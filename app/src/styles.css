@@ -1063,8 +1063,19 @@ body {
   color: var(--text);
 }
 
-.statusbar-scale {
+.statusbar-zoom {
   flex: none;
+  color: var(--text);
+}
+
+/* A choice of the view shown, e.g. its paper scale (#193): a small list in the mono type. */
+.statusbar-choice {
+  flex: none;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: transparent;
+  font: inherit;
   color: var(--text);
 }
 
@@ -1299,6 +1310,149 @@ body {
   justify-self: start;
 }
 
+/* The choice with preview (#186): the list to choose from, beside it the preview of the
+   chosen option as a button, which folds out the options with a preview each over
+   everything (fixed, so that neither a dialog nor the infobox cuts it off). The previews
+   draw in the colours of the attributes; frame, edges and line types in the text colour. */
+.preview-select {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.preview-select > select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.preview-button {
+  display: flex;
+  flex: none;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.preview-button[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.attribute-preview {
+  display: block;
+  flex: none;
+}
+
+.attribute-preview-frame {
+  stroke: var(--line);
+}
+
+.attribute-preview-edge {
+  stroke: var(--text);
+  stroke-width: 0.5;
+}
+
+.attribute-preview-line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.preview-list {
+  position: fixed;
+  z-index: 20;
+  min-width: 200px;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+}
+
+.preview-list:focus {
+  outline: 1px solid var(--accent-dim);
+}
+
+.preview-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: var(--radius-m);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: normal;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.preview-option.active {
+  background: var(--panel2);
+}
+
+.preview-option[aria-selected="true"] {
+  font-weight: 600;
+}
+
+/* A table with fixed rows as a grid (#185), e.g. the 255 pens of a Pen Set: 15 × 17 small
+   fields in the colour of their row with its number, the chosen one ringed in the accent
+   colour; the fields of the chosen row on the right. */
+.parameter-grid {
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+
+.table-grid-body {
+  display: flex;
+  gap: 12px;
+  align-items: start;
+}
+
+.table-grid {
+  display: grid;
+  grid-template-columns: repeat(15, 20px);
+  grid-auto-rows: 20px;
+  gap: 1px;
+}
+
+.table-grid-field {
+  padding: 0;
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.table-grid-field[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.table-grid-row {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.table-grid-row .parameter-field {
+  grid-template-columns: 90px 1fr;
+}
+
+.table-grid-name {
+  font-weight: 600;
+}
+
+/* Wider than the other attribute editors, so that the fields fit beside the grid. */
+.dialog:has(.attribute-form .table-grid) {
+  width: 860px;
+}
+
 .attribute-total {
   margin: 8px 0 0;
 }
@@ -1365,6 +1519,79 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* The Building Materials by priority (#183): „Liste“ and „Nach Priorität“ above the right
+   side; a level per priority, the highest at the top, the materials of equal priority side
+   by side. Between the levels lie thin gaps; while a material is dragged, the gap or level
+   under the pointer shows where it lands. */
+.attribute-views {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.priority-levels {
+  height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font-size: 12px;
+  user-select: none;
+}
+
+.priority-levels.dragging {
+  cursor: grabbing;
+}
+
+.priority-level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+}
+
+.priority-number {
+  width: 3em;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 10px;
+  text-align: right;
+}
+
+.priority-material {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  cursor: grab;
+}
+
+.priority-material[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.priority-gap {
+  height: 4px;
+  margin: 0 8px;
+  border-radius: var(--radius-xs);
+}
+
+.priority-levels.dragging .priority-gap:hover {
+  background: var(--accent);
+}
+
+.priority-levels.dragging .priority-level:hover {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
 }
 
 .storeys-tools {
@@ -1576,4 +1803,249 @@ body {
   min-height: 1em;
   margin: 0;
   color: var(--dim);
+}
+
+/* Panel „Ebenen“ (#174): der Baum der Ordner und Layer, je Zeile Name, Auge, Schloss,
+   Drahtmodell und Verschneidungsgruppe in festen Spalten; darunter die Knöpfe. */
+.layers-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 8px 12px;
+  font-size: 12px;
+}
+
+.layer-tree,
+.layer-tree [role="group"] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.layer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 22px) 36px;
+  gap: 2px;
+  align-items: center;
+  min-height: 24px;
+  padding-left: calc(var(--layer-depth, 0) * 12px);
+  border-radius: var(--radius-s);
+}
+
+.layer-row:hover {
+  background: var(--panel2);
+}
+
+.layer-name {
+  overflow: hidden;
+  padding-left: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.layer-folder {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.layer-folder .layer-name {
+  padding-left: 0;
+  cursor: pointer;
+}
+
+.layer-switch {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  opacity: 0.45;
+  cursor: pointer;
+}
+
+.layer-switch[aria-pressed="true"] {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.layer-switch[aria-pressed="mixed"] {
+  color: var(--accent-dim);
+  opacity: 1;
+}
+
+.layer-switch:hover {
+  border-color: var(--line);
+}
+
+.layer-switch:focus-visible,
+.layer-folder:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Ordner haben kein Drahtmodell und keine Gruppe: ihre Schalter stehen unter Auge und Schloss. */
+.layer-folder + .layer-switch {
+  grid-column: 2;
+}
+
+/* Mit der Markierung der aktiven Ebene (#177) steht ihr Knopf vor dem Namen, im Einzug des Namens. */
+.layer-row--active-marking {
+  grid-template-columns: 14px minmax(0, 1fr) repeat(3, 22px) 36px;
+}
+
+.layer-row--active-marking .layer-name {
+  padding-left: 0;
+}
+
+.layer-active {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--dim);
+  opacity: 0.45;
+  cursor: pointer;
+}
+
+.layer-active[aria-pressed="true"] {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.layer-active:hover {
+  opacity: 1;
+}
+
+.layer-active:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.layer-group.field-input {
+  width: 36px;
+  min-width: 0;
+  padding: 2px 4px;
+  text-align: right;
+}
+
+.layer-group[aria-invalid="true"] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
+
+.layers-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Panel „Oberflächen-Katalog“ (#189): Suche, Liste mit Vorschau, „Übernehmen“. */
+.surface-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 8px 12px;
+  font-size: 12px;
+}
+
+.surface-catalog-list {
+  height: 260px;
+}
+
+.surface-catalog-item {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.surface-catalog .btn {
+  align-self: flex-end;
+}
+
+/* Layer-Kombinationen (#176) unter dem Baum: Titel mit der passenden Kombination, die Liste
+   zum Wählen, die Knöpfe und das Feld für den Namen einer neuen. */
+.layer-combinations {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.layer-combinations-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.layer-combinations-title {
+  font-weight: 600;
+}
+
+.layer-combinations-fitting {
+  overflow: hidden;
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer-combination-list {
+  max-height: 140px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.layer-combination-list:empty {
+  display: none;
+}
+
+.layer-combination {
+  overflow: hidden;
+  padding: 3px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.layer-combination[aria-selected="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.layer-combination:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.layer-combination-name {
+  display: flex;
+  gap: 6px;
+}
+
+.layer-combination-name .field-input {
+  flex: 1;
+  min-width: 0;
 }

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 
+import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
 import {
   Viewport,
   type PreviewShape,
@@ -28,6 +29,8 @@ export interface ViewportViewProps {
   highlighted?: ReadonlySet<string>;
   /** See {@link Viewport.setLineWeight}; without it, the pens' widths. */
   lineWeight?: ViewportLineWeight;
+  /** See {@link Viewport.setPaperScale}; without it, 1:100. */
+  paperScale?: number;
   /** See {@link Viewport.setGrid}; without it, no grid. */
   grid?: ViewportGrid | null;
   /** See {@link ViewportOptions.onPick}. */
@@ -66,8 +69,8 @@ const NO_PREVIEW: readonly PreviewShape[] = [];
 /**
  * The {@link Viewport} as a React component: fills its parent, shows `scene` over the pale
  * `underlay`, `preview` and
- * the components in `highlighted` highlighted, the plan's outlines in `lineWeight`, the
- * construction grid `grid` under everything, and
+ * the components in `highlighted` highlighted, the plan's outlines in `lineWeight` at the paper
+ * scale 1:`paperScale`, the construction grid `grid` under everything, and
  * reports clicks, drags, the pointer and the components under it. When it is mounted it shows the whole scene; a
  * later scene keeps the view as it is, so a new wall does not move the plan. Each new value
  * of `showAllSignal` shows the whole scene again. It draws where
@@ -80,6 +83,7 @@ export function ViewportView({
   preview = NO_PREVIEW,
   highlighted = NOTHING_HIGHLIGHTED,
   lineWeight = "pen",
+  paperScale = DEFAULT_PAPER_SCALE,
   grid = null,
   onPick,
   onDoublePick,
@@ -136,6 +140,11 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setLineWeight(lineWeight);
   }, [lineWeight]);
+
+  // Likewise the paper scale.
+  useLayoutEffect(() => {
+    viewport.current?.setPaperScale(paperScale);
+  }, [paperScale]);
 
   useLayoutEffect(() => {
     viewport.current?.setGrid(grid);

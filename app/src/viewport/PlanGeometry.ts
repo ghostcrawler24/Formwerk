@@ -1,6 +1,6 @@
 /**
  * The arithmetic of the floor plan, without three.js: how wide a pen draws, how dense a
- * hatch pattern is at a zoom, and which segments of a line family lie in a polygon. All
+ * hatch pattern is at a paper scale, and which segments of a line family lie in a polygon. All
  * lengths are in metres in the model, unless a name says otherwise.
  */
 
@@ -10,40 +10,155 @@ export type PlanCoordinates = readonly [number, number];
 /** A straight piece of a line from one point to another. */
 export type PlanSegment = readonly [PlanCoordinates, PlanCoordinates];
 
-/** The scale at which pen widths hold: 1:100, so 1 mm on paper is 0.1 m in the model. */
-export const PLAN_SCALE = 100;
-
-/** Pixels per millimetre on the screen (CSS: 96 px per inch): the paper of the screen. */
-export const PIXELS_PER_PAPER_MILLIMETRE = 96 / 25.4;
+/**
+ * The paper scale (Papiermaßstab) of a floor plan until Saved Views (M14) set one: 1:100, so
+ * 1 mm on paper is 0.1 m in the model. Pen widths and lengths bound to paper hold in the
+ * paper scale, never in the zoom (#193).
+ */
+export const DEFAULT_PAPER_SCALE = 100;
 
 /**
- * How wide a pen of `widthMillimetres` on paper draws in the model at {@link PLAN_SCALE},
- * but at least one pixel at `pixelsPerMetre`, so that thin pens stay visible from afar.
+ * A length of `millimetres` on paper in the model at the paper scale 1:`paperScale`, e.g.
+ * 0.5 mm at 1:100 are 0.05 m, at 1:50 0.025 m.
  */
-export function penWidth(widthMillimetres: number, pixelsPerMetre: number): number {
-  return Math.max((widthMillimetres * PLAN_SCALE) / 1000, 1 / pixelsPerMetre);
+function paperLength(millimetres: number, paperScale: number): number {
+  return (millimetres * paperScale) / 1000;
+}
+
+/**
+ * How wide a pen of `widthMillimetres` on paper draws in the model at the paper scale
+ * 1:`paperScale`, but at least one pixel at `pixelsPerMetre`, so that thin pens stay
+ * visible from afar.
+ */
+export function penWidth(
+  widthMillimetres: number,
+  paperScale: number,
+  pixelsPerMetre: number,
+): number {
+  return Math.max(paperLength(widthMillimetres, paperScale), 1 / pixelsPerMetre);
 }
 
 /**
  * A length of a hatch pattern in the model: one bound to the model (`"model"`) is metres
- * already; one bound to paper (`"paper"`) is millimetres on the screen, so it stays equally
- * dense at every zoom and changes in the model with `pixelsPerMetre`.
+ * already; one bound to paper (`"paper"`) is millimetres on paper at the paper scale
+ * 1:`paperScale`, like the width of a pen, so it keeps its size in the model at every zoom
+ * (Archicad: *Scale-independent*, #193).
  */
-export function hatchLength(
-  length: number,
-  scale: "paper" | "model",
-  pixelsPerMetre: number,
-): number {
-  return scale === "model" ? length : (length * PIXELS_PER_PAPER_MILLIMETRE) / pixelsPerMetre;
+export function hatchLength(length: number, scale: "paper" | "model", paperScale: number): number {
+  return scale === "model" ? length : paperLength(length, paperScale);
 }
+
+/**
+ * A length of a Line Type in the model (#178): one bound to the model (`"model"`) is metres
+ * already; one bound to paper (`"paper"`) is millimetres on paper at the paper scale
+ * 1:`paperScale`, so its dashes keep their length in the model when zooming, like the width
+ * of a pen.
+ */
+export function dashLength(length: number, scale: "paper" | "model", paperScale: number): number {
+  return scale === "model" ? length : paperLength(length, paperScale);
+}
+
+/**
+ * The dashes of the polyline of `segments` (pieces end to end) in `pattern`, the lengths of
+ * a dash and the gap after it in turn, in metres: the pattern starts at the first point and
+ * runs on across the corners, a dash over a corner in one piece on each side of it, and the
+ * last dash may be cut short. Without a pattern of lengths above zero, the segments
+ * themselves.
+ */
+export function dashSegments(
+  segments: readonly PlanSegment[],
+  pattern: readonly number[],
+): PlanSegment[] {
+  if (pattern.length === 0 || !pattern.every((length) => length > 0 && Number.isFinite(length))) {
+    return [...segments];
+  }
+  // Lengths below this are rounding, not a piece of a dash.
+  const tolerance = 1e-9;
+  const dashes: PlanSegment[] = [];
+  let index = 0;
+  let left = pattern[0];
+  for (const [from, to] of segments) {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const at = (position: number): PlanCoordinates => [
+      from[0] + ((to[0] - from[0]) * position) / length,
+      from[1] + ((to[1] - from[1]) * position) / length,
+    ];
+    let position = 0;
+    while (length - position > tolerance) {
+      const step = Math.min(left, length - position);
+      // Even places of the pattern are dashes, odd ones gaps.
+      if (index % 2 === 0 && step > tolerance) {
+        dashes.push([at(position), at(position + step)]);
+      }
+      position += step;
+      left -= step;
+      if (left <= tolerance) {
+        index = (index + 1) % pattern.length;
+        left = pattern[index];
+      }
+    }
+  }
+  return dashes;
+}
+
+/**
+ * How a hatch lies in plan: the origin and the axes of the pattern's own coordinates, in
+ * which its angles, spacings and offsets are measured; the point `(u, v)` of the pattern
+ * lies at `origin + u · xAxis + v · yAxis`. The axes may be turned, but also scaled or
+ * skewed (a distorted hatch).
+ */
+export interface HatchOrientation {
+  readonly origin: PlanCoordinates;
+  readonly xAxis: PlanCoordinates;
+  readonly yAxis: PlanCoordinates;
+}
+
+/** A hatch at the project origin along x and y. */
+export const GLOBAL_HATCH_ORIENTATION: HatchOrientation = {
+  origin: [0, 0],
+  xAxis: [1, 0],
+  yAxis: [0, 1],
+};
 
 /**
  * The pieces of a family of parallel lines inside `polygon` (closed, its corners without
  * repeating the first): lines in the direction `angle` (degrees, counter-clockwise from x),
- * `spacing` apart, shifted by `offset` across their direction from the project origin. Each
- * line is cut at the edges of the polygon, so a concave polygon gives several pieces per line.
+ * `spacing` apart, shifted by `offset` across their direction from the origin, all in the
+ * pattern's coordinates of `orientation` (globally the project's). Each line is cut at the
+ * edges of the polygon, so a concave polygon gives several pieces per line. Axes that lie
+ * on one line give none.
  */
 export function hatchSegments(
+  polygon: readonly PlanCoordinates[],
+  angle: number,
+  spacing: number,
+  offset: number,
+  orientation: HatchOrientation = GLOBAL_HATCH_ORIENTATION,
+): PlanSegment[] {
+  const { origin, xAxis, yAxis } = orientation;
+  const determinant = xAxis[0] * yAxis[1] - xAxis[1] * yAxis[0];
+  if (determinant === 0) {
+    return [];
+  }
+  // The polygon in the pattern's coordinates, and the pieces back in plan.
+  const inPattern = polygon.map(([x, y]): PlanCoordinates => {
+    const [dx, dy] = [x - origin[0], y - origin[1]];
+    return [
+      (dx * yAxis[1] - dy * yAxis[0]) / determinant,
+      (xAxis[0] * dy - xAxis[1] * dx) / determinant,
+    ];
+  });
+  const inPlan = ([u, v]: PlanCoordinates): PlanCoordinates => [
+    origin[0] + u * xAxis[0] + v * yAxis[0],
+    origin[1] + u * xAxis[1] + v * yAxis[1],
+  ];
+  return familySegments(inPattern, angle, spacing, offset).map(
+    ([from, to]): PlanSegment => [inPlan(from), inPlan(to)],
+  );
+}
+
+/** {@link hatchSegments} at the project origin along x and y. */
+function familySegments(
   polygon: readonly PlanCoordinates[],
   angle: number,
   spacing: number,
@@ -143,4 +258,9 @@ export function gridSegments(
 /** The edges of the closed `polygon`, from each corner to the next and back to the first. */
 export function edges(polygon: readonly PlanCoordinates[]): PlanSegment[] {
   return polygon.map((point, index) => [point, polygon[(index + 1) % polygon.length]]);
+}
+
+/** The pieces of the open polyline through `points`, from each point to the next. */
+export function polylineSegments(points: readonly PlanCoordinates[]): PlanSegment[] {
+  return points.slice(1).map((point, index) => [points[index], point]);
 }
