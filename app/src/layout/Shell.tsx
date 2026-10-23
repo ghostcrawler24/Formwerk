@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { ClosedViews } from "./ClosedViews";
 import { Commands } from "./Commands";
 import { registrationsById, type Place, type Registration } from "./contract";
 import { Infobox } from "./Infobox";
@@ -195,7 +196,14 @@ export function Shell({ registrations }: { registrations: readonly Registration[
         <main className="shell-center">
           <Toolbar />
           <div className="shell-views">
-            <Tabs tabs={tabs} active={activeTab} onSelect={setActiveTabId} onClose={closeTab} />
+            <Tabs
+              tabs={tabs}
+              active={activeTab}
+              onSelect={setActiveTabId}
+              onClose={closeTab}
+              closed={centre.filter((tab) => closedTabIds.has(tab.id))}
+              onReopen={navigation.openTab}
+            />
           </div>
         </main>
         <SidePanel
@@ -359,50 +367,62 @@ function Tabs({
   active,
   onSelect,
   onClose,
+  closed,
+  onReopen,
 }: {
   tabs: readonly Registration[];
   active: Registration | undefined;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
+  closed: readonly Registration[];
+  onReopen: (id: string) => void;
 }) {
   const prefix = useId();
   if (active === undefined) {
-    return <p className="shell-empty">Keine View geöffnet.</p>;
+    return (
+      <div className="shell-empty-views">
+        <p className="shell-empty">Keine View geöffnet.</p>
+        <ClosedViews closed={closed} onOpen={onReopen} />
+      </div>
+    );
   }
   // By position, not by the registration's id, which may contain anything.
   const tabId = (tab: Registration) => `${prefix}-tab-${tabs.indexOf(tab)}`;
   const panelId = `${prefix}-panel`;
   return (
     <>
-      <div className="shell-tabs" role="tablist">
-        {tabs.map((tab) => (
-          <div
-            key={tab.id}
-            className={tab === active ? "shell-tab-item shell-tab-item--active" : "shell-tab-item"}
-            role="presentation"
-          >
-            <button
-              type="button"
-              id={tabId(tab)}
-              className="shell-tab"
-              role="tab"
-              aria-selected={tab === active}
-              aria-controls={tab === active ? panelId : undefined}
-              onClick={() => onSelect(tab.id)}
+      <div className="shell-tabbar">
+        <div className="shell-tabs" role="tablist">
+          {tabs.map((tab) => (
+            <div
+              key={tab.id}
+              className={tab === active ? "shell-tab-item shell-tab-item--active" : "shell-tab-item"}
+              role="presentation"
             >
-              {tab.title}
-            </button>
-            <button
-              type="button"
-              className="shell-tab-close"
-              aria-label={`${tab.title} schließen`}
-              title={`${tab.title} schließen`}
-              onClick={() => onClose(tab.id)}
-            >
-              ×
-            </button>
-          </div>
-        ))}
+              <button
+                type="button"
+                id={tabId(tab)}
+                className="shell-tab"
+                role="tab"
+                aria-selected={tab === active}
+                aria-controls={tab === active ? panelId : undefined}
+                onClick={() => onSelect(tab.id)}
+              >
+                {tab.title}
+              </button>
+              <button
+                type="button"
+                className="shell-tab-close"
+                aria-label={`${tab.title} schließen`}
+                title={`${tab.title} schließen`}
+                onClick={() => onClose(tab.id)}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+        <ClosedViews closed={closed} onOpen={onReopen} />
       </div>
       <div
         key={active.id}

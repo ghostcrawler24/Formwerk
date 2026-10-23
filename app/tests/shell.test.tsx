@@ -451,3 +451,68 @@ test("a new registration comes as an open tab although others are closed; one th
 
   expect(tabTitles()).toEqual(["Grundriss OG", "Grundriss DG"]);
 });
+
+function closedViewsButton(): HTMLElement {
+  return screen.getByRole("button", { name: "Geschlossene Views" });
+}
+
+test("„Geschlossene Views“ is greyed out while no tab is closed", () => {
+  render(<Shell registrations={[tabAt("EG"), tabAt("OG")]} />);
+
+  expect(closedViewsButton()).toBeDisabled();
+});
+
+test("„Geschlossene Views“ lists the closed tabs in the order of their registration; an entry opens the tab and makes it active", () => {
+  render(<Shell registrations={[tabAt("EG"), tabAt("OG"), tabAt("DG")]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss DG schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss EG schließen" }));
+
+  fireEvent.click(closedViewsButton());
+  const entries = within(screen.getByRole("menu", { name: "Geschlossene Views" })).getAllByRole("menuitem");
+  expect(entries.map((entry) => entry.textContent)).toEqual(["Grundriss EG", "Grundriss DG"]);
+
+  fireEvent.click(entries[1]);
+
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  expect(tabTitles()).toEqual(["Grundriss OG", "Grundriss DG"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss DG");
+  expect(closedViewsButton()).toBeEnabled();
+});
+
+test("with no open tab the list stands under „Keine View geöffnet.“", () => {
+  render(<Shell registrations={[tabAt("EG")]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss EG schließen" }));
+  const main = within(screen.getByRole("main"));
+  expect(main.getByText("Keine View geöffnet.")).toBeInTheDocument();
+
+  fireEvent.click(main.getByRole("button", { name: "Geschlossene Views" }));
+  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Grundriss EG" }));
+
+  expect(tabTitles()).toEqual(["Grundriss EG"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss EG");
+});
+
+test("the list of closed views is operated with arrow keys, Enter and Escape", () => {
+  render(<Shell registrations={[tabAt("EG"), tabAt("OG"), tabAt("DG")]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss EG schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss OG schließen" }));
+
+  fireEvent.click(closedViewsButton());
+  const menu = screen.getByRole("menu", { name: "Geschlossene Views" });
+  const [first, second] = within(menu).getAllByRole("menuitem");
+  expect(first).toHaveFocus();
+  fireEvent.keyDown(first, { key: "ArrowDown" });
+  expect(second).toHaveFocus();
+
+  fireEvent.keyDown(second, { key: "Escape" });
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+  fireEvent.click(closedViewsButton());
+  const [again, next] = within(screen.getByRole("menu")).getAllByRole("menuitem");
+  fireEvent.keyDown(again, { key: "ArrowDown" });
+  expect(next).toHaveFocus();
+  // Enter on the focused entry is the browser's click on a button.
+  fireEvent.click(next);
+
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss OG");
+});
