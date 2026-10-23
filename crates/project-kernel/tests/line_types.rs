@@ -439,8 +439,8 @@ fn the_wall_sets_pen_and_line_type_of_its_contour_under_darstellung() {
                     ParameterOption::new("global", "Global"),
                     ParameterOption::new("element", "Am Element"),
                 ]),
-                // Empty is „aus dem Aufbau“ (#195).
-                true
+                // Only with thickness, global without the field (#195, correction of 23.10.2026).
+                false
             ),
             ("cutContourPen".to_string(), ParameterKind::Pen, true),
             (
