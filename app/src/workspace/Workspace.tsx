@@ -47,6 +47,11 @@ import { Statusbar } from "./Statusbar";
 import { STOREY_MOVE_DIALOG, StoreyMoveDialog, type StoreyMoveTarget } from "./StoreyMoveDialog";
 import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { floorPlanId } from "./StoreySwitcher";
+import {
+  SURFACE_CATALOG_PANEL,
+  SURFACE_CATALOG_TITLE,
+  SurfaceCatalogPanel,
+} from "./SurfaceCatalogPanel";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { Topbar } from "./Topbar";
 import { UnitsProvider } from "./Units";
@@ -619,6 +624,12 @@ function workspaceRegistrations({
           }
         />
       ),
+    },
+    {
+      id: SURFACE_CATALOG_PANEL,
+      title: SURFACE_CATALOG_TITLE,
+      place: "right",
+      component: <SurfaceCatalogPanel project={project} handleChange={handleChange} />,
     },
   ];
 }

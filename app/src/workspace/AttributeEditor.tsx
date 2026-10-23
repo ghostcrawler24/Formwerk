@@ -20,6 +20,7 @@ import {
 import { NewEntryButton } from "./NewEntryButton";
 import { changedSettings, fieldValue, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
+import { SURFACE_CATALOG_PANEL } from "./SurfaceCatalogPanel";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
 /**
@@ -121,7 +122,9 @@ interface Draft {
  * „Parameterliste“ for the chosen entry, below OK and „Abbrechen“. Each entry shows how many
  * components and other entries use it; while that is more than none, „Löschen“ is greyed
  * out, as it is for the last Pen Set. For a kind with supplied entries (Pen Sets, #184),
- * „Neu“ starts from the one chosen in its menu (see {@link NewEntryButton}).
+ * „Neu“ starts from the one chosen in its menu (see {@link NewEntryButton}). The editor of
+ * the Surfaces has „Katalog“ instead, which closes it (without its changes) and shows the
+ * panel „Oberflächen-Katalog“ (#189).
  *
  * Everything stays in the editor until OK, which sends every new, changed and deleted entry
  * as one `changeCadAttributes`, the Undo Step „Attribute ändern“; without a change it only
@@ -293,6 +296,8 @@ export function AttributeEditor({
             <NewEntryButton
               list={list}
               onNew={(values) => add(initialForm(parameters, values, units))}
+              // The supplied Surfaces are the Oberflächen-Katalog, behind „Katalog“ (#189).
+              offersSupplied={kind !== "surface"}
             />
             <button
               type="button"
@@ -319,6 +324,19 @@ export function AttributeEditor({
             >
               Löschen
             </button>
+            {kind !== "surface" ? null : (
+              <button
+                type="button"
+                className="btn"
+                title="Oberflächen-Katalog: mitgelieferte Oberflächen übernehmen"
+                onClick={() => {
+                  close();
+                  contract.showPanel(SURFACE_CATALOG_PANEL);
+                }}
+              >
+                Katalog
+              </button>
+            )}
           </div>
         </div>
         <div className="attribute-settings">

@@ -35,6 +35,7 @@ mod side_surfaces;
 mod split_objects;
 mod storey_change;
 mod storey_move;
+mod surface_catalog;
 mod transform;
 mod validation;
 mod wall_adjust;

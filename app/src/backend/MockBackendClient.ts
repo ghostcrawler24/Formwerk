@@ -543,6 +543,38 @@ const MOCK_SUPPLIED_PEN_SETS: readonly {
 });
 
 /**
+ * The Oberflächen-Katalog Formwerk supplies (#189), like the kernel's but with only three of
+ * its 30 Surfaces: one with a texture, one with a texture with alpha, one without texture.
+ */
+const MOCK_SURFACE_CATALOG: readonly {
+  readonly name: string;
+  readonly values: MockAttributeEntry["values"];
+}[] = [
+  { name: "Sichtbeton glatt", color: "#b4b4b0", texture: "builtin:beton", alpha: false },
+  { name: "Lochblech verzinkt", color: "#b8bcc0", texture: "builtin:lochblech", alpha: true },
+  { name: "Glas klar", color: "#dfeff2", texture: null, alpha: false },
+].map(({ name, color, texture, alpha }) => ({
+  name,
+  values: {
+    name,
+    color,
+    texture,
+    "textureSize.0": 0.5,
+    "textureSize.1": 0.5,
+    textureAlpha: alpha,
+    roughness: 0.5,
+    metalness: texture === "builtin:lochblech" ? 1 : 0,
+    transparency: texture === null ? 0.9 : 0,
+  },
+}));
+
+/** The entries the mock supplies per kind: Pen Sets (#184) and the Oberflächen-Katalog (#189). */
+const MOCK_SUPPLIED: Partial<Record<CadAttributeKind, typeof MOCK_SUPPLIED_PEN_SETS>> = {
+  penSet: MOCK_SUPPLIED_PEN_SETS,
+  surface: MOCK_SURFACE_CATALOG,
+};
+
+/**
  * The value the field `key` of an entry of `kind` has while the entry does not name it, like
  * the kernel's, e.g. a Layer's `wireframe` or `locked` (open, #171) or a Surface's
  * `textureAlpha`, `false`, a Layer's `intersectionGroup`, 1 (#173); `null`: none.
@@ -1981,8 +2013,8 @@ export class MockBackendClient implements BackendClient {
   /**
    * The CAD Attributes of the open project, one list per kind like the core's: the mock's
    * Layers, Building Materials and Assemblies, no Criteria Set (and what „Attribute ändern“
-   * made of them), each with how many walls of the scenes use it; the Pen Sets with the
-   * supplied ones of {@link MOCK_SUPPLIED_PEN_SETS}.
+   * made of them), each with how many walls of the scenes use it; the Pen Sets and Surfaces
+   * with the supplied ones of {@link MOCK_SUPPLIED}.
    */
   cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>> {
     const open = this.#openProject();
@@ -2011,13 +2043,10 @@ export class MockBackendClient implements BackendClient {
           values: shown(withRowPositions(entry.values), kind),
           usages: usages.get(entry.id)?.length ?? 0,
         })),
-        supplied:
-          kind === "penSet"
-            ? MOCK_SUPPLIED_PEN_SETS.map(({ name, values }) => ({
-                name,
-                values: shown(values, kind),
-              }))
-            : [],
+        supplied: (MOCK_SUPPLIED[kind] ?? []).map(({ name, values }) => ({
+          name,
+          values: shown(values, kind),
+        })),
       })),
     });
   }

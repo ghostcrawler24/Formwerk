@@ -73,6 +73,8 @@ test("the menu Attribute has an editor for each of the eight kinds", async () =>
     "Layer-Kombinationen",
     // The panel „Ebenen“ (#174), no editor.
     "Ebenen",
+    // The panel „Oberflächen-Katalog“ (#189).
+    "Oberflächen-Katalog",
   ]);
 });
 

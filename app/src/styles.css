@@ -1958,6 +1958,28 @@ body {
   gap: 6px;
 }
 
+/* Panel „Oberflächen-Katalog“ (#189): Suche, Liste mit Vorschau, „Übernehmen“. */
+.surface-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 8px 12px;
+  font-size: 12px;
+}
+
+.surface-catalog-list {
+  height: 260px;
+}
+
+.surface-catalog-item {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.surface-catalog .btn {
+  align-self: flex-end;
+}
+
 /* Layer-Kombinationen (#176) unter dem Baum: Titel mit der passenden Kombination, die Liste
    zum Wählen, die Knöpfe und das Feld für den Namen einer neuen. */
 .layer-combinations {

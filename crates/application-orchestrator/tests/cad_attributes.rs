@@ -371,7 +371,11 @@ fn a_new_pen_set_starts_from_one_of_the_supplied_ones() {
     assert!(
         attributes
             .iter()
-            .filter(|list| list.kind != CadAttributeKind::PenSet)
+            // The Surfaces bring the Oberflächen-Katalog (#189).
+            .filter(|list| !matches!(
+                list.kind,
+                CadAttributeKind::PenSet | CadAttributeKind::Surface
+            ))
             .all(|list| list.supplied.is_empty())
     );
     let settings = pen_sets.supplied[1]

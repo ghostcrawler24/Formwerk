@@ -28,6 +28,7 @@ use crate::object_parameters::{
 use crate::pen_sets::supplied_pen_sets;
 use crate::representation::string_field;
 use crate::side_surfaces::side_surface_ids;
+use crate::surface_catalog::surface_catalog;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::{CadAttribute, ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -619,10 +620,12 @@ fn use_with_value(entry: &CadAttribute, key: &str) -> Option<ParameterValue> {
 
 /// The values of a new entry of `kind` from each entry Formwerk supplies of that kind, for
 /// each parameter of its list: the Pen Sets „Standard“, „Graustufen“ and „Entwurf“ (#184),
-/// each with its name and all its pens; none for the other kinds.
+/// each with its name and all its pens; the 30 Surfaces of the Oberflächen-Katalog (#189);
+/// none for the other kinds.
 pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<ParameterSetting>> {
     let supplied = match kind {
         CadAttributeKind::PenSet => supplied_pen_sets(),
+        CadAttributeKind::Surface => surface_catalog(),
         _ => Vec::new(),
     };
     supplied
