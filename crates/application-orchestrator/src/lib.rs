@@ -79,6 +79,7 @@ pub use scene::{
     SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{LineKind, SceneLine};
+pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};

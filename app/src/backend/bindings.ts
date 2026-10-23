@@ -655,6 +655,11 @@ usages: number }
  */
 export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" | "buildingMaterial" | "assembly" | 
 /**
+ * How a line is drawn, in `cad/line-types.json`: `solid` or `dashed` with dashes and
+ * gaps, bound to paper or to the model.
+ */
+"lineType" | 
+/**
  * Saved criteria of *Suchen & Auswählen*, in `cad/criteria.json`: a name and the
  * parameter `criteria`, a table of field, operator and value per criterion.
  */
@@ -875,6 +880,30 @@ export type LineKind =
  * The outline of a wall below the cut plane, seen from above (Ansichtslinie).
  */
 "view"
+/**
+ * Whether a Line Type draws a solid line or one of dashes.
+ */
+export type LineTypeKind = 
+/**
+ * An unbroken line.
+ */
+"solid" | 
+/**
+ * Dashes and gaps, repeated along the line from its first point.
+ */
+"dashed"
+/**
+ * What the lengths of a Line Type are measured in.
+ */
+export type LineTypeScale = 
+/**
+ * Millimetres on paper at the scale of the floor plan.
+ */
+"paper" | 
+/**
+ * Metres in the model: the dashes have their true length.
+ */
+"model"
 /**
  * A Model Commit that was made.
  */
@@ -1194,6 +1223,10 @@ foregroundPen: number;
  */
 backgroundPen: number | null }
 /**
+ * A dash of a Line Type and the gap after it, in the Line Type's scale.
+ */
+export type SceneDash = { dash: number; gap: number }
+/**
  * The glow of a Surface (`emission`, #188): a colour and its strength; with a strength of
  * 0 it does not glow.
  */
@@ -1296,7 +1329,34 @@ kind: LineKind;
  * Index of the layer, counted from 0 at the wall's left face: for a boundary the layer
  * before it, for an end line its layer; `null` for contour and view lines.
  */
-layer: number | null }
+layer: number | null; 
+/**
+ * ID of the Line Type (see `lineTypes`): for contour and view lines the wall's
+ * `cutContourLineTypeRef` (#178); `null` for a solid line, also for one whose Line Type
+ * does not exist or is unreadable.
+ */
+lineType: string | null }
+/**
+ * A Line Type (CAD Attribute) as the floor plan draws it (#178).
+ */
+export type SceneLineType = { 
+/**
+ * ID of the Line Type.
+ */
+id: string; 
+/**
+ * Solid or dashed.
+ */
+kind: LineTypeKind; 
+/**
+ * The dashes, each with the gap after it, repeated along the line; none for a solid
+ * line.
+ */
+dashes: SceneDash[]; 
+/**
+ * Whether the lengths are millimetres on paper or metres in the model.
+ */
+scale: LineTypeScale }
 /**
  * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
  * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
@@ -1546,7 +1606,11 @@ pens: ScenePen[];
  * the boundaries between its layers and the ends of its layers at a free end, or its
  * view line, in the order of the walls. They run along the outlines and draw the same.
  */
-lines: SceneLine[] }
+lines: SceneLine[]; 
+/**
+ * The Line Types the lines name, each once, in the order of first use (#178).
+ */
+lineTypes: SceneLineType[] }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */

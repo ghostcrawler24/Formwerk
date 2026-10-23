@@ -38,6 +38,58 @@ export function hatchLength(
 }
 
 /**
+ * A length of a Line Type in the model (#178): one bound to the model (`"model"`) is metres
+ * already; one bound to paper (`"paper"`) is millimetres on paper at {@link PLAN_SCALE}, so
+ * its dashes keep their length in the model when zooming, like the width of a pen.
+ */
+export function dashLength(length: number, scale: "paper" | "model"): number {
+  return scale === "model" ? length : (length * PLAN_SCALE) / 1000;
+}
+
+/**
+ * The dashes of the polyline of `segments` (pieces end to end) in `pattern`, the lengths of
+ * a dash and the gap after it in turn, in metres: the pattern starts at the first point and
+ * runs on across the corners, a dash over a corner in one piece on each side of it, and the
+ * last dash may be cut short. Without a pattern of lengths above zero, the segments
+ * themselves.
+ */
+export function dashSegments(
+  segments: readonly PlanSegment[],
+  pattern: readonly number[],
+): PlanSegment[] {
+  if (pattern.length === 0 || !pattern.every((length) => length > 0 && Number.isFinite(length))) {
+    return [...segments];
+  }
+  // Lengths below this are rounding, not a piece of a dash.
+  const tolerance = 1e-9;
+  const dashes: PlanSegment[] = [];
+  let index = 0;
+  let left = pattern[0];
+  for (const [from, to] of segments) {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const at = (position: number): PlanCoordinates => [
+      from[0] + ((to[0] - from[0]) * position) / length,
+      from[1] + ((to[1] - from[1]) * position) / length,
+    ];
+    let position = 0;
+    while (length - position > tolerance) {
+      const step = Math.min(left, length - position);
+      // Even places of the pattern are dashes, odd ones gaps.
+      if (index % 2 === 0 && step > tolerance) {
+        dashes.push([at(position), at(position + step)]);
+      }
+      position += step;
+      left -= step;
+      if (left <= tolerance) {
+        index = (index + 1) % pattern.length;
+        left = pattern[index];
+      }
+    }
+  }
+  return dashes;
+}
+
+/**
  * The pieces of a family of parallel lines inside `polygon` (closed, its corners without
  * repeating the first): lines in the direction `angle` (degrees, counter-clockwise from x),
  * `spacing` apart, shifted by `offset` across their direction from the project origin. Each

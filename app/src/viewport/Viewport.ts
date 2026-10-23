@@ -63,6 +63,8 @@ import {
 } from "../plan/WallPlan";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
+  dashLength,
+  dashSegments,
   edges,
   gridSegments,
   hatchLength,
@@ -155,6 +157,24 @@ export interface ViewportLine {
   readonly kind: "contour" | "boundary" | "end" | "view";
   /** Index of the layer of a boundary (the layer before it) or an end line; else `null`. */
   readonly layer: number | null;
+  /**
+   * ID of its Line Type among the scene's `lineTypes` (#178); `null`, a missing field or a
+   * Line Type the scene lacks: solid.
+   */
+  readonly lineType?: string | null;
+}
+
+/**
+ * A Line Type of the floor plan (#178): solid, or dashes each with the gap after it,
+ * repeated along the line from its first point, the lengths in millimetres on paper or in
+ * metres in the model. A `SceneLineType` of `BackendClient` is one.
+ */
+export interface ViewportLineType {
+  readonly id: string;
+  readonly kind: "solid" | "dashed";
+  readonly dashes: readonly { readonly dash: number; readonly gap: number }[];
+  /** `"paper"`: millimetres on paper at the scale 1:100; `"model"`: metres. */
+  readonly scale: "paper" | "model";
 }
 
 /**
@@ -230,6 +250,12 @@ export interface ViewportPlanLine {
   readonly color: string;
   /** Width in the model at the current zoom, in metres. */
   readonly width: number;
+  /**
+   * Only for a dashed line (#178): each dash with the gap after it, in metres in the model,
+   * and how many straight pieces its dashes draw.
+   */
+  readonly dashes?: readonly { readonly dash: number; readonly gap: number }[];
+  readonly pieces?: number;
 }
 
 /**
@@ -255,6 +281,8 @@ export interface ViewportScene {
    * only give the area a click hits; without them, it draws the outlines in their pens.
    */
   readonly lines?: readonly ViewportLine[];
+  /** The Line Types the lines name (#178); without them every line is solid. */
+  readonly lineTypes?: readonly ViewportLineType[];
 }
 
 /**
@@ -956,6 +984,7 @@ export class Viewport {
         hatchPatterns: scene.hatchPatterns ?? [],
         pens: scene.pens ?? [],
         lines: scene.lines ?? null,
+        lineTypes: scene.lineTypes ?? [],
       });
       this.#drawPlan();
       return;
@@ -1753,8 +1782,8 @@ export class Viewport {
   /**
    * Draws the floor plan of the scene at the current zoom, instead of the objects before:
    * per component the fills and hatch lines of its cut polygons, its outlines in their pens
-   * (its lines instead where the scene has `lines`) and, under each outline, the area a
-   * click hits. Hatch patterns bound to paper and the
+   * (its lines instead where the scene has `lines`, dashed in their Line Types) and, under
+   * each outline, the area a click hits. Hatch patterns bound to paper and the
    * smallest line width depend on the zoom, so it draws again when the zoom changes.
    */
   #drawPlan(): void {
@@ -1767,6 +1796,7 @@ export class Viewport {
     this.#planScale = pixelsPerMetre;
     const pens = new Map(plan.pens.map((pen) => [pen.number, pen]));
     const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
+    const lineTypes = new Map(plan.lineTypes.map((lineType) => [lineType.id, lineType]));
     const colourOf = (pen: number) => pens.get(pen)?.color ?? this.#penFallbackColour;
     // One width for every line: that of its pen, with thin lines 1 px.
     const widthOf = (pen: number) =>
@@ -1838,18 +1868,36 @@ export class Viewport {
     }
 
     const lines: ViewportPlanLine[] = [];
-    // A line of a component, its pieces `segments` drawn in the pen `pen`.
+    // A line of a component, its pieces `segments` drawn in the pen `pen`, dashed in the
+    // Line Type `lineType` if it has one in the scene.
     const drawLine = (
       entityId: string,
       segments: readonly PlanSegment[],
       pen: number,
       kind: ViewportPlanLine["kind"],
+      lineType: string | null = null,
     ) => {
       const color = colourOf(pen);
       const width = widthOf(pen);
-      const stroke = strokeOf(segments, width);
+      const type = lineType === null ? undefined : lineTypes.get(lineType);
+      const dashes =
+        type?.kind === "dashed"
+          ? type.dashes.map(({ dash, gap }) => ({
+              dash: dashLength(dash, type.scale),
+              gap: dashLength(gap, type.scale),
+            }))
+          : undefined;
+      const pieces =
+        dashes === undefined
+          ? segments
+          : dashSegments(segments, dashes.flatMap(({ dash, gap }) => [dash, gap]));
+      const stroke = strokeOf(pieces, width);
       objectOf(entityId).add(planPart(new Mesh(stroke, planMaterial(color, 1)), "line", 0.75));
-      lines.push({ entityId, kind, color, width });
+      lines.push(
+        dashes === undefined
+          ? { entityId, kind, color, width }
+          : { entityId, kind, color, width, dashes, pieces: pieces.length },
+      );
     };
     for (const outline of plan.outlines) {
       const object = objectOf(outline.entityId);
@@ -1869,7 +1917,13 @@ export class Viewport {
       }
     }
     for (const line of plan.lines ?? []) {
-      drawLine(line.entityId, polylineSegments(line.points), line.pen, line.kind);
+      drawLine(
+        line.entityId,
+        polylineSegments(line.points),
+        line.pen,
+        line.kind,
+        line.lineType ?? null,
+      );
     }
     this.#planContent = { areas, lines };
 

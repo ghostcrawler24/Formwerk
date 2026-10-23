@@ -17,9 +17,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, WallBody};
 use project_kernel::{
-    ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_pens,
-    derive_surfaces, derive_wall_parameters, objects_on_hidden_layers, objects_on_locked_layers,
-    objects_on_wireframe_layers,
+    ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_line_types,
+    derive_pens, derive_surfaces, derive_wall_parameters, objects_on_hidden_layers,
+    objects_on_locked_layers, objects_on_wireframe_layers,
 };
 use serde::{Deserialize, Serialize};
 
@@ -59,6 +59,8 @@ pub struct StoreyScene {
     /// the boundaries between its layers and the ends of its layers at a free end, or its
     /// view line, in the order of the walls. They run along the outlines and draw the same.
     pub lines: Vec<SceneLine>,
+    /// The Line Types the lines name, each once, in the order of first use (#178).
+    pub line_types: Vec<SceneLineType>,
 }
 
 /// A line of the floor plan, drawn with a pen.
@@ -78,6 +80,53 @@ pub struct SceneLine {
     /// Index of the layer, counted from 0 at the wall's left face: for a boundary the layer
     /// before it, for an end line its layer; `null` for contour and view lines.
     pub layer: Option<u32>,
+    /// ID of the Line Type (see `lineTypes`): for contour and view lines the wall's
+    /// `cutContourLineTypeRef` (#178); `null` for a solid line, also for one whose Line Type
+    /// does not exist or is unreadable.
+    pub line_type: Option<String>,
+}
+
+/// A Line Type (CAD Attribute) as the floor plan draws it (#178).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneLineType {
+    /// ID of the Line Type.
+    pub id: String,
+    /// Solid or dashed.
+    pub kind: LineTypeKind,
+    /// The dashes, each with the gap after it, repeated along the line; none for a solid
+    /// line.
+    pub dashes: Vec<SceneDash>,
+    /// Whether the lengths are millimetres on paper or metres in the model.
+    pub scale: LineTypeScale,
+}
+
+/// Whether a Line Type draws a solid line or one of dashes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum LineTypeKind {
+    /// An unbroken line.
+    Solid,
+    /// Dashes and gaps, repeated along the line from its first point.
+    Dashed,
+}
+
+/// What the lengths of a Line Type are measured in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum LineTypeScale {
+    /// Millimetres on paper at the scale of the floor plan.
+    Paper,
+    /// Metres in the model: the dashes have their true length.
+    Model,
+}
+
+/// A dash of a Line Type and the gap after it, in the Line Type's scale.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneDash {
+    pub dash: f64,
+    pub gap: f64,
 }
 
 /// What a line of the floor plan shows of a wall.
@@ -647,6 +696,7 @@ impl WallMeshes {
                         hatch_patterns: plan.hatch_patterns,
                         pens: plan.pens,
                         lines: plan.lines,
+                        line_types: plan.line_types,
                         storey_id: storey.id().to_string(),
                         surfaces: surfaces_of(&meshes, &surfaces),
                         walls: walls
@@ -682,6 +732,7 @@ struct StoreyPlan {
     hatch_patterns: Vec<SceneHatchPattern>,
     pens: Vec<ScenePen>,
     lines: Vec<SceneLine>,
+    line_types: Vec<SceneLineType>,
 }
 
 /// The CAD Attributes of a project the floor plan is drawn with.
@@ -689,6 +740,7 @@ struct PlanAttributes {
     cut_fills: Vec<project_kernel::CutFill>,
     hatch_patterns: Vec<project_kernel::HatchPattern>,
     pens: Vec<project_kernel::Pen>,
+    line_types: Vec<project_kernel::LineType>,
 }
 
 impl PlanAttributes {
@@ -697,6 +749,7 @@ impl PlanAttributes {
             cut_fills: derive_cut_fills(snapshot),
             hatch_patterns: derive_hatch_patterns(snapshot),
             pens: derive_pens(snapshot),
+            line_types: derive_line_types(snapshot),
         }
     }
 
@@ -721,7 +774,12 @@ impl PlanAttributes {
                 kind,
             };
             let body = WallBody::joined(wall, all_walls);
-            lines.extend(SceneLine::of_wall(wall, &body, cut_z));
+            let contour_line_type = self.line_type(wall.cut_contour_line_type());
+            lines.extend(
+                SceneLine::of_wall(wall, &body, cut_z)
+                    .into_iter()
+                    .map(|line| line.with_contour_line_type(contour_line_type)),
+            );
             match body.plan_cut(cut_z) {
                 Ok(PlanCut::Cut(areas)) => {
                     for area in areas {
@@ -785,13 +843,37 @@ impl PlanAttributes {
         pens.sort_by_key(|pen| pen.number);
         pens.dedup_by_key(|pen| pen.number);
 
+        let line_types = self.line_types_of(&lines);
         StoreyPlan {
             cut_polygons,
             outlines,
             hatch_patterns,
             pens,
             lines,
+            line_types,
         }
+    }
+
+    /// The readable Line Type `id`, if any; `None` draws solid.
+    fn line_type(&self, id: Option<&str>) -> Option<&project_kernel::LineType> {
+        let id = id?;
+        self.line_types
+            .iter()
+            .find(|line_type| line_type.id() == id)
+    }
+
+    /// The Line Types `lines` name, each once, in the order of first use.
+    fn line_types_of(&self, lines: &[SceneLine]) -> Vec<SceneLineType> {
+        let mut used: Vec<&str> = Vec::new();
+        for id in lines.iter().filter_map(|line| line.line_type.as_deref()) {
+            if !used.contains(&id) {
+                used.push(id);
+            }
+        }
+        used.into_iter()
+            .filter_map(|id| self.line_type(Some(id)))
+            .map(SceneLineType::from)
+            .collect()
     }
 
     /// The cut fill of the Building Material `material`, if it has one with a Hatch Pattern
@@ -832,9 +914,46 @@ impl SceneLine {
                     pen: wall.cut_contour_pen(),
                     kind,
                     layer,
+                    line_type: None,
                 }
             })
             .collect()
+    }
+
+    /// The line with `line_type`, the wall's Line Type of the contour, if it is a contour or
+    /// view line; other lines stay as they are.
+    fn with_contour_line_type(self, line_type: Option<&project_kernel::LineType>) -> Self {
+        match self.kind {
+            LineKind::Contour | LineKind::View => Self {
+                line_type: line_type.map(|line_type| line_type.id().to_string()),
+                ..self
+            },
+            LineKind::Boundary | LineKind::End => self,
+        }
+    }
+}
+
+impl From<&project_kernel::LineType> for SceneLineType {
+    fn from(line_type: &project_kernel::LineType) -> Self {
+        Self {
+            id: line_type.id().to_string(),
+            kind: match line_type.kind() {
+                project_kernel::LineTypeKind::Solid => LineTypeKind::Solid,
+                project_kernel::LineTypeKind::Dashed => LineTypeKind::Dashed,
+            },
+            dashes: line_type
+                .dashes()
+                .iter()
+                .map(|dash| SceneDash {
+                    dash: dash.dash,
+                    gap: dash.gap,
+                })
+                .collect(),
+            scale: match line_type.scale() {
+                project_kernel::LineTypeScale::Paper => LineTypeScale::Paper,
+                project_kernel::LineTypeScale::Model => LineTypeScale::Model,
+            },
+        }
     }
 }
 

@@ -1,0 +1,28 @@
+[
+  {
+    "name": "Durchgezogen",
+    "kind": "solid",
+    "scale": "paper"
+  },
+  {
+    "name": "Gestrichelt",
+    "kind": "dashed",
+    "dashes": [{ "dash": 3.0, "gap": 1.5 }],
+    "scale": "paper"
+  },
+  {
+    "name": "Fein gestrichelt",
+    "kind": "dashed",
+    "dashes": [{ "dash": 1.0, "gap": 1.0 }],
+    "scale": "paper"
+  },
+  {
+    "name": "Strichpunkt",
+    "kind": "dashed",
+    "dashes": [
+      { "dash": 6.0, "gap": 1.5 },
+      { "dash": 0.5, "gap": 1.5 }
+    ],
+    "scale": "paper"
+  }
+]

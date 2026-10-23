@@ -76,6 +76,7 @@ pub(crate) fn validate_cad_records(
                 CadAttributeKind::Surface => check.surface(entry),
                 CadAttributeKind::BuildingMaterial => check.building_material(entry),
                 CadAttributeKind::Assembly => check.assembly(entry),
+                CadAttributeKind::LineType => check.line_type(entry),
                 CadAttributeKind::CriteriaSet => check.criteria_set(entry),
             }
             check.use_with(entry, kind);
@@ -85,7 +86,8 @@ pub(crate) fn validate_cad_records(
 
 /// Checks the references of the 3D Object in `record` to CAD Attributes: `layerRef`,
 /// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef`,
-/// `parameters.cutContourPen` and `parameters.sideSurfaces` where they are given.
+/// `parameters.cutContourPen`, the Line Types (`parameters.cutContourLineTypeRef`, #178)
+/// and `parameters.sideSurfaces` where they are given.
 pub(crate) fn validate_object_cad_references(
     record: &ProjectRecord,
     json: &Value,
@@ -135,6 +137,24 @@ pub(crate) fn validate_object_cad_references(
         diagnostics.push(error(format!(
             "{object_type} {id} parameters.cutContourPen must be a pen number"
         )));
+    }
+    // The Line Types of the wall; a missing one is solid (#178).
+    for field in ["cutContourLineTypeRef"] {
+        let Some(target) = parameters.get(field) else {
+            continue;
+        };
+        let kind = CadAttributeKind::LineType;
+        match target.as_str() {
+            Some(target) if resolves(snapshot, target, kind) => {}
+            Some(target) => diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{field} references missing {} {target}",
+                kind.label()
+            ))),
+            None => diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{field} must be the ID of a {}",
+                kind.label()
+            ))),
+        }
     }
     if let Some(sides) = parameters.get(SIDE_SURFACES) {
         let subject = format!("{object_type} {id}");
@@ -620,6 +640,32 @@ impl EntryCheck<'_> {
         }
     }
 
+    /// A Line Type (#178): `kind` `solid` or `dashed`, with `dashed` a non-empty list of
+    /// `dashes` whose `dash` and `gap` are greater than zero, and `scale` `paper` or `model`,
+    /// missing for `paper`. Dashes beside `solid` do nothing.
+    fn line_type(&mut self, entry: &Value) {
+        match string_field(entry, "kind") {
+            Some("solid") => {}
+            Some("dashed") => {
+                let valid = entry
+                    .get("dashes")
+                    .and_then(Value::as_array)
+                    .is_some_and(|dashes| !dashes.is_empty() && dashes.iter().all(is_dash));
+                if !valid {
+                    self.error(
+                        "dashes must be a non-empty list of dashes with dash and gap greater than zero",
+                    );
+                }
+            }
+            _ => self.error("kind must be solid or dashed"),
+        }
+        if entry.get("scale").is_some()
+            && !matches!(string_field(entry, "scale"), Some("paper" | "model"))
+        {
+            self.error("scale must be paper or model");
+        }
+    }
+
     /// `criteria` is a list of criteria `{field, operator, value}` that each fit (see
     /// [`check_criterion`]); a reference to an entry or Storey that does not exist is a
     /// warning.
@@ -676,6 +722,15 @@ fn is_color(color: &str) -> bool {
     color.len() == 7
         && color.starts_with('#')
         && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// A dash of a Line Type: `dash` and `gap` numbers above zero.
+fn is_dash(dash: &Value) -> bool {
+    ["dash", "gap"].into_iter().all(|field| {
+        dash.get(field)
+            .and_then(Value::as_f64)
+            .is_some_and(|length| length.is_finite() && length > 0.0)
+    })
 }
 
 /// A line family of a Hatch Pattern: `angle` and `offset` numbers, `spacing` above zero.

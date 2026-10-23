@@ -142,6 +142,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                     .and_then(Value::as_u64)
                     .and_then(|pen| u32::try_from(pen).ok())
                     .unwrap_or(DEFAULT_CUT_CONTOUR_PEN),
+                cut_contour_line_type: line_type_reference(json, "cutContourLineTypeRef"),
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::WallParameters,
@@ -211,13 +212,22 @@ pub struct WallParameters {
     inclination: f64,
     connections: WallConnections,
     cut_contour_pen: u32,
+    cut_contour_line_type: Option<String>,
     metadata: DerivedOutputMetadata,
     intersected_connections: WallConnections,
     side_surfaces: BTreeMap<String, String>,
 }
 
 /// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
-const DEFAULT_CUT_CONTOUR_PEN: u32 = 1;
+pub(crate) const DEFAULT_CUT_CONTOUR_PEN: u32 = 1;
+
+/// The Line Type the wall `json` references in `parameters.<key>`, e.g.
+/// `cutContourLineTypeRef`; `None` without one or for a value that is no text (#178).
+fn line_type_reference(json: &Value, key: &str) -> Option<String> {
+    json.get("parameters")
+        .and_then(|parameters| string_field(parameters, key))
+        .map(str::to_string)
+}
 
 impl WallParameters {
     pub fn entity_id(&self) -> &str {
@@ -295,6 +305,14 @@ impl WallParameters {
     /// number.
     pub fn cut_contour_pen(&self) -> u32 {
         self.cut_contour_pen
+    }
+
+    /// ID of the Line Type of the contour, also of the view lines
+    /// (`parameters.cutContourLineTypeRef`, #178); `None` for a solid line. The ID is as
+    /// the record names it, also of a Line Type that does not exist, which is a Validation
+    /// Error.
+    pub fn cut_contour_line_type(&self) -> Option<&str> {
+        self.cut_contour_line_type.as_deref()
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {

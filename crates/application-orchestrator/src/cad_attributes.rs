@@ -209,6 +209,7 @@ impl From<CadAttributeKind> for project_kernel::CadAttributeKind {
             CadAttributeKind::Surface => Self::Surface,
             CadAttributeKind::BuildingMaterial => Self::BuildingMaterial,
             CadAttributeKind::Assembly => Self::Assembly,
+            CadAttributeKind::LineType => Self::LineType,
             CadAttributeKind::CriteriaSet => Self::CriteriaSet,
         }
     }

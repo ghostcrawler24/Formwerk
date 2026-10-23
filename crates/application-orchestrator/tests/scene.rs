@@ -1000,6 +1000,7 @@ fn the_floor_plan_holds_the_lines_of_each_wall_by_kind_and_layer_in_its_contour_
         pen: 1,
         kind,
         layer,
+        line_type: None,
     };
     let mut direct: Vec<SceneLine> = lines
         .iter()
@@ -1048,6 +1049,7 @@ fn a_wall_below_the_cut_plane_shows_its_view_line_closed() {
             pen: 1,
             kind: LineKind::View,
             layer: None,
+            line_type: None,
         }]
     );
 }

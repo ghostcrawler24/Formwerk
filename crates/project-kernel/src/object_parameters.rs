@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::connection::RecordEdits;
-use crate::derivation::{ReferenceSide, WallLayer, wall_layers};
+use crate::derivation::{DEFAULT_CUT_CONTOUR_PEN, ReferenceSide, WallLayer, wall_layers};
 use crate::numerical_interpretation::{
     json_number, reference_side, resolved_wall_height, round_coordinate, wall_base_offset,
     wall_top_storey,
@@ -281,6 +281,9 @@ const TOP_STOREY: &str = "topStorey";
 /// Key of the offset of the wall's top from its Top Storey, `parameters.topOffset`.
 const TOP_OFFSET: &str = "topOffset";
 
+/// Key of the pen of the wall's contour, `parameters.cutContourPen`: pen 1 without one.
+const CUT_CONTOUR_PEN: &str = "cutContourPen";
+
 /// Key of the wall's arc angle, which lives in `placement`, not in `parameters`: 0 for a
 /// straight wall, also without the field, which a value of 0 removes.
 const ARC_ANGLE: &str = "arcAngle";
@@ -488,6 +491,34 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
             ParameterGroup::Display,
             ParameterKind::CadAttribute(CadAttributeKind::Layer),
         ),
+        // Pen and Line Type of the contour, also of the view lines (#178). None is pen 1
+        // and solid, as in the record.
+        ParameterDefinition {
+            optional: true,
+            min: Some(ParameterBound {
+                value: 1.0,
+                inclusive: true,
+            }),
+            max: Some(ParameterBound {
+                value: 255.0,
+                inclusive: true,
+            }),
+            ..parameter(
+                CUT_CONTOUR_PEN,
+                "Konturstift",
+                ParameterGroup::Display,
+                ParameterKind::Integer,
+            )
+        },
+        ParameterDefinition {
+            optional: true,
+            ..parameter(
+                "cutContourLineTypeRef",
+                "Linientyp der Kontur",
+                ParameterGroup::Display,
+                ParameterKind::CadAttribute(CadAttributeKind::LineType),
+            )
+        },
     ]
 }
 
@@ -537,8 +568,8 @@ fn values_of(
 
 /// The value of the wall parameter `key` in the record `json`. A missing `baseOffset` is 0,
 /// and so is a missing `topOffset` of a wall with Top Storey; the height of such a wall is
-/// the one resolved from its Top Storey. A side's Surface stands in
-/// `parameters.sideSurfaces`.
+/// the one resolved from its Top Storey. A missing `cutContourPen` is pen 1. A side's
+/// Surface stands in `parameters.sideSurfaces`.
 fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<ParameterValue> {
     let parameters = json.get("parameters");
     let field = |key: &str| parameters.and_then(|parameters| parameters.get(key));
@@ -569,6 +600,9 @@ fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<Param
             ));
         }
         "inclination" if field(key).is_none() => return Some(ParameterValue::Number(0.0)),
+        CUT_CONTOUR_PEN if field(key).is_none() => {
+            return Some(ParameterValue::Number(f64::from(DEFAULT_CUT_CONTOUR_PEN)));
+        }
         "layerRef" => json.get(key),
         _ if side_of_key(key).is_some() => side_surface_field(json, key),
         ARC_ANGLE => {
@@ -905,10 +939,12 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
             move_axis_up(json, offset - before);
         }
     }
-    let value = setting
-        .value
-        .as_ref()
-        .map(|value| json_value(value, &ParameterKind::Number));
+    // A whole number, e.g. a pen, without decimals.
+    let kind = match key {
+        CUT_CONTOUR_PEN => ParameterKind::Integer,
+        _ => ParameterKind::Number,
+    };
+    let value = setting.value.as_ref().map(|value| json_value(value, &kind));
     let Some(object) = json.as_object_mut() else {
         return;
     };

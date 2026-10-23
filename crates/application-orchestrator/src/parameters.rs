@@ -90,6 +90,9 @@ pub enum CadAttributeKind {
     Surface,
     BuildingMaterial,
     Assembly,
+    /// How a line is drawn, in `cad/line-types.json`: `solid` or `dashed` with dashes and
+    /// gaps, bound to paper or to the model.
+    LineType,
     /// Saved criteria of *Suchen & Auswählen*, in `cad/criteria.json`: a name and the
     /// parameter `criteria`, a table of field, operator and value per criterion.
     CriteriaSet,
@@ -438,6 +441,7 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::Surface => Self::Surface,
             project_kernel::CadAttributeKind::BuildingMaterial => Self::BuildingMaterial,
             project_kernel::CadAttributeKind::Assembly => Self::Assembly,
+            project_kernel::CadAttributeKind::LineType => Self::LineType,
             project_kernel::CadAttributeKind::CriteriaSet => Self::CriteriaSet,
         }
     }

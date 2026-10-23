@@ -620,6 +620,7 @@ function sceneOf(project: ProjectState, storeyId: string): StoreyScene {
       hatchPatterns: [],
       pens: [],
       lines: [],
+      lineTypes: [],
     }
   );
 }

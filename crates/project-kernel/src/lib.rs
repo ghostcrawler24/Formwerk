@@ -20,6 +20,7 @@ mod derivation;
 mod id_counters;
 mod intersection_group;
 mod layer_lock;
+mod line_types;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
@@ -66,6 +67,7 @@ pub use derivation::{
     GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
     WallLayer, WallParameters, derive_project_outputs, derive_surfaces, derive_wall_parameters,
 };
+pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, applicable_settings, check_tool_setting,

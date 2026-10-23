@@ -187,6 +187,7 @@ fn opening_a_project_from_m2_completes_cad_attributes_and_layers_as_working_chan
             "cad/building-materials.json",
             "cad/hatch-patterns.json",
             "cad/layers.json",
+            "cad/line-types.json",
             "cad/pen-sets.json",
             "cad/surfaces.json",
             "id-counters.json",
@@ -256,7 +257,12 @@ fn opening_a_project_from_m3_writes_the_layer_kinds_in_place_of_core_as_working_
         .collect::<Vec<_>>();
     assert_eq!(
         changed,
-        ["cad/assemblies.json"],
+        // With the Line Types of the standard set (#178) and their IDs.
+        [
+            "cad/assemblies.json",
+            "cad/line-types.json",
+            "id-counters.json"
+        ],
         "the completion shows as Working Changes"
     );
 }
@@ -305,7 +311,16 @@ fn opening_a_project_from_m3_fills_its_pen_sets_up_to_255_pens_as_working_change
         .iter()
         .map(|entry| entry.path().unwrap().to_string())
         .collect::<Vec<_>>();
-    assert_eq!(changed, ["cad/pen-sets.json"], "a Working Change");
+    assert_eq!(
+        changed,
+        // With the Line Types of the standard set (#178) and their IDs.
+        [
+            "cad/line-types.json",
+            "cad/pen-sets.json",
+            "id-counters.json"
+        ],
+        "a Working Change"
+    );
 }
 
 #[test]
@@ -392,6 +407,15 @@ fn a_project_inside_another_repository_gets_its_own_and_leaves_the_other_unchang
 fn opening_a_project_that_is_a_repository_leaves_the_repository_unchanged() {
     let user_data = UserDataFolder::new();
     let fixture = ProjectFixture::empty_project();
+    // A project of M3.4 with its Line Types, so opening completes nothing.
+    fixture.write(
+        "cad/line-types.json",
+        "{
+  \"recordSchemaVersion\": 1,
+  \"entries\": []
+}
+",
+    );
     commit_everything(&git2::Repository::init(fixture.path()).unwrap());
     let contents_before = support::folder_contents(fixture.path());
 

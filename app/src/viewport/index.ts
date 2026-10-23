@@ -37,6 +37,7 @@ export {
   type ViewportGrid,
   type ViewportGridLine,
   type ViewportLine,
+  type ViewportLineType,
   type ViewportLineWeight,
   type ViewportOutline,
   type ViewportPen,

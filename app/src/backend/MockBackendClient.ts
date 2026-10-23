@@ -177,6 +177,28 @@ const MOCK_ASSEMBLIES = [
   { value: "assembly-002", label: "Innenwand", thickness: 0.145, layers: [0.015, 0.115, 0.015] },
 ];
 
+/**
+ * The Line Types of the mock's projects, as options, with their dashes and gaps in mm on
+ * paper (none for a solid one): the standard set of the kernel.
+ */
+const MOCK_LINE_TYPES: readonly {
+  value: string;
+  label: string;
+  dashes: readonly (readonly [number, number])[];
+}[] = [
+  { value: "line-type-001", label: "Durchgezogen", dashes: [] },
+  { value: "line-type-002", label: "Gestrichelt", dashes: [[3, 1.5]] },
+  { value: "line-type-003", label: "Fein gestrichelt", dashes: [[1, 1]] },
+  {
+    value: "line-type-004",
+    label: "Strichpunkt",
+    dashes: [
+      [6, 1.5],
+      [0.5, 1.5],
+    ],
+  },
+];
+
 /** Each kind of CAD Attribute with its ID prefix and its label in the kernel's messages. */
 const MOCK_ATTRIBUTE_KINDS: readonly { kind: CadAttributeKind; prefix: string; label: string }[] =
   [
@@ -186,6 +208,7 @@ const MOCK_ATTRIBUTE_KINDS: readonly { kind: CadAttributeKind; prefix: string; l
     { kind: "surface", prefix: "surface", label: "Surface" },
     { kind: "buildingMaterial", prefix: "material", label: "Building Material" },
     { kind: "assembly", prefix: "assembly", label: "Assembly" },
+    { kind: "lineType", prefix: "line-type", label: "Line Type" },
     { kind: "criteriaSet", prefix: "criteria", label: "Criteria Set" },
   ];
 
@@ -365,6 +388,30 @@ function mockAttributeParameters(
         }),
         ...useWith("assembly"),
       ];
+    case "lineType":
+      return [
+        name,
+        parameter("kind", "Art", "choice", {
+          options: [
+            { value: "solid", label: "Durchgezogen" },
+            { value: "dashed", label: "Gestrichelt" },
+          ],
+        }),
+        parameter("dashes", "Striche", "table", {
+          optional: true,
+          condition: { key: "kind", values: ["dashed"], negated: false },
+          columns: [
+            parameter("dash", "Strich", "number", positive),
+            parameter("gap", "Lücke", "number", positive),
+          ],
+        }),
+        parameter("scale", "Gebunden an", "choice", {
+          options: [
+            { value: "paper", label: "Papier (mm)" },
+            { value: "model", label: "Modell (m)" },
+          ],
+        }),
+      ];
     case "criteriaSet": {
       const options = (entries: readonly (readonly [string, string])[]) =>
         entries.map(([value, label]) => ({ value, label }));
@@ -469,6 +516,8 @@ function mockStandardAttributeValue(kind: CadAttributeKind, key: string): Parame
       return false;
     case "layer.intersectionGroup":
       return 1;
+    case "lineType.scale":
+      return "paper";
     default:
       // Without `useWith` an entry is for every use (#181).
       return key.startsWith("useWith.") && kind in MOCK_USES ? true : null;
@@ -548,6 +597,8 @@ function mockNewAttributeValues(
           material === null ? [] : [mockRow({ materialRef: material, thickness: 0.2, kind: "core" })],
       };
     }
+    case "lineType":
+      return { name: "Neuer Linientyp", kind: "solid", dashes: null, scale: "paper" };
     case "criteriaSet":
       return { name: "Neues Kriterien-Set", criteria: [] };
   }
@@ -637,6 +688,15 @@ const MOCK_ATTRIBUTES: MockAttributes = {
           kind: core ? "core" : "finish",
         });
       }),
+    },
+  })),
+  lineType: MOCK_LINE_TYPES.map(({ value, label, dashes }) => ({
+    id: value,
+    values: {
+      name: label,
+      kind: dashes.length === 0 ? "solid" : "dashed",
+      dashes: dashes.length === 0 ? null : dashes.map(([dash, gap]) => mockRow({ dash, gap })),
+      scale: "paper",
     },
   })),
   // Like a project without `cad/criteria.json`.
@@ -869,6 +929,17 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("layerRef", "Layer", "display", "cadAttribute", {
       attributeKind: "layer",
       options: MOCK_LAYERS,
+    }),
+    // None is pen 1 and solid, as in the record (#178).
+    parameter("cutContourPen", "Konturstift", "display", "integer", {
+      optional: true,
+      min: { value: 1, inclusive: true },
+      max: { value: 255, inclusive: true },
+    }),
+    parameter("cutContourLineTypeRef", "Linientyp der Kontur", "display", "cadAttribute", {
+      attributeKind: "lineType",
+      options: MOCK_LINE_TYPES.map(({ value, label }) => ({ value, label })),
+      optional: true,
     }),
     // The options are the Surfaces of the open project (see `parameterList`).
     ...MOCK_WALL_SIDES.map(([side, label]) =>
@@ -1863,6 +1934,7 @@ export class MockBackendClient implements BackendClient {
       surface: [...before.surface],
       buildingMaterial: [...before.buildingMaterial],
       assembly: [...before.assembly],
+      lineType: [...before.lineType],
       criteriaSet: [...before.criteriaSet],
     };
     const counters = new Map(this.#attributeCounters);
@@ -1948,13 +2020,18 @@ export class MockBackendClient implements BackendClient {
     return accepted(this.#state(project), entries);
   }
 
-  /** The walls of the scenes of `project` on each Layer, by its ID. */
+  /**
+   * The walls of the scenes of `project` on each Layer and with each Line Type of their
+   * contour, by its ID.
+   */
   #attributeUsages(project: ProjectState): Map<string, string[]> {
     const usages = new Map<string, string[]>();
     for (const wall of project.scenes.flatMap((scene) => scene.walls)) {
-      const layer = this.#wallParameters(project, wall.entityId)?.layerRef;
-      if (typeof layer === "string") {
-        usages.set(layer, [...(usages.get(layer) ?? []), wall.entityId]);
+      const values = this.#wallParameters(project, wall.entityId);
+      for (const id of [values?.layerRef, values?.cutContourLineTypeRef]) {
+        if (typeof id === "string") {
+          usages.set(id, [...(usages.get(id) ?? []), wall.entityId]);
+        }
       }
     }
     return usages;
@@ -2008,6 +2085,8 @@ export class MockBackendClient implements BackendClient {
       materialRef: null,
       assemblyRef: null,
       layerRef: MOCK_LAYERS[0].value,
+      cutContourPen: 1,
+      cutContourLineTypeRef: null,
       inclination: 0,
       referenceSide: side,
       referenceLayerBoundary: null,
@@ -3617,7 +3696,7 @@ export class MockBackendClient implements BackendClient {
     }));
     return {
       ...copy,
-      scenes: shown.map(withMockPlan),
+      scenes: shown.map(withMockPlan).map((scene) => this.#withLineTypes(project, scene)),
       allStoreysScene: mockAllStoreysScene(shown),
       undo: this.#undoSteps.at(-1)?.name ?? null,
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
@@ -3640,6 +3719,34 @@ export class MockBackendClient implements BackendClient {
           return typeof layer === "string" && layers.has(layer);
         }),
     );
+  }
+
+  /**
+   * `scene` of `project` with the Line Type of each wall's contour at its contour and view
+   * lines and the Line Types they use, like the core (#178): a missing one, or one the mock
+   * lacks, is solid.
+   */
+  #withLineTypes(project: ProjectState, scene: StoreyScene): StoreyScene {
+    const known = new Map(this.#attributes.lineType.map((entry) => [entry.id, entry.values]));
+    const lines = scene.lines.map((line) => {
+      const id = this.#wallParameters(project, line.entityId)?.cutContourLineTypeRef;
+      const contour = line.kind === "contour" || line.kind === "view";
+      return contour && typeof id === "string" && known.has(id) ? { ...line, lineType: id } : line;
+    });
+    const used = [...new Set(lines.flatMap((line) => line.lineType ?? []))];
+    const lineTypes = used.map((id) => {
+      const values = known.get(id) ?? {};
+      const rows = Array.isArray(values.dashes) ? values.dashes : [];
+      const cell = (row: ParameterSetting[], key: string) =>
+        Number(row.find((setting) => setting.key === key)?.value ?? 0);
+      return {
+        id,
+        kind: values.kind === "dashed" ? ("dashed" as const) : ("solid" as const),
+        dashes: rows.map((row) => ({ dash: cell(row, "dash"), gap: cell(row, "gap") })),
+        scale: values.scale === "model" ? ("model" as const) : ("paper" as const),
+      };
+    });
+    return { ...scene, lines, lineTypes };
   }
 
   /**
@@ -3974,9 +4081,10 @@ export const MOCK_EMPTY_PLAN = {
   hatchPatterns: [],
   pens: [],
   lines: [],
+  lineTypes: [],
 } as const satisfies Pick<
   StoreyScene,
-  "cutPolygons" | "outlines" | "hatchPatterns" | "pens" | "lines"
+  "cutPolygons" | "outlines" | "hatchPatterns" | "pens" | "lines" | "lineTypes"
 >;
 
 /** Pen 1 of the Pen Set „Standard“ of a new project. */
@@ -4006,6 +4114,7 @@ export function withMockPlan(scene: StoreyScene): StoreyScene {
       pen,
       kind: "contour" as const,
       layer: null,
+      lineType: null,
     })),
   };
 }

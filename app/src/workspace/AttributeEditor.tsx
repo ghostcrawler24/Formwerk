@@ -69,6 +69,12 @@ export const ATTRIBUTE_EDITORS: readonly {
     label: "Aufbauten",
     title: "Aufbauten aus Schichten zusammenstellen",
   },
+  {
+    kind: "lineType",
+    id: "attributes-line-type",
+    label: "Linientypen",
+    title: "Linientypen durchgezogen oder gestrichelt aus Strichen und Lücken bearbeiten",
+  },
 ];
 
 /**

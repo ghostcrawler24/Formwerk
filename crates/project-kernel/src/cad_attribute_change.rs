@@ -55,8 +55,9 @@ const NULLABLE: [&str; 3] = ["backgroundPen", "cutBackgroundPen", "texture"];
 /// The parameter list of the entries of `kind`, in the order of the editor, with the fields
 /// of `cad/` (see `Documentation/zeichenwerkzeuge/cad-attribute.md`). A key names the field
 /// of the entry; a field inside an object or array has the path to it, with dots, e.g.
-/// `physical.density` or `textureSize.0`. Pens, line families and the layers of an
-/// Assembly are tables, a row per pen, line family or layer, in their order.
+/// `physical.density` or `textureSize.0`. Pens, line families, the layers of an Assembly
+/// and the dashes of a Line Type are tables, a row per pen, line family, layer or dash, in
+/// their order.
 ///
 /// The bounds are those of validation. A value outside them is still written if sent, and
 /// validation blocks it.
@@ -288,6 +289,41 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 ),
             ]),
         )),
+        CadAttributeKind::LineType => list.extend([
+            parameter(
+                "kind",
+                "Art",
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("solid", "Durchgezogen"),
+                    ParameterOption::new("dashed", "Gestrichelt"),
+                ]),
+            ),
+            ParameterDefinition {
+                // Without dashes while solid.
+                optional: true,
+                condition: Some(ParameterCondition {
+                    key: "kind".to_string(),
+                    values: vec![Some(ParameterValue::Text("dashed".to_string()))],
+                    negated: false,
+                }),
+                ..parameter(
+                    "dashes",
+                    "Striche",
+                    ParameterKind::Table(vec![
+                        positive("dash", "Strich", ParameterKind::Number),
+                        positive("gap", "Lücke", ParameterKind::Number),
+                    ]),
+                )
+            },
+            parameter(
+                "scale",
+                "Gebunden an",
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("paper", "Papier (mm)"),
+                    ParameterOption::new("model", "Modell (m)"),
+                ]),
+            ),
+        ]),
         CadAttributeKind::CriteriaSet => {
             let field_labels: [&str; CRITERION_FIELDS.len()] = [
                 "Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name",
@@ -416,6 +452,7 @@ pub fn new_cad_attribute_values(
         CadAttributeKind::Surface => "Neue Oberfläche",
         CadAttributeKind::BuildingMaterial => "Neuer Baustoff",
         CadAttributeKind::Assembly => "Neuer Aufbau",
+        CadAttributeKind::LineType => "Neuer Linientyp",
         CadAttributeKind::CriteriaSet => "Neues Kriterien-Set",
     };
     cad_attribute_parameter_list(kind)
@@ -526,7 +563,8 @@ fn new_value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
 
 /// The value the field `key` of an entry of `kind` has while the entry does not name it,
 /// e.g. a Layer's `wireframe` or `locked` (open, #171) or a Surface's `textureAlpha`,
-/// `false`; `None` for a field without a standard value.
+/// `false`, or a Line Type's `scale`, `paper` (#178); `None` for a field without a standard
+/// value.
 fn standard_value(kind: CadAttributeKind, key: &str) -> Option<ParameterValue> {
     match (kind, key) {
         (CadAttributeKind::Layer, "wireframe") => Some(ParameterValue::Switch(false)),
@@ -535,6 +573,7 @@ fn standard_value(kind: CadAttributeKind, key: &str) -> Option<ParameterValue> {
         }
         (CadAttributeKind::Layer, "locked") => Some(ParameterValue::Switch(false)),
         (CadAttributeKind::Surface, "textureAlpha") => Some(ParameterValue::Switch(false)),
+        (CadAttributeKind::LineType, "scale") => Some(ParameterValue::Text("paper".to_string())),
         _ => None,
     }
 }
@@ -581,10 +620,10 @@ fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
 }
 
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
-/// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`, the Surfaces of
-/// `parameters.sideSurfaces`) and of other
-/// entries (a Building Material's `cutHatchRef` and `surfaceRef`, the `materialRef` of an
-/// Assembly's layers) that reference it, each counted once. An unused entry is missing.
+/// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`,
+/// `parameters.cutContourLineTypeRef`, the Surfaces of `parameters.sideSurfaces`) and of
+/// other entries (a Building Material's `cutHatchRef` and `surfaceRef`, the `materialRef` of
+/// an Assembly's layers) that reference it, each counted once. An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
     let mut count = |references: BTreeSet<&str>| {
@@ -603,6 +642,7 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                 string_field(json, "layerRef"),
                 parameter("materialRef"),
                 parameter("assemblyRef"),
+                parameter("cutContourLineTypeRef"),
             ]
             .into_iter()
             .flatten()
@@ -801,8 +841,9 @@ fn unreadable(path: &str) -> ProjectKernelError {
 /// `None` removes the field, or makes it `null` where the format wants that (see
 /// [`NULLABLE`]); an object left empty goes too. A table replaces its rows, each with the
 /// fields of the row it was read from (see [`json_rows`]). A Hatch Pattern that is `solid`
-/// has no line families; a criterion of a Criteria Set without value has the value `null`.
-/// The switches of „Verwenden mit“ go into the list `useWith` (see [`write_use_with`]).
+/// has no line families, a Line Type that is `solid` no dashes; a criterion of a Criteria Set
+/// without value has the value `null`. The switches of „Verwenden mit“ go into the list
+/// `useWith` (see [`write_use_with`]).
 fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[ParameterSetting]) {
     let list = cad_attribute_parameter_list(kind);
     write_use_with(entry, kind, settings);
@@ -836,6 +877,11 @@ fn write(entry: &mut Map<String, Value>, kind: CadAttributeKind, settings: &[Par
         && entry.get("kind").and_then(Value::as_str) == Some("solid")
     {
         entry.shift_remove("lines");
+    }
+    if kind == CadAttributeKind::LineType
+        && entry.get("kind").and_then(Value::as_str) == Some("solid")
+    {
+        entry.shift_remove("dashes");
     }
     if kind == CadAttributeKind::CriteriaSet
         && let Some(criteria) = entry.get_mut("criteria").and_then(Value::as_array_mut)

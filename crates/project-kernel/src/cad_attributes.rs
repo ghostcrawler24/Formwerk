@@ -1,7 +1,7 @@
 //! CAD Attributes: Layers, Pen Sets, Hatch Patterns, Surfaces, Building Materials,
-//! Assemblies and Criteria Sets, each kind in one Project Record under `cad/` of the form
-//! `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every entry is a Project Entity with
-//! its own ID, given out by the kernel through `id-counters.json`.
+//! Assemblies, Line Types and Criteria Sets, each kind in one Project Record under `cad/`
+//! of the form `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every entry is a Project
+//! Entity with its own ID, given out by the kernel through `id-counters.json`.
 //!
 //! This module names the kinds and writes the standard set of a new project; validation
 //! owns the rules for the entries and for the references to them.
@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::id_counters::IdAssignment;
+use crate::line_types::{complete_line_types, standard_line_types};
 use crate::pen_sets::{complete_pens, supplied_pen_set_entries};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
@@ -39,6 +40,8 @@ pub enum CadAttributeKind {
     Surface,
     BuildingMaterial,
     Assembly,
+    /// How a line is drawn (#178), in `cad/line-types.json`; see `line_types.rs`.
+    LineType,
     /// Saved criteria of *Suchen & Auswählen* (#161), in `cad/criteria.json`; not part of
     /// the standard set, a project without the file has none.
     CriteriaSet,
@@ -47,25 +50,27 @@ pub enum CadAttributeKind {
 impl CadAttributeKind {
     /// Every kind: those of the standard set in the order it gives out their IDs, then
     /// Criteria Sets.
-    pub const ALL: [CadAttributeKind; 7] = [
+    pub const ALL: [CadAttributeKind; 8] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
         CadAttributeKind::Surface,
         CadAttributeKind::BuildingMaterial,
         CadAttributeKind::Assembly,
+        CadAttributeKind::LineType,
         CadAttributeKind::CriteriaSet,
     ];
 
-    /// The six kinds of the standard set of a new project, in the order it gives out their
-    /// IDs.
-    pub(crate) const STANDARD: [CadAttributeKind; 6] = [
+    /// The kinds of the standard set of a new project, in the order it gives out their
+    /// IDs; Line Types (#178) last, after the six of M3.
+    pub(crate) const STANDARD: [CadAttributeKind; 7] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
         CadAttributeKind::Surface,
         CadAttributeKind::BuildingMaterial,
         CadAttributeKind::Assembly,
+        CadAttributeKind::LineType,
     ];
 
     /// Path of the file of this kind, relative to the project folder.
@@ -77,6 +82,7 @@ impl CadAttributeKind {
             CadAttributeKind::Surface => "cad/surfaces.json",
             CadAttributeKind::BuildingMaterial => "cad/building-materials.json",
             CadAttributeKind::Assembly => "cad/assemblies.json",
+            CadAttributeKind::LineType => "cad/line-types.json",
             CadAttributeKind::CriteriaSet => "cad/criteria.json",
         }
     }
@@ -90,6 +96,7 @@ impl CadAttributeKind {
             CadAttributeKind::Surface => "surface",
             CadAttributeKind::BuildingMaterial => "material",
             CadAttributeKind::Assembly => "assembly",
+            CadAttributeKind::LineType => "line-type",
             CadAttributeKind::CriteriaSet => "criteria",
         }
     }
@@ -103,6 +110,7 @@ impl CadAttributeKind {
             CadAttributeKind::Surface => "Surface",
             CadAttributeKind::BuildingMaterial => "Building Material",
             CadAttributeKind::Assembly => "Assembly",
+            CadAttributeKind::LineType => "Line Type",
             CadAttributeKind::CriteriaSet => "Criteria Set",
         }
     }
@@ -164,7 +172,7 @@ impl LayerKind {
 /// Name of the Layer that „Wand anlegen“ and the completion of an old project use.
 pub(crate) const WALL_LAYER_NAME: &str = "Wand";
 
-/// The six files of the standard set with their texts, in the order of
+/// The files of the standard set with their texts, in the order of
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
 pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind, String)> {
     let layer = ids.next_id("layer");
@@ -173,6 +181,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     let surfaces = [(); 5].map(|()| ids.next_id("surface"));
     let materials = [(); 5].map(|()| ids.next_id("material"));
     let assemblies = [(); 2].map(|()| ids.next_id("assembly"));
+    let line_types = standard_line_types(ids);
     let [
         solid_black,
         solid_light,
@@ -329,6 +338,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         surface_entries,
         material_entries,
         assembly_entries,
+        line_types,
     ]
     .into_iter()
     .zip(CadAttributeKind::STANDARD)
@@ -336,7 +346,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     .collect()
 }
 
-/// The changed records that add the standard set to `snapshot`, which has none of the six
+/// The changed records that add the standard set to `snapshot`, which has none of its
 /// files; the IDs come from `ids`.
 pub(crate) fn standard_set_records(
     snapshot: &ProjectSnapshot,
@@ -364,10 +374,11 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
 }
 
 /// „CAD-Attribute ergänzen“ for a project from M1 or M2: the standard set if the project has
-/// none of the six files under `cad/`, and `layerRef` with [`wall_layer`] for every 3D
-/// Object without one, beside its `references`; for a project from M3 `kind` in place of
-/// `core` of every Assembly layer ([`complete_layer_kinds`]); then `id-counters.json` if IDs
-/// were given out. Nothing for a project that has all of it. Other fields of a record keep
+/// none of the files under `cad/`, and `layerRef` with [`wall_layer`] for every 3D
+/// Object without one, beside its `references`; for a project from M3 the Line Types of the
+/// standard set if it has no `cad/line-types.json` (#178) and `kind` in place of `core` of
+/// every Assembly layer ([`complete_layer_kinds`]); then `id-counters.json` if IDs were
+/// given out. Nothing for a project that has all of it. Other fields of a record keep
 /// their order.
 ///
 /// Whether or not the files were there, every Pen Set gets the pens 1–255 it lacks (#184,
@@ -407,6 +418,7 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
             ));
         }
     }
+    records.extend(complete_line_types(snapshot, &mut ids, &records));
     records.extend(complete_layer_kinds(snapshot));
     records.extend(complete_pens(snapshot));
     records.extend(ids.changed_record());
@@ -448,7 +460,7 @@ fn complete_layer_kinds(snapshot: &ProjectSnapshot) -> Option<ChangedRecord> {
 }
 
 /// Text of a CAD Attribute file of `kind` with `entries`.
-fn cad_file_text(kind: CadAttributeKind, entries: &[Value]) -> String {
+pub(crate) fn cad_file_text(kind: CadAttributeKind, entries: &[Value]) -> String {
     cad_record_text(
         kind,
         &CadFileJson {
