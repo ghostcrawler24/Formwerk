@@ -154,6 +154,10 @@ pub struct ParameterDefinition {
     /// pens of a Pen Set (#185): which of its columns the fields of the grid show. `None`
     /// for a table whose rows are added, removed and moved, and for every other parameter.
     pub grid: Option<TableGrid>,
+    /// For an optional parameter, what its empty value means where it is not simply none,
+    /// e.g. „Aus dem Aufbau“ for the orientation of a wall's cut hatch (#195); `None` for
+    /// none.
+    pub none_label: Option<String>,
 }
 
 /// A table with fixed rows, shown as a grid (Raster) of fields, one per row, e.g. the 255
@@ -369,6 +373,7 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
         condition: None,
         use_with: None,
         grid: None,
+        none_label: None,
     };
     vec![
         ParameterDefinition {
@@ -519,17 +524,24 @@ fn wall_parameters() -> Vec<ParameterDefinition> {
             ParameterGroup::Display,
             ParameterKind::CadAttribute(CadAttributeKind::Layer),
         ),
-        // #182: global without the field.
-        parameter(
-            HATCH_ORIENTATION,
-            "Ausrichtung der Schnittschraffur",
-            ParameterGroup::Display,
-            ParameterKind::Choice(
-                HatchOrientation::ALL
-                    .map(|orientation| ParameterOption::new(orientation.key(), orientation.label()))
-                    .to_vec(),
-            ),
-        ),
+        // #182: global without the field; at a wall with Assembly empty takes the orientation
+        // of each layer (#195).
+        ParameterDefinition {
+            optional: true,
+            none_label: Some("Aus dem Aufbau".to_string()),
+            ..parameter(
+                HATCH_ORIENTATION,
+                "Ausrichtung der Schnittschraffur",
+                ParameterGroup::Display,
+                ParameterKind::Choice(
+                    HatchOrientation::ALL
+                        .map(|orientation| {
+                            ParameterOption::new(orientation.key(), orientation.label())
+                        })
+                        .to_vec(),
+                ),
+            )
+        },
         // Pen and Line Type of the contour, also of the view lines (#178). None is pen 1
         // and solid, as in the record.
         ParameterDefinition {
@@ -671,7 +683,8 @@ fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<Param
             return Some(ParameterValue::Number(f64::from(DEFAULT_CUT_CONTOUR_PEN)));
         }
         "layerRef" => json.get(key),
-        HATCH_ORIENTATION if field(key).is_none() => {
+        // At a wall with Assembly none is „aus dem Aufbau“ (#195).
+        HATCH_ORIENTATION if field(key).is_none() && field("assemblyRef").is_none() => {
             return Some(ParameterValue::Text(
                 HatchOrientation::Global.key().to_string(),
             ));
@@ -1080,13 +1093,16 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
         return;
     }
     let value = value.filter(|_| !(key == "inclination" && zero));
-    // Global is the standard, like a missing field: the field goes (#182).
-    let value = value.filter(|value| {
-        !(key == HATCH_ORIENTATION && value.as_str() == Some(HatchOrientation::Global.key()))
-    });
     let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) else {
         return;
     };
+    // Global is the standard of a wall with direct thickness, like a missing field: the field
+    // goes (#182). At a wall with Assembly it overrides the layers' own and stays (#195).
+    let value = value.filter(|value| {
+        !(key == HATCH_ORIENTATION
+            && value.as_str() == Some(HatchOrientation::Global.key())
+            && !parameters.contains_key("assemblyRef"))
+    });
     let structure = match key {
         STRUCTURE => match &setting.value {
             Some(ParameterValue::Text(structure)) => structure.as_str(),

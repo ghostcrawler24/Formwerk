@@ -129,6 +129,7 @@ test("each layer of an assembly sets pen and line type of its boundary and end l
     { key: "boundaryLineTypeRef", value: lines[1] },
     { key: "endPen", value: lines[2] },
     { key: "endLineTypeRef", value: lines[3] },
+    { key: "hatchOrientation", value: null },
     ...(position === undefined ? [] : [{ key: "row", value: position }]),
   ];
   expect(change).toHaveBeenCalledWith([

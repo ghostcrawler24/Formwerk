@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::connection::{WallConnections, wall_connections};
-use crate::hatch_orientation::{HatchFrame, HatchOrientation, wall_hatch_orientation};
+use crate::hatch_orientation::{HatchFrame, HatchOrientation, layer_hatch_orientation};
 use crate::intersection_group::{intersected_connections, layer_derivation_input};
 use crate::numerical_interpretation::{
     lean_across_axis, number_field, point3, resolved_wall_height, round_coordinate, wall_arc_angle,
@@ -156,7 +156,6 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 connections,
                 intersected_connections,
                 side_surfaces: wall_side_surfaces(snapshot, json),
-                hatch_orientation: wall_hatch_orientation(json),
             })
         })
         .collect()
@@ -215,7 +214,6 @@ pub struct WallParameters {
     metadata: DerivedOutputMetadata,
     intersected_connections: WallConnections,
     side_surfaces: BTreeMap<String, String>,
-    hatch_orientation: HatchOrientation,
 }
 
 /// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
@@ -351,20 +349,17 @@ impl WallParameters {
         self.side_surfaces.get(side).map(String::as_str)
     }
 
-    /// How the hatch of the wall's cut areas is aligned in plan
-    /// (`parameters.hatchOrientation`, #182); global without one or for a value that is
-    /// neither `global` nor `element`.
-    pub fn hatch_orientation(&self) -> HatchOrientation {
-        self.hatch_orientation
-    }
-
-    /// Where the hatch of the wall's cut areas lies in plan by its
-    /// [`Self::hatch_orientation`]: at the element from the start of the axis along it (for
-    /// an arc along its chord), else at the project origin (#182).
-    pub fn hatch_frame(&self) -> HatchFrame {
+    /// Where the hatch of the cut areas of the layer `layer` (counted from 0 at the left
+    /// face) lies in plan by its [`WallLayer::hatch_orientation`]: at the element from the
+    /// start of the axis along it (for an arc along its chord), else at the project origin
+    /// (#182, #195). Global for a layer the wall does not have.
+    pub fn hatch_frame(&self, layer: usize) -> HatchFrame {
         let [start, end] = self.axis;
         HatchFrame::of(
-            self.hatch_orientation,
+            self.layers
+                .get(layer)
+                .map(WallLayer::hatch_orientation)
+                .unwrap_or_default(),
             [start[0], start[1]],
             [end[0], end[1]],
         )
@@ -380,6 +375,7 @@ pub struct WallLayer {
     priority: u32,
     kind: LayerKind,
     lines: LayerLines,
+    hatch_orientation: HatchOrientation,
 }
 
 /// Pens and Line Types of the lines of a wall layer in plan, resolved (#180).
@@ -474,6 +470,13 @@ impl WallLayer {
     /// `endLineTypeRef`; `None` for a solid line.
     pub fn end_line_type(&self) -> Option<&str> {
         self.lines.end_line_type.as_deref()
+    }
+
+    /// How the hatch of the layer's cut areas is aligned in plan (#182, #195): the wall's
+    /// `parameters.hatchOrientation`, else the layer's `hatchOrientation` in the Assembly,
+    /// else global. A value that is neither `global` nor `element` counts as missing.
+    pub fn hatch_orientation(&self) -> HatchOrientation {
+        self.hatch_orientation
     }
 }
 
@@ -1368,6 +1371,7 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
             priority,
             kind: LayerKind::Core,
             lines: LayerLines::of(parameters, None),
+            hatch_orientation: layer_hatch_orientation(parameters, None),
         }]);
     }
     let assembly = cad_attribute(
@@ -1387,6 +1391,7 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
                 priority,
                 kind: string_field(layer, "kind").and_then(LayerKind::from_value)?,
                 lines: LayerLines::of(parameters, Some(layer)),
+                hatch_orientation: layer_hatch_orientation(parameters, Some(layer)),
             })
         })
         .collect::<Option<Vec<_>>>()?;

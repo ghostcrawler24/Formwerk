@@ -2,6 +2,10 @@
 //! the hatch of its cut areas in plan `global`, at the project origin along x (the standard,
 //! also without the field), or at the `element`, from the start of its axis along it, for an
 //! arc along its chord. Any other value is a Validation Error; the wall then aligns globally.
+//!
+//! Since #195 each layer of an Assembly has its own `hatchOrientation` (missing = `global`).
+//! At a wall with Assembly an empty field of the wall takes the one of each layer, a set one
+//! overrides all layers; at a wall with direct thickness the wall's field alone counts.
 
 use serde_json::Value;
 
@@ -88,13 +92,24 @@ impl HatchFrame {
     }
 }
 
-/// The orientation of the wall `json`: global without `parameters.hatchOrientation` or with a
-/// value that is neither (a Validation Error).
-pub(crate) fn wall_hatch_orientation(json: &Value) -> HatchOrientation {
-    json.get("parameters")
-        .and_then(|parameters| string_field(parameters, HATCH_ORIENTATION))
-        .and_then(HatchOrientation::of_key)
+/// The orientation of a layer of the wall with `parameters`, of the Assembly layer `layer` if
+/// it has one: the wall's `hatchOrientation`, else the layer's, else global. A value that is
+/// neither `global` nor `element` (a Validation Error) counts as missing.
+pub(crate) fn layer_hatch_orientation(
+    parameters: &Value,
+    layer: Option<&Value>,
+) -> HatchOrientation {
+    let of =
+        |json: &Value| string_field(json, HATCH_ORIENTATION).and_then(HatchOrientation::of_key);
+    of(parameters)
+        .or_else(|| layer.and_then(of))
         .unwrap_or_default()
+}
+
+/// Whether `value`, the `hatchOrientation` of a wall or of an Assembly layer, is `global` or
+/// `element`.
+pub(crate) fn is_hatch_orientation(value: &Value) -> bool {
+    value.as_str().and_then(HatchOrientation::of_key).is_some()
 }
 
 /// Requires `parameters.hatchOrientation` of a wall to be missing, `global` or `element`.
@@ -112,11 +127,7 @@ pub(crate) fn validate_wall_hatch_orientation(
     else {
         return;
     };
-    if orientation
-        .as_str()
-        .and_then(HatchOrientation::of_key)
-        .is_none()
-    {
+    if !is_hatch_orientation(orientation) {
         let id = string_field(json, "id").unwrap_or("<unknown>");
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),

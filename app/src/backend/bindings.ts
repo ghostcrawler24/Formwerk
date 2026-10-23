@@ -1069,7 +1069,13 @@ columns: ParameterDefinition[];
  * moved, and for the other kinds. Optional in TypeScript, so that a definition without
  * it is no grid.
  */
-grid?: TableGrid | null }
+grid?: TableGrid | null; 
+/**
+ * For an optional field, the label of its empty entry where empty is not simply none,
+ * e.g. „Aus dem Aufbau“ for the orientation of a wall's cut hatch (#195); `null` for
+ * none („–“). Optional in TypeScript.
+ */
+noneLabel?: string | null }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
@@ -1269,7 +1275,8 @@ foregroundPen: number;
  */
 backgroundPen: number | null; 
 /**
- * How the pattern lies in plan: the wall's `hatchOrientation` (#182).
+ * How the pattern lies in plan: the wall's `hatchOrientation` (#182), at a wall with
+ * Assembly without one that of its (first) layer in the Assembly (#195).
  */
 hatchOrientation: SceneHatchOrientation }
 /**

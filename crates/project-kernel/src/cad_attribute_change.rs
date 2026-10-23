@@ -18,6 +18,7 @@ use crate::cad_attributes::{
     BUILTIN_TEXTURES, CadAttributeKind, LayerKind, cad_record_text, lists_use, use_label,
 };
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
+use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
 use crate::id_counters::IdAssignment;
 use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
 use crate::object_parameters::{
@@ -75,6 +76,7 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
         condition: None,
         use_with: None,
         grid: None,
+        none_label: None,
     };
     let bound = |value, inclusive| Some(ParameterBound { value, inclusive });
     let within = |key: &str, label: &str, kind, low: f64, high: f64| ParameterDefinition {
@@ -316,6 +318,21 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                         "endLineTypeRef",
                         "Linientyp der Endlinie",
                         ParameterKind::CadAttribute(CadAttributeKind::LineType),
+                    )
+                },
+                // The orientation of the layer's cut hatch (#195); empty is global.
+                ParameterDefinition {
+                    optional: true,
+                    ..parameter(
+                        HATCH_ORIENTATION,
+                        "Ausrichtung der Schnittschraffur",
+                        ParameterKind::Choice(
+                            HatchOrientation::ALL
+                                .map(|orientation| {
+                                    ParameterOption::new(orientation.key(), orientation.label())
+                                })
+                                .to_vec(),
+                        ),
                     )
                 },
             ]),

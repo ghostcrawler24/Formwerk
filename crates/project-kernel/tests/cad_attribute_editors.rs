@@ -195,7 +195,7 @@ fn the_values_of_an_assembly_hold_its_layers_as_rows() {
         .unwrap();
 
     // Each row with its position after the columns (#168); without pens and Line Types of
-    // its boundary and end lines (#180).
+    // its boundary and end lines (#180) and without orientation of its cut hatch (#195).
     let empty = |key: &str| ParameterSetting {
         key: key.to_string(),
         value: None,
@@ -209,6 +209,7 @@ fn the_values_of_an_assembly_hold_its_layers_as_rows() {
             empty("boundaryLineTypeRef"),
             empty("endPen"),
             empty("endLineTypeRef"),
+            empty("hatchOrientation"),
             set("row", number(row)),
         ]
     };

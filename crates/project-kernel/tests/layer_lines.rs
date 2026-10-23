@@ -80,7 +80,7 @@ fn a_layer_of_an_assembly_has_pen_and_line_type_of_its_boundary_and_of_its_end_l
         .collect();
     let line_type = ParameterKind::CadAttribute(CadAttributeKind::LineType);
     assert_eq!(
-        columns[3..],
+        columns[3..7],
         [
             (
                 "boundaryPen",
@@ -172,6 +172,7 @@ fn a_layer_of_an_assembly_has_pen_and_line_type_of_its_boundary_and_of_its_end_l
             set("boundaryLineTypeRef", text("line-type-002")),
             set("endPen", number(4.0)),
             set("endLineTypeRef", text("line-type-003")),
+            empty("hatchOrientation"),
             set("row", number(0.0)),
         ]
     );
@@ -182,6 +183,7 @@ fn a_layer_of_an_assembly_has_pen_and_line_type_of_its_boundary_and_of_its_end_l
             empty("boundaryLineTypeRef"),
             empty("endPen"),
             empty("endLineTypeRef"),
+            empty("hatchOrientation"),
             set("row", number(1.0)),
         ],
         "an old layer has none: the wall's contour pen and solid"

@@ -439,7 +439,8 @@ fn the_wall_sets_pen_and_line_type_of_its_contour_under_darstellung() {
                     ParameterOption::new("global", "Global"),
                     ParameterOption::new("element", "Am Element"),
                 ]),
-                false
+                // Empty is „aus dem Aufbau“ (#195).
+                true
             ),
             ("cutContourPen".to_string(), ParameterKind::Pen, true),
             (

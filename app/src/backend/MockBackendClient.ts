@@ -197,6 +197,12 @@ const MOCK_LINE_TYPES: readonly {
   ),
 }));
 
+/** The orientations of a cut hatch, of a wall (#182) and of an Assembly layer (#195). */
+const MOCK_HATCH_ORIENTATIONS = [
+  { value: "global", label: "Global" },
+  { value: "element", label: "Am Element" },
+];
+
 /** Each kind of CAD Attribute with its ID prefix and its label in the kernel's messages. */
 const MOCK_ATTRIBUTE_KINDS: readonly { kind: CadAttributeKind; prefix: string; label: string }[] =
   [
@@ -397,6 +403,11 @@ function mockAttributeParameters(
               ...reference("endLineTypeRef", "Linientyp der Endlinie", "lineType"),
               optional: true,
             },
+            // The orientation of the layer's cut hatch (#195): empty for global.
+            parameter("hatchOrientation", "Ausrichtung der Schnittschraffur", "choice", {
+              optional: true,
+              options: MOCK_HATCH_ORIENTATIONS,
+            }),
           ],
         }),
         ...useWith("assembly"),
@@ -1047,11 +1058,11 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       attributeKind: "layer",
       options: MOCK_LAYERS,
     }),
+    // At a wall with Assembly empty takes the orientation of each layer (#195).
     parameter("hatchOrientation", "Ausrichtung der Schnittschraffur", "display", "choice", {
-      options: [
-        { value: "global", label: "Global" },
-        { value: "element", label: "Am Element" },
-      ],
+      optional: true,
+      noneLabel: "Aus dem Aufbau",
+      options: MOCK_HATCH_ORIENTATIONS,
     }),
     // None is pen 1 and solid, as in the record (#178).
     parameter("cutContourPen", "Konturstift", "display", "pen", {
@@ -2249,7 +2260,6 @@ export class MockBackendClient implements BackendClient {
       boundaryPen: null,
       boundaryLineTypeRef: null,
       inclination: 0,
-      hatchOrientation: "global",
       separateSides: false,
       referenceSide: side,
       referenceLayerBoundary: null,
@@ -2258,6 +2268,13 @@ export class MockBackendClient implements BackendClient {
       height: Math.round(height * 1e9) / 1e9,
       arcAngle: wall.arcAngle,
       thickness: given?.structure === "assembly" ? null : wall.thickness,
+      // At a wall with Assembly none is „aus dem Aufbau“ (#195), else global.
+      hatchOrientation:
+        given?.hatchOrientation !== undefined
+          ? given.hatchOrientation
+          : given?.structure === "assembly"
+            ? null
+            : "global",
     };
   }
 

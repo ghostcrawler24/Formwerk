@@ -120,6 +120,8 @@ test("the layers of an assembly can be reordered, changed and added, with the to
     { key: "boundaryLineTypeRef", value: null },
     { key: "endPen", value: null },
     { key: "endLineTypeRef", value: null },
+    // The orientation of the cut hatch stays empty too (#195).
+    { key: "hatchOrientation", value: null },
     ...(position === undefined ? [] : [{ key: "row", value: position }]),
   ];
   expect(change).toHaveBeenCalledWith([

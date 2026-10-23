@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::criteria::{CriterionReference, check_criterion};
+use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::representation::{cad_entries, string_field};
 use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, WALL_SIDES};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
@@ -632,6 +633,15 @@ impl EntryCheck<'_> {
                 &prefix,
             );
             self.layer_lines(layer, &prefix);
+            // Missing is global, like at the wall (#195).
+            if layer
+                .get(HATCH_ORIENTATION)
+                .is_some_and(|orientation| !is_hatch_orientation(orientation))
+            {
+                self.error(format_args!(
+                    "{prefix}{HATCH_ORIENTATION} must be global or element"
+                ));
+            }
         }
     }
 

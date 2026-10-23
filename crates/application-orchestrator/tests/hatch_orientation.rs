@@ -137,6 +137,91 @@ fn at_the_element_the_hatch_moves_turns_and_mirrors_with_its_wall() {
     );
 }
 
+/// The orientation of the cut polygon of each layer of wall-assembly-001, by its first layer.
+fn layer_orientations(state: &ProjectState) -> Vec<(Vec<u32>, SceneHatchOrientation)> {
+    let mut polygons: Vec<(Vec<u32>, SceneHatchOrientation)> = state.scenes[0]
+        .cut_polygons
+        .iter()
+        .filter(|polygon| polygon.entity_id == "wall-assembly-001")
+        .map(|polygon| (polygon.layers.clone(), polygon.hatch_orientation.clone()))
+        .collect();
+    polygons.sort_by(|a, b| a.0.cmp(&b.0));
+    polygons
+}
+
+#[test]
+fn the_cut_polygons_of_a_wall_with_assembly_carry_the_orientation_of_their_layer_unless_the_wall_overrides_it()
+ {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    // The Außenwand of plaster, concrete, plaster from (0, 1) to (4, 1): only its concrete
+    // core at the element (#195).
+    let assemblies = std::fs::read_to_string(project.path().join("cad/assemblies.json")).unwrap();
+    project.write(
+        "cad/assemblies.json",
+        assemblies.replacen(
+            r#""thickness": 0.2, "kind": "core""#,
+            r#""thickness": 0.2, "kind": "core", "hatchOrientation": "element""#,
+            1,
+        ),
+    );
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    let opened = orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(opened.diagnostics, []);
+    let global = orientation([0.0, 0.0], [1.0, 0.0], [0.0, 1.0]);
+    let element = orientation([0.0, 1.0], [1.0, 0.0], [0.0, 1.0]);
+    assert_eq!(
+        layer_orientations(&opened),
+        [
+            (vec![0], global.clone()),
+            (vec![1], element.clone()),
+            (vec![2], global.clone())
+        ],
+        "each layer its own"
+    );
+
+    let changed = orchestrator
+        .change_object_parameters(
+            &["wall-assembly-001".to_string()],
+            &[set_orientation("global")],
+        )
+        .unwrap();
+
+    assert_eq!(
+        changed.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        changed.message
+    );
+    assert_eq!(
+        layer_orientations(&changed.state),
+        [
+            (vec![0], global.clone()),
+            (vec![1], global.clone()),
+            (vec![2], global)
+        ],
+        "the wall's global overrides the core's element"
+    );
+
+    let changed = orchestrator
+        .change_object_parameters(
+            &["wall-assembly-001".to_string()],
+            &[set_orientation("element")],
+        )
+        .unwrap();
+
+    assert_eq!(
+        layer_orientations(&changed.state),
+        [
+            (vec![0], element.clone()),
+            (vec![1], element.clone()),
+            (vec![2], element)
+        ]
+    );
+}
+
 #[test]
 fn at_the_element_the_hatch_of_an_arc_wall_runs_along_its_chord() {
     let user_data = UserDataFolder::new();

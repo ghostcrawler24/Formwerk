@@ -31,7 +31,8 @@ fn hatch_orientation_of(snapshot: &ProjectSnapshot) -> Option<HatchOrientation> 
     derive_wall_parameters(snapshot)
         .iter()
         .find(|wall| wall.entity_id() == "wall-001")
-        .map(|wall| wall.hatch_orientation())
+        // A wall with direct thickness has one layer (#195: the orientation is per layer).
+        .map(|wall| wall.layers()[0].hatch_orientation())
 }
 
 /// The value of `hatchOrientation` in the settings of wall-001.
@@ -98,7 +99,8 @@ fn the_wall_offers_the_orientation_of_its_cut_hatch_in_darstellung_global_by_sta
             ParameterOption::new("element", "Am Element"),
         ])
     );
-    assert!(!orientation.optional);
+    // Empty is „aus dem Aufbau“ at a wall with Assembly (#195), global at one without.
+    assert!(orientation.optional);
 
     let fixture = ProjectFixture::empty_project();
     write_wall(&fixture, r#"{"height":2.8,"thickness":0.24}"#);
