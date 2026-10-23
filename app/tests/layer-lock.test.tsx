@@ -168,6 +168,26 @@ test("the Spritze on a locked wall changes nothing and shows the core's message 
   ).toHaveAttribute("title", expect.stringContaining("Attribute ändern"));
 });
 
+test("the Spritze on a locked wall that already has the presets shows the message all the same (#171)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  // Unlocked, the Spritze gives wall-001 the presets.
+  fireEvent.click(plan, { ...ON_WALL_001, altKey: true, ctrlKey: true });
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+    ).toHaveAttribute("title", expect.stringContaining("Spritze")),
+  );
+  await switchOfWand();
+
+  fireEvent.click(plan, { ...ON_WALL_001, altKey: true, ctrlKey: true });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Die Voreinstellung wurde nicht übertragen: Die Wand wall-001 liegt auf dem gesperrten " +
+      "Layer „Wand“.",
+  );
+});
+
 test("a double click on a locked wall opens no settings, in the plan and in 3D, where a click and Strg+A select nothing either (#171)", async () => {
   const backend = musterhausBackend();
   const objectParameters = vi.spyOn(backend, "objectParameters");

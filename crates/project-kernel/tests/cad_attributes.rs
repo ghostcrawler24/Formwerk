@@ -191,6 +191,21 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
         "{priorities:?}"
     );
     assert_eq!(materials[0]["id"], "material-001");
+    // Putz cuts with „Vollfläche hell“ in the light pen 10 of „Standard“, not in black.
+    let plaster = &materials[3];
+    let light = hatches
+        .iter()
+        .find(|hatch| hatch["name"] == "Vollfläche hell")
+        .unwrap();
+    assert_eq!(plaster["cutHatchRef"], light["id"]);
+    assert_eq!(plaster["cutForegroundPen"], 10);
+    assert_eq!(
+        materials
+            .iter()
+            .map(|material| material["cutForegroundPen"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [1, 1, 1, 10, 1]
+    );
 
     // Each Surface of the standard set has the supplied texture of its Building Material,
     // so „voll gerendert“ shows textures at once.

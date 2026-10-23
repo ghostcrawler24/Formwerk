@@ -14,7 +14,7 @@ import { useBackend } from "../backend/BackendContext";
 import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
-import { newWallLayer } from "./ActiveLayer";
+import { activeLayerFallback, newWallLayer } from "./ActiveLayer";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
@@ -136,7 +136,8 @@ export interface WallPresets {
  * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
  * whenever it is switched on, with {@link WallTool.reloadPresets} and after
  * {@link WallTool.savePresets}; with the switch „Neue Bauteile auf die aktive Ebene“ of `aids`
- * on, the active Layer instead of theirs (#177, see {@link WallTool.activeLayer}); its hint
+ * on, the active Layer instead of theirs (#177, see {@link WallTool.activeLayer}), or the
+ * first Layer with a notice naming the active one once it is deleted; its hint
  * names their
  * thickness or Assembly and height in the units of the project. The answer of the backend
  * goes to `handleChange`, so the new wall appears at once, and a wall the kernel blocks, a
@@ -412,12 +413,30 @@ export function useWallTool({
   };
   const createWallsOf = async ({ walls: made, chain: madeChain }: PlannedWalls) => {
     const loaded = loadedPresets.current ?? (await (loading.current ?? loadPresets(backend)));
-    const layer = newWallLayer(aids, loaded.list);
+    let layer = newWallLayer(aids, loaded.list);
+    let notice: string | null = null;
+    if (layer !== null) {
+      // The active Layer may be deleted since the list was loaded (#177).
+      const current = await backend.parameterList("wall");
+      if (current.status === "ok") {
+        ({ layer, notice } = activeLayerFallback(layer, loaded.list, current.data, made.length));
+      }
+    }
     const sent = made.map((wall) => newWall(storeyId, wall, loaded, layer));
-    handleChange(
+    const result =
       sent.length === 1
         ? await backend.createWall(sent[0])
-        : await backend.createWalls(sent, madeChain),
+        : await backend.createWalls(sent, madeChain);
+    handleChange(
+      notice === null || result.status === "error"
+        ? result
+        : {
+            ...result,
+            data: {
+              ...result.data,
+              notice: [notice, result.data.notice].filter((text) => text != null).join(" "),
+            },
+          },
     );
   };
 

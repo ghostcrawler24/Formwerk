@@ -256,3 +256,23 @@ test("a new wall on a hidden Layer, the active one or that of the presets, shows
     ),
   );
 });
+
+test("a deleted active Layer falls back to the first Layer, and the notice names the active Layer", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await setActiveLayerOption(true);
+  fireEvent.click(marking("Stützen")!);
+  await wallToolWith("Einzeln");
+  // Deleted elsewhere, while the wall tool still knows it.
+  await backend.changeCadAttributes([{ action: "delete", id: "layer-002" }]);
+  const createWall = vi.spyOn(backend, "createWall");
+
+  fireEvent.click(plan, at(0, 0));
+  fireEvent.click(plan, at(4, 0));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Die aktive Ebene „Stützen“ gibt es im Projekt nicht; die Wand liegt auf „Wand“.",
+  );
+  expect(screen.getByRole("alert")).not.toHaveTextContent("Voreinstellung");
+  expect(sentLayers(createWall.mock.calls.map(([wall]) => wall))).toEqual(["layer-001"]);
+});

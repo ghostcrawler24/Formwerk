@@ -31,6 +31,33 @@ export function newWallLayer(
 }
 
 /**
+ * The Layer new walls get for the active Layer `layer` among the Layers the project has now,
+ * the options of `layerRef` in the parameter list `current` of the wall: `layer` itself, or,
+ * once it is deleted, the first Layer, with the notice that names the active Layer by its
+ * name in the older list `known` (else by its ID), e.g. „Die aktive Ebene „Stützen“ gibt es
+ * im Projekt nicht; die Wand liegt auf „Wand“.“ (`count` walls).
+ */
+export function activeLayerFallback(
+  layer: string,
+  known: readonly ParameterDefinition[],
+  current: readonly ParameterDefinition[],
+  count: number,
+): { layer: string; notice: string | null } {
+  const options = (list: readonly ParameterDefinition[]) =>
+    list.find((parameter) => parameter.key === "layerRef")?.options ?? [];
+  const first = options(current)[0];
+  if (first === undefined || options(current).some((option) => option.value === layer)) {
+    return { layer, notice: null };
+  }
+  const name = options(known).find((option) => option.value === layer)?.label ?? layer;
+  const walls = count === 1 ? "die Wand liegt" : "die Wände liegen";
+  return {
+    layer: first.value,
+    notice: `Die aktive Ebene „${name}“ gibt es im Projekt nicht; ${walls} auf „${first.label}“.`,
+  };
+}
+
+/**
  * The marking of the active Layer in the panel „Ebenen“ while the switch „Neue Bauteile auf
  * die aktive Ebene“ is on: the Layer chosen (`null` for none yet) and how to choose another,
  * for the session.

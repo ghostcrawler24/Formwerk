@@ -265,10 +265,13 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         surface(&surfaces[4], "Holz", "#c49a6c", "holz", [1.0, 1.0], 0.6),
     ];
 
+    // The pen of the cut: the light pen 10 of „Standard“ for „Vollfläche hell“ (Putz), so
+    // that plaster is not drawn black; pen 1 for the others.
     let material =
         |id: &str, name: &str, hatch: &str, surface: &str, priority: u32, physical: [f64; 3]| {
+            let pen = if hatch == solid_light { 10 } else { 1 };
             json!({
-                "id": id, "name": name, "cutHatchRef": hatch, "cutForegroundPen": 1,
+                "id": id, "name": name, "cutHatchRef": hatch, "cutForegroundPen": pen,
                 "cutBackgroundPen": 9, "surfaceRef": surface, "priority": priority,
                 "physical": {
                     "conductivity": physical[0], "density": physical[1], "heatCapacity": physical[2]

@@ -339,3 +339,64 @@ fn a_new_entry_is_for_every_use_and_a_new_building_material_cuts_with_a_cut_fill
         );
     }
 }
+
+#[test]
+fn an_error_of_the_wrong_use_names_the_file_and_the_id_of_the_referring_entry() {
+    let fixture = new_project();
+    fixture.write(
+        "objects/wall-001/object.json",
+        wall_with_assembly("assembly-002"),
+    );
+    // Past the kernel: Beton cuts with hatch-004, the wall uses assembly-002.
+    set_field(
+        &fixture,
+        "cad/hatch-patterns.json",
+        "hatch-004",
+        "useWith",
+        json!(["drafting"]),
+    );
+    set_field(
+        &fixture,
+        "cad/assemblies.json",
+        "assembly-002",
+        "useWith",
+        json!(["slab"]),
+    );
+
+    let report = validate_project(&load_project(fixture.path()).unwrap());
+    let errors: Vec<_> = report
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(|diagnostic| {
+            (
+                diagnostic
+                    .path()
+                    .map(|path| path.to_string_lossy().replace('\\', "/")),
+                diagnostic.project_entity_id().map(str::to_string),
+                diagnostic.message().to_string(),
+            )
+        })
+        .collect();
+    let at = |path: &str, id: &str, message: &str| {
+        (
+            Some(path.to_string()),
+            Some(id.to_string()),
+            message.to_string(),
+        )
+    };
+    assert_eq!(
+        errors,
+        [
+            at(
+                "cad/building-materials.json",
+                "material-001",
+                "Building Material material-001 cutHatchRef hatch-004 is no Hatch Pattern used \
+                 with cut"
+            ),
+            at(
+                "objects/wall-001/object.json",
+                "wall-001",
+                "wall wall-001 parameters.assemblyRef assembly-002 is no Assembly used with wall"
+            ),
+        ]
+    );
+}
