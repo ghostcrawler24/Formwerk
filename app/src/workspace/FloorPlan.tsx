@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 
 import type {
   ProjectPenSet,
@@ -22,6 +30,7 @@ import { marqueeOutline, type Marquee, type MarqueeSettings } from "./Marquee";
 import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
+import { SegmentPalette } from "./SegmentPalette";
 import type { SelectionMethod } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import type { MultiplyTarget } from "./MultiplyDialog";
@@ -192,12 +201,22 @@ export function FloorPlan({
   // Palette, which a click there opens; a click on the palette itself is none in the plan.
   const [clickAt, setClickAt] = useState<{ left: number; top: number } | null>(null);
   const trackClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target instanceof Element && event.target.closest(".pet-palette") !== null) {
+    if (
+      event.target instanceof Element &&
+      event.target.closest(".pet-palette, .segment-palette") !== null
+    ) {
       return;
     }
     const bounds = event.currentTarget.getBoundingClientRect();
     setClickAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
   };
+  // Where the palette „Segment“ stands while it is open: at the click that set the first point
+  // of the Polywand, which it does not leave as the pointer moves on (#202).
+  const segmentOpen = tools.segmentPalette !== null;
+  const [segmentAt, setSegmentAt] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    setSegmentAt(segmentOpen ? (at) => at ?? clickAt : null);
+  }, [segmentOpen, clickAt]);
   // The user origin and the Markierungsbereich, if set, in the preview of every tool.
   const preview = useMemo(
     (): readonly PreviewShape[] => [
@@ -306,6 +325,13 @@ export function FloorPlan({
       <StoreySwitcher storeys={storeys} currentId={storey.id} />
       {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
       {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
+      {tools.segmentPalette !== null && (
+        <SegmentPalette
+          chosen={tools.segmentPalette.chosen}
+          onChoose={tools.segmentPalette.choose}
+          at={segmentAt}
+        />
+      )}
       {menu !== null && (
         <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
       )}

@@ -70,7 +70,7 @@ import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginMode } from "./UserOriginMode";
 import { useWallInfobox } from "./WallInfobox";
-import { useWallTool, type WallMethod } from "./WallTool";
+import { useWallTool, type WallMethod, type WallSegment } from "./WallTool";
 
 /** The tools of a view; exactly one is on. „Auswahl“ is the default. */
 type Tool = "selection" | "wall" | "measure" | "marquee";
@@ -104,6 +104,12 @@ interface OpenPalette {
   readonly active: number | null;
 }
 
+/** The Segmentart of the next piece of a Polywand, and how to choose another (#202). */
+export interface SegmentChoice {
+  readonly chosen: WallSegment;
+  readonly choose: (segment: WallSegment) => void;
+}
+
 /** What the tools give the view: what to show besides the scene, and where the pointer goes. */
 export interface Tools {
   /** The IDs to show highlighted: the selection, and the walls „Messen“ measures. */
@@ -133,6 +139,11 @@ export interface Tools {
    * selection that opened it; `null` while it is closed.
    */
   readonly petPalette: readonly PetPaletteEntry[] | null;
+  /**
+   * The palette „Segment“ while a Polywand is being drawn, from its first point on (#202):
+   * the Segmentart of the next piece and how to choose another; `null` otherwise.
+   */
+  readonly segmentPalette: SegmentChoice | null;
   /**
    * The Pipette or Spritze a click would use now, which the pointer shows (#199); `null`
    * if none.
@@ -1090,6 +1101,10 @@ export function useTools({
         ? wallTool.field
         : (editing?.field ?? null),
     petPalette,
+    segmentPalette:
+      tool === "wall" && wallTool.segment !== null && !userOrigin.active
+        ? { chosen: wallTool.segment, choose: wallTool.chooseSegment }
+        : null,
     pointerTool,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     onPointer: (pointer) => {

@@ -21,15 +21,17 @@ import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
 import { angleText, lengthSymbol, lengthText, lengthWithSymbol, useUnits } from "./Units";
 import {
+  nextSegmentStep,
   wallMethod,
   type PlannedWall,
   type PlannedWalls,
   type WallMethod,
   type WallMethodContext,
+  type WallSegment,
 } from "./WallMethods";
 
 export type { PointerField } from "./PointerField";
-export type { WallMethod } from "./WallMethods";
+export type { WallMethod, WallSegment } from "./WallMethods";
 
 /** What the wall tool gives the tools of the floor plan. */
 export interface WallTool {
@@ -70,6 +72,13 @@ export interface WallTool {
   readonly method: WallMethod;
   /** Chooses the method of the next walls, for the session; it drops the points set so far. */
   readonly chooseMethod: (method: WallMethod) => void;
+  /**
+   * While a Polywand is being drawn, the Segmentart of its next piece, which the palette
+   * „Segment“ shows (#202): „Gerade“ at its first point, then as chosen; `null` otherwise.
+   */
+  readonly segment: WallSegment | null;
+  /** Chooses the Segmentart of the next pieces of the Polywand being drawn. */
+  readonly chooseSegment: (segment: WallSegment) => void;
   /** Loads the Werkzeug-Voreinstellungen anew, e.g. after they were saved. */
   readonly reloadPresets: () => void;
   /** The Werkzeug-Voreinstellungen the next wall takes, once loaded; `null` before. */
@@ -105,7 +114,8 @@ export interface WallPresets {
  * „Einzeln“ the second click makes one wall, „Wand anlegen“. With „Polywand“ each click sets
  * the next point; a double click or Enter ends the chain at the last point, a click on its
  * first point (within the snap radius, from the third point on) closes it, Backspace takes
- * back the last point and Escape the whole chain. With „Rechteck“ the second click is the
+ * back the last point and Escape the whole chain; each piece is of the Segmentart chosen for
+ * it (see {@link WallTool.segment}, {@link WALL_SEGMENTS}), straight or an arc. With „Rechteck“ the second click is the
  * opposite corner of four walls along the axes of the plan. With „Gedrehtes Rechteck“ two
  * clicks set one side and the third its depth, at right angles to the side as far as the
  * click lies from it (to its left or right); from the side on, the tracker goes out at right
@@ -178,6 +188,10 @@ export function useWallTool({
   // pointer since.
   const [points, setPoints] = useState<readonly ConnectedPoint[]>([]);
   const last = points.at(-1) ?? null;
+  // For a Polywand, the Segmentart each point was set with (see `WallMethodContext.segments`),
+  // so that Backspace takes it back with the point, and the one of the next piece (#202).
+  const [segments, setSegments] = useState<readonly WallSegment[]>([]);
+  const [segment, setSegment] = useState<WallSegment>("straight");
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   // The walls the method made for the pointer as it last moved since the last point, which
   // an arc round its centre follows; and why the last first point was refused, until one is
@@ -218,6 +232,8 @@ export function useWallTool({
 
   const cancel = () => {
     setPoints([]);
+    setSegments([]);
+    setSegment("straight");
     setPointer(null);
     setPointerWalls(null);
     setRefusal(null);
@@ -245,7 +261,12 @@ export function useWallTool({
   });
   const { typed, field } = typing;
 
-  const context: WallMethodContext = { walls, previous: pointerWalls };
+  // The point at the pointer is set with the Segmentart chosen now.
+  const context: WallMethodContext = {
+    walls,
+    previous: pointerWalls,
+    segments: [...segments, segment],
+  };
   // The end point the typed values set stands for the pointer in the preview.
   const at = typed?.point.point ?? pointer;
   // The walls of the method up to the pointer, for the preview and the live display.
@@ -256,8 +277,9 @@ export function useWallTool({
         : rule.walls([...points, { point: at, connections: [] }], false, {
             walls,
             previous: pointerWalls,
+            segments: [...segments, segment],
           }),
-    [points, at, rule, walls, pointerWalls],
+    [points, at, rule, walls, pointerWalls, segments, segment],
   );
   // Radius and arc angle of the arc up to the pointer, e.g. „2.00 m · -90.0°“; `null` for a
   // straight wall.
@@ -294,7 +316,7 @@ export function useWallTool({
         ? "Enter legt die Wand an"
         : "Enter legt die Wände an";
   const step = chain
-    ? "Nächsten Punkt klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt, Backspace nimmt den letzten Punkt zurück, Escape bricht ab."
+    ? `${nextSegmentStep(segments, segment)} klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt, Backspace nimmt den letzten Punkt zurück, Escape bricht ab.`
     : method === "rectangle"
       ? "Gegenüberliegende Ecke klicken, Escape bricht ab."
       : `${next} klicken, Escape bricht ab.`;
@@ -387,6 +409,7 @@ export function useWallTool({
       return;
     }
     setPoints(added);
+    setSegments([...segments, segment]);
     setPointer(point.point);
     setPointerWalls(null);
   };
@@ -398,6 +421,8 @@ export function useWallTool({
    */
   const finish = (ended: readonly ConnectedPoint[], closed: boolean) => {
     setPoints([]);
+    setSegments([]);
+    setSegment("straight");
     setPointer(null);
     setPointerWalls(null);
     typing.close();
@@ -452,8 +477,10 @@ export function useWallTool({
           Enter: () => {
             end();
           },
+          // The last point goes with the Segmentart it was set with.
           Backspace: () => {
             setPoints((set) => set.slice(0, -1));
+            setSegments((set) => set.slice(0, -1));
             setPointerWalls(null);
           },
         }
@@ -499,6 +526,11 @@ export function useWallTool({
     chooseMethod: (next) => {
       cancel();
       onMethodChange(next);
+    },
+    segment: active && chain && drawing ? segment : null,
+    chooseSegment: (next) => {
+      setSegment(next);
+      setPointerWalls(null);
     },
     reloadPresets: () => setReloads((count) => count + 1),
     presets,

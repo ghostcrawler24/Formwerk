@@ -1,5 +1,6 @@
 import type { SceneWall, WallChain } from "../backend/BackendClient";
 import { arcAngleThrough, leftAtEnds, roundCoordinate, type PlanPoint } from "../plan/WallPlan";
+import type { KeyCombination } from "../shortcuts/useShortcuts";
 import type { ProjectPoint } from "../viewport";
 import type { ConnectedPoint } from "./DrawingAid";
 
@@ -57,6 +58,13 @@ export interface WallMethodContext {
    * set; `null` before. An arc round its centre follows the way the pointer went round.
    */
   readonly previous: PlannedWalls | null;
+  /**
+   * For a chain (Polywand), the Segmentart each of its points was set with, in their order,
+   * the one of the first point left out of account, and for a closed chain one more for the
+   * piece back to the first point (see {@link WALL_SEGMENTS}); a point without one is set
+   * with „Gerade“.
+   */
+  readonly segments?: readonly WallSegment[];
 }
 
 /** How a method turns the points set into walls. */
@@ -123,8 +131,9 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
     value: "polywall",
     label: "Polywand",
     points: null,
-    walls: (points, closed) => ({
-      walls: chained(points, closed),
+    // Each piece by its Segmentart (see {@link WALL_SEGMENTS}).
+    walls: (points, closed, { walls, segments = [] }) => ({
+      walls: connectedInRow(pieces(points, closed, segments, walls), closed),
       chain: closed ? "closed" : "open",
     }),
   },
@@ -235,22 +244,12 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
       point.connections.length === 0 ? "Tangentialer Bogen beginnt an einem Wandende" : null,
     walls: ([start, end], _closed, { walls }) => {
       const onward = start === undefined ? null : onwardFrom(start, walls);
-      if (start === undefined || end === undefined || onward === null) {
-        return NONE;
-      }
-      const chord = { x: end.point.x - start.point.x, y: end.point.y - start.point.y };
-      // The chord turns from the direction of the wall by half the arc angle, bending the
-      // other way: an end to the left makes an arc bulging right.
-      const turn = Math.atan2(
-        onward.x * chord.y - onward.y * chord.x,
-        onward.x * chord.x + onward.y * chord.y,
-      );
-      const arcAngle = (-2 * turn * 180) / Math.PI + 0;
       // Straight back, behind the wall end, no arc runs.
-      if (!(Math.abs(arcAngle) < 360)) {
-        return NONE;
-      }
-      return { walls: [{ start, end, arcAngle }], chain: "unchained" };
+      const wall =
+        start === undefined || end === undefined || onward === null
+          ? null
+          : arcOnward(start, end, onward);
+      return wall === null ? NONE : { walls: [wall], chain: "unchained" };
     },
   },
 ];
@@ -261,17 +260,181 @@ export function wallMethod(method: WallMethod): WallMethodRule {
 }
 
 /**
+ * The Segmentarten of a Polywand, as the palette „Segment“ offers them from its first point
+ * on (#202): the kind of the next piece, „Gerade“ or „Bogen: tangential“, which goes on from
+ * the last piece without a kink. A new Segmentart is one entry of {@link WALL_SEGMENTS} and
+ * its rule there.
+ */
+export type WallSegment = "straight" | "arcTangential";
+
+/** How a Segmentart turns the points of one piece of a Polywand into a wall. */
+export interface WallSegmentRule {
+  readonly value: WallSegment;
+  /** Its name in the palette, e.g. „Bogen: tangential“. */
+  readonly label: string;
+  /** The key that chooses it while the palette is open. */
+  readonly shortcut: KeyCombination;
+  /**
+   * What the hint asks for at each point of the piece after the last point of the chain, the
+   * end the last one, e.g. „Endpunkt des Bogens“ for „Endpunkt des Bogens klicken“; as many
+   * as the piece takes.
+   */
+  readonly steps: readonly string[];
+  /**
+   * The wall of the piece from `start`, the last point of the chain, through `points` (as
+   * many as {@link WallSegmentRule.steps}, its end the last one); `onward` is the direction
+   * at the end of the piece before, a unit vector, or for the first piece at the wall end
+   * `start` snapped to; `null` without one. A straight piece has the arc angle 0, so that
+   * no arc angle of the Werkzeug-Voreinstellungen bends it.
+   */
+  readonly wall: (
+    start: ConnectedPoint,
+    points: readonly ConnectedPoint[],
+    onward: PlanPoint | null,
+  ) => PlannedWall;
+}
+
+/** The Segmentarten, in the order of the palette; each Polywand starts with the first one. */
+export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
+  {
+    value: "straight",
+    label: "Gerade",
+    shortcut: "G",
+    steps: ["Nächsten Punkt"],
+    wall: (start, [end]) => ({ start, end, arcAngle: 0 }),
+  },
+  {
+    value: "arcTangential",
+    label: "Bogen: tangential",
+    shortcut: "T",
+    steps: ["Endpunkt des Bogens"],
+    // Without a direction to go on in, or straight back, the piece is straight.
+    wall: (start, [end], onward) =>
+      (onward === null ? null : arcOnward(start, end, onward)) ?? { start, end, arcAngle: 0 },
+  },
+];
+
+/** The rule of `segment`. */
+export function wallSegment(segment: WallSegment): WallSegmentRule {
+  return WALL_SEGMENTS.find((rule) => rule.value === segment) ?? WALL_SEGMENTS[0];
+}
+
+/**
+ * What the hint of a Polywand asks for next, e.g. „Endpunkt des Bogens“: the next point of
+ * its last piece while that is not complete, by the Segmentart its points were set with
+ * (`segments`, one for each of the points set), else the first point of a piece of the
+ * Segmentart `segment` chosen now.
+ */
+export function nextSegmentStep(segments: readonly WallSegment[], segment: WallSegment): string {
+  let index = 1;
+  while (index < segments.length) {
+    const rule = wallSegment(segments[index]);
+    if (index + rule.steps.length > segments.length) {
+      return rule.steps[segments.length - index];
+    }
+    index += rule.steps.length;
+  }
+  return wallSegment(segment).steps[0];
+}
+
+/**
  * The walls from each of `points` to the next one, with `closed` from the last one back to
  * the first one as well; only the start of the first and the end of the last wall of an
  * open chain keep their connections.
  */
 function chained(points: readonly ConnectedPoint[], closed: boolean): PlannedWall[] {
   const ends = closed ? [...points, points[0]] : points;
-  const last = ends.length - 2;
-  return ends.slice(1).map((end, index) => ({
-    start: index === 0 && !closed ? ends[0] : unconnected(ends[index]),
-    end: index === last && !closed ? end : unconnected(end),
+  return connectedInRow(
+    ends.slice(1).map((end, index) => ({ start: ends[index], end })),
+    closed,
+  );
+}
+
+/**
+ * `walls`, each one's end the next one's start: only the start of the first and the end of
+ * the last wall of an open chain keep their connections.
+ */
+function connectedInRow(walls: readonly PlannedWall[], closed: boolean): PlannedWall[] {
+  const last = walls.length - 1;
+  return walls.map((wall, index) => ({
+    ...wall,
+    start: index === 0 && !closed ? wall.start : unconnected(wall.start),
+    end: index === last && !closed ? wall.end : unconnected(wall.end),
   }));
+}
+
+/**
+ * The pieces of a Polywand through `points`, with `closed` back to the first one as well,
+ * each by the Segmentart its points were set with (`segments`, see
+ * {@link WallMethodContext.segments}); a last piece not complete yet makes no wall. The
+ * first piece goes on from the wall end its start snapped to among `walls`, each further one
+ * from the end of the piece before.
+ */
+function pieces(
+  points: readonly ConnectedPoint[],
+  closed: boolean,
+  segments: readonly WallSegment[],
+  walls: readonly SceneWall[],
+): PlannedWall[] {
+  const ends = closed ? [...points, points[0]] : points;
+  const made: PlannedWall[] = [];
+  for (let index = 1; index < ends.length; ) {
+    const rule = wallSegment(segments[index] ?? "straight");
+    const taken = ends.slice(index, index + rule.steps.length);
+    if (taken.length < rule.steps.length) {
+      break;
+    }
+    const start = ends[index - 1];
+    const before = made.at(-1);
+    const onward = before === undefined ? onwardFrom(start, walls) : onwardAtEnd(before);
+    made.push(rule.wall(start, taken, onward));
+    index += taken.length;
+  }
+  return made;
+}
+
+/**
+ * The arc from `start` to `end` that leaves `start` in the direction `onward` (a unit
+ * vector) without a kink; `null` straight back, where no arc runs.
+ */
+function arcOnward(
+  start: ConnectedPoint,
+  end: ConnectedPoint,
+  onward: PlanPoint,
+): PlannedWall | null {
+  const chord = { x: end.point.x - start.point.x, y: end.point.y - start.point.y };
+  // The chord turns from the direction of the wall by half the arc angle, bending the
+  // other way: an end to the left makes an arc bulging right.
+  const turn = Math.atan2(
+    onward.x * chord.y - onward.y * chord.x,
+    onward.x * chord.x + onward.y * chord.y,
+  );
+  const arcAngle = (-2 * turn * 180) / Math.PI + 0;
+  return Math.abs(arcAngle) < 360 ? { start, end, arcAngle } : null;
+}
+
+/**
+ * The direction, a unit vector, in which `wall` leaves its end: along its axis, on an arc
+ * along the tangent there; `null` for a wall without length.
+ */
+function onwardAtEnd({ start, end, arcAngle }: PlannedWall): PlanPoint | null {
+  if (samePlanPoint(start.point, end.point)) {
+    return null;
+  }
+  const [, left] = leftAtEnds({
+    axis: [
+      [start.point.x, start.point.y],
+      [end.point.x, end.point.y],
+    ],
+    arcAngle: arcAngle ?? 0,
+  });
+  // Along the line from start to end, the left turned back a quarter.
+  return { x: left.y, y: -left.x };
+}
+
+/** Whether `a` and `b` are the same point. */
+function samePlanPoint(a: PlanPoint, b: PlanPoint): boolean {
+  return a.x === b.x && a.y === b.y;
 }
 
 /** `point` connected to nothing. */
