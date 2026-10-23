@@ -18,8 +18,8 @@
  * not work.
  *
  * Deviations from the demo in the spec (#81):
- * - The open project has no component in the left panel, so its toggle is greyed out; the
- *   test checks that and hides and shows the right panel („Prüfung“).
+ * - Since #174 the left panel shows „Ebenen“ (before, it was empty and its toggle greyed
+ *   out); the test hides and shows it and the right panel („Prüfung“).
  * - The Storey switcher lives in the floor plan. With the one Storey of a new project,
  *   closing its tab leaves no floor plan and so no switcher; the test first inserts a
  *   second Storey and closes and reopens the tab of the Erdgeschoss from the floor plan of
