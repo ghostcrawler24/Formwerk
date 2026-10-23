@@ -18,7 +18,11 @@
 //! mitre. A layer of the butting wall reaches a cell while the through wall's layer there
 //! has a lower priority (or is a finish against its core), so it ends at the near face or at
 //! the first layer of the same or higher priority; the through wall's layers it crosses are
-//! cut away there ([`Notch`]).
+//! cut away there ([`Notch`]). Where two walls butt into the through wall at the same place
+//! from both sides (an X of two T joints) and their layers would overlap in it, the two
+//! layers are cut against each other like the cells of an L corner, with the middle of the
+//! through wall in place of the mitre ([`Limit`], #209); the through wall is cut away there
+//! once.
 //!
 //! An arc wall continues its faces as circles: which side is inside and which layer comes
 //! first follow from the tangent at its end, the corners of the cut are the crossings of
@@ -378,6 +382,19 @@ pub(crate) struct CornerCut {
     /// Per layer of this wall (by its index from the left face), who gets each cell of its
     /// band, in the order of the partner's layers between `boundaries`.
     owners: Vec<Vec<Owner>>,
+    /// Where a wall butting into the through wall from the other side takes the overlap of
+    /// the two in it (an X of two T joints, #209); none at an L corner.
+    limits: Vec<Limit>,
+}
+
+/// Where the end of a wall at a T joint ends before its layer reaches, because a layer of a
+/// wall butting into the through wall from the other side ranks as high or higher: on
+/// `curve`, a face of the through wall, between `right` and `left` across the axis.
+#[derive(Debug, Clone)]
+struct Limit {
+    right: f64,
+    left: f64,
+    curve: Curve,
 }
 
 /// One corner of a path along the end of a band: the point and, if the path reaches it on
@@ -512,7 +529,7 @@ pub(crate) fn notches(wall: &WallBody, body: &Body) -> Vec<Notch> {
             continue;
         };
         let partner_body = Body::of(partner);
-        let Some(cut) = tee_cut(partner, &partner_body, *partner_end, wall) else {
+        let Some(cut) = reach_cut(partner, &partner_body, *partner_end, wall) else {
             continue;
         };
         let origin_along = body.along(cut.origin);
@@ -566,7 +583,21 @@ pub(crate) fn notches(wall: &WallBody, body: &Body) -> Vec<Notch> {
             .cmp(&b.layer)
             .then(a.alongs[0].total_cmp(&b.alongs[0]))
     });
-    notches
+    // Walls butting into the layer at the same place from both sides cut it away once
+    // (#209).
+    let mut merged: Vec<Notch> = Vec::new();
+    for notch in notches {
+        match merged.last_mut() {
+            Some(last) if last.layer == notch.layer && notch.alongs[0] <= last.alongs[1] => {
+                if notch.alongs[1] > last.alongs[1] {
+                    last.sides[1] = notch.sides[1];
+                    last.alongs[1] = notch.alongs[1];
+                }
+            }
+            _ => merged.push(notch),
+        }
+    }
+    merged
 }
 
 impl CornerCut {
@@ -577,10 +608,27 @@ impl CornerCut {
         Some((point, dot(sub(point, self.origin), self.outward)))
     }
 
-    /// The curve at which this wall ends at `across`: the face of the first cell of the
-    /// partner it does not get, the mitre in the first cell split on it where the mitre
-    /// lies, or the partner's outer face.
+    /// The curve at which this wall ends at `across`: where its layer reaches
+    /// ([`reach_curve`](Self::reach_curve)), or a [`Limit`] there that lies nearer.
     fn end_curve(&self, body: &Body, across: f64) -> Option<Curve> {
+        let reach = self.reach_curve(body, across)?;
+        let mut end = (reach, self.crossing(body, across, reach)?.1);
+        for limit in &self.limits {
+            if across < limit.right || across > limit.left {
+                continue;
+            }
+            let (_, s) = self.crossing(body, across, limit.curve)?;
+            if s < end.1 {
+                end = (limit.curve, s);
+            }
+        }
+        Some(end.0)
+    }
+
+    /// The curve up to which this wall's layer reaches at `across`: the face of the first
+    /// cell of the partner it does not get, the mitre in the first cell split on it where
+    /// the mitre lies, or the partner's outer face.
+    fn reach_curve(&self, body: &Body, across: f64) -> Option<Curve> {
         let owners = self
             .faces
             .windows(2)
@@ -614,6 +662,9 @@ impl CornerCut {
     fn path(&self, body: &Body, right: f64, left: f64, mitre: bool) -> Option<Vec<PathPoint>> {
         let mut breaks = vec![right, left];
         breaks.extend(self.faces.iter().copied());
+        for limit in &self.limits {
+            breaks.extend([limit.right, limit.left]);
+        }
         if let Some(mitre_curve) = self.mitre {
             for &boundary in &self.boundaries {
                 if let Some(point) = mitre_curve.meet(boundary, self.origin) {
@@ -871,6 +922,7 @@ fn corner_cut(
         partner_layers: partner_layers.clone(),
         mitre: Some(mitre),
         owners: Vec::new(),
+        limits: Vec::new(),
     };
     // The cells from the inner corner outwards: rows along this wall's layers, columns
     // along the partner's.
@@ -936,10 +988,126 @@ fn leans(wall: &WallBody) -> bool {
 
 /// The cut of the end `end` of `wall` (with the axis `body`) against the body of `through`
 /// at a T joint: each layer of the wall reaches through the layers of `through` from its
-/// near face while it ranks above theirs ([`precedence`]). `None` if the end does not
-/// lie on the axis of `through` strictly between its ends, the walls run parallel there,
-/// one of them has an inclined axis, leans or has no layer.
+/// near face while it ranks above theirs ([`precedence`]); where a layer of a wall butting
+/// into `through` from the other side reaches as far, the two are cut against each other
+/// ([`crossing_limits`], #209). `None` if the end does not lie on the axis of `through`
+/// strictly between its ends, the walls run parallel there, one of them has an inclined
+/// axis, leans or has no layer.
 fn tee_cut(wall: &WallBody, body: &Body, end: WallEnd, through: &WallBody) -> Option<CornerCut> {
+    let mut cut = reach_cut(wall, body, end, through)?;
+    cut.limits = crossing_limits(wall, body, &cut, through);
+    Some(cut)
+}
+
+/// The [`Limit`]s of the end of `wall` (with the axis `body` and the cut `cut`) at its T
+/// joint with `through` against the walls butting into `through` from the other side (an X
+/// of two T joints, #209), like the cells of an L corner: where a layer of each reaches so
+/// far into `through` that the two overlap, the one that ranks higher ([`precedence`]) gets
+/// the overlap and the other ends where it begins; between layers of the same rank the
+/// middle between the two near faces of `through` divides it, or the end of the overlap
+/// nearer to it if the middle lies outside. Each limit spans the part of the layer's band
+/// that the other layer covers, where the two cross the middle of `through`.
+fn crossing_limits(
+    wall: &WallBody,
+    body: &Body,
+    cut: &CornerCut,
+    through: &WallBody,
+) -> Vec<Limit> {
+    let through_body = Body::of(through);
+    let through_faces = layer_faces(through);
+    let middle = (through_faces[0] + through_faces[through_faces.len() - 1]) / 2.0;
+    let direction = reach_direction(cut, &through_body);
+    let own_reaches = reaches(cut, &through_faces, direction);
+    let mut limits = Vec::new();
+    for tee in &through.tees {
+        let WallTee::Receives {
+            partner,
+            partner_end,
+        } = tee
+        else {
+            continue;
+        };
+        if partner.entity_id == wall.entity_id {
+            continue;
+        }
+        let partner_body = Body::of(partner);
+        let Some(other) = reach_cut(partner, &partner_body, *partner_end, through) else {
+            continue;
+        };
+        let other_direction = reach_direction(&other, &through_body);
+        if other_direction == direction {
+            continue;
+        }
+        let other_reaches = reaches(&other, &through_faces, other_direction);
+        // Where a face of the other wall lies across this one, at the middle of `through`.
+        let across = |face: f64| {
+            let point = partner_body
+                .face(face)
+                .meet(through_body.face(middle), other.origin)?;
+            Some(body.across(point))
+        };
+        for (layer, &own_reach) in own_reaches.iter().enumerate() {
+            for (other_layer, &other_reach) in other_reaches.iter().enumerate() {
+                if direction * (own_reach - other_reach) <= TOLERANCE {
+                    continue;
+                }
+                let end = match precedence(wall, layer, partner, other_layer) {
+                    Ordering::Greater => continue,
+                    Ordering::Less => other_reach,
+                    Ordering::Equal => {
+                        middle.clamp(own_reach.min(other_reach), own_reach.max(other_reach))
+                    }
+                };
+                let (Some(a), Some(b)) = (
+                    across(other.faces[other_layer]),
+                    across(other.faces[other_layer + 1]),
+                ) else {
+                    continue;
+                };
+                let right = a.min(b).max(cut.faces[layer + 1]);
+                let left = a.max(b).min(cut.faces[layer]);
+                if left - right >= SAME_POINT {
+                    limits.push(Limit {
+                        right,
+                        left,
+                        curve: through_body.face(end),
+                    });
+                }
+            }
+        }
+    }
+    limits
+}
+
+/// 1 if the end of `cut` goes outwards across `through_body` towards its left, -1 if
+/// towards its right.
+fn reach_direction(cut: &CornerCut, through_body: &Body) -> f64 {
+    let along = through_body.along(cut.origin);
+    dot(cut.outward, through_body.left_along(along)).signum()
+}
+
+/// How far across the through wall, with the faces `through_faces` of its layers from its
+/// left face to its right one, each layer of the wall of `cut` reaches, going outwards in
+/// `direction` ([`reach_direction`]).
+fn reaches(cut: &CornerCut, through_faces: &[f64], direction: f64) -> Vec<f64> {
+    let mut near_to_far = through_faces.to_vec();
+    if direction > 0.0 {
+        near_to_far.reverse();
+    }
+    cut.owners
+        .iter()
+        .map(|owners| {
+            let passed = owners
+                .iter()
+                .take_while(|owner| **owner == Owner::Own)
+                .count();
+            near_to_far[passed]
+        })
+        .collect()
+}
+
+/// The cut of [`tee_cut`] without the walls butting into `through` from the other side.
+fn reach_cut(wall: &WallBody, body: &Body, end: WallEnd, through: &WallBody) -> Option<CornerCut> {
     if leans(wall) || leans(through) {
         return None;
     }
@@ -992,5 +1160,6 @@ fn tee_cut(wall: &WallBody, body: &Body, end: WallEnd, through: &WallBody) -> Op
         partner_layers: through_layers,
         mitre: None,
         owners,
+        limits: Vec::new(),
     })
 }
