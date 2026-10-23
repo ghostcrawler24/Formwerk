@@ -3,7 +3,13 @@ import { useState, type FormEvent } from "react";
 import type { ProjectUnits } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { lengthSymbol, lengthText, parseLength, parseNumber, useUnits } from "./Units";
-import type { ConstructionGrid, LayerEnvironment, WorkEnvironment } from "./WorkEnvironment";
+import type {
+  ConstructionGrid,
+  LayerEnvironment,
+  PointerEnvironment,
+  PointerStyle,
+  WorkEnvironment,
+} from "./WorkEnvironment";
 
 /** The id of the dialog „Arbeitsumgebung“ with the layout contract, and of its action. */
 export const WORK_ENVIRONMENT_DIALOG = "work-environment";
@@ -123,10 +129,12 @@ export function WorkEnvironmentDialog({
   const [form, setForm] = useState<WorkEnvironmentForm>(initial);
   // The group „Ebenen“ (#177): a switch, apart from the fields typed.
   const [layers, setLayers] = useState<LayerEnvironment>(environment.layers);
+  // The group „Zeiger“ (#198): a choice, apart from the fields typed.
+  const [pointer, setPointer] = useState<PointerEnvironment>(environment.pointer);
   const close = () => contract.closeDialog(WORK_ENVIRONMENT_DIALOG);
   const values = valuesOf(environment, form, initial, units);
   const typed = environmentOf(environment, values);
-  const changed = typed === null ? null : { ...typed, layers };
+  const changed = typed === null ? null : { ...typed, layers, pointer };
   const symbol = lengthSymbol(units);
   const field = (key: keyof WorkEnvironmentForm, label: string) => (
     <label className="parameter-field">
@@ -184,6 +192,22 @@ export function WorkEnvironmentDialog({
               checked={layers.newOnActiveLayer}
               onChange={(event) => setLayers({ ...layers, newOnActiveLayer: event.target.checked })}
             />
+          </label>
+        </fieldset>
+        <fieldset className="parameter-group">
+          <legend>Zeiger</legend>
+          <label className="parameter-field">
+            <span>Zeiger</span>
+            <select
+              className="field-input"
+              aria-label="Zeiger"
+              title="Der Zeiger im Grundriss, immer schwarz: Fadenkreuz durch den gefangenen Punkt oder Mauszeiger"
+              value={pointer.style}
+              onChange={(event) => setPointer({ style: event.target.value as PointerStyle })}
+            >
+              <option value="crosshair">Fadenkreuz</option>
+              <option value="arrow">Mauszeiger</option>
+            </select>
           </label>
         </fieldset>
       </div>

@@ -4,11 +4,13 @@ import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
 import {
   Viewport,
   type PreviewShape,
+  type ProjectPoint,
   type ViewportDrag,
   type ViewportGrid,
   type ViewportHotspot,
   type ViewportLineWeight,
   type ViewportPointer,
+  type ViewportPointerStyle,
   type ViewportScene,
 } from "./Viewport";
 
@@ -33,6 +35,10 @@ export interface ViewportViewProps {
   paperScale?: number;
   /** See {@link Viewport.setGrid}; without it, no grid. */
   grid?: ViewportGrid | null;
+  /** See {@link Viewport.setPointerStyle}; without it, the crosshair. */
+  pointerStyle?: ViewportPointerStyle;
+  /** See {@link Viewport.setPointerSnap}; without it, the pointer itself. */
+  pointerSnap?: ProjectPoint | null;
   /** See {@link ViewportOptions.onPick}. */
   onPick?: (
     entityId: string | null,
@@ -85,6 +91,8 @@ export function ViewportView({
   lineWeight = "pen",
   paperScale = DEFAULT_PAPER_SCALE,
   grid = null,
+  pointerStyle = "crosshair",
+  pointerSnap = null,
   onPick,
   onDoublePick,
   onContextPick,
@@ -149,6 +157,14 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setGrid(grid);
   }, [grid]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setPointerStyle(pointerStyle);
+  }, [pointerStyle]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setPointerSnap(pointerSnap);
+  }, [pointerSnap]);
 
   useLayoutEffect(() => {
     viewport.current?.setScene(scene);

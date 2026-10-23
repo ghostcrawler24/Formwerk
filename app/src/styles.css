@@ -639,7 +639,7 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: crosshair;
+  cursor: none;
 }
 
 /* The hint text of a snap marker beside its symbol, e.g. „Endpunkt“; the viewport places
@@ -2056,4 +2056,22 @@ body {
 .layer-combination-name .field-input {
   flex: 1;
   min-width: 0;
+}
+
+/* #198: der Zeiger des Grundrisses, selbst gezeichnet (immer schwarz); der Systemzeiger ist
+   am Canvas ausgeblendet. Die Schicht fängt keine Ereignisse; Paletten, Tracker und Leisten
+   sind Geschwister des Viewports und behalten den normalen Zeiger. */
+.viewport-pointer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.viewport-pointer-line {
+  position: absolute;
+}
+
+.viewport-pointer-arrow {
+  position: absolute;
 }

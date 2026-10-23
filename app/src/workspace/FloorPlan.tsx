@@ -209,6 +209,11 @@ export function FloorPlan({
     ],
     [userOrigin, marquee, tools.preview],
   );
+  // The crosshair sits on the point the tool snapped to, which its snap marker names (#198).
+  const pointerSnap = useMemo(
+    () => preview.find((shape) => shape.kind === "snapMarker")?.point ?? null,
+    [preview],
+  );
   // The paper scale in the status bar, and the zoom beside it in percent of the paper size,
   // anew after every zoom and with every other paper scale (#193).
   useStatusChoice({
@@ -265,6 +270,8 @@ export function FloorPlan({
         lineWeight={lineWeight}
         paperScale={paperScale}
         grid={aids.environment.grid.visible ? aids.environment.grid : null}
+        pointerStyle={aids.environment.pointer.style}
+        pointerSnap={pointerSnap}
         onPick={tools.onPick}
         onDoublePick={tools.onDoublePick}
         onContextPick={(entityId, pointer, hotspots) => {

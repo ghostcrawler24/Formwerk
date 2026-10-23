@@ -73,7 +73,7 @@ function dragPrimary(plan: HTMLElement, fromX: number, toX: number): void {
   fireEvent.click(plan, { button: 0, clientX: toX, clientY: 305 });
 }
 
-/** The pointer of the plan, as its canvas shows it: "" normal, "grab" the hand. */
+/** The pointer of the plan, as its canvas shows it: "none" its own pointer (system pointer hidden), "grab" the hand. */
 function cursorOf(plan: HTMLElement): string {
   return plan.querySelector("canvas")!.style.cursor;
 }
@@ -133,7 +133,7 @@ test("with Space held a drag over the selection moves the view: the selection st
   fireEvent.pointerUp(plan, { button: 0, buttons: 0, clientX: 320, clientY: 305, pointerId: 1 });
   fireEvent.click(plan, { button: 0, clientX: 320, clientY: 305 });
   fireEvent.keyUp(window, { key: " " });
-  expect(cursorOf(plan)).toBe("");
+  expect(cursorOf(plan)).toBe("none");
 
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   expect(viewportContent(plan)?.preview).toEqual([]);
@@ -165,7 +165,7 @@ test("Space typed into the tracker is a character there, no hand", async () => {
   const length = await screen.findByRole("textbox", { name: "Länge" });
 
   expect(fireEvent.keyDown(length, { key: " " })).toBe(true);
-  expect(cursorOf(plan)).toBe("");
+  expect(cursorOf(plan)).toBe("none");
   fireEvent.keyUp(length, { key: " " });
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Länge" })).toHaveFocus());
 });
