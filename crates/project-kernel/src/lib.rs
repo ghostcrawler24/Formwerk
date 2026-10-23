@@ -28,6 +28,7 @@ mod project_settings;
 mod reference_side_switch;
 mod representation;
 mod restoration;
+mod side_surfaces;
 mod split_objects;
 mod storey_change;
 mod storey_move;

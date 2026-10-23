@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::representation::{cad_entries, string_field};
+use crate::side_surfaces::{SIDE_SURFACES, WALL_SIDES};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
 use crate::{
     BUILTIN_TEXTURES, CadAttributeKind, Criterion, LayerKind, ProjectRecord, ProjectSnapshot,
@@ -77,8 +78,8 @@ pub(crate) fn validate_cad_records(
 }
 
 /// Checks the references of the 3D Object in `record` to CAD Attributes: `layerRef`,
-/// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef` and
-/// `parameters.cutContourPen` where they are given.
+/// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef`,
+/// `parameters.cutContourPen` and `parameters.sideSurfaces` where they are given.
 pub(crate) fn validate_object_cad_references(
     record: &ProjectRecord,
     json: &Value,
@@ -137,6 +138,41 @@ pub(crate) fn validate_object_cad_references(
             }
         }
     }
+    if let Some(sides) = parameters.get(SIDE_SURFACES) {
+        let subject = format!("{object_type} {id}");
+        for message in side_surface_errors(&subject, sides, snapshot) {
+            diagnostics.push(error(message));
+        }
+    }
+}
+
+/// The errors of `parameters.sideSurfaces` of `subject` (#187): an object whose every key is
+/// a side of [`WALL_SIDES`] with the ID of a Surface, in the order of the object.
+fn side_surface_errors(subject: &str, sides: &Value, snapshot: &ProjectSnapshot) -> Vec<String> {
+    let field = format!("{subject} parameters.{SIDE_SURFACES}");
+    let Some(sides) = sides.as_object() else {
+        return vec![format!("{field} must be an object with a Surface per side")];
+    };
+    let names = WALL_SIDES.map(|(side, _)| side);
+    let (last, others) = names.split_last().expect("a wall has sides");
+    sides
+        .iter()
+        .filter_map(|(side, surface)| {
+            if !names.contains(&side.as_str()) {
+                return Some(format!(
+                    "{field}.{side} is no side of a wall: {} or {last}",
+                    others.join(", ")
+                ));
+            }
+            match surface.as_str() {
+                None => Some(format!("{field}.{side} must be the ID of a Surface")),
+                Some(surface) if !resolves(snapshot, surface, CadAttributeKind::Surface) => Some(
+                    format!("{field}.{side} references missing Surface {surface}"),
+                ),
+                Some(_) => None,
+            }
+        })
+        .collect()
 }
 
 /// Whether `id` names a CAD Attribute entry of `kind`.

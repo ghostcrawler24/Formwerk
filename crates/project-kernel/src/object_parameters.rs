@@ -21,6 +21,9 @@ use crate::numerical_interpretation::{
     wall_top_storey,
 };
 use crate::reference_side_switch::move_reference_lines;
+use crate::side_surfaces::{
+    side_of_key, side_surface_field, side_surface_parameters, write_side_surface,
+};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// The group a parameter is shown in.
@@ -42,6 +45,8 @@ pub enum ParameterGroup {
     Elevation,
     /// „Allgemein“, of a CAD Attribute entry.
     General,
+    /// „Oberflächen“: the Surface of each side of a wall (#187).
+    Surfaces,
 }
 
 /// What a parameter holds and so which field the dialog shows for it.
@@ -281,7 +286,15 @@ const FULL_CIRCLE: f64 = 360.0;
 /// The parameter list of the Main Node of the tool `tool`, by the type of its components,
 /// e.g. `wall`; `None` for a tool without one.
 pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
-    (tool == "wall").then(wall_parameters)
+    (tool == "wall").then(wall_parameter_list)
+}
+
+/// The parameters of the wall, in the order of the dialog, with the group „Oberflächen“
+/// last.
+fn wall_parameter_list() -> Vec<ParameterDefinition> {
+    let mut list = wall_parameters();
+    list.extend(side_surface_parameters());
+    list
 }
 
 /// The parameters of the wall, in the order of the dialog.
@@ -517,7 +530,8 @@ fn values_of(
 
 /// The value of the wall parameter `key` in the record `json`. A missing `baseOffset` is 0,
 /// and so is a missing `topOffset` of a wall with Top Storey; the height of such a wall is
-/// the one resolved from its Top Storey.
+/// the one resolved from its Top Storey. A side's Surface stands in
+/// `parameters.sideSurfaces`.
 fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<ParameterValue> {
     let parameters = json.get("parameters");
     let field = |key: &str| parameters.and_then(|parameters| parameters.get(key));
@@ -549,6 +563,7 @@ fn value_of(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> Option<Param
         }
         "inclination" if field(key).is_none() => return Some(ParameterValue::Number(0.0)),
         "layerRef" => json.get(key),
+        _ if side_of_key(key).is_some() => side_surface_field(json, key),
         ARC_ANGLE => {
             return match json.pointer("/placement/arcAngle") {
                 None => Some(ParameterValue::Number(0.0)),
@@ -632,7 +647,7 @@ pub(crate) fn write_new_wall(
     id: &str,
     settings: &[ParameterSetting],
 ) -> Result<(), ProjectKernelError> {
-    let list = wall_parameters();
+    let list = wall_parameter_list();
     for setting in settings {
         check_setting(&list, setting, "a wall")?;
     }
@@ -868,7 +883,9 @@ fn row_position(cell: &ParameterSetting) -> Option<usize> {
 /// `height`. The Reference Side is written with its axis, by [`move_reference_lines`]. A
 /// new `baseOffset` moves the z of the axis by its difference to the old one. A Top Storey
 /// removes the height and adds a `topOffset` of 0 where there is none; none removes the
-/// `topOffset` and gives a wall without height the one it had.
+/// `topOffset` and gives a wall without height the one it had. The Surface of a side
+/// (`sideSurfaces.<side>`) goes into the object `parameters.sideSurfaces`, in the order of
+/// the sides (see `side_surfaces.rs`).
 fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
     let key = setting.key.as_str();
     if REFERENCE_LINE.contains(&key) {
@@ -890,6 +907,12 @@ fn write(json: &mut Value, setting: &ParameterSetting, height: Option<f64>) {
     };
     if key == "layerRef" {
         put(object, key, value);
+        return;
+    }
+    if let Some(side) = side_of_key(key) {
+        if let Some(parameters) = object.get_mut("parameters").and_then(Value::as_object_mut) {
+            write_side_surface(parameters, side, value);
+        }
         return;
     }
     if key == TOP_STOREY {

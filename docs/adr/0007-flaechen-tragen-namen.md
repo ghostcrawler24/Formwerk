@@ -40,6 +40,6 @@ opencascade-rs liefert für Extrusion und Boolesche Operationen keine History de
 
 - **Neue Engine:** besteht zusätzlich die Vertragstests der Gruppen. Ein Körper ohne Namen lässt sich nicht mehr beschreiben (`Solid::Extrude` verlangt `names`).
 - **Neues Bauteil** (Decke, Dach): sein neutraler Code vergibt die Namen seiner Seiten (`top`, `bottom`, Kante *n* des Umrisses).
-- **Szene und *3D*-View** nutzen die Gruppen noch nicht; `SceneMesh` und `FakeEngine` des Orchestrators bleiben ohne Gruppen, bis #187 die Oberfläche je Gruppe festlegt (`sideSurfaces` der Seite, sonst die des Baustoffs) und die *3D*-View sie als `BufferGeometry.groups` übernimmt.
+- **Szene und *3D*-View** nutzen die Gruppen noch nicht; `SceneMesh` und `FakeEngine` des Orchestrators bleiben ohne Gruppen, bis #187 die Oberfläche je Gruppe festlegt (`sideSurfaces` der Seite, sonst die des Baustoffs) und die *3D*-View sie als `BufferGeometry.groups` übernimmt. Seit [#187](https://github.com/ghostcrawler24/Formwerk/issues/187) so gebaut: `SceneMesh.groups` (`SceneFaceGroup { name, start, count, surfaceId }`), die *3D*-View mit einem Material je Gruppe, und `FakeEngine` gibt jedem Namen ein Dreieck.
 - **Cache-Key** und typisierte Wandparameter ([ADR 0004](0004-typisierte-wandparameter-vom-kernel.md)) bleiben, wie sie sind: Die Namen folgen aus der Form der Wand.
 - **Kosten:** Die Zuordnung vergleicht jedes Dreieck mit jeder Fläche der Extrusionen; sie zählt im Messbefehl (`examples/measure.rs`) zum Schritt *conversion*.

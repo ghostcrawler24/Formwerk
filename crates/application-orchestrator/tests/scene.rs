@@ -5,9 +5,9 @@ use std::fs;
 
 use application_orchestrator::{
     CadAttributeEdit, ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind,
-    ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneEmission, SceneHatchLine,
-    SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall, WallConnections,
-    WallEnd, WallEndRef,
+    ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneEmission, SceneFaceGroup,
+    SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall,
+    WallConnections, WallEnd, WallEndRef,
 };
 use application_orchestrator::{LineKind, SceneLine};
 
@@ -36,11 +36,21 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             entity_id: "wall-001".to_string(),
             positions: vec![0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0, 0.0, 2.8],
             normals: vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0],
-            indices: vec![0, 1, 2],
+            indices: [0, 1, 2].repeat(6),
             layer_index: 0,
             surface_id: None,
             wireframe: false,
             locked: false,
+            groups: ["right", "end", "left", "start", "bottom", "top"]
+                .into_iter()
+                .zip(0..)
+                .map(|(name, index)| SceneFaceGroup {
+                    name: name.to_string(),
+                    start: index * 3,
+                    count: 3,
+                    surface_id: None,
+                })
+                .collect(),
         },
         "the scene holds the engine's mesh as number sequences in project coordinates"
     );

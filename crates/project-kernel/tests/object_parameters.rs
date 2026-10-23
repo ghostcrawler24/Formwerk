@@ -138,6 +138,12 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             ("materialRef", ParameterGroup::Structure),
             ("assemblyRef", ParameterGroup::Structure),
             ("layerRef", ParameterGroup::Display),
+            ("sideSurfaces.left", ParameterGroup::Surfaces),
+            ("sideSurfaces.right", ParameterGroup::Surfaces),
+            ("sideSurfaces.start", ParameterGroup::Surfaces),
+            ("sideSurfaces.end", ParameterGroup::Surfaces),
+            ("sideSurfaces.top", ParameterGroup::Surfaces),
+            ("sideSurfaces.bottom", ParameterGroup::Surfaces),
         ]
     );
     let parameter = |key: &str| list.iter().find(|parameter| parameter.key == key).unwrap();
@@ -290,6 +296,12 @@ fn the_values_of_a_wall_come_from_its_record() {
             ("materialRef".to_string(), None),
             ("assemblyRef".to_string(), None),
             ("layerRef".to_string(), Some(text("layer-001"))),
+            ("sideSurfaces.left".to_string(), None),
+            ("sideSurfaces.right".to_string(), None),
+            ("sideSurfaces.start".to_string(), None),
+            ("sideSurfaces.end".to_string(), None),
+            ("sideSurfaces.top".to_string(), None),
+            ("sideSurfaces.bottom".to_string(), None),
         ]
     );
     let wall_002 = values("wall-002");

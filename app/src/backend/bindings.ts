@@ -609,7 +609,8 @@ export type AllStoreysScene = {
  */
 meshes: SceneMesh[]; 
 /**
- * The Surfaces the meshes name, each once, in the order of their first mesh.
+ * The Surfaces the meshes and their groups name, each once, in the order of their
+ * first mesh.
  */
 surfaces: SceneSurface[] }
 /**
@@ -1009,10 +1010,10 @@ condition: ParameterCondition | null;
 columns: ParameterDefinition[] }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
- * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, and „Allgemein“ for
- * a CAD Attribute entry.
+ * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
+ * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
@@ -1200,6 +1201,29 @@ color: string;
  */
 strength: number }
 /**
+ * The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
+ */
+export type SceneFaceGroup = { 
+/**
+ * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
+ * `bottom`), or a face inside it (`boundary-<n>` between layer n and n + 1, `notch`).
+ */
+name: string; 
+/**
+ * Position of the group's first index in `indices`.
+ */
+start: number; 
+/**
+ * Number of the group's indices, three per triangle.
+ */
+count: number; 
+/**
+ * ID of the Surface the faces show (see the Storey's `surfaces`): the one
+ * `parameters.sideSurfaces` gives their side (#187), else that of the layer's Building
+ * Material; `null` for none.
+ */
+surfaceId: string | null }
+/**
  * One family of parallel lines of a Hatch Pattern.
  */
 export type SceneHatchLine = { 
@@ -1310,7 +1334,13 @@ wireframe: boolean;
  * 3D view, which has no walls, selects by it. Optional in TypeScript, so that a mesh
  * without it is open.
  */
-locked?: boolean }
+locked?: boolean; 
+/**
+ * The triangles by the name of the faces they lie on (ADR 0007), each group with the
+ * Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
+ * one after the other that together hold every triangle once.
+ */
+groups: SceneFaceGroup[] }
 /**
  * A closed outline in the floor plan, drawn with a pen.
  */
@@ -1480,7 +1510,8 @@ meshes: SceneMesh[];
  */
 walls: SceneWall[]; 
 /**
- * The Surfaces the meshes name, each once, in the order of their first mesh.
+ * The Surfaces the meshes and their groups name, each once, in the order of their
+ * first mesh.
  */
 surfaces: SceneSurface[]; 
 /**

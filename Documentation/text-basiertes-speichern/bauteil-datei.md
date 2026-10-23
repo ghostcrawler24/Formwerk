@@ -32,6 +32,20 @@ Beispiele: [Wand](../zeichenwerkzeuge/wand.md) (Block, `coordinateFrame: project
 
 Fehlt ein neues Feld, gilt sein Standard; alte Dateien bleiben so gültig, ohne dass beim Öffnen alle Bauteile neu geschrieben werden.
 
+**Oberflächen pro Seite der Wand** sind gebaut seit [#187](https://github.com/ghostcrawler24/Formwerk/issues/187): `parameters.sideSurfaces` mit den Schlüsseln `left`, `right`, `start`, `end`, `top`, `bottom` und je einer Oberflächen-ID (siehe [Oberfläche](../zeichenwerkzeuge/cad-attribute.md#oberfläche)). Fehlt ein Schlüssel, zeigt die Seite die Oberfläche ihres Baustoffs; ohne Override fehlt das Objekt. Der Kernel schreibt die Seiten in dieser Reihenfolge, eine Zeile je Seite, sodass ein geänderter Override im Git-Diff genau eine Zeile ändert („Wand wall-001, Oberfläche außen: Holz“):
+
+```json
+  "parameters": {
+    "height": 2.8,
+    "assemblyRef": "assembly-001",
+    "sideSurfaces": {
+      "left": "surface-005"
+    }
+  }
+```
+
+Der erste Override bringt das Objekt mit (und ein Komma an der Zeile davor), das Entfernen des letzten nimmt es wieder mit. Ursprung und Richtung der Textur (OF4) kommen mit M18.
+
 ## Wie IDs vergeben werden
 
 **Stand:** Gebaut seit M2 ([#37](https://github.com/ghostcrawler24/Formwerk/issues/37))

@@ -99,7 +99,35 @@ export const PARAMETER_GROUPS: readonly {
   { group: "units", label: "Einheiten" },
   { group: "elevation", label: "Höhenbezug" },
   { group: "general", label: "Allgemein" },
+  { group: "surfaces", label: "Oberflächen" },
 ];
+
+/** The keys of the Surface of the left and of the right side of a wall (#187). */
+const WALL_SIDE_KEYS = { left: "sideSurfaces.left", right: "sideSurfaces.right" } as const;
+
+/**
+ * `shown`, fields of one group in their order, with the Surfaces of the left and the right
+ * side of a wall (#187) as „Außen“ and „Innen“, „Außen“ first: outside is the side of the
+ * reference line, the right one with the Reference Side `right`, else the left one (also
+ * centre, layer boundary and free). While `form` holds no Reference Side (walls with
+ * different ones), they keep their labels „Links“ and „Rechts“.
+ */
+export function withWallSides(
+  shown: readonly ParameterDefinition[],
+  form: ParameterForm,
+): readonly ParameterDefinition[] {
+  const side = form.referenceSide ?? "";
+  const left = shown.findIndex((parameter) => parameter.key === WALL_SIDE_KEYS.left);
+  const right = shown.findIndex((parameter) => parameter.key === WALL_SIDE_KEYS.right);
+  if (side === "" || left < 0 || right < 0) {
+    return shown;
+  }
+  const [outside, inside] = side === "right" ? [right, left] : [left, right];
+  const sides = shown.slice();
+  sides[Math.min(left, right)] = { ...shown[outside]!, label: "Außen" };
+  sides[Math.max(left, right)] = { ...shown[inside]!, label: "Innen" };
+  return sides;
+}
 
 /** Shown in an empty field whose components have different values. */
 export const VARIED = "verschieden";

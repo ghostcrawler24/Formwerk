@@ -32,6 +32,7 @@ use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_axis_length};
+use crate::side_surfaces::swap_start_and_end;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -379,10 +380,11 @@ fn mirrored_point([[from_x, from_y], [to_x, to_y]]: [[f64; 2]; 2], [x, y]: [f64;
 /// each axis swap places, so that the left side becomes the right one twice over and the
 /// Reference Side, the order of the layers and the sign of the arc angle stay valid for the
 /// mirror image; every connection swaps its ends along, in both walls, so it stays at the
-/// same physical end; and each window or door hosted by a mirrored wall counts
-/// `parameters.opening.centerDistanceAlongHost` from the new start, the length of the axis
-/// minus the old distance, rounded to 1e-9 m. An opening without a readable centre stays as
-/// it is, for validation to report.
+/// same physical end; the Surfaces of the sides `start` and `end` swap along, while `left`
+/// and `right` stay with their layers (#187); and each window or door hosted by a mirrored
+/// wall counts `parameters.opening.centerDistanceAlongHost` from the new start, the length
+/// of the axis minus the old distance, rounded to 1e-9 m. An opening without a readable
+/// centre stays as it is, for validation to report.
 fn mirror_records(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, mirrored: &BTreeSet<&str>) {
     for id in mirrored {
         if let Some(axis) = edits
@@ -391,6 +393,9 @@ fn mirror_records(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, mirrored:
             .and_then(Value::as_array_mut)
         {
             axis.reverse();
+        }
+        if let Some(record) = edits.object_mut(id) {
+            swap_start_and_end(record);
         }
     }
     edits.swap_ends(mirrored);

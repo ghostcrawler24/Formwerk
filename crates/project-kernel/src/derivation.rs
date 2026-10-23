@@ -15,6 +15,7 @@ use crate::representation::{
     deduplicate_preserving_order, object_host_reference, string_field,
     view_object_reference_groups,
 };
+use crate::side_surfaces::side_surface_ids;
 
 const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v4";
 
@@ -155,6 +156,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 ),
                 connections,
                 intersected_connections,
+                side_surfaces: wall_side_surfaces(snapshot, json),
             })
         })
         .collect()
@@ -189,7 +191,8 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
 /// CAD Attributes it references, also for its bounding box and quantities. The geometry
 /// builds the wall from them without reading Project Records. `metadata().cache_key()` is
 /// the wall's ID plus the hash of its Project Record's text, of the entries of its
-/// Assembly, Building Materials and their Surfaces, of the ID and elevation of its Base
+/// Assembly, Building Materials and their Surfaces and of the Surfaces of its sides
+/// (`parameters.sideSurfaces`), of the ID and elevation of its Base
 /// and Top Storey, and of the Project Record, CAD entries and Storeys of every wall it is
 /// connected to (its corners depend on them): it changes whenever one of them changes, and only then.
 /// Since #173 it also holds the intersection group and the visibility of the Layer of the
@@ -210,6 +213,7 @@ pub struct WallParameters {
     cut_contour_pen: u32,
     metadata: DerivedOutputMetadata,
     intersected_connections: WallConnections,
+    side_surfaces: BTreeMap<String, String>,
 }
 
 /// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
@@ -303,6 +307,16 @@ impl WallParameters {
     /// its end stays square.
     pub fn intersected_connections(&self) -> &WallConnections {
         &self.intersected_connections
+    }
+
+    /// ID of the Surface `parameters.sideSurfaces` gives the side `side` of the wall (#187):
+    /// `left` (the left face of the first layer), `right` (the right face of the last one),
+    /// `start`, `end`, `top` or `bottom` (those of every layer), the names of the faces in
+    /// the geometry (ADR 0007). `None` for a side without one or whose Surface does not
+    /// exist, and for every other face: they show the Surface of their layer
+    /// ([`WallLayer::surface`]).
+    pub fn side_surface(&self, side: &str) -> Option<&str> {
+        self.side_surfaces.get(side).map(String::as_str)
     }
 }
 
@@ -1315,8 +1329,9 @@ fn storey_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
 }
 
 /// The entries of the Assembly, the Building Materials and their Surfaces the 3D Object
-/// `json` references, as text for its derivation input: what its layers and thickness
-/// depend on besides its record. Missing entries are left out.
+/// `json` references, and the Surfaces of its sides, as text for its derivation input: what
+/// its layers, thickness and sides depend on besides its record. Missing entries are left
+/// out.
 fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
     let Some(parameters) = json.get("parameters") else {
         return String::new();
@@ -1349,9 +1364,27 @@ fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
                 .and_then(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
         );
     }
+    // The Surfaces of the sides (#187): whether they exist decides what a side shows.
+    entries.extend(
+        side_surface_ids(json)
+            .into_iter()
+            .filter_map(|(_, surface)| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
+    );
     entries
         .iter()
         .map(|entry| format!("\n# cad {}\n{}", entry.id(), entry.json()))
+        .collect()
+}
+
+/// The Surface of each side of the wall `json` that `parameters.sideSurfaces` names and the
+/// project has, by side (see [`WallParameters::side_surface`]).
+fn wall_side_surfaces(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, String> {
+    side_surface_ids(json)
+        .into_iter()
+        .filter(|(_, surface)| {
+            cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some()
+        })
+        .map(|(side, surface)| (side.to_string(), surface.to_string()))
         .collect()
 }
 

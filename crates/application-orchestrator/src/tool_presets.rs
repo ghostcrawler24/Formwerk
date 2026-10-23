@@ -132,7 +132,8 @@ impl Orchestrator {
 /// The parameters of a new wall in `snapshot` from `settings`, as „Wand anlegen“ sends them
 /// to the kernel, and the notice for the UI if one of them fell back. A reference the project
 /// lacks is replaced: a Layer by the first Layer, an Assembly by the thickness 0.24 m without
-/// Building Material, a Building Material by none. Which settings apply with the others is
+/// Building Material, a Building Material by none, the Surface of a side by none, the
+/// Building Material's (#187). Which settings apply with the others is
 /// up to the kernel ([`project_kernel::applicable_settings`]); the others are left out, so
 /// the kernel's defaults apply.
 pub(crate) fn new_wall_parameters(
@@ -226,6 +227,14 @@ pub(crate) fn new_wall_parameters(
                 notices.push(format!(
                     "Den Baustoff „{id}“ der Voreinstellung gibt es im Projekt nicht; \
                      die Wand hat keinen Baustoff."
+                ));
+                parameters[index].value = None;
+                index += 1;
+            }
+            CadAttributeKind::Surface => {
+                notices.push(format!(
+                    "Die Oberfläche „{id}“ der Voreinstellung gibt es im Projekt nicht; \
+                     die Seite zeigt die Oberfläche des Baustoffs."
                 ));
                 parameters[index].value = None;
                 index += 1;

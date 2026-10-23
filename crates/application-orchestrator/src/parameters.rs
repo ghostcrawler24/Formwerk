@@ -42,8 +42,8 @@ pub struct ParameterDefinition {
 }
 
 /// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
-/// for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, and „Allgemein“ for
-/// a CAD Attribute entry.
+/// for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
+/// a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterGroup {
@@ -55,6 +55,7 @@ pub enum ParameterGroup {
     Units,
     Elevation,
     General,
+    Surfaces,
 }
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
@@ -399,6 +400,7 @@ pub(crate) fn definition(
             project_kernel::ParameterGroup::Units => ParameterGroup::Units,
             project_kernel::ParameterGroup::Elevation => ParameterGroup::Elevation,
             project_kernel::ParameterGroup::General => ParameterGroup::General,
+            project_kernel::ParameterGroup::Surfaces => ParameterGroup::Surfaces,
         },
         kind,
         attribute_kind,

@@ -60,6 +60,7 @@ export {
   modelViewportContent,
   type ModelDisplayMode,
   type ModelEmission,
+  type ModelFaceGroup,
   type ModelMaterialContent,
   type ModelMesh,
   type ModelScene,

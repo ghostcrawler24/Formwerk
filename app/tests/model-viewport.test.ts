@@ -319,6 +319,75 @@ test("each supplied texture the Project Kernel knows renders with its picture", 
   );
 });
 
+test("each group of faces shows its own Surface: a side with an override in its colour and material, the other sides like the layer (#187)", () => {
+  const { viewport, host } = openViewport();
+  const wall = mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 });
+  // The mesh of the mock: top and bottom, then the right long face, the end, the left long
+  // face and the start, two triangles each.
+  const names = ["top", "bottom", "right", "end", "left", "start"];
+  const plaster = texturedWall().surfaces[0]!;
+  const wood = {
+    id: "surface-wood",
+    color: "#a0703c",
+    texture: "builtin:holz",
+    textureSize: [1, 1] as [number, number],
+    roughness: 0.7,
+    metalness: 0,
+    transparency: 0,
+  };
+  viewport.setScene({
+    meshes: [
+      {
+        ...wall,
+        surfaceId: plaster.id,
+        groups: names.map((name, index) => ({
+          name,
+          start: index * 6,
+          count: 6,
+          surfaceId: name === "left" ? wood.id : plaster.id,
+        })),
+      },
+    ],
+    surfaces: [plaster, wood],
+  });
+
+  expect(modelViewportContent(host)!.layers).toEqual([
+    {
+      entityId: "wall-001",
+      layerIndex: 0,
+      color: plaster.color,
+      faces: true,
+      edges: true,
+      groups: names.map((name) => ({
+        name,
+        color: name === "left" ? wood.color : plaster.color,
+      })),
+    },
+  ]);
+
+  viewport.setDisplayMode("rendered");
+
+  const groups = modelViewportContent(host)!.layers[0]!.groups!;
+  expect(groups.find((group) => group.name === "left")?.material).toEqual({
+    texture: "holz",
+    textureSize: [1, 1],
+    roughness: 0.7,
+    metalness: 0,
+    opacity: 1,
+    emission: null,
+    textureAlpha: false,
+  });
+  expect(groups.find((group) => group.name === "right")?.material).toEqual({
+    texture: "putz",
+    textureSize: [0.5, 0.25],
+    roughness: 0.8,
+    metalness: 0,
+    opacity: 1,
+    emission: null,
+    textureAlpha: false,
+  });
+});
+
 test("fully rendered, a Surface glows in the colour and strength of its emission and takes its transparency from the alpha of its texture", () => {
   const { viewport, host } = openViewport();
   const [plaster, steel] = texturedWall().surfaces;

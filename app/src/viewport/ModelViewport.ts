@@ -72,6 +72,25 @@ export interface ModelMesh extends ViewportMesh {
    * only its edges are drawn, in both display modes; left out: no.
    */
   readonly wireframe?: boolean;
+  /**
+   * The triangles by the faces they lie on, each group with the Surface it shows (#187);
+   * left out or empty: the whole mesh shows `surfaceId`.
+   */
+  readonly groups?: readonly ModelFaceGroup[];
+}
+
+/**
+ * The triangles of a {@link ModelMesh} on the faces of one name (e.g. `left`, `top`): a
+ * range of its indices with its Surface. A `SceneFaceGroup` of `BackendClient` is one.
+ */
+export interface ModelFaceGroup {
+  readonly name: string;
+  /** Position of the first index in `indices`. */
+  readonly start: number;
+  /** Number of indices, three per triangle. */
+  readonly count: number;
+  /** ID of the Surface the faces show; `null`: none. */
+  readonly surfaceId?: string | null;
 }
 
 /**
@@ -174,6 +193,15 @@ export interface ModelViewportContent {
     readonly faces: boolean;
     /** Whether its edges are drawn: when simply shaded, and always as a wireframe. */
     readonly edges: boolean;
+    /**
+     * Each group of faces of the mesh with the colour and material of its own Surface, in
+     * the order of the mesh; left out for a mesh without groups.
+     */
+    readonly groups?: readonly {
+      readonly name: string;
+      readonly color: string;
+      readonly material?: ModelMaterialContent;
+    }[];
   }[];
   /** Where the camera stands and the point it looks at, in project coordinates (metres). */
   readonly camera: {
@@ -236,7 +264,7 @@ export class ModelViewport {
   readonly #objects = new Group();
   /**
    * The shaded meshes, which a click can hit, with the layer and the Surface of each, its
-   * edges, and whether it is a wireframe.
+   * edges, whether it is a wireframe, and the Surface of each of its groups of faces.
    */
   #fills: {
     mesh: Mesh;
@@ -244,6 +272,7 @@ export class ModelViewport {
     surface: ResolvedSurface;
     edges: LineSegments;
     wireframe: boolean;
+    groups: { name: string; surface: ResolvedSurface }[];
   }[] = [];
   /** One material per colour of a Surface, when simply shaded. */
   readonly #materials = new Map<string, MeshLambertMaterial>();
@@ -335,7 +364,8 @@ export class ModelViewport {
 
   /**
    * Shows `scene` instead of the previous one: one object per component ID, each mesh in
-   * the colour of its Surface. The camera and the highlighted IDs stay as they are.
+   * the colour of its Surface, each group of faces of a mesh in that of its own (#187). The
+   * camera and the highlighted IDs stay as they are.
    */
   setScene(scene: ModelScene): void {
     this.#clearObjects();
@@ -349,12 +379,13 @@ export class ModelViewport {
       geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
       geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
       const surface = surfaces.get(mesh.surfaceId ?? "") ?? DEFAULT_SURFACE;
+      const groups = (mesh.groups ?? []).map(({ name, start, count, surfaceId }, index) => {
+        geometry.addGroup(start, count, index);
+        return { name, start, count, surface: surfaces.get(surfaceId ?? "") ?? DEFAULT_SURFACE };
+      });
       geometry.setAttribute(
         "uv",
-        new Float32BufferAttribute(
-          boxMappingUvs(mesh.positions, mesh.normals, surface.textureSize),
-          2,
-        ),
+        new Float32BufferAttribute(faceUvs(mesh, surface.textureSize, groups), 2),
       );
       const fill = new Mesh(geometry);
       fill.castShadow = true;
@@ -375,6 +406,7 @@ export class ModelViewport {
         surface,
         edges,
         wireframe: mesh.wireframe ?? false,
+        groups,
       });
     }
     this.#applyMaterials();
@@ -441,25 +473,22 @@ export class ModelViewport {
       highlightedIds: this.#objects.children
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
-      layers: this.#fills.map(({ mesh, layerIndex, surface, edges }) => ({
+      layers: this.#fills.map(({ mesh, layerIndex, surface, edges, groups }) => ({
         entityId: mesh.parent?.name ?? "",
         layerIndex,
         color: surface.color,
-        ...(rendered
-          ? {
-              material: {
-                texture: surface.texture,
-                textureSize: surface.textureSize,
-                roughness: surface.roughness,
-                metalness: surface.metalness,
-                opacity: 1 - surface.transparency,
-                emission: surface.emission,
-                textureAlpha: surface.textureAlpha,
-              },
-            }
-          : {}),
+        ...(rendered ? { material: materialContent(surface) } : {}),
         faces: mesh.visible,
         edges: edges.visible,
+        ...(groups.length > 0
+          ? {
+              groups: groups.map((group) => ({
+                name: group.name,
+                color: group.surface.color,
+                ...(rendered ? { material: materialContent(group.surface) } : {}),
+              })),
+            }
+          : {}),
       })),
       camera: { position: vector(this.#camera.position), target: vector(this.#target) },
     };
@@ -681,18 +710,20 @@ export class ModelViewport {
   }
 
   /**
-   * Gives every mesh the material of its Surface in the display mode, or of the highlight,
-   * and shows the edges only when simply shaded; a wireframe shows only its edges, in both
-   * display modes.
+   * Gives every mesh the material of its Surface in the display mode, a mesh with groups of
+   * faces one per group, or the highlight to the whole mesh, and shows the edges only when
+   * simply shaded; a wireframe shows only its edges, in both display modes.
    */
   #applyMaterials(): void {
     const rendered = this.#displayMode === "rendered";
-    for (const { mesh, surface, edges, wireframe } of this.#fills) {
+    const materialOf = (surface: ResolvedSurface) =>
+      rendered ? this.#pbrMaterial(surface) : this.#material(surface.color);
+    for (const { mesh, surface, edges, wireframe, groups } of this.#fills) {
       mesh.material = this.#highlighted.has(mesh.parent?.name ?? "")
         ? this.#highlightMaterial
-        : rendered
-          ? this.#pbrMaterial(surface)
-          : this.#material(surface.color);
+        : groups.length > 0
+          ? groups.map((group) => materialOf(group.surface))
+          : materialOf(surface);
       mesh.visible = !wireframe;
       edges.visible = wireframe || !rendered;
     }
@@ -865,6 +896,44 @@ function resolveSurface(surface: ModelSurface): ResolvedSurface {
 
 /** The Surface of a layer that names none. */
 const DEFAULT_SURFACE: ResolvedSurface = resolveSurface({ id: "", color: MODEL_DEFAULT_COLOR });
+
+/** The PBR material of `surface` as plain data, for {@link ModelViewportContent}. */
+function materialContent(surface: ResolvedSurface): ModelMaterialContent {
+  return {
+    texture: surface.texture,
+    textureSize: surface.textureSize,
+    roughness: surface.roughness,
+    metalness: surface.metalness,
+    opacity: 1 - surface.transparency,
+    emission: surface.emission,
+    textureAlpha: surface.textureAlpha,
+  };
+}
+
+/**
+ * The texture coordinates of `mesh` by box mapping (see {@link boxMappingUvs}) in the
+ * texture size `size` of its Surface, those of the vertices of each of `groups` in the size
+ * of the group's Surface. Every face has its own vertices, so a vertex lies in one group.
+ */
+function faceUvs(
+  mesh: ModelMesh,
+  size: readonly [number, number],
+  groups: readonly { start: number; count: number; surface: ResolvedSurface }[],
+): Float32Array {
+  const uvs = boxMappingUvs(mesh.positions, mesh.normals, size);
+  for (const { start, count, surface } of groups) {
+    const [width, height] = surface.textureSize;
+    if (width === size[0] && height === size[1]) {
+      continue;
+    }
+    const own = boxMappingUvs(mesh.positions, mesh.normals, surface.textureSize);
+    for (const vertex of mesh.indices.slice(start, start + count)) {
+      uvs[vertex * 2] = own[vertex * 2] ?? 0;
+      uvs[vertex * 2 + 1] = own[vertex * 2 + 1] ?? 0;
+    }
+  }
+  return uvs;
+}
 
 /**
  * Texture coordinates by box mapping: each vertex is projected along the main axis of its

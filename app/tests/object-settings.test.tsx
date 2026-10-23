@@ -90,7 +90,7 @@ test("a double click on a wall opens its settings in groups, with only the field
     within(dialog)
       .getAllByRole("group")
       .map((group) => group.querySelector("legend")?.textContent),
-  ).toEqual(["Geometrie", "Geschosse", "Aufbau", "Darstellung"]);
+  ).toEqual(["Geometrie", "Geschosse", "Aufbau", "Darstellung", "Oberflächen"]);
   expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");
   expect(within(dialog).getByRole("textbox", { name: "Dicke (m)" })).toHaveValue("0.24");
   expect(within(dialog).getByRole("combobox", { name: "Bezugsseite" })).toHaveValue("center");
@@ -549,4 +549,74 @@ test("an incomplete sum, a division by 0 or text marks the field like a wrong va
 
   expect(change).not.toHaveBeenCalled();
   expect(screen.getByRole("dialog", { name: "Einstellungen" })).toBeInTheDocument();
+});
+
+test("the group Oberflächen has a field per side, außen on the reference line, empty for the material (#187)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+  const surfaces = () => within(dialog).getByRole("group", { name: "Oberflächen" });
+  const fields = () =>
+    within(surfaces())
+      .getAllByRole("combobox")
+      .map((field) => [field.getAttribute("aria-label"), (field as HTMLSelectElement).value]);
+
+  // Reference Side centre: the reference line counts as the left side's.
+  expect(fields()).toEqual([
+    ["Außen", ""],
+    ["Innen", ""],
+    ["Anfang", ""],
+    ["Ende", ""],
+    ["Oben", ""],
+    ["Unten", ""],
+  ]);
+  expect(
+    within(within(surfaces()).getByRole("combobox", { name: "Außen" }))
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["–", "Beton", "Mauerwerk"]);
+  fireEvent.change(within(surfaces()).getByRole("combobox", { name: "Außen" }), {
+    target: { value: "surface-002" },
+  });
+
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Bezugsseite" }), {
+    target: { value: "right" },
+  });
+
+  // With the reference line on the right side, the left one chosen above is inside.
+  expect(fields()).toEqual([
+    ["Außen", ""],
+    ["Innen", "surface-002"],
+    ["Anfang", ""],
+    ["Ende", ""],
+    ["Oben", ""],
+    ["Unten", ""],
+  ]);
+  fireEvent.change(within(surfaces()).getByRole("combobox", { name: "Außen" }), {
+    target: { value: "surface-001" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["wall-001"],
+    [
+      { key: "referenceSide", value: "right" },
+      { key: "sideSurfaces.left", value: "surface-002" },
+      { key: "sideSurfaces.right", value: "surface-001" },
+    ],
+  );
+  doubleClick(plan, ON_WALL_001);
+  const reopened = await settingsDialog();
+  expect(
+    within(within(reopened).getByRole("group", { name: "Oberflächen" }))
+      .getAllByRole("combobox")
+      .map((field) => [field.getAttribute("aria-label"), (field as HTMLSelectElement).value])
+      .slice(0, 2),
+  ).toEqual([
+    ["Außen", "surface-001"],
+    ["Innen", "surface-002"],
+  ]);
 });

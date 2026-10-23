@@ -39,7 +39,8 @@ pub struct StoreyScene {
     /// e.g. to snap to a wall end, in the order of the project's 3D Objects; also of a wall
     /// the engine rejects.
     pub walls: Vec<SceneWall>,
-    /// The Surfaces the meshes name, each once, in the order of their first mesh.
+    /// The Surfaces the meshes and their groups name, each once, in the order of their
+    /// first mesh.
     pub surfaces: Vec<SceneSurface>,
     /// The floor plan's cut areas that have a fill: those of the walls with a mesh that the
     /// cut plane, 1.10 m above the Storey's elevation, cuts and whose Building Material has
@@ -209,7 +210,8 @@ pub struct AllStoreysScene {
     /// and then of the layers; the meshes of the Storeys' scenes, of all of them together. A
     /// wall the engine rejects is missing here and stands in the geometry hints instead.
     pub meshes: Vec<SceneMesh>,
-    /// The Surfaces the meshes name, each once, in the order of their first mesh.
+    /// The Surfaces the meshes and their groups name, each once, in the order of their
+    /// first mesh.
     pub surfaces: Vec<SceneSurface>,
 }
 
@@ -445,6 +447,27 @@ pub struct SceneMesh {
     /// without it is open.
     #[specta(optional)]
     pub locked: bool,
+    /// The triangles by the name of the faces they lie on (ADR 0007), each group with the
+    /// Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
+    /// one after the other that together hold every triangle once.
+    pub groups: Vec<SceneFaceGroup>,
+}
+
+/// The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneFaceGroup {
+    /// Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
+    /// `bottom`), or a face inside it (`boundary-<n>` between layer n and n + 1, `notch`).
+    pub name: String,
+    /// Position of the group's first index in `indices`.
+    pub start: u32,
+    /// Number of the group's indices, three per triangle.
+    pub count: u32,
+    /// ID of the Surface the faces show (see the Storey's `surfaces`): the one
+    /// `parameters.sideSurfaces` gives their side (#187), else that of the layer's Building
+    /// Material; `null` for none.
+    pub surface_id: Option<String>,
 }
 
 /// Geometry hint: a wall the geometry engine could not turn into a display mesh. It
@@ -469,17 +492,19 @@ impl SceneMesh {
 
     /// The scene mesh of the display mesh of `wall`'s layer `layer_index`.
     fn of_layer(mesh: DisplayMesh, wall: &WallParameters, layer_index: usize) -> Self {
+        let surface_id = wall
+            .layers()
+            .get(layer_index)
+            .and_then(|layer| layer.surface())
+            .map(str::to_string);
         Self {
+            groups: face_groups(&mesh, wall, surface_id.as_deref()),
             entity_id: mesh.entity_id,
             positions: mesh.positions,
             normals: mesh.normals,
             indices: mesh.indices,
             layer_index: u32::try_from(layer_index).unwrap_or(u32::MAX),
-            surface_id: wall
-                .layers()
-                .get(layer_index)
-                .and_then(|layer| layer.surface())
-                .map(str::to_string),
+            surface_id,
             wireframe: false,
             locked: false,
         }
@@ -493,6 +518,27 @@ impl SceneMesh {
             ..self.clone()
         }
     }
+}
+
+/// The groups of `mesh`, a layer of `wall` with the Surface `layer_surface`, each with the
+/// Surface of its side, else the layer's.
+fn face_groups(
+    mesh: &DisplayMesh,
+    wall: &WallParameters,
+    layer_surface: Option<&str>,
+) -> Vec<SceneFaceGroup> {
+    mesh.groups
+        .iter()
+        .map(|group| SceneFaceGroup {
+            name: group.name.clone(),
+            start: group.start,
+            count: group.count,
+            surface_id: wall
+                .side_surface(&group.name)
+                .or(layer_surface)
+                .map(str::to_string),
+        })
+        .collect()
 }
 
 /// The scenes of a loaded project and its geometry hints.
@@ -818,11 +864,18 @@ impl From<&project_kernel::HatchPattern> for SceneHatchPattern {
     }
 }
 
-/// The Surfaces among `surfaces` that `meshes` name, each once, in the order of their first
-/// mesh.
+/// The Surfaces among `surfaces` that `meshes` and their groups name, each once, in the
+/// order of their first mesh.
 fn surfaces_of(meshes: &[SceneMesh], surfaces: &[project_kernel::Surface]) -> Vec<SceneSurface> {
     let mut used: Vec<&str> = Vec::new();
-    for surface in meshes.iter().filter_map(|mesh| mesh.surface_id.as_deref()) {
+    let named = meshes.iter().flat_map(|mesh| {
+        mesh.surface_id.iter().chain(
+            mesh.groups
+                .iter()
+                .filter_map(|group| group.surface_id.as_ref()),
+        )
+    });
+    for surface in named.map(String::as_str) {
         if !used.contains(&surface) {
             used.push(surface);
         }

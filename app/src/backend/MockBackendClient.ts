@@ -658,6 +658,16 @@ function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
   return errors;
 }
 
+/** The sides of a wall with a Surface of their own (#187) and their labels, as in the core. */
+const MOCK_WALL_SIDES = [
+  ["left", "Links"],
+  ["right", "Rechts"],
+  ["start", "Anfang"],
+  ["end", "Ende"],
+  ["top", "Oben"],
+  ["bottom", "Unten"],
+] as const;
+
 /** The parameter list of the wall, as the kernel describes it, with the mock's attributes. */
 const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
   const positive = { value: 0, inclusive: false };
@@ -755,6 +765,13 @@ const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       attributeKind: "layer",
       options: MOCK_LAYERS,
     }),
+    // The options are the Surfaces of the open project (see `parameterList`).
+    ...MOCK_WALL_SIDES.map(([side, label]) =>
+      parameter(`sideSurfaces.${side}`, label, "surfaces", "cadAttribute", {
+        attributeKind: "surface",
+        optional: true,
+      }),
+    ),
   ];
 })();
 
@@ -1365,7 +1382,7 @@ export class MockBackendClient implements BackendClient {
     const list = structuredClone(MOCK_WALL_PARAMETERS).map((parameter) =>
       parameter.kind === "storey" ? { ...parameter, options: storeys } : parameter,
     );
-    return Promise.resolve({ status: "ok", data: list });
+    return Promise.resolve({ status: "ok", data: this.#withSurfaceOptions(list) });
   }
 
   /**
@@ -3292,6 +3309,17 @@ export class MockBackendClient implements BackendClient {
     return accepted(this.#state(changed), entries);
   }
 
+  /** `list` with the Surfaces the mock has now as the options of each Surface field (#187). */
+  #withSurfaceOptions(list: ParameterDefinition[]): ParameterDefinition[] {
+    const surfaces = this.#attributes.surface.map(({ id, values }) => ({
+      value: id,
+      label: String(values.name),
+    }));
+    return list.map((parameter) =>
+      parameter.attributeKind === "surface" ? { ...parameter, options: surfaces } : parameter,
+    );
+  }
+
   /**
    * Gesperrter Layer (#171) like the kernel: for the first pair of a wall ID and a Layer it
    * is or will be on that is locked, the error „Die Wand wall-002 liegt auf dem gesperrten
@@ -3745,6 +3773,8 @@ export function mockWallMesh(
     layerIndex: 0,
     surfaceId: null,
     wireframe: false,
+    // Without names of its faces: the whole mesh shows `surfaceId`.
+    groups: [],
   };
   const face = (corners: [number, number, number][], normal: [number, number, number]) => {
     const first = mesh.positions.length / 3;

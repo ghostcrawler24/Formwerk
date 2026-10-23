@@ -23,6 +23,7 @@ use crate::object_parameters::{
     ParameterOption, ParameterSetting, ParameterValue, ROW, check_setting, json_rows, json_value,
 };
 use crate::representation::string_field;
+use crate::side_surfaces::side_surface_ids;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::format_project_record;
 use crate::{CadAttribute, ChangedRecord, ProjectKernelError, ProjectSnapshot};
@@ -478,7 +479,8 @@ fn value_of(value: &Value, kind: &ParameterKind) -> Option<ParameterValue> {
 }
 
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
-/// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`) and of other
+/// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`, the Surfaces of
+/// `parameters.sideSurfaces`) and of other
 /// entries (a Building Material's `cutHatchRef` and `surfaceRef`, the `materialRef` of an
 /// Assembly's layers) that reference it, each counted once. An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
@@ -502,6 +504,11 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
             ]
             .into_iter()
             .flatten()
+            .chain(
+                side_surface_ids(json)
+                    .into_iter()
+                    .map(|(_, surface)| surface),
+            )
             .collect(),
         );
     }
