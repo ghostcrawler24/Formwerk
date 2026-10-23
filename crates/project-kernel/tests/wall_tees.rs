@@ -377,6 +377,7 @@ fn moving_a_corner_onto_the_reference_line_of_a_wall_connects_it_there_as_t() {
             target: [2.0, 0.0],
             connections: Vec::new(),
             bodies: vec!["wall-001".to_string()],
+            staying: Vec::new(),
         }),
     );
 
@@ -406,6 +407,7 @@ fn moving_a_corner_that_takes_the_end_off_the_reference_line_dissolves_the_t_joi
                 target,
                 connections: Vec::new(),
                 bodies: Vec::new(),
+                staying: Vec::new(),
             }),
         );
 
@@ -435,6 +437,7 @@ fn the_cache_key_of_the_through_wall_changes_with_the_butting_wall() {
             target: [3.0, 4.0],
             connections: Vec::new(),
             bodies: Vec::new(),
+            staying: Vec::new(),
         }),
     );
 

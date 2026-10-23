@@ -453,7 +453,12 @@ export function useTools({
     handleChange: finished,
     onCopied: selection.selectNew,
   });
-  const corner = useCornerMode({ walls: scene.walls, aids: tracked, handleChange: finished });
+  const corner = useCornerMode({
+    selection: selection.ids,
+    walls: scene.walls,
+    aids: tracked,
+    handleChange: finished,
+  });
   const split = useSplitMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const offset = useOffsetMode({ walls: scene.walls, aids: tracked, handleChange: finished });
   const splitLine = useSplitLineMode({

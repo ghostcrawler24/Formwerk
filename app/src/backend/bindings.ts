@@ -796,7 +796,13 @@ connections?: WallEndRef[];
  * IDs of the walls on whose body (reference line) the corner is connected as T at the
  * target, e.g. the wall the pointer snapped to; none if left out.
  */
-bodies?: string[] }
+bodies?: string[]; 
+/**
+ * IDs of the walls whose ends connected to the corner stay where they are, e.g. the
+ * partners that are not selected; none if left out, then every connected end goes
+ * along.
+ */
+staying?: string[] }
 /**
  * One condition on the components, in the format of the entries of `cad/criteria.json`:
  * `field` `operator` `value`, e.g. `assembly is assembly-exterior-wall`.
