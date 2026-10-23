@@ -51,6 +51,7 @@ import type {
   TableGrid,
 } from "./bindings";
 import type { ComponentEntry } from "./bindings";
+import type { AiOrder, AiOrderEnded } from "./bindings";
 
 export type {
   AllStoreysScene,
@@ -106,6 +107,7 @@ export type {
 };
 
 export type { ComponentEntry } from "./bindings";
+export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 
 /**
  * The only connection between the UI and the core: every component that reads data or
@@ -598,4 +600,25 @@ export interface BackendClient {
    * project.
    */
   componentList(): Promise<Result<ComponentEntry[], ErrorMessage>>;
+
+  /**
+   * Sends `order` to the AI (#217) and answers with its ID at once; the order runs in the
+   * background and its end comes through {@link onAiOrderEnded}, whatever happens (no open
+   * project, no provider, a failing provider are ends with a ✗ line). The project stays
+   * usable meanwhile. In the mode `ask` the AI only reads (the tools `overview` and
+   * `read_component`) and nothing is written.
+   */
+  sendAiOrder(order: AiOrder): Promise<number>;
+
+  /**
+   * Cancels the order `orderId`: it ends without a further change, as `cancelled`, once the
+   * answer of the provider it waits for is in. An order that already ended stays as it is.
+   */
+  cancelAiOrder(orderId: number): Promise<void>;
+
+  /**
+   * Calls `listener` with the end of every order from now on (`aiOrderEnded`, the ID
+   * {@link sendAiOrder} gave and how it ended); the result stops it.
+   */
+  onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void;
 }

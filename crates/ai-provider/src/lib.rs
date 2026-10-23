@@ -1,0 +1,185 @@
+//! Interface of the AI providers: what the AI Orchestrator asks of a model, in Formwerk's
+//! own types (M10, #216).
+//!
+//! [`AiProvider`] is the replaceable part; this crate holds no adapter, no HTTP client and
+//! no native code (ADR 0003). The adapters for Claude and OpenAI are crates of their own,
+//! each a pure translation of [`AiRequest`] and [`AiResponse`] to and from the provider's
+//! JSON plus a thin transport. [`ScriptedProvider`] is the fake for tests and the
+//! end-to-end demo: it plays a script of answers and keeps every request it got.
+
+use std::fmt;
+
+mod scripted;
+
+pub use scripted::ScriptedProvider;
+
+/// A replaceable AI provider. It is shared between the thread of an order and the app, so
+/// it is `Send` and `Sync`.
+pub trait AiProvider: Send + Sync {
+    /// Sends `request` and waits for the provider's answer: one round of the conversation.
+    /// It blocks (a network call for a real provider), so the AI Orchestrator calls it
+    /// without holding its lock.
+    fn send(&self, request: &AiRequest) -> Result<AiResponse, AiError>;
+}
+
+/// One request to a provider: the whole conversation so far, as providers keep no state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiRequest {
+    /// The model by the provider's ID, e.g. `claude-sonnet-4-5`; `None`: the provider's
+    /// standard model.
+    pub model: Option<String>,
+    /// System text: role, AI Interaction Mode, rules and the overview of the model.
+    pub system: String,
+    /// The conversation, the oldest first; it starts with a message of the user.
+    pub messages: Vec<AiMessage>,
+    /// The tools the model may call in its answer.
+    pub tools: Vec<AiTool>,
+}
+
+/// A message of the conversation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AiMessage {
+    /// What the user wrote, with the files and pages attached to it.
+    User {
+        text: String,
+        attachments: Vec<AiAttachment>,
+    },
+    /// An answer of the model: its text and the tools it called.
+    Assistant {
+        text: String,
+        tool_calls: Vec<AiToolCall>,
+    },
+    /// The results of the tools the model called in its previous answer, one per call.
+    ToolResults { results: Vec<AiToolResult> },
+}
+
+/// A file or page attached to a message of the user: only context for the model.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AiAttachment {
+    /// A picture, e.g. a photo or a sketch.
+    Image {
+        name: String,
+        /// E.g. `image/png`.
+        media_type: String,
+        data: Vec<u8>,
+    },
+    /// A PDF, e.g. a plan of the building as it stands.
+    Pdf { name: String, data: Vec<u8> },
+    /// Text, e.g. of a file or of a web page.
+    Text { name: String, text: String },
+}
+
+/// A tool the model may call.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiTool {
+    /// Unique among the tools of a request, e.g. `read_component`.
+    pub name: String,
+    /// What the tool does and when to call it, for the model.
+    pub description: String,
+    /// JSON Schema of the arguments, an object.
+    pub input_schema: serde_json::Value,
+}
+
+/// A call of a tool in an answer of the model.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiToolCall {
+    /// The provider's ID of the call; its result names it.
+    pub id: String,
+    /// The tool's name.
+    pub name: String,
+    /// The arguments, as the tool's schema describes them.
+    pub arguments: serde_json::Value,
+}
+
+/// The result of a tool call, for the model.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiToolResult {
+    /// The ID of the call ([`AiToolCall::id`]).
+    pub call_id: String,
+    /// The result as text, usually JSON; for an error, the message.
+    pub content: String,
+    /// Whether the call failed, e.g. for an unknown component.
+    pub is_error: bool,
+}
+
+/// The answer of a provider to one request.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiResponse {
+    /// The text of the answer; can be empty beside tool calls.
+    pub text: String,
+    /// The tools the model calls, in order; none ends the order.
+    pub tool_calls: Vec<AiToolCall>,
+    /// Tokens of the request and of the answer.
+    pub tokens: TokenUsage,
+    /// Why the model stopped.
+    pub stop_reason: StopReason,
+}
+
+/// Tokens a request took, as the provider counts them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TokenUsage {
+    /// Tokens of the request.
+    pub input: u64,
+    /// Tokens of the answer.
+    pub output: u64,
+}
+
+/// Why the model stopped answering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopReason {
+    /// The answer is complete.
+    EndTurn,
+    /// The model waits for the results of its tool calls.
+    ToolUse,
+    /// The answer reached the limit of tokens and is cut off.
+    MaxTokens,
+    /// Any other reason the provider gives.
+    Other,
+}
+
+/// Why a provider gave no answer: the [`AiErrorKind`] for the UI to explain, the provider's
+/// own words in `message`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiError {
+    pub kind: AiErrorKind,
+    /// What the provider or the transport reported, as it reported it.
+    pub message: String,
+}
+
+impl AiError {
+    pub fn new(kind: AiErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for AiError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:?}: {}", self.kind, self.message)
+    }
+}
+
+impl std::error::Error for AiError {}
+
+/// The kinds of failure every provider reports alike.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiErrorKind {
+    /// No key is set for the provider.
+    NoKey,
+    /// The provider refused the key.
+    InvalidKey,
+    /// A limit of the account or of the rate was reached.
+    RateLimited,
+    /// The provider could not be reached.
+    Network,
+    /// The provider answered with an error of its own.
+    Provider,
+    /// The provider does not know the model.
+    UnknownModel,
+    /// The model cannot take an attachment of this kind, e.g. a PDF.
+    AttachmentNotSupported,
+    /// The request was cancelled.
+    Cancelled,
+}

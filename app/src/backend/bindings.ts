@@ -625,12 +625,32 @@ async componentList() : Promise<Result<ComponentEntry[], ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Sends the order `order` to the AI and returns its ID at once; the order runs in the
+ * background and reports its end as the event `aiOrderEnded`. The project stays usable
+ * meanwhile. In the mode Ask the AI reads the project and changes nothing.
+ */
+async sendAiOrder(order: AiOrder) : Promise<number> {
+    return await TAURI_INVOKE("send_ai_order", { order });
+},
+/**
+ * Cancels the order `order_id`: it ends without a further change, as `cancelled`. An order
+ * that already ended stays as it is.
+ */
+async cancelAiOrder(orderId: number) : Promise<void> {
+    await TAURI_INVOKE("cancel_ai_order", { orderId });
 }
 }
 
 /** user-defined events **/
 
 
+export const events = __makeEvents__<{
+aiOrderEnded: AiOrderEnded
+}>({
+aiOrderEnded: "ai-order-ended"
+})
 
 /** user-defined constants **/
 
@@ -638,6 +658,79 @@ async componentList() : Promise<Result<ComponentEntry[], ErrorMessage>> {
 
 /** user-defined types **/
 
+/**
+ * A line of the chat that an order adds.
+ */
+export type AiChatLine = 
+/**
+ * A text of the AI, shown on the left.
+ */
+{ kind: "ai"; text: string } | 
+/**
+ * A line of the system: something done (`ok`, ✓) or failed (✗), e.g. a tool the AI
+ * used.
+ */
+{ kind: "system"; ok: boolean; text: string }
+/**
+ * The AI Interaction Mode of an order: how far the AI may go.
+ */
+export type AiMode = 
+/**
+ * The AI answers questions about the project and changes nothing: it gets only the
+ * reading tools, and the order writes nothing.
+ */
+"ask"
+/**
+ * An order to the AI, as the UI sends it.
+ */
+export type AiOrder = { 
+/**
+ * What the user wrote.
+ */
+text: string; 
+/**
+ * The AI Interaction Mode of the order.
+ */
+mode: AiMode; 
+/**
+ * The ID of the provider, e.g. `claude`; left out: the first one the orchestrator
+ * knows.
+ */
+provider?: string | null; 
+/**
+ * The model by the provider's ID; left out: the provider's standard model.
+ */
+model?: string | null }
+/**
+ * How an order ended, as the app reports it to the UI.
+ */
+export type AiOrderEnd = { status: AiOrderStatus; 
+/**
+ * What the chat shows of the order, in order: the AI's texts and a system line per
+ * tool the AI used, and at the end why it failed or that it was cancelled.
+ */
+lines: AiChatLine[] }
+/**
+ * An order to the AI ended (#217): the ID `sendAiOrder` gave it and how it ended. A
+ * cancelled order ends too, once the provider's answer it was waiting for is in.
+ */
+export type AiOrderEnded = { orderId: number; end: AiOrderEnd }
+/**
+ * Whether an order came to an answer.
+ */
+export type AiOrderStatus = 
+/**
+ * The AI answered.
+ */
+"answered" | 
+/**
+ * The user cancelled the order; nothing was changed.
+ */
+"cancelled" | 
+/**
+ * The order ended without an answer, e.g. the provider failed; the last line says why.
+ */
+"failed"
 /**
  * The scene of all Storeys for the 3D view: the display meshes of every wall whose Base
  * Storey is a Storey of the project, each at its height, and the Surfaces they use.

@@ -1,0 +1,71 @@
+//! Commands of the AI chat (M10): an order runs on a thread of its own with
+//! [`run_ai_order`], which locks the orchestrator only for its own steps, so the other
+//! commands go on meanwhile; its end comes to the UI as the event [`AiOrderEnded`]. Like
+//! [`crate::commands`], they hold no logic worth testing: that lies at the orchestrator's
+//! seam (ADR 0001, Seam B).
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread;
+
+use application_orchestrator::Orchestrator;
+use application_orchestrator::ai::{AiCancel, AiOrder, AiOrderEnd, run_ai_order};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State};
+use tauri_specta::Event;
+
+/// The orders that are running, by their ID, each with what cancels it. Kept beside the
+/// orchestrator, not behind its lock, so cancelling never waits for an operation.
+#[derive(Default)]
+pub struct AiOrders {
+    last_id: AtomicU32,
+    running: Mutex<HashMap<u32, AiCancel>>,
+}
+
+impl AiOrders {
+    fn running(&self) -> MutexGuard<'_, HashMap<u32, AiCancel>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// An order to the AI ended (#217): the ID `sendAiOrder` gave it and how it ended. A
+/// cancelled order ends too, once the provider's answer it was waiting for is in.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiOrderEnded {
+    pub order_id: u32,
+    pub end: AiOrderEnd,
+}
+
+impl Event for AiOrderEnded {
+    const NAME: &'static str = "ai-order-ended";
+}
+
+/// Sends the order `order` to the AI and returns its ID at once; the order runs in the
+/// background and reports its end as the event `aiOrderEnded`. The project stays usable
+/// meanwhile. In the mode Ask the AI reads the project and changes nothing.
+#[tauri::command]
+#[specta::specta]
+pub fn send_ai_order(app: AppHandle, orders: State<'_, AiOrders>, order: AiOrder) -> u32 {
+    let order_id = orders.last_id.fetch_add(1, Ordering::SeqCst) + 1;
+    let cancel = AiCancel::new();
+    orders.running().insert(order_id, cancel.clone());
+    thread::spawn(move || {
+        let end = run_ai_order(&app.state::<Mutex<Orchestrator>>(), &order, &cancel);
+        app.state::<AiOrders>().running().remove(&order_id);
+        // Without a window to hear it, the end has nowhere to go.
+        let _ = AiOrderEnded { order_id, end }.emit(&app);
+    });
+    order_id
+}
+
+/// Cancels the order `order_id`: it ends without a further change, as `cancelled`. An order
+/// that already ended stays as it is.
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_ai_order(orders: State<'_, AiOrders>, order_id: u32) {
+    if let Some(cancel) = orders.running().get(&order_id) {
+        cancel.cancel();
+    }
+}

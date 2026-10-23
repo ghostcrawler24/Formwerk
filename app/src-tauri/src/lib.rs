@@ -10,18 +10,24 @@
 //! ([`folder_dialog`]). tauri-specta generates the TypeScript bindings of `BackendClient`
 //! from the commands, see [`typescript_bindings`].
 //!
+//! The orders to the AI run on threads of their own ([`ai_commands`]) and report their end
+//! as an event; the app adds the AI providers to the orchestrator.
+//!
 //! For the end-to-end test, a debug build lets environment variables replace the folder
-//! dialog and the user-local data folder ([`TestOverrides`]).
+//! dialog and the user-local data folder and give the app a scripted fake AI provider
+//! ([`TestOverrides`]).
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use ai_provider::ScriptedProvider;
 use application_orchestrator::Orchestrator;
 use geometry_occt::OpenCascadeEngine;
 use specta_typescript::Typescript;
 use tauri::Manager;
-use tauri_specta::collect_commands;
+use tauri_specta::{collect_commands, collect_events};
 use version_control_git::GitVersionControl;
 
+mod ai_commands;
 mod commands;
 mod component_commands;
 mod folder_dialog;
@@ -42,12 +48,18 @@ pub fn run() {
                 Some(folder) => folder.clone(),
                 None => app.path().app_data_dir()?,
             };
-            let orchestrator = Orchestrator::new(
+            let mut orchestrator = Orchestrator::new(
                 Box::new(OpenCascadeEngine),
                 Box::new(GitVersionControl),
                 user_data_folder,
             );
+            if let Some(script) = &overrides.ai_script {
+                let fake = ScriptedProvider::from_file(script)?;
+                orchestrator.add_ai_provider("fake", "Fake (Skript)", Arc::new(fake));
+            }
             app.manage(Mutex::new(orchestrator));
+            app.manage(ai_commands::AiOrders::default());
+            specta.mount_events(app);
             // For the folder dialog.
             app.manage(overrides);
             Ok(())
@@ -69,48 +81,52 @@ const BINDINGS_HEADER: &str = "// @ts-nocheck
 // Generated from the commands of the desktop app (app/src-tauri) by tauri-specta;
 // app/src-tauri/tests/bindings.rs fails when this file is out of date.";
 
-/// Every command of `BackendClient`, for the app and for the bindings.
+/// Every command and event of `BackendClient`, for the app and for the bindings.
 fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
-    tauri_specta::Builder::<tauri::Wry>::new().commands(collect_commands![
-        commands::recent_projects,
-        commands::pick_folder,
-        commands::create_project,
-        commands::open_project,
-        commands::close_project,
-        commands::project_state,
-        commands::create_wall,
-        commands::move_objects,
-        commands::move_corner,
-        commands::split_wall,
-        commands::parameter_list,
-        commands::object_parameters,
-        commands::change_object_parameters,
-        commands::project_settings,
-        commands::change_project_settings,
-        commands::tool_presets,
-        commands::save_tool_presets,
-        commands::cad_attributes,
-        commands::change_cad_attributes,
-        commands::undo,
-        commands::redo,
-        commands::delete_objects,
-        commands::join_corners,
-        commands::model_commit,
-        commands::change_storeys,
-        commands::switch_reference_sides,
-        commands::offset_wall,
-        commands::move_to_storeys,
-        commands::spray_tool_presets,
-        commands::select_by_criteria,
-        commands::transform_objects,
-        commands::create_walls,
-        commands::trim_wall,
-        commands::split_objects,
-        commands::curve_wall,
-        commands::adjust_walls,
-        commands::multiply_objects,
-        commands::choose_plan_pen_set,
-        commands::has_saved_tool_presets,
-        component_commands::component_list,
-    ])
+    tauri_specta::Builder::<tauri::Wry>::new()
+        .events(collect_events![ai_commands::AiOrderEnded])
+        .commands(collect_commands![
+            commands::recent_projects,
+            commands::pick_folder,
+            commands::create_project,
+            commands::open_project,
+            commands::close_project,
+            commands::project_state,
+            commands::create_wall,
+            commands::move_objects,
+            commands::move_corner,
+            commands::split_wall,
+            commands::parameter_list,
+            commands::object_parameters,
+            commands::change_object_parameters,
+            commands::project_settings,
+            commands::change_project_settings,
+            commands::tool_presets,
+            commands::save_tool_presets,
+            commands::cad_attributes,
+            commands::change_cad_attributes,
+            commands::undo,
+            commands::redo,
+            commands::delete_objects,
+            commands::join_corners,
+            commands::model_commit,
+            commands::change_storeys,
+            commands::switch_reference_sides,
+            commands::offset_wall,
+            commands::move_to_storeys,
+            commands::spray_tool_presets,
+            commands::select_by_criteria,
+            commands::transform_objects,
+            commands::create_walls,
+            commands::trim_wall,
+            commands::split_objects,
+            commands::curve_wall,
+            commands::adjust_walls,
+            commands::multiply_objects,
+            commands::choose_plan_pen_set,
+            commands::has_saved_tool_presets,
+            component_commands::component_list,
+            ai_commands::send_ai_order,
+            ai_commands::cancel_ai_order,
+        ])
 }

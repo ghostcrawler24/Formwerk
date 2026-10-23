@@ -1,0 +1,85 @@
+import type { AiChatLine, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
+
+/** What the AI of the mock answers (`MockBackendState.ai`); left out, it has no provider. */
+export interface MockAiState {
+  /** The answers, one per order in turn; an order after the last fails like the core's. */
+  replies?: MockAiReply[];
+}
+
+/** The answer of the mock's AI to one order. */
+export interface MockAiReply {
+  /** What the chat shows of the order. */
+  lines: AiChatLine[];
+  /** How the order ends; left out, `answered`. */
+  status?: AiOrderStatus;
+  /**
+   * The answer comes once this settles, like the call of a real provider; left out, right
+   * after the order. Cancelled meanwhile, the order ends as `cancelled` then.
+   */
+  until?: Promise<unknown>;
+}
+
+/** The core's end of an order without a provider. */
+const NO_PROVIDER: AiOrderEnd = {
+  status: "failed",
+  lines: [{ kind: "system", ok: false, text: "Es ist kein KI-Anbieter eingerichtet." }],
+};
+
+/** The core's end of a cancelled order. */
+const CANCELLED: AiOrderEnd = {
+  status: "cancelled",
+  lines: [{ kind: "system", ok: false, text: "Abgebrochen" }],
+};
+
+/**
+ * The AI of {@link MockBackendClient} (#217): like the core, an order gets an ID at once and
+ * ends later, reported to every listener of `aiOrderEnded`; the answers come from the
+ * mock's state, not from a model.
+ */
+export class MockAi {
+  readonly #replies: MockAiReply[];
+  readonly #listeners = new Set<(ended: AiOrderEnded) => void>();
+  readonly #cancelled = new Set<number>();
+  #lastOrderId = 0;
+
+  constructor(state: MockAiState = {}) {
+    this.#replies = [...(state.replies ?? [])];
+  }
+
+  /**
+   * Sends an order and returns its ID; whatever it asks, it gets the next answer, and
+   * without an open project (`projectOpen`) the core's message. (Tests watch the orders with
+   * `vi.spyOn(backend, "sendAiOrder")`.)
+   */
+  send(projectOpen: boolean): number {
+    const orderId = ++this.#lastOrderId;
+    const reply: MockAiReply | undefined = projectOpen
+      ? this.#replies.shift()
+      : {
+          status: "failed",
+          lines: [{ kind: "system", ok: false, text: "Es ist kein Projekt geöffnet." }],
+        };
+    void Promise.resolve(reply?.until).then(() => {
+      const end: AiOrderEnd = this.#cancelled.has(orderId)
+        ? CANCELLED
+        : reply === undefined
+          ? NO_PROVIDER
+          : { status: reply.status ?? "answered", lines: reply.lines };
+      for (const listener of this.#listeners) {
+        listener(structuredClone({ orderId, end }));
+      }
+    });
+    return orderId;
+  }
+
+  /** Cancels the order `orderId`; one that already ended stays as it is. */
+  cancel(orderId: number): void {
+    this.#cancelled.add(orderId);
+  }
+
+  /** Calls `listener` with the end of every order from now on; the result stops it. */
+  onEnded(listener: (ended: AiOrderEnded) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+}

@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "app/src-tauri",
+    "crates/ai-provider",
     "crates/application-orchestrator",
     "crates/cad-agent-kernel",
     "crates/geometry",

@@ -1,0 +1,90 @@
+//! An order to the AI and how it ended, as the UI sends and gets them.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use serde::{Deserialize, Serialize};
+
+/// An order to the AI, as the UI sends it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiOrder {
+    /// What the user wrote.
+    pub text: String,
+    /// The AI Interaction Mode of the order.
+    pub mode: AiMode,
+    /// The ID of the provider, e.g. `claude`; left out: the first one the orchestrator
+    /// knows.
+    #[serde(default)]
+    #[specta(optional)]
+    pub provider: Option<String>,
+    /// The model by the provider's ID; left out: the provider's standard model.
+    #[serde(default)]
+    #[specta(optional)]
+    pub model: Option<String>,
+}
+
+/// The AI Interaction Mode of an order: how far the AI may go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AiMode {
+    /// The AI answers questions about the project and changes nothing: it gets only the
+    /// reading tools, and the order writes nothing.
+    Ask,
+}
+
+/// How an order ended, as the app reports it to the UI.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiOrderEnd {
+    pub status: AiOrderStatus,
+    /// What the chat shows of the order, in order: the AI's texts and a system line per
+    /// tool the AI used, and at the end why it failed or that it was cancelled.
+    pub lines: Vec<AiChatLine>,
+}
+
+/// Whether an order came to an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AiOrderStatus {
+    /// The AI answered.
+    Answered,
+    /// The user cancelled the order; nothing was changed.
+    Cancelled,
+    /// The order ended without an answer, e.g. the provider failed; the last line says why.
+    Failed,
+}
+
+/// A line of the chat that an order adds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AiChatLine {
+    /// A text of the AI, shown on the left.
+    Ai { text: String },
+    /// A line of the system: something done (`ok`, ✓) or failed (✗), e.g. a tool the AI
+    /// used.
+    System { ok: bool, text: String },
+}
+
+/// Cancels an order from another thread: [`crate::ai::run_ai_order`] asks it between the
+/// steps of the order and then ends it without a further change. A request to the provider
+/// already sent cannot be taken back; its answer is dropped. Clones cancel the same order.
+#[derive(Debug, Clone, Default)]
+pub struct AiCancel(Arc<AtomicBool>);
+
+impl AiCancel {
+    /// A cancel for an order that is not cancelled.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Cancels the order.
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether the order was cancelled.
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}

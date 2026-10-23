@@ -151,6 +151,7 @@ Im rechten Panel. Im Template war er ein Tab neben „Bauteile“.
 - Aufklappbar: Verbindungsstatus (Punkt + Text) und Feld für den API-Schlüssel.
 - **Modellwahl** (beschlossen am 16.10.2026): Anbieter und Modell sind im Chat frei wählbar, unabhängig vom AI Interaction Mode. Ein neuer Chat startet mit dem Standardmodell des Anbieters (siehe [KI-Anbieter und Zugang](../software-architektur/ki-aenderungsablauf.md#ki-anbieter-und-zugang)).
 - **Enter** sendet, **Shift+Enter** macht einen Zeilenumbruch.
+- **Gebaut mit [#217](https://github.com/ghostcrawler24/Formwerk/issues/217)** (`app/src/workspace/AiChatPanel.tsx`, Zustand in `AiChat.ts`; nur Ask Mode): Das Panel „KI“ (`AI_CHAT_PANEL = "ai-chat"`) meldet sich rechts über den [Layout-Vertrag](#layout-vertrag) an. Die Aktion *KI* (Symbol `ai-chat`) ist sein Schalter in der Topbar (ein- und ausblenden, kein Tastenkürzel) und steht im Menü *Einstellungen*, wo sie das Panel zeigt. Der Verlauf (`list` „Verlauf“) zeigt den Text des Nutzers rechts, die Antworten der KI links und System-Zeilen mit ✓/✗ (z. B. „✓ Bauteil wall-001 gelesen“, „✗ Abgebrochen“). Das Feld „Nachricht an die KI“ ist mehrzeilig; Enter oder *Senden* schickt den Auftrag (`sendAiOrder`), Shift+Enter bricht die Zeile. Während des Auftrags steht „arbeitet …“ mit *Abbrechen* (`cancelAiOrder`); das Ende kommt als Ereignis (`onAiOrderEnded`), das Ende eines abgebrochenen Auftrags zeigt der Chat nicht mehr. Der Verlauf lebt nur in der Sitzung.
 
 ### Bauteil-Liste
 

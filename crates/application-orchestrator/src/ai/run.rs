@@ -1,0 +1,150 @@
+//! The loop of an order: request → tool calls → run the tools → results back, until the AI
+//! answers without calling a tool, at most [`MAX_ROUNDS`] times.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest};
+
+use super::context::system_text;
+use super::tools;
+use super::{AiCancel, AiChatLine, AiOrder, AiOrderEnd, AiOrderStatus};
+use crate::Orchestrator;
+
+/// Most requests to the provider in one order; an AI that still calls tools then gets no
+/// further round.
+pub const MAX_ROUNDS: usize = 10;
+
+/// Runs `order` on the open project of `orchestrator` and returns how it ended. It blocks
+/// until then, so the app runs it on a thread of its own.
+///
+/// The orchestrator is locked only to build the context and to run each tool call, never
+/// while the provider works: other operations go on meanwhile, and each round sees the
+/// project as it is then. `cancel` ends the order before the next step: the answer of a
+/// request already sent is dropped, and no tool of it runs. Nothing goes wrong as an error:
+/// no open project, no provider, a failing provider and too many rounds end the order as
+/// [`AiOrderStatus::Failed`] with a line that says why.
+pub fn run_ai_order(
+    orchestrator: &Mutex<Orchestrator>,
+    order: &AiOrder,
+    cancel: &AiCancel,
+) -> AiOrderEnd {
+    let mut lines = Vec::new();
+    let start = {
+        let orchestrator = lock(orchestrator);
+        orchestrator.current_project().map(|project| {
+            (
+                orchestrator.ai.provider(order.provider.as_deref()),
+                system_text(&project.snapshot, order.mode),
+            )
+        })
+    };
+    let (provider, system) = match start {
+        Ok((Some(provider), system)) => (provider, system),
+        Ok((None, _)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
+        Err(error) => return failed(lines, &error.to_string()),
+    };
+    let mut request = AiRequest {
+        model: order.model.clone(),
+        system,
+        messages: vec![AiMessage::User {
+            text: order.text.clone(),
+            attachments: Vec::new(),
+        }],
+        tools: tools::offered(order.mode),
+    };
+    for _ in 0..MAX_ROUNDS {
+        if cancel.is_cancelled() {
+            return cancelled(lines);
+        }
+        let response = provider.send(&request);
+        if cancel.is_cancelled() {
+            return cancelled(lines);
+        }
+        let response = match response {
+            Ok(response) => response,
+            Err(error) => return failed(lines, &provider_failure(&error)),
+        };
+        if !response.text.is_empty() {
+            lines.push(AiChatLine::Ai {
+                text: response.text.clone(),
+            });
+        }
+        if response.tool_calls.is_empty() {
+            return AiOrderEnd {
+                status: AiOrderStatus::Answered,
+                lines,
+            };
+        }
+        let results = {
+            let orchestrator = lock(orchestrator);
+            response
+                .tool_calls
+                .iter()
+                .map(|call| {
+                    let run = tools::run(&orchestrator, call);
+                    lines.push(run.line);
+                    run.result
+                })
+                .collect()
+        };
+        request.messages.push(AiMessage::Assistant {
+            text: response.text,
+            tool_calls: response.tool_calls,
+        });
+        request.messages.push(AiMessage::ToolResults { results });
+    }
+    failed(
+        lines,
+        &format!("Die KI hat nach {MAX_ROUNDS} Runden noch keine Antwort gegeben."),
+    )
+}
+
+/// The orchestrator for one step of an order. An operation that panicked while holding it
+/// leaves its state as it was at the panic; the order still gets it.
+fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
+    orchestrator.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The order ended without an answer: `lines` and a line with `reason`.
+fn failed(mut lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
+    lines.push(AiChatLine::System {
+        ok: false,
+        text: reason.to_string(),
+    });
+    AiOrderEnd {
+        status: AiOrderStatus::Failed,
+        lines,
+    }
+}
+
+/// The order was cancelled: `lines` and the line „Abgebrochen“.
+fn cancelled(mut lines: Vec<AiChatLine>) -> AiOrderEnd {
+    lines.push(AiChatLine::System {
+        ok: false,
+        text: "Abgebrochen".to_string(),
+    });
+    AiOrderEnd {
+        status: AiOrderStatus::Cancelled,
+        lines,
+    }
+}
+
+/// Why the provider gave no answer, for the user: the kind of failure in German, then what
+/// the provider said.
+fn provider_failure(error: &AiError) -> String {
+    let kind = match error.kind {
+        AiErrorKind::NoKey => "Für den Anbieter ist kein API-Key gesetzt",
+        AiErrorKind::InvalidKey => "Der Anbieter lehnt den API-Key ab",
+        AiErrorKind::RateLimited => "Das Limit beim Anbieter ist erreicht",
+        AiErrorKind::Network => "Der Anbieter ist nicht erreichbar",
+        AiErrorKind::Provider => "Der Anbieter meldet einen Fehler",
+        AiErrorKind::UnknownModel => "Der Anbieter kennt das Modell nicht",
+        AiErrorKind::AttachmentNotSupported => "Das Modell kann den Anhang nicht lesen",
+        AiErrorKind::Cancelled => "Abgebrochen",
+    };
+    if error.message.is_empty() {
+        format!("{kind}.")
+    } else {
+        format!("{kind}: {}", error.message)
+    }
+}

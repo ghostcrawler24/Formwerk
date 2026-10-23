@@ -22,6 +22,9 @@
 //! memory; `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
 //! Pen Set chosen for each floor plan.
 //!
+//! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
+//! the AI may use; its types stay under `ai::`.
+//!
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
 
@@ -35,6 +38,7 @@ use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::scene::{ProjectScenes, WallMeshes};
 
+pub mod ai;
 mod cad_attributes;
 mod changes;
 mod components;
@@ -110,6 +114,8 @@ pub struct Orchestrator {
     /// The Pen Set chosen for the floor plan of each Storey, for the session (#185); kept
     /// here for the same reason.
     plan_pen_sets: PlanPenSets,
+    /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
+    ai: ai::AiState,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -136,6 +142,7 @@ impl Orchestrator {
             wall_meshes: WallMeshes::default(),
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
+            ai: ai::AiState::default(),
         }
     }
 

@@ -24,6 +24,7 @@ import type {
   WallTrim,
 } from "./BackendClient";
 import { commands, type ComponentEntry } from "./bindings";
+import { events, type AiOrder, type AiOrderEnded } from "./bindings";
 
 /**
  * {@link BackendClient} of the desktop app: calls the commands of the Rust side through
@@ -212,5 +213,18 @@ export class TauriBackendClient implements BackendClient {
 
   componentList(): Promise<Result<ComponentEntry[], ErrorMessage>> {
     return commands.componentList();
+  }
+
+  sendAiOrder(order: AiOrder): Promise<number> {
+    return commands.sendAiOrder(order);
+  }
+
+  cancelAiOrder(orderId: number): Promise<void> {
+    return commands.cancelAiOrder(orderId);
+  }
+
+  onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void {
+    const listening = events.aiOrderEnded.listen((event) => listener(event.payload));
+    return () => void listening.then((stop) => stop());
   }
 }

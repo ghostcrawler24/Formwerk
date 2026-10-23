@@ -1,16 +1,19 @@
 //! Replacements for the end-to-end test of the app (Seam D in ADR 0001): two environment
 //! variables replace the answer of the folder dialog and the user-local data folder, so the
 //! test needs no hand on the native dialog and leaves the user's „Zuletzt verwendet“
-//! alone.
+//! alone; a third gives the app a fake AI provider that plays a script.
 //!
 //! - `FORMWERK_E2E_PICKED_FOLDER`: every folder dialog answers with this folder, without
 //!   showing itself (applied in [`crate::folder_dialog`]).
 //! - `FORMWERK_E2E_USER_DATA_FOLDER`: user-local data, such as the recently used projects,
 //!   lives here instead of in Tauri's app data folder.
+//! - `FORMWERK_E2E_AI_SCRIPT`: the app has the scripted fake AI provider („Fake (Skript)“)
+//!   with the script in this file, see `ai_provider::ScriptedProvider` (#217). Without it,
+//!   the app has no fake provider.
 //!
 //! Only a debug build reads them. The app a user gets is a release build; it always asks
-//! with the native dialog and keeps its data in the app data folder, whatever the
-//! environment says.
+//! with the native dialog, keeps its data in the app data folder and has no fake provider,
+//! whatever the environment says.
 
 use std::env;
 use std::ffi::OsString;
@@ -20,6 +23,8 @@ use std::path::PathBuf;
 const PICKED_FOLDER_VARIABLE: &str = "FORMWERK_E2E_PICKED_FOLDER";
 /// The variable with the folder for user-local data.
 const USER_DATA_FOLDER_VARIABLE: &str = "FORMWERK_E2E_USER_DATA_FOLDER";
+/// The variable with the script of the fake AI provider.
+const AI_SCRIPT_VARIABLE: &str = "FORMWERK_E2E_AI_SCRIPT";
 
 /// The kind of build of a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,8 +44,8 @@ impl Build {
     };
 }
 
-/// What replaces the folder dialog and the user-local data folder in this run of the app;
-/// nothing by default.
+/// What replaces the folder dialog and the user-local data folder in this run of the app,
+/// and the script of the fake AI provider; nothing by default.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TestOverrides {
     /// The folder every folder dialog answers with, without asking; `None`: the native
@@ -48,6 +53,8 @@ pub struct TestOverrides {
     pub picked_folder: Option<PathBuf>,
     /// The folder for user-local data; `None`: Tauri's app data folder.
     pub user_data_folder: Option<PathBuf>,
+    /// The script of the fake AI provider the app then has; `None`: no fake provider.
+    pub ai_script: Option<PathBuf>,
 }
 
 impl TestOverrides {
@@ -72,6 +79,7 @@ impl TestOverrides {
         Self {
             picked_folder: folder(PICKED_FOLDER_VARIABLE),
             user_data_folder: folder(USER_DATA_FOLDER_VARIABLE),
+            ai_script: folder(AI_SCRIPT_VARIABLE),
         }
     }
 
@@ -88,6 +96,12 @@ impl TestOverrides {
             eprintln!(
                 "{USER_DATA_FOLDER_VARIABLE}: user-local data lives in {}",
                 folder.display()
+            );
+        }
+        if let Some(script) = &self.ai_script {
+            eprintln!(
+                "{AI_SCRIPT_VARIABLE}: the fake AI provider plays {}",
+                script.display()
             );
         }
     }

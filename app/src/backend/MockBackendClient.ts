@@ -60,6 +60,8 @@ import {
 } from "../plan/WallPlan";
 import { lineCuts, wallParts } from "../plan/LineCuts";
 import { mockComponentList } from "./MockComponents";
+import type { AiOrderEnded } from "./BackendClient";
+import { MockAi, type MockAiState } from "./MockAi";
 import { adjustedWalls, nearerEnd } from "../plan/WallAdjust";
 import { offsetAxes } from "../plan/WallOffset";
 import {
@@ -95,6 +97,8 @@ export interface MockBackendState {
    * in folders for the panel „Ebenen“, #174); a kind left out has the mock's.
    */
   attributes?: Partial<Record<CadAttributeKind, readonly MockAttributeEntry[]>>;
+  /** The answers of the AI (#217), see {@link MockAi}; left out, there is no provider. */
+  ai?: MockAiState;
 }
 
 /**
@@ -1288,6 +1292,8 @@ export class MockBackendClient implements BackendClient {
   readonly #startAttributes: MockAttributes;
   /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
   #planPenSets = new Map<string, string>();
+  /** The AI of the mock (#217). */
+  readonly #ai: MockAi;
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -1298,6 +1304,7 @@ export class MockBackendClient implements BackendClient {
       Object.entries(state.toolPresets ?? {}).map(([tool, values]) => [tool, { ...values }]),
     );
     this.#startAttributes = { ...MOCK_ATTRIBUTES, ...state.attributes };
+    this.#ai = new MockAi(state.ai);
   }
 
   recentProjects(): Promise<RecentProject[]> {
@@ -3872,6 +3879,20 @@ export class MockBackendClient implements BackendClient {
       status: "ok",
       data: mockComponentList(open.project, open.components),
     });
+  }
+
+  /** An order to the AI (#217): see {@link MockAi}; whatever it asks, the next answer. */
+  sendAiOrder(): Promise<number> {
+    return Promise.resolve(this.#ai.send(this.#openFolder !== null));
+  }
+
+  cancelAiOrder(orderId: number): Promise<void> {
+    this.#ai.cancel(orderId);
+    return Promise.resolve();
+  }
+
+  onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void {
+    return this.#ai.onEnded(listener);
   }
 
   /**

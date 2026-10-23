@@ -11,6 +11,7 @@ rust-version.workspace = true
 project-kernel = { path = "../project-kernel" }
 geometry = { path = "../geometry" }
 version-control = { path = "../version-control" }
+ai-provider = { path = "../ai-provider" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Die Ergebnisse der Operationen sind die Typen von BackendClient; die Tauri-App erzeugt

@@ -27,6 +27,8 @@ tauri-build = { version = "=2.7.3", features = [] }
 # passen: tauri-specta 2.0.0-rc.21 verlangt specta =2.0.0-rc.22 und specta-typescript
 # 0.0.9; Tauri trägt specta ab 2.0.0-rc.16 ein.
 [dependencies]
+# ai-provider: der geskriptete Fake-Anbieter, nur mit FORMWERK_E2E_AI_SCRIPT (#217).
+ai-provider = { path = "../../crates/ai-provider" }
 application-orchestrator = { path = "../../crates/application-orchestrator" }
 geometry-occt = { path = "../../crates/geometry-occt" }
 version-control-git = { path = "../../crates/version-control-git" }
@@ -35,3 +37,5 @@ tauri-specta = { version = "=2.0.0-rc.21", features = ["typescript"] }
 specta = { workspace = true }
 specta-typescript = "=0.0.9"
 tauri-plugin-dialog = "=2.8.3"
+# Das Ereignis am Ende eines KI-Auftrags (ai_commands.rs).
+serde = { version = "1", features = ["derive"] }

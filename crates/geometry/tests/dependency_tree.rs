@@ -14,13 +14,20 @@ const OPENCASCADE: &[&str] = &["opencascade", "opencascade-sys", "occt-sys"];
 /// libgit2 and its binding `git2`.
 const LIBGIT2: &[&str] = &["git2", "libgit2-sys"];
 
+/// An HTTP client: only the adapters of the AI providers reach the network (M10, #216).
+const HTTP_CLIENT: &[&str] = &["reqwest", "hyper", "ureq"];
+
 /// Every crate that knows only traits, with the native libraries that must not be in its
 /// dependency tree: the trait crates without their implementation, and the Application
-/// Orchestrator without any.
+/// Orchestrator without any; neither of them has an HTTP client.
 const RULES: &[(&str, &[&[&str]])] = &[
     ("geometry", &[OPENCASCADE]),
     ("version-control", &[LIBGIT2]),
-    ("application-orchestrator", &[OPENCASCADE, LIBGIT2]),
+    ("ai-provider", &[HTTP_CLIENT]),
+    (
+        "application-orchestrator",
+        &[OPENCASCADE, LIBGIT2, HTTP_CLIENT],
+    ),
 ];
 
 #[test]

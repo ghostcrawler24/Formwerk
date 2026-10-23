@@ -4,6 +4,7 @@ import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { useAction, useLayoutContract } from "../layout/contract";
+import { AI_CHAT_PANEL } from "./AiChatPanel";
 import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 
@@ -17,7 +18,7 @@ export const COMPONENT_LIST_TITLE = "Bauteile";
  * The id of the panel of the KI-Chat (#217) in the layout contract: the Bauteil-Liste stands
  * above or below it. Without a registration under this id the list keeps its place.
  */
-export const AI_CHAT_PANEL = "ai-chat";
+export { AI_CHAT_PANEL };
 
 /**
  * Whether the Bauteil-Liste stands below the KI-Chat instead of above it: a setting of the

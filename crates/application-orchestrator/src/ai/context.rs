@@ -1,0 +1,81 @@
+//! The context of an order: the system text with role, mode and rules, and the compact
+//! overview of the model the AI always gets.
+
+use project_kernel::{Object3d, ProjectSnapshot};
+use serde_json::{Map, Value, json};
+
+use super::AiMode;
+
+/// The system text of an order in `mode` on the project `snapshot`: role, mode and rules,
+/// then the overview of the model ([`overview`]). No parameters: the AI reads them with the
+/// tool `read_component`.
+pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
+    let mode_rules = match mode {
+        AiMode::Ask => {
+            "Modus: Ask. Du beantwortest Fragen zum Projekt und änderst nichts; Werkzeuge zum \
+             Ändern hast du in diesem Modus nicht."
+        }
+    };
+    format!(
+        "Du bist der KI-Assistent von Formwerk, einer Software für Gebäudemodelle (BIM). \
+         {mode_rules}\n\
+         Regeln: Antworte knapp in der Sprache des Nutzers. Nenne Storeys und Bauteile mit \
+         ihrer ID, z. B. #wall-001. Die Übersicht unten nennt Storeys und Bauteile mit ID, Typ, \
+         Name und Host-Baum (Subblöcke unter ihrem Host), aber keine Parameter; die Parameter \
+         eines Bauteils liest du mit dem Werkzeug read_component. Längen sind in Metern.\n\
+         Übersicht des Modells (JSON):\n{}",
+        overview(snapshot)
+    )
+}
+
+/// The compact overview of the model as JSON: the Storeys (ID, name, elevation, height) and
+/// the 3D Objects with ID, type, name and Storeys, each Subblock under its host
+/// (`subblocks`), without parameters.
+pub(crate) fn overview(snapshot: &ProjectSnapshot) -> String {
+    let storeys: Vec<Value> = snapshot
+        .storeys()
+        .iter()
+        .map(|storey| {
+            json!({
+                "id": storey.id(),
+                "name": storey.name(),
+                "elevation": storey.elevation(),
+                "height": storey.height(),
+            })
+        })
+        .collect();
+    let objects = snapshot.objects();
+    let hosted = |object: &Object3d| {
+        object
+            .host_reference()
+            .is_some_and(|host| objects.iter().any(|other| other.id() == host))
+    };
+    let components: Vec<Value> = objects
+        .iter()
+        .filter(|object| !hosted(object))
+        .map(|object| component(object, objects))
+        .collect();
+    json!({ "storeys": storeys, "components": components }).to_string()
+}
+
+/// `object` in the overview, with the Subblocks among `objects` hosted by it.
+fn component(object: &Object3d, objects: &[Object3d]) -> Value {
+    let mut entry = Map::new();
+    entry.insert("id".to_string(), json!(object.id()));
+    entry.insert("type".to_string(), json!(object.object_type()));
+    if let Some(name) = object.name() {
+        entry.insert("name".to_string(), json!(name));
+    }
+    if !object.storey_references().is_empty() {
+        entry.insert("storeys".to_string(), json!(object.storey_references()));
+    }
+    let subblocks: Vec<Value> = objects
+        .iter()
+        .filter(|other| other.host_reference() == Some(object.id()))
+        .map(|other| component(other, objects))
+        .collect();
+    if !subblocks.is_empty() {
+        entry.insert("subblocks".to_string(), Value::Array(subblocks));
+    }
+    Value::Object(entry)
+}

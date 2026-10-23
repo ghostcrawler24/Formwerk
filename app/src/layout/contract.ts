@@ -226,7 +226,8 @@ export type ActionIcon =
   | "intersection"
   | "delete"
   | "reference-side"
-  | "component-list";
+  | "component-list"
+  | "ai-chat";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

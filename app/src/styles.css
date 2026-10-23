@@ -2312,3 +2312,61 @@ body {
   background: var(--accent);
   color: #ffffff;
 }
+
+/* KI-Chat (#217): the user right, the AI left, system lines small and dim. */
+.ai-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 8px 12px;
+  font-size: 12px;
+}
+
+.ai-chat-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ai-chat-line {
+  max-width: 85%;
+  padding: 4px 8px;
+  border-radius: var(--radius-l);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ai-chat-from-user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.ai-chat-from-ai {
+  align-self: flex-start;
+  background: var(--panel2);
+  color: var(--text);
+}
+
+.ai-chat-from-system {
+  align-self: flex-start;
+  padding: 0 2px;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.ai-chat-status {
+  min-height: 1em;
+  margin: 0;
+  color: var(--dim);
+}
+
+.ai-chat-input {
+  resize: vertical;
+  font: inherit;
+}

@@ -341,6 +341,14 @@ _Avoid_: Retry, Self-Correction
 **AI Access**:
 Sperre pro Element nur für die KI: free (darf ändern) oder locked (darf nicht ändern).
 
+**AI Orchestrator**:
+Teil des Application Orchestrators, der einen Auftrag an einen KI-Anbieter schickt, die Werkzeugaufrufe der KI ausführt und die Ergebnisse zurückgibt, bis die KI antwortet.
+_Avoid_: Agent, AI Runner
+
+**AI Provider (KI-Anbieter)**:
+Austauschbarer Zugang zu einem Sprachmodell hinter `trait AiProvider`, z. B. Claude, OpenAI oder der geskriptete Fake-Anbieter der Tests.
+_Avoid_: Backend, LLM Client
+
 ## Nodes
 
 **Node**:

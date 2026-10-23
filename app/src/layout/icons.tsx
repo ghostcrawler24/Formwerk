@@ -98,4 +98,11 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   "reference-side": <path d="M5.5 3v12M9 3v12M12.5 3v12" strokeWidth="1.1" />,
   // A list with an indented row below its first (Bauteile).
   "component-list": <path d="M3 4h12M3 8.5h12M6.5 13h8.5M3.5 10.5v2.5h2" />,
+  // A speech bubble with a spark in it (KI).
+  "ai-chat": (
+    <>
+      <path d="M3 3.5h12v8.5H8l-3.5 3v-3H3z" strokeLinejoin="round" />
+      <path d="M9 5.5v4M7 7.5h4" />
+    </>
+  ),
 };

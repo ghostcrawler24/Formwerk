@@ -24,6 +24,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ai-provider"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "alloc-no-stdlib"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -63,6 +71,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 name = "application-orchestrator"
 version = "0.1.0"
 dependencies = [
+ "ai-provider",
  "geometry",
  "geometry-occt",
  "git2",
@@ -969,8 +978,10 @@ dependencies = [
 name = "formwerk-desktop"
 version = "0.1.0"
 dependencies = [
+ "ai-provider",
  "application-orchestrator",
  "geometry-occt",
+ "serde",
  "specta",
  "specta-typescript",
  "tauri",

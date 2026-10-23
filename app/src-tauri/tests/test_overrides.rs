@@ -1,8 +1,9 @@
 //! For the end-to-end test (Seam D in ADR 0001), two environment variables replace the
 //! answer of the folder dialog and the user-local data folder, so the test needs no hand on
-//! the native dialog and leaves the user's „Zuletzt verwendet“ alone. Only a debug build
-//! reads them; the app a user gets (a release build) always asks with the native dialog
-//! and keeps its data in Tauri's app data folder, whatever the environment says.
+//! the native dialog and leaves the user's „Zuletzt verwendet“ alone; a third one gives the
+//! app the scripted fake AI provider (#217). Only a debug build reads them; the app a user
+//! gets (a release build) always asks with the native dialog, keeps its data in Tauri's app
+//! data folder and has no fake provider, whatever the environment says.
 //!
 //! The variables are spelled out here, not taken from the crate, because the end-to-end
 //! test in `app/e2e/` sets them by these names.
@@ -26,16 +27,18 @@ fn environment(variables: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> 
     }
 }
 
-/// Both variables, as the end-to-end test sets them.
+/// The variables, as the end-to-end test sets them.
 fn end_to_end_environment() -> impl Fn(&str) -> Option<OsString> {
     environment(&[
         ("FORMWERK_E2E_PICKED_FOLDER", r"C:\e2e\E2E-Projekt"),
         ("FORMWERK_E2E_USER_DATA_FOLDER", r"C:\e2e\user-data"),
+        ("FORMWERK_E2E_AI_SCRIPT", r"C:\e2e\ki-skript.json"),
     ])
 }
 
 #[test]
-fn in_a_debug_build_the_variables_replace_the_folder_dialog_and_the_user_data_folder() {
+fn in_a_debug_build_the_variables_replace_folder_dialog_and_user_data_folder_and_give_the_fake_ai()
+{
     let overrides = TestOverrides::from_variables(Build::Debug, end_to_end_environment());
 
     assert_eq!(
@@ -43,6 +46,7 @@ fn in_a_debug_build_the_variables_replace_the_folder_dialog_and_the_user_data_fo
         TestOverrides {
             picked_folder: Some(PathBuf::from(r"C:\e2e\E2E-Projekt")),
             user_data_folder: Some(PathBuf::from(r"C:\e2e\user-data")),
+            ai_script: Some(PathBuf::from(r"C:\e2e\ki-skript.json")),
         }
     );
 }
@@ -56,18 +60,20 @@ fn a_release_build_ignores_the_variables() {
         TestOverrides {
             picked_folder: None,
             user_data_folder: None,
+            ai_script: None,
         }
     );
 }
 
 #[test]
-fn without_the_variables_the_dialog_asks_and_the_data_stays_in_the_app_data_folder() {
+fn without_the_variables_the_dialog_asks_the_data_stays_in_the_app_data_folder_and_no_fake_ai() {
     let unset = TestOverrides::from_variables(Build::Debug, environment(&[]));
     let empty = TestOverrides::from_variables(
         Build::Debug,
         environment(&[
             ("FORMWERK_E2E_PICKED_FOLDER", ""),
             ("FORMWERK_E2E_USER_DATA_FOLDER", ""),
+            ("FORMWERK_E2E_AI_SCRIPT", ""),
         ]),
     );
 

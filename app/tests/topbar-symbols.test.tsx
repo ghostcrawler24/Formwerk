@@ -85,6 +85,7 @@ test("the switches stand at the right: left panel, Suchen & Auswählen, Bauteile
     "Linkes Panel",
     "Suchen & Auswählen",
     "Bauteile",
+    "KI",
     "Rechtes Panel",
   ]);
 });
