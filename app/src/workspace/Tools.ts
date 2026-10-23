@@ -19,7 +19,7 @@ import { useCurveMode } from "./CurveMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { intersectionRefusal, useIntersectionAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
-import { useEyedropper } from "./Eyedropper";
+import { type EyedropperAction, useEyedropper } from "./Eyedropper";
 import {
   actedHotspot,
   offeredActions,
@@ -133,6 +133,11 @@ export interface Tools {
    * selection that opened it; `null` while it is closed.
    */
   readonly petPalette: readonly PetPaletteEntry[] | null;
+  /**
+   * The Pipette or Spritze a click would use now, which the pointer shows (#199); `null`
+   * if none.
+   */
+  readonly pointerTool: EyedropperAction | null;
   /** Hands the tools the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /**
@@ -755,7 +760,11 @@ export function useTools({
    * saved, the wall tool loads them anew.
    */
   const openPresets = () => {
-    onOpenSettings({ tool: "wall", entityIds: [], onPresetsSaved: wallTool.reloadPresets });
+    onOpenSettings({ tool: "wall", entityIds: [], onPresetsSaved: () => {
+        wallTool.reloadPresets();
+        eyedropper.markPickedUp();
+      },
+    });
     contract.openDialog(TOOL_PRESETS_DIALOG);
   };
 
@@ -767,6 +776,22 @@ export function useTools({
     onPicked: () => latestSwitchTo.current("wall"),
     handleChange,
   });
+  // What a click would do under the pointer (#199): the keys and the wall as the last move
+  // reported them (for the wall tool), the component under it (for „Auswahl“).
+  const [pointerKeys, setPointerKeys] = useState<{
+    alt: boolean;
+    ctrl: boolean;
+    wallId: string | null;
+  }>({ alt: false, ctrl: false, wallId: null });
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const pointerTool = eyedropper.actionFor(
+    tool === "wall" && !overWall && !wallTool.drawing
+      ? pointerKeys.wallId
+      : tool === "selection" && editing === undefined
+        ? hoveredId
+        : null,
+    pointerKeys,
+  );
 
   /** Cancels a begun mode, and closes the Pet Palette. Whether one was on. */
   const cancelEdit = () => {
@@ -1070,6 +1095,7 @@ export function useTools({
         ? wallTool.field
         : (editing?.field ?? null),
     petPalette,
+    pointerTool,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     onPointer: (pointer) => {
       if (userOrigin.active) {
@@ -1081,6 +1107,14 @@ export function useTools({
         setPalette(null);
       }
       trackPointer(pointer);
+      if (pointer.kind === "move") {
+        const wallId = pointer.alt ? (wallUnder(pointer.point, 0, scene.walls, true) ?? null) : null;
+        setPointerKeys((was) =>
+          was.alt === pointer.alt && was.ctrl === pointer.ctrl && was.wallId === wallId
+            ? was
+            : { alt: pointer.alt, ctrl: pointer.ctrl, wallId },
+        );
+      }
       // Before the first point of a wall, Alt+Klick on a wall is the Pipette (Strg+Alt+Klick
       // the Spritze), as in Archicad, and sets no point; beside every wall and once a wall is
       // being drawn, Alt only turns off the point snap.
@@ -1154,7 +1188,10 @@ export function useTools({
       }
     },
     // Tab steps through the components a click may select, none on a locked Layer (#171).
-    onHover: (entityIds) => stepThrough.onHover(selection.selectable(entityIds)),
+    onHover: (entityIds) => {
+      setHoveredId(entityIds[0] ?? null);
+      stepThrough.onHover(selection.selectable(entityIds));
+    },
     // While a mode is on, a drag selects nothing; with „Markierungsbereich“ it draws.
     onDrag: (drag) => {
       if (tool === "selection" && editing === undefined) {

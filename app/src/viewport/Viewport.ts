@@ -692,10 +692,13 @@ export interface ViewportContent {
  * point, `arrow` an arrow with its tip at the point, `pan` the system's hand (moving the
  * view with Space or the middle button), which the view does not draw itself.
  */
-export type ViewportPointerKind = "crosshair" | "arrow" | "pan";
+export type ViewportPointerKind = "crosshair" | "arrow" | "pan" | "eyedropper" | "syringe";
 
 /** The two kinds the user chooses from (working environment, #198). */
-export type ViewportPointerStyle = Exclude<ViewportPointerKind, "pan">;
+export type ViewportPointerStyle = "crosshair" | "arrow";
+
+/** The tool a click would use now (#199), shown instead of the chosen pointer. */
+export type ViewportPointerTool = "eyedropper" | "syringe";
 
 /**
  * What the view shows as its pointer, as plain data, e.g. for tests: its `kind`, its
@@ -893,6 +896,8 @@ export class Viewport {
   #pointerRaw: ProjectPoint | null = null;
   /** The kind of pointer the user chose, see {@link setPointerStyle}. */
   #pointerStyle: ViewportPointerStyle = "crosshair";
+  /** The Pipette or Spritze a click would use, see {@link setPointerTool}; `null`: none. */
+  #pointerTool: ViewportPointerTool | null = null;
   /** The snapped point the pointer sits on, see {@link setPointerSnap}; `null`: none. */
   #pointerSnap: ProjectPoint | null = null;
   /** The layer the pointer is drawn on, over the canvas and under the palettes. */
@@ -1262,6 +1267,17 @@ export class Viewport {
   }
 
   /**
+   * Shows the Pipette or Spritze instead of the chosen pointer while a click would use it
+   * (#199); `null`: the chosen pointer again. The hand of moving the view goes before.
+   */
+  setPointerTool(tool: ViewportPointerTool | null): void {
+    if (tool !== this.#pointerTool) {
+      this.#pointerTool = tool;
+      this.#drawPointer();
+    }
+  }
+
+  /**
    * Names the point the pointer sits on, e.g. the point a tool snapped to (#198); `null`:
    * the pointer itself.
    */
@@ -1497,6 +1513,30 @@ export class Viewport {
     };
     window.addEventListener("keydown", followSpace, options);
     window.addEventListener("keyup", followSpace, options);
+    // Alt and Strg change what a click does (#199): the tools hear it as a move of the pointer
+    // that stays where it is, so that the pointer follows without a move of the mouse.
+    const followModifiers = (event: KeyboardEvent) => {
+      if ((event.key !== "Alt" && event.key !== "Control") || !this.#pointerOver) {
+        return;
+      }
+      if (event.key === "Alt" && event.type === "keydown") {
+        // Alt alone would put the focus on the menu of the window.
+        event.preventDefault();
+      }
+      const point = this.#pointerRaw;
+      if (point !== null && this.#pan === null) {
+        this.#options.onPointer?.({
+          kind: "move",
+          point,
+          shift: event.shiftKey,
+          alt: event.altKey,
+          ctrl: event.ctrlKey,
+          pixelsPerMetre: this.#pixelsPerMetre,
+        });
+      }
+    };
+    window.addEventListener("keydown", followModifiers, options);
+    window.addEventListener("keyup", followModifiers, options);
     window.addEventListener(
       "blur",
       () => {
@@ -1539,7 +1579,7 @@ export class Viewport {
 
   /** The kind of pointer now: the hand while the view moves or Space is held. */
   #pointerKind(): ViewportPointerKind {
-    return this.#pan !== null || this.#spaceHeld ? "pan" : this.#pointerStyle;
+    return this.#pan !== null || this.#spaceHeld ? "pan" : (this.#pointerTool ?? this.#pointerStyle);
   }
 
   /** What the pointer shows now, `null` outside the view. */
@@ -1576,6 +1616,29 @@ export class Viewport {
       return;
     }
     const svg = "http://www.w3.org/2000/svg";
+    if (shape.kind === "eyedropper" || shape.kind === "syringe") {
+      const tool = document.createElementNS(svg, "svg");
+      tool.setAttribute("class", `viewport-pointer-${shape.kind}`);
+      tool.setAttribute("width", "20");
+      tool.setAttribute("height", "20");
+      tool.setAttribute("viewBox", "0 0 20 20");
+      // The tip sits on the point, the body reaches up and to the right.
+      tool.style.left = `${x}px`;
+      tool.style.top = `${y - 20}px`;
+      const body = document.createElementNS(svg, "path");
+      body.setAttribute(
+        "d",
+        shape.kind === "eyedropper"
+          ? "M1 19 L3 13 L12 4 L16 8 L7 17 Z M12 4 L15 1 L19 5 L16 8"
+          : "M1 19 L6 14 M5 10 L10 15 M7 8 L14 15 L17 12 L10 5 Z M12 3 L17 8",
+      );
+      body.setAttribute("fill", "#ffffff");
+      body.setAttribute("stroke", shape.colour);
+      body.setAttribute("stroke-width", "1.5");
+      tool.append(body);
+      layer.append(tool);
+      return;
+    }
     const arrow = document.createElementNS(svg, "svg");
     arrow.setAttribute("class", "viewport-pointer-arrow");
     arrow.setAttribute("width", "14");

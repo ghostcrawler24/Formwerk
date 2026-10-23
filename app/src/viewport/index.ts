@@ -45,6 +45,7 @@ export {
   type ViewportPointerKind,
   type ViewportPointerShape,
   type ViewportPointerStyle,
+  type ViewportPointerTool,
   type ViewportPlanArea,
   type ViewportPlanLine,
   type ViewportDrag,

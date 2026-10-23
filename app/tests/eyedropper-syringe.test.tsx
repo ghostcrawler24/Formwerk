@@ -99,6 +99,22 @@ test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die Voreinstellung auf 
   const sprayToolPresets = vi.spyOn(backend, "sprayToolPresets");
   const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
   const plan = await openPlan(backend);
+  // Another thickness and height on wall-002 than on wall-001, the Pipette picks up.
+  await backend.changeObjectParameters(
+    ["wall-002"],
+    [
+      { key: "thickness", value: 0.3 },
+      { key: "height", value: 3 },
+    ],
+  );
+
+  // Strg+Alt gives only what is picked up (#199): no Spritze before the Pipette ran.
+  fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
+  expect(sprayToolPresets).not.toHaveBeenCalled();
+  fireEvent.click(plan, { ...ON_WALL_001, altKey: true });
+  await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
+  fireEvent.click(toolButton("Auswahl"));
+  const savedByPipette = saveToolPresets.mock.calls.length;
 
   fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
 
@@ -107,14 +123,13 @@ test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die Voreinstellung auf 
   await waitFor(() =>
     expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Spritze (Strg+Z)"),
   );
-  expect(saveToolPresets).not.toHaveBeenCalled();
+  expect(saveToolPresets).toHaveBeenCalledTimes(savedByPipette);
   expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
 
+  // The presets are those the Pipette picked up from wall-001.
   fireEvent.click(plan, ON_WALL_002);
-  expect(await field("Dicke")).toHaveValue("0.30");
-  expect(await field("Höhe")).toHaveValue("3.00");
-  fireEvent.click(plan, ON_WALL_001);
-  await waitFor(async () => expect(await field("Dicke")).toHaveValue("0.24"));
+  expect(await field("Dicke")).toHaveValue("0.24");
+  expect(await field("Höhe")).toHaveValue("2.80");
 });
 
 test("im Werkzeug „Wand“ nimmt Alt+Klick auf eine Wand vor dem ersten Punkt deren Einstellungen auf, ohne einen Punkt zu setzen (wie Archicad)", async () => {

@@ -2091,7 +2091,9 @@ body {
   position: absolute;
 }
 
-.viewport-pointer-arrow {
+.viewport-pointer-arrow,
+.viewport-pointer-eyedropper,
+.viewport-pointer-syringe {
   position: absolute;
 }
 

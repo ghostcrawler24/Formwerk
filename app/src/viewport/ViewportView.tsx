@@ -11,6 +11,7 @@ import {
   type ViewportLineWeight,
   type ViewportPointer,
   type ViewportPointerStyle,
+  type ViewportPointerTool,
   type ViewportScene,
 } from "./Viewport";
 
@@ -37,6 +38,8 @@ export interface ViewportViewProps {
   grid?: ViewportGrid | null;
   /** See {@link Viewport.setPointerStyle}; without it, the crosshair. */
   pointerStyle?: ViewportPointerStyle;
+  /** See {@link Viewport.setPointerTool}; without it, the chosen pointer. */
+  pointerTool?: ViewportPointerTool | null;
   /** See {@link Viewport.setPointerSnap}; without it, the pointer itself. */
   pointerSnap?: ProjectPoint | null;
   /** See {@link ViewportOptions.onPick}. */
@@ -93,6 +96,7 @@ export function ViewportView({
   grid = null,
   pointerStyle = "crosshair",
   pointerSnap = null,
+  pointerTool = null,
   onPick,
   onDoublePick,
   onContextPick,
@@ -161,6 +165,10 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setPointerStyle(pointerStyle);
   }, [pointerStyle]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setPointerTool(pointerTool);
+  }, [pointerTool]);
 
   useLayoutEffect(() => {
     viewport.current?.setPointerSnap(pointerSnap);

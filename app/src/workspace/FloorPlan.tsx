@@ -272,6 +272,7 @@ export function FloorPlan({
         grid={aids.environment.grid.visible ? aids.environment.grid : null}
         pointerStyle={aids.environment.pointer.style}
         pointerSnap={pointerSnap}
+        pointerTool={tools.pointerTool}
         onPick={tools.onPick}
         onDoublePick={tools.onDoublePick}
         onContextPick={(entityId, pointer, hotspots) => {

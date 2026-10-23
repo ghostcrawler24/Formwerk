@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent, type PreviewShape } from "../src/viewport";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, toolButton } from "./shellButtons";
 
 /**
  * Gesperrter Layer (#171) at Seam C: the walls on a locked Layer stay in the plan, but
@@ -150,9 +150,17 @@ test("the wall tool still snaps to the end of a locked wall (#171)", async () =>
   ).toEqual([{ kind: "snapMarker", snap: "endpoint", point: { x: 4, y: 0 }, text: "Endpunkt" }]);
 });
 
+/** The Pipette on wall-001: the Spritze gives only what is picked up (#199). */
+async function pickUp(plan: HTMLElement): Promise<void> {
+  fireEvent.click(plan, { ...ON_WALL_001, altKey: true });
+  await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
+  fireEvent.click(toolButton("Auswahl"));
+}
+
 test("the Spritze on a locked wall changes nothing and shows the core's message (#171)", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
+  await pickUp(plan);
   await switchOfWand();
   const before = await backend.objectParameters(["wall-001"]);
 
@@ -171,6 +179,8 @@ test("the Spritze on a locked wall changes nothing and shows the core's message 
 test("the Spritze on a locked wall that already has the presets shows the message all the same (#171)", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
+  await pickUp(plan);
+  await backend.changeObjectParameters(["wall-001"], [{ key: "thickness", value: 0.3 }]);
   // Unlocked, the Spritze gives wall-001 the presets.
   fireEvent.click(plan, { ...ON_WALL_001, altKey: true, ctrlKey: true });
   await waitFor(() =>
