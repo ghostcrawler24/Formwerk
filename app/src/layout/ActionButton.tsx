@@ -2,6 +2,7 @@ import { useCallback, useId, useRef, useState } from "react";
 
 import type { Action, ActionItem } from "./contract";
 import { Icon } from "./icons";
+import { ariaKeyShortcuts } from "./keyShortcuts";
 import { useLayoutContract, usePanelShown } from "./LayoutContractProvider";
 import { useDismiss } from "./useDismiss";
 
@@ -31,6 +32,7 @@ export function ActionButton({ action }: { action: Action }) {
       className="btn shell-command"
       aria-label={action.icon === undefined ? undefined : action.label}
       title={action.title}
+      aria-keyshortcuts={ariaKeyShortcuts(action.title)}
       aria-pressed={pressed}
       disabled={action.disabled}
       onClick={run}

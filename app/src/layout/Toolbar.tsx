@@ -1,5 +1,6 @@
 import { type Action } from "./contract";
 import { Icon } from "./icons";
+import { ariaKeyShortcuts } from "./keyShortcuts";
 import { useActions } from "./LayoutContractProvider";
 
 /**
@@ -40,6 +41,7 @@ function ActionBar({ label, actions }: { label: string; actions: readonly Action
           className="shell-tool"
           aria-label={action.label}
           title={action.title}
+          aria-keyshortcuts={ariaKeyShortcuts(action.title)}
           aria-pressed={action.pressed}
           disabled={action.disabled}
           onClick={action.run}

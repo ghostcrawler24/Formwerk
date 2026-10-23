@@ -83,3 +83,24 @@ test("the switches stand at the right: left panel, Suchen & Auswählen, right pa
   );
   expect(switches).toEqual(["Linkes Panel", "Suchen & Auswählen", "Rechtes Panel"]);
 });
+
+test("a button with a key announces it as aria-keyshortcuts, its name stays without it (#215)", async () => {
+  const banner = await openProject();
+
+  const keys: Record<string, string> = {
+    Rückgängig: "Control+Z",
+    Wiederholen: "Control+Shift+Z",
+    Löschen: "Delete",
+    "3D": "F3",
+  };
+  for (const [name, shortcut] of Object.entries(keys)) {
+    expect(within(banner).getByRole("button", { name })).toHaveAttribute(
+      "aria-keyshortcuts",
+      shortcut,
+    );
+  }
+  // Without a key in its title there is no attribute.
+  for (const name of ["Model Commit", "Schnittpunkt", "Linkes Panel"]) {
+    expect(within(banner).getByRole("button", { name })).not.toHaveAttribute("aria-keyshortcuts");
+  }
+});

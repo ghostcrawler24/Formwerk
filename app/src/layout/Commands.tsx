@@ -2,6 +2,7 @@ import { useCallback, useId, useRef, useState } from "react";
 
 import { ActionButton } from "./ActionButton";
 import { MENUS, type Action, type Menu } from "./contract";
+import { ariaKeyShortcuts } from "./keyShortcuts";
 import { useActions } from "./LayoutContractProvider";
 import { useDismiss } from "./useDismiss";
 
@@ -130,6 +131,7 @@ function CommandMenu({
               className="topbar-menu-item"
               role="menuitem"
               title={entry.title}
+              aria-keyshortcuts={ariaKeyShortcuts(entry.title)}
               disabled={entry.disabled}
               onClick={() => {
                 onOpen(false);
