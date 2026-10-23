@@ -75,6 +75,12 @@ export const ATTRIBUTE_EDITORS: readonly {
     label: "Linientypen",
     title: "Linientypen durchgezogen oder gestrichelt aus Strichen und Lücken bearbeiten",
   },
+  {
+    kind: "layerCombination",
+    id: "attributes-layer-combination",
+    label: "Layer-Kombinationen",
+    title: "Layer-Kombinationen umbenennen, duplizieren, löschen und als Tabelle bearbeiten",
+  },
 ];
 
 /**

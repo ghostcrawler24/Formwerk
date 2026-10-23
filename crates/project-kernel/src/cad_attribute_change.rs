@@ -357,6 +357,29 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
                 ]),
             ));
         }
+        // A row per Layer with its four values, like the Layer itself (#176).
+        CadAttributeKind::LayerCombination => list.push(parameter(
+            "layers",
+            "Layer",
+            ParameterKind::Table(vec![
+                parameter(
+                    "layerRef",
+                    "Layer",
+                    ParameterKind::CadAttribute(CadAttributeKind::Layer),
+                ),
+                parameter("visible", "Sichtbar", ParameterKind::Switch),
+                parameter("locked", "Gesperrt", ParameterKind::Switch),
+                parameter("wireframe", "Drahtmodell", ParameterKind::Switch),
+                ParameterDefinition {
+                    min: bound(0.0, true),
+                    ..parameter(
+                        "intersectionGroup",
+                        "Verschneidungsgruppe",
+                        ParameterKind::Integer,
+                    )
+                },
+            ]),
+        )),
     }
     // „Verwenden mit“: a switch per use, which `write` turns into the list `useWith`.
     list.extend(kind.uses().iter().map(|use_with| {
@@ -454,6 +477,7 @@ pub fn new_cad_attribute_values(
         CadAttributeKind::Assembly => "Neuer Aufbau",
         CadAttributeKind::LineType => "Neuer Linientyp",
         CadAttributeKind::CriteriaSet => "Neues Kriterien-Set",
+        CadAttributeKind::LayerCombination => "Neue Layer-Kombination",
     };
     cad_attribute_parameter_list(kind)
         .into_iter()
@@ -479,6 +503,9 @@ pub fn new_cad_attribute_values(
                 "cutHatchRef" => first_for(&parameter, CadAttributeKind::HatchPattern),
                 "surfaceRef" => first(CadAttributeKind::Surface),
                 "priority" => number(500.0),
+                "layers" if kind == CadAttributeKind::LayerCombination => {
+                    Some(layer_states(snapshot))
+                }
                 "layers" => Some(ParameterValue::Rows(
                     first(CadAttributeKind::BuildingMaterial)
                         .map(|material| {
@@ -500,6 +527,41 @@ pub fn new_cad_attribute_values(
             key: parameter.key,
         })
         .collect()
+}
+
+/// The rows of a Layer Combination with the state of every Layer of `snapshot`, in the order
+/// of its file (#176): its ID and its four values, the standard value where it names none.
+fn layer_states(snapshot: &ProjectSnapshot) -> ParameterValue {
+    ParameterValue::Rows(
+        snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == CadAttributeKind::Layer)
+            .map(|layer| {
+                let values = cad_attribute_values(layer);
+                let value = |key: &str| {
+                    values
+                        .iter()
+                        .find(|setting| setting.key == key)
+                        .and_then(|setting| setting.value.clone())
+                };
+                let id = ParameterSetting {
+                    key: "layerRef".to_string(),
+                    value: Some(ParameterValue::Text(layer.id().to_string())),
+                };
+                std::iter::once(id)
+                    .chain(
+                        ["visible", "locked", "wireframe", "intersectionGroup"].map(|key| {
+                            ParameterSetting {
+                                key: key.to_string(),
+                                value: value(key),
+                            }
+                        }),
+                    )
+                    .collect()
+            })
+            .collect(),
+    )
 }
 
 /// The values of `entry` for each parameter of the list of its kind, in its order; where the

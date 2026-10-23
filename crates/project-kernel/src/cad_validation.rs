@@ -4,7 +4,8 @@
 //! Set in `cad/pen-sets.json` (#184). Duplicate IDs are checked with all
 //! other Project Entities in `validation.rs`. A criterion of a Criteria Set that does not
 //! fit is an error; one naming a Layer, Assembly, Building Material or Storey that does not
-//! exist is only a warning, it hits nothing for it (#161).
+//! exist is only a warning, it hits nothing for it (#161). So is a Layer Combination naming
+//! a Layer that does not exist, which applying it passes over (#176).
 //!
 //! Each file is checked entry by entry in file order, the files in the order of
 //! [`CadAttributeKind::ALL`]; for an entry first its format, then its references, then its
@@ -78,6 +79,7 @@ pub(crate) fn validate_cad_records(
                 CadAttributeKind::Assembly => check.assembly(entry),
                 CadAttributeKind::LineType => check.line_type(entry),
                 CadAttributeKind::CriteriaSet => check.criteria_set(entry),
+                CadAttributeKind::LayerCombination => check.layer_combination(entry),
             }
             check.use_with(entry, kind);
         }
@@ -712,6 +714,46 @@ impl EntryCheck<'_> {
                     .iter()
                     .any(|storey| storey.id() == id);
                 (!exists).then(|| format!("Storey {id}"))
+            }
+        }
+    }
+
+    /// `layers` is a list of Layers `{layerRef, visible, locked, wireframe,
+    /// intersectionGroup}`, each named once (#176). A Layer the project lacks is only a
+    /// warning: applying the combination passes over it.
+    fn layer_combination(&mut self, entry: &Value) {
+        let Some(layers) = entry.get("layers").and_then(Value::as_array) else {
+            self.error("layers must be a list of Layers");
+            return;
+        };
+        let mut named = BTreeSet::new();
+        for (index, layer) in layers.iter().enumerate() {
+            let prefix = format!("layer {} ", index + 1);
+            match string_field(layer, "layerRef") {
+                None => self.error(format_args!("{prefix}layerRef must be the ID of a Layer")),
+                Some(target) if !named.insert(target) => self.error(format_args!(
+                    "{prefix}layerRef names Layer {target} a second time"
+                )),
+                Some(target) if !resolves(self.snapshot, target, CadAttributeKind::Layer) => {
+                    self.warning(format_args!(
+                        "{prefix}layerRef references missing Layer {target}"
+                    ));
+                }
+                Some(_) => {}
+            }
+            for field in ["visible", "locked", "wireframe"] {
+                if !layer.get(field).is_some_and(Value::is_boolean) {
+                    self.error(format_args!("{prefix}{field} must be true or false"));
+                }
+            }
+            if layer
+                .get("intersectionGroup")
+                .and_then(Value::as_u64)
+                .is_none()
+            {
+                self.error(format_args!(
+                    "{prefix}intersectionGroup must be a whole number of at least 0"
+                ));
             }
         }
     }

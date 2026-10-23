@@ -210,6 +210,7 @@ const MOCK_ATTRIBUTE_KINDS: readonly { kind: CadAttributeKind; prefix: string; l
     { kind: "assembly", prefix: "assembly", label: "Assembly" },
     { kind: "lineType", prefix: "line-type", label: "Line Type" },
     { kind: "criteriaSet", prefix: "criteria", label: "Criteria Set" },
+    { kind: "layerCombination", prefix: "layer-combination", label: "Layer Combination" },
   ];
 
 /**
@@ -445,6 +446,21 @@ function mockAttributeParameters(
         }),
       ];
     }
+    case "layerCombination":
+      return [
+        name,
+        parameter("layers", "Layer", "table", {
+          columns: [
+            reference("layerRef", "Layer", "layer"),
+            parameter("visible", "Sichtbar", "switch"),
+            parameter("locked", "Gesperrt", "switch"),
+            parameter("wireframe", "Drahtmodell", "switch"),
+            parameter("intersectionGroup", "Verschneidungsgruppe", "integer", {
+              min: { value: 0, inclusive: true },
+            }),
+          ],
+        }),
+      ];
   }
 }
 
@@ -601,7 +617,23 @@ function mockNewAttributeValues(
       return { name: "Neuer Linientyp", kind: "solid", dashes: null, scale: "paper" };
     case "criteriaSet":
       return { name: "Neues Kriterien-Set", criteria: [] };
+    case "layerCombination":
+      return { name: "Neue Layer-Kombination", layers: mockLayerStates(attributes) };
   }
+}
+
+/**
+ * The rows of a new Layer Combination, like the kernel's: the state of every Layer of
+ * `attributes`, its ID and its four values, the standard value where it names none (#176).
+ */
+function mockLayerStates(attributes: MockAttributes): ParameterSetting[][] {
+  return attributes.layer.map((layer) => [
+    { key: "layerRef", value: layer.id },
+    ...["visible", "locked", "wireframe", "intersectionGroup"].map((key) => ({
+      key,
+      value: layer.values[key] ?? mockStandardAttributeValue("layer", key),
+    })),
+  ]);
 }
 
 /**
@@ -701,16 +733,18 @@ const MOCK_ATTRIBUTES: MockAttributes = {
   })),
   // Like a project without `cad/criteria.json`.
   criteriaSet: [],
+  // Like a project without `cad/layer-combinations.json` (#176).
+  layerCombination: [],
 };
 
 /**
  * The errors with which the kernel's validation blocks `attributes`: a priority outside 0 to
  * 999, an Assembly without a layer, no Pen Set, a pen number used twice, a criterion of a
  * Criteria Set that does not fit, an intersection group of a Layer that is no whole number of
- * at least 0.
+ * at least 0, a Layer Combination naming a Layer twice.
  */
 function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
-  const errors: ProjectDiagnostic[] = [];
+  const errors: ProjectDiagnostic[] = [...mockLayerCombinationErrors(attributes)];
   const error = (kind: CadAttributeKind, entityId: string, message: string) =>
     errors.push({
       severity: "error",
@@ -821,6 +855,29 @@ function mockUseWithErrors(attributes: MockAttributes): ProjectDiagnostic[] {
     }
   }
   return errors;
+}
+
+/** The kernel's error for each Layer a Layer Combination of `attributes` names again (#176). */
+function mockLayerCombinationErrors(attributes: MockAttributes): ProjectDiagnostic[] {
+  return attributes.layerCombination.flatMap((entry) => {
+    const rows = Array.isArray(entry.values.layers) ? entry.values.layers : [];
+    const named = new Set<unknown>();
+    return rows.flatMap((row, index) => {
+      const layer = row.find((cell) => cell.key === "layerRef")?.value;
+      const twice = named.has(layer);
+      named.add(layer);
+      return twice
+        ? [
+            {
+              severity: "error" as const,
+              entityId: entry.id,
+              recordPath: "cad/layer-combinations.json",
+              message: `Layer Combination ${entry.id} layer ${index + 1} layerRef names Layer ${String(layer)} a second time`,
+            },
+          ]
+        : [];
+    });
+  });
 }
 
 /** The sides of a wall with a Surface of their own (#187) and their labels, as in the core. */
@@ -1943,6 +2000,7 @@ export class MockBackendClient implements BackendClient {
       assembly: [...before.assembly],
       lineType: [...before.lineType],
       criteriaSet: [...before.criteriaSet],
+      layerCombination: [...before.layerCombination],
     };
     const counters = new Map(this.#attributeCounters);
     const kindOf = (id: string) =>

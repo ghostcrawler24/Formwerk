@@ -663,7 +663,13 @@ export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" |
  * Saved criteria of *Suchen & Auswählen*, in `cad/criteria.json`: a name and the
  * parameter `criteria`, a table of field, operator and value per criterion.
  */
-"criteriaSet"
+"criteriaSet" | 
+/**
+ * Saved states of the Layers, in `cad/layer-combinations.json` (#176): a name and the
+ * parameter `layers`, a table of Layer, visible, locked, wireframe and intersection
+ * group per Layer.
+ */
+"layerCombination"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */

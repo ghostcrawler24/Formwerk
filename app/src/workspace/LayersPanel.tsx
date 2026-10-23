@@ -6,6 +6,7 @@ import { useAction, useLayoutContract } from "../layout/contract";
 import { ATTRIBUTE_EDITORS } from "./AttributeEditor";
 import type { ChangeHandler } from "./Changes";
 import { useCadAttributes } from "./FindSelectPanel";
+import { LayerCombinations } from "./LayerCombinations";
 import {
   folderSwitchEdits,
   layersIn,
@@ -115,6 +116,11 @@ export function LayersPanel({
           Alle Layer einblenden
         </button>
       </div>
+      <LayerCombinations
+        list={attributes.find((list) => list.kind === "layerCombination")}
+        layers={layers}
+        send={send}
+      />
     </div>
   );
 }

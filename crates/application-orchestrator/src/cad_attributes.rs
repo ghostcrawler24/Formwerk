@@ -71,8 +71,8 @@ pub enum CadAttributeEdit {
 impl Orchestrator {
     /// The CAD Attributes of the open project, one list per kind in the order Layer, Pen
     /// Set, Hatch Pattern, Surface, Building Material, Assembly, Criteria Set (the saved
-    /// criteria of *Suchen & Auswählen*, none without `cad/criteria.json`). An error without
-    /// an open project.
+    /// criteria of *Suchen & Auswählen*, none without `cad/criteria.json`), Layer Combination
+    /// (none without `cad/layer-combinations.json`, #176). An error without an open project.
     pub fn cad_attributes(&self) -> Result<Vec<CadAttributeList>, OrchestratorError> {
         let snapshot = &self.current_project()?.snapshot;
         let usages = project_kernel::cad_attribute_usages(snapshot);
@@ -211,6 +211,7 @@ impl From<CadAttributeKind> for project_kernel::CadAttributeKind {
             CadAttributeKind::Assembly => Self::Assembly,
             CadAttributeKind::LineType => Self::LineType,
             CadAttributeKind::CriteriaSet => Self::CriteriaSet,
+            CadAttributeKind::LayerCombination => Self::LayerCombination,
         }
     }
 }

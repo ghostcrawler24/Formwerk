@@ -96,6 +96,10 @@ pub enum CadAttributeKind {
     /// Saved criteria of *Suchen & Auswählen*, in `cad/criteria.json`: a name and the
     /// parameter `criteria`, a table of field, operator and value per criterion.
     CriteriaSet,
+    /// Saved states of the Layers, in `cad/layer-combinations.json` (#176): a name and the
+    /// parameter `layers`, a table of Layer, visible, locked, wireframe and intersection
+    /// group per Layer.
+    LayerCombination,
 }
 
 /// Something to choose: the value stored and its label.
@@ -443,6 +447,7 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::Assembly => Self::Assembly,
             project_kernel::CadAttributeKind::LineType => Self::LineType,
             project_kernel::CadAttributeKind::CriteriaSet => Self::CriteriaSet,
+            project_kernel::CadAttributeKind::LayerCombination => Self::LayerCombination,
         }
     }
 }

@@ -1,7 +1,8 @@
 //! CAD Attributes: Layers, Pen Sets, Hatch Patterns, Surfaces, Building Materials,
-//! Assemblies, Line Types and Criteria Sets, each kind in one Project Record under `cad/`
-//! of the form `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every entry is a Project
-//! Entity with its own ID, given out by the kernel through `id-counters.json`.
+//! Assemblies, Line Types, Criteria Sets and Layer Combinations, each kind in one Project
+//! Record under `cad/` of the form `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every
+//! entry is a Project Entity with its own ID, given out by the kernel through
+//! `id-counters.json`.
 //!
 //! This module names the kinds and writes the standard set of a new project; validation
 //! owns the rules for the entries and for the references to them.
@@ -45,12 +46,15 @@ pub enum CadAttributeKind {
     /// Saved criteria of *Suchen & Auswählen* (#161), in `cad/criteria.json`; not part of
     /// the standard set, a project without the file has none.
     CriteriaSet,
+    /// Saved states of the Layers (#176), in `cad/layer-combinations.json`; not part of the
+    /// standard set either.
+    LayerCombination,
 }
 
 impl CadAttributeKind {
     /// Every kind: those of the standard set in the order it gives out their IDs, then
-    /// Criteria Sets.
-    pub const ALL: [CadAttributeKind; 8] = [
+    /// Criteria Sets and Layer Combinations.
+    pub const ALL: [CadAttributeKind; 9] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
@@ -59,6 +63,7 @@ impl CadAttributeKind {
         CadAttributeKind::Assembly,
         CadAttributeKind::LineType,
         CadAttributeKind::CriteriaSet,
+        CadAttributeKind::LayerCombination,
     ];
 
     /// The kinds of the standard set of a new project, in the order it gives out their
@@ -84,6 +89,7 @@ impl CadAttributeKind {
             CadAttributeKind::Assembly => "cad/assemblies.json",
             CadAttributeKind::LineType => "cad/line-types.json",
             CadAttributeKind::CriteriaSet => "cad/criteria.json",
+            CadAttributeKind::LayerCombination => "cad/layer-combinations.json",
         }
     }
 
@@ -98,6 +104,7 @@ impl CadAttributeKind {
             CadAttributeKind::Assembly => "assembly",
             CadAttributeKind::LineType => "line-type",
             CadAttributeKind::CriteriaSet => "criteria",
+            CadAttributeKind::LayerCombination => "layer-combination",
         }
     }
 
@@ -112,6 +119,7 @@ impl CadAttributeKind {
             CadAttributeKind::Assembly => "Assembly",
             CadAttributeKind::LineType => "Line Type",
             CadAttributeKind::CriteriaSet => "Criteria Set",
+            CadAttributeKind::LayerCombination => "Layer Combination",
         }
     }
 
