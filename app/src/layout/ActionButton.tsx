@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 
 import type { Action, ActionItem } from "./contract";
+import { useLayoutContract, usePanelShown } from "./LayoutContractProvider";
 import { useDismiss } from "./useDismiss";
 
 /**
@@ -12,14 +13,23 @@ import { useDismiss } from "./useDismiss";
  * click elsewhere (see {@link useDismiss}).
  */
 export function ActionButton({ action }: { action: Action }) {
+  const contract = useLayoutContract();
+  const panelShown = usePanelShown(action.panel ?? "");
+  // The switch of a panel (#205): pressed while the panel is shown, a click hides or shows it.
+  const panel = action.panel;
+  const pressed = panel === undefined ? action.pressed : panelShown;
+  const run =
+    panel === undefined
+      ? action.run
+      : () => (panelShown ? contract.hidePanel(panel) : contract.showPanel(panel));
   const button = (
     <button
       type="button"
       className="btn"
       title={action.title}
-      aria-pressed={action.pressed}
+      aria-pressed={pressed}
       disabled={action.disabled}
-      onClick={action.run}
+      onClick={run}
       onDoubleClick={action.doubleRun}
     >
       {action.label}

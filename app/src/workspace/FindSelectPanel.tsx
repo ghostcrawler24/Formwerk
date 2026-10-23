@@ -175,6 +175,7 @@ export function FindSelectPanel({
     label: FIND_SELECT_TITLE,
     title: "Suchen & Auswählen: nach Eigenschaften auswählen",
     group: "command",
+    panel: FIND_SELECT_PANEL,
     run: () => contract.showPanel(FIND_SELECT_PANEL),
   });
   const units = useUnits();

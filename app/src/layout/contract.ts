@@ -74,6 +74,11 @@ export interface LayoutContract {
    */
   showPanel(id: string): void;
   /**
+   * Hides the panel registered as `id` (place `left` or `right`). It stays mounted and keeps
+   * its state; a side without a shown panel takes no space. `showPanel` shows it again.
+   */
+  hidePanel(id: string): void;
+  /**
    * Writes `text` into the field `field` of the status bar, or with `null` gives the field
    * back to what the status bar shows by itself. The last text written stays: whoever
    * writes takes it back with `null` when it no longer holds, e.g. on unmount.
@@ -151,6 +156,13 @@ export interface Action {
    * graphic. Without it, the shell shows the `label`.
    */
   readonly icon?: ActionIcon;
+  /**
+   * Makes the action the switch of the panel registered as this id (place `left` or
+   * `right`): the shell shows it pressed while the panel is shown, and a click hides or
+   * shows the panel (`hidePanel`/`showPanel`) instead of running `run`. `pressed` is
+   * ignored then: the state comes from the shell (#205).
+   */
+  readonly panel?: string;
   /**
    * Entries the shell folds out as a list beside the button, e.g. the history of
    * Rückgängig, in this order; with an empty list the fold-out button is greyed out.

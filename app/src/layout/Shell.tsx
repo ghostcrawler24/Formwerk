@@ -51,6 +51,8 @@ export function Shell({ registrations }: { registrations: readonly Registration[
   const [closedTabIds, setClosedTabIds] = useState<ReadonlySet<string>>(() => new Set());
   const [leftShown, setLeftShown] = useState(true);
   const [rightShown, setRightShown] = useState(true);
+  // The ids of the panels hidden one by one (`hidePanel`), apart from the side they are on.
+  const [hiddenPanelIds, setHiddenPanelIds] = useState<ReadonlySet<string>>(() => new Set());
   // The panel `showPanel` went to last, to move the focus into it once it is shown; a new
   // object for every call, so that the same panel gets the focus again.
   const [focusedPanel, setFocusedPanel] = useState<{ readonly id: string } | null>(null);
@@ -90,7 +92,12 @@ export function Shell({ registrations }: { registrations: readonly Registration[
       showPanel(id) {
         const place = require(id, "left", "right");
         (place === "left" ? setLeftShown : setRightShown)(true);
+        setHiddenPanelIds((hidden) => without(hidden, id));
         setFocusedPanel({ id });
+      },
+      hidePanel(id) {
+        require(id, "left", "right");
+        setHiddenPanelIds((hidden) => new Set(hidden).add(id));
       },
     };
   }, []);
@@ -120,8 +127,29 @@ export function Shell({ registrations }: { registrations: readonly Registration[
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
   const left = at("left");
   const right = at("right");
-  const leftVisible = leftShown && left.length > 0;
-  const rightVisible = rightShown && right.length > 0;
+  // A side takes space only with a panel that is not hidden.
+  const leftVisible = leftShown && left.some((panel) => !hiddenPanelIds.has(panel.id));
+  const rightVisible = rightShown && right.some((panel) => !hiddenPanelIds.has(panel.id));
+  const shownPanels = new Set(
+    [...(leftVisible ? left : []), ...(rightVisible ? right : [])]
+      .filter((panel) => !hiddenPanelIds.has(panel.id))
+      .map((panel) => panel.id),
+  );
+  // A side whose panels are all hidden one by one is shown by its toggle: the panels come back.
+  const toggleSide = (
+    panels: readonly Registration[],
+    shown: boolean,
+    visible: boolean,
+    setShown: (shown: boolean) => void,
+  ) => {
+    if (shown && !visible) {
+      setHiddenPanelIds(
+        (hidden) => new Set([...hidden].filter((id) => !panels.some((panel) => panel.id === id))),
+      );
+    } else {
+      setShown(!shown);
+    }
+  };
   const shellClass = [
     "shell",
     leftVisible ? "" : "shell--no-left",
@@ -131,7 +159,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
     .join(" ");
 
   return (
-    <LayoutContractProvider navigation={navigation}>
+    <LayoutContractProvider navigation={navigation} shownPanels={shownPanels}>
       <div className={shellClass}>
         <header className="shell-topbar">
           {at("topbar").map((registration) => (
@@ -144,14 +172,14 @@ export function Shell({ registrations }: { registrations: readonly Registration[
               label="Linkes Panel"
               shown={leftVisible}
               disabled={left.length === 0}
-              onToggle={() => setLeftShown((shown) => !shown)}
+              onToggle={() => toggleSide(left, leftShown, leftVisible, setLeftShown)}
             />
             <PanelToggle
               side="right"
               label="Rechtes Panel"
               shown={rightVisible}
               disabled={right.length === 0}
-              onToggle={() => setRightShown((shown) => !shown)}
+              onToggle={() => toggleSide(right, rightShown, rightVisible, setRightShown)}
             />
           </div>
           <Infobox />
@@ -161,6 +189,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           label="Linkes Panel"
           registrations={left}
           hidden={!leftVisible}
+          hiddenIds={hiddenPanelIds}
           focused={focusedPanel}
         />
         <main className="shell-center">
@@ -174,6 +203,7 @@ export function Shell({ registrations }: { registrations: readonly Registration[
           label="Rechtes Panel"
           registrations={right}
           hidden={!rightVisible}
+          hiddenIds={hiddenPanelIds}
           focused={focusedPanel}
         />
         <footer className="shell-statusbar">
@@ -266,12 +296,15 @@ function SidePanel({
   label,
   registrations,
   hidden,
+  hiddenIds,
   focused,
 }: {
   className: string;
   label: string;
   registrations: readonly Registration[];
   hidden: boolean;
+  /** The panels hidden one by one: they stay mounted like a hidden side. */
+  hiddenIds: ReadonlySet<string>;
   focused: { readonly id: string } | null;
 }) {
   return (
@@ -280,6 +313,7 @@ function SidePanel({
         <PanelSection
           key={registration.id}
           registration={registration}
+          hidden={hiddenIds.has(registration.id)}
           focused={focused?.id === registration.id ? focused : null}
         />
       ))}
@@ -292,9 +326,11 @@ const FOCUSABLE = "input, select, textarea, button, [tabindex]";
 
 function PanelSection({
   registration,
+  hidden,
   focused,
 }: {
   registration: Registration;
+  hidden: boolean;
   focused: { readonly id: string } | null;
 }) {
   const headingId = useId();
@@ -308,7 +344,7 @@ function PanelSection({
     }
   }, [focused]);
   return (
-    <section ref={section} className="shell-panel" aria-labelledby={headingId}>
+    <section ref={section} className="shell-panel" aria-labelledby={headingId} hidden={hidden}>
       <h2 id={headingId} className="shell-panel-head">
         {registration.title}
       </h2>

@@ -29,8 +29,17 @@ import { liveField, shownField } from "./infoboxKinds";
  */
 export type ShellNavigation = Pick<
   LayoutContract,
-  "openDialog" | "closeDialog" | "openTab" | "showPanel"
+  "openDialog" | "closeDialog" | "openTab" | "showPanel" | "hidePanel"
 >;
+
+/** The ids of the panels the shell shows now; the shell provides it, see {@link usePanelShown}. */
+const NO_PANELS: ReadonlySet<string> = new Set();
+const ShownPanelsContext = createContext<ReadonlySet<string>>(NO_PANELS);
+
+/** Whether the panel registered as `id` is shown (its side too): for the switch of a panel. */
+export function usePanelShown(id: string): boolean {
+  return useContext(ShownPanelsContext).has(id);
+}
 
 /**
  * What components write for others to show: the fields of the status bar and the offered
@@ -161,9 +170,12 @@ const LayoutContractContext = createContext<Provided | null>(null);
  */
 export function LayoutContractProvider({
   navigation,
+  shownPanels,
   children,
 }: {
   navigation: ShellNavigation;
+  /** The ids of the panels shown now; without it no panel counts as shown. */
+  shownPanels?: ReadonlySet<string>;
   children: ReactNode;
 }) {
   const [board] = useState(() => new LayoutContractBoard());
@@ -177,12 +189,17 @@ export function LayoutContractProvider({
       closeDialog: (id) => current.current.closeDialog(id),
       openTab: (id) => current.current.openTab(id),
       showPanel: (id) => current.current.showPanel(id),
+      hidePanel: (id) => current.current.hidePanel(id),
       setStatus: (field, text) => board.setStatus(field, text),
     };
     return { contract, board };
   }, [board]);
   return (
-    <LayoutContractContext.Provider value={value}>{children}</LayoutContractContext.Provider>
+    <LayoutContractContext.Provider value={value}>
+      <ShownPanelsContext.Provider value={shownPanels ?? NO_PANELS}>
+        {children}
+      </ShownPanelsContext.Provider>
+    </LayoutContractContext.Provider>
   );
 }
 
@@ -217,7 +234,7 @@ export function useAction(action: Action): void {
     doubleRun.current = action.doubleRun;
     items.current = action.items;
   });
-  const { id, label, menu, title, pressed, disabled, group, icon, itemsLabel } = action;
+  const { id, label, menu, title, pressed, disabled, group, icon, panel, itemsLabel } = action;
   const hasDoubleRun = action.doubleRun !== undefined;
   const itemsKey =
     action.items === undefined
@@ -234,6 +251,7 @@ export function useAction(action: Action): void {
       disabled,
       group,
       icon,
+      panel,
       itemsLabel,
       items: entries?.map(([itemId, itemLabel]) => ({
         id: itemId,
@@ -254,6 +272,7 @@ export function useAction(action: Action): void {
     disabled,
     group,
     icon,
+    panel,
     itemsLabel,
     hasDoubleRun,
     itemsKey,
