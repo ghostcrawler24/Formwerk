@@ -8,6 +8,18 @@ export interface WorkEnvironment {
   readonly snapPixels: number;
   /** Konstruktionsraster des Grundrisses. */
   readonly grid: ConstructionGrid;
+  /** Gruppe „Ebenen“ (#177). */
+  readonly layers: LayerEnvironment;
+}
+
+/** Gruppe „Ebenen“ der Arbeitsumgebung (#177). */
+export interface LayerEnvironment {
+  /**
+   * Schalter „Neue Bauteile auf die aktive Ebene“: ob jede neue Wand den aktiven Layer
+   * bekommt (den das Panel „Ebenen“ markiert, siehe `InputAids.activeLayer`) statt den ihrer
+   * Werkzeug-Voreinstellung; Standard aus.
+   */
+  readonly newOnActiveLayer: boolean;
 }
 
 /**

@@ -7,8 +7,9 @@ import { DEFAULT_WORK_ENVIRONMENT, type WorkEnvironment } from "./WorkEnvironmen
  * The state of the input aids (Eingabehilfen) the user sets for the session and every tab:
  * the workspace holds it, and every tool that sets points (Wand, Ecke verschieben, Wand
  * teilen, Verschieben, Messen, Eingabefeld am Zeiger) hands it unchanged to the drawing aid
- * (see `drawingAid`), which alone reads its fields. UI state only: not in the project, not
- * through the backend, not stored (per user with M4).
+ * (see `drawingAid`), which alone reads its fields, but for the active Layer, which the wall
+ * tool reads. UI state only: not in the project, not through the backend, not stored (per
+ * user with M4).
  *
  * A new input aid (e.g. the user origin or the working environment of M3.2) becomes a field
  * here with its default in {@link DEFAULT_INPUT_AIDS}; the tools pass it on without change.
@@ -45,6 +46,15 @@ export interface InputAids {
    * wall and tab until the user chooses none; Alt lifts it, like every snap to points.
    */
   readonly specialSnap: SpecialSnap | null;
+  /**
+   * The ID of the Layer chosen as the active Layer (aktive Ebene, #177) with a click on its
+   * marking in the panel „Ebenen“; `null` until one is chosen, then the first Layer of the
+   * project is active (see `activeLayerOf`). It counts only while the switch „Neue Bauteile
+   * auf die aktive Ebene“ (`environment.layers`) is on: then the wall tool, not the drawing
+   * aid, gives it to every new wall. It stays chosen when its Layer goes, so the core falls
+   * back as for the Werkzeug-Voreinstellungen, with its notice.
+   */
+  readonly activeLayer: string | null;
 }
 
 /** The input aids when a project opens: „Fang“ on, the user origin on the project zero point. */
@@ -54,6 +64,7 @@ export const DEFAULT_INPUT_AIDS: InputAids = {
   userOrigin: null,
   track: { points: [], wall: null },
   specialSnap: null,
+  activeLayer: null,
 };
 
 /**

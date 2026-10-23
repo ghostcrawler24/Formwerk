@@ -1030,10 +1030,14 @@ const MOCK_WALL_PRESETS: MockWallParameters = {
 };
 
 /**
- * The values of a new wall from `parameters`, like the core: a Layer, Assembly or Building
- * Material the mock lacks falls back, and `notice` says so in the core's words.
+ * The values of a new wall from `parameters`, like the core: a Layer missing among `layers`
+ * (the Layers of the mock) falls back to the first of them, an Assembly or Building Material
+ * the mock lacks falls back too, and `notice` says so in the core's words.
  */
-function newWallValues(parameters: readonly ParameterSetting[]): {
+function newWallValues(
+  parameters: readonly ParameterSetting[],
+  layers: readonly { value: string; label: string }[] = MOCK_LAYERS,
+): {
   values: MockWallParameters;
   notice: string | null;
 } {
@@ -1055,11 +1059,11 @@ function newWallValues(parameters: readonly ParameterSetting[]): {
         materialRef: null,
         assemblyRef: null,
       });
-    } else if (key === "layerRef" && missing(MOCK_LAYERS, key)) {
+    } else if (key === "layerRef" && layers.length > 0 && missing(layers, key)) {
       notices.push(
-        `Den Layer „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand liegt auf „${MOCK_LAYERS[0].label}“.`,
+        `Den Layer „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand liegt auf „${layers[0].label}“.`,
       );
-      values.layerRef = MOCK_LAYERS[0].value;
+      values.layerRef = layers[0].value;
     } else if (key === "materialRef" && missing(MOCK_MATERIALS, key)) {
       notices.push(
         `Den Baustoff „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand hat keinen Baustoff.`,
@@ -1260,7 +1264,7 @@ export class MockBackendClient implements BackendClient {
     }
     const { folder, project } = open;
     const { wallNumber, wallId: entityId } = this.#nextWall(folder, project);
-    const { values, notice } = newWallValues(wall.parameters);
+    const { values, notice } = newWallValues(wall.parameters, this.#layerOptions());
     const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
     const thickness =
       values.structure === "assembly" && assembly !== undefined
@@ -1353,7 +1357,11 @@ export class MockBackendClient implements BackendClient {
       referenceOffset: values.referenceSide === "free" ? (values.referenceOffset ?? null) : null,
     });
     const entries = this.#record({ name: "Wand anlegen", before: project, after: changed });
-    return accepted(this.#state(changed), entries, notice);
+    return accepted(
+      this.#state(changed),
+      entries,
+      this.#newWallsNotice(notice, [values.layerRef ?? MOCK_LAYERS[0].value]),
+    );
   }
 
   moveObjects(
@@ -1610,8 +1618,8 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * The parameter list of the wall like the kernel's, with the CAD Attributes of the mock
-   * ({@link MOCK_LAYERS}, {@link MOCK_MATERIALS}, {@link MOCK_ASSEMBLIES}) and the Storeys
-   * of the open project as options; an error for another tool, like the core.
+   * (its Layers and Surfaces now, {@link MOCK_MATERIALS}, {@link MOCK_ASSEMBLIES}) and the
+   * Storeys of the open project as options; an error for another tool, like the core.
    */
   parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
     const open = this.#openProject();
@@ -1625,7 +1633,10 @@ export class MockBackendClient implements BackendClient {
     const list = structuredClone(MOCK_WALL_PARAMETERS).map((parameter) =>
       parameter.kind === "storey" ? { ...parameter, options: storeys } : this.#forWalls(parameter),
     );
-    return Promise.resolve({ status: "ok", data: this.#withSurfaceOptions(list) });
+    return Promise.resolve({
+      status: "ok",
+      data: this.#withLayerOptions(this.#withSurfaceOptions(list)),
+    });
   }
 
   /** `parameter` of the wall with only the Assemblies for walls as options (#181). */
@@ -3289,7 +3300,9 @@ export class MockBackendClient implements BackendClient {
     const counter = this.#wallCounters.get(folder);
     const parameters = this.#parameters;
     const ids: string[] = [];
-    let notice: string | null = null;
+    // The first notice of a value that fell back, and the Layer of each wall.
+    let fallback: string | null = null;
+    const layers: (ParameterValue | null | undefined)[] = [];
     for (const [index, wall] of walls.entries()) {
       // Each wall back to the one before, and the last one to the first one: the mock
       // writes the connection back into the partner, which is there already.
@@ -3329,12 +3342,14 @@ export class MockBackendClient implements BackendClient {
           answer.data.report.slice(project.diagnostics.length),
         );
       }
-      notice ??= answer.data.notice ?? null;
+      const { values, notice } = newWallValues(wall.parameters, this.#layerOptions());
+      fallback ??= notice;
+      layers.push(values.layerRef ?? MOCK_LAYERS[0].value);
     }
     const changed = this.#openProject()?.project ?? project;
     this.#undoSteps = undoSteps;
     const entries = this.#record({ name: "Wände anlegen", before: project, after: changed });
-    return accepted(this.#state(changed), entries, notice);
+    return accepted(this.#state(changed), entries, this.#newWallsNotice(fallback, layers));
   }
 
   /**
@@ -3607,6 +3622,50 @@ export class MockBackendClient implements BackendClient {
     this.#folders.set(folder, { project: changed, workingChanges: true });
     const entries = this.#record({ name: "Kante krümmen", before: project, after: changed });
     return accepted(this.#state(changed), entries);
+  }
+
+  /** The Layers the mock has now, as options; a missing Layer falls back to the first (#177). */
+  #layerOptions(): { value: string; label: string }[] {
+    return this.#attributes.layer.map(({ id, values }) => ({
+      value: id,
+      label: String(values.name),
+    }));
+  }
+
+  /** `list` with the Layers the mock has now as the options of `layerRef` (#177). */
+  #withLayerOptions(list: ParameterDefinition[]): ParameterDefinition[] {
+    return list.map((parameter) =>
+      parameter.key === "layerRef" ? { ...parameter, options: this.#layerOptions() } : parameter,
+    );
+  }
+
+  /**
+   * The notice of „Wand anlegen“ and „Wände anlegen“ like the core's: `fallback`, the notice
+   * of the values that fell back, then, for the new walls on `layers` that lie on a hidden
+   * Layer (#177), „Die neue Wand liegt auf dem ausgeblendeten Layer „Möbel“ und ist nicht zu
+   * sehen.“ (for several „Die neuen Wände liegen … und sind …“); `null` without either.
+   */
+  #newWallsNotice(
+    fallback: string | null,
+    layers: readonly (ParameterValue | null | undefined)[],
+  ): string | null {
+    const hidden = layers.flatMap((layerRef) =>
+      this.#attributes.layer.filter(
+        (layer) => layer.id === layerRef && layer.values.visible === false,
+      ),
+    );
+    const names = [...new Set(hidden.map((layer) => `„${String(layer.values.name ?? "")}“`))];
+    const where =
+      names.length === 1
+        ? `dem ausgeblendeten Layer ${names[0]}`
+        : `den ausgeblendeten Layern ${names.join(", ")}`;
+    const notice =
+      hidden.length === 0
+        ? null
+        : hidden.length === 1
+          ? `Die neue Wand liegt auf ${where} und ist nicht zu sehen.`
+          : `Die neuen Wände liegen auf ${where} und sind nicht zu sehen.`;
+    return fallback === null ? notice : notice === null ? fallback : `${fallback} ${notice}`;
   }
 
   /** `list` with the Surfaces the mock has now as the options of each Surface field (#187). */

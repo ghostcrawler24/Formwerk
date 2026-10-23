@@ -1837,6 +1837,43 @@ body {
   grid-column: 2;
 }
 
+/* Mit der Markierung der aktiven Ebene (#177) steht ihr Knopf vor dem Namen, im Einzug des Namens. */
+.layer-row--active-marking {
+  grid-template-columns: 14px minmax(0, 1fr) repeat(3, 22px) 36px;
+}
+
+.layer-row--active-marking .layer-name {
+  padding-left: 0;
+}
+
+.layer-active {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--dim);
+  opacity: 0.45;
+  cursor: pointer;
+}
+
+.layer-active[aria-pressed="true"] {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.layer-active:hover {
+  opacity: 1;
+}
+
+.layer-active:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .layer-group.field-input {
   width: 36px;
   min-width: 0;

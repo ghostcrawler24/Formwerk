@@ -70,6 +70,8 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
       label: field.label,
       value: field.value,
       options: field.options,
+      readOnly: field.readOnly ?? false,
+      note: field.note ?? null,
     }),
     live: (field, latest) => ({
       ...field,

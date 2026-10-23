@@ -23,7 +23,9 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
  * Konstruktionsmethoden, see {@link methodField}), then the fields of {@link wallFields} for
  * the next wall it draws, from its Werkzeug-Voreinstellungen (see {@link presetSource}); a change
  * there saves the presets (`saveToolPresets`), changes nothing in the project and is no Undo
- * Step, and an error of the backend goes to `handleChange`. Otherwise, with exactly one component
+ * Step, and an error of the backend goes to `handleChange`; while the next wall takes the
+ * active Layer (#177), last the field „Layer“ with it, read only (see {@link activeLayerField}).
+ * Otherwise, with exactly one component
  * selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in the
  * units of the project; otherwise nothing. Its values come from the parameter list of the
  * wall and from `objectParameters`, loaded anew for every new scene, so the infobox follows
@@ -45,7 +47,10 @@ export function useWallInfobox({
 }: {
   selection: Selection;
   walls: readonly SceneWall[];
-  wallTool: Pick<WallTool, "presets" | "savePresets" | "method" | "chooseMethod"> | null;
+  wallTool: Pick<
+    WallTool,
+    "presets" | "savePresets" | "method" | "chooseMethod" | "activeLayer"
+  > | null;
   onChange: () => void;
   switchReferenceSide: () => void;
   handleChange: ChangeHandler;
@@ -84,7 +89,7 @@ export function useWallInfobox({
                 handleChange(saved);
               }
             },
-          })]
+          }), ...activeLayerField(presets, wallTool.activeLayer)]
       : wall === undefined || loaded === null
         ? []
         : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded, attributes }, format, {
@@ -116,6 +121,30 @@ function methodField(method: WallMethod, onChoose: (method: WallMethod) => void)
       }
     },
   };
+}
+
+/**
+ * The field „Layer“ of the next wall while it takes the active Layer `activeLayer` (#177):
+ * read only, the Layers of the project from the parameter list of `presets` as options (one
+ * the project lacks shows as an empty entry, the core falls back); none with `null`.
+ */
+function activeLayerField(presets: WallPresets, activeLayer: string | null): InfoboxField[] {
+  const layer = presets.list.find((parameter) => parameter.key === "layerRef");
+  if (activeLayer === null || layer === undefined) {
+    return [];
+  }
+  return [
+    {
+      kind: "choice",
+      id: "layer",
+      label: layer.label,
+      value: activeLayer,
+      options: layer.options,
+      readOnly: true,
+      note: "Aktive Ebene: im Panel „Ebenen“ wählen",
+      onChoose: () => undefined,
+    },
+  ];
 }
 
 /** The parameter list of the wall and the values of one wall, from the backend. */

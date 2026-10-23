@@ -248,8 +248,9 @@ export function Workspace({
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
  * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the snap palette, whose working
- * environment (Arbeitsumgebung) the dialog of that name and whose user origin the floor
- * plans change with `setInputAids`; `wallMethod` the Konstruktionsmethode of the wall tool of
+ * environment (Arbeitsumgebung) the dialog of that name, whose user origin the floor plans
+ * and whose active Layer the panel „Ebenen“ (#177) change with `setInputAids`; `wallMethod`
+ * the Konstruktionsmethode of the wall tool of
  * all floor plans, which they change with `setWallMethod`. The view shown hands its
  * selection to the panel *Suchen & Auswählen* through `selectionTargets`. `marquees` is the
  * Markierungsbereich of each floor plan by Storey ID, which it changes with `setMarquee`
@@ -560,6 +561,14 @@ function workspaceRegistrations({
           project={project}
           handleChange={handleChange}
           onEditLayer={(id) => setEditorStart({ kind: "layer", id })}
+          activeLayer={
+            inputAids.environment.layers.newOnActiveLayer
+              ? {
+                  chosen: inputAids.activeLayer,
+                  choose: (activeLayer) => setInputAids((aids) => ({ ...aids, activeLayer })),
+                }
+              : null
+          }
         />
       ),
     },

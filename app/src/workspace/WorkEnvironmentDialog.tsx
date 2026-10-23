@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import type { ProjectUnits } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { lengthSymbol, lengthText, parseLength, parseNumber, useUnits } from "./Units";
-import type { ConstructionGrid, WorkEnvironment } from "./WorkEnvironment";
+import type { ConstructionGrid, LayerEnvironment, WorkEnvironment } from "./WorkEnvironment";
 
 /** The id of the dialog „Arbeitsumgebung“ with the layout contract, and of its action. */
 export const WORK_ENVIRONMENT_DIALOG = "work-environment";
@@ -101,8 +101,9 @@ function environmentOf(
  * The dialog „Arbeitsumgebung“, registered as {@link WORK_ENVIRONMENT_DIALOG}: the settings of
  * the user for the session and every tab, not of the project. It sets the snap radius
  * (Fangradius, in pixels on the screen), the construction grid (Konstruktionsraster:
- * Hauptabstand and Nebenabstand in the length unit of the project, Drehwinkel in degrees)
- * and shows the angle list (Winkel-Liste) the direction snaps to with Shift; arithmetic in
+ * Hauptabstand and Nebenabstand in the length unit of the project, Drehwinkel in degrees),
+ * shows the angle list (Winkel-Liste) the direction snaps to with Shift and, in the group
+ * „Ebenen“, has the switch „Neue Bauteile auf die aktive Ebene“ (#177); arithmetic in
  * the fields counts. Everything stays in the dialog until OK; while a field holds no valid
  * value (a radius or spacing of 0 or less, text), it is marked and OK is
  * greyed out. OK hands the new working environment to `onChange` and closes the dialog;
@@ -120,9 +121,12 @@ export function WorkEnvironmentDialog({
   const units = useUnits();
   const [initial] = useState<WorkEnvironmentForm>(() => initialForm(environment, units));
   const [form, setForm] = useState<WorkEnvironmentForm>(initial);
+  // The group „Ebenen“ (#177): a switch, apart from the fields typed.
+  const [layers, setLayers] = useState<LayerEnvironment>(environment.layers);
   const close = () => contract.closeDialog(WORK_ENVIRONMENT_DIALOG);
   const values = valuesOf(environment, form, initial, units);
-  const changed = environmentOf(environment, values);
+  const typed = environmentOf(environment, values);
+  const changed = typed === null ? null : { ...typed, layers };
   const symbol = lengthSymbol(units);
   const field = (key: keyof WorkEnvironmentForm, label: string) => (
     <label className="parameter-field">
@@ -168,6 +172,19 @@ export function WorkEnvironmentDialog({
               <li key={angle}>{angle}°</li>
             ))}
           </ul>
+        </fieldset>
+        <fieldset className="parameter-group">
+          <legend>Ebenen</legend>
+          <label className="parameter-field">
+            <span>Neue Bauteile auf die aktive Ebene</span>
+            <input
+              type="checkbox"
+              aria-label="Neue Bauteile auf die aktive Ebene"
+              title="Jede neue Wand kommt auf den Layer, den das Panel „Ebenen“ als aktive Ebene markiert, statt auf den ihrer Werkzeug-Voreinstellung"
+              checked={layers.newOnActiveLayer}
+              onChange={(event) => setLayers({ ...layers, newOnActiveLayer: event.target.checked })}
+            />
+          </label>
         </fieldset>
       </div>
       <div className="dialog-buttons">

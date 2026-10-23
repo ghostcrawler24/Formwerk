@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { CadAttributeEdit, ChangeStatus, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
+import { activeLayerOf, type ActiveLayerMarking } from "./ActiveLayer";
 import { ATTRIBUTE_EDITORS } from "./AttributeEditor";
 import type { ChangeHandler } from "./Changes";
 import { useCadAttributes } from "./FindSelectPanel";
@@ -54,17 +55,29 @@ const LAYER_EDITOR = ATTRIBUTE_EDITORS.find((editor) => editor.kind === "layer")
  * `handleChange`. While the core works on one change, another click sends nothing.
  *
  * It offers the command „Ebenen“ in the menu „Attribute“, which shows the panel (and its
- * side, if hidden) and goes to its first button. The Layer Combinations (#176) and the
- * active Layer (#177) come as parts of their own below the tree and in its rows.
+ * side, if hidden) and goes to its first button. The Layer Combinations (#176) come as a
+ * part of their own below the tree.
+ *
+ * While the switch „Neue Bauteile auf die aktive Ebene“ of the Arbeitsumgebung is on
+ * (`activeLayer`, #177), each Layer has a marking before its name, pressed at the active
+ * Layer: the one chosen, or without one the first Layer of the project. A click on the
+ * marking of another Layer makes it active, for the session; it goes neither to the backend
+ * nor into the history. With the switch off, no Layer is marked.
  */
 export function LayersPanel({
   project,
   handleChange,
   onEditLayer,
+  activeLayer,
 }: {
   project: ProjectState;
   handleChange: ChangeHandler;
   onEditLayer: (layerId: string) => void;
+  /**
+   * The marking of the active Layer (#177) while the switch „Neue Bauteile auf die aktive
+   * Ebene“ is on; `null` with it off, then no Layer is marked.
+   */
+  activeLayer: ActiveLayerMarking | null;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -77,6 +90,16 @@ export function LayersPanel({
   });
   const attributes = useCadAttributes(project);
   const layers = panelLayers(attributes.find((list) => list.kind === "layer"));
+  const active: ActiveRow | null =
+    activeLayer === null
+      ? null
+      : {
+          id: activeLayerOf(
+            activeLayer.chosen,
+            layers.map((layer) => layer.id),
+          ),
+          choose: activeLayer.choose,
+        };
   const sending = useRef(false);
 
   /** Sends `edits` as „Attribute ändern“ named `stepName`; gives the status of the change. */
@@ -104,6 +127,7 @@ export function LayersPanel({
             onEditLayer(layerId);
             contract.openDialog(LAYER_EDITOR);
           }}
+          active={active}
         />
       </ul>
       <div className="layers-buttons">
@@ -125,12 +149,22 @@ export function LayersPanel({
   );
 }
 
-/** What the rows of the tree get: all Layers, how to send a change and to edit a Layer. */
+/**
+ * What the rows of the tree get: all Layers, how to send a change and to edit a Layer, and
+ * the active Layer to mark (`null` while the option is off).
+ */
 interface RowProps {
   readonly layers: readonly PanelLayer[];
   readonly depth: number;
   readonly send: (edits: CadAttributeEdit[]) => Promise<ChangeStatus | null>;
   readonly onEdit: (layerId: string) => void;
+  readonly active: ActiveRow | null;
+}
+
+/** The active Layer (#177) as the rows mark it, and how a click makes another one active. */
+interface ActiveRow {
+  readonly id: string | null;
+  readonly choose: (layerId: string) => void;
 }
 
 /** The subfolders of `folder`, then its Layers, as items of the tree. */
@@ -148,7 +182,14 @@ function FolderContents({ folder, ...props }: RowProps & { readonly folder: Laye
 }
 
 /** A folder: its name to fold it in and out, Auge and Schloss for all its Layers. */
-function FolderItem({ folder, layers, depth, send, onEdit }: RowProps & { folder: LayerFolder }) {
+function FolderItem({
+  folder,
+  layers,
+  depth,
+  send,
+  onEdit,
+  active,
+}: RowProps & { folder: LayerFolder }) {
   const [expanded, setExpanded] = useState(true);
   const members = layersIn(layers, folder.path);
   const label = `Ordner ${folder.name}`;
@@ -185,6 +226,7 @@ function FolderItem({ folder, layers, depth, send, onEdit }: RowProps & { folder
             depth={depth + 1}
             send={send}
             onEdit={onEdit}
+            active={active}
           />
         </ul>
       ) : null}
@@ -192,8 +234,11 @@ function FolderItem({ folder, layers, depth, send, onEdit }: RowProps & { folder
   );
 }
 
-/** A Layer: its name, the three switches and the Verschneidungsgruppe. */
-function LayerItem({ layer, depth, send, onEdit }: RowProps & { layer: PanelLayer }) {
+/**
+ * A Layer: its name, the three switches and the Verschneidungsgruppe; while the option is on,
+ * before the name the marking of the active Layer (#177).
+ */
+function LayerItem({ layer, depth, send, onEdit, active }: RowProps & { layer: PanelLayer }) {
   const switches: readonly LayerSwitch[] = ["visible", "locked", "wireframe"];
   return (
     <li
@@ -206,7 +251,13 @@ function LayerItem({ layer, depth, send, onEdit }: RowProps & { layer: PanelLaye
         }
       }}
     >
-      <div className="layer-row" style={depthStyle(depth)}>
+      <div
+        className={active === null ? "layer-row" : "layer-row layer-row--active-marking"}
+        style={depthStyle(depth)}
+      >
+        {active === null ? null : (
+          <ActiveMarking layer={layer} active={active.id === layer.id} choose={active.choose} />
+        )}
         <span className="layer-name" title="Doppelklick: im Layer-Editor bearbeiten">
           {layer.name}
         </span>
@@ -222,6 +273,42 @@ function LayerItem({ layer, depth, send, onEdit }: RowProps & { layer: PanelLaye
         <GroupField layer={layer} send={send} />
       </div>
     </li>
+  );
+}
+
+/**
+ * The marking of the active Layer at `layer` (#177), `aria-pressed` whether it is the active
+ * one; a click on it makes it the active Layer, for the session and without the backend.
+ */
+function ActiveMarking({
+  layer,
+  active,
+  choose,
+}: {
+  layer: PanelLayer;
+  active: boolean;
+  choose: (layerId: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="layer-active"
+      aria-label={`Aktive Ebene: ${layer.name}`}
+      title={active ? "Aktive Ebene: neue Bauteile kommen hierher" : "Zur aktiven Ebene machen"}
+      aria-pressed={active}
+      onClick={() => choose(layer.id)}
+    >
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+        <circle
+          cx="5"
+          cy="5"
+          r="3.5"
+          fill={active ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+      </svg>
+    </button>
   );
 }
 

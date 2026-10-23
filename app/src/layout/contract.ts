@@ -278,4 +278,10 @@ export interface InfoboxChoiceField {
    * `value` until the promise settles and sends nothing more, then the value of the project.
    */
   readonly onChoose: (value: string) => void | Promise<void>;
+  /**
+   * Whether it cannot be changed here, it only shows `value`; `note` then says why, e.g.
+   * „Aktive Ebene der Arbeitsumgebung“.
+   */
+  readonly readOnly?: boolean;
+  readonly note?: string;
 }

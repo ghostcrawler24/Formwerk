@@ -146,8 +146,10 @@ function CycleField({ field }: { field: InfoboxCycleField }) {
  * more is chosen meanwhile; then, and whenever the value of the project changes, the field
  * shows that value again. A value of the project that is no option shows as an empty entry.
  * Options with a preview make it the choice with preview of the parameter list (#186).
+ * A field with `readOnly` is greyed out and only shows its value, `note` as its title.
  */
 function ChoiceField({ field }: { field: InfoboxChoiceField }) {
+  const noteId = useId();
   // What was chosen; `null` while the field shows the value of the project.
   const [chosen, setChosen] = useState<string | null>(null);
   const [lastShown, setLastShown] = useState(field.value);
@@ -191,6 +193,9 @@ function ChoiceField({ field }: { field: InfoboxChoiceField }) {
       <select
         className="field-input infobox-choice"
         aria-label={field.label}
+        aria-describedby={field.note === undefined ? undefined : noteId}
+        disabled={field.readOnly}
+        title={field.note}
         value={chosen ?? field.value}
         onChange={(event) => void choose(event.target.value)}
       >
@@ -201,6 +206,11 @@ function ChoiceField({ field }: { field: InfoboxChoiceField }) {
           </option>
         ))}
       </select>
+      {field.note === undefined ? null : (
+        <span id={noteId} hidden>
+          {field.note}
+        </span>
+      )}
     </label>
   );
 }
