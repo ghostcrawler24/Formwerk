@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 
-import type { AiAccount, AiKeyCheck } from "../backend/BackendClient";
+import type { AiAccount, AiKeyCheck, AiProviderInfo } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { maskedKey, useAiAccounts, type AiAccounts } from "./AiAccounts";
+import { useAiProviders, type AiProviders } from "./AiModels";
 
 /** The id of the dialog „Konten“ with the layout contract, and of its action. */
 export const ACCOUNTS_DIALOG = "accounts";
@@ -33,12 +34,13 @@ export function useAccountsAction(): void {
  * „Prüfen“, which sends the provider a short request and shows ✓ or ✗ with the message of
  * the kind of failure. The key goes to the backend and into the keychain of the operating
  * system and never comes back. Every change takes place at once; „Schließen“ and Escape close
- * the dialog. Further sections follow the keys: the standard model per provider (#220),
- * usage and prices (#231).
+ * the dialog. Further sections follow the keys: the standard model per provider (#220, see
+ * {@link DefaultModels}), usage and prices (#231).
  */
 export function AccountsDialog() {
   const contract = useLayoutContract();
   const accounts = useAiAccounts();
+  const models = useAiProviders();
   return (
     <div className="dialog-form accounts-form">
       <section className="accounts-section" aria-label="API-Keys">
@@ -50,6 +52,7 @@ export function AccountsDialog() {
           <AccountKey key={account.provider} account={account} accounts={accounts} />
         ))}
       </section>
+      <DefaultModels models={models} />
       {accounts.error === null ? null : (
         <p className="dialog-refusal" role="alert">
           {accounts.error}
@@ -60,6 +63,83 @@ export function AccountsDialog() {
           Schließen
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The section „Standardmodelle“ (#220): per provider the model a new chat starts with. The
+ * field offers the models of the provider's adapter and takes any other name; „Übernehmen“
+ * sets it, „Zurücksetzen“ takes the choice back, so the adapter's standard model counts
+ * again. It lies in the user-local folder, never in the project.
+ */
+function DefaultModels({ models }: { models: AiProviders }) {
+  if (models.providers.length === 0) {
+    return null;
+  }
+  return (
+    <section className="accounts-section" aria-label="Standardmodelle">
+      <h3 className="accounts-heading">Standardmodelle</h3>
+      {models.providers.map((provider) => (
+        <DefaultModel key={provider.id} provider={provider} models={models} />
+      ))}
+    </section>
+  );
+}
+
+/** The row of one provider in the section „Standardmodelle“. */
+function DefaultModel({ provider, models }: { provider: AiProviderInfo; models: AiProviders }) {
+  // What the user typed; `null`: the standard model as the core has it.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const shown = draft ?? provider.defaultModel;
+  const list = `accounts-models-${provider.id}`;
+
+  async function set(model: string | null) {
+    const message = await models.setDefaultModel(provider.id, model);
+    setRefusal(message);
+    if (message === null) {
+      setDraft(null);
+    }
+  }
+
+  return (
+    <div role="group" aria-label={`Standardmodell ${provider.name}`} className="accounts-default-model">
+      <span className="accounts-default-model-name">{provider.name}</span>
+      <input
+        className="field-input"
+        aria-label={`Standardmodell für ${provider.name}`}
+        list={list}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="Standardmodell des Anbieters"
+        value={shown}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <datalist id={list}>
+        {provider.models.map((model) => (
+          <option key={model.id} value={model.id} label={model.name} />
+        ))}
+      </datalist>
+      <button
+        type="button"
+        className="btn"
+        disabled={draft === null || draft === provider.defaultModel}
+        onClick={() => void set(draft)}
+      >
+        Übernehmen
+      </button>
+      <button type="button" className="btn" onClick={() => void set(null)}>
+        Zurücksetzen
+      </button>
+      {provider.modelsAsOf === "" ? null : (
+        <p className="accounts-default-model-note">Modellliste vom {provider.modelsAsOf}</p>
+      )}
+      {refusal === null ? null : (
+        <p className="dialog-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
     </div>
   );
 }

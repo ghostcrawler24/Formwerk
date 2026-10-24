@@ -54,6 +54,7 @@ import type { AiAccess, ComponentEntry } from "./bindings";
 import type { AiOrder, AiOrderEnded } from "./bindings";
 import type { AiAccount, AiKeyCheck } from "./bindings";
 import type { AiDecision, AiOpenSet } from "./bindings";
+import type { AiChatRecord, AiProviderInfo } from "./bindings";
 
 export type {
   AllStoreysScene,
@@ -113,6 +114,7 @@ export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStat
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
 export type { AiAccount, AiKeyCheck } from "./bindings";
 export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
+export type { AiChatRecord, AiModel, AiProviderInfo } from "./bindings";
 
 /**
  * The only connection between the UI and the core: every component that reads data or
@@ -683,4 +685,35 @@ export interface BackendClient {
     numbers: number[],
     decision: AiDecision,
   ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * The AI providers in their order (#220), each with the models its adapter ships
+   * (`models`: ID, name, whether it reads pictures and PDFs; the standard model first), the
+   * day of that list (`modelsAsOf`) and the model a new chat starts with (`defaultModel`: the
+   * one set in *Konten*, else the first of the list, empty for a provider without a list).
+   */
+  aiProviders(): Promise<AiProviderInfo[]>;
+
+  /**
+   * Sets the standard model of the provider `provider` (#220) to `model`, any name, or `null`
+   * for the standard model of the adapter; it lies in the user-local folder, never in the
+   * project. Answers with the provider. An error for an unknown provider.
+   */
+  setDefaultModel(
+    provider: string,
+    model: string | null,
+  ): Promise<Result<AiProviderInfo, ErrorMessage>>;
+
+  /**
+   * The saved chat of the open project (#220): its lines and the provider and model chosen,
+   * empty if there is none. It lies in the user-local folder, never in the project. An
+   * error without an open project.
+   */
+  aiChat(): Promise<Result<AiChatRecord, ErrorMessage>>;
+
+  /**
+   * Saves `chat` as the chat of the open project, in place of the one before; an empty one
+   * is *Neuer Chat*. An error without an open project.
+   */
+  saveAiChat(chat: AiChatRecord): Promise<Result<null, ErrorMessage>>;
 }

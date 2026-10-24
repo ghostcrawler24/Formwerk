@@ -1,10 +1,13 @@
 import type {
   AiAccount,
   AiChatLine,
+  AiChatRecord,
   AiKeyCheck,
+  AiModel,
   AiOrderEnd,
   AiOrderEnded,
   AiOrderStatus,
+  AiProviderInfo,
   ErrorMessage,
   Result,
 } from "./bindings";
@@ -16,6 +19,18 @@ export interface MockAiState {
   replies?: MockAiReply[];
   /** The accounts with providers that take a key (#218), in order; left out, none. */
   accounts?: MockAiAccount[];
+  /** The providers with the models their adapters ship (#220), in order; left out, none. */
+  providers?: MockAiProvider[];
+}
+
+/** A provider of the mock's AI (#220), as the core lists it. */
+export interface MockAiProvider {
+  id: string;
+  name: string;
+  /** The models of its adapter, the standard model first; left out, none. */
+  models?: AiModel[];
+  /** The day of that list, `YYYY-MM-DD`; left out, empty. */
+  modelsAsOf?: string;
 }
 
 /** An account of the mock's AI (#218), with the key the core would keep in the keychain. */
@@ -84,10 +99,63 @@ export class MockAi {
   #openSet: AiOpenSet | null = null;
   #accepted = new Set<number>();
   readonly #accounts: MockAiAccount[];
+  readonly #providers: MockAiProvider[];
+  // The standard models the user set, by provider (#220), and the chats, by project folder.
+  readonly #defaultModels = new Map<string, string>();
+  readonly #chats = new Map<string, AiChatRecord>();
 
   constructor(state: MockAiState = {}) {
     this.#replies = [...(state.replies ?? [])];
     this.#accounts = (state.accounts ?? []).map((account) => ({ ...account }));
+    this.#providers = (state.providers ?? []).map((provider) => ({ ...provider }));
+  }
+
+  /** The providers as the core lists them, with the standard model of each. */
+  providers(): AiProviderInfo[] {
+    return this.#providers.map((provider) => this.#shownProvider(provider));
+  }
+
+  /** Sets the standard model of `provider`; `null` or a blank name takes it back. */
+  setDefaultModel(provider: string, model: string | null): Result<AiProviderInfo, ErrorMessage> {
+    const known = this.#providers.find((other) => other.id === provider);
+    if (known === undefined) {
+      return { status: "error", error: { message: `Den KI-Anbieter „${provider}“ gibt es nicht.` } };
+    }
+    const name = model?.trim() ?? "";
+    if (name === "") {
+      this.#defaultModels.delete(provider);
+    } else {
+      this.#defaultModels.set(provider, name);
+    }
+    return { status: "ok", data: this.#shownProvider(known) };
+  }
+
+  /** The saved chat of the project in `folder`; an empty one if there is none. */
+  chat(folder: string | null): Result<AiChatRecord, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    return { status: "ok", data: structuredClone(this.#chats.get(folder) ?? { lines: [] }) };
+  }
+
+  /** Saves `chat` as the chat of the project in `folder`. */
+  saveChat(folder: string | null, chat: AiChatRecord): Result<null, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    this.#chats.set(folder, structuredClone(chat));
+    return { status: "ok", data: null };
+  }
+
+  #shownProvider(provider: MockAiProvider): AiProviderInfo {
+    const models = provider.models ?? [];
+    return {
+      id: provider.id,
+      name: provider.name,
+      models: structuredClone(models),
+      modelsAsOf: provider.modelsAsOf ?? "",
+      defaultModel: this.#defaultModels.get(provider.id) ?? models[0]?.id ?? "",
+    };
   }
 
   /** The accounts as the core shows them: whether a key is set and its last four characters. */

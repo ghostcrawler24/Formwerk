@@ -149,5 +149,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ai_commands::check_ai_key,
             approval_commands::ai_open_set,
             approval_commands::decide_ai_entries,
+            ai_commands::ai_providers,
+            ai_commands::set_default_model,
+            ai_commands::ai_chat,
+            ai_commands::save_ai_chat,
         ])
 }

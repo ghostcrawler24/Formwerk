@@ -27,6 +27,7 @@ import { commands, type AiAccess, type ComponentEntry } from "./bindings";
 import { events, type AiOrder, type AiOrderEnded } from "./bindings";
 import type { AiAccount, AiKeyCheck } from "./bindings";
 import type { AiDecision, AiOpenSet } from "./bindings";
+import type { AiChatRecord, AiProviderInfo } from "./bindings";
 
 /**
  * {@link BackendClient} of the desktop app: calls the commands of the Rust side through
@@ -262,5 +263,24 @@ export class TauriBackendClient implements BackendClient {
     decision: AiDecision,
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.decideAiEntries(numbers, decision);
+  }
+
+  aiProviders(): Promise<AiProviderInfo[]> {
+    return commands.aiProviders();
+  }
+
+  setDefaultModel(
+    provider: string,
+    model: string | null,
+  ): Promise<Result<AiProviderInfo, ErrorMessage>> {
+    return commands.setDefaultModel(provider, model);
+  }
+
+  aiChat(): Promise<Result<AiChatRecord, ErrorMessage>> {
+    return commands.aiChat();
+  }
+
+  saveAiChat(chat: AiChatRecord): Promise<Result<null, ErrorMessage>> {
+    return commands.saveAiChat(chat);
   }
 }

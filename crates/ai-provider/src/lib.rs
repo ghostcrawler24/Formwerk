@@ -31,6 +31,37 @@ pub trait AiProvider: Send + Sync {
     fn key_use(&self) -> KeyUse {
         KeyUse::NotUsed
     }
+
+    /// The models the adapter ships (#220), the standard model first; left out, none (the
+    /// scripted fake has no choice). A model not in the list can still be named in an
+    /// [`AiRequest`]: the provider decides whether it knows it.
+    fn models(&self) -> ModelList {
+        ModelList::default()
+    }
+}
+
+/// The models an adapter ships, with the day the list was last checked against the
+/// provider's documentation: providers add and retire models, so the list ages.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModelList {
+    /// The day of the last check, `YYYY-MM-DD`.
+    pub as_of: String,
+    /// The models, the standard model (the one a new chat starts with) first.
+    pub models: Vec<ModelInfo>,
+}
+
+/// A model of a provider as the chat head offers it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelInfo {
+    /// The provider's ID of the model, e.g. `claude-sonnet-5-5`; what [`AiRequest::model`]
+    /// carries.
+    pub id: String,
+    /// The name for the user, e.g. „Claude Sonnet 5.5“.
+    pub name: String,
+    /// Whether the model reads pictures.
+    pub images: bool,
+    /// Whether the model reads PDFs.
+    pub pdfs: bool,
 }
 
 /// Whether a provider takes an API key.

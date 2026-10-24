@@ -78,6 +78,9 @@ pub enum AiOrderStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AiChatLine {
+    /// What the user wrote, shown on the right. An order never adds it: the UI puts it in
+    /// front of the lines of the order, and it is part of the saved chat (#220).
+    User { text: String },
     /// A text of the AI, shown on the left.
     Ai { text: String },
     /// A line of the system: something done (`ok`, ✓) or failed (✗), e.g. a tool the AI

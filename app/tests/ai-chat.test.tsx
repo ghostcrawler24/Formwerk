@@ -98,7 +98,7 @@ test("Enter sends the message, Shift+Enter breaks the line; the user stands righ
   fireEvent.change(input(), { target: { value: "Wie dick ist\n#wall-001?" } });
   expect(fireEvent.keyDown(input(), { key: "Enter" })).toBe(false);
 
-  expect(send).toHaveBeenCalledExactlyOnceWith({ text: "Wie dick ist\n#wall-001?", mode: "ask" });
+  expect(send).toHaveBeenCalledExactlyOnceWith({ text: "Wie dick ist\n#wall-001?", mode: "approval" });
   expect(input()).toHaveValue("");
   await waitFor(() => expect(lines()).toHaveLength(4));
   expect(lines()).toEqual([

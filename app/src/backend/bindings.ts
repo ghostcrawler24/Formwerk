@@ -726,6 +726,50 @@ async decideAiEntries(numbers: number[], decision: AiDecision) : Promise<Result<
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The AI providers with the models their adapters ship and their standard model (#220),
+ * for the head of the chat and *Konten*.
+ */
+async aiProviders() : Promise<AiProviderInfo[]> {
+    return await TAURI_INVOKE("ai_providers");
+},
+/**
+ * Sets the standard model of the provider `provider` (#220), any model name; without a
+ * name (`null`) the standard model of the adapter counts again. It lies in the user-local
+ * folder, never in the project. Answers with the provider.
+ */
+async setDefaultModel(provider: string, model: string | null) : Promise<Result<AiProviderInfo, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_default_model", { provider, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The saved chat of the open project (#220), empty if there is none. It lies in the
+ * user-local folder, never in the project.
+ */
+async aiChat() : Promise<Result<AiChatRecord, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_chat") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves `chat` as the chat of the open project, in place of the one before (#220); an
+ * empty one is *Neuer Chat*.
+ */
+async saveAiChat(chat: AiChatRecord) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_ai_chat", { chat }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -789,6 +833,11 @@ keyEnd: string }
  */
 export type AiChatLine = 
 /**
+ * What the user wrote, shown on the right. An order never adds it: the UI puts it in
+ * front of the lines of the order, and it is part of the saved chat (#220).
+ */
+{ kind: "user"; text: string } | 
+/**
  * A text of the AI, shown on the left.
  */
 { kind: "ai"; text: string } | 
@@ -807,6 +856,24 @@ export type AiChatLine =
  * (#218): the chat offers the way to *Einstellungen › Konten* with it.
  */
 { kind: "account"; text: string }
+/**
+ * The chat of a project as it is saved: its lines and the choice of provider and model that
+ * was current. The AI Interaction Mode is not kept: a chat from before starts in the
+ * Approval Mode, so Full Access is never on by itself.
+ */
+export type AiChatRecord = { 
+/**
+ * The ID of the provider chosen for the chat; left out: the first one.
+ */
+provider?: string | null; 
+/**
+ * The model chosen for the chat; left out: the standard model of the provider.
+ */
+model?: string | null; 
+/**
+ * The lines, the oldest first; none for a new chat.
+ */
+lines: AiChatLine[] }
 /**
  * The decision of the user over entries of the open AI Change Set.
  */
@@ -870,6 +937,26 @@ export type AiMode =
  * rejected each entry ([`crate::Orchestrator::decide_ai_entries`]).
  */
 "approval"
+/**
+ * A model of a provider.
+ */
+export type AiModel = { 
+/**
+ * The provider's ID of the model; what an order names.
+ */
+id: string; 
+/**
+ * The name for the user.
+ */
+name: string; 
+/**
+ * Whether the model reads pictures.
+ */
+images: boolean; 
+/**
+ * Whether the model reads PDFs.
+ */
+pdfs: boolean }
 /**
  * An entry of the open AI Change Set not yet decided.
  */
@@ -1006,6 +1093,33 @@ allStoreysScene: AllStoreysScene }
  * What the entries of an open AI Change Set do to a component, as the preview marks it.
  */
 export type AiProposed = "created" | "updated" | "deleted"
+/**
+ * A provider as the chat head and *Konten* show it: its models and its standard model.
+ */
+export type AiProviderInfo = { 
+/**
+ * The ID of the provider, e.g. `claude`.
+ */
+id: string; 
+/**
+ * Its name for the user, e.g. „Claude“.
+ */
+name: string; 
+/**
+ * The models its adapter ships, the adapter's standard model first; none for a
+ * provider without a choice. Another model name can be typed in.
+ */
+models: AiModel[]; 
+/**
+ * The day the list of models was last checked, `YYYY-MM-DD`; empty without a list.
+ */
+modelsAsOf: string; 
+/**
+ * The model a new chat starts with: the one the user set in *Konten*, else the first of
+ * the list; empty if there is neither (an order then names no model, and the provider
+ * takes its own).
+ */
+defaultModel: string }
 /**
  * An entry of an AI Change Set as the chat shows it.
  */

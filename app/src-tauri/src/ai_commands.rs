@@ -13,7 +13,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use application_orchestrator::ai::{
-    AiAccount, AiCancel, AiKeyCheck, AiOrder, AiOrderEnd, check_ai_key as check_key, run_ai_order,
+    AiAccount, AiCancel, AiChatRecord, AiKeyCheck, AiOrder, AiOrderEnd, AiProviderInfo,
+    check_ai_key as check_key, run_ai_order,
 };
 use application_orchestrator::{ErrorMessage, Orchestrator};
 use serde::{Deserialize, Serialize};
@@ -132,6 +133,50 @@ pub async fn check_ai_key(app: AppHandle, provider: String) -> AiKeyCheck {
             message: "Die Prüfung ist fehlgeschlagen.".to_string(),
         },
     }
+}
+
+/// The AI providers with the models their adapters ship and their standard model (#220),
+/// for the head of the chat and *Konten*.
+#[tauri::command]
+#[specta::specta]
+pub fn ai_providers(orchestrator: State<'_, Mutex<Orchestrator>>) -> Vec<AiProviderInfo> {
+    lock(&orchestrator).ai_providers()
+}
+
+/// Sets the standard model of the provider `provider` (#220), any model name; without a
+/// name (`null`) the standard model of the adapter counts again. It lies in the user-local
+/// folder, never in the project. Answers with the provider.
+#[tauri::command]
+#[specta::specta]
+pub fn set_default_model(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    provider: String,
+    model: Option<String>,
+) -> Result<AiProviderInfo, ErrorMessage> {
+    lock(&orchestrator)
+        .set_default_model(&provider, model.as_deref())
+        .map_err(ErrorMessage::from)
+}
+
+/// The saved chat of the open project (#220), empty if there is none. It lies in the
+/// user-local folder, never in the project.
+#[tauri::command]
+#[specta::specta]
+pub fn ai_chat(orchestrator: State<'_, Mutex<Orchestrator>>) -> Result<AiChatRecord, ErrorMessage> {
+    lock(&orchestrator).ai_chat().map_err(ErrorMessage::from)
+}
+
+/// Saves `chat` as the chat of the open project, in place of the one before (#220); an
+/// empty one is *Neuer Chat*.
+#[tauri::command]
+#[specta::specta]
+pub fn save_ai_chat(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    chat: AiChatRecord,
+) -> Result<(), ErrorMessage> {
+    lock(&orchestrator)
+        .save_ai_chat(&chat)
+        .map_err(ErrorMessage::from)
 }
 
 /// The orchestrator for one command, as in `commands.rs`.

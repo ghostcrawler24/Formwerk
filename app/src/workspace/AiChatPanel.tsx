@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { AiSetEntry, ChangeOperation, ProjectState } from "../backend/BackendClient";
+import type { AiMode, AiSetEntry, ChangeOperation, ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
 import { maskedKey, useAiAccounts } from "./AiAccounts";
-import { useAiChat, type ChatLine } from "./AiChat";
+import { useAiChat, type AiChat, type ChatLine } from "./AiChat";
+import { modelNote } from "./AiModels";
 import { useAiOpenSet } from "./AiOpenSet";
 import { AiProposals } from "./AiProposals";
 import {
@@ -155,6 +156,7 @@ export function AiChatPanel({
 
   return (
     <div className="ai-chat">
+      <AiChatHead chat={chat} />
       <AiConnection />
       <ChatLines
         lines={chat.lines}
@@ -280,6 +282,82 @@ export function AiChatPanel({
           Senden
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The AI Interaction Modes the head offers, with the names the user knows. */
+const MODES: readonly { value: AiMode; label: string }[] = [
+  { value: "ask", label: "Ask" },
+  { value: "approval", label: "Approval" },
+  { value: "fullAccess", label: "Full Access" },
+];
+
+/**
+ * The head of the chat (#220): the provider, the model and the mode, independent of each
+ * other. The model is a field with the models of the provider's adapter to pick from; any
+ * other name can be typed, and the note beside it says what the model reads (pictures,
+ * PDFs) or that the name is the user's own. Provider and model are left out while there is
+ * no provider to choose. The mode „Full Access“ is red, as the AI then changes the project
+ * without asking. *Neuer Chat* empties the chat and starts with the standard model in the
+ * Approval Mode.
+ */
+function AiChatHead({ chat }: { chat: AiChat }) {
+  const provider = chat.providers.find((other) => other.id === chat.provider);
+  return (
+    <div className="ai-chat-head">
+      {chat.providers.length > 0 ? (
+        <>
+          <select
+            className="field-input ai-chat-provider"
+            aria-label="Anbieter"
+            value={chat.provider ?? ""}
+            onChange={(event) => chat.setProvider(event.target.value)}
+          >
+            {chat.providers.map((other) => (
+              <option key={other.id} value={other.id}>
+                {other.name}
+              </option>
+            ))}
+          </select>
+          <input
+            className="field-input ai-chat-model"
+            aria-label="Modell"
+            list="ai-chat-models"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Standardmodell des Anbieters"
+            title={
+              provider === undefined || provider.modelsAsOf === ""
+                ? undefined
+                : `Modellliste vom ${provider.modelsAsOf}; ein anderer Name kann eingetragen werden`
+            }
+            value={chat.model}
+            onChange={(event) => chat.setModel(event.target.value)}
+          />
+          <datalist id="ai-chat-models">
+            {provider?.models.map((model) => (
+              <option key={model.id} value={model.id} label={model.name} />
+            ))}
+          </datalist>
+          <span className="ai-chat-model-note">{modelNote(provider, chat.model)}</span>
+        </>
+      ) : null}
+      <select
+        className={`field-input ai-chat-mode${chat.mode === "fullAccess" ? " ai-chat-mode-full-access" : ""}`}
+        aria-label="Modus"
+        value={chat.mode}
+        onChange={(event) => chat.setMode(event.target.value as AiMode)}
+      >
+        {MODES.map((mode) => (
+          <option key={mode.value} value={mode.value}>
+            {mode.label}
+          </option>
+        ))}
+      </select>
+      <button type="button" className="btn ai-chat-new" onClick={chat.newChat}>
+        Neuer Chat
+      </button>
     </div>
   );
 }

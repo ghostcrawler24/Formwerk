@@ -2696,3 +2696,51 @@ button.ai-ref-link:hover {
   color: var(--dim);
   font-size: 11px;
 }
+
+/* Modellwahl im Kopf des Chats (#220): Anbieter, Modell und Modus; Full Access in --danger. */
+.ai-chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-chat-model {
+  flex: 1 1 10em;
+  min-width: 0;
+}
+
+.ai-chat-model-note {
+  color: var(--dim);
+  font-size: 0.85em;
+}
+
+.ai-chat-mode-full-access {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  font-weight: 600;
+}
+
+.ai-chat-new {
+  margin-left: auto;
+}
+
+/* Standardmodelle in Konten (#220). */
+.accounts-default-model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.accounts-default-model-name {
+  min-width: 6em;
+}
+
+.accounts-default-model-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.85em;
+}

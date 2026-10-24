@@ -1,22 +1,58 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { AiChatLine, AiOrderEnd, ProjectState } from "../backend/BackendClient";
+import type {
+  AiChatLine,
+  AiMode,
+  AiOrder,
+  AiOrderEnd,
+  AiProviderInfo,
+  ProjectState,
+} from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAiProviders } from "./AiModels";
 import type { SelectionTargets } from "./SelectionTarget";
 
 /** A line of the chat: what the user wrote, or a line an order added. */
-export type ChatLine = { readonly kind: "user"; readonly text: string } | AiChatLine;
+export type ChatLine = AiChatLine;
 
-/** The chat of the panel „KI“: its lines and whether an order is running. */
+/** The AI Interaction Mode a new chat starts in. */
+export const START_MODE: AiMode = "approval";
+
+/** The chat of the panel „KI“: its lines, its choice of provider, model and mode. */
 export interface AiChat {
   /** The lines, the oldest first. */
   readonly lines: readonly ChatLine[];
   /** Whether an order is running. */
   readonly working: boolean;
-  /** Sends `text` as an order in the mode Ask; nothing while an order is running. */
+  /** The providers the chat can choose from, with their models. */
+  readonly providers: readonly AiProviderInfo[];
+  /** The ID of the provider chosen; `null` while there is none to choose. */
+  readonly provider: string | null;
+  /** The model chosen, any name; empty for the provider's own standard. */
+  readonly model: string;
+  /** The AI Interaction Mode chosen. */
+  readonly mode: AiMode;
+  /** Chooses the provider `id`; the model becomes its standard model. */
+  setProvider(id: string): void;
+  /** Chooses the model `name`, one of the provider's list or any other. */
+  setModel(name: string): void;
+  /** Chooses the AI Interaction Mode. */
+  setMode(mode: AiMode): void;
+  /**
+   * *Neuer Chat*: empties the chat and starts it with the standard model of the provider
+   * chosen, in the Approval Mode. A running order is cancelled.
+   */
+  newChat(): void;
+  /** Sends `text` as an order with the choice; nothing while an order is running. */
   send(text: string): void;
   /** Cancels the running order: the chat says „Abgebrochen“ at once and drops its end. */
   cancel(): void;
+}
+
+/** The provider and model of a chat; `null`: the standard of the providers. */
+interface Choice {
+  provider: string | null;
+  model: string | null;
 }
 
 /** The running order: its ID once `sendAiOrder` gave it. */
@@ -28,13 +64,18 @@ interface RunningOrder {
 const CANCELLED: ChatLine = { kind: "system", ok: false, text: "Abgebrochen" };
 
 /**
- * The chat with the AI (#217) for the session: an order goes out with `sendAiOrder`, and
+ * The chat with the AI (#217): an order goes out with `sendAiOrder`, and
  * its end comes as the event `aiOrderEnded` and adds its lines. One order runs at a time;
  * an end that comes before the ID of its order waits for it, the end of a cancelled order
  * is dropped. The components an order selected (#229) become the selection of the view shown
  * in `targets`, instead of the one it has. An order that changed the project (Full Access,
  * #222) changed it in the background: the chat then reads its state anew and hands it to
  * `onChanged`.
+ *
+ * The order carries the provider, model and mode chosen (#220). The chat lies in the
+ * user-local folder per project, never in the project: it is loaded when the chat opens and
+ * saved with every change, together with the provider and model (not the mode: a chat that
+ * comes back starts in the Approval Mode, so Full Access is never on by itself).
  */
 export function useAiChat(
   targets: SelectionTargets,
@@ -43,12 +84,54 @@ export function useAiChat(
   const backend = useBackend();
   const [lines, setLines] = useState<readonly ChatLine[]>([]);
   const [working, setWorking] = useState(false);
+  const { providers } = useAiProviders();
+  const [choice, setChoice] = useState<Choice>({ provider: null, model: null });
+  const [mode, setMode] = useState<AiMode>(START_MODE);
+  // Whether the saved chat is loaded, and the last chat loaded or saved (as text).
+  const [loaded, setLoaded] = useState(false);
+  const saved = useRef("");
   const running = useRef<RunningOrder | null>(null);
   // Ends whose order had no ID yet, by its ID.
   const early = useRef(new Map<number, AiOrderEnd>());
   // The listener of the ends lives as long as the backend; it reaches the latest `onChanged`.
   const changed = useRef(onChanged);
   changed.current = onChanged;
+
+  const provider = providers.find((other) => other.id === choice.provider) ?? providers[0];
+  const model = choice.model ?? provider?.defaultModel ?? "";
+
+  useEffect(() => {
+    let current = true;
+    void backend.aiChat().then((result) => {
+      if (!current || result.status !== "ok") {
+        return;
+      }
+      const { provider, model, lines } = result.data;
+      saved.current = JSON.stringify({ provider: provider ?? null, model: model ?? null, lines });
+      setLines(lines);
+      setChoice({ provider: provider ?? null, model: model ?? null });
+      setLoaded(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend]);
+
+  useEffect(() => {
+    if (!loaded) {
+      return;
+    }
+    const id = provider?.id ?? null;
+    const text = JSON.stringify({ provider: id, model: id === null ? null : model, lines });
+    if (text === saved.current) {
+      return;
+    }
+    saved.current = text;
+    void backend.saveAiChat({
+      ...(id === null ? {} : { provider: id, model }),
+      lines: [...lines],
+    });
+  }, [backend, loaded, lines, provider?.id, model]);
 
   function finish(end: AiOrderEnd) {
     running.current = null;
@@ -80,9 +163,36 @@ export function useAiChat(
     [backend, targets],
   );
 
+  function cancel() {
+    const order = running.current;
+    if (order === null) {
+      return;
+    }
+    if (order.orderId !== null) {
+      void backend.cancelAiOrder(order.orderId);
+    }
+    running.current = null;
+    early.current.clear();
+    setWorking(false);
+    setLines((before) => [...before, CANCELLED]);
+  }
+
   return {
     lines,
     working,
+    providers,
+    provider: provider?.id ?? null,
+    model,
+    mode,
+    setProvider: (id) => setChoice({ provider: id, model: null }),
+    setModel: (name) => setChoice({ provider: provider?.id ?? null, model: name }),
+    setMode,
+    newChat() {
+      cancel();
+      setLines([]);
+      setChoice({ provider: provider?.id ?? null, model: null });
+      setMode(START_MODE);
+    },
     send(text) {
       if (running.current !== null || text.trim() === "") {
         return;
@@ -91,7 +201,13 @@ export function useAiChat(
       running.current = order;
       setWorking(true);
       setLines((before) => [...before, { kind: "user", text }]);
-      void backend.sendAiOrder({ text, mode: "ask" }).then((orderId) => {
+      const request: AiOrder = {
+        text,
+        mode,
+        ...(provider === undefined ? {} : { provider: provider.id }),
+        ...(model === "" ? {} : { model }),
+      };
+      void backend.sendAiOrder(request).then((orderId) => {
         if (running.current !== order) {
           // Cancelled before its ID came.
           void backend.cancelAiOrder(orderId);
@@ -104,18 +220,6 @@ export function useAiChat(
         }
       });
     },
-    cancel() {
-      const order = running.current;
-      if (order === null) {
-        return;
-      }
-      if (order.orderId !== null) {
-        void backend.cancelAiOrder(order.orderId);
-      }
-      running.current = null;
-      early.current.clear();
-      setWorking(false);
-      setLines((before) => [...before, CANCELLED]);
-    },
+    cancel,
   };
 }

@@ -11,8 +11,9 @@
 use std::sync::Arc;
 
 use ai_http::{HttpTransport, Transport};
-use ai_provider::{AiError, AiErrorKind, AiProvider, AiRequest, AiResponse, KeyUse};
+use ai_provider::{AiError, AiErrorKind, AiProvider, AiRequest, AiResponse, KeyUse, ModelList};
 
+mod models;
 mod request;
 mod response;
 
@@ -64,5 +65,9 @@ impl AiProvider for ClaudeProvider {
 
     fn key_use(&self) -> KeyUse {
         KeyUse::Required
+    }
+
+    fn models(&self) -> ModelList {
+        models::models()
     }
 }

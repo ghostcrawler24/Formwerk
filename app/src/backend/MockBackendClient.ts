@@ -63,6 +63,7 @@ import { lineCuts, wallParts } from "../plan/LineCuts";
 import { mockComponentList, mockLockedForAi, withAiAccess } from "./MockComponents";
 import type { AiDecision, AiOpenSet, AiOrderEnded } from "./BackendClient";
 import type { AiAccount, AiKeyCheck } from "./BackendClient";
+import type { AiChatRecord, AiProviderInfo } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { adjustedWalls, nearerEnd } from "../plan/WallAdjust";
 import { offsetAxes } from "../plan/WallOffset";
@@ -3985,6 +3986,26 @@ export class MockBackendClient implements BackendClient {
       });
     }
     return accepted(this.#state(open.project));
+  }
+
+  /** Modellwahl und Chatverlauf (#220): see {@link MockAi}; they stay in the mock. */
+  aiProviders(): Promise<AiProviderInfo[]> {
+    return Promise.resolve(this.#ai.providers());
+  }
+
+  setDefaultModel(
+    provider: string,
+    model: string | null,
+  ): Promise<Result<AiProviderInfo, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setDefaultModel(provider, model));
+  }
+
+  aiChat(): Promise<Result<AiChatRecord, ErrorMessage>> {
+    return Promise.resolve(this.#ai.chat(this.#openFolder));
+  }
+
+  saveAiChat(chat: AiChatRecord): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.saveChat(this.#openFolder, chat));
   }
 
   /**

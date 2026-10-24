@@ -317,3 +317,22 @@ fn without_a_key_nothing_is_sent_and_the_failure_is_no_key() {
     assert!(transport.posted.lock().unwrap().is_empty());
     assert_eq!(provider.key_use(), KeyUse::Required);
 }
+
+#[test]
+fn the_adapter_ships_a_list_of_models_with_the_standard_model_first() {
+    let (provider, _) = answering(200, "response_text.json");
+
+    let list = provider.models();
+
+    assert_eq!(list.as_of.len(), 10, "a day as YYYY-MM-DD: {}", list.as_of);
+    let first = &list.models[0];
+    assert_eq!(first.id, ai_claude::STANDARD_MODEL);
+    assert_eq!(first.name, "Claude Opus 5.5");
+    assert!(first.images && first.pdfs);
+    for model in &list.models {
+        assert!(!model.id.is_empty() && !model.name.is_empty(), "{model:?}");
+    }
+    let ids: Vec<&str> = list.models.iter().map(|model| model.id.as_str()).collect();
+    assert!(ids.contains(&"claude-sonnet-5-5"), "{ids:?}");
+    assert!(ids.contains(&"claude-haiku-5-5"), "{ids:?}");
+}
