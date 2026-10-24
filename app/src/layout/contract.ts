@@ -48,6 +48,23 @@ export interface Registration {
    * shown.
    */
   readonly onClose?: () => void;
+  /**
+   * For a panel (place `left` or `right`): the symbol of its switch in the title bar (#235);
+   * without one the switch shows a plain panel symbol.
+   */
+  readonly icon?: ActionIcon;
+  /**
+   * For a panel: the tab of its side it stands in, e.g. „KI“ at the right (#235). A side
+   * where a panel names a tab gets a tab strip; panels without a tab stand in the tab
+   * „Panels“. Panels of the same tab stand one below the other.
+   */
+  readonly tab?: string;
+  /**
+   * For a panel: the id of the panel it is hidden and shown together with (#235), e.g. the
+   * Bauteil-Liste with the KI-Chat. Hiding or showing that panel does the same to this one;
+   * this one alone can still be hidden and shown.
+   */
+  readonly with?: string;
 }
 
 /**
@@ -227,7 +244,11 @@ export type ActionIcon =
   | "delete"
   | "reference-side"
   | "component-list"
-  | "ai-chat";
+  | "ai-chat"
+  | "panel"
+  | "layers"
+  | "validation"
+  | "surface-catalog";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

@@ -12,9 +12,18 @@ import { useAppWindow } from "../window/AppWindow";
  *
  * The free parts of the bar are the drag area of Tauri (`data-tauri-drag-region`): dragging
  * there moves the window, with the snapping of Windows to the edges, and a double click
- * maximises or restores it. Buttons and menus are not part of it.
+ * maximises or restores it. `panels` (the shell's switches for its panels, #235) stand before
+ * the window buttons. Buttons and menus are not part of it.
  */
-export function TitleBar({ title, menus }: { title?: string; menus?: ReactNode }) {
+export function TitleBar({
+  title,
+  menus,
+  panels,
+}: {
+  title?: string;
+  menus?: ReactNode;
+  panels?: ReactNode;
+}) {
   return (
     <div className="titlebar" role="group" aria-label="Titelleiste" data-tauri-drag-region>
       <span className="logo titlebar-logo" data-tauri-drag-region>
@@ -24,6 +33,7 @@ export function TitleBar({ title, menus }: { title?: string; menus?: ReactNode }
       <div className="titlebar-drag" data-tauri-drag-region="deep">
         {title === undefined ? null : <h1 className="titlebar-project">{title}</h1>}
       </div>
+      {panels}
       <WindowButtons />
     </div>
   );

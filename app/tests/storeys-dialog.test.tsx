@@ -10,7 +10,7 @@ import {
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
-import { toolButton } from "./shellButtons";
+import { centerTabs, selectedCenterTab, toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -183,8 +183,7 @@ function click(dialog: HTMLElement, name: string): void {
 
 /** The titles of the tabs of the floor plans, in their order; the tab 3D is left out. */
 function tabs(): string[] {
-  return screen
-    .getAllByRole("tab")
+  return centerTabs()
     .map((tab) => tab.textContent ?? "")
     .filter((title) => title !== "3D");
 }
@@ -318,7 +317,7 @@ test("after OK the tab that was shown stays shown, also with a new Storey below 
   click(dialog, "OK");
 
   await waitFor(() => expect(tabs()).toEqual(["Grundriss Neues Geschoss", "Grundriss Erdgeschoss"]));
-  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Erdgeschoss");
+  expect(selectedCenterTab()).toHaveTextContent("Grundriss Erdgeschoss");
   expect(screen.getByRole("img", { name: "Grundriss Erdgeschoss" })).toBeInTheDocument();
 });
 
@@ -335,9 +334,9 @@ test("with all tabs closed, a new Storey brings its tab open and active; the clo
 
   // 3D stays closed as well: the only tab is the new floor plan.
   await waitFor(() =>
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Grundriss Neues Geschoss"]),
+    expect(centerTabs().map((tab) => tab.textContent)).toEqual(["Grundriss Neues Geschoss"]),
   );
-  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Neues Geschoss");
+  expect(selectedCenterTab()).toHaveTextContent("Grundriss Neues Geschoss");
 });
 
 test("a blocked result keeps the popup open with the message and its list", async () => {
@@ -592,7 +591,7 @@ test("the tab of a deleted Storey that was closed does not come back", async () 
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
-  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Erdgeschoss");
+  expect(selectedCenterTab()).toHaveTextContent("Grundriss Erdgeschoss");
 });
 
 test("deleting a Storey with a wall on it is blocked: the popup stays open with the message, and nothing is deleted", async () => {

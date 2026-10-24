@@ -27,7 +27,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { commandButton } from "./shellButtons";
+import { commandButton, panelSwitch } from "./shellButtons";
 import { step } from "./step";
 
 /** The folder of the new project; the app names the project after it. */
@@ -108,7 +108,7 @@ test("the demo of M10: in the Approval Mode the AI proposes two walls, one is ac
   await step("„Neues Projekt“ creates the project; the chat „KI“ is there in the Approval Mode", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
-    const chatSwitch = commandButton(browser(), "KI");
+    const chatSwitch = panelSwitch(browser(), "KI");
     await chatSwitch.waitForDisplayed();
     if ((await chatSwitch.getAttribute("aria-pressed")) !== "true") {
       await chatSwitch.click();

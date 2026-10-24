@@ -12,7 +12,7 @@ import {
   type Registration,
 } from "../src/layout/contract";
 import { Shell } from "../src/layout/Shell";
-import { chooseFromMenu, findToolButton, toolButton } from "./shellButtons";
+import { chooseFromMenu, findToolButton, showOtherPanels, toolButton } from "./shellButtons";
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -33,6 +33,7 @@ test("after opening a project the shell shows its name in the topbar, the panels
   const topbar = await screen.findByRole("banner");
   expect(within(topbar).getByRole("heading", { name: "Musterhaus" })).toBeInTheDocument();
   expect(screen.getByRole("main")).toBeInTheDocument();
+  await showOtherPanels();
   const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
   expect(within(right).getByRole("heading", { name: "Prüfung" })).toBeInTheDocument();
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Bereit.");
@@ -72,6 +73,7 @@ test("the toggle at the top right hides the panel „Prüfung“ and shows it ag
   render(<App backend={musterhausBackend()} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const topbar = await screen.findByRole("banner");
+  await showOtherPanels();
   const toggle = within(topbar).getByRole("button", { name: "Rechtes Panel" });
   expect(toggle).toHaveAttribute("aria-pressed", "true");
 

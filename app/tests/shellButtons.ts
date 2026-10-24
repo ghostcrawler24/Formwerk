@@ -121,3 +121,33 @@ export async function chooseFromMenu(menu: MenuName, entry: string): Promise<voi
     within(screen.getByRole("menu", { name: menu })).getByRole("menuitem", { name: entry }),
   );
 }
+
+/**
+ * Chooses the tab „Panels“ of the right side (#235), which holds the panels other than the
+ * KI-Chat and the Bauteil-Liste; the tab „KI“ is the first one, so shown first. Waits for
+ * the side to come.
+ */
+export async function showOtherPanels(): Promise<void> {
+  const right = await screen.findByRole("complementary", { name: "Rechtes Panel" });
+  fireEvent.click(await within(right).findByRole("tab", { name: "Panels" }));
+}
+
+/** Chooses the tab „KI“ of the right side (#235), with the KI-Chat and the Bauteil-Liste. */
+export async function showAiTab(): Promise<void> {
+  const right = await screen.findByRole("complementary", { name: "Rechtes Panel" });
+  fireEvent.click(await within(right).findByRole("tab", { name: "KI" }));
+}
+
+/** The tabs of the center, without the tabs of the side panels (#235). */
+export function centerTabs(): HTMLElement[] {
+  return screen
+    .getAllByRole("tab")
+    .filter((tab) => tab.closest("aside") === null);
+}
+
+/** The selected tab of the center, without the tabs of the side panels (#235). */
+export function selectedCenterTab(): HTMLElement {
+  const selected = centerTabs().filter((tab) => tab.getAttribute("aria-selected") === "true");
+  expect(selected).toHaveLength(1);
+  return selected[0];
+}

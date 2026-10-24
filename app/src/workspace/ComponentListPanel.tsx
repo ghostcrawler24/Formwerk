@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
-import { useAction, useLayoutContract } from "../layout/contract";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
 import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
 import type { ChangeHandler } from "./Changes";
@@ -64,8 +63,8 @@ export function placedNextToChat(
  * The button „Unter dem Chat“ puts the list below the KI-Chat instead of above it, for the
  * session (`placement`).
  *
- * It offers the switch „Bauteile“ among the panel switches of the topbar, which shows and
- * hides it; it has no key.
+ * Its switch „Bauteile“ stands in the title bar with those of the other panels (#235), without
+ * a key.
  */
 export function ComponentListPanel({
   project,
@@ -78,17 +77,7 @@ export function ComponentListPanel({
   placement: ComponentListPlacement;
   handleChange: ChangeHandler;
 }) {
-  const contract = useLayoutContract();
   const backend = useBackend();
-  useAction({
-    id: COMPONENT_LIST_PANEL,
-    icon: "component-list",
-    label: COMPONENT_LIST_TITLE,
-    title: "Bauteile: Liste der Bauteile ein- und ausblenden",
-    group: "command",
-    panel: COMPONENT_LIST_PANEL,
-    run: () => contract.showPanel(COMPONENT_LIST_PANEL),
-  });
   const target = useCurrentSelectionTarget(targets);
   const entries = useComponentList(project);
   const selected = target?.ids;

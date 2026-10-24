@@ -89,7 +89,6 @@ export function AiChatPanel({
     title: "KI: Fragen zum Projekt an die KI",
     group: "command",
     menu: "settings",
-    panel: AI_CHAT_PANEL,
     run: () => contract.showPanel(AI_CHAT_PANEL),
   });
   const chat = useAiChat(targets, onChanged);

@@ -509,6 +509,7 @@ function workspaceRegistrations({
       id: "validation",
       title: "Prüfung",
       place: "right",
+      icon: "validation",
       component: (
         <ValidationPanel diagnostics={project.diagnostics} geometryHints={project.geometryHints} />
       ),
@@ -611,6 +612,7 @@ function workspaceRegistrations({
       id: FIND_SELECT_PANEL,
       title: FIND_SELECT_TITLE,
       place: "right",
+      icon: "find-select",
       component: (
         <FindSelectPanel
           project={project}
@@ -635,6 +637,7 @@ function workspaceRegistrations({
       id: LAYERS_PANEL,
       title: LAYERS_TITLE,
       place: "left",
+      icon: "layers",
       component: (
         <LayersPanel
           project={project}
@@ -655,12 +658,17 @@ function workspaceRegistrations({
       id: SURFACE_CATALOG_PANEL,
       title: SURFACE_CATALOG_TITLE,
       place: "right",
+      icon: "surface-catalog",
       component: <SurfaceCatalogPanel project={project} handleChange={handleChange} />,
     },
     {
       id: COMPONENT_LIST_PANEL,
       title: COMPONENT_LIST_TITLE,
       place: "right",
+      icon: "component-list",
+      // The tab „KI“ with the chat; hidden and shown together with it (#235).
+      tab: AI_TAB,
+      with: AI_CHAT_PANEL,
       component: (
         <ComponentListPanel
           project={project}
@@ -674,6 +682,8 @@ function workspaceRegistrations({
       id: AI_CHAT_PANEL,
       title: AI_CHAT_TITLE,
       place: "right",
+      icon: "ai-chat",
+      tab: AI_TAB,
       component: (
         <AiChatPanel project={project} targets={selectionTargets} onChanged={onChanged} />
       ),
@@ -686,6 +696,9 @@ function workspaceRegistrations({
     },
   ];
 }
+
+/** The tab of the right side with the KI-Chat and the Bauteil-Liste (#235). */
+const AI_TAB = "KI";
 
 /** The entry `id` of the kind `kind` an attribute editor opens on. */
 interface AttributeEditorStart {

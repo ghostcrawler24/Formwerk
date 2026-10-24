@@ -1,7 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ClosedViews, ClosedViewsList } from "./ClosedViews";
-import { Commands, Menus, PanelSwitches } from "./Commands";
+import { Commands, Menus } from "./Commands";
+import { Icon } from "./icons";
 import { registrationsById, type Place, type Registration } from "./contract";
 import { Infobox } from "./Infobox";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
@@ -23,9 +24,11 @@ import { Toolbar } from "./Toolbar";
  * says „Keine View geöffnet.“ with the closed tabs listed below it. A registration that
  * comes is open; one that goes is forgotten, closed or not.
  *
- * Two toggles at the top right of the topbar (like VS Code) hide and show the left and the
- * right panel. A hidden panel takes no space, but its components stay mounted and keep
- * their state. A side panel without registrations takes no space either, and its toggle
+ * In the title bar (#235) a toggle for each side (like VS Code) hides and shows the left and
+ * the right panel, and a switch for every panel hides and shows that one. A hidden panel
+ * takes no space, but its components stay mounted and keep their state. A side where a
+ * panel names a `tab` has a tab strip (see `SidePanel`), and a panel registered `with`
+ * another is hidden and shown together with it. A side panel without registrations takes no space either, and its toggle
  * is greyed out. `showPanel` shows the side of a panel and moves the focus into it. Which
  * panels are shown lives only in memory (saving it per user comes with M4).
  *
@@ -37,7 +40,7 @@ import { Toolbar } from "./Toolbar";
  * it, it wraps onto a further row instead of letting parts overlap.
  *
  * The infobox (`Infobox`, the fields offered with `useInfobox`) has a row of its own at the
- * bottom of the topbar, below the commands and the toggles of the panels. The row is there
+ * bottom of the topbar, below the commands. The row is there
  * with fields or without, so the topbar keeps its height when the infobox fills or empties
  * (a selection, another tool) and the middle does not move, e.g. between the two clicks of
  * a double click.
@@ -104,12 +107,14 @@ export function Shell({
       showPanel(id) {
         const place = require(id, "left", "right");
         (place === "left" ? setLeftShown : setRightShown)(true);
-        setHiddenPanelIds((hidden) => without(hidden, id));
+        // The panels shown together with it (`with`) come back as well, without the focus.
+        setHiddenPanelIds((hidden) => withoutAll(hidden, [id, ...togetherWith(current.current, id)]));
         setFocusedPanel({ id });
       },
       hidePanel(id) {
         require(id, "left", "right");
-        setHiddenPanelIds((hidden) => new Set(hidden).add(id));
+        const together = togetherWith(current.current, id);
+        setHiddenPanelIds((hidden) => new Set([...hidden, id, ...together]));
       },
     };
   }, []);
@@ -174,28 +179,31 @@ export function Shell({
     <LayoutContractProvider navigation={navigation} shownPanels={shownPanels}>
       <div className={shellClass}>
         <header className="shell-topbar">
-          <TitleBar title={title} menus={<Menus />} />
+          <TitleBar
+            title={title}
+            menus={<Menus />}
+            panels={
+              <PanelSwitchesBar
+                left={left}
+                right={right}
+                leftVisible={leftVisible}
+                rightVisible={rightVisible}
+                shownPanels={shownPanels}
+                onToggleSide={(side) =>
+                  side === "left"
+                    ? toggleSide(left, leftShown, leftVisible, setLeftShown)
+                    : toggleSide(right, rightShown, rightVisible, setRightShown)
+                }
+                onTogglePanel={(id) =>
+                  shownPanels.has(id) ? navigation.hidePanel(id) : navigation.showPanel(id)
+                }
+              />
+            }
+          />
           {at("topbar").map((registration) => (
             <BarItem key={registration.id} registration={registration} />
           ))}
           <Commands />
-          <div className="shell-panel-toggles">
-            <PanelToggle
-              side="left"
-              label="Linkes Panel"
-              shown={leftVisible}
-              disabled={left.length === 0}
-              onToggle={() => toggleSide(left, leftShown, leftVisible, setLeftShown)}
-            />
-            <PanelSwitches />
-            <PanelToggle
-              side="right"
-              label="Rechtes Panel"
-              shown={rightVisible}
-              disabled={right.length === 0}
-              onToggle={() => toggleSide(right, rightShown, rightVisible, setRightShown)}
-            />
-          </div>
           <Infobox />
         </header>
         <SidePanel
@@ -242,6 +250,16 @@ export function Shell({
       )}
     </LayoutContractProvider>
   );
+}
+
+/** The ids of the panels shown and hidden together with the panel `id` (`Registration.with`). */
+function togetherWith(registrations: ReadonlyMap<string, Registration>, id: string): string[] {
+  return [...registrations.values()].filter((panel) => panel.with === id).map((panel) => panel.id);
+}
+
+/** `set` without the `ids`. */
+function withoutAll(set: ReadonlySet<string>, ids: readonly string[]): ReadonlySet<string> {
+  return ids.reduce(without, set);
 }
 
 /** `set` without `id`; `set` itself if it does not hold `id`. */
@@ -308,9 +326,77 @@ function PanelToggle({
 }
 
 /**
+ * The switches for the panels in the title bar (#235), at the left side the toggle of the left
+ * panel and a switch for each panel there, at the right side a switch for each panel there and
+ * the toggle of the right panel; each switch has the symbol and, as its name, the title of
+ * its panel, and `aria-pressed` tells whether the panel is shown.
+ */
+function PanelSwitchesBar({
+  left,
+  right,
+  leftVisible,
+  rightVisible,
+  shownPanels,
+  onToggleSide,
+  onTogglePanel,
+}: {
+  left: readonly Registration[];
+  right: readonly Registration[];
+  leftVisible: boolean;
+  rightVisible: boolean;
+  shownPanels: ReadonlySet<string>;
+  onToggleSide: (side: "left" | "right") => void;
+  onTogglePanel: (id: string) => void;
+}) {
+  const switches = (panels: readonly Registration[]) =>
+    panels.map((panel) => (
+      <button
+        key={panel.id}
+        type="button"
+        className="shell-panel-switch"
+        aria-label={panel.title}
+        title={`${panel.title} ein-/ausblenden`}
+        aria-pressed={shownPanels.has(panel.id)}
+        onClick={() => onTogglePanel(panel.id)}
+      >
+        <Icon name={panel.icon ?? "panel"} size={16} />
+      </button>
+    ));
+  return (
+    <div className="shell-panel-toggles" role="group" aria-label="Panels">
+      <PanelToggle
+        side="left"
+        label="Linkes Panel"
+        shown={leftVisible}
+        disabled={left.length === 0}
+        onToggle={() => onToggleSide("left")}
+      />
+      {switches(left)}
+      <span className="shell-panel-toggles-gap" aria-hidden="true" />
+      {switches(right)}
+      <PanelToggle
+        side="right"
+        label="Rechtes Panel"
+        shown={rightVisible}
+        disabled={right.length === 0}
+        onToggle={() => onToggleSide("right")}
+      />
+    </div>
+  );
+}
+
+/** The tab of the panels that name none (`Registration.tab`). */
+const OTHER_TAB = "Panels";
+
+/**
  * A side panel: its components one below the other, each under its title. Hidden, it
  * takes no space and is not shown to screen readers, but its components stay mounted. The
  * panel `focused` names (`showPanel`) gets the focus on its first field or button.
+ *
+ * If a panel names a tab (`Registration.tab`, #235), the side has a tab strip: a tab for the
+ * one per name, in the order the panels come in, and last a tab „Panels“ for the panels
+ * without a tab. Only the panels of the chosen tab are shown, the others stay mounted; the
+ * first tab is chosen until another is, and `showPanel` goes to the tab of its panel.
  */
 function SidePanel({
   className,
@@ -328,16 +414,67 @@ function SidePanel({
   hiddenIds: ReadonlySet<string>;
   focused: { readonly id: string } | null;
 }) {
+  const prefix = useId();
+  const [chosen, setChosen] = useState<string | null>(null);
+  // The `showPanel` already followed: its tab is chosen once, not on every render.
+  const [followed, setFollowed] = useState(focused);
+  const tabOf = (registration: Registration) => registration.tab ?? OTHER_TAB;
+  // The named tabs in the order the panels come in, the tab „Panels“ last.
+  const named = [...new Set(registrations.flatMap(({ tab }) => (tab === undefined ? [] : [tab])))];
+  const tabs = registrations.some(({ tab }) => tab === undefined) ? [...named, OTHER_TAB] : named;
+  const hasTabs = registrations.some((registration) => registration.tab !== undefined);
+  const focusedRegistration = registrations.find((registration) => registration.id === focused?.id);
+  if (focused !== followed) {
+    setFollowed(focused);
+    if (focusedRegistration !== undefined) {
+      setChosen(tabOf(focusedRegistration));
+    }
+  }
+  const active = chosen !== null && tabs.includes(chosen) ? chosen : tabs[0];
+  const section = (registration: Registration) => (
+    <PanelSection
+      key={registration.id}
+      registration={registration}
+      hidden={hiddenIds.has(registration.id)}
+      focused={focused?.id === registration.id ? focused : null}
+    />
+  );
   return (
     <aside className={`shell-side ${className}`} aria-label={label} hidden={hidden}>
-      {registrations.map((registration) => (
-        <PanelSection
-          key={registration.id}
-          registration={registration}
-          hidden={hiddenIds.has(registration.id)}
-          focused={focused?.id === registration.id ? focused : null}
-        />
-      ))}
+      {hasTabs ? (
+        <>
+          <div className="shell-side-tabs" role="tablist" aria-label={`${label}: Tabs`}>
+            {tabs.map((tab, index) => (
+              <button
+                key={tab}
+                type="button"
+                id={`${prefix}-tab-${index}`}
+                className="shell-side-tab"
+                role="tab"
+                aria-selected={tab === active}
+                aria-controls={`${prefix}-panel-${index}`}
+                onClick={() => setChosen(tab)}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+          {tabs.map((tab, index) => (
+            <div
+              key={tab}
+              id={`${prefix}-panel-${index}`}
+              className="shell-side-tabpanel"
+              role="tabpanel"
+              aria-labelledby={`${prefix}-tab-${index}`}
+              hidden={tab !== active}
+            >
+              {registrations.filter((registration) => tabOf(registration) === tab).map(section)}
+            </div>
+          ))}
+        </>
+      ) : (
+        registrations.map(section)
+      )}
     </aside>
   );
 }

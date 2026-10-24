@@ -6,7 +6,7 @@ import type { ComponentEntry, ProjectState } from "../src/backend/BackendClient"
 import type { MockAiReply } from "../src/backend/MockAi";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, showAiTab, showOtherPanels } from "./shellButtons";
 
 /*
  * Referenzen im KI-Chat (#228): `#storey-ground`, `#wall-001` und `#wall-001.height` im
@@ -165,12 +165,14 @@ test("Auswahl übernehmen puts the IDs of the selection of the active view into 
   // Nothing selected: nothing to take.
   expect(button).toBeDisabled();
 
-  // The panel „Suchen & Auswählen“ selects every wall of the floor plan.
+  // The panel „Suchen & Auswählen“ (tab „Panels“) selects every wall of the floor plan.
+  await showOtherPanels();
   fireEvent.click(
     within(screen.getByRole("region", { name: "Suchen & Auswählen" })).getByRole("button", {
       name: "Auswählen",
     }),
   );
+  await showAiTab();
   await waitFor(() =>
     expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002", "wall-003"]),
   );

@@ -29,7 +29,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { chooseFromMenu, commandButton, menuButton, titleBar, toolButton, type ToolName } from "./shellButtons";
+import { chooseFromMenu, chooseRightTab, commandButton, menuButton, panelSwitch, titleBar, toolButton, type ToolName } from "./shellButtons";
 import { step } from "./step";
 
 /** The folder of the new project; the app names the project after it. */
@@ -307,14 +307,15 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
   });
 
   await step("the switch „Suchen & Auswählen“ in the topbar hides the panel and shows it again, without a shortcut", async () => {
-    const panelSwitch = commandButton(browser(), PANEL_SWITCH);
-    expect(await panelSwitch.getAttribute("aria-pressed"), "the panel is there from the start").toBe("true");
+    await chooseRightTab(browser(), "Panels");
+    const switchButton = panelSwitch(browser(), PANEL_SWITCH);
+    expect(await switchButton.getAttribute("aria-pressed"), "the panel is there from the start").toBe("true");
     await findSelect().waitForDisplayed();
-    await panelSwitch.click();
-    await expect.poll(() => panelSwitch.getAttribute("aria-pressed"), { timeout: WAIT_TIMEOUT_MS }).toBe("false");
+    await switchButton.click();
+    await expect.poll(() => switchButton.getAttribute("aria-pressed"), { timeout: WAIT_TIMEOUT_MS }).toBe("false");
     await expect.poll(() => findSelect().isDisplayed(), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
-    await panelSwitch.click();
-    await expect.poll(() => panelSwitch.getAttribute("aria-pressed"), { timeout: WAIT_TIMEOUT_MS }).toBe("true");
+    await switchButton.click();
+    await expect.poll(() => switchButton.getAttribute("aria-pressed"), { timeout: WAIT_TIMEOUT_MS }).toBe("true");
     await expect.poll(() => findSelect().isDisplayed(), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
     // Nothing of this is an Undo Step.
     await expectHistory({ undo: "Wand anlegen", redo: null });

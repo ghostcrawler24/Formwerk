@@ -314,16 +314,46 @@ body {
   flex: none;
   gap: 2px;
   align-items: center;
-  height: 44px;
-  margin-left: auto;
+  height: 24px;
   padding: 0 8px;
+}
+
+/* The switch of a panel (#235) in the title bar: like the toggles of the sides. */
+.shell-panel-switch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.shell-panel-switch:hover {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.shell-panel-switch[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.shell-panel-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.shell-panel-toggles-gap {
+  width: 8px;
 }
 
 .shell-panel-toggle {
   display: grid;
   place-items: center;
   width: 28px;
-  height: 28px;
+  height: 24px;
   border: 1px solid transparent;
   border-radius: var(--radius-s);
   background: none;
@@ -394,26 +424,6 @@ body {
   padding: 0;
 }
 
-/* The switch of a panel beside the toggles of the sides looks like them: bare, in the accent
-   colour while the panel is shown. */
-.shell-panel-toggles .shell-command {
-  width: 28px;
-  border-color: transparent;
-  background: none;
-  color: var(--dim);
-}
-
-.shell-panel-toggles .shell-command:hover:not(:disabled) {
-  border-color: var(--line);
-  color: var(--text);
-}
-
-.shell-panel-toggles .shell-command[aria-pressed="true"] {
-  border-color: transparent;
-  background: none;
-  color: var(--accent);
-}
-
 .shell-topbar .btn:not(.action-items-toggle) {
   padding-right: 8px;
   padding-left: 8px;
@@ -455,6 +465,53 @@ body {
 
 .shell-right {
   border-left: 1px solid var(--line);
+}
+
+/* The tabs of a side (#235), e.g. „Panels“ and „KI“ at the right: a strip above the panels of
+   the chosen tab, which share the height below it. */
+.shell-side-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-side-tab {
+  flex: 1 1 0;
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.shell-side-tab:hover {
+  color: var(--text);
+}
+
+.shell-side-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.shell-side-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.shell-side-tabpanel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.shell-side-tabpanel[hidden] {
+  display: none;
 }
 
 /* Components at the same side place share its height, one below the other. */

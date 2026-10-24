@@ -11,7 +11,7 @@ import {
   COMPONENT_LIST_PANEL,
   placedNextToChat,
 } from "../src/workspace/ComponentListPanel";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, showAiTab, showOtherPanels } from "./shellButtons";
 
 /*
  * Panel *Bauteile* (#224): die Bauteil-Liste im rechten Panel. Ohne Auswahl nach Geschoss
@@ -231,12 +231,14 @@ test("a selection in the view moves its components to the top, and without it th
   const plan = await openPlan(backend);
   const region = await panel();
 
-  // The panel „Suchen & Auswählen“ selects every wall of the floor plan.
+  // The panel „Suchen & Auswählen“ (tab „Panels“) selects every wall of the floor plan.
+  await showOtherPanels();
   fireEvent.click(
     within(screen.getByRole("region", { name: "Suchen & Auswählen" })).getByRole("button", {
       name: "Auswählen",
     }),
   );
+  await showAiTab();
 
   await waitFor(() =>
     expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002", "wall-003"]),
