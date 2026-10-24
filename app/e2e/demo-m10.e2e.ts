@@ -256,13 +256,11 @@ function proposal(number: number): ChainablePromiseElement {
 }
 
 /**
- * The Schloss of the component `entityId` in the panel „Bauteile“, beside its row: the row
- * names the component („Wand“) and has its ID in the tooltip („wall-001 (wall)“).
+ * The Schloss of the wall `entityId` in the panel „Bauteile“: a new wall is named „Wand“, so
+ * the Schloss names it with its ID („Für KI gesperrt: Wand (wall-001)“).
  */
 function lockButton(entityId: string): ChainablePromiseElement {
-  return browser().$(
-    `.component-list-line:has(> .component-list-row[title^="${entityId} "]) > .component-list-lock`,
-  );
+  return browser().$(`.component-list-lock[aria-label="Für KI gesperrt: Wand (${entityId})"]`);
 }
 
 /**

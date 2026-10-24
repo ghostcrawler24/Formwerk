@@ -1353,7 +1353,15 @@ message?: string | null }
 /**
  * The usage by day and by month, the latest period first, then by provider.
  */
-export type AiUsage = { days: AiUsageRow[]; months: AiUsageRow[] }
+export type AiUsage = { 
+/**
+ * A row per day (`YYYY-MM-DD`, UTC) and provider.
+ */
+days: AiUsageRow[]; 
+/**
+ * A row per month (`YYYY-MM`) and provider.
+ */
+months: AiUsageRow[] }
 /**
  * Tokens and costs of a period for one provider, as *Konten* shows them.
  */

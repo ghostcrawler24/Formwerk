@@ -141,7 +141,7 @@ test("the Schloss of a row locks the component for the AI as an Undo Step, and f
   const region = await panel();
   const undo = () => within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" });
 
-  const lock = within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" });
+  const lock = within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" });
   expect(lock).toHaveAttribute("aria-pressed", "false");
   // Without a name, the row names the ID.
   expect(
@@ -152,7 +152,7 @@ test("the Schloss of a row locks the component for the AI as an Undo Step, and f
 
   await waitFor(() =>
     expect(
-      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" }),
+      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" }),
     ).toHaveAttribute("aria-pressed", "true"),
   );
   expect(undo()).toHaveAttribute("title", expect.stringContaining("Für KI sperren"));
@@ -161,11 +161,11 @@ test("the Schloss of a row locks the component for the AI as an Undo Step, and f
     listed.status === "ok" && listed.data.find(({ id }) => id === "window-001")?.aiAccess,
   ).toBe("locked");
 
-  fireEvent.click(within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" }));
+  fireEvent.click(within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" }));
 
   await waitFor(() =>
     expect(
-      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" }),
+      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" }),
     ).toHaveAttribute("aria-pressed", "false"),
   );
   expect(undo()).toHaveAttribute("title", expect.stringContaining("Für KI freigeben"));
@@ -174,7 +174,7 @@ test("the Schloss of a row locks the component for the AI as an Undo Step, and f
   fireEvent.click(undo());
   await waitFor(() =>
     expect(
-      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd" }),
+      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" }),
     ).toHaveAttribute("aria-pressed", "true"),
   );
 });
@@ -195,7 +195,7 @@ test("a component the core lists as locked has its Schloss pressed, and the scen
   const region = await panel();
 
   expect(
-    within(region).getByRole("button", { name: "Für KI gesperrt: Südwand" }),
+    within(region).getByRole("button", { name: "Für KI gesperrt: Südwand (wall-001)" }),
   ).toHaveAttribute("aria-pressed", "true");
   const state = await backend.projectState();
   const walls = state.status === "ok" ? state.data.scenes[0].walls : [];
@@ -306,4 +306,30 @@ test("the list stands directly above or below the panel of the KI-Chat, and keep
   ]);
   const withoutChat = [panel("validation"), panel(COMPONENT_LIST_PANEL)];
   expect(ids(placedNextToChat(withoutChat, true))).toEqual(ids(withoutChat));
+});
+
+test("components of the same name have a Schloss each, told apart by their IDs", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: {
+        project: musterhaus(),
+        components: [
+          { id: "wall-001", objectType: "wall", name: "Wand", storeyId: "storey-ground" },
+          { id: "wall-002", objectType: "wall", name: "Wand", storeyId: "storey-ground" },
+          { id: "wall-003", objectType: "wall", storeyId: "storey-ground" },
+        ],
+      },
+    },
+  });
+  await openPlan(backend);
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const region = within(right).getByRole("region", { name: "Bauteile" });
+
+  expect(
+    await within(region).findByRole("button", { name: "Für KI gesperrt: Wand (wall-001)" }),
+  ).toHaveAttribute("title", "Für KI gesperrt: Wand (wall-001)");
+  within(region).getByRole("button", { name: "Für KI gesperrt: Wand (wall-002)" });
+  // Without a name, the ID alone says it.
+  within(region).getByRole("button", { name: "Für KI gesperrt: wall-003" });
 });

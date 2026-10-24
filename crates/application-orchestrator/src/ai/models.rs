@@ -110,6 +110,17 @@ impl Orchestrator {
         let server = self.local_server_of(&known);
         Ok(provider_info(&known, &settings, server))
     }
+
+    /// The model an order to the provider `provider` goes to when it names none: the
+    /// standard model of [`Self::ai_providers`]; `None` if there is none, so the provider
+    /// takes its own.
+    pub(super) fn ai_default_model(&self, provider: &str) -> Option<String> {
+        self.ai_providers()
+            .into_iter()
+            .find(|info| info.id == provider)
+            .map(|info| info.default_model)
+            .filter(|model| !model.is_empty())
+    }
 }
 
 fn provider_info(

@@ -1,5 +1,6 @@
 //! The answer of the Chat Completions API as an [`AiResponse`], or the kind of its failure.
 
+use ai_http::status_failure;
 use ai_provider::{AiError, AiErrorKind, AiResponse, AiToolCall, StopReason, TokenUsage};
 use serde_json::{Value, json};
 
@@ -7,7 +8,9 @@ use serde_json::{Value, json};
 /// failure with the server's own message.
 pub(crate) fn response(status: u16, body: &str) -> Result<AiResponse, AiError> {
     if status != 200 {
-        return Err(failure(status, body));
+        // 404: a local server answers so for a model it does not have, and for a wrong
+        // address.
+        return Err(status_failure(status, body));
     }
     let completion: Value = serde_json::from_str(body).map_err(|error| {
         AiError::new(
@@ -63,28 +66,4 @@ fn tool_call(call: &Value) -> AiToolCall {
         name: function["name"].as_str().unwrap_or_default().to_string(),
         arguments,
     }
-}
-
-/// The failure for an error status: the key refused (401, 403), a limit (429), an unknown
-/// model (404: a local server answers so for a model it does not have, and for a wrong
-/// address), anything else is the server's own error. The message is the server's, or the
-/// body.
-fn failure(status: u16, body: &str) -> AiError {
-    let kind = match status {
-        401 | 403 => AiErrorKind::InvalidKey,
-        429 => AiErrorKind::RateLimited,
-        404 => AiErrorKind::UnknownModel,
-        _ => AiErrorKind::Provider,
-    };
-    let message = serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|error| error["error"]["message"].as_str().map(str::to_string))
-        .unwrap_or_else(|| {
-            if body.trim().is_empty() {
-                format!("HTTP {status}")
-            } else {
-                body.trim().to_string()
-            }
-        });
-    AiError::new(kind, message)
 }

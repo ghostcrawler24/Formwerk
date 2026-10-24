@@ -17,6 +17,12 @@ pub(crate) struct AiState {
     pub(super) open_set: Option<super::approval::OpenSet>,
     /// The clock that books an order to a day (#231); `None`: the system time.
     pub(super) clock: Option<super::usage::Clock>,
+    /// Counts the projects opened, created and closed: an order runs on the project it
+    /// started on and ends without a change once this differs.
+    pub(super) project: u64,
+    /// Why the Provenance Log of an AI Change Set finished meanwhile could not be written
+    /// (#227), until the next decision, answer or order tells the user.
+    pub(super) log_failure: Option<String>,
 }
 
 impl Default for AiState {
@@ -28,6 +34,8 @@ impl Default for AiState {
             page_fetcher: None,
             open_set: None,
             clock: None,
+            project: 0,
+            log_failure: None,
         }
     }
 }

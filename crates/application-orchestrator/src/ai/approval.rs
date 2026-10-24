@@ -11,7 +11,9 @@
 //! ([`Orchestrator::recheck_ai_set`]): an entry a change of the user makes invalid is
 //! blocked, without a new request to the AI. Opening, creating or closing a project and a new
 //! order discard the set. Once no entry is open (each accepted, rejected or blocked), the
-//! set is finished ([`Orchestrator::ai_set_finished`]).
+//! set is finished ([`Orchestrator::ai_set_finished`]). A set discarded or ended by changes
+//! of the user lapses (E3): its Provenance Log records the entries still open as rejected,
+//! „verfallen: <Grund>“.
 //!
 //! An entry blocked by a lock for the AI waits for the user's answer (#226,
 //! `lock_question.rs`) and keeps the set open; in Full Access the set stays open for these
@@ -26,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use super::AiMode;
 use super::change_set::{AiEntryChange, AiEntryStatus, ChangeSet, EntryCheck, SetEntry};
 use super::lock_question::AiLockQuestion;
-use super::provenance::{OrderRecord, result_entries};
+use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::scene::{ProjectScenes, WallMeshes};
 use crate::{
@@ -120,9 +122,32 @@ pub(crate) struct OpenSet {
     /// log is written once the set is applied (#227); the entries answered later (#226) get
     /// a log of their own once no question is left.
     logged: Vec<bool>,
+    /// Per entry: whether it was open at some time (valid, or waiting for an answer about a
+    /// lock). Such an entry that ends undecided lapsed (E3); one blocked since the order is
+    /// logged as blocked.
+    was_open: Vec<bool>,
     preview: AiPreview,
     /// The display meshes of the preview, apart from those of the project.
     meshes: WallMeshes,
+}
+
+/// Why an open AI Change Set lapsed before the user decided over every entry (E3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lapse {
+    /// A new order discards it.
+    NewOrder,
+    /// The project was closed, or another one opened or created.
+    ProjectClosed,
+}
+
+impl Lapse {
+    /// The reason in the Provenance Log, after „verfallen: “.
+    fn reason(self) -> &'static str {
+        match self {
+            Self::NewOrder => "neuer Auftrag",
+            Self::ProjectClosed => "Projekt geschlossen",
+        }
+    }
 }
 
 /// An AI Change Set over all of whose entries the user decided, for the Provenance Log
@@ -203,7 +228,7 @@ impl Orchestrator {
                 status: ChangeStatus::Blocked,
                 report: Vec::new(),
                 message: Some(message),
-                notice: None,
+                notice: self.ai.log_failure.take(),
                 state: self.project_state()?,
                 entries: Vec::new(),
             });
@@ -258,7 +283,7 @@ impl Orchestrator {
             },
             report: Vec::new(),
             message,
-            notice: None,
+            notice: self.ai.log_failure.take(),
             state: self.project_state()?,
             entries,
         })
@@ -293,6 +318,11 @@ impl Orchestrator {
             })
             .collect();
         let logged = decisions.iter().map(Option::is_some).collect();
+        let was_open = set
+            .entries()
+            .iter()
+            .map(|entry| entry.is_valid() || entry.is_locked())
+            .collect();
         let record = if full_access {
             OrderRecord {
                 repair_attempts: 0,
@@ -309,6 +339,7 @@ impl Orchestrator {
             decisions,
             mode,
             logged,
+            was_open,
             preview: AiPreview::default(),
             meshes: WallMeshes::default(),
         });
@@ -316,10 +347,24 @@ impl Orchestrator {
         self.ai.open_set.is_some()
     }
 
-    /// Discards the open AI Change Set without a decision: opening, creating or closing a
-    /// project, a new order (and the Branchwechsel of M8).
-    pub(crate) fn discard_ai_set(&mut self) {
-        self.ai.open_set = None;
+    /// Discards the open AI Change Set without a decision, for `lapse`: a new order, or
+    /// opening, creating or closing a project (and the Branchwechsel of M8). It lapses (E3):
+    /// its Provenance Log is written with the entries still open rejected as lapsed.
+    pub(crate) fn discard_ai_set(&mut self, lapse: Lapse) {
+        if let Some(open) = self.ai.open_set.take() {
+            let finished = open.finished(Some(lapse));
+            self.ai_set_finished(finished);
+        }
+    }
+
+    /// The open project is closed, or another one opened or created: the open AI Change Set
+    /// lapses into the Provenance Log of the project it belongs to, and a running order ends
+    /// without a change ([`super::run_ai_order`] compares [`super::AiState::project`]).
+    pub(crate) fn leave_ai_project(&mut self) {
+        self.discard_ai_set(Lapse::ProjectClosed);
+        self.ai.project += 1;
+        // Told in the next project, it would be about the wrong one.
+        self.ai.log_failure = None;
     }
 
     /// Checks the open entries of the open AI Change Set again on the project as it is now
@@ -336,11 +381,15 @@ impl Orchestrator {
             .filter(|&index| open.decisions[index].is_none())
             .collect();
         open.set.recheck_on(project.snapshot.clone(), &undecided);
+        for &index in &undecided {
+            let entry = &open.set.entries()[index];
+            open.was_open[index] |= entry.is_valid() || entry.is_locked();
+        }
         if !undecided.iter().any(|&index| {
             let entry = &open.set.entries()[index];
             entry.is_valid() || entry.is_locked()
         }) {
-            let finished = open.finished();
+            let finished = open.finished(None);
             self.ai_set_finished(finished);
             return;
         }
@@ -353,10 +402,13 @@ impl Orchestrator {
         self.ai.open_set = Some(open);
     }
 
-    /// The user decided over every entry of an AI Change Set: the Provenance Log of the order
-    /// is written (#227), without a word if that fails.
+    /// No entry of an AI Change Set is open any more, or it lapsed: the Provenance Log of the
+    /// order is written (#227). If that fails, the reason waits in
+    /// [`super::AiState::log_failure`] for the next decision, answer or order to tell it.
     fn ai_set_finished(&mut self, finished: FinishedSet) {
-        let _ = self.write_ai_provenance(&finished.record, finished.entries);
+        if let Err(error) = self.write_ai_provenance(&finished.record, finished.entries) {
+            self.ai.log_failure = Some(log_failure(&error));
+        }
     }
 
     /// Whether `decision` can be made over the entries `indices` (sorted) of the open set;
@@ -380,7 +432,8 @@ impl Orchestrator {
             }
             if entry.is_locked() {
                 return Err(format!(
-                    "Eintrag {} ist für die KI gesperrt: erst einmalig erlauben oder die Sperre                      aufheben.",
+                    "Eintrag {} ist für die KI gesperrt: erst einmalig erlauben oder die Sperre \
+                     aufheben.",
                     number(index)
                 ));
             }
@@ -406,17 +459,32 @@ impl Orchestrator {
 }
 
 impl OpenSet {
-    /// The set as finished: each entry with its decision, an undecided one as blocked.
-    fn finished(self) -> FinishedSet {
+    /// The set as finished, the entries not logged yet each with its decision. An undecided
+    /// entry that was never open is blocked; one that was lapsed (E3): for `lapse` while it
+    /// is still open, or because a change of the user made it invalid.
+    fn finished(self, lapse: Option<Lapse>) -> FinishedSet {
         let entries = self
             .set
             .entries()
             .iter()
-            .zip(&self.decisions)
-            .zip(&self.logged)
-            .filter(|(_, logged)| !**logged)
-            .flat_map(|((entry, decision), _)| {
-                result_entries(entry, decision.unwrap_or(AiEntryStatus::Blocked))
+            .enumerate()
+            .filter(|(index, _)| !self.logged[*index])
+            .flat_map(|(index, entry)| match self.decisions[index] {
+                Some(decision) => result_entries(entry, decision),
+                None if !self.was_open[index] => result_entries(entry, AiEntryStatus::Blocked),
+                None => match lapse {
+                    Some(lapse) if entry.is_valid() || entry.is_locked() => {
+                        lapsed_entries(entry, lapse.reason())
+                    }
+                    _ => {
+                        let message = entry.shown(AiEntryStatus::Blocked).message;
+                        let reason = format!(
+                            "durch eine Änderung ungültig: {}",
+                            message.unwrap_or_default()
+                        );
+                        lapsed_entries(entry, &reason)
+                    }
+                },
             })
             .collect();
         FinishedSet {

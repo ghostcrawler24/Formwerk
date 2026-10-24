@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import type { MockAiReply } from "../src/backend/MockAi";
-import { findToolButton } from "./shellButtons";
+import { chooseFromMenu, findToolButton } from "./shellButtons";
 
 /*
  * KI-Chat im Ask Mode (#217): das Panel „KI“ rechts, über den Layout-Vertrag angemeldet und
@@ -145,4 +145,20 @@ test("while the order runs, the chat says „arbeitet …“; Abbrechen ends it 
     ["ai-chat-from-user", "Und jetzt?"],
     ["ai-chat-from-ai", "Zwei Wände."],
   ]);
+});
+
+test("closing the project cancels the running order, which belongs to it", async () => {
+  const backend = musterhausBackend([
+    { lines: [{ kind: "ai", text: "Zu spät." }], until: new Promise(() => {}) },
+  ]);
+  const cancel = vi.spyOn(backend, "cancelAiOrder");
+  await openProject(backend);
+  fireEvent.change(input(), { target: { value: "Wie viele Wände?" } });
+  fireEvent.click(within(chat()).getByRole("button", { name: "Senden" }));
+  await waitFor(() => expect(within(chat()).getByRole("status")).toHaveTextContent("arbeitet …"));
+
+  await chooseFromMenu("Projekt", "Projekt schließen");
+
+  expect(await screen.findByRole("heading", { name: "Zuletzt verwendet" })).toBeInTheDocument();
+  expect(cancel).toHaveBeenCalledExactlyOnceWith(1);
 });

@@ -10,7 +10,7 @@ use std::fmt;
 use std::io::Read;
 use std::time::Duration;
 
-use ai_provider::{FetchError, FetchedPage, PageFetcher};
+use ai_provider::{AiError, AiErrorKind, FetchError, FetchedPage, PageFetcher};
 
 /// Sends a JSON request and gives back the answer, whatever its status. Shared between the
 /// threads of the orders, so `Send` and `Sync`.
@@ -31,6 +31,30 @@ pub trait Transport: Send + Sync {
 pub struct HttpReply {
     pub status: u16,
     pub body: String,
+}
+
+/// The failure of a provider for the error status `status` with the body `body`, the same
+/// for every adapter: the key refused (401, 403), a limit (429), an unknown model (404),
+/// anything else the provider's own error (e.g. 500, 529 overloaded). The message is the
+/// provider's (`error.message` of a JSON body), else the body, else the status.
+pub fn status_failure(status: u16, body: &str) -> AiError {
+    let kind = match status {
+        401 | 403 => AiErrorKind::InvalidKey,
+        429 => AiErrorKind::RateLimited,
+        404 => AiErrorKind::UnknownModel,
+        _ => AiErrorKind::Provider,
+    };
+    let message = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|error| error["error"]["message"].as_str().map(str::to_string))
+        .unwrap_or_else(|| {
+            if body.trim().is_empty() {
+                format!("HTTP {status}")
+            } else {
+                body.trim().to_string()
+            }
+        });
+    AiError::new(kind, message)
 }
 
 /// No answer came; `message` says why, as the HTTP client said it.

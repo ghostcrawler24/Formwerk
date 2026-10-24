@@ -244,6 +244,55 @@ fn in_approval_allowing_once_makes_the_entry_acceptable_for_this_order_only() {
 }
 
 #[test]
+fn an_entry_allowed_once_depends_on_the_entry_that_creates_a_component_it_changes() {
+    let user_data = UserDataFolder::new();
+    // Entry 1 creates wall-002, entry 2 moves it together with the locked wall-001.
+    let (orchestrator, _project, _) = open_with(
+        &user_data,
+        r#"[
+            { "toolCalls": [
+                { "name": "propose_change", "arguments": { "change": {
+                    "type": "createWall", "baseStorey": "storey-ground",
+                    "start": [0, 5], "end": [4, 5],
+                    "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                    ]
+                } } },
+                { "name": "propose_change", "arguments": { "change": {
+                    "type": "moveObjects", "entityIds": ["wall-002", "wall-001"], "offset": [1, 0]
+                } } }
+            ] },
+            { "text": "Angelegt und verschoben." }
+        ]"#,
+        false,
+    );
+    lock_wall(&orchestrator);
+    run(&orchestrator, AiMode::Approval);
+
+    answer(&orchestrator, 2, AiLockAnswer::AllowOnce);
+
+    let set = open_set(&orchestrator).expect("both entries are open");
+    let second = &set.entries[1];
+    assert_eq!(second.number, 2);
+    assert_eq!(
+        (second.status, second.depends_on.clone(), second.acceptable),
+        (AiEntryStatus::Open, vec![1], false)
+    );
+    let refused = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Reject)
+        .unwrap();
+    assert_eq!(refused.status, ChangeStatus::Accepted);
+    assert_eq!(
+        open_set(&orchestrator),
+        None,
+        "rejecting entry 1 rejects entry 2, which depends on it"
+    );
+}
+
+#[test]
 fn lifting_the_lock_frees_the_wall_as_its_own_undo_step_and_applies_the_entry_in_full_access() {
     let user_data = UserDataFolder::new();
     let (orchestrator, project, _) = open_with(&user_data, &moving_wall(1), false);

@@ -164,7 +164,10 @@ impl ChangeEntry {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a change does to a Project Entity; in a file (the Provenance Log of the AI, #227)
+/// `created`, `updated` or `deleted`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ChangeOperation {
     Created,
     Updated,

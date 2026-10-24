@@ -179,9 +179,9 @@ impl Orchestrator {
     }
 
     /// The result of an answer: accepted with the Change Entries `entries`, or blocked with
-    /// `message`.
+    /// `message`; a Provenance Log that could not be written meanwhile is its notice.
     fn lock_answer_result(
-        &self,
+        &mut self,
         entries: Vec<ChangeEntry>,
         message: Option<String>,
     ) -> Result<ChangeResult, OrchestratorError> {
@@ -193,7 +193,7 @@ impl Orchestrator {
             },
             report: Vec::new(),
             message,
-            notice: None,
+            notice: self.ai.log_failure.take(),
             state: self.project_state()?,
             entries,
         })

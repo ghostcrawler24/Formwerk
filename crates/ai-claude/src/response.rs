@@ -1,5 +1,6 @@
 //! The answer of the Messages API as an [`AiResponse`], or the kind of its failure.
 
+use ai_http::status_failure;
 use ai_provider::{AiError, AiErrorKind, AiResponse, AiToolCall, StopReason, TokenUsage};
 use serde_json::Value;
 
@@ -7,7 +8,8 @@ use serde_json::Value;
 /// failure with Claude's own message.
 pub(crate) fn response(status: u16, body: &str) -> Result<AiResponse, AiError> {
     if status != 200 {
-        return Err(failure(status, body));
+        // 404: the address is fixed, so only the model can be missing.
+        return Err(status_failure(status, body));
     }
     let message: Value = serde_json::from_str(body).map_err(|error| {
         AiError::new(
@@ -55,27 +57,4 @@ pub(crate) fn response(status: u16, body: &str) -> Result<AiResponse, AiError> {
 
 fn text_of(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_string()
-}
-
-/// The failure for an error status: the key refused (401, 403), a limit (429), an unknown
-/// model (404: the address is fixed, so only the model can be missing), anything else is
-/// Claude's own error (e.g. 500, 529 overloaded). The message is Claude's, or the body.
-fn failure(status: u16, body: &str) -> AiError {
-    let kind = match status {
-        401 | 403 => AiErrorKind::InvalidKey,
-        429 => AiErrorKind::RateLimited,
-        404 => AiErrorKind::UnknownModel,
-        _ => AiErrorKind::Provider,
-    };
-    let message = serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|error| error["error"]["message"].as_str().map(str::to_string))
-        .unwrap_or_else(|| {
-            if body.trim().is_empty() {
-                format!("HTTP {status}")
-            } else {
-                body.trim().to_string()
-            }
-        });
-    AiError::new(kind, message)
 }

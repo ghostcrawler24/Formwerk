@@ -22,12 +22,17 @@ const SHIPPED_AS_OF: &str = "2026-10-24";
 const CURRENCY: &str = "USD";
 
 /// The shipped prices: the model's ID, USD per million tokens in and out. List prices of
-/// the models of the adapter `ai-claude`.
+/// the models of the adapter `ai-claude`, and of the models of `ai-openai` (estimates: the
+/// list prices OpenAI published for them in August 2025, not checked again on
+/// [`SHIPPED_AS_OF`]).
 const SHIPPED: &[(&str, f64, f64)] = &[
     ("claude-opus-5-5", 4.0, 20.0),
     ("claude-sonnet-5-5", 2.0, 10.0),
     ("claude-haiku-5-5", 0.10, 0.50),
     ("claude-fable-5-1", 10.0, 50.0),
+    ("gpt-5", 1.25, 10.0),
+    ("gpt-5-mini", 0.25, 2.0),
+    ("gpt-5-nano", 0.05, 0.40),
 ];
 
 /// What a million tokens of a model cost.

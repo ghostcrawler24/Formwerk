@@ -197,6 +197,48 @@ fn an_attachment_the_model_cannot_read_ends_the_order_with_a_message_before_anyt
 }
 
 #[test]
+fn an_order_without_a_model_is_checked_against_and_sent_with_the_standard_model_of_the_user() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, script, _project) = open(&user_data, Vec::new());
+    orchestrator
+        .lock()
+        .unwrap()
+        .set_default_model("fake", Some("klein-1"))
+        .unwrap();
+    let order = AiOrder {
+        text: "Schau dir das an.".to_string(),
+        mode: AiMode::Ask,
+        provider: None,
+        model: None,
+    };
+
+    let end = run_ai_order_with(
+        &orchestrator,
+        &order,
+        &attached(vec![file("skizze.png", "image/png", &[1])], &[]),
+        &AiCancel::new(),
+    );
+
+    assert_eq!(end.status, AiOrderStatus::Failed, "{:?}", end.lines);
+    assert!(
+        last_line(&end).contains("Das Modell kann den Anhang nicht lesen"),
+        "{:?}",
+        end.lines
+    );
+    assert_eq!(script.requests(), [], "nothing was sent");
+
+    let end = run_ai_order_with(
+        &orchestrator,
+        &order,
+        &attached(vec![file("notiz.txt", "text/plain", b"Wand")], &[]),
+        &AiCancel::new(),
+    );
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    assert_eq!(script.requests()[0].model.as_deref(), Some("klein-1"));
+}
+
+#[test]
 fn a_file_of_a_kind_nobody_reads_or_one_that_is_too_big_ends_the_order_with_a_message() {
     let user_data = UserDataFolder::new();
     let (orchestrator, script, _project) = open(&user_data, Vec::new());

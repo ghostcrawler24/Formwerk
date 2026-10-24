@@ -11,8 +11,8 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import type { SelectionTarget } from "./SelectionTarget";
 
-/** What a Change Entry would do, as the list says it. */
-const PROPOSED: Record<ChangeOperation, string> = {
+/** What a Change Entry does, as the lists of the chat say it: „Wand wall-004 erstellt“. */
+export const CHANGE_DONE: Record<ChangeOperation, string> = {
   created: "erstellt",
   updated: "geändert",
   deleted: "gelöscht",
@@ -27,19 +27,23 @@ const PROPOSED: Record<ChangeOperation, string> = {
  * still open cannot be accepted yet: its *Annehmen* is greyed out. An entry blocked by a lock
  * for the AI asks instead (#226): *Einmalig erlauben* and, unless a Layer is locked, *Sperre
  * aufheben*. The project state after a decision or answer goes to `onChanged`; one the core
- * refuses shows its message.
+ * refuses shows its message. A notice of the core with it (a Provenance Log that could not be
+ * written, #227) goes to `onNotice`, as the set may be gone with the decision.
  */
 export function AiProposals({
   openSet,
   target,
   onChanged,
   onDecided,
+  onNotice,
 }: {
   openSet: AiOpenSet;
   target: SelectionTarget | null;
   onChanged?: (state: ProjectState) => void;
   /** After every decision, e.g. to read the open set anew. */
   onDecided: () => void;
+  /** With the notice of the core about a decision. */
+  onNotice?: (notice: string) => void;
 }) {
   const backend = useBackend();
   const [notice, setNotice] = useState<string | null>(null);
@@ -60,6 +64,9 @@ export function AiProposals({
       } else {
         if (result.data.status === "blocked") {
           setNotice(result.data.message ?? null);
+        }
+        if (result.data.notice != null) {
+          onNotice?.(result.data.notice);
         }
         onChanged?.(result.data.state);
       }
@@ -92,7 +99,7 @@ export function AiProposals({
               </span>
               {entry.changes.map((change) => (
                 <span key={change.entityId} className="ai-change-detail">
-                  {`${change.label} ${PROPOSED[change.operation]}`}
+                  {`${change.label} ${CHANGE_DONE[change.operation]}`}
                 </span>
               ))}
               {entry.warnings.map((warning, at) => (

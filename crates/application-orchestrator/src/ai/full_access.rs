@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use project_kernel::{ChangeStatus, ProjectChange, RecordRestoration, apply_change_from};
 
-use super::change_set::{ChangeSet, EntryCheck, blocked, entry_change};
+use super::change_set::{ChangeSet, EntryCheck, blocked};
 use crate::{Orchestrator, OrchestratorError};
 
 /// Most characters of the order in the name of its Undo Step.
@@ -16,8 +16,9 @@ const STEP_NAME_LENGTH: usize = 40;
 impl Orchestrator {
     /// Applies the valid entries of `set` to the open project in order, each checked again
     /// on the project as it is now, with the components the user allowed once (#226): one
-    /// the kernel blocks now, or refuses, becomes blocked with its message. The entries applied are one Undo Step named after the order
-    /// `order_text`; then the project is reloaded. Returns whether a file changed.
+    /// the kernel blocks now, or refuses, becomes blocked with its message. The entries
+    /// applied are one Undo Step named after the order `order_text`; then the project is
+    /// reloaded. Returns whether a file changed.
     pub(crate) fn apply_ai_change_set(
         &mut self,
         set: &mut ChangeSet,
@@ -45,11 +46,11 @@ impl Orchestrator {
         let mut redo = Vec::new();
         let mut applied = Vec::new();
         for &index in which {
-            let entry = &mut set.entries_mut()[index];
+            let entry = &set.entries()[index];
             if !entry.is_valid() {
                 continue;
             }
-            let check = match apply_change_from(&folder, &entry.change, &source) {
+            match apply_change_from(&folder, &entry.change, &source) {
                 Ok(outcome) if outcome.status() == ChangeStatus::Accepted => {
                     if let (
                         Some(ProjectChange::RestoreRecords(undone)),
@@ -60,14 +61,15 @@ impl Orchestrator {
                         redo.push(redone.clone());
                     }
                     applied.push((index, outcome.entries().to_vec()));
-                    continue;
                 }
-                Ok(outcome) => blocked(&outcome),
-                Err(error) => EntryCheck::Invalid {
-                    message: error.to_string(),
-                },
-            };
-            entry.check = check;
+                Ok(outcome) => set.refused(index, blocked(&outcome)),
+                Err(error) => set.refused(
+                    index,
+                    EntryCheck::Invalid {
+                        message: error.to_string(),
+                    },
+                ),
+            }
         }
         let (undo, redo) = (joined(&undo, Joined::Undo), joined(&redo, Joined::Redo));
         let changed = !undo.is_empty();
@@ -81,21 +83,9 @@ impl Orchestrator {
         self.reload(&folder)?;
         // The Change Entries as applied, named by the project now or, if deleted, before.
         let after = &self.current_project()?.snapshot;
-        let entries = set.entries_mut();
         let indices = applied.iter().map(|(index, _)| *index).collect();
         for (index, applied) in applied {
-            if let EntryCheck::Valid {
-                entries: kernel,
-                changes,
-                ..
-            } = &mut entries[index].check
-            {
-                *changes = applied
-                    .iter()
-                    .map(|entry| entry_change(entry, &[after, &before]))
-                    .collect();
-                *kernel = applied;
-            }
+            set.applied(index, applied, &[after, &before]);
         }
         Ok(AppliedEntries {
             applied: indices,

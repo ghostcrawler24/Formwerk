@@ -400,3 +400,21 @@ fn opening_the_project_again_and_a_new_order_discard_the_open_set() {
     orchestrator.lock().unwrap().close_project();
     assert_eq!(open_set(&orchestrator), None);
 }
+
+#[test]
+fn the_rules_of_approval_in_the_system_text_have_no_runs_of_spaces() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open_with(&user_data, "[]");
+    let provider = Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Gern." }]"#).unwrap());
+    orchestrator
+        .lock()
+        .unwrap()
+        .add_ai_provider("fake", "Fake", provider.clone());
+
+    order(&orchestrator, "Lege eine Wand an");
+
+    let system = provider.requests()[0].system.clone();
+    let rules = system.split("Übersicht des Modells").next().unwrap();
+    assert!(rules.contains("Modus: Approval."), "{rules}");
+    assert!(!rules.contains("  "), "{rules}");
+}

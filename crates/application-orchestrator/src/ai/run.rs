@@ -5,11 +5,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest, KeyUse, TokenUsage};
 
+use super::approval::Lapse;
 use super::attachments::{self, AiOrderAttachments};
 use super::change_set::{AiEntryStatus, ChangeSet};
 use super::context::system_text;
 use super::proposal::PROPOSE_CHANGE;
-use super::provenance::{OrderRecord, result_entries};
+use super::provenance::{OrderRecord, log_failure, result_entries};
 use super::references;
 use super::tools;
 use super::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
@@ -34,6 +35,14 @@ pub const MAX_ROUNDS: usize = 10;
 /// last line is the summary of the set ([`AiChatLine::ChangeSet`]). An entry blocked by a
 /// lock for the AI stays in the open AI Change Set with a question to the user (#226). A
 /// cancelled or failed order applies nothing.
+///
+/// An order belongs to the project it started on: once that is closed, or another one
+/// opened or created, the order ends at its next step as [`AiOrderStatus::Cancelled`] with
+/// the line „Das Projekt wurde gewechselt – Auftrag verworfen“; it applies and keeps
+/// nothing, and writes no Provenance Log.
+///
+/// An order without a model goes to the standard model of the user (#220), which also
+/// decides which attachments it reads and is booked and logged as its model.
 ///
 /// The provider gets the API key of its account from the [`ai_provider::SecretStore`]
 /// (#218); one that needs a key fails without it before anything is sent, with a line
@@ -62,15 +71,17 @@ pub fn run_ai_order_with(
     // The tokens count however the order ended: the provider took them.
     if let Some(provider) = spent.provider {
         end.usage =
-            lock(orchestrator).record_ai_usage(&provider, order.model.as_deref(), spent.tokens);
+            lock(orchestrator).record_ai_usage(&provider, spent.model.as_deref(), spent.tokens);
     }
     end
 }
 
-/// What an order cost so far: the provider it went to and the tokens of its answers.
+/// What an order cost so far: the provider and model it went to and the tokens of its
+/// answers.
 #[derive(Default)]
 struct Spent {
     provider: Option<String>,
+    model: Option<String>,
     tokens: TokenUsage,
 }
 
@@ -86,24 +97,40 @@ fn run_order(
     let start = {
         let mut orchestrator = lock(orchestrator);
         // A new order discards the open AI Change Set (#223); the chat says so before.
-        orchestrator.discard_ai_set();
-        orchestrator.current_project().map(|project| {
+        orchestrator.discard_ai_set(Lapse::NewOrder);
+        if let Some(failure) = orchestrator.ai.log_failure.take() {
+            lines.push(AiChatLine::System {
+                ok: false,
+                text: failure,
+            });
+        }
+        let project = orchestrator.ai.project;
+        orchestrator.current_project().map(|open| {
             let known = orchestrator.ai.provider(order.provider.as_deref());
             (
                 known.map(|known| {
                     let server = orchestrator.ai_server(&known.id);
-                    (known, server)
+                    // The model of the order, else the standard model of the user (#220),
+                    // for a local server the one typed for it (#219).
+                    let model = order
+                        .model
+                        .clone()
+                        .or_else(|| orchestrator.ai_default_model(&known.id));
+                    (known, server, model)
                 }),
                 orchestrator.ai.secret_store(),
                 orchestrator.page_fetcher(),
-                system_text(&project.snapshot, order.mode)
+                system_text(&open.snapshot, order.mode)
                     + &references::details(&orchestrator, &order.text),
+                project,
             )
         })
     };
-    let ((known, server), store, fetcher, system) = match start {
-        Ok((Some(known), store, fetcher, system)) => (known, store, fetcher, system),
-        Ok((None, _, _, _)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
+    let ((known, server, model), store, fetcher, system, project) = match start {
+        Ok((Some(known), store, fetcher, system, project)) => {
+            (known, store, fetcher, system, project)
+        }
+        Ok((None, ..)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
         Err(error) => return failed(lines, &error.to_string()),
     };
     let key = match known.provider.key_use() {
@@ -130,14 +157,10 @@ fn run_order(
             ),
         );
     }
-    let mut record = OrderRecord::of(order, &known.id);
+    let mut record = OrderRecord::of(order, &known.id, model.clone());
     let provider = known.provider;
     spent.provider = Some(known.id.clone());
-    // The model of the order, else the one the user typed for a local server (#219).
-    let model = order
-        .model
-        .clone()
-        .or_else(|| server.model().map(str::to_string));
+    spent.model = model.clone();
     let prepared = {
         let models = provider.models().models;
         let chosen = match model.as_deref() {
@@ -153,16 +176,8 @@ fn run_order(
     record.add_attachments(&prepared.names);
     let mut text = order.text.clone();
     if !prepared.links.is_empty() {
-        text.push_str(
-            "
-
-Links:
-",
-        );
-        text.push_str(&prepared.links.join(
-            "
-",
-        ));
+        text.push_str("\n\nLinks:\n");
+        text.push_str(&prepared.links.join("\n"));
     }
     let mut select = Vec::new();
     let mut request = AiRequest {
@@ -203,13 +218,17 @@ Links:
         }
         if response.tool_calls.is_empty() {
             record.repair_attempts = set.repair_attempts();
+            let mut orchestrator = lock(orchestrator);
+            if orchestrator.ai.project != project {
+                return switched(lines);
+            }
             let changed = if set.is_empty() {
                 false
             } else if order.mode == AiMode::Approval {
-                keep(orchestrator, set, record, &mut lines);
+                keep(&mut orchestrator, set, record, &mut lines);
                 false
             } else {
-                apply(orchestrator, set, record, &mut lines)
+                apply(&mut orchestrator, set, record, &mut lines)
             };
             return AiOrderEnd {
                 status: AiOrderStatus::Answered,
@@ -221,6 +240,9 @@ Links:
         }
         let results = {
             let orchestrator = lock(orchestrator);
+            if orchestrator.ai.project != project {
+                return switched(lines);
+            }
             response
                 .tool_calls
                 .iter()
@@ -256,15 +278,14 @@ Links:
 /// changed. The entries blocked by a lock for the AI then wait for the user's answer in the
 /// open set (#226).
 fn apply(
-    orchestrator: &Mutex<Orchestrator>,
+    orchestrator: &mut Orchestrator,
     mut set: ChangeSet,
     record: OrderRecord,
     lines: &mut Vec<AiChatLine>,
 ) -> bool {
-    let mut orchestrator = lock(orchestrator);
     let applied = orchestrator.apply_ai_change_set(&mut set, &record.request);
     let changed = *applied.as_ref().unwrap_or(&false);
-    let mut failure = applied.err();
+    let mut failure = applied.err().map(|error| error.to_string());
     let applied = failure.is_none();
     if applied {
         let entries = set.entries().iter().flat_map(|entry| {
@@ -278,17 +299,15 @@ fn apply(
         failure = orchestrator
             .write_ai_provenance(&record, entries.collect())
             .err()
-            .map(|error| crate::OrchestratorError::Ai {
-                message: format!("Der Provenance Log konnte nicht geschrieben werden: {error}"),
-            });
+            .map(|error| log_failure(&error));
     }
     lines.push(AiChatLine::ChangeSet {
         entries: set.summary(),
     });
-    if let Some(error) = failure {
+    if let Some(failure) = failure {
         lines.push(AiChatLine::System {
             ok: false,
-            text: error.to_string(),
+            text: failure,
         });
     }
     if applied {
@@ -301,13 +320,13 @@ fn apply(
 /// line to `lines`: that its entries wait for the user, or, without a valid entry, the
 /// summary of the blocked set (its Provenance Log is written at once, #227).
 fn keep(
-    orchestrator: &Mutex<Orchestrator>,
+    orchestrator: &mut Orchestrator,
     set: ChangeSet,
     record: OrderRecord,
     lines: &mut Vec<AiChatLine>,
 ) {
     let summary = set.summary();
-    if lock(orchestrator).keep_ai_set(set, record, AiMode::Approval) {
+    if orchestrator.keep_ai_set(set, record, AiMode::Approval) {
         lines.push(AiChatLine::System {
             ok: true,
             text: "Die Vorschläge stehen in der Vorschau; nimm sie an oder lehne sie ab."
@@ -325,18 +344,8 @@ pub(super) fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchest
 }
 
 /// The order ended without an answer: `lines` and a line with `reason`.
-fn failed(mut lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
-    lines.push(AiChatLine::System {
-        ok: false,
-        text: reason.to_string(),
-    });
-    AiOrderEnd {
-        status: AiOrderStatus::Failed,
-        lines,
-        changed: false,
-        select: Vec::new(),
-        usage: None,
-    }
+fn failed(lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
+    ended(lines, AiOrderStatus::Failed, reason)
 }
 
 /// The order ended without an answer because of the key: `lines` and a line with `reason`
@@ -355,13 +364,28 @@ fn account_failed(mut lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
 }
 
 /// The order was cancelled: `lines` and the line „Abgebrochen“.
-fn cancelled(mut lines: Vec<AiChatLine>) -> AiOrderEnd {
+fn cancelled(lines: Vec<AiChatLine>) -> AiOrderEnd {
+    ended(lines, AiOrderStatus::Cancelled, "Abgebrochen")
+}
+
+/// The project of the order was closed, or another one opened: `lines` and a line that says
+/// the order was dropped.
+fn switched(lines: Vec<AiChatLine>) -> AiOrderEnd {
+    ended(
+        lines,
+        AiOrderStatus::Cancelled,
+        "Das Projekt wurde gewechselt – Auftrag verworfen",
+    )
+}
+
+/// The order ended without an answer as `status`: `lines` and a failed line with `reason`.
+fn ended(mut lines: Vec<AiChatLine>, status: AiOrderStatus, reason: &str) -> AiOrderEnd {
     lines.push(AiChatLine::System {
         ok: false,
-        text: "Abgebrochen".to_string(),
+        text: reason.to_string(),
     });
     AiOrderEnd {
-        status: AiOrderStatus::Cancelled,
+        status,
         lines,
         changed: false,
         select: Vec::new(),

@@ -1,6 +1,9 @@
-//! Provenance Log der KI (#227): every order to the AI in Approval or Full Access leaves a
-//! file of its own under `provenance/ai/`, named after the date, the time and a short random
-//! ID (two branches never change the same file), with one JSON line:
+//! Provenance Log der KI (#227): every order to the AI in Approval or Full Access that
+//! proposed something leaves a file of its own under `provenance/ai/`, named after the date,
+//! the time and a short random ID (two branches never change the same file), with one JSON
+//! line. An order that proposed nothing, and every order in Ask, leaves none (the project
+//! logs changes, not conversations); an open AI Change Set that lapses leaves its file with
+//! the entries still open `rejected` and the message „verfallen: <Grund>“:
 //!
 //! ```json
 //! {"time":"2026-10-24T14:03:22Z","provider":"claude","model":"claude-opus-5-5",
@@ -29,7 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::validation::ValidationDiagnostic;
 use crate::writing::write_changed_records;
-use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot, load_project};
+use crate::{ChangeOperation, ChangedRecord, ProjectKernelError, ProjectSnapshot, load_project};
 
 /// The folder of the Provenance Log of the AI, relative to the project folder.
 const AI_FOLDER: &str = "provenance/ai";
@@ -42,11 +45,11 @@ pub struct ProvenanceEntry {
     pub time: String,
     /// The ID of the provider, e.g. `claude`.
     pub provider: String,
-    /// The model the order asked for; left out for the standard model of the provider.
+    /// The model the order went to; left out when the provider took its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// The AI Interaction Mode: `approval` or `fullAccess`.
-    pub mode: String,
+    pub mode: ProvenanceMode,
     /// What the user wrote, with references, and the names of the attachments.
     pub request: String,
     pub result: ProvenanceResult,
@@ -72,14 +75,25 @@ pub struct ProvenanceResultEntry {
     pub entity_id: Option<String>,
     /// `created`, `updated` or `deleted`; none with no `entity_id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operation: Option<String>,
+    pub operation: Option<ChangeOperation>,
     pub decision: ProvenanceDecision,
     /// The command the AI proposed, e.g. „Wand anlegen“.
     #[serde(default)]
     pub title: String,
-    /// Why a blocked entry is blocked.
+    /// Why a blocked entry is blocked, or „verfallen: <Grund>“ for a rejected one that
+    /// lapsed undecided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+}
+
+/// The AI Interaction Mode of an order in its Provenance Log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProvenanceMode {
+    /// Never written: an order in Ask leaves no log.
+    Ask,
+    Approval,
+    FullAccess,
 }
 
 /// What became of an entry of an AI Change Set.

@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-import type { AiOpenSet, AiPreview, BackendClient } from "../backend/BackendClient";
+import type { AiChatLine, AiOpenSet, AiPreview, BackendClient } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 
 /**
@@ -66,4 +66,35 @@ export function useAiOpenSet(): AiOpenSetState {
 /** The preview of the open AI Change Set for the views; `null` without one. */
 export function useAiPreview(): AiPreview | null {
   return useAiOpenSet().openSet?.preview ?? null;
+}
+
+/**
+ * What the chat says when the open AI Change Set went from `before` to `after` through a
+ * change of the user (User Story 33): a line per entry of the same order that was open and is
+ * blocked now, or, when the set is gone, that it lapsed. Nothing for a set of another order.
+ */
+export function lapsedLines(before: AiOpenSet, after: AiOpenSet | null): AiChatLine[] {
+  if (after === null) {
+    return [
+      {
+        kind: "system",
+        ok: false,
+        text: "Die Vorschläge der KI sind verfallen: nach deiner Änderung ist keiner mehr gültig.",
+      },
+    ];
+  }
+  if (after.order !== before.order) {
+    return [];
+  }
+  return after.entries
+    .filter(
+      (entry) =>
+        entry.status === "blocked" &&
+        before.entries.some((old) => old.number === entry.number && old.status === "open"),
+    )
+    .map((entry) => ({
+      kind: "system",
+      ok: false,
+      text: `Eintrag ${entry.number} „${entry.title}“ ist nach deiner Änderung ungültig: ${entry.message ?? ""}`,
+    }));
 }

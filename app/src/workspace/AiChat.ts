@@ -54,6 +54,8 @@ export interface AiChat {
   send(text: string, attachments?: AiOrderAttachments): void;
   /** Cancels the running order: the chat says „Abgebrochen“ at once and drops its end. */
   cancel(): void;
+  /** Adds `line` to the chat, a line of the system about the open AI Change Set (#223). */
+  note(line: ChatLine): void;
 }
 
 /** The provider and model of a chat; `null`: the standard of the providers. */
@@ -78,6 +80,9 @@ const CANCELLED: ChatLine = { kind: "system", ok: false, text: "Abgebrochen" };
  * in `targets`, instead of the one it has. An order that changed the project (Full Access,
  * #222) changed it in the background: the chat then reads its state anew and hands it to
  * `onChanged`.
+ *
+ * An order belongs to the open project: when the chat goes with it (the project is closed),
+ * the running order is cancelled.
  *
  * The order carries the provider, model and mode chosen (#220). The chat lies in the
  * user-local folder per project, never in the project: it is loaded when the chat opens and
@@ -172,6 +177,18 @@ export function useAiChat(
     [backend, targets],
   );
 
+  // Closing the project takes the chat away: its running order goes with it.
+  useEffect(
+    () => () => {
+      const order = running.current;
+      if (order?.orderId != null) {
+        void backend.cancelAiOrder(order.orderId);
+      }
+      running.current = null;
+    },
+    [backend],
+  );
+
   function cancel() {
     const order = running.current;
     if (order === null) {
@@ -217,8 +234,10 @@ export function useAiChat(
           : [...(attachments.files ?? []).map((file) => file.name), ...(attachments.links ?? [])];
       setLines((before) => [
         ...before,
-        { kind: "user", text: attached.length === 0 ? text : `${text}
-📎 ${attached.join(", ")}` },
+        {
+          kind: "user",
+          text: attached.length === 0 ? text : `${text}\n📎 ${attached.join(", ")}`,
+        },
       ]);
       const request: AiOrder = {
         text,
@@ -244,5 +263,6 @@ export function useAiChat(
       });
     },
     cancel,
+    note: (line) => setLines((before) => [...before, line]),
   };
 }

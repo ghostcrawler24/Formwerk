@@ -6,13 +6,18 @@ Formwerk spricht mit einem KI-Anbieter **nur in den Adapter-Crates**: `ai-http` 
 
 | Crate | Inhalt | Netz |
 | --- | --- | --- |
-| `ai-provider` | `trait AiProvider`, Anfrage/Antwort/Fehlerarten, `KeyUse`, `trait SecretStore` mit `MemorySecretStore`, der geskriptete Fake | nein |
-| `ai-http` | `trait Transport`, `HttpReply`, `TransportError`, `HttpTransport` (reqwest blockierend) | ja |
-| `ai-claude` | `ClaudeProvider`: Anfrage → JSON der Messages API, Antwort-JSON → `AiResponse`, Status → `AiErrorKind` | über `ai-http` |
+| `ai-provider` | `trait AiProvider`, Anfrage/Antwort/Fehlerarten, `KeyUse`, `trait SecretStore` mit `MemorySecretStore`, `trait PageFetcher` mit `FetchedPage`/`FetchError` (#230), der geskriptete Fake | nein |
+| `ai-http` | `trait Transport`, `HttpReply`, `TransportError`, `HttpTransport` (reqwest blockierend), `status_failure` (HTTP-Status → `AiError`, für alle Adapter gleich), `HttpPageFetcher` (lädt die Links der Anhänge, #230) | ja |
+| `ai-claude` | `ClaudeProvider`: Anfrage → JSON der Messages API, Antwort-JSON → `AiResponse` | über `ai-http` |
+| `ai-openai` | `OpenAiProvider` (#219): dasselbe für Chat Completions, auch für lokale OpenAI-kompatible Server | über `ai-http` |
 | `application-orchestrator` | AI Orchestrator (`ai/`): Kontext, Schleife, Werkzeuge, Konten | nein |
 | `formwerk-desktop` | trägt die Adapter ein, hält die Keys im Schlüsselbund (`keyring`) | über die Adapter |
 
 `crates/geometry/tests/dependency_tree.rs` setzt es durch: `ai-provider` und `application-orchestrator` dürfen weder `reqwest`/`hyper`/`ureq` noch `keyring` im Baum haben. Die Adapter-Crates stehen absichtlich nicht in der Liste.
+
+## Links der Anhänge
+
+Die Spec ließ offen, wer die Links eines Auftrags lädt („lädt der Orchestrator selbst“); der Orchestrator hat aber kein Netz. Darum lädt sie **`ai-http` im Auftrag des Orchestrators** ([#230](https://github.com/ghostcrawler24/Formwerk/issues/230)): Der Orchestrator kennt nur `trait PageFetcher` aus `ai-provider` („lade diese Adresse, höchstens so viele Bytes“), macht HTML selbst zu Text und hält die Größengrenzen; die App setzt `HttpPageFetcher` aus `ai-http` mit `set_page_fetcher` ein, mit demselben reqwest wie der Transport (GET, 20 s). So bleibt es bei einem HTTP-Client im ganzen Programm, und die Tests des Orchestrators laden Seiten über einen Fake ohne Netz; `ai-http` prüft seinen Lader gegen einen lokalen `TcpListener` (`tests/fetch.rs`). Ein eigener Lader im Orchestrator hätte `reqwest` in dessen Baum gebracht, was `dependency_tree.rs` verbietet.
 
 ## Vertragstests der Adapter
 

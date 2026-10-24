@@ -10,13 +10,14 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use ai_provider::TokenUsage;
 use serde::{Deserialize, Serialize};
 
 use super::prices::cost;
 use crate::Orchestrator;
+use crate::calendar::utc_date;
 
 /// Name of the file with the usage in the store.
 const USAGE_FILE: &str = "usage.json";
@@ -61,7 +62,9 @@ pub struct AiUsageRow {
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiUsage {
+    /// A row per day (`YYYY-MM-DD`, UTC) and provider.
     pub days: Vec<AiUsageRow>,
+    /// A row per month (`YYYY-MM`) and provider.
     pub months: Vec<AiUsageRow>,
 }
 
@@ -81,13 +84,30 @@ fn saturate(tokens: u64) -> u32 {
     u32::try_from(tokens).unwrap_or(u32::MAX)
 }
 
-type Sums = BTreeMap<(String, String), (u64, u64, f64)>;
+/// Tokens and costs of a period for one provider while they are summed.
+#[derive(Default)]
+struct Sum {
+    input: u64,
+    output: u64,
+    cost: f64,
+}
+
+/// The sums by period and provider ID.
+type Sums = BTreeMap<(String, String), Sum>;
 
 impl Orchestrator {
-    /// Lets the orchestrator ask `clock` for „now“ when it books an order to a day; without,
-    /// it is the system time.
+    /// Lets the orchestrator ask `clock` for „now“ when it books an order to a day and dates
+    /// a Provenance Log (#227); without, it is the system time.
     pub fn set_ai_clock(&mut self, clock: impl Fn() -> SystemTime + Send + Sync + 'static) {
         self.ai.clock = Some(Arc::new(clock));
+    }
+
+    /// „Now“ for the AI: by the clock set with [`Self::set_ai_clock`], else the system time.
+    pub(super) fn ai_now(&self) -> SystemTime {
+        self.ai
+            .clock
+            .as_ref()
+            .map_or_else(SystemTime::now, |clock| clock())
     }
 
     /// The usage of every order so far, by day and by month.
@@ -108,9 +128,9 @@ impl Orchestrator {
                     let costs = cost(self.ai_price(model), tokens.input, tokens.output);
                     for (sums, period) in [(&mut days, day), (&mut months, &month)] {
                         let sum = sums.entry((period.clone(), provider.clone())).or_default();
-                        sum.0 += tokens.input;
-                        sum.1 += tokens.output;
-                        sum.2 += costs;
+                        sum.input += tokens.input;
+                        sum.output += tokens.output;
+                        sum.cost += costs;
                     }
                 }
             }
@@ -118,13 +138,13 @@ impl Orchestrator {
         let rows = |sums: Sums| {
             let mut rows: Vec<AiUsageRow> = sums
                 .into_iter()
-                .map(|((period, provider), (input, output, cost))| AiUsageRow {
+                .map(|((period, provider), sum)| AiUsageRow {
                     provider_name: names.get(&provider).cloned().unwrap_or(provider.clone()),
                     period,
                     provider,
-                    input: saturate(input),
-                    output: saturate(output),
-                    cost,
+                    input: saturate(sum.input),
+                    output: saturate(sum.output),
+                    cost: sum.cost,
                 })
                 .collect();
             rows.sort_by(|a, b| b.period.cmp(&a.period).then(a.provider.cmp(&b.provider)));
@@ -158,16 +178,12 @@ impl Orchestrator {
                 .map(|info| info.default_model)
                 .unwrap_or_default(),
         };
-        let now = self
-            .ai
-            .clock
-            .as_ref()
-            .map_or_else(SystemTime::now, |clock| clock());
+        let now = self.ai_now();
         let store = self.ai_store();
         let mut file: UsageFile = store.read(USAGE_FILE);
         let sum = file
             .days
-            .entry(day(now))
+            .entry(utc_date(now))
             .or_default()
             .entry(provider.to_string())
             .or_default()
@@ -182,32 +198,4 @@ impl Orchestrator {
             cost: cost(self.ai_price(&model), tokens.input, tokens.output),
         })
     }
-}
-
-/// `time` as the day `YYYY-MM-DD` in UTC.
-fn day(time: SystemTime) -> String {
-    let seconds = time
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_secs());
-    let (year, month, day) = civil_from_days((seconds / 86_400) as i64);
-    format!("{year:04}-{month:02}-{day:02}")
-}
-
-/// Date in the proleptic Gregorian calendar of the day `days` after 1970-01-01, after
-/// Howard Hinnant's `civil_from_days`.
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let days = days + 719_468;
-    let era = days.div_euclid(146_097);
-    let day_of_era = days.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = (day_of_year - (153 * shifted_month + 2) / 5 + 1) as u32;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    } as u32;
-    (year_of_era + era * 400 + i64::from(month <= 2), month, day)
 }

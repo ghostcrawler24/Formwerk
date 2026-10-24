@@ -56,7 +56,8 @@ export function placedNextToChat(
  * `targets`) stand at the top with their Subblocks, under „Auswahl“. A click on a row selects
  * that component in the view shown instead of its selection.
  *
- * The Schloss of each row („Für KI gesperrt: <Name>“, pressed while locked) switches the AI
+ * The Schloss of each row („Für KI gesperrt: <Name> (<ID>)“, or „Für KI gesperrt: <ID>“
+ * without a name; pressed while locked) switches the AI
  * Access of its component (#225), as the Undo Step „Für KI sperren“ or „Für KI freigeben“,
  * whose answer goes to `handleChange`. It is the only change the panel makes.
  *
@@ -158,7 +159,9 @@ function ComponentItem({ row, actions }: { row: ComponentRow; actions: RowAction
  * its Schloss, pressed while the component is locked for the AI.
  */
 function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: RowActions }) {
-  const label = `Für KI gesperrt: ${componentLabel(entry)}`;
+  // Names repeat (a new wall is „Wand“): with its ID the Schloss is unique.
+  const name = componentLabel(entry);
+  const label = `Für KI gesperrt: ${name === entry.id ? name : `${name} (${entry.id})`}`;
   return (
     <div className="component-list-line">
       <button

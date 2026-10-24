@@ -90,7 +90,7 @@ pub use project_settings::{
     project_settings_parameter_list,
 };
 pub use provenance::{
-    InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceResult,
+    InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenanceResult,
     ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
 pub use representation::{

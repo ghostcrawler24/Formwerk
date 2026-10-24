@@ -1,9 +1,10 @@
 //! Provenance Log der KI (#227) at Seam B (ADR 0001): every order in Approval and Full
-//! Access leaves one file under `provenance/ai/` of the project with the order, the
-//! decision over each of its entries and the tokens it used; Approval writes it once every
-//! entry is decided (rejected ones included), Full Access once the entries are applied. Ask
-//! writes nothing, and Rückgängig does not take the file back. The tests read the files
-//! back through the Project Kernel.
+//! Access that proposed something leaves one file under `provenance/ai/` of the project
+//! with the order, the decision over each of its entries and the tokens it used; Approval
+//! writes it once every entry is decided (rejected ones included), Full Access once the
+//! entries are applied, and an open set that lapses with its open entries rejected as
+//! „verfallen“ (E3). Ask writes nothing, and Rückgängig does not take the file back. The
+//! tests read the files back through the Project Kernel.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -12,9 +13,10 @@ use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{
     AiCancel, AiDecision, AiMode, AiOrder, AiOrderStatus, run_ai_order,
 };
-use application_orchestrator::{AiAccess, Orchestrator};
+use application_orchestrator::{AiAccess, ChangeStatus, Orchestrator};
 use project_kernel::{
-    ProvenanceDecision, ProvenanceEntry, ProvenanceResultEntry, ProvenanceTokens, load_project,
+    ChangeOperation, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenanceResultEntry,
+    ProvenanceTokens, load_project,
 };
 
 mod support;
@@ -101,6 +103,7 @@ fn the_entry(folder: &Path) -> ProvenanceEntry {
     entries.remove(0)
 }
 
+/// A result entry; `operation` as the file writes it: `created`, `updated` or `deleted`.
 fn result(
     entity_id: Option<&str>,
     operation: Option<&str>,
@@ -110,7 +113,12 @@ fn result(
 ) -> ProvenanceResultEntry {
     ProvenanceResultEntry {
         entity_id: entity_id.map(str::to_string),
-        operation: operation.map(str::to_string),
+        operation: operation.map(|operation| match operation {
+            "created" => ChangeOperation::Created,
+            "updated" => ChangeOperation::Updated,
+            "deleted" => ChangeOperation::Deleted,
+            other => panic!("no operation {other}"),
+        }),
         decision,
         title: title.to_string(),
         message: message.map(str::to_string),
@@ -149,7 +157,7 @@ fn an_approval_order_with_one_wall_accepted_and_one_rejected_leaves_one_file_onc
     let entry = the_entry(project.path());
     assert_eq!(entry.provider, "fake");
     assert_eq!(entry.model.as_deref(), Some("modell-x"));
-    assert_eq!(entry.mode, "approval");
+    assert_eq!(entry.mode, ProvenanceMode::Approval);
     assert_eq!(entry.request, "Lege zwei Wände an, neben #wall-001");
     assert_eq!(
         entry.result.entries,
@@ -246,7 +254,7 @@ fn a_full_access_order_leaves_one_file_after_applying_that_undo_does_not_take_ba
     run(&orchestrator, AiMode::FullAccess, "Lege zwei Wände an");
 
     let entry = the_entry(project.path());
-    assert_eq!(entry.mode, "fullAccess");
+    assert_eq!(entry.mode, ProvenanceMode::FullAccess);
     assert_eq!(entry.request, "Lege zwei Wände an");
     assert_eq!(
         entry.result.entries,
@@ -423,4 +431,162 @@ fn an_ask_order_writes_no_file() {
     run(&orchestrator, AiMode::Ask, "Was gibt es?");
 
     assert_eq!(folder_contents(project.path()), before);
+}
+
+#[test]
+fn the_log_names_the_standard_model_of_the_user_when_the_order_names_none() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open_with(
+        &user_data,
+        &proposing(&[propose_wall([0.0, 5.0], [4.0, 5.0], 0.24)]),
+    );
+    orchestrator
+        .lock()
+        .unwrap()
+        .set_default_model("fake", Some("modell-standard"))
+        .unwrap();
+    let order = AiOrder {
+        model: None,
+        ..order(AiMode::FullAccess, "Lege eine Wand an")
+    };
+
+    let end = run_ai_order(&orchestrator, &order, &AiCancel::new());
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    assert_eq!(
+        the_entry(project.path()).model.as_deref(),
+        Some("modell-standard")
+    );
+}
+
+/// E3: an open AI Change Set that lapses leaves its file too, the entries still open in it
+/// rejected as lapsed, with the reason.
+#[test]
+fn an_open_set_a_new_order_discards_leaves_a_file_with_its_open_entries_lapsed() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open_with(
+        &user_data,
+        &format!(
+            r#"[ {{ "toolCalls": [{}, {}] }}, {{ "text": "Fertig." }},
+                 {{ "text": "Eine Wand mehr." }} ]"#,
+            propose_wall([0.0, 5.0], [4.0, 5.0], 0.24),
+            propose_wall([0.0, 8.0], [4.0, 8.0], 0.24),
+        ),
+    );
+    run(&orchestrator, AiMode::Approval, "Lege zwei Wände an");
+    orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+
+    run(&orchestrator, AiMode::Ask, "Was hat sich getan?");
+
+    let entry = the_entry(project.path());
+    assert_eq!(entry.request, "Lege zwei Wände an");
+    assert_eq!(
+        entry.result.entries,
+        [
+            result(
+                Some("wall-002"),
+                Some("created"),
+                ProvenanceDecision::Accepted,
+                "Wand anlegen",
+                None
+            ),
+            result(
+                Some("wall-003"),
+                Some("created"),
+                ProvenanceDecision::Rejected,
+                "Wand anlegen",
+                Some("verfallen: neuer Auftrag")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn closing_the_project_lets_the_open_set_lapse_into_a_file() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open_with(
+        &user_data,
+        &proposing(&[propose_wall([0.0, 5.0], [4.0, 5.0], 0.24)]),
+    );
+    run(&orchestrator, AiMode::Approval, "Lege eine Wand an");
+
+    orchestrator.lock().unwrap().close_project();
+
+    assert_eq!(
+        the_entry(project.path()).result.entries,
+        [result(
+            Some("wall-002"),
+            Some("created"),
+            ProvenanceDecision::Rejected,
+            "Wand anlegen",
+            Some("verfallen: Projekt geschlossen")
+        )]
+    );
+}
+
+#[test]
+fn an_open_set_a_change_of_the_user_makes_invalid_lapses_into_a_file() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open_with(
+        &user_data,
+        r#"[
+            { "toolCalls": [ { "name": "propose_change", "arguments": { "change": {
+                "type": "moveObjects", "entityIds": ["wall-001"], "offset": [1, 0]
+            } } } ] },
+            { "text": "Verschoben." }
+        ]"#,
+    );
+    run(&orchestrator, AiMode::Approval, "Verschiebe die Wand");
+
+    orchestrator
+        .lock()
+        .unwrap()
+        .delete_objects(&["wall-001".to_string()])
+        .unwrap();
+
+    assert_eq!(orchestrator.lock().unwrap().ai_open_set(), None);
+    let entries = the_entry(project.path()).result.entries;
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(
+        (entries[0].decision, entries[0].title.as_str()),
+        (ProvenanceDecision::Rejected, "Verschieben")
+    );
+    let message = entries[0].message.clone().unwrap_or_default();
+    assert!(
+        message.starts_with("verfallen: durch eine Änderung ungültig: ")
+            && message.contains("wall-001"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_log_that_cannot_be_written_in_approval_is_told_with_the_decision() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open_with(
+        &user_data,
+        &proposing(&[propose_wall([0.0, 5.0], [4.0, 5.0], 0.24)]),
+    );
+    run(&orchestrator, AiMode::Approval, "Lege eine Wand an");
+    // A file where the folder of the logs belongs: no log can be written there.
+    std::fs::create_dir_all(project.path().join("provenance")).unwrap();
+    std::fs::write(project.path().join("provenance/ai"), "").unwrap();
+
+    let rejected = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Reject)
+        .unwrap();
+
+    assert_eq!(rejected.status, ChangeStatus::Accepted);
+    assert!(
+        rejected.notice.as_deref().is_some_and(
+            |notice| notice.starts_with("Der Provenance Log konnte nicht geschrieben werden")
+        ),
+        "{:?}",
+        rejected.notice
+    );
 }

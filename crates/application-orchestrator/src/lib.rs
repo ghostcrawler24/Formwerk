@@ -42,6 +42,7 @@ use crate::scene::{ProjectScenes, WallMeshes};
 pub mod ai;
 mod ai_access;
 mod cad_attributes;
+mod calendar;
 mod changes;
 mod components;
 mod criteria;

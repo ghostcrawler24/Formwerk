@@ -132,10 +132,6 @@ impl ChangeSet {
         self.entries.is_empty()
     }
 
-    pub(crate) fn entries_mut(&mut self) -> &mut [SetEntry] {
-        &mut self.entries
-    }
-
     pub(crate) fn entries(&self) -> &[SetEntry] {
         &self.entries
     }
@@ -148,11 +144,12 @@ impl ChangeSet {
     /// Checks the entries `which` again in their order on `base`, each on the state after
     /// the valid ones before it (Approval, #223: the open entries on the project as it is
     /// now); the other entries keep their check. Their dependencies stay as the AI proposed
-    /// them.
+    /// them; an entry valid only now (e.g. allowed once, #226) gets its dependencies then.
     pub(crate) fn recheck_on(&mut self, base: ProjectSnapshot, which: &[usize]) {
         self.base = Some(base);
         self.state = None;
         let allowed = self.allowed_once.clone();
+        let was_valid: Vec<bool> = self.entries.iter().map(SetEntry::is_valid).collect();
         for &index in which {
             let proposal = self.entries[index].proposal.clone();
             let state = self.state();
@@ -164,6 +161,12 @@ impl ChangeSet {
                 self.state = Some(after);
             }
         }
+        let now_valid: Vec<usize> = which
+            .iter()
+            .copied()
+            .filter(|&index| !was_valid[index] && self.entries[index].is_valid())
+            .collect();
+        self.find_dependencies_of(&now_valid);
     }
 
     /// The project after the valid entries of the last check, the base without one.
@@ -279,6 +282,33 @@ impl ChangeSet {
         }
     }
 
+    /// The entry `index` was refused when applied: it is no longer valid but `check`, blocked
+    /// or invalid with the kernel's message.
+    pub(crate) fn refused(&mut self, index: usize, check: EntryCheck) {
+        self.entries[index].check = check;
+    }
+
+    /// The entry `index` was applied with the kernel's Change Entries `applied`: they become
+    /// those of the entry, named after their components as the first of `snapshots` that
+    /// has them shows them.
+    pub(crate) fn applied(
+        &mut self,
+        index: usize,
+        applied: Vec<project_kernel::ChangeEntry>,
+        snapshots: &[&ProjectSnapshot],
+    ) {
+        if let EntryCheck::Valid {
+            entries, changes, ..
+        } = &mut self.entries[index].check
+        {
+            *changes = applied
+                .iter()
+                .map(|entry| entry_change(entry, snapshots))
+                .collect();
+            *entries = applied;
+        }
+    }
+
     /// Allows the components `ids` locked for the AI once (*Einmalig erlauben*, #226): from
     /// now on the set is checked and applied with their locks lifted, for this order only.
     pub(crate) fn allow_once(&mut self, ids: &[String]) {
@@ -343,6 +373,13 @@ impl ChangeSet {
     /// Sets [`SetEntry::depends_on`] of every entry: an earlier valid entry it depends on
     /// created one of the components among its Change Entries, or the host of one of them.
     fn find_dependencies(&mut self) {
+        let all: Vec<usize> = (0..self.entries.len()).collect();
+        self.find_dependencies_of(&all);
+    }
+
+    /// Sets [`SetEntry::depends_on`] of the entries `which` as [`Self::find_dependencies`]
+    /// does for all.
+    fn find_dependencies_of(&mut self, which: &[usize]) {
         let created: Vec<BTreeSet<String>> = self
             .entries
             .iter()
@@ -360,7 +397,8 @@ impl ChangeSet {
             .as_ref()
             .map(|state| host_references(&state.snapshot))
             .unwrap_or_default();
-        for (index, entry) in self.entries.iter_mut().enumerate() {
+        for &index in which {
+            let entry = &mut self.entries[index];
             let EntryCheck::Valid { entries, .. } = &entry.check else {
                 entry.depends_on.clear();
                 continue;
@@ -544,7 +582,7 @@ fn new_warnings(before: &ValidationReport, after: &ValidationReport) -> Vec<Stri
 
 /// The kernel's Change Entry `entry`, named after its component as the first of
 /// `snapshots` that has it shows it.
-pub(crate) fn entry_change(
+fn entry_change(
     entry: &project_kernel::ChangeEntry,
     snapshots: &[&ProjectSnapshot],
 ) -> AiEntryChange {

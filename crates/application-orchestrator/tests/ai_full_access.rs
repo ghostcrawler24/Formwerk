@@ -5,9 +5,10 @@
 //! Step „KI: <Auftrag gekürzt>“. The chat gets a summary of the AI Change Set.
 
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
 
-use ai_provider::{AiMessage, AiProvider, AiRequest, ScriptedProvider};
+use ai_provider::{AiError, AiMessage, AiProvider, AiRequest, AiResponse, ScriptedProvider};
 use application_orchestrator::ai::{
     AiCancel, AiChatLine, AiEntryChange, AiEntryStatus, AiMode, AiOrder, AiOrderEnd, AiOrderStatus,
     AiSetEntry, run_ai_order,
@@ -382,4 +383,71 @@ fn a_wall_locked_for_the_ai_stays_unchanged_and_its_entry_is_blocked_without_a_r
     assert_eq!(entries[1].status, AiEntryStatus::Accepted);
     assert_eq!(std::fs::read_to_string(&wall).unwrap(), locked);
     assert_eq!(objects(project.path()), ["wall-001", "wall-002"]);
+}
+
+/// A provider that plays a script but waits before each answer until the test releases it,
+/// and says when it is reached: the test changes the project meanwhile.
+struct HeldProvider {
+    script: ScriptedProvider,
+    reached: Mutex<mpsc::Sender<()>>,
+    release: Mutex<mpsc::Receiver<()>>,
+}
+
+impl AiProvider for HeldProvider {
+    fn send(&self, request: &AiRequest) -> Result<AiResponse, AiError> {
+        self.reached.lock().unwrap().send(()).unwrap();
+        self.release.lock().unwrap().recv().unwrap();
+        self.script.send(request)
+    }
+}
+
+#[test]
+fn an_order_whose_project_is_closed_and_another_opened_changes_neither_of_them() {
+    let user_data = UserDataFolder::new();
+    let (reached, reached_receiver) = mpsc::channel();
+    let (release, release_receiver) = mpsc::channel();
+    let provider = Arc::new(HeldProvider {
+        script: ScriptedProvider::from_json(&format!(
+            r#"[ {{ "toolCalls": [{}] }}, {{ "text": "Fertig." }} ]"#,
+            propose_wall([0.0, 5.0], [4.0, 5.0], 0.24),
+        ))
+        .unwrap(),
+        reached: Mutex::new(reached),
+        release: Mutex::new(release_receiver),
+    });
+    let (orchestrator, first) = open_with(&user_data, "valid-wall-hosted-opening", provider);
+    let second = support::fixture_project("valid-wall-hosted-opening");
+    let second_before = objects(second.path());
+
+    let end = thread::scope(|scope| {
+        let running = scope.spawn(|| run(&orchestrator, &full_access("Lege eine Wand an")));
+        reached_receiver.recv().unwrap();
+        // The first round proposes the wall on the first project.
+        release.send(()).unwrap();
+        reached_receiver.recv().unwrap();
+        {
+            let mut orchestrator = orchestrator.lock().unwrap();
+            orchestrator.close_project();
+            orchestrator.open_project(second.path()).unwrap();
+        }
+        release.send(()).unwrap();
+        running.join().unwrap()
+    });
+
+    assert_eq!(end.status, AiOrderStatus::Cancelled, "{:?}", end.lines);
+    assert!(!end.changed);
+    assert_eq!(
+        end.lines.last(),
+        Some(&AiChatLine::System {
+            ok: false,
+            text: "Das Projekt wurde gewechselt – Auftrag verworfen".to_string(),
+        })
+    );
+    assert_eq!(objects(second.path()), second_before);
+    assert!(!second.path().join("provenance/ai").exists());
+    assert_eq!(objects(first.path()), ["wall-001"]);
+    assert!(!first.path().join("provenance/ai").exists());
+    let state = orchestrator.lock().unwrap().project_state().unwrap();
+    assert_eq!(state.undo_steps, Vec::<String>::new());
+    assert_eq!(orchestrator.lock().unwrap().ai_open_set(), None);
 }

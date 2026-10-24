@@ -161,7 +161,9 @@ test("each entry is accepted or rejected, an entry with an open dependency is gr
     "title",
     "Erst über Eintrag 1 entscheiden",
   );
-  expect(within(chat()).getByText("Ein neuer Auftrag verwirft die offenen Vorschläge.")).toBeVisible();
+  expect(
+    within(chat()).getByText("Ein neuer Auftrag oder „Projekt schließen“ verwirft die offenen Vorschläge."),
+  ).toBeVisible();
 
   fireEvent.click(within(entry("Wand anlegen")).getByRole("button", { name: "Annehmen" }));
   expect(decide).toHaveBeenLastCalledWith([1], "accept");
@@ -191,4 +193,91 @@ test("„Alle ablehnen“ rejects every entry and the preview goes", async () =>
   expect(decide).toHaveBeenLastCalledWith([1, 2, 3, 4], "reject");
   await waitFor(() => expect(viewportContent(plan)?.proposed).toEqual([]));
   expect(within(chat()).queryByRole("list", { name: "Vorschläge der KI" })).toBeNull();
+});
+
+/** The texts of the lines of the chat. */
+function lineTexts(): string[] {
+  return within(within(chat()).getByRole("list", { name: "Verlauf" }))
+    .queryAllByRole("listitem")
+    .map((line) => line.textContent ?? "");
+}
+
+/** A change of the user in the open project: the Schloss of wall-001 in „Bauteile“. */
+function changeTheProject(): void {
+  fireEvent.click(screen.getByRole("button", { name: "Für KI gesperrt: wall-001" }));
+}
+
+test("an entry a change of the user makes invalid is said in the chat, and so is a set that ends by it", async () => {
+  const backend = musterhausBackend();
+  await orderProposals(backend);
+  await within(chat()).findByRole("list", { name: "Vorschläge der KI" });
+  const checked = openSet();
+  checked.entries[2] = {
+    ...checked.entries[2],
+    status: "blocked",
+    acceptable: false,
+    changes: [],
+    message: "Die Wand wall-002 gibt es nicht",
+  };
+  const read = vi.spyOn(backend, "aiOpenSet").mockResolvedValue(checked);
+
+  changeTheProject();
+
+  await waitFor(() =>
+    expect(lineTexts()).toContain(
+      "✗ Eintrag 3 „Verschieben“ ist nach deiner Änderung ungültig: Die Wand wall-002 gibt es nicht",
+    ),
+  );
+  expect(lineTexts().filter((text) => text.startsWith("✗ Eintrag"))).toHaveLength(1);
+
+  read.mockResolvedValue(null);
+  changeTheProject();
+
+  await waitFor(() =>
+    expect(lineTexts()).toContain(
+      "✗ Die Vorschläge der KI sind verfallen: nach deiner Änderung ist keiner mehr gültig.",
+    ),
+  );
+});
+
+test("deciding over the last entry ends the set without a word about lapsing", async () => {
+  const backend = musterhausBackend();
+  await orderProposals(backend);
+  await within(chat()).findByRole("list", { name: "Vorschläge der KI" });
+
+  fireEvent.click(within(chat()).getByRole("button", { name: "Alle ablehnen" }));
+  await waitFor(() =>
+    expect(within(chat()).queryByRole("list", { name: "Vorschläge der KI" })).toBeNull(),
+  );
+  changeTheProject();
+  await screen.findByRole("button", { name: "Für KI gesperrt: wall-001", pressed: true });
+
+  expect(lineTexts().some((text) => text.includes("verfallen"))).toBe(false);
+});
+
+test("a Provenance Log the core could not write is said in the chat after the decision", async () => {
+  const backend = musterhausBackend();
+  const decide = backend.decideAiEntries.bind(backend);
+  vi.spyOn(backend, "decideAiEntries").mockImplementation(async (numbers, decision) => {
+    const result = await decide(numbers, decision);
+    return result.status === "ok"
+      ? {
+          ...result,
+          data: {
+            ...result.data,
+            notice: "Der Provenance Log konnte nicht geschrieben werden: Zugriff verweigert",
+          },
+        }
+      : result;
+  });
+  await orderProposals(backend);
+  await within(chat()).findByRole("list", { name: "Vorschläge der KI" });
+
+  fireEvent.click(within(chat()).getByRole("button", { name: "Alle ablehnen" }));
+
+  await waitFor(() =>
+    expect(lineTexts()).toContain(
+      "✗ Der Provenance Log konnte nicht geschrieben werden: Zugriff verweigert",
+    ),
+  );
 });

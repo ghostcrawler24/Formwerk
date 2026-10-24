@@ -7,9 +7,9 @@
 use std::path::Path;
 
 use project_kernel::{
-    ProjectKernelError, ProvenanceDecision, ProvenanceEntry, ProvenanceResult,
-    ProvenanceResultEntry, ProvenanceTokens, ValidationSeverity, ValidationStatus, load_project,
-    validate_project, write_ai_provenance,
+    ChangeOperation, ProjectKernelError, ProvenanceDecision, ProvenanceEntry, ProvenanceMode,
+    ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens, ValidationSeverity,
+    ValidationStatus, load_project, validate_project, write_ai_provenance,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -57,20 +57,20 @@ fn a_valid_line_is_read_with_its_order_and_result() {
             time: "2026-10-24T14:03:22Z".to_string(),
             provider: "claude".to_string(),
             model: Some("claude-opus-5-5".to_string()),
-            mode: "approval".to_string(),
+            mode: ProvenanceMode::Approval,
             request: "Lege eine Wand an, parallel zu #wall-001".to_string(),
             result: ProvenanceResult {
                 entries: vec![
                     ProvenanceResultEntry {
                         entity_id: Some("wall-002".to_string()),
-                        operation: Some("created".to_string()),
+                        operation: Some(ChangeOperation::Created),
                         decision: ProvenanceDecision::Accepted,
                         title: "Wand anlegen".to_string(),
                         message: None,
                     },
                     ProvenanceResultEntry {
                         entity_id: Some("wall-003".to_string()),
-                        operation: Some("created".to_string()),
+                        operation: Some(ChangeOperation::Created),
                         decision: ProvenanceDecision::Rejected,
                         title: "Wand anlegen".to_string(),
                         message: None,
@@ -157,7 +157,7 @@ fn entry(request: &str) -> ProvenanceEntry {
         time: "2026-10-24T14:03:22Z".to_string(),
         provider: "fake".to_string(),
         model: None,
-        mode: "fullAccess".to_string(),
+        mode: ProvenanceMode::FullAccess,
         request: request.to_string(),
         result: ProvenanceResult {
             entries: Vec::new(),

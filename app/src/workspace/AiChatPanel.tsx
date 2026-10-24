@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { AiMode, AiSetEntry, ChangeOperation, ProjectState } from "../backend/BackendClient";
+import type { AiMode, AiSetEntry, ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
 import { maskedKey, useAiAccounts } from "./AiAccounts";
@@ -8,8 +8,8 @@ import { AiAttachmentBar } from "./AiAttachmentBar";
 import { useAiAttachments } from "./AiAttachments";
 import { useAiChat, type AiChat, type ChatLine } from "./AiChat";
 import { modelNote } from "./AiModels";
-import { useAiOpenSet } from "./AiOpenSet";
-import { AiProposals } from "./AiProposals";
+import { lapsedLines, useAiOpenSet } from "./AiOpenSet";
+import { AiProposals, CHANGE_DONE } from "./AiProposals";
 import { formatCost, formatTokens } from "./AiUsage";
 import {
   isKnownReference,
@@ -68,7 +68,9 @@ const UNKNOWN_REFERENCE = "Unbekannte Referenz";
  *
  * After an order in Approval (#223) the open AI Change Set stands under the lines (see
  * {@link AiProposals}), read anew after every order and every new state of the project; while
- * it is open, a note under the field says that a new order discards it.
+ * it is open, a note under the field says that a new order or closing the project discards
+ * it. When a change of the user makes entries invalid, or ends the set so, a line of the chat
+ * says it (see {@link lapsedLines}); a decision of the user and an order end it without a word.
  */
 export function AiChatPanel({
   project,
@@ -103,6 +105,20 @@ export function AiChatPanel({
       reloadOpenSet();
     }
   }, [project, chat.working, reloadOpenSet]);
+  // The open set last seen, and whether the next one comes from a decision or an order (no
+  // word about lapsing then).
+  const seen = useRef<{ openSet: typeof openSet; quiet: boolean }>({ openSet, quiet: true });
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { openSet, quiet: false };
+    if (!before.quiet && before.openSet !== null) {
+      lapsedLines(before.openSet, openSet).forEach(chat.note);
+    }
+    // `chat.note` is a new function with every render; only a new set counts.
+  }, [openSet]);
+  const quiet = () => {
+    seen.current.quiet = true;
+  };
   const [text, setText] = useState("");
   // The cursor in the text, the suggestion in the list, and whether Escape closed the list.
   const [caret, setCaret] = useState(0);
@@ -156,6 +172,7 @@ export function AiChatPanel({
     if (chat.working || text.trim() === "") {
       return;
     }
+    quiet();
     chat.send(text, attachments.any ? attachments.toOrder() : undefined);
     attachments.clear();
     change("", 0);
@@ -183,7 +200,11 @@ export function AiChatPanel({
           openSet={openSet}
           target={target}
           onChanged={onChanged}
-          onDecided={reloadOpenSet}
+          onDecided={() => {
+            quiet();
+            reloadOpenSet();
+          }}
+          onNotice={(text) => chat.note({ kind: "system", ok: false, text })}
         />
       ) : null}
       <p className="ai-chat-status" role="status">
@@ -263,7 +284,9 @@ export function AiChatPanel({
       />
       <AiAttachmentBar list={attachments} />
       {openSet !== null ? (
-        <p className="ai-chat-hint">Ein neuer Auftrag verwirft die offenen Vorschläge.</p>
+        <p className="ai-chat-hint">
+          Ein neuer Auftrag oder „Projekt schließen“ verwirft die offenen Vorschläge.
+        </p>
       ) : null}
       {references.length > 0 ? (
         <ul className="ai-chat-chips" aria-label="Referenzen im Auftrag">
@@ -441,13 +464,6 @@ function ChatLines({
   );
 }
 
-/** What a Change Entry did, as the summary says it. */
-const DONE: Record<ChangeOperation, string> = {
-  created: "erstellt",
-  updated: "geändert",
-  deleted: "gelöscht",
-};
-
 /** The summary of an AI Change Set (#222): the list „Änderungen der KI“, an item per entry. */
 function ChangeSetSummary({ entries }: { entries: readonly AiSetEntry[] }) {
   return (
@@ -459,7 +475,7 @@ function ChangeSetSummary({ entries }: { entries: readonly AiSetEntry[] }) {
           </span>
           {entry.changes.map((change) => (
             <span key={change.entityId} className="ai-change-detail">
-              {`${change.label} ${DONE[change.operation]}`}
+              {`${change.label} ${CHANGE_DONE[change.operation]}`}
             </span>
           ))}
           {entry.warnings.map((warning, at) => (

@@ -57,13 +57,15 @@ impl Orchestrator {
     }
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
-    /// walls and its Undo Steps.
+    /// walls and its Undo Steps; its open AI Change Set lapses, and a running order ends
+    /// without a change.
     pub fn close_project(&mut self) {
+        // While the project is still open: an open AI Change Set lapses into its log.
+        self.leave_ai_project();
         self.open_project = None;
         self.wall_meshes.clear();
         self.history.clear();
         self.plan_pen_sets.clear();
-        self.discard_ai_set();
     }
 
     /// The state of the open project.
@@ -84,9 +86,9 @@ impl Orchestrator {
     /// Makes the loaded project the open one, validated by the kernel, with its scenes and
     /// without Undo Steps, and the most recently used.
     fn open(&mut self, snapshot: ProjectSnapshot) -> ProjectState {
+        self.leave_ai_project();
         self.history.clear();
         self.plan_pen_sets.clear();
-        self.discard_ai_set();
         let project = self.load(snapshot);
         let state = ProjectState::of(&project, &self.history);
         self.remember_project(&state.folder, &state.name);

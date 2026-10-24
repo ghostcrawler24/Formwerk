@@ -2,8 +2,12 @@ import type {
   AiAccount,
   AiChatLine,
   AiChatRecord,
+  AiDecision,
   AiKeyCheck,
+  AiLockAnswer,
   AiModel,
+  AiOpenEntry,
+  AiOpenSet,
   AiOrderEnd,
   AiOrderEnded,
   AiOrderStatus,
@@ -14,9 +18,8 @@ import type {
   AiUsage,
   ErrorMessage,
   Result,
+  StoreyScene,
 } from "./bindings";
-import type { AiDecision, AiOpenEntry, AiOpenSet, StoreyScene } from "./bindings";
-import type { AiLockAnswer } from "./bindings";
 
 /** What the AI of the mock answers (`MockBackendState.ai`); left out, it has no provider. */
 export interface MockAiState {
