@@ -61,7 +61,13 @@ import {
 } from "../plan/WallPlan";
 import { lineCuts, wallParts } from "../plan/LineCuts";
 import { mockComponentList, mockLockedForAi, withAiAccess } from "./MockComponents";
-import type { AiDecision, AiOpenSet, AiOrderEnded } from "./BackendClient";
+import type {
+  AiDecision,
+  AiOpenSet,
+  AiOrder,
+  AiOrderAttachments,
+  AiOrderEnded,
+} from "./BackendClient";
 import type { AiLockAnswer } from "./BackendClient";
 import type { AiAccount, AiKeyCheck } from "./BackendClient";
 import type { AiChatRecord, AiProviderInfo } from "./BackendClient";
@@ -3892,7 +3898,7 @@ export class MockBackendClient implements BackendClient {
   }
 
   /** An order to the AI (#217): see {@link MockAi}; whatever it asks, the next answer. */
-  sendAiOrder(): Promise<number> {
+  sendAiOrder(_order: AiOrder, _attachments?: AiOrderAttachments): Promise<number> {
     return Promise.resolve(this.#ai.send(this.#openFolder !== null));
   }
 

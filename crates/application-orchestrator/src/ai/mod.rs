@@ -21,7 +21,8 @@
 //! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
 //! Step), `approval.rs` (the open AI Change Set of Approval with its preview, #223),
 //! `provenance.rs` (the Provenance Log of an order, #227), `lock_question.rs` (the question
-//! to the user about a lock for the AI, #226).
+//! to the user about a lock for the AI, #226), `attachments.rs` (files and links attached to
+//! an order, #230).
 //! Model choice and history (#220): `models.rs` (the providers with the models their
 //! adapters ship, and the standard model per provider), `chat.rs` (the chat of a project),
 //! `store.rs` (the small store in the user-local folder both use, and #231 after them).
@@ -30,6 +31,7 @@
 
 mod accounts;
 mod approval;
+mod attachments;
 mod change_set;
 mod chat;
 mod context;
@@ -51,6 +53,7 @@ mod usage;
 
 pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
 pub use approval::{AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed};
+pub use attachments::{AiFile, AiOrderAttachments};
 pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
 pub use chat::AiChatRecord;
 pub use lock_question::{AiLockAnswer, AiLockQuestion};
@@ -58,7 +61,7 @@ pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use prices::{AiPrice, AiPriceList};
 pub use proposal::ProposedChange;
-pub use run::{MAX_ROUNDS, run_ai_order};
+pub use run::{MAX_ROUNDS, run_ai_order, run_ai_order_with};
 pub use servers::AiServer;
 pub(crate) use state::AiState;
 pub use usage::{AiOrderUsage, AiUsage, AiUsageRow};

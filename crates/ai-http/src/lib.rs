@@ -7,7 +7,10 @@
 //! the app hands it [`HttpTransport`], the only HTTP client of Formwerk.
 
 use std::fmt;
+use std::io::Read;
 use std::time::Duration;
+
+use ai_provider::{FetchError, FetchedPage, PageFetcher};
 
 /// Sends a JSON request and gives back the answer, whatever its status. Shared between the
 /// threads of the orders, so `Send` and `Sync`.
@@ -72,6 +75,61 @@ impl HttpTransport {
             .build()
             .map_err(|error| TransportError::new(error.to_string()))?;
         Ok(Self { client })
+    }
+}
+
+/// How long a page may take to load: a link is context, the user waits for it.
+const PAGE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// The [`PageFetcher`] over HTTP(S) (#230): a GET that follows redirects, reads at most the
+/// limit of bytes and fails for any status but 2xx. Create and use it outside an async
+/// runtime, like [`HttpTransport`].
+#[derive(Debug, Clone)]
+pub struct HttpPageFetcher {
+    client: reqwest::blocking::Client,
+}
+
+impl HttpPageFetcher {
+    /// The fetcher; an error if the HTTP client cannot start.
+    pub fn new() -> Result<Self, TransportError> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(PAGE_TIMEOUT)
+            .user_agent("Formwerk")
+            .build()
+            .map_err(|error| TransportError::new(error.to_string()))?;
+        Ok(Self { client })
+    }
+}
+
+impl PageFetcher for HttpPageFetcher {
+    fn fetch(&self, url: &str, max_bytes: usize) -> Result<FetchedPage, FetchError> {
+        let response = self
+            .client
+            .get(url)
+            .send()
+            .map_err(|error| FetchError::new(error.to_string()))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(FetchError::new(format!("Status {}", status.as_u16())));
+        }
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_string();
+        let mut body = Vec::new();
+        response
+            .take(max_bytes as u64 + 1)
+            .read_to_end(&mut body)
+            .map_err(|error| FetchError::new(error.to_string()))?;
+        if body.len() > max_bytes {
+            return Err(FetchError::new(format!(
+                "die Seite ist größer als {} MB",
+                max_bytes / (1024 * 1024)
+            )));
+        }
+        Ok(FetchedPage { content_type, body })
     }
 }
 

@@ -51,7 +51,7 @@ import type {
   TableGrid,
 } from "./bindings";
 import type { AiAccess, ComponentEntry } from "./bindings";
-import type { AiOrder, AiOrderEnded } from "./bindings";
+import type { AiOrder, AiOrderAttachments, AiOrderEnded } from "./bindings";
 import type { AiAccount, AiKeyCheck } from "./bindings";
 import type { AiDecision, AiOpenSet } from "./bindings";
 import type { AiChatRecord, AiProviderInfo } from "./bindings";
@@ -113,6 +113,7 @@ export type {
 
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
+export type { AiFile, AiOrderAttachments } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
 export type { AiAccount, AiKeyCheck, AiServer } from "./bindings";
 export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
@@ -617,9 +618,10 @@ export interface BackendClient {
    * background and its end comes through {@link onAiOrderEnded}, whatever happens (no open
    * project, no provider, a failing provider are ends with a ✗ line). The project stays
    * usable meanwhile. In the mode `ask` the AI only reads (the tools `overview` and
-   * `read_component`) and nothing is written.
+   * `read_component`) and nothing is written. `attachments` are the files and links attached
+   * with 📎 (#230): context only, kept nowhere; left out, none.
    */
-  sendAiOrder(order: AiOrder): Promise<number>;
+  sendAiOrder(order: AiOrder, attachments?: AiOrderAttachments): Promise<number>;
 
   /**
    * Cancels the order `orderId`: it ends without a further change, as `cancelled`, once the

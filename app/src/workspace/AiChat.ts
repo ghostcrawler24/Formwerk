@@ -4,6 +4,7 @@ import type {
   AiChatLine,
   AiMode,
   AiOrder,
+  AiOrderAttachments,
   AiOrderEnd,
   AiOrderUsage,
   AiProviderInfo,
@@ -46,8 +47,11 @@ export interface AiChat {
    * chosen, in the Approval Mode. A running order is cancelled.
    */
   newChat(): void;
-  /** Sends `text` as an order with the choice; nothing while an order is running. */
-  send(text: string): void;
+  /**
+   * Sends `text` as an order with the choice, and the files and links attached (#230); the
+   * line of the user names them. Nothing while an order is running.
+   */
+  send(text: string, attachments?: AiOrderAttachments): void;
   /** Cancels the running order: the chat says „Abgebrochen“ at once and drops its end. */
   cancel(): void;
 }
@@ -200,21 +204,33 @@ export function useAiChat(
       setMode(START_MODE);
       setUsage(null);
     },
-    send(text) {
+    send(text, attachments) {
       if (running.current !== null || text.trim() === "") {
         return;
       }
       const order: RunningOrder = { orderId: null };
       running.current = order;
       setWorking(true);
-      setLines((before) => [...before, { kind: "user", text }]);
+      const attached =
+        attachments === undefined
+          ? []
+          : [...(attachments.files ?? []).map((file) => file.name), ...(attachments.links ?? [])];
+      setLines((before) => [
+        ...before,
+        { kind: "user", text: attached.length === 0 ? text : `${text}
+📎 ${attached.join(", ")}` },
+      ]);
       const request: AiOrder = {
         text,
         mode,
         ...(provider === undefined ? {} : { provider: provider.id }),
         ...(model === "" ? {} : { model }),
       };
-      void backend.sendAiOrder(request).then((orderId) => {
+      const sending =
+        attachments === undefined || attached.length === 0
+          ? backend.sendAiOrder(request)
+          : backend.sendAiOrder(request, attachments);
+      void sending.then((orderId) => {
         if (running.current !== order) {
           // Cancelled before its ID came.
           void backend.cancelAiOrder(orderId);

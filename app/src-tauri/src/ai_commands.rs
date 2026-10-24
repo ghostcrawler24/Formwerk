@@ -13,8 +13,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use application_orchestrator::ai::{
-    AiAccount, AiCancel, AiChatRecord, AiKeyCheck, AiOrder, AiOrderEnd, AiProviderInfo,
-    check_ai_key as check_key, run_ai_order,
+    AiAccount, AiCancel, AiChatRecord, AiKeyCheck, AiOrder, AiOrderAttachments, AiOrderEnd,
+    AiProviderInfo, check_ai_key as check_key, run_ai_order_with,
 };
 use application_orchestrator::{ErrorMessage, Orchestrator};
 use serde::{Deserialize, Serialize};
@@ -50,15 +50,26 @@ impl Event for AiOrderEnded {
 
 /// Sends the order `order` to the AI and returns its ID at once; the order runs in the
 /// background and reports its end as the event `aiOrderEnded`. The project stays usable
-/// meanwhile. In the mode Ask the AI reads the project and changes nothing.
+/// meanwhile. In the mode Ask the AI reads the project and changes nothing. `attachments` are
+/// the files and links attached to the order (#230): context only, kept nowhere.
 #[tauri::command]
 #[specta::specta]
-pub fn send_ai_order(app: AppHandle, orders: State<'_, AiOrders>, order: AiOrder) -> u32 {
+pub fn send_ai_order(
+    app: AppHandle,
+    orders: State<'_, AiOrders>,
+    order: AiOrder,
+    attachments: AiOrderAttachments,
+) -> u32 {
     let order_id = orders.last_id.fetch_add(1, Ordering::SeqCst) + 1;
     let cancel = AiCancel::new();
     orders.running().insert(order_id, cancel.clone());
     thread::spawn(move || {
-        let end = run_ai_order(&app.state::<Mutex<Orchestrator>>(), &order, &cancel);
+        let end = run_ai_order_with(
+            &app.state::<Mutex<Orchestrator>>(),
+            &order,
+            &attachments,
+            &cancel,
+        );
         app.state::<AiOrders>().running().remove(&order_id);
         // Without a window to hear it, the end has nowhere to go.
         let _ = AiOrderEnded { order_id, end }.emit(&app);

@@ -645,10 +645,11 @@ async changeAiAccess(entityIds: string[], access: AiAccess) : Promise<Result<Cha
 /**
  * Sends the order `order` to the AI and returns its ID at once; the order runs in the
  * background and reports its end as the event `aiOrderEnded`. The project stays usable
- * meanwhile. In the mode Ask the AI reads the project and changes nothing.
+ * meanwhile. In the mode Ask the AI reads the project and changes nothing. `attachments` are
+ * the files and links attached to the order (#230): context only, kept nowhere.
  */
-async sendAiOrder(order: AiOrder) : Promise<number> {
-    return await TAURI_INVOKE("send_ai_order", { order });
+async sendAiOrder(order: AiOrder, attachments: AiOrderAttachments) : Promise<number> {
+    return await TAURI_INVOKE("send_ai_order", { order, attachments });
 },
 /**
  * Cancels the order `order_id`: it ends without a further change, as `cancelled`. An order
@@ -986,6 +987,22 @@ export type AiEntryStatus =
  */
 "rejected"
 /**
+ * A file the user attached: it is read in the UI and lives only in the order.
+ */
+export type AiFile = { 
+/**
+ * The name of the file, e.g. `skizze.png`.
+ */
+name: string; 
+/**
+ * The media type the browser gave, e.g. `image/png`; may be empty.
+ */
+mediaType: string; 
+/**
+ * The bytes of the file, Base64.
+ */
+data: string }
+/**
  * What *Prüfen* found: whether the provider answered a short request with the key, and a
  * message for the user.
  */
@@ -1137,6 +1154,18 @@ provider?: string | null;
  * The model by the provider's ID; left out: the provider's standard model.
  */
 model?: string | null }
+/**
+ * The files and links of an order, as the UI sends them next to the [`super::AiOrder`].
+ */
+export type AiOrderAttachments = { 
+/**
+ * The files attached with 📎, in order.
+ */
+files?: AiFile[]; 
+/**
+ * The addresses of the pages to attach, in order.
+ */
+links?: string[] }
 /**
  * How an order ended, as the app reports it to the UI.
  */

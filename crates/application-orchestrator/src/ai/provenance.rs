@@ -58,6 +58,19 @@ impl OrderRecord {
         }
     }
 
+    /// Names the attachments of the order in the request (#230): their names or addresses,
+    /// never their content.
+    pub(crate) fn add_attachments(&mut self, names: &[String]) {
+        if !names.is_empty() {
+            self.request.push_str(&format!(
+                "
+
+Anhänge: {}",
+                names.join(", ")
+            ));
+        }
+    }
+
     /// Adds the tokens of one more request.
     pub(crate) fn add_tokens(&mut self, tokens: TokenUsage) {
         self.tokens.input += tokens.input;

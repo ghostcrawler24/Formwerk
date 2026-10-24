@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use ai_provider::{AiProvider, MemorySecretStore, SecretStore};
+use ai_provider::{AiProvider, MemorySecretStore, PageFetcher, SecretStore};
 
 use crate::Orchestrator;
 
@@ -11,6 +11,8 @@ use crate::Orchestrator;
 pub(crate) struct AiState {
     providers: Vec<KnownProvider>,
     secret_store: Arc<dyn SecretStore>,
+    /// Loads the pages of the links attached to an order (#230); none until the app sets it.
+    page_fetcher: Option<Arc<dyn PageFetcher>>,
     /// The open AI Change Set of the project in Approval (#223), one at most.
     pub(super) open_set: Option<super::approval::OpenSet>,
     /// The clock that books an order to a day (#231); `None`: the system time.
@@ -23,6 +25,7 @@ impl Default for AiState {
         Self {
             providers: Vec::new(),
             secret_store: Arc::new(MemorySecretStore::new()),
+            page_fetcher: None,
             open_set: None,
             clock: None,
         }
@@ -86,5 +89,17 @@ impl Orchestrator {
     /// gone with the orchestrator.
     pub fn set_secret_store(&mut self, store: Arc<dyn SecretStore>) {
         self.ai.secret_store = store;
+    }
+
+    /// Loads the pages of the links attached to an order with `fetcher` from now on (#230);
+    /// the app's is the HTTP client of `ai-http` (ADR 0008). Without one a link is said not
+    /// to load.
+    pub fn set_page_fetcher(&mut self, fetcher: Arc<dyn PageFetcher>) {
+        self.ai.page_fetcher = Some(fetcher);
+    }
+
+    /// The loader of pages, if the app set one.
+    pub(crate) fn page_fetcher(&self) -> Option<Arc<dyn PageFetcher>> {
+        self.ai.page_fetcher.clone()
     }
 }

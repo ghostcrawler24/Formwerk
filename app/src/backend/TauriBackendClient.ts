@@ -24,7 +24,7 @@ import type {
   WallTrim,
 } from "./BackendClient";
 import { commands, type AiAccess, type ComponentEntry } from "./bindings";
-import { events, type AiOrder, type AiOrderEnded } from "./bindings";
+import { events, type AiOrder, type AiOrderAttachments, type AiOrderEnded } from "./bindings";
 import type { AiAccount, AiKeyCheck } from "./bindings";
 import type { AiDecision, AiOpenSet } from "./bindings";
 import type { AiChatRecord, AiProviderInfo } from "./bindings";
@@ -220,8 +220,8 @@ export class TauriBackendClient implements BackendClient {
     return commands.componentList();
   }
 
-  sendAiOrder(order: AiOrder): Promise<number> {
-    return commands.sendAiOrder(order);
+  sendAiOrder(order: AiOrder, attachments?: AiOrderAttachments): Promise<number> {
+    return commands.sendAiOrder(order, attachments ?? { files: [], links: [] });
   }
 
   cancelAiOrder(orderId: number): Promise<void> {

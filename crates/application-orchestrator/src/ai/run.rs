@@ -5,6 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest, KeyUse, TokenUsage};
 
+use super::attachments::{self, AiOrderAttachments};
 use super::change_set::{AiEntryStatus, ChangeSet};
 use super::context::system_text;
 use super::proposal::PROPOSE_CHANGE;
@@ -42,8 +43,22 @@ pub fn run_ai_order(
     order: &AiOrder,
     cancel: &AiCancel,
 ) -> AiOrderEnd {
+    run_ai_order_with(orchestrator, order, &AiOrderAttachments::default(), cancel)
+}
+
+/// [`run_ai_order`] with the files and links the user attached (#230). The files go to the
+/// provider as attachments of the message and are kept nowhere; a link is loaded first
+/// (outside the lock) and handed over as text, or, if that fails, a line of the chat says
+/// so and only the link goes on. A file the model cannot read or that is too big ends the
+/// order as [`AiOrderStatus::Failed`] before anything is sent.
+pub fn run_ai_order_with(
+    orchestrator: &Mutex<Orchestrator>,
+    order: &AiOrder,
+    attached: &AiOrderAttachments,
+    cancel: &AiCancel,
+) -> AiOrderEnd {
     let mut spent = Spent::default();
-    let mut end = run_order(orchestrator, order, cancel, &mut spent);
+    let mut end = run_order(orchestrator, order, attached, cancel, &mut spent);
     // The tokens count however the order ended: the provider took them.
     if let Some(provider) = spent.provider {
         end.usage =
@@ -62,6 +77,7 @@ struct Spent {
 fn run_order(
     orchestrator: &Mutex<Orchestrator>,
     order: &AiOrder,
+    attached: &AiOrderAttachments,
     cancel: &AiCancel,
     spent: &mut Spent,
 ) -> AiOrderEnd {
@@ -79,14 +95,15 @@ fn run_order(
                     (known, server)
                 }),
                 orchestrator.ai.secret_store(),
+                orchestrator.page_fetcher(),
                 system_text(&project.snapshot, order.mode)
                     + &references::details(&orchestrator, &order.text),
             )
         })
     };
-    let ((known, server), store, system) = match start {
-        Ok((Some(known), store, system)) => (known, store, system),
-        Ok((None, _, _)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
+    let ((known, server), store, fetcher, system) = match start {
+        Ok((Some(known), store, fetcher, system)) => (known, store, fetcher, system),
+        Ok((None, _, _, _)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
         Err(error) => return failed(lines, &error.to_string()),
     };
     let key = match known.provider.key_use() {
@@ -116,17 +133,44 @@ fn run_order(
     let mut record = OrderRecord::of(order, &known.id);
     let provider = known.provider;
     spent.provider = Some(known.id.clone());
+    // The model of the order, else the one the user typed for a local server (#219).
+    let model = order
+        .model
+        .clone()
+        .or_else(|| server.model().map(str::to_string));
+    let prepared = {
+        let models = provider.models().models;
+        let chosen = match model.as_deref() {
+            Some(id) => models.iter().find(|info| info.id == id),
+            None => models.first(),
+        };
+        match attachments::prepare(attached, chosen, fetcher) {
+            Ok(prepared) => prepared,
+            Err(error) => return failed(lines, &provider_failure(&error)),
+        }
+    };
+    lines.extend(prepared.lines);
+    record.add_attachments(&prepared.names);
+    let mut text = order.text.clone();
+    if !prepared.links.is_empty() {
+        text.push_str(
+            "
+
+Links:
+",
+        );
+        text.push_str(&prepared.links.join(
+            "
+",
+        ));
+    }
     let mut select = Vec::new();
     let mut request = AiRequest {
-        // The model of the order, else the one the user typed for a local server (#219).
-        model: order
-            .model
-            .clone()
-            .or_else(|| server.model().map(str::to_string)),
+        model,
         system,
         messages: vec![AiMessage::User {
-            text: order.text.clone(),
-            attachments: Vec::new(),
+            text,
+            attachments: prepared.attachments,
         }],
         tools: tools::offered(order.mode),
         key,

@@ -23,6 +23,7 @@
 use std::sync::{Arc, Mutex};
 
 use ai_claude::ClaudeProvider;
+use ai_http::HttpPageFetcher;
 use ai_openai::OpenAiProvider;
 use ai_provider::ScriptedProvider;
 use application_orchestrator::Orchestrator;
@@ -88,6 +89,11 @@ pub fn run() {
                 }
             }
             orchestrator.set_secret_store(Arc::new(KeyringStore));
+            // The links attached to an order (#230).
+            match HttpPageFetcher::new() {
+                Ok(fetcher) => orchestrator.set_page_fetcher(Arc::new(fetcher)),
+                Err(error) => eprintln!("Formwerk: links cannot be loaded: {error}"),
+            }
             app.manage(Mutex::new(orchestrator));
             app.manage(ai_commands::AiOrders::default());
             specta.mount_events(app);

@@ -32,6 +32,8 @@ tauri-build = { version = "=2.7.3", features = [] }
 # ai-openai: der Adapter für OpenAI und lokale OpenAI-kompatible Server (#219).
 ai-provider = { path = "../../crates/ai-provider" }
 ai-claude = { path = "../../crates/ai-claude" }
+# ai-http: der Lader für die Links der Anhänge (#230).
+ai-http = { path = "../../crates/ai-http" }
 ai-openai = { path = "../../crates/ai-openai" }
 # Die API-Keys der KI-Anbieter im Schlüsselbund des Betriebssystems (#218). Ohne ein
 # Feature je Plattform nähme keyring 3 still einen Speicher, der beim Beenden vergisst.

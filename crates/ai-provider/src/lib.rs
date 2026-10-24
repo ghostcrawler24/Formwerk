@@ -257,3 +257,41 @@ pub enum AiErrorKind {
     /// The request was cancelled.
     Cancelled,
 }
+
+/// Loads the page behind a link the user attached to an order (#230). The orchestrator has
+/// no HTTP client (ADR 0008): the app hands it one (`ai-http`), tests a fake. It blocks, so
+/// the orchestrator calls it without holding its lock.
+pub trait PageFetcher: Send + Sync {
+    /// Loads `url`. A page bigger than `max_bytes` is an error, not a cut-off page.
+    fn fetch(&self, url: &str, max_bytes: usize) -> Result<FetchedPage, FetchError>;
+}
+
+/// A page as the server gave it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchedPage {
+    /// The `Content-Type` of the answer, e.g. `text/html; charset=utf-8`; empty if none.
+    pub content_type: String,
+    pub body: Vec<u8>,
+}
+
+/// A page could not be loaded; `message` says why, for the user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchError {
+    pub message: String,
+}
+
+impl FetchError {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for FetchError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for FetchError {}

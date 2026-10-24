@@ -4,6 +4,8 @@ import type { AiMode, AiSetEntry, ChangeOperation, ProjectState } from "../backe
 import { useAction, useLayoutContract } from "../layout/contract";
 import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
 import { maskedKey, useAiAccounts } from "./AiAccounts";
+import { AiAttachmentBar } from "./AiAttachmentBar";
+import { useAiAttachments } from "./AiAttachments";
 import { useAiChat, type AiChat, type ChatLine } from "./AiChat";
 import { modelNote } from "./AiModels";
 import { useAiOpenSet } from "./AiOpenSet";
@@ -89,6 +91,7 @@ export function AiChatPanel({
     run: () => contract.showPanel(AI_CHAT_PANEL),
   });
   const chat = useAiChat(targets, onChanged);
+  const attachments = useAiAttachments();
   const index = useReferenceIndex(project);
   // The account of the provider chosen: a local server (#219) is marked as experimental.
   const accounts = useAiAccounts();
@@ -153,7 +156,8 @@ export function AiChatPanel({
     if (chat.working || text.trim() === "") {
       return;
     }
-    chat.send(text);
+    chat.send(text, attachments.any ? attachments.toOrder() : undefined);
+    attachments.clear();
     change("", 0);
   }
 
@@ -257,6 +261,7 @@ export function AiChatPanel({
           }
         }}
       />
+      <AiAttachmentBar list={attachments} />
       {openSet !== null ? (
         <p className="ai-chat-hint">Ein neuer Auftrag verwirft die offenen Vorschläge.</p>
       ) : null}

@@ -37,6 +37,7 @@ dependencies = [
 name = "ai-http"
 version = "0.1.0"
 dependencies = [
+ "ai-provider",
  "reqwest",
  "serde_json",
 ]
@@ -100,6 +101,7 @@ name = "application-orchestrator"
 version = "0.1.0"
 dependencies = [
  "ai-provider",
+ "base64 0.22.1",
  "geometry",
  "geometry-occt",
  "git2",
@@ -1042,6 +1044,7 @@ name = "formwerk-desktop"
 version = "0.1.0"
 dependencies = [
  "ai-claude",
+ "ai-http",
  "ai-openai",
  "ai-provider",
  "application-orchestrator",
