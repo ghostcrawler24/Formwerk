@@ -176,6 +176,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                 },
                 locked: false,
                 ai_access: AiAccess::Free,
+                proposed: None,
             },
             SceneWall {
                 entity_id: "wall-002".to_string(),
@@ -191,6 +192,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                 },
                 locked: false,
                 ai_access: AiAccess::Free,
+                proposed: None,
             },
         ]
     );

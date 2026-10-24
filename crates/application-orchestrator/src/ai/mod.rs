@@ -19,9 +19,10 @@
 //! Changes (#222): `proposal.rs` (the tool „Änderung vorschlagen“ and the changes the AI
 //! may propose), `schema.rs` (JSON Schema from the specta types), `change_set.rs` (the AI
 //! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
-//! Step).
+//! Step), `approval.rs` (the open AI Change Set of Approval with its preview, #223).
 
 mod accounts;
+mod approval;
 mod change_set;
 mod context;
 mod full_access;
@@ -34,6 +35,7 @@ mod state;
 mod tools;
 
 pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
+pub use approval::{AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed};
 pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use proposal::ProposedChange;

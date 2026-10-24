@@ -46,6 +46,10 @@ pub enum AiEntryStatus {
     Accepted,
     /// Not applied: invalid also after the AI Repair Attempt, or blocked by the kernel.
     Blocked,
+    /// Approval (#223): valid and not yet decided; shown in the preview.
+    Open,
+    /// Approval (#223): rejected by the user, or with an entry it depends on.
+    Rejected,
 }
 
 /// A Change Entry of an entry, named after its component.
@@ -128,6 +132,36 @@ impl ChangeSet {
 
     pub(crate) fn entries_mut(&mut self) -> &mut [SetEntry] {
         &mut self.entries
+    }
+
+    pub(crate) fn entries(&self) -> &[SetEntry] {
+        &self.entries
+    }
+
+    /// Checks the entries `which` again in their order on `base`, each on the state after
+    /// the valid ones before it (Approval, #223: the open entries on the project as it is
+    /// now); the other entries keep their check. Their dependencies stay as the AI proposed
+    /// them.
+    pub(crate) fn recheck_on(&mut self, base: ProjectSnapshot, which: &[usize]) {
+        self.base = Some(base);
+        self.state = None;
+        for &index in which {
+            let proposal = self.entries[index].proposal.clone();
+            let state = self.state();
+            let checked = check(&state.snapshot, &state.report, &proposal);
+            let entry = &mut self.entries[index];
+            entry.change = checked.change;
+            entry.check = checked.check;
+            if let Some(after) = checked.after {
+                self.state = Some(after);
+            }
+        }
+    }
+
+    /// The project after the valid entries of the last check, the base without one.
+    pub(crate) fn checked_snapshot(&mut self) -> Option<&ProjectSnapshot> {
+        self.base.as_ref()?;
+        Some(&self.state().snapshot)
     }
 
     /// The call `call` of „Änderung vorschlagen“ on the open project of `orchestrator`: a
@@ -240,25 +274,12 @@ impl ChangeSet {
     pub(crate) fn summary(&self) -> Vec<AiSetEntry> {
         self.entries
             .iter()
-            .map(|entry| match &entry.check {
-                EntryCheck::Valid {
-                    changes, warnings, ..
-                } => AiSetEntry {
-                    title: entry.proposal.title().to_string(),
-                    status: AiEntryStatus::Accepted,
-                    changes: changes.clone(),
-                    warnings: warnings.clone(),
-                    message: None,
-                },
-                EntryCheck::Invalid { message } | EntryCheck::Locked { message, .. } => {
-                    AiSetEntry {
-                        title: entry.proposal.title().to_string(),
-                        status: AiEntryStatus::Blocked,
-                        changes: Vec::new(),
-                        warnings: Vec::new(),
-                        message: Some(message.clone()),
-                    }
-                }
+            .map(|entry| {
+                entry.shown(if entry.is_valid() {
+                    AiEntryStatus::Accepted
+                } else {
+                    AiEntryStatus::Blocked
+                })
             })
             .collect()
     }
@@ -342,6 +363,29 @@ impl ChangeSet {
 impl SetEntry {
     pub(crate) fn is_valid(&self) -> bool {
         matches!(self.check, EntryCheck::Valid { .. })
+    }
+
+    /// The entry for the chat with `status`: its Change Entries and warnings when it is
+    /// valid, the kernel's message when not.
+    pub(crate) fn shown(&self, status: AiEntryStatus) -> AiSetEntry {
+        match &self.check {
+            EntryCheck::Valid {
+                changes, warnings, ..
+            } => AiSetEntry {
+                title: self.proposal.title().to_string(),
+                status,
+                changes: changes.clone(),
+                warnings: warnings.clone(),
+                message: None,
+            },
+            EntryCheck::Invalid { message } | EntryCheck::Locked { message, .. } => AiSetEntry {
+                title: self.proposal.title().to_string(),
+                status,
+                changes: Vec::new(),
+                warnings: Vec::new(),
+                message: Some(message.clone()),
+            },
+        }
     }
 }
 

@@ -26,6 +26,9 @@ pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
              erlaubt, repariere sie nicht. Bist du fertig, antworte ohne Werkzeug mit einer \
              kurzen Zusammenfassung; dann wendet Formwerk die gültigen Einträge an."
         }
+        AiMode::Approval => {
+            "Modus: Approval. Du schlägst Änderungen vor, der Nutzer entscheidet: Schlage jede              Änderung mit dem Werkzeug propose_change vor, eine pro Aufruf, in der              Reihenfolge, in der sie gelten sollen. Formwerk prüft jeden Eintrag sofort; ist              einer ungültig, darfst du genau einmal einen Ersatz vorschlagen (replaces = seine              Nummer). Warnungen sind erlaubt, repariere sie nicht. Bist du fertig, antworte              ohne Werkzeug mit einer kurzen Zusammenfassung; dann zeigt Formwerk die gültigen              Einträge als Vorschau, und der Nutzer nimmt sie an oder lehnt sie ab."
+        }
     };
     format!(
         "Du bist der KI-Assistent von Formwerk, einer Software für Gebäudemodelle (BIM). \

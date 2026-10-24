@@ -4,6 +4,7 @@ import type { AllStoreysScene } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import { ModelViewportView, type ModelDisplayMode } from "../viewport";
+import { useAiPreview } from "./AiOpenSet";
 import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -69,6 +70,8 @@ export function ThreeDView({
     [scene, marked],
   );
   const selection = useSelection(shown);
+  // The preview of an open AI Change Set (#223), drawn with the model.
+  const proposal = useAiPreview()?.allStoreysScene ?? null;
   useSelectionTarget(selectionTargets, null, selection, (entityIds) =>
     marked === null ? entityIds : entityIds.filter((id) => marked.has(id)),
   );
@@ -109,6 +112,7 @@ export function ThreeDView({
         label={THREE_D_TITLE}
         scene={shown}
         highlighted={selection.ids}
+        proposed={proposal}
         displayMode={displayMode}
         onPick={(entityId, { shift }) => selection.click(entityId, shift)}
         onOpen={(entityId) => {

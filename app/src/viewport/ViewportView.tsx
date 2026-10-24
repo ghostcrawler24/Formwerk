@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
+import type { ViewportProposal } from "./Proposed";
 import {
   Viewport,
   type PreviewShape,
@@ -68,6 +69,11 @@ export interface ViewportViewProps {
   onScale?: (pixelsPerMetre: number) => void;
   /** Each new value shows the whole scene again (see {@link Viewport.showAll}). */
   showAllSignal?: number;
+  /**
+   * The preview of an open AI Change Set (#223, see {@link Viewport.setProposed}); without
+   * it, none.
+   */
+  proposed?: ViewportProposal | null;
 }
 
 /** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -105,6 +111,7 @@ export function ViewportView({
   onDrag,
   onScale,
   showAllSignal = 0,
+  proposed = null,
 }: ViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<Viewport | null>(null);
@@ -200,6 +207,10 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setHighlighted(highlighted);
   }, [highlighted]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setProposed(proposed);
+  }, [proposed]);
 
   return <div ref={host} className="viewport" role="img" aria-label={label} />;
 }

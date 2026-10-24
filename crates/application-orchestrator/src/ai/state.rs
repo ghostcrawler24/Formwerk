@@ -7,10 +7,12 @@ use ai_provider::{AiProvider, MemorySecretStore, SecretStore};
 use crate::Orchestrator;
 
 /// What belongs to the AI and lasts beyond an order: the providers by their ID, in the
-/// order they were added, and the store of their API keys.
+/// order they were added, the store of their API keys, and the open AI Change Set.
 pub(crate) struct AiState {
     providers: Vec<KnownProvider>,
     secret_store: Arc<dyn SecretStore>,
+    /// The open AI Change Set of the project in Approval (#223), one at most.
+    pub(super) open_set: Option<super::approval::OpenSet>,
 }
 
 impl Default for AiState {
@@ -19,6 +21,7 @@ impl Default for AiState {
         Self {
             providers: Vec::new(),
             secret_store: Arc::new(MemorySecretStore::new()),
+            open_set: None,
         }
     }
 }

@@ -1,0 +1,161 @@
+import { useState } from "react";
+
+import type {
+  AiDecision,
+  AiOpenEntry,
+  AiOpenSet,
+  ChangeOperation,
+  ProjectState,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import type { SelectionTarget } from "./SelectionTarget";
+
+/** What a Change Entry would do, as the list says it. */
+const PROPOSED: Record<ChangeOperation, string> = {
+  created: "erstellt",
+  updated: "geändert",
+  deleted: "gelöscht",
+};
+
+/**
+ * The open AI Change Set (Approval Mode, #223) in the chat: the list „Vorschläge der KI“, an
+ * item per entry not yet decided with the components it would create, change or delete and
+ * its warnings, or ✗ and the kernel's message when blocked. A click on an entry selects its
+ * components in the view shown (`target`); *Annehmen* and *Ablehnen* decide over it, *Alle
+ * annehmen* over every open entry and *Alle ablehnen* over all. An entry whose dependency is
+ * still open cannot be accepted yet: its *Annehmen* is greyed out. The project state after a
+ * decision goes to `onChanged`; a decision the core refuses shows its message.
+ */
+export function AiProposals({
+  openSet,
+  target,
+  onChanged,
+  onDecided,
+}: {
+  openSet: AiOpenSet;
+  target: SelectionTarget | null;
+  onChanged?: (state: ProjectState) => void;
+  /** After every decision, e.g. to read the open set anew. */
+  onDecided: () => void;
+}) {
+  const backend = useBackend();
+  const [notice, setNotice] = useState<string | null>(null);
+
+  function decide(numbers: number[], decision: AiDecision) {
+    setNotice(null);
+    void backend.decideAiEntries(numbers, decision).then((result) => {
+      if (result.status === "error") {
+        setNotice(result.error.message);
+      } else {
+        if (result.data.status === "blocked") {
+          setNotice(result.data.message ?? null);
+        }
+        onChanged?.(result.data.state);
+      }
+      onDecided();
+    });
+  }
+
+  const open = openSet.entries.filter((entry) => entry.status === "open");
+  return (
+    <section className="ai-proposals" aria-label="Offene Vorschläge">
+      <ul className="ai-proposals-list" aria-label="Vorschläge der KI">
+        {openSet.entries.map((entry) => (
+          <li key={entry.number} className={`ai-proposal ai-proposal-${entry.status}`}>
+            <button
+              type="button"
+              className="ai-proposal-show"
+              aria-label={`Eintrag ${entry.number}: ${entry.title}`}
+              title="Im Modell auswählen"
+              onClick={() => {
+                const ids = entry.changes
+                  .filter((change) => change.operation !== "deleted")
+                  .map((change) => change.entityId);
+                if (ids.length > 0) {
+                  target?.select(ids, "replace");
+                }
+              }}
+            >
+              <span className="ai-change-title">
+                {entry.status === "open" ? entry.title : `✗ ${entry.title}: blockiert`}
+              </span>
+              {entry.changes.map((change) => (
+                <span key={change.entityId} className="ai-change-detail">
+                  {`${change.label} ${PROPOSED[change.operation]}`}
+                </span>
+              ))}
+              {entry.warnings.map((warning, at) => (
+                <span key={at} className="ai-change-detail ai-change-warning">
+                  {`⚠ ${warning}`}
+                </span>
+              ))}
+              {entry.message != null ? (
+                <span className="ai-change-detail ai-change-message">{entry.message}</span>
+              ) : null}
+            </button>
+            <span className="ai-proposal-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={!entry.acceptable}
+                title={acceptTitle(entry, openSet.entries)}
+                onClick={() => decide([entry.number], "accept")}
+              >
+                Annehmen
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => decide([entry.number], "reject")}
+              >
+                Ablehnen
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="ai-proposals-all">
+        <button
+          type="button"
+          className="btn"
+          disabled={open.length === 0}
+          onClick={() =>
+            decide(
+              open.map((entry) => entry.number),
+              "accept",
+            )
+          }
+        >
+          Alle annehmen
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() =>
+            decide(
+              openSet.entries.map((entry) => entry.number),
+              "reject",
+            )
+          }
+        >
+          Alle ablehnen
+        </button>
+      </div>
+      {notice !== null ? <p className="ai-proposals-notice">{notice}</p> : null}
+    </section>
+  );
+}
+
+/** Why *Annehmen* of `entry` is greyed out, as its tooltip; none when it is not. */
+function acceptTitle(entry: AiOpenEntry, entries: readonly AiOpenEntry[]): string | undefined {
+  if (entry.acceptable) {
+    return undefined;
+  }
+  if (entry.status === "blocked") {
+    return "Blockiert: nur Ablehnen ist möglich";
+  }
+  const waiting = entry.dependsOn.find((number) =>
+    entries.some((other) => other.number === number),
+  );
+  return waiting === undefined ? undefined : `Erst über Eintrag ${waiting} entscheiden`;
+}

@@ -31,6 +31,7 @@ use tauri_specta::{collect_commands, collect_events};
 use version_control_git::GitVersionControl;
 
 mod ai_commands;
+mod approval_commands;
 mod commands;
 mod component_commands;
 mod folder_dialog;
@@ -146,5 +147,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ai_commands::set_ai_key,
             ai_commands::remove_ai_key,
             ai_commands::check_ai_key,
+            approval_commands::ai_open_set,
+            approval_commands::decide_ai_entries,
         ])
 }

@@ -5,6 +5,8 @@ import { useAction, useLayoutContract } from "../layout/contract";
 import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
 import { maskedKey, useAiAccounts } from "./AiAccounts";
 import { useAiChat, type ChatLine } from "./AiChat";
+import { useAiOpenSet } from "./AiOpenSet";
+import { AiProposals } from "./AiProposals";
 import {
   isKnownReference,
   parseReferences,
@@ -58,6 +60,10 @@ const UNKNOWN_REFERENCE = "Unbekannte Referenz";
  * Set: per entry ✓ and the components it created, changed or deleted, with its warnings
  * (⚠), or ✗ „blockiert“ with the kernel's message. The project state such an order leaves
  * goes to `onChanged`.
+ *
+ * After an order in Approval (#223) the open AI Change Set stands under the lines (see
+ * {@link AiProposals}), read anew after every order and every new state of the project; while
+ * it is open, a note under the field says that a new order discards it.
  */
 export function AiChatPanel({
   project,
@@ -82,6 +88,12 @@ export function AiChatPanel({
   const chat = useAiChat(targets, onChanged);
   const index = useReferenceIndex(project);
   const target = useCurrentSelectionTarget(targets);
+  const { openSet, reload: reloadOpenSet } = useAiOpenSet();
+  useEffect(() => {
+    if (!chat.working) {
+      reloadOpenSet();
+    }
+  }, [project, chat.working, reloadOpenSet]);
   const [text, setText] = useState("");
   // The cursor in the text, the suggestion in the list, and whether Escape closed the list.
   const [caret, setCaret] = useState(0);
@@ -150,6 +162,14 @@ export function AiChatPanel({
         target={target}
         onOpenAccounts={() => contract.openDialog(ACCOUNTS_DIALOG)}
       />
+      {openSet !== null ? (
+        <AiProposals
+          openSet={openSet}
+          target={target}
+          onChanged={onChanged}
+          onDecided={reloadOpenSet}
+        />
+      ) : null}
       <p className="ai-chat-status" role="status">
         {chat.working ? "arbeitet …" : ""}
       </p>
@@ -225,6 +245,9 @@ export function AiChatPanel({
           }
         }}
       />
+      {openSet !== null ? (
+        <p className="ai-chat-hint">Ein neuer Auftrag verwirft die offenen Vorschläge.</p>
+      ) : null}
       {references.length > 0 ? (
         <ul className="ai-chat-chips" aria-label="Referenzen im Auftrag">
           {references.map((reference) => (

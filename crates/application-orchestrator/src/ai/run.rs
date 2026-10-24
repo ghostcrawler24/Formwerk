@@ -43,7 +43,9 @@ pub fn run_ai_order(
     let mut lines = Vec::new();
     let mut set = ChangeSet::default();
     let start = {
-        let orchestrator = lock(orchestrator);
+        let mut orchestrator = lock(orchestrator);
+        // A new order discards the open AI Change Set (#223); the chat says so before.
+        orchestrator.discard_ai_set();
         orchestrator.current_project().map(|project| {
             (
                 orchestrator.ai.provider(order.provider.as_deref()),
@@ -117,6 +119,9 @@ pub fn run_ai_order(
         if response.tool_calls.is_empty() {
             let changed = if set.is_empty() {
                 false
+            } else if order.mode == AiMode::Approval {
+                keep(orchestrator, set, &order.text, &mut lines);
+                false
             } else {
                 apply(orchestrator, &mut set, &order.text, &mut lines)
             };
@@ -180,6 +185,27 @@ fn apply(
         entries: set.summary(),
     });
     changed
+}
+
+/// Keeps `set` as the open AI Change Set of the order `order_text` in Approval (#223) and
+/// adds a line to `lines`: that its entries wait for the user, or, without a valid entry,
+/// the summary of the blocked set.
+fn keep(
+    orchestrator: &Mutex<Orchestrator>,
+    set: ChangeSet,
+    order_text: &str,
+    lines: &mut Vec<AiChatLine>,
+) {
+    let summary = set.summary();
+    if lock(orchestrator).keep_ai_set(set, order_text) {
+        lines.push(AiChatLine::System {
+            ok: true,
+            text: "Die Vorschläge stehen in der Vorschau; nimm sie an oder lehne sie ab."
+                .to_string(),
+        });
+    } else {
+        lines.push(AiChatLine::ChangeSet { entries: summary });
+    }
 }
 
 /// The orchestrator for one step of an order. An operation that panicked while holding it

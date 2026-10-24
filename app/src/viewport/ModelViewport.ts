@@ -57,6 +57,11 @@ import {
   builtinTexturePixels,
 } from "./BuiltinTextures";
 import { createRenderer, type ViewportMesh } from "./Viewport";
+import {
+  ProposedShapes,
+  type ViewportProposal,
+  type ViewportProposedComponent,
+} from "./Proposed";
 
 /**
  * A display mesh of the 3D view: a {@link ViewportMesh} with the layer it shows and the ID
@@ -182,6 +187,11 @@ export interface ModelViewportContent {
   readonly objectIds: readonly string[];
   /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
   readonly highlightedIds: readonly string[];
+  /**
+   * The components of the preview of an open AI Change Set (#223, see
+   * {@link ModelViewport.setProposed}), each once with what it proposes; `[]` without one.
+   */
+  readonly proposed: readonly ViewportProposedComponent[];
   /** Each shown mesh with the colour it is shaded in, in the order of the scene. */
   readonly layers: readonly {
     readonly entityId: string;
@@ -289,6 +299,8 @@ export class ModelViewport {
   readonly #ground = new Mesh(new PlaneGeometry(1, 1), new ShadowMaterial({ opacity: 0.25 }));
   readonly #highlightMaterial: MeshLambertMaterial;
   readonly #edgeMaterial: LineBasicMaterial;
+  /** The preview of an open AI Change Set (#223), see {@link setProposed}. */
+  readonly #proposed: ProposedShapes;
   #highlighted: ReadonlySet<string> = new Set();
 
   /** The point the camera looks at and where it stands around it. */
@@ -352,6 +364,11 @@ export class ModelViewport {
     this.#ground.receiveShadow = true;
     this.#scene.add(this.#hemisphere, this.#camera, this.#objects, this.#sun, this.#sun.target);
     this.#scene.add(this.#ground);
+    this.#proposed = new ProposedShapes(
+      colour("--accent", "#0a84ff").getStyle(),
+      colour("--dim", "#86868b").getStyle(),
+    );
+    this.#scene.add(this.#proposed.group);
     this.#applyLights();
 
     this.#listen();
@@ -437,6 +454,16 @@ export class ModelViewport {
   }
 
   /**
+   * Shows `proposal`, the preview of an open AI Change Set (#223), with the scene instead of
+   * the previous one; `null`: none. Created and changed components are drawn in the colour
+   * of the highlight, deleted ones as dashed pale edges; a new scene keeps them.
+   */
+  setProposed(proposal: ViewportProposal | null): void {
+    this.#proposed.set(proposal);
+    this.#requestRender();
+  }
+
+  /**
    * Turns the camera to the target in the middle of the scene and moves it so far away that
    * it sees the whole scene. An empty scene leaves the view as it is; before the element
    * has a size, it waits for one.
@@ -473,6 +500,7 @@ export class ModelViewport {
       highlightedIds: this.#objects.children
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
+      proposed: this.#proposed.content(),
       layers: this.#fills.map(({ mesh, layerIndex, surface, edges, groups }) => ({
         entityId: mesh.parent?.name ?? "",
         layerIndex,
@@ -503,6 +531,7 @@ export class ModelViewport {
     this.#clearObjects();
     this.#highlightMaterial.dispose();
     this.#edgeMaterial.dispose();
+    this.#proposed.dispose();
     for (const texture of this.#textures.values()) {
       texture.dispose();
     }

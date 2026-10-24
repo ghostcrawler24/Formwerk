@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { ModelViewport, type ModelDisplayMode, type ModelScene } from "./ModelViewport";
+import type { ViewportProposal } from "./Proposed";
 
 export interface ModelViewportViewProps {
   /** Names the view for screen readers, e.g. „3D“. */
@@ -14,6 +15,11 @@ export interface ModelViewportViewProps {
   onPick?: (entityId: string | null, modifiers: { readonly shift: boolean }) => void;
   /** See {@link ModelViewportOptions.onOpen}. */
   onOpen?: (entityId: string) => void;
+  /**
+   * The preview of an open AI Change Set (#223, see {@link ModelViewport.setProposed});
+   * without it, none.
+   */
+  proposed?: ViewportProposal | null;
 }
 
 /** For {@link ModelViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -33,6 +39,7 @@ export function ModelViewportView({
   displayMode = "shaded",
   onPick,
   onOpen,
+  proposed = null,
 }: ModelViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<ModelViewport | null>(null);
@@ -75,6 +82,10 @@ export function ModelViewportView({
   useLayoutEffect(() => {
     viewport.current?.setDisplayMode(displayMode);
   }, [displayMode]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setProposed(proposed);
+  }, [proposed]);
 
   return <div ref={host} className="viewport" role="img" aria-label={label} />;
 }

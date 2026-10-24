@@ -76,6 +76,11 @@ import {
   type PlanGrid,
   type PlanSegment,
 } from "./PlanGeometry";
+import {
+  ProposedShapes,
+  type ViewportProposal,
+  type ViewportProposedComponent,
+} from "./Proposed";
 
 /** A point in project coordinates, in metres. In the floor plan x points right, y up. */
 export interface ProjectPoint {
@@ -659,6 +664,12 @@ export interface ViewportContent {
   /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
   readonly highlightedIds: readonly string[];
   /**
+   * The components of the preview of an open AI Change Set (#223, see
+   * {@link Viewport.setProposed}), each once with what it proposes, in its order; `[]`
+   * without one.
+   */
+  readonly proposed: readonly ViewportProposedComponent[];
+  /**
    * The reference lines with their handles, one per highlighted wall of the scene that has
    * a display mesh, in the order of its walls.
    */
@@ -873,6 +884,8 @@ export class Viewport {
   readonly #underlay = new Group();
   readonly #underlayFillMaterial: MeshBasicMaterial;
   readonly #underlayLineMaterial: LineBasicMaterial;
+  /** The preview of an open AI Change Set (#223), see {@link setProposed}. */
+  readonly #proposed: ProposedShapes;
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -1020,10 +1033,15 @@ export class Viewport {
       opacity: UNDERLAY_LINE_OPACITY,
       depthWrite: false,
     });
+    this.#proposed = new ProposedShapes(
+      colour("--accent", "#0a84ff").getStyle(),
+      colour("--dim", "#86868b").getStyle(),
+    );
     this.#scene.add(
       this.#gridShapes,
       this.#underlay,
       this.#objects,
+      this.#proposed.group,
       this.#referenceShapes,
       this.#previewShapes,
     );
@@ -1147,6 +1165,17 @@ export class Viewport {
   }
 
   /**
+   * Shows `proposal`, the preview of an open AI Change Set (#223), over the scene instead of
+   * the previous one; `null`: none. Its outlines (or meshes without) are drawn in the colour
+   * of the highlight, deleted components dashed and pale; a click never finds them, and a
+   * new scene keeps them.
+   */
+  setProposed(proposal: ViewportProposal | null): void {
+    this.#proposed.set(proposal);
+    this.#requestRender();
+  }
+
+  /**
    * Shows `shapes` as the preview, over the scene, instead of the previous one; `[]`: none.
    * Outlines follow later scenes.
    */
@@ -1250,6 +1279,7 @@ export class Viewport {
       highlightedIds: this.#objects.children
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
+      proposed: this.#proposed.content(),
       referenceLines: this.#referenceLines(),
       plan: this.#planContent,
       grid: this.#gridContent,
@@ -1316,6 +1346,7 @@ export class Viewport {
     this.#clearUnderlay();
     this.#underlayFillMaterial.dispose();
     this.#underlayLineMaterial.dispose();
+    this.#proposed.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();

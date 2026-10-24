@@ -499,6 +499,7 @@ impl Orchestrator {
         let project = self.load(snapshot);
         let state = ProjectState::of(&project, &self.history);
         self.open_project = Some(project);
+        self.recheck_ai_set();
         Ok(state)
     }
 }

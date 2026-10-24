@@ -37,6 +37,10 @@ pub enum AiMode {
     /// „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
     /// order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
     FullAccess,
+    /// The AI proposes changes, the user decides (#223): its AI Change Set stays open once it
+    /// answered, its valid entries shown as a preview, until the user has accepted or
+    /// rejected each entry ([`crate::Orchestrator::decide_ai_entries`]).
+    Approval,
 }
 
 /// How an order ended, as the app reports it to the UI.

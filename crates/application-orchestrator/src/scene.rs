@@ -25,6 +25,7 @@ use project_kernel::{
 use serde::{Deserialize, Serialize};
 
 use crate::AiAccess;
+use crate::ai::AiProposed;
 use crate::plan_pen_sets::PlanPenSets;
 
 /// The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
@@ -388,6 +389,11 @@ pub struct SceneWall {
     /// is free.
     #[specta(optional)]
     pub ai_access: AiAccess,
+    /// Only in the preview of an open AI Change Set (#223): what its entries do to the wall.
+    /// Left out in the scenes of the project.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub proposed: Option<AiProposed>,
 }
 
 /// One end of a wall's axis.
@@ -510,6 +516,7 @@ impl From<&WallParameters> for SceneWall {
             connections: wall.connections().into(),
             locked: false,
             ai_access: AiAccess::Free,
+            proposed: None,
         }
     }
 }
@@ -546,6 +553,10 @@ pub struct SceneMesh {
     /// Whether the AI may change the 3D Object (#225), as [`SceneWall::ai_access`].
     #[specta(optional)]
     pub ai_access: AiAccess,
+    /// Only in the preview of an open AI Change Set (#223), as [`SceneWall::proposed`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub proposed: Option<AiProposed>,
     /// The triangles by the name of the faces they lie on (ADR 0007), each group with the
     /// Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
     /// one after the other that together hold every triangle once.
@@ -615,6 +626,7 @@ impl SceneMesh {
             wireframe: false,
             locked: false,
             ai_access: AiAccess::Free,
+            proposed: None,
         }
     }
 

@@ -8,6 +8,7 @@ import type {
   ErrorMessage,
   Result,
 } from "./bindings";
+import type { AiDecision, AiOpenEntry, AiOpenSet, StoreyScene } from "./bindings";
 
 /** What the AI of the mock answers (`MockBackendState.ai`); left out, it has no provider. */
 export interface MockAiState {
@@ -46,6 +47,11 @@ export interface MockAiReply {
    */
   select?: string[];
   /**
+   * The AI Change Set the order leaves open (Approval, #223), as the core would give it with
+   * `aiOpenSet`; left out, none.
+   */
+  openSet?: AiOpenSet;
+  /**
    * The answer comes once this settles, like the call of a real provider; left out, right
    * after the order. Cancelled meanwhile, the order ends as `cancelled` then.
    */
@@ -74,6 +80,9 @@ export class MockAi {
   readonly #listeners = new Set<(ended: AiOrderEnded) => void>();
   readonly #cancelled = new Set<number>();
   #lastOrderId = 0;
+  /** The open AI Change Set (#223) and the numbers of its entries accepted so far. */
+  #openSet: AiOpenSet | null = null;
+  #accepted = new Set<number>();
   readonly #accounts: MockAiAccount[];
 
   constructor(state: MockAiState = {}) {
@@ -128,6 +137,8 @@ export class MockAi {
    */
   send(projectOpen: boolean): number {
     const orderId = ++this.#lastOrderId;
+    // A new order discards the open AI Change Set, like the core's.
+    this.discardSet();
     const reply: MockAiReply | undefined = projectOpen
       ? this.#replies.shift()
       : {
@@ -145,6 +156,10 @@ export class MockAi {
               changed: reply.changed ?? false,
               ...(reply.select === undefined ? {} : { select: reply.select }),
             };
+      if (end.status === "answered" && reply?.openSet !== undefined) {
+        this.#openSet = structuredClone(reply.openSet);
+        this.#accepted = new Set();
+      }
       for (const listener of this.#listeners) {
         listener(structuredClone({ orderId, end }));
       }
@@ -161,6 +176,96 @@ export class MockAi {
   onEnded(listener: (ended: AiOrderEnded) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /** The open AI Change Set (#223); `null` without one. */
+  openSet(): AiOpenSet | null {
+    return structuredClone(this.#openSet);
+  }
+
+  /** Discards the open AI Change Set: opening or closing a project, a new order. */
+  discardSet(): void {
+    this.#openSet = null;
+  }
+
+  /**
+   * Accepts or rejects the entries `numbers` of the open set like the core: an accepted
+   * entry leaves the set and makes those that depend on it acceptable, a rejected one takes
+   * those that depend on it along; the preview keeps only the components of the entries
+   * left, and without one the set is gone. Returns why the decision cannot be made, `null`
+   * once made.
+   */
+  decide(numbers: readonly number[], decision: AiDecision): string | null {
+    const set = this.#openSet;
+    if (set === null) {
+      return "Es gibt keine offenen Vorschläge der KI.";
+    }
+    const asked = [...new Set(numbers)].sort((a, b) => a - b);
+    for (const number of asked) {
+      const entry = set.entries.find((open) => open.number === number);
+      if (entry === undefined) {
+        return `Es gibt keinen Eintrag ${number}.`;
+      }
+      if (decision === "reject") {
+        continue;
+      }
+      if (entry.status !== "open") {
+        return `Eintrag ${number} ist blockiert und kann nur abgelehnt werden.`;
+      }
+      const waiting = entry.dependsOn.find(
+        (earlier) => !this.#accepted.has(earlier) && !asked.includes(earlier),
+      );
+      if (waiting !== undefined) {
+        return `Eintrag ${number} ist noch nicht annehmbar: erst über Eintrag ${waiting} entscheiden.`;
+      }
+    }
+    const gone = new Set(asked);
+    if (decision === "accept") {
+      asked.forEach((number) => this.#accepted.add(number));
+    } else {
+      for (const entry of set.entries) {
+        if (entry.dependsOn.some((earlier) => gone.has(earlier))) {
+          gone.add(entry.number);
+        }
+      }
+    }
+    const entries = set.entries
+      .filter((entry) => !gone.has(entry.number))
+      .map(
+        (entry): AiOpenEntry => ({
+          ...entry,
+          acceptable:
+            entry.status === "open" &&
+            entry.dependsOn.every((earlier) => this.#accepted.has(earlier)),
+        }),
+      );
+    if (!entries.some((entry) => entry.status === "open")) {
+      this.#openSet = null;
+      return null;
+    }
+    const shown = new Set(entries.flatMap((entry) => entry.changes.map((change) => change.entityId)));
+    const keep = <T extends { entityId: string }>(items: readonly T[]) =>
+      items.filter((item) => shown.has(item.entityId));
+    const scene = (preview: StoreyScene): StoreyScene => ({
+      ...preview,
+      meshes: keep(preview.meshes),
+      walls: keep(preview.walls),
+      cutPolygons: keep(preview.cutPolygons),
+      outlines: keep(preview.outlines),
+      lines: keep(preview.lines),
+    });
+    this.#openSet = {
+      ...set,
+      entries,
+      preview: {
+        scenes: set.preview.scenes.map(scene),
+        allStoreysScene: {
+          ...set.preview.allStoreysScene,
+          meshes: keep(set.preview.allStoreysScene.meshes),
+        },
+      },
+    };
+    return null;
   }
 }
 

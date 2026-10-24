@@ -61,7 +61,7 @@ import {
 } from "../plan/WallPlan";
 import { lineCuts, wallParts } from "../plan/LineCuts";
 import { mockComponentList, mockLockedForAi, withAiAccess } from "./MockComponents";
-import type { AiOrderEnded } from "./BackendClient";
+import type { AiDecision, AiOpenSet, AiOrderEnded } from "./BackendClient";
 import type { AiAccount, AiKeyCheck } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { adjustedWalls, nearerEnd } from "../plan/WallAdjust";
@@ -1355,6 +1355,7 @@ export class MockBackendClient implements BackendClient {
 
   closeProject(): Promise<void> {
     this.#openFolder = null;
+    this.#ai.discardSet();
     this.#undoSteps = [];
     this.#redoSteps = [];
     return Promise.resolve();
@@ -3958,6 +3959,34 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#ai.check(provider));
   }
 
+  /** The open AI Change Set (#223): see {@link MockAi}. */
+  aiOpenSet(): Promise<AiOpenSet | null> {
+    return Promise.resolve(this.#ai.openSet());
+  }
+
+  /**
+   * Accepts or rejects entries of the open AI Change Set (#223), see {@link MockAi}; the
+   * mock's project stays as it is.
+   */
+  decideAiEntries(
+    numbers: number[],
+    decision: AiDecision,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const message = this.#ai.decide(numbers, decision);
+    if (message !== null) {
+      const state = this.#state(open.project);
+      return Promise.resolve({
+        status: "ok",
+        data: { status: "blocked", report: [], message, state, entries: [] },
+      });
+    }
+    return accepted(this.#state(open.project));
+  }
+
   /**
    * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the one chosen for
    * its Storey if the mock has it, else the first; its pens are those of that Pen Set.
@@ -4171,6 +4200,7 @@ export class MockBackendClient implements BackendClient {
    */
   #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
     this.#openFolder = project.folder;
+    this.#ai.discardSet();
     this.#parameters = new Map();
     this.#projectInfo = NO_PROJECT_INFO;
     this.#attributes = this.#startAttributes;

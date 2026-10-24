@@ -63,6 +63,7 @@ impl Orchestrator {
         self.wall_meshes.clear();
         self.history.clear();
         self.plan_pen_sets.clear();
+        self.discard_ai_set();
     }
 
     /// The state of the open project.
@@ -85,6 +86,7 @@ impl Orchestrator {
     fn open(&mut self, snapshot: ProjectSnapshot) -> ProjectState {
         self.history.clear();
         self.plan_pen_sets.clear();
+        self.discard_ai_set();
         let project = self.load(snapshot);
         let state = ProjectState::of(&project, &self.history);
         self.remember_project(&state.folder, &state.name);

@@ -700,6 +700,32 @@ async removeAiKey(provider: string) : Promise<Result<AiAccount, ErrorMessage>> {
  */
 async checkAiKey(provider: string) : Promise<AiKeyCheck> {
     return await TAURI_INVOKE("check_ai_key", { provider });
+},
+/**
+ * The open AI Change Set of the project (Approval Mode): the text of its order, its
+ * entries not yet decided (open or blocked, each with whether it is acceptable now and the
+ * entries it depends on) and the preview of the open ones, the scenes after them with only
+ * the components they create, change or delete, each marked `proposed`. `null` without
+ * one. It changes nothing.
+ */
+async aiOpenSet() : Promise<AiOpenSet | null> {
+    return await TAURI_INVOKE("ai_open_set");
+},
+/**
+ * Accepts (`accept`) or rejects (`reject`) the entries `numbers` of the open AI Change Set.
+ * Accepting applies them as one Undo Step „KI: <Auftrag gekürzt>“; rejecting takes them
+ * out of the set with the entries that depend on them and changes no file. The result
+ * holds the state of the project afterwards; a decision that cannot be made (e.g. an entry
+ * whose dependency is still open) is `blocked` with a message and changes nothing. An error
+ * means there is no open project or the project folder could not be read or written.
+ */
+async decideAiEntries(numbers: number[], decision: AiDecision) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("decide_ai_entries", { numbers, decision }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -782,6 +808,10 @@ export type AiChatLine =
  */
 { kind: "account"; text: string }
 /**
+ * The decision of the user over entries of the open AI Change Set.
+ */
+export type AiDecision = "accept" | "reject"
+/**
  * A Change Entry of an entry, named after its component.
  */
 export type AiEntryChange = { 
@@ -805,7 +835,15 @@ export type AiEntryStatus =
 /**
  * Not applied: invalid also after the AI Repair Attempt, or blocked by the kernel.
  */
-"blocked"
+"blocked" | 
+/**
+ * Approval (#223): valid and not yet decided; shown in the preview.
+ */
+"open" | 
+/**
+ * Approval (#223): rejected by the user, or with an entry it depends on.
+ */
+"rejected"
 /**
  * What *Prüfen* found: whether the provider answered a short request with the key, and a
  * message for the user.
@@ -825,7 +863,68 @@ export type AiMode =
  * „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
  * order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
  */
-"fullAccess"
+"fullAccess" | 
+/**
+ * The AI proposes changes, the user decides (#223): its AI Change Set stays open once it
+ * answered, its valid entries shown as a preview, until the user has accepted or
+ * rejected each entry ([`crate::Orchestrator::decide_ai_entries`]).
+ */
+"approval"
+/**
+ * An entry of the open AI Change Set not yet decided.
+ */
+export type AiOpenEntry = { 
+/**
+ * Its number in the set, from 1, which [`Orchestrator::decide_ai_entries`] takes.
+ */
+number: number; 
+/**
+ * What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+ */
+title: string; 
+/**
+ * `open`, or `blocked` when it is not valid on the project as it is now.
+ */
+status: AiEntryStatus; 
+/**
+ * Whether it can be accepted now: open, and every entry it depends on accepted.
+ */
+acceptable: boolean; 
+/**
+ * The numbers of the earlier entries it depends on (host before Subblock: an entry that
+ * creates a component it changes or puts something into).
+ */
+dependsOn: number[]; 
+/**
+ * Its Change Entries on the project now, named after their components; none when
+ * blocked.
+ */
+changes: AiEntryChange[]; 
+/**
+ * The Validation Warnings it adds, in the kernel's wording.
+ */
+warnings: string[]; 
+/**
+ * Why it is blocked: the kernel's message.
+ */
+message?: string | null }
+/**
+ * The open AI Change Set of the project, as the chat and the views show it.
+ */
+export type AiOpenSet = { 
+/**
+ * The text of the order that proposed it.
+ */
+order: string; 
+/**
+ * The entries not yet decided, in the order the AI proposed them: open ones and those
+ * blocked now.
+ */
+entries: AiOpenEntry[]; 
+/**
+ * The preview of the open entries.
+ */
+preview: AiPreview }
 /**
  * An order to the AI, as the UI sends it.
  */
@@ -888,6 +987,25 @@ export type AiOrderStatus =
  * The order ended without an answer, e.g. the provider failed; the last line says why.
  */
 "failed"
+/**
+ * The preview of an open AI Change Set: the scenes of the project after its open entries,
+ * with only the components they create, change or delete, every wall and mesh of them
+ * with `proposed`. A deleted component is shown as it is now. The views draw it over the
+ * scenes of the project, highlighted; it is not selectable.
+ */
+export type AiPreview = { 
+/**
+ * One scene per Storey of the project after the entries, in their order.
+ */
+scenes: StoreyScene[]; 
+/**
+ * The meshes of all Storeys together, for the 3D view.
+ */
+allStoreysScene: AllStoreysScene }
+/**
+ * What the entries of an open AI Change Set do to a component, as the preview marks it.
+ */
+export type AiProposed = "created" | "updated" | "deleted"
 /**
  * An entry of an AI Change Set as the chat shows it.
  */
@@ -1816,6 +1934,10 @@ locked?: boolean;
  */
 aiAccess?: AiAccess; 
 /**
+ * Only in the preview of an open AI Change Set (#223), as [`SceneWall::proposed`].
+ */
+proposed?: AiProposed | null; 
+/**
  * The triangles by the name of the faces they lie on (ADR 0007), each group with the
  * Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
  * one after the other that together hold every triangle once.
@@ -1950,7 +2072,12 @@ locked?: boolean;
  * is not part of the wall's cache key. Optional in TypeScript, so that a wall without it
  * is free.
  */
-aiAccess?: AiAccess }
+aiAccess?: AiAccess; 
+/**
+ * Only in the preview of an open AI Change Set (#223): what its entries do to the wall.
+ * Left out in the scenes of the project.
+ */
+proposed?: AiProposed | null }
 /**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */

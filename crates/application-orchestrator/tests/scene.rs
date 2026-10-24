@@ -42,6 +42,7 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             wireframe: false,
             locked: false,
             ai_access: AiAccess::Free,
+            proposed: None,
             groups: ["right", "end", "left", "start", "bottom", "top"]
                 .into_iter()
                 .zip(0..)
@@ -78,6 +79,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 connections: WallConnections::default(),
                 locked: false,
                 ai_access: AiAccess::Free,
+                proposed: None,
             },
             SceneWall {
                 entity_id: "wall-003".to_string(),
@@ -89,6 +91,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 connections: WallConnections::default(),
                 locked: false,
                 ai_access: AiAccess::Free,
+                proposed: None,
             },
         ],
         "the walls of the ground Storey in plan, without a Reference Side in the middle"

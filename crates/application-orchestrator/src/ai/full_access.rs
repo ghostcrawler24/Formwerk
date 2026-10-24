@@ -25,6 +25,21 @@ impl Orchestrator {
         set: &mut ChangeSet,
         order_text: &str,
     ) -> Result<bool, OrchestratorError> {
+        let valid: Vec<usize> = (0..set.entries().len())
+            .filter(|&index| set.entries()[index].is_valid())
+            .collect();
+        Ok(self.apply_ai_entries(set, &valid, order_text)?.changed)
+    }
+
+    /// Applies the valid ones of the entries `which` of `set` in their order, as
+    /// [`Self::apply_ai_change_set`] does with all (Approval, #223: those the user accepts in
+    /// one decision): one Undo Step, then the project is reloaded.
+    pub(crate) fn apply_ai_entries(
+        &mut self,
+        set: &mut ChangeSet,
+        which: &[usize],
+        order_text: &str,
+    ) -> Result<AppliedEntries, OrchestratorError> {
         let folder = self.open_folder()?;
         let before = self.current_project()?.snapshot.clone();
         let source = ChangeSource::Ai {
@@ -33,7 +48,8 @@ impl Orchestrator {
         let mut undo = Vec::new();
         let mut redo = Vec::new();
         let mut applied = Vec::new();
-        for (index, entry) in set.entries_mut().iter_mut().enumerate() {
+        for &index in which {
+            let entry = &mut set.entries_mut()[index];
             if !entry.is_valid() {
                 continue;
             }
@@ -70,6 +86,7 @@ impl Orchestrator {
         // The Change Entries as applied, named by the project now or, if deleted, before.
         let after = &self.current_project()?.snapshot;
         let entries = set.entries_mut();
+        let indices = applied.iter().map(|(index, _)| *index).collect();
         for (index, applied) in applied {
             if let EntryCheck::Valid {
                 entries: kernel,
@@ -84,8 +101,19 @@ impl Orchestrator {
                 *kernel = applied;
             }
         }
-        Ok(changed)
+        Ok(AppliedEntries {
+            applied: indices,
+            changed,
+        })
     }
+}
+
+/// What applying entries of an AI Change Set did.
+pub(crate) struct AppliedEntries {
+    /// The entries applied, by index; the others of those asked for are blocked now.
+    pub(crate) applied: Vec<usize>,
+    /// Whether a file changed.
+    pub(crate) changed: bool,
 }
 
 /// Which way restorations are joined.

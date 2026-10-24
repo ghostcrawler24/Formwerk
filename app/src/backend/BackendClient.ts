@@ -53,6 +53,7 @@ import type {
 import type { AiAccess, ComponentEntry } from "./bindings";
 import type { AiOrder, AiOrderEnded } from "./bindings";
 import type { AiAccount, AiKeyCheck } from "./bindings";
+import type { AiDecision, AiOpenSet } from "./bindings";
 
 export type {
   AllStoreysScene,
@@ -111,6 +112,7 @@ export type { AiAccess, ComponentEntry } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
 export type { AiAccount, AiKeyCheck } from "./bindings";
+export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
 
 /**
  * The only connection between the UI and the core: every component that reads data or
@@ -659,4 +661,26 @@ export interface BackendClient {
    * it worked (`ok`), with a message for the user, e.g. the kind of failure.
    */
   checkAiKey(provider: string): Promise<AiKeyCheck>;
+
+  /**
+   * The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
+   * entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)
+   * and the `preview` of the open ones, the scenes after them with only the components they
+   * create, change or delete, each wall and mesh with `proposed`. `null` without one: no
+   * order in Approval, every entry decided, or a new order, opening or closing a project
+   * discarded it. Every change of the project checks it again.
+   */
+  aiOpenSet(): Promise<AiOpenSet | null>;
+
+  /**
+   * Accepts (`accept`) or rejects (`reject`) the entries `numbers` of the open AI Change Set
+   * (#223). Accepting applies them as one Undo Step „KI: <Auftrag gekürzt>“; rejecting takes
+   * them out of the set with the entries that depend on them and changes no file. A
+   * decision that cannot be made (e.g. an entry whose dependency is open) is `blocked` with a
+   * message and changes nothing. An error without an open project.
+   */
+  decideAiEntries(
+    numbers: number[],
+    decision: AiDecision,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
 }

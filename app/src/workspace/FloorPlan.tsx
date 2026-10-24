@@ -23,6 +23,7 @@ import {
   type ViewportLineWeight,
   type ViewportPointer,
 } from "../viewport";
+import { useAiPreview } from "./AiOpenSet";
 import type { ChangeHandler } from "./Changes";
 import { ContextMenu } from "./ContextMenu";
 import { fromUserOrigin, type InputAids } from "./InputAids";
@@ -155,6 +156,8 @@ export function FloorPlan({
 }) {
   const contract = useLayoutContract();
   const units = useUnits();
+  // The preview of an open AI Change Set (#223) on this Storey, drawn over the plan.
+  const proposal = useAiPreview()?.scenes.find((scene) => scene.storeyId === storey.id) ?? null;
   const tools = useTools({
     storeyId: storey.id,
     scene,
@@ -284,6 +287,7 @@ export function FloorPlan({
         underlay={sceneBelow}
         preview={preview}
         highlighted={tools.highlighted}
+        proposed={proposal}
         lineWeight={lineWeight}
         paperScale={paperScale}
         grid={aids.environment.grid.visible ? aids.environment.grid : null}

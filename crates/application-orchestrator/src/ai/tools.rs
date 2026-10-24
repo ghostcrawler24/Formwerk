@@ -21,7 +21,7 @@ const SELECT_BY_CRITERIA: &str = "select_by_criteria";
 pub(crate) fn offered(mode: AiMode) -> Vec<AiTool> {
     match mode {
         AiMode::Ask => reading_tools(),
-        AiMode::FullAccess => [reading_tools(), changing_tools()].concat(),
+        AiMode::FullAccess | AiMode::Approval => [reading_tools(), changing_tools()].concat(),
     }
 }
 
