@@ -3,7 +3,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use application_orchestrator::ai::{AiDecision, AiOpenSet};
+use application_orchestrator::ai::{AiDecision, AiLockAnswer, AiOpenSet};
 use application_orchestrator::{ChangeResult, ErrorMessage, Orchestrator};
 use tauri::State;
 
@@ -33,6 +33,25 @@ pub fn decide_ai_entries(
 ) -> Result<ChangeResult, ErrorMessage> {
     lock(&orchestrator)
         .decide_ai_entries(&numbers, decision)
+        .map_err(ErrorMessage::from)
+}
+
+/// Nachfrage bei Sperren (#226): answers the question about the lock of the entry `number`
+/// of the open AI Change Set, *Einmalig erlauben* (`allowOnce`, for this order only) or
+/// *Sperre aufheben* (`unlock`, the AI Access of the components becomes `free` as its own
+/// Undo Step), then checks the entry again: in Full Access it is applied at once, in
+/// Approval it becomes acceptable. An answer that cannot be given (e.g. `unlock` for a
+/// locked Layer) or an entry still blocked is `blocked` with a message. An error means there
+/// is no open project or the project folder could not be read or written.
+#[tauri::command]
+#[specta::specta]
+pub fn answer_ai_lock(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    number: u32,
+    answer: AiLockAnswer,
+) -> Result<ChangeResult, ErrorMessage> {
+    lock(&orchestrator)
+        .answer_ai_lock(number, answer)
         .map_err(ErrorMessage::from)
 }
 

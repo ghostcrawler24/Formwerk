@@ -170,5 +170,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ai_commands::ai_chat,
             ai_commands::save_ai_chat,
             ai_commands::set_ai_server,
+            approval_commands::answer_ai_lock,
         ])
 }

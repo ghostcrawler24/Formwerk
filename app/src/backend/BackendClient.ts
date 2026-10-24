@@ -55,6 +55,7 @@ import type { AiOrder, AiOrderEnded } from "./bindings";
 import type { AiAccount, AiKeyCheck } from "./bindings";
 import type { AiDecision, AiOpenSet } from "./bindings";
 import type { AiChatRecord, AiProviderInfo } from "./bindings";
+import type { AiLockAnswer } from "./bindings";
 
 export type {
   AllStoreysScene,
@@ -115,6 +116,7 @@ export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
 export type { AiAccount, AiKeyCheck, AiServer } from "./bindings";
 export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
 export type { AiChatRecord, AiModel, AiProviderInfo } from "./bindings";
+export type { AiLockAnswer, AiLockQuestion } from "./bindings";
 
 /**
  * The only connection between the UI and the core: every component that reads data or
@@ -724,4 +726,19 @@ export interface BackendClient {
    * with a fixed address and for an address that does not start with `http://` or `https://`.
    */
   setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>>;
+
+  /**
+   * Nachfrage bei Sperren (#226): answers the `question` of the entry `number` of the open AI
+   * Change Set, an entry blocked because it would change components locked for the AI.
+   * `allowOnce` (*Einmalig erlauben*) lets the AI change them in this order only;
+   * `unlock` (*Sperre aufheben*) sets their AI Access to `free`, its own Undo Step „Für KI
+   * freigeben“, which a locked Layer does not offer (`unlockable`). Then the entry is checked
+   * again: in Full Access it is applied at once („KI: <Auftrag gekürzt>“), in Approval it
+   * becomes acceptable. An answer that cannot be given, or an entry still blocked, is
+   * `blocked` with a message. An error without an open project.
+   */
+  answerAiLock(
+    number: number,
+    answer: AiLockAnswer,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
 }

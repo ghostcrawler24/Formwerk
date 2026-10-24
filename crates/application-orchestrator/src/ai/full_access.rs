@@ -5,9 +5,7 @@
 
 use std::path::PathBuf;
 
-use project_kernel::{
-    ChangeSource, ChangeStatus, ProjectChange, RecordRestoration, apply_change_from,
-};
+use project_kernel::{ChangeStatus, ProjectChange, RecordRestoration, apply_change_from};
 
 use super::change_set::{ChangeSet, EntryCheck, blocked, entry_change};
 use crate::{Orchestrator, OrchestratorError};
@@ -17,8 +15,8 @@ const STEP_NAME_LENGTH: usize = 40;
 
 impl Orchestrator {
     /// Applies the valid entries of `set` to the open project in order, each checked again
-    /// on the project as it is now: one the kernel blocks now, or refuses, becomes blocked
-    /// with its message. The entries applied are one Undo Step named after the order
+    /// on the project as it is now, with the components the user allowed once (#226): one
+    /// the kernel blocks now, or refuses, becomes blocked with its message. The entries applied are one Undo Step named after the order
     /// `order_text`; then the project is reloaded. Returns whether a file changed.
     pub(crate) fn apply_ai_change_set(
         &mut self,
@@ -42,9 +40,7 @@ impl Orchestrator {
     ) -> Result<AppliedEntries, OrchestratorError> {
         let folder = self.open_folder()?;
         let before = self.current_project()?.snapshot.clone();
-        let source = ChangeSource::Ai {
-            allowed_once: Vec::new(),
-        };
+        let source = set.source();
         let mut undo = Vec::new();
         let mut redo = Vec::new();
         let mut applied = Vec::new();

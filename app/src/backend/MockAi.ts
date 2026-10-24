@@ -13,6 +13,7 @@ import type {
   Result,
 } from "./bindings";
 import type { AiDecision, AiOpenEntry, AiOpenSet, StoreyScene } from "./bindings";
+import type { AiLockAnswer } from "./bindings";
 
 /** What the AI of the mock answers (`MockBackendState.ai`); left out, it has no provider. */
 export interface MockAiState {
@@ -291,6 +292,11 @@ export class MockAi {
     return structuredClone(this.#openSet);
   }
 
+  /** Answers the question about the lock of the entry `number` (#226): see {@link answerMockLock}. */
+  answerLock(number: number, answer: AiLockAnswer): MockLockAnswer {
+    return answerMockLock(this.#openSet, this.#accepted, number, answer);
+  }
+
   /** Discards the open AI Change Set: opening or closing a project, a new order. */
   discardSet(): void {
     this.#openSet = null;
@@ -375,6 +381,46 @@ export class MockAi {
     };
     return null;
   }
+}
+
+/** What answering a question about a lock (#226) does in the mock. */
+export type MockLockAnswer =
+  | { status: "refused"; message: string }
+  | { status: "answered"; unlock: string[] };
+
+/**
+ * Answers the question about the lock of the entry `number` of `set` (#226) like the core in
+ * Approval: the entry becomes open, acceptable once the entries it depends on are accepted
+ * (`accepted`), without its question and message. `unlock` gives the IDs whose AI Access
+ * the mock frees; for a locked Layer (not `unlockable`) it is refused, as is an entry
+ * without a question.
+ */
+export function answerMockLock(
+  set: AiOpenSet | null,
+  accepted: ReadonlySet<number>,
+  number: number,
+  answer: AiLockAnswer,
+): MockLockAnswer {
+  const entry = set?.entries.find((open) => open.number === number);
+  const question = entry?.question;
+  if (set === null || entry === undefined || question == null) {
+    return { status: "refused", message: `Eintrag ${number} ist nicht für die KI gesperrt.` };
+  }
+  if (answer === "unlock" && !question.unlockable) {
+    return {
+      status: "refused",
+      message: `Eintrag ${number} betrifft einen gesperrten Layer: den Layer entsperrt man im Ebenen-Panel; hier geht nur „Einmalig erlauben“.`,
+    };
+  }
+  const opened: AiOpenEntry = {
+    ...entry,
+    status: "open",
+    acceptable: entry.dependsOn.every((earlier) => accepted.has(earlier)),
+    message: null,
+    question: null,
+  };
+  set.entries = set.entries.map((open) => (open.number === number ? opened : open));
+  return { status: "answered", unlock: answer === "unlock" ? question.entityIds : [] };
 }
 
 /** `account` as the core shows it, without the key. */

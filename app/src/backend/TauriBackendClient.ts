@@ -28,6 +28,7 @@ import { events, type AiOrder, type AiOrderEnded } from "./bindings";
 import type { AiAccount, AiKeyCheck } from "./bindings";
 import type { AiDecision, AiOpenSet } from "./bindings";
 import type { AiChatRecord, AiProviderInfo } from "./bindings";
+import type { AiLockAnswer } from "./bindings";
 
 /**
  * {@link BackendClient} of the desktop app: calls the commands of the Rust side through
@@ -286,5 +287,12 @@ export class TauriBackendClient implements BackendClient {
 
   setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {
     return commands.setAiServer(provider, address, model);
+  }
+
+  answerAiLock(
+    number: number,
+    answer: AiLockAnswer,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.answerAiLock(number, answer);
   }
 }

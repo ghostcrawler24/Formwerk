@@ -20,7 +20,8 @@
 //! may propose), `schema.rs` (JSON Schema from the specta types), `change_set.rs` (the AI
 //! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
 //! Step), `approval.rs` (the open AI Change Set of Approval with its preview, #223),
-//! `provenance.rs` (the Provenance Log of an order, #227).
+//! `provenance.rs` (the Provenance Log of an order, #227), `lock_question.rs` (the question
+//! to the user about a lock for the AI, #226).
 //! Model choice and history (#220): `models.rs` (the providers with the models their
 //! adapters ship, and the standard model per provider), `chat.rs` (the chat of a project),
 //! `store.rs` (the small store in the user-local folder both use, and #231 after them).
@@ -31,6 +32,7 @@ mod change_set;
 mod chat;
 mod context;
 mod full_access;
+mod lock_question;
 mod models;
 mod order;
 mod proposal;
@@ -47,6 +49,7 @@ pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
 pub use approval::{AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed};
 pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
 pub use chat::AiChatRecord;
+pub use lock_question::{AiLockAnswer, AiLockQuestion};
 pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use proposal::ProposedChange;

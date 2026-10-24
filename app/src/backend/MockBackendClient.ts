@@ -62,6 +62,7 @@ import {
 import { lineCuts, wallParts } from "../plan/LineCuts";
 import { mockComponentList, mockLockedForAi, withAiAccess } from "./MockComponents";
 import type { AiDecision, AiOpenSet, AiOrderEnded } from "./BackendClient";
+import type { AiLockAnswer } from "./BackendClient";
 import type { AiAccount, AiKeyCheck } from "./BackendClient";
 import type { AiChatRecord, AiProviderInfo } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
@@ -4010,6 +4011,30 @@ export class MockBackendClient implements BackendClient {
 
   setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {
     return Promise.resolve(this.#ai.setServer(provider, address, model));
+  }
+
+  /**
+   * Nachfrage bei Sperren (#226), see {@link MockAi}: the entry becomes open like in the
+   * core's Approval; `unlock` frees the components like {@link changeAiAccess}, one Undo Step
+   * „Für KI freigeben“. The mock's project stays as it is otherwise.
+   */
+  answerAiLock(number: number, answer: AiLockAnswer): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const answered = this.#ai.answerLock(number, answer);
+    if (answered.status === "refused") {
+      const state = this.#state(open.project);
+      return Promise.resolve({
+        status: "ok",
+        data: { status: "blocked", report: [], message: answered.message, state, entries: [] },
+      });
+    }
+    if (answered.unlock.length > 0) {
+      return this.changeAiAccess(answered.unlock, "free");
+    }
+    return accepted(this.#state(open.project));
   }
 
   /**

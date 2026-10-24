@@ -30,8 +30,9 @@ pub const MAX_ROUNDS: usize = 10;
 ///
 /// In Full Access the AI proposes changes with „Änderung vorschlagen“ into the AI Change
 /// Set of the order; once it answers, the valid entries are applied as one Undo Step and the
-/// last line is the summary of the set ([`AiChatLine::ChangeSet`]). A cancelled or failed
-/// order applies nothing.
+/// last line is the summary of the set ([`AiChatLine::ChangeSet`]). An entry blocked by a
+/// lock for the AI stays in the open AI Change Set with a question to the user (#226). A
+/// cancelled or failed order applies nothing.
 ///
 /// The provider gets the API key of its account from the [`ai_provider::SecretStore`]
 /// (#218); one that needs a key fails without it before anything is sent, with a line
@@ -136,7 +137,7 @@ pub fn run_ai_order(
                 keep(orchestrator, set, record, &mut lines);
                 false
             } else {
-                apply(orchestrator, &mut set, &record, &mut lines)
+                apply(orchestrator, set, record, &mut lines)
             };
             return AiOrderEnd {
                 status: AiOrderStatus::Answered,
@@ -179,18 +180,20 @@ pub fn run_ai_order(
 
 /// Applies the valid entries of `set` as the Undo Step of the order `record` and adds its
 /// summary to `lines`, then writes the Provenance Log (#227); returns whether the project
-/// changed.
+/// changed. The entries blocked by a lock for the AI then wait for the user's answer in the
+/// open set (#226).
 fn apply(
     orchestrator: &Mutex<Orchestrator>,
-    set: &mut ChangeSet,
-    record: &OrderRecord,
+    mut set: ChangeSet,
+    record: OrderRecord,
     lines: &mut Vec<AiChatLine>,
 ) -> bool {
     let mut orchestrator = lock(orchestrator);
-    let applied = orchestrator.apply_ai_change_set(set, &record.request);
+    let applied = orchestrator.apply_ai_change_set(&mut set, &record.request);
     let changed = *applied.as_ref().unwrap_or(&false);
     let mut failure = applied.err();
-    if failure.is_none() {
+    let applied = failure.is_none();
+    if applied {
         let entries = set.entries().iter().flat_map(|entry| {
             let status = if entry.is_valid() {
                 AiEntryStatus::Accepted
@@ -200,7 +203,7 @@ fn apply(
             result_entries(entry, status)
         });
         failure = orchestrator
-            .write_ai_provenance(record, entries.collect())
+            .write_ai_provenance(&record, entries.collect())
             .err()
             .map(|error| crate::OrchestratorError::Ai {
                 message: format!("Der Provenance Log konnte nicht geschrieben werden: {error}"),
@@ -215,6 +218,9 @@ fn apply(
             text: error.to_string(),
         });
     }
+    if applied {
+        orchestrator.keep_ai_set(set, record, AiMode::FullAccess);
+    }
     changed
 }
 
@@ -228,7 +234,7 @@ fn keep(
     lines: &mut Vec<AiChatLine>,
 ) {
     let summary = set.summary();
-    if lock(orchestrator).keep_ai_set(set, record) {
+    if lock(orchestrator).keep_ai_set(set, record, AiMode::Approval) {
         lines.push(AiChatLine::System {
             ok: true,
             text: "Die Vorschläge stehen in der Vorschau; nimm sie an oder lehne sie ab."

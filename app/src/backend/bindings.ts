@@ -783,6 +783,23 @@ async setAiServer(provider: string, address: string, model: string) : Promise<Re
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Nachfrage bei Sperren (#226): answers the question about the lock of the entry `number`
+ * of the open AI Change Set, *Einmalig erlauben* (`allowOnce`, for this order only) or
+ * *Sperre aufheben* (`unlock`, the AI Access of the components becomes `free` as its own
+ * Undo Step), then checks the entry again: in Full Access it is applied at once, in
+ * Approval it becomes acceptable. An answer that cannot be given (e.g. `unlock` for a
+ * locked Layer) or an entry still blocked is `blocked` with a message. An error means there
+ * is no open project or the project folder could not be read or written.
+ */
+async answerAiLock(number: number, answer: AiLockAnswer) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("answer_ai_lock", { number, answer }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -936,6 +953,32 @@ export type AiEntryStatus =
  */
 export type AiKeyCheck = { ok: boolean; message: string }
 /**
+ * The user's answer to an [`AiLockQuestion`].
+ */
+export type AiLockAnswer = 
+/**
+ * *Einmalig erlauben*: the AI may change these components in this order.
+ */
+"allowOnce" | 
+/**
+ * *Sperre aufheben*: their AI Access becomes `free`, a change of the user.
+ */
+"unlock"
+/**
+ * The question to the user for an entry blocked by a lock for the AI.
+ */
+export type AiLockQuestion = { 
+/**
+ * The components locked for the AI that the entry would change, by ID, in the kernel's
+ * order.
+ */
+entityIds: string[]; 
+/**
+ * Whether *Sperre aufheben* is offered: only when every lock is the AI Access of the
+ * component, not a locked Layer.
+ */
+unlockable: boolean }
+/**
  * The AI Interaction Mode of an order: how far the AI may go.
  */
 export type AiMode = 
@@ -1013,7 +1056,11 @@ warnings: string[];
 /**
  * Why it is blocked: the kernel's message.
  */
-message?: string | null }
+message?: string | null; 
+/**
+ * The question to the user when it is blocked by a lock for the AI (#226).
+ */
+question?: AiLockQuestion | null }
 /**
  * The open AI Change Set of the project, as the chat and the views show it.
  */

@@ -72,6 +72,9 @@ pub(crate) struct ChangeSet {
     entries: Vec<SetEntry>,
     /// The state after the valid entries, on which the next entry is checked.
     state: Option<CheckedState>,
+    /// The components locked for the AI that the user allowed once for this order (#226),
+    /// by ID; every check of the set and applying it lift their locks.
+    allowed_once: Vec<String>,
 }
 
 /// An entry of an [`ChangeSet`].
@@ -149,10 +152,11 @@ impl ChangeSet {
     pub(crate) fn recheck_on(&mut self, base: ProjectSnapshot, which: &[usize]) {
         self.base = Some(base);
         self.state = None;
+        let allowed = self.allowed_once.clone();
         for &index in which {
             let proposal = self.entries[index].proposal.clone();
             let state = self.state();
-            let checked = check(&state.snapshot, &state.report, &proposal);
+            let checked = check(&state.snapshot, &state.report, &proposal, &allowed);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
             entry.check = checked.check;
@@ -195,8 +199,9 @@ impl ChangeSet {
         }
         let index = match input.replaces {
             None => {
+                let allowed = self.allowed_once.clone();
                 let state = self.state();
-                let checked = check(&state.snapshot, &state.report, &input.change);
+                let checked = check(&state.snapshot, &state.report, &input.change, &allowed);
                 self.entries.push(SetEntry {
                     proposal: input.change,
                     change: checked.change,
@@ -274,6 +279,23 @@ impl ChangeSet {
         }
     }
 
+    /// Allows the components `ids` locked for the AI once (*Einmalig erlauben*, #226): from
+    /// now on the set is checked and applied with their locks lifted, for this order only.
+    pub(crate) fn allow_once(&mut self, ids: &[String]) {
+        for id in ids {
+            if !self.allowed_once.contains(id) {
+                self.allowed_once.push(id.clone());
+            }
+        }
+    }
+
+    /// The Herkunft of the changes of the set: the AI, with the components allowed once.
+    pub(crate) fn source(&self) -> ChangeSource {
+        ChangeSource::Ai {
+            allowed_once: self.allowed_once.clone(),
+        }
+    }
+
     /// The entries for the chat; an entry still valid counts as accepted.
     pub(crate) fn summary(&self) -> Vec<AiSetEntry> {
         self.entries
@@ -304,10 +326,11 @@ impl ChangeSet {
     /// after it are checked on the state the replacement leaves.
     fn recheck(&mut self) {
         self.state = None;
+        let allowed = self.allowed_once.clone();
         for index in 0..self.entries.len() {
             let proposal = self.entries[index].proposal.clone();
             let state = self.state();
-            let checked = check(&state.snapshot, &state.report, &proposal);
+            let checked = check(&state.snapshot, &state.report, &proposal, &allowed);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
             entry.check = checked.check;
@@ -369,6 +392,11 @@ impl SetEntry {
         matches!(self.check, EntryCheck::Valid { .. })
     }
 
+    /// Whether it is blocked by a lock for the AI and waits for the user's answer (#226).
+    pub(crate) fn is_locked(&self) -> bool {
+        matches!(self.check, EntryCheck::Locked { .. })
+    }
+
     /// The entry for the chat with `status`: its Change Entries and warnings when it is
     /// valid, the kernel's message when not.
     pub(crate) fn shown(&self, status: AiEntryStatus) -> AiSetEntry {
@@ -421,16 +449,17 @@ struct Checked {
     after: Option<CheckedState>,
 }
 
-/// Checks `proposal` with the Herkunft KI on the state `snapshot` with its validation
-/// `report`.
+/// Checks `proposal` with the Herkunft KI, the components `allowed` allowed once, on the
+/// state `snapshot` with its validation `report`.
 fn check(
     snapshot: &ProjectSnapshot,
     report: &ValidationReport,
     proposal: &ProposedChange,
+    allowed: &[String],
 ) -> Checked {
     let change = proposal.kernel_change(snapshot);
     let source = ChangeSource::Ai {
-        allowed_once: Vec::new(),
+        allowed_once: allowed.to_vec(),
     };
     let checked = match check_change(snapshot, &change, &source) {
         Ok(checked) => checked,

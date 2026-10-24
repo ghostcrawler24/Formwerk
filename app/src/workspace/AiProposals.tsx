@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type {
   AiDecision,
+  AiLockAnswer,
   AiOpenEntry,
   AiOpenSet,
   ChangeOperation,
@@ -23,8 +24,10 @@ const PROPOSED: Record<ChangeOperation, string> = {
  * its warnings, or ✗ and the kernel's message when blocked. A click on an entry selects its
  * components in the view shown (`target`); *Annehmen* and *Ablehnen* decide over it, *Alle
  * annehmen* over every open entry and *Alle ablehnen* over all. An entry whose dependency is
- * still open cannot be accepted yet: its *Annehmen* is greyed out. The project state after a
- * decision goes to `onChanged`; a decision the core refuses shows its message.
+ * still open cannot be accepted yet: its *Annehmen* is greyed out. An entry blocked by a lock
+ * for the AI asks instead (#226): *Einmalig erlauben* and, unless a Layer is locked, *Sperre
+ * aufheben*. The project state after a decision or answer goes to `onChanged`; one the core
+ * refuses shows its message.
  */
 export function AiProposals({
   openSet,
@@ -42,8 +45,16 @@ export function AiProposals({
   const [notice, setNotice] = useState<string | null>(null);
 
   function decide(numbers: number[], decision: AiDecision) {
+    done(backend.decideAiEntries(numbers, decision));
+  }
+
+  function answer(number: number, lockAnswer: AiLockAnswer) {
+    done(backend.answerAiLock(number, lockAnswer));
+  }
+
+  function done(decided: ReturnType<typeof backend.decideAiEntries>) {
     setNotice(null);
-    void backend.decideAiEntries(numbers, decision).then((result) => {
+    void decided.then((result) => {
       if (result.status === "error") {
         setNotice(result.error.message);
       } else {
@@ -94,15 +105,38 @@ export function AiProposals({
               ) : null}
             </button>
             <span className="ai-proposal-actions">
-              <button
-                type="button"
-                className="btn"
-                disabled={!entry.acceptable}
-                title={acceptTitle(entry, openSet.entries)}
-                onClick={() => decide([entry.number], "accept")}
-              >
-                Annehmen
-              </button>
+              {entry.question != null ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn"
+                    title="Die KI darf diese Bauteile nur in diesem Auftrag ändern"
+                    onClick={() => answer(entry.number, "allowOnce")}
+                  >
+                    Einmalig erlauben
+                  </button>
+                  {entry.question.unlockable ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      title="Die Bauteile sind danach für die KI frei"
+                      onClick={() => answer(entry.number, "unlock")}
+                    >
+                      Sperre aufheben
+                    </button>
+                  ) : null}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!entry.acceptable}
+                  title={acceptTitle(entry, openSet.entries)}
+                  onClick={() => decide([entry.number], "accept")}
+                >
+                  Annehmen
+                </button>
+              )}
               <button
                 type="button"
                 className="btn"

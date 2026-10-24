@@ -12,6 +12,10 @@
 //! blocked, without a new request to the AI. Opening, creating or closing a project and a new
 //! order discard the set. Once no entry is open (each accepted, rejected or blocked), the
 //! set is finished ([`Orchestrator::ai_set_finished`]).
+//!
+//! An entry blocked by a lock for the AI waits for the user's answer (#226,
+//! `lock_question.rs`) and keeps the set open; in Full Access the set stays open for these
+//! questions alone.
 
 use std::collections::BTreeMap;
 
@@ -19,7 +23,9 @@ use geometry::GeometryEngine;
 use project_kernel::{ChangeOperation as KernelOperation, ProjectSnapshot, ProvenanceResultEntry};
 use serde::{Deserialize, Serialize};
 
+use super::AiMode;
 use super::change_set::{AiEntryChange, AiEntryStatus, ChangeSet, EntryCheck, SetEntry};
+use super::lock_question::AiLockQuestion;
 use super::provenance::{OrderRecord, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::scene::{ProjectScenes, WallMeshes};
@@ -64,6 +70,9 @@ pub struct AiOpenEntry {
     /// Why it is blocked: the kernel's message.
     #[specta(optional)]
     pub message: Option<String>,
+    /// The question to the user when it is blocked by a lock for the AI (#226).
+    #[specta(optional)]
+    pub question: Option<AiLockQuestion>,
 }
 
 /// What the entries of an open AI Change Set do to a component, as the preview marks it.
@@ -98,12 +107,19 @@ pub enum AiDecision {
 
 /// The open AI Change Set of the project with the decisions so far.
 pub(crate) struct OpenSet {
-    order_text: String,
+    pub(super) order_text: String,
     /// What the Provenance Log records of the order (#227).
     record: OrderRecord,
-    set: ChangeSet,
+    pub(super) set: ChangeSet,
     /// Per entry: `Accepted`, `Rejected`, or `None` while not decided.
-    decisions: Vec<Option<AiEntryStatus>>,
+    pub(super) decisions: Vec<Option<AiEntryStatus>>,
+    /// The mode of its order: in Full Access (#226) the set stays open only for the questions
+    /// about locks, and an entry the user allows is applied at once.
+    pub(super) mode: AiMode,
+    /// Per entry: whether the Provenance Log of the order has it already. In Full Access the
+    /// log is written once the set is applied (#227); the entries answered later (#226) get
+    /// a log of their own once no question is left.
+    logged: Vec<bool>,
     preview: AiPreview,
     /// The display meshes of the preview, apart from those of the project.
     meshes: WallMeshes,
@@ -150,6 +166,7 @@ impl Orchestrator {
                     changes: shown.changes,
                     warnings: shown.warnings,
                     message: shown.message,
+                    question: entry.question(),
                 }
             })
             .collect();
@@ -247,16 +264,51 @@ impl Orchestrator {
         })
     }
 
-    /// Keeps `set`, the AI Change Set of the order `record` in Approval, as the open one of
-    /// the project, checked on the project as it is now. Returns whether it is open: a set
-    /// without a valid entry is finished at once.
-    pub(crate) fn keep_ai_set(&mut self, set: ChangeSet, record: OrderRecord) -> bool {
-        let decisions = vec![None; set.entries().len()];
+    /// Keeps `set`, the AI Change Set of the order `record` in `mode`, as the open one of the
+    /// project, checked on the project as it is now. Returns whether it is open: a set
+    /// without a valid entry or a question about a lock is finished at once.
+    ///
+    /// In Approval every entry waits for a decision. In Full Access (#226) the set is applied
+    /// and its Provenance Log written already: it is kept only when entries blocked by a lock
+    /// for the AI wait for the user's answer; the applied entries count as accepted, the
+    /// invalid ones as blocked. Once the questions are answered, a log of their own records
+    /// the entries answered (without tokens, which the first log has).
+    pub(crate) fn keep_ai_set(
+        &mut self,
+        set: ChangeSet,
+        record: OrderRecord,
+        mode: AiMode,
+    ) -> bool {
+        let full_access = mode == AiMode::FullAccess;
+        if full_access && !set.entries().iter().any(SetEntry::is_locked) {
+            return false;
+        }
+        let decisions: Vec<Option<AiEntryStatus>> = set
+            .entries()
+            .iter()
+            .map(|entry| match mode {
+                AiMode::FullAccess if entry.is_valid() => Some(AiEntryStatus::Accepted),
+                AiMode::FullAccess if !entry.is_locked() => Some(AiEntryStatus::Blocked),
+                _ => None,
+            })
+            .collect();
+        let logged = decisions.iter().map(Option::is_some).collect();
+        let record = if full_access {
+            OrderRecord {
+                repair_attempts: 0,
+                tokens: Default::default(),
+                ..record
+            }
+        } else {
+            record
+        };
         self.ai.open_set = Some(OpenSet {
             order_text: record.request.clone(),
             record,
             set,
             decisions,
+            mode,
+            logged,
             preview: AiPreview::default(),
             meshes: WallMeshes::default(),
         });
@@ -271,8 +323,8 @@ impl Orchestrator {
     }
 
     /// Checks the open entries of the open AI Change Set again on the project as it is now
-    /// and builds its preview; a set with no open entry left is finished. Every reload of
-    /// the project calls it.
+    /// and builds its preview; a set with no open entry left, valid or waiting for an answer
+    /// about a lock (#226), is finished. Every reload of the project calls it.
     pub(crate) fn recheck_ai_set(&mut self) {
         let Some(mut open) = self.ai.open_set.take() else {
             return;
@@ -284,10 +336,10 @@ impl Orchestrator {
             .filter(|&index| open.decisions[index].is_none())
             .collect();
         open.set.recheck_on(project.snapshot.clone(), &undecided);
-        if !undecided
-            .iter()
-            .any(|&index| open.set.entries()[index].is_valid())
-        {
+        if !undecided.iter().any(|&index| {
+            let entry = &open.set.entries()[index];
+            entry.is_valid() || entry.is_locked()
+        }) {
             let finished = open.finished();
             self.ai_set_finished(finished);
             return;
@@ -326,6 +378,12 @@ impl Orchestrator {
             if decision == AiDecision::Reject {
                 continue;
             }
+            if entry.is_locked() {
+                return Err(format!(
+                    "Eintrag {} ist für die KI gesperrt: erst einmalig erlauben oder die Sperre                      aufheben.",
+                    number(index)
+                ));
+            }
             if !entry.is_valid() {
                 return Err(format!(
                     "Eintrag {} ist blockiert und kann nur abgelehnt werden.",
@@ -355,7 +413,9 @@ impl OpenSet {
             .entries()
             .iter()
             .zip(&self.decisions)
-            .flat_map(|(entry, decision)| {
+            .zip(&self.logged)
+            .filter(|(_, logged)| !**logged)
+            .flat_map(|((entry, decision), _)| {
                 result_entries(entry, decision.unwrap_or(AiEntryStatus::Blocked))
             })
             .collect();
@@ -507,6 +567,6 @@ fn reject(open: &mut OpenSet, index: usize) {
 }
 
 /// The number of the entry `index`, from 1.
-fn number(index: usize) -> u32 {
+pub(super) fn number(index: usize) -> u32 {
     u32::try_from(index + 1).unwrap_or(u32::MAX)
 }
