@@ -3,7 +3,8 @@
  * tauri-driver speaks WebDriver and starts the native driver (on Windows msedgedriver),
  * which starts the app and controls its WebView2. The app inherits tauri-driver's
  * environment, so the variables that replace the folder dialog and the user-local data
- * folder reach it; only a debug build reads them (app/src-tauri/src/test_overrides.rs).
+ * folder, and the one with the script of the fake AI provider, reach it; only a debug build
+ * reads them (app/src-tauri/src/test_overrides.rs).
  *
  * Prerequisites and the call are described in app/README.md, „End-to-End-Test“.
  */
@@ -38,6 +39,11 @@ export interface DesktopAppOptions {
    * disturbs that of the app the user runs.
    */
   readonly webviewDataFolder: string;
+  /**
+   * The script of the fake AI provider („Fake (Skript)“, #217), a JSON file; without it the
+   * app has no fake provider.
+   */
+  readonly aiScript?: string;
 }
 
 /** The running app: its window through WebdriverIO, and how to end it. */
@@ -126,6 +132,8 @@ function startTauriDriver(options: DesktopAppOptions): Driver {
       FORMWERK_E2E_PICKED_FOLDER: options.pickedFolder,
       FORMWERK_E2E_USER_DATA_FOLDER: options.userDataFolder,
       WEBVIEW2_USER_DATA_FOLDER: options.webviewDataFolder,
+      // Only for a demo with a script; the others get none, whatever the environment says.
+      FORMWERK_E2E_AI_SCRIPT: options.aiScript ?? "",
     },
     stdio: ["ignore", "inherit", "inherit"],
   });
