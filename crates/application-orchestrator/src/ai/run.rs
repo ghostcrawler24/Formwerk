@@ -5,9 +5,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest, KeyUse};
 
-use super::change_set::ChangeSet;
+use super::change_set::{AiEntryStatus, ChangeSet};
 use super::context::system_text;
 use super::proposal::PROPOSE_CHANGE;
+use super::provenance::{OrderRecord, result_entries};
 use super::references;
 use super::tools;
 use super::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
@@ -84,6 +85,7 @@ pub fn run_ai_order(
             ),
         );
     }
+    let mut record = OrderRecord::of(order, &known.id);
     let provider = known.provider;
     let mut select = Vec::new();
     let mut request = AiRequest {
@@ -111,19 +113,21 @@ pub fn run_ai_order(
             }
             Err(error) => return failed(lines, &provider_failure(&error)),
         };
+        record.add_tokens(response.tokens);
         if !response.text.is_empty() {
             lines.push(AiChatLine::Ai {
                 text: response.text.clone(),
             });
         }
         if response.tool_calls.is_empty() {
+            record.repair_attempts = set.repair_attempts();
             let changed = if set.is_empty() {
                 false
             } else if order.mode == AiMode::Approval {
-                keep(orchestrator, set, &order.text, &mut lines);
+                keep(orchestrator, set, record, &mut lines);
                 false
             } else {
-                apply(orchestrator, &mut set, &order.text, &mut lines)
+                apply(orchestrator, &mut set, &record, &mut lines)
             };
             return AiOrderEnd {
                 status: AiOrderStatus::Answered,
@@ -164,40 +168,58 @@ pub fn run_ai_order(
     )
 }
 
-/// Applies the valid entries of `set` as the Undo Step of the order `order_text` and adds
-/// its summary to `lines`; returns whether the project changed.
+/// Applies the valid entries of `set` as the Undo Step of the order `record` and adds its
+/// summary to `lines`, then writes the Provenance Log (#227); returns whether the project
+/// changed.
 fn apply(
     orchestrator: &Mutex<Orchestrator>,
     set: &mut ChangeSet,
-    order_text: &str,
+    record: &OrderRecord,
     lines: &mut Vec<AiChatLine>,
 ) -> bool {
-    let changed = lock(orchestrator)
-        .apply_ai_change_set(set, order_text)
-        .unwrap_or_else(|error| {
-            lines.push(AiChatLine::System {
-                ok: false,
-                text: error.to_string(),
-            });
-            false
+    let mut orchestrator = lock(orchestrator);
+    let applied = orchestrator.apply_ai_change_set(set, &record.request);
+    let changed = *applied.as_ref().unwrap_or(&false);
+    let mut failure = applied.err();
+    if failure.is_none() {
+        let entries = set.entries().iter().flat_map(|entry| {
+            let status = if entry.is_valid() {
+                AiEntryStatus::Accepted
+            } else {
+                AiEntryStatus::Blocked
+            };
+            result_entries(entry, status)
         });
+        failure = orchestrator
+            .write_ai_provenance(record, entries.collect())
+            .err()
+            .map(|error| crate::OrchestratorError::Ai {
+                message: format!("Der Provenance Log konnte nicht geschrieben werden: {error}"),
+            });
+    }
     lines.push(AiChatLine::ChangeSet {
         entries: set.summary(),
     });
+    if let Some(error) = failure {
+        lines.push(AiChatLine::System {
+            ok: false,
+            text: error.to_string(),
+        });
+    }
     changed
 }
 
-/// Keeps `set` as the open AI Change Set of the order `order_text` in Approval (#223) and
-/// adds a line to `lines`: that its entries wait for the user, or, without a valid entry,
-/// the summary of the blocked set.
+/// Keeps `set` as the open AI Change Set of the order `record` in Approval (#223) and adds a
+/// line to `lines`: that its entries wait for the user, or, without a valid entry, the
+/// summary of the blocked set (its Provenance Log is written at once, #227).
 fn keep(
     orchestrator: &Mutex<Orchestrator>,
     set: ChangeSet,
-    order_text: &str,
+    record: OrderRecord,
     lines: &mut Vec<AiChatLine>,
 ) {
     let summary = set.summary();
-    if lock(orchestrator).keep_ai_set(set, order_text) {
+    if lock(orchestrator).keep_ai_set(set, record) {
         lines.push(AiChatLine::System {
             ok: true,
             text: "Die Vorschläge stehen in der Vorschau; nimm sie an oder lehne sie ab."

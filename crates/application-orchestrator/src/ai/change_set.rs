@@ -104,7 +104,6 @@ pub(crate) enum EntryCheck {
     /// Layer, #225), with the kernel's message: no case for the AI Repair Attempt; the user
     /// is asked (#226).
     Locked {
-        #[allow(dead_code)] // For the question to the user (#226).
         locked: Vec<LockedForAi>,
         message: String,
     },
@@ -136,6 +135,11 @@ impl ChangeSet {
 
     pub(crate) fn entries(&self) -> &[SetEntry] {
         &self.entries
+    }
+
+    /// How many AI Repair Attempts the AI used: entries it replaced.
+    pub(crate) fn repair_attempts(&self) -> u32 {
+        self.entries.iter().filter(|entry| entry.repaired).count() as u32
     }
 
     /// Checks the entries `which` again in their order on `base`, each on the state after

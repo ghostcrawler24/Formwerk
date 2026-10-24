@@ -30,6 +30,7 @@ mod object_parameters;
 mod pen_sets;
 mod plan_attributes;
 mod project_settings;
+mod provenance;
 mod reference_side_switch;
 mod representation;
 mod restoration;
@@ -87,6 +88,10 @@ pub use plan_attributes::{
 pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit, project_settings,
     project_settings_parameter_list,
+};
+pub use provenance::{
+    InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceResult,
+    ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
 pub use representation::{
     AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,

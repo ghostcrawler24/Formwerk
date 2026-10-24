@@ -16,10 +16,11 @@
 use std::collections::BTreeMap;
 
 use geometry::GeometryEngine;
-use project_kernel::{ChangeOperation as KernelOperation, ProjectSnapshot};
+use project_kernel::{ChangeOperation as KernelOperation, ProjectSnapshot, ProvenanceResultEntry};
 use serde::{Deserialize, Serialize};
 
 use super::change_set::{AiEntryChange, AiEntryStatus, ChangeSet, EntryCheck, SetEntry};
+use super::provenance::{OrderRecord, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::scene::{ProjectScenes, WallMeshes};
 use crate::{
@@ -98,6 +99,8 @@ pub enum AiDecision {
 /// The open AI Change Set of the project with the decisions so far.
 pub(crate) struct OpenSet {
     order_text: String,
+    /// What the Provenance Log records of the order (#227).
+    record: OrderRecord,
     set: ChangeSet,
     /// Per entry: `Accepted`, `Rejected`, or `None` while not decided.
     decisions: Vec<Option<AiEntryStatus>>,
@@ -108,22 +111,10 @@ pub(crate) struct OpenSet {
 
 /// An AI Change Set over all of whose entries the user decided, for the Provenance Log
 /// (#227).
-#[allow(dead_code)] // Read by the Provenance Log (#227).
 pub(crate) struct FinishedSet {
-    pub(crate) order_text: String,
-    /// Every entry in the order the AI proposed them, with its decision.
-    pub(crate) entries: Vec<FinishedEntry>,
-}
-
-/// An entry of a [`FinishedSet`].
-#[allow(dead_code)] // Read by the Provenance Log (#227).
-pub(crate) struct FinishedEntry {
-    /// Its Change Entries as applied, or as proposed when rejected; none when blocked.
-    pub(crate) changes: Vec<AiEntryChange>,
-    /// `Accepted`, `Rejected` or `Blocked`.
-    pub(crate) decision: AiEntryStatus,
-    /// Why it is blocked: the kernel's message.
-    pub(crate) message: Option<String>,
+    pub(crate) record: OrderRecord,
+    /// The result of every entry in the order the AI proposed them, with its decision.
+    pub(crate) entries: Vec<ProvenanceResultEntry>,
 }
 
 impl Orchestrator {
@@ -256,13 +247,14 @@ impl Orchestrator {
         })
     }
 
-    /// Keeps `set`, the AI Change Set of the order `order_text` in Approval, as the open one
-    /// of the project, checked on the project as it is now. Returns whether it is open: a set
+    /// Keeps `set`, the AI Change Set of the order `record` in Approval, as the open one of
+    /// the project, checked on the project as it is now. Returns whether it is open: a set
     /// without a valid entry is finished at once.
-    pub(crate) fn keep_ai_set(&mut self, set: ChangeSet, order_text: &str) -> bool {
+    pub(crate) fn keep_ai_set(&mut self, set: ChangeSet, record: OrderRecord) -> bool {
         let decisions = vec![None; set.entries().len()];
         self.ai.open_set = Some(OpenSet {
-            order_text: order_text.to_string(),
+            order_text: record.request.clone(),
+            record,
             set,
             decisions,
             preview: AiPreview::default(),
@@ -309,10 +301,10 @@ impl Orchestrator {
         self.ai.open_set = Some(open);
     }
 
-    /// The user decided over every entry of an AI Change Set: here the Provenance Log of the
-    /// order is written (#227).
+    /// The user decided over every entry of an AI Change Set: the Provenance Log of the order
+    /// is written (#227), without a word if that fails.
     fn ai_set_finished(&mut self, finished: FinishedSet) {
-        let _ = finished;
+        let _ = self.write_ai_provenance(&finished.record, finished.entries);
     }
 
     /// Whether `decision` can be made over the entries `indices` (sorted) of the open set;
@@ -363,18 +355,12 @@ impl OpenSet {
             .entries()
             .iter()
             .zip(&self.decisions)
-            .map(|(entry, decision)| {
-                let decision = decision.unwrap_or(AiEntryStatus::Blocked);
-                let shown = entry.shown(decision);
-                FinishedEntry {
-                    changes: shown.changes,
-                    decision,
-                    message: shown.message,
-                }
+            .flat_map(|(entry, decision)| {
+                result_entries(entry, decision.unwrap_or(AiEntryStatus::Blocked))
             })
             .collect();
         FinishedSet {
-            order_text: self.order_text,
+            record: self.record,
             entries,
         }
     }

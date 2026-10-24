@@ -109,7 +109,7 @@ impl Orchestrator {
 }
 
 /// `time` in UTC as RFC 3339 with whole seconds, e.g. `2026-10-18T09:30:00Z`.
-fn rfc3339_utc(time: SystemTime) -> String {
+pub(crate) fn rfc3339_utc(time: SystemTime) -> String {
     let seconds = time
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs());

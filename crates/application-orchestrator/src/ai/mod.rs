@@ -19,7 +19,8 @@
 //! Changes (#222): `proposal.rs` (the tool „Änderung vorschlagen“ and the changes the AI
 //! may propose), `schema.rs` (JSON Schema from the specta types), `change_set.rs` (the AI
 //! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
-//! Step), `approval.rs` (the open AI Change Set of Approval with its preview, #223).
+//! Step), `approval.rs` (the open AI Change Set of Approval with its preview, #223),
+//! `provenance.rs` (the Provenance Log of an order, #227).
 //! Model choice and history (#220): `models.rs` (the providers with the models their
 //! adapters ship, and the standard model per provider), `chat.rs` (the chat of a project),
 //! `store.rs` (the small store in the user-local folder both use, and #231 after them).
@@ -33,6 +34,7 @@ mod full_access;
 mod models;
 mod order;
 mod proposal;
+mod provenance;
 mod references;
 mod run;
 mod schema;

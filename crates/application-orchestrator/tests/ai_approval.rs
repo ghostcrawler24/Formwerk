@@ -293,7 +293,10 @@ fn an_entry_is_not_acceptable_while_its_host_entry_is_open_and_rejecting_the_hos
         None,
         "entry 2 was rejected with it"
     );
-    assert_eq!(folder_contents(project.path()), before);
+    // Rejecting changes no file of the model; the Provenance Log (#227) is the one new file.
+    let mut after = folder_contents(project.path());
+    after.retain(|(path, _)| !path.starts_with("provenance/ai/"));
+    assert_eq!(after, before);
 }
 
 #[test]
