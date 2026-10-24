@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { ProjectState } from "../backend/BackendClient";
+import type { AiSetEntry, ChangeOperation, ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useAiChat, type ChatLine } from "./AiChat";
 import {
@@ -48,13 +48,20 @@ const UNKNOWN_REFERENCE = "Unbekannte Referenz";
  *
  * Its switch with the symbol `ai-chat` stands in the topbar (no key) and in the menu
  * „Einstellungen“, which shows the panel.
+ *
+ * After an order in Full Access (#222) the list „Änderungen der KI“ sums up its AI Change
+ * Set: per entry ✓ and the components it created, changed or deleted, with its warnings
+ * (⚠), or ✗ „blockiert“ with the kernel's message. The project state such an order leaves
+ * goes to `onChanged`.
  */
 export function AiChatPanel({
   project,
   targets,
+  onChanged,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
+  onChanged?: (state: ProjectState) => void;
 }) {
   const contract = useLayoutContract();
   useAction({
@@ -67,7 +74,7 @@ export function AiChatPanel({
     panel: AI_CHAT_PANEL,
     run: () => contract.showPanel(AI_CHAT_PANEL),
   });
-  const chat = useAiChat(targets);
+  const chat = useAiChat(targets, onChanged);
   const index = useReferenceIndex(project);
   const target = useCurrentSelectionTarget(targets);
   const [text, setText] = useState("");
@@ -277,7 +284,9 @@ function ChatLines({
     <ol ref={list} className="ai-chat-lines" aria-label="Verlauf">
       {lines.map((line, position) => (
         <li key={position} className={`ai-chat-line ai-chat-from-${line.kind}`}>
-          {line.kind === "system" ? (
+          {line.kind === "changeSet" ? (
+            <ChangeSetSummary entries={line.entries} />
+          ) : line.kind === "system" ? (
             `${line.ok ? "✓" : "✗"} ${line.text}`
           ) : (
             <ReferenceText text={line.text} index={index} target={target} />
@@ -285,6 +294,41 @@ function ChatLines({
         </li>
       ))}
     </ol>
+  );
+}
+
+/** What a Change Entry did, as the summary says it. */
+const DONE: Record<ChangeOperation, string> = {
+  created: "erstellt",
+  updated: "geändert",
+  deleted: "gelöscht",
+};
+
+/** The summary of an AI Change Set (#222): the list „Änderungen der KI“, an item per entry. */
+function ChangeSetSummary({ entries }: { entries: readonly AiSetEntry[] }) {
+  return (
+    <ul className="ai-change-set" aria-label="Änderungen der KI">
+      {entries.map((entry, index) => (
+        <li key={index} className={`ai-change-entry ai-change-${entry.status}`}>
+          <span className="ai-change-title">
+            {entry.status === "accepted" ? `✓ ${entry.title}` : `✗ ${entry.title}: blockiert`}
+          </span>
+          {entry.changes.map((change) => (
+            <span key={change.entityId} className="ai-change-detail">
+              {`${change.label} ${DONE[change.operation]}`}
+            </span>
+          ))}
+          {entry.warnings.map((warning, at) => (
+            <span key={at} className="ai-change-detail ai-change-warning">
+              {`⚠ ${warning}`}
+            </span>
+          ))}
+          {entry.message != null ? (
+            <span className="ai-change-detail ai-change-message">{entry.message}</span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 

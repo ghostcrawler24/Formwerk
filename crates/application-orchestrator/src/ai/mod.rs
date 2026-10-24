@@ -15,14 +15,24 @@
 //! `#id` and `#id.parameter` references of the order and their details in the context),
 //! `tools.rs` (the tools of the AI with their schemas), `state.rs` (the providers the
 //! orchestrator knows).
+//! Changes (#222): `proposal.rs` (the tool „Änderung vorschlagen“ and the changes the AI
+//! may propose), `schema.rs` (JSON Schema from the specta types), `change_set.rs` (the AI
+//! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
+//! Step).
 
+mod change_set;
 mod context;
+mod full_access;
 mod order;
+mod proposal;
 mod references;
 mod run;
+mod schema;
 mod state;
 mod tools;
 
+pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
+pub use proposal::ProposedChange;
 pub use run::{MAX_ROUNDS, run_ai_order};
 pub(crate) use state::AiState;

@@ -699,7 +699,37 @@ export type AiChatLine =
  * A line of the system: something done (`ok`, ✓) or failed (✗), e.g. a tool the AI
  * used.
  */
-{ kind: "system"; ok: boolean; text: string }
+{ kind: "system"; ok: boolean; text: string } | 
+/**
+ * The AI Change Set of an order in Full Access once it was applied: its entries in
+ * order, each with its Change Entries, warnings, or the kernel's message when blocked.
+ */
+{ kind: "changeSet"; entries: AiSetEntry[] }
+/**
+ * A Change Entry of an entry, named after its component.
+ */
+export type AiEntryChange = { 
+/**
+ * ID of the Project Entity, e.g. `wall-004`.
+ */
+entityId: string; 
+/**
+ * Its name for the chat: type and name or ID, e.g. „Wand wall-004“ or „Wand „Nord“
+ * (wall-004)“.
+ */
+label: string; operation: ChangeOperation }
+/**
+ * What became of an entry of an AI Change Set.
+ */
+export type AiEntryStatus = 
+/**
+ * Applied to the project.
+ */
+"accepted" | 
+/**
+ * Not applied: invalid also after the AI Repair Attempt, or blocked by the kernel.
+ */
+"blocked"
 /**
  * The AI Interaction Mode of an order: how far the AI may go.
  */
@@ -708,7 +738,13 @@ export type AiMode =
  * The AI answers questions about the project and changes nothing: it gets only the
  * reading tools, and the order writes nothing.
  */
-"ask"
+"ask" | 
+/**
+ * The AI changes the project directly (#222): it proposes changes with the tool
+ * „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
+ * order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
+ */
+"fullAccess"
 /**
  * An order to the AI, as the UI sends it.
  */
@@ -740,6 +776,11 @@ export type AiOrderEnd = { status: AiOrderStatus;
  */
 lines: AiChatLine[]; 
 /**
+ * Whether the order changed the project (Full Access): the UI then reads its state
+ * anew. Left out: it did not.
+ */
+changed?: boolean; 
+/**
  * The IDs the AI selected with *Nach Kriterien auswählen* (#229), for the app to select
  * in the active view instead of its selection; those of the last call, none if the AI
  * selected nothing or the order did not end with an answer.
@@ -766,6 +807,28 @@ export type AiOrderStatus =
  * The order ended without an answer, e.g. the provider failed; the last line says why.
  */
 "failed"
+/**
+ * An entry of an AI Change Set as the chat shows it.
+ */
+export type AiSetEntry = { 
+/**
+ * What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+ */
+title: string; status: AiEntryStatus; 
+/**
+ * The Change Entries of an accepted entry, named after their components, in the
+ * kernel's order; none for a blocked one.
+ */
+changes: AiEntryChange[]; 
+/**
+ * The Validation Warnings the entry adds to the project, in the kernel's wording; the
+ * AI does not repair them.
+ */
+warnings: string[]; 
+/**
+ * Why a blocked entry is blocked: the kernel's message.
+ */
+message?: string | null }
 /**
  * The scene of all Storeys for the 3D view: the display meshes of every wall whose Base
  * Storey is a Storey of the project, each at its height, and the Surfaces they use.

@@ -5,10 +5,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest};
 
+use super::change_set::ChangeSet;
 use super::context::system_text;
+use super::proposal::PROPOSE_CHANGE;
 use super::references;
 use super::tools;
-use super::{AiCancel, AiChatLine, AiOrder, AiOrderEnd, AiOrderStatus};
+use super::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 use crate::Orchestrator;
 
 /// Most requests to the provider in one order; an AI that still calls tools then gets no
@@ -24,12 +26,18 @@ pub const MAX_ROUNDS: usize = 10;
 /// request already sent is dropped, and no tool of it runs. Nothing goes wrong as an error:
 /// no open project, no provider, a failing provider and too many rounds end the order as
 /// [`AiOrderStatus::Failed`] with a line that says why.
+///
+/// In Full Access the AI proposes changes with „Änderung vorschlagen“ into the AI Change
+/// Set of the order; once it answers, the valid entries are applied as one Undo Step and the
+/// last line is the summary of the set ([`AiChatLine::ChangeSet`]). A cancelled or failed
+/// order applies nothing.
 pub fn run_ai_order(
     orchestrator: &Mutex<Orchestrator>,
     order: &AiOrder,
     cancel: &AiCancel,
 ) -> AiOrderEnd {
     let mut lines = Vec::new();
+    let mut set = ChangeSet::default();
     let start = {
         let orchestrator = lock(orchestrator);
         orchestrator.current_project().map(|project| {
@@ -73,9 +81,15 @@ pub fn run_ai_order(
             });
         }
         if response.tool_calls.is_empty() {
+            let changed = if set.is_empty() {
+                false
+            } else {
+                apply(orchestrator, &mut set, &order.text, &mut lines)
+            };
             return AiOrderEnd {
                 status: AiOrderStatus::Answered,
                 lines,
+                changed,
                 select,
             };
         }
@@ -85,6 +99,10 @@ pub fn run_ai_order(
                 .tool_calls
                 .iter()
                 .map(|call| {
+                    if call.name == PROPOSE_CHANGE && order.mode != AiMode::Ask {
+                        // The summary of the set stands for these calls in the chat.
+                        return set.propose(&orchestrator, call);
+                    }
                     let run = tools::run(&orchestrator, call);
                     lines.push(run.line);
                     if let Some(ids) = run.select {
@@ -106,6 +124,29 @@ pub fn run_ai_order(
     )
 }
 
+/// Applies the valid entries of `set` as the Undo Step of the order `order_text` and adds
+/// its summary to `lines`; returns whether the project changed.
+fn apply(
+    orchestrator: &Mutex<Orchestrator>,
+    set: &mut ChangeSet,
+    order_text: &str,
+    lines: &mut Vec<AiChatLine>,
+) -> bool {
+    let changed = lock(orchestrator)
+        .apply_ai_change_set(set, order_text)
+        .unwrap_or_else(|error| {
+            lines.push(AiChatLine::System {
+                ok: false,
+                text: error.to_string(),
+            });
+            false
+        });
+    lines.push(AiChatLine::ChangeSet {
+        entries: set.summary(),
+    });
+    changed
+}
+
 /// The orchestrator for one step of an order. An operation that panicked while holding it
 /// leaves its state as it was at the panic; the order still gets it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
@@ -121,6 +162,7 @@ fn failed(mut lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
     AiOrderEnd {
         status: AiOrderStatus::Failed,
         lines,
+        changed: false,
         select: Vec::new(),
     }
 }
@@ -134,6 +176,7 @@ fn cancelled(mut lines: Vec<AiChatLine>) -> AiOrderEnd {
     AiOrderEnd {
         status: AiOrderStatus::Cancelled,
         lines,
+        changed: false,
         select: Vec::new(),
     }
 }

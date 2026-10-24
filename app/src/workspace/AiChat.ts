@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { AiChatLine, AiOrderEnd } from "../backend/BackendClient";
+import type { AiChatLine, AiOrderEnd, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { SelectionTargets } from "./SelectionTarget";
 
@@ -32,15 +32,23 @@ const CANCELLED: ChatLine = { kind: "system", ok: false, text: "Abgebrochen" };
  * its end comes as the event `aiOrderEnded` and adds its lines. One order runs at a time;
  * an end that comes before the ID of its order waits for it, the end of a cancelled order
  * is dropped. The components an order selected (#229) become the selection of the view shown
- * in `targets`, instead of the one it has.
+ * in `targets`, instead of the one it has. An order that changed the project (Full Access,
+ * #222) changed it in the background: the chat then reads its state anew and hands it to
+ * `onChanged`.
  */
-export function useAiChat(targets: SelectionTargets): AiChat {
+export function useAiChat(
+  targets: SelectionTargets,
+  onChanged?: (state: ProjectState) => void,
+): AiChat {
   const backend = useBackend();
   const [lines, setLines] = useState<readonly ChatLine[]>([]);
   const [working, setWorking] = useState(false);
   const running = useRef<RunningOrder | null>(null);
   // Ends whose order had no ID yet, by its ID.
   const early = useRef(new Map<number, AiOrderEnd>());
+  // The listener of the ends lives as long as the backend; it reaches the latest `onChanged`.
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
 
   function finish(end: AiOrderEnd) {
     running.current = null;
@@ -49,6 +57,13 @@ export function useAiChat(targets: SelectionTargets): AiChat {
     setLines((before) => [...before, ...end.lines]);
     if (end.select !== undefined && end.select.length > 0) {
       targets.current()?.select(end.select, "replace");
+    }
+    if (end.changed === true) {
+      void backend.projectState().then((result) => {
+        if (result.status === "ok") {
+          changed.current?.(result.data);
+        }
+      });
     }
   }
 

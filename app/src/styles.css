@@ -2456,6 +2456,47 @@ button.ai-ref-link:hover {
   color: inherit;
 }
 
+/* Zusammenfassung des AI Change Sets (#222): je Eintrag Titel, Change Entries, Warnungen. */
+.ai-chat-from-changeSet {
+  align-self: stretch;
+  max-width: none;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.ai-change-set {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-change-entry {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-change-title {
+  font-weight: 600;
+}
+
+.ai-change-blocked .ai-change-title {
+  color: var(--danger);
+}
+
+.ai-change-detail {
+  padding-left: 14px;
+  color: var(--dim);
+}
+
+.ai-change-warning {
+  color: #b7791f;
+}
+
 /* Schloss der Bauteil-Liste (#225): sperrt das Bauteil nur für die KI, rechts neben der Zeile. */
 .component-list-line {
   display: grid;

@@ -13,6 +13,11 @@ export interface MockAiReply {
   /** How the order ends; left out, `answered`. */
   status?: AiOrderStatus;
   /**
+   * Whether the order changed the project (Full Access, #222), so the UI reads its state
+   * anew; left out, it did not. The mock's project stays as it is.
+   */
+  changed?: boolean;
+  /**
    * The IDs the AI selects (#229) for the app to select in the active view when the order
    * ends; left out, none.
    */
@@ -72,6 +77,7 @@ export class MockAi {
           : {
               status: reply.status ?? "answered",
               lines: reply.lines,
+              changed: reply.changed ?? false,
               ...(reply.select === undefined ? {} : { select: reply.select }),
             };
       for (const listener of this.#listeners) {

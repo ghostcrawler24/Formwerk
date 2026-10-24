@@ -673,7 +673,9 @@ function workspaceRegistrations({
       id: AI_CHAT_PANEL,
       title: AI_CHAT_TITLE,
       place: "right",
-      component: <AiChatPanel project={project} targets={selectionTargets} />,
+      component: (
+        <AiChatPanel project={project} targets={selectionTargets} onChanged={onChanged} />
+      ),
     },
   ];
 }

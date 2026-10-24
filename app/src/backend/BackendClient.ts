@@ -108,6 +108,7 @@ export type {
 
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
+export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
 
 /**
  * The only connection between the UI and the core: every component that reads data or

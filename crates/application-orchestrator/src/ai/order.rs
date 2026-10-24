@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+use super::AiSetEntry;
+
 /// An order to the AI, as the UI sends it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +33,10 @@ pub enum AiMode {
     /// The AI answers questions about the project and changes nothing: it gets only the
     /// reading tools, and the order writes nothing.
     Ask,
+    /// The AI changes the project directly (#222): it proposes changes with the tool
+    /// „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
+    /// order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
+    FullAccess,
 }
 
 /// How an order ended, as the app reports it to the UI.
@@ -41,6 +47,10 @@ pub struct AiOrderEnd {
     /// What the chat shows of the order, in order: the AI's texts and a system line per
     /// tool the AI used, and at the end why it failed or that it was cancelled.
     pub lines: Vec<AiChatLine>,
+    /// Whether the order changed the project (Full Access): the UI then reads its state
+    /// anew. Left out: it did not.
+    #[serde(default)]
+    pub changed: bool,
     /// The IDs the AI selected with *Nach Kriterien auswählen* (#229), for the app to select
     /// in the active view instead of its selection; those of the last call, none if the AI
     /// selected nothing or the order did not end with an answer.
@@ -69,6 +79,9 @@ pub enum AiChatLine {
     /// A line of the system: something done (`ok`, ✓) or failed (✗), e.g. a tool the AI
     /// used.
     System { ok: bool, text: String },
+    /// The AI Change Set of an order in Full Access once it was applied: its entries in
+    /// order, each with its Change Entries, warnings, or the kernel's message when blocked.
+    ChangeSet { entries: Vec<AiSetEntry> },
 }
 
 /// Cancels an order from another thread: [`crate::ai::run_ai_order`] asks it between the

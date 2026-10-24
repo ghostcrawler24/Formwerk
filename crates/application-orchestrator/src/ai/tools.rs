@@ -21,7 +21,14 @@ const SELECT_BY_CRITERIA: &str = "select_by_criteria";
 pub(crate) fn offered(mode: AiMode) -> Vec<AiTool> {
     match mode {
         AiMode::Ask => reading_tools(),
+        AiMode::FullAccess => [reading_tools(), changing_tools()].concat(),
     }
+}
+
+/// The tools that change the project, for Approval and Full Access: „Änderung
+/// vorschlagen“, run by the AI Change Set of the order, not by [`run`].
+fn changing_tools() -> Vec<AiTool> {
+    vec![super::proposal::tool()]
 }
 
 /// The tools that only read, for every mode.

@@ -18,6 +18,14 @@ const ASK_RULES: &str = "Modus: Ask. Du beantwortest Fragen zum Projekt und änd
 pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
     let mode_rules = match mode {
         AiMode::Ask => ASK_RULES,
+        AiMode::FullAccess => {
+            "Modus: Full Access. Du änderst das Modell direkt: Schlage jede Änderung mit dem \
+             Werkzeug propose_change vor, eine pro Aufruf, in der Reihenfolge, in der sie \
+             gelten sollen. Formwerk prüft jeden Eintrag sofort; ist einer ungültig, darfst du \
+             genau einmal einen Ersatz vorschlagen (replaces = seine Nummer). Warnungen sind \
+             erlaubt, repariere sie nicht. Bist du fertig, antworte ohne Werkzeug mit einer \
+             kurzen Zusammenfassung; dann wendet Formwerk die gültigen Einträge an."
+        }
     };
     format!(
         "Du bist der KI-Assistent von Formwerk, einer Software für Gebäudemodelle (BIM). \

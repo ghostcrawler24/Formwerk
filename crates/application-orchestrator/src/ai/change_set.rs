@@ -1,0 +1,516 @@
+//! The AI Change Set of an order (#222): the ordered entries the AI proposed with
+//! „Änderung vorschlagen“, each with its change for the Project Kernel, its Change Entries,
+//! its check result and the earlier entries it depends on. Each entry is checked with the
+//! Herkunft KI on the state after the earlier valid entries (Prüfen ohne Anwenden); an
+//! invalid one goes back to the AI with the kernel's message, which may replace it exactly
+//! once (AI Repair Attempt). Full Access applies the valid entries at the end of the order
+//! (`full_access.rs`); Approval (#223) keeps the set and lets the user decide per entry.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use ai_provider::{AiToolCall, AiToolResult};
+use project_kernel::{
+    ChangeOutcome, ChangeSource, LockedForAi, ProjectChange, ProjectSnapshot, ValidationReport,
+    ValidationSeverity, check_change, validate_project,
+};
+use serde::{Deserialize, Serialize};
+
+use super::proposal::{self, ProposedChange};
+use crate::{ChangeOperation, Orchestrator};
+
+/// An entry of an AI Change Set as the chat shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiSetEntry {
+    /// What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+    pub title: String,
+    pub status: AiEntryStatus,
+    /// The Change Entries of an accepted entry, named after their components, in the
+    /// kernel's order; none for a blocked one.
+    pub changes: Vec<AiEntryChange>,
+    /// The Validation Warnings the entry adds to the project, in the kernel's wording; the
+    /// AI does not repair them.
+    pub warnings: Vec<String>,
+    /// Why a blocked entry is blocked: the kernel's message.
+    #[serde(default)]
+    #[specta(optional)]
+    pub message: Option<String>,
+}
+
+/// What became of an entry of an AI Change Set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AiEntryStatus {
+    /// Applied to the project.
+    Accepted,
+    /// Not applied: invalid also after the AI Repair Attempt, or blocked by the kernel.
+    Blocked,
+}
+
+/// A Change Entry of an entry, named after its component.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiEntryChange {
+    /// ID of the Project Entity, e.g. `wall-004`.
+    pub entity_id: String,
+    /// Its name for the chat: type and name or ID, e.g. „Wand wall-004“ or „Wand „Nord“
+    /// (wall-004)“.
+    pub label: String,
+    pub operation: ChangeOperation,
+}
+
+/// An AI Change Set: its entries in the order the AI proposed them.
+#[derive(Default)]
+pub(crate) struct ChangeSet {
+    /// The project when the first entry came, on which the set is checked.
+    base: Option<ProjectSnapshot>,
+    entries: Vec<SetEntry>,
+    /// The state after the valid entries, on which the next entry is checked.
+    state: Option<CheckedState>,
+}
+
+/// An entry of an [`ChangeSet`].
+pub(crate) struct SetEntry {
+    pub(crate) proposal: ProposedChange,
+    /// The change of the kernel for the proposal on the state it was checked on.
+    pub(crate) change: ProjectChange,
+    pub(crate) check: EntryCheck,
+    /// Whether the AI had its AI Repair Attempt for it.
+    pub(crate) repaired: bool,
+    /// The earlier entries it depends on, by index: entries that create a component it
+    /// changes or puts something into (host before Subblock).
+    pub(crate) depends_on: Vec<usize>,
+}
+
+/// The check result of an entry.
+pub(crate) enum EntryCheck {
+    /// Valid on the state after the earlier valid entries.
+    Valid {
+        /// The kernel's Change Entries.
+        entries: Vec<project_kernel::ChangeEntry>,
+        /// The same, named after their components.
+        changes: Vec<AiEntryChange>,
+        /// The Validation Warnings it adds.
+        warnings: Vec<String>,
+    },
+    /// Invalid or blocked, with the kernel's message: the AI may repair it once.
+    Invalid { message: String },
+    /// Blocked because it would change components locked for the AI (AI Access or a locked
+    /// Layer, #225), with the kernel's message: no case for the AI Repair Attempt; the user
+    /// is asked (#226).
+    Locked {
+        #[allow(dead_code)] // For the question to the user (#226).
+        locked: Vec<LockedForAi>,
+        message: String,
+    },
+}
+
+/// A project state in the set with its validation.
+struct CheckedState {
+    snapshot: ProjectSnapshot,
+    report: ValidationReport,
+}
+
+impl CheckedState {
+    fn of(snapshot: ProjectSnapshot) -> Self {
+        Self {
+            report: validate_project(&snapshot),
+            snapshot,
+        }
+    }
+}
+
+impl ChangeSet {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub(crate) fn entries_mut(&mut self) -> &mut [SetEntry] {
+        &mut self.entries
+    }
+
+    /// The call `call` of „Änderung vorschlagen“ on the open project of `orchestrator`: a
+    /// new entry, or with `replaces` the AI Repair Attempt of an invalid entry, which is then
+    /// checked again together with the entries after it. The result tells the AI the number
+    /// of the entry and its check result; an invalid entry is an error result with the
+    /// kernel's message.
+    pub(crate) fn propose(
+        &mut self,
+        orchestrator: &Orchestrator,
+        call: &AiToolCall,
+    ) -> AiToolResult {
+        let result = |content: String, is_error: bool| AiToolResult {
+            call_id: call.id.clone(),
+            content,
+            is_error,
+        };
+        let input = match proposal::read(&call.arguments) {
+            Ok(input) => input,
+            Err(message) => return result(message, true),
+        };
+        if self.base.is_none() {
+            match orchestrator.current_project() {
+                Ok(project) => self.base = Some(project.snapshot.clone()),
+                Err(error) => return result(error.to_string(), true),
+            }
+        }
+        let index = match input.replaces {
+            None => {
+                let state = self.state();
+                let checked = check(&state.snapshot, &state.report, &input.change);
+                self.entries.push(SetEntry {
+                    proposal: input.change,
+                    change: checked.change,
+                    check: checked.check,
+                    repaired: false,
+                    depends_on: Vec::new(),
+                });
+                if let Some(after) = checked.after {
+                    self.state = Some(after);
+                }
+                self.entries.len() - 1
+            }
+            Some(number) => {
+                let index = (number as usize).wrapping_sub(1);
+                match self.entries.get_mut(index) {
+                    Some(entry)
+                        if !entry.repaired && matches!(entry.check, EntryCheck::Invalid { .. }) =>
+                    {
+                        entry.proposal = input.change;
+                        entry.repaired = true;
+                    }
+                    _ => {
+                        return result(
+                            format!(
+                                "Eintrag {number} kann nicht ersetzt werden: Ersetzen lässt sich \
+                                 nur ein ungültiger Eintrag, und nur einmal."
+                            ),
+                            true,
+                        );
+                    }
+                }
+                self.recheck();
+                index
+            }
+        };
+        self.find_dependencies();
+        let entry = &self.entries[index];
+        let number = index + 1;
+        match &entry.check {
+            EntryCheck::Valid {
+                changes, warnings, ..
+            } => {
+                let mut content = format!("Eintrag {number} gültig: {}", entry.proposal.title());
+                if !changes.is_empty() {
+                    let done: Vec<String> = changes.iter().map(change_text).collect();
+                    content.push_str(&format!(" ({})", done.join(", ")));
+                }
+                content.push('.');
+                for warning in warnings {
+                    content.push_str(&format!("\nWarnung (nicht reparieren): {warning}"));
+                }
+                result(content, false)
+            }
+            EntryCheck::Locked { message, .. } => result(
+                format!(
+                    "Eintrag {number} ist blockiert: {message}. Für die KI gesperrte Bauteile \
+                     änderst du nicht, auch nicht mit einem Ersatz; der Nutzer entscheidet."
+                ),
+                true,
+            ),
+            EntryCheck::Invalid { message } if entry.repaired => result(
+                format!(
+                    "Eintrag {number} ist auch mit dem Ersatz ungültig und bleibt blockiert: \
+                     {message}. Kein weiterer Versuch."
+                ),
+                true,
+            ),
+            EntryCheck::Invalid { message } => result(
+                format!(
+                    "Eintrag {number} ist ungültig: {message}. Du darfst genau einmal einen \
+                     Ersatz vorschlagen: propose_change mit replaces = {number}."
+                ),
+                true,
+            ),
+        }
+    }
+
+    /// The entries for the chat; an entry still valid counts as accepted.
+    pub(crate) fn summary(&self) -> Vec<AiSetEntry> {
+        self.entries
+            .iter()
+            .map(|entry| match &entry.check {
+                EntryCheck::Valid {
+                    changes, warnings, ..
+                } => AiSetEntry {
+                    title: entry.proposal.title().to_string(),
+                    status: AiEntryStatus::Accepted,
+                    changes: changes.clone(),
+                    warnings: warnings.clone(),
+                    message: None,
+                },
+                EntryCheck::Invalid { message } | EntryCheck::Locked { message, .. } => {
+                    AiSetEntry {
+                        title: entry.proposal.title().to_string(),
+                        status: AiEntryStatus::Blocked,
+                        changes: Vec::new(),
+                        warnings: Vec::new(),
+                        message: Some(message.clone()),
+                    }
+                }
+            })
+            .collect()
+    }
+
+    /// The state after the valid entries, the base before the first.
+    fn state(&mut self) -> &CheckedState {
+        if self.state.is_none() {
+            let base = self
+                .base
+                .clone()
+                .expect("the base comes with the first entry");
+            self.state = Some(CheckedState::of(base));
+        }
+        self.state.as_ref().expect("the state was just set")
+    }
+
+    /// Checks every entry again in order, from the base: after a replacement, the entries
+    /// after it are checked on the state the replacement leaves.
+    fn recheck(&mut self) {
+        self.state = None;
+        for index in 0..self.entries.len() {
+            let proposal = self.entries[index].proposal.clone();
+            let state = self.state();
+            let checked = check(&state.snapshot, &state.report, &proposal);
+            let entry = &mut self.entries[index];
+            entry.change = checked.change;
+            entry.check = checked.check;
+            if let Some(after) = checked.after {
+                self.state = Some(after);
+            }
+        }
+    }
+
+    /// Sets [`SetEntry::depends_on`] of every entry: an earlier valid entry it depends on
+    /// created one of the components among its Change Entries, or the host of one of them.
+    fn find_dependencies(&mut self) {
+        let created: Vec<BTreeSet<String>> = self
+            .entries
+            .iter()
+            .map(|entry| match &entry.check {
+                EntryCheck::Valid { entries, .. } => entries
+                    .iter()
+                    .filter(|change| change.operation() == project_kernel::ChangeOperation::Created)
+                    .map(|change| change.entity_id().to_string())
+                    .collect(),
+                EntryCheck::Invalid { .. } | EntryCheck::Locked { .. } => BTreeSet::new(),
+            })
+            .collect();
+        let hosts = self
+            .state
+            .as_ref()
+            .map(|state| host_references(&state.snapshot))
+            .unwrap_or_default();
+        for (index, entry) in self.entries.iter_mut().enumerate() {
+            let EntryCheck::Valid { entries, .. } = &entry.check else {
+                entry.depends_on.clear();
+                continue;
+            };
+            let named: BTreeSet<&str> = entries
+                .iter()
+                .flat_map(|change| {
+                    let id = change.entity_id();
+                    let host = hosts
+                        .iter()
+                        .find(|(hosted, _)| hosted == id)
+                        .map(|(_, host)| host.as_str());
+                    std::iter::once(id).chain(host)
+                })
+                .collect();
+            entry.depends_on = (0..index)
+                .filter(|&earlier| {
+                    created[earlier]
+                        .iter()
+                        .any(|id| named.contains(id.as_str()) && !own(entries, id))
+                })
+                .collect();
+        }
+    }
+}
+
+impl SetEntry {
+    pub(crate) fn is_valid(&self) -> bool {
+        matches!(self.check, EntryCheck::Valid { .. })
+    }
+}
+
+/// Whether `id` is created by the Change Entries `entries` themselves.
+fn own(entries: &[project_kernel::ChangeEntry], id: &str) -> bool {
+    entries.iter().any(|change| {
+        change.entity_id() == id && change.operation() == project_kernel::ChangeOperation::Created
+    })
+}
+
+/// Each 3D Object of `snapshot` with a host, with the ID of the host.
+fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
+    snapshot
+        .objects()
+        .iter()
+        .filter_map(|object| {
+            object
+                .host_reference()
+                .map(|host| (object.id().to_string(), host.to_string()))
+        })
+        .collect()
+}
+
+/// What checking a proposal gave.
+struct Checked {
+    change: ProjectChange,
+    check: EntryCheck,
+    /// The state after it, when it is valid.
+    after: Option<CheckedState>,
+}
+
+/// Checks `proposal` with the Herkunft KI on the state `snapshot` with its validation
+/// `report`.
+fn check(
+    snapshot: &ProjectSnapshot,
+    report: &ValidationReport,
+    proposal: &ProposedChange,
+) -> Checked {
+    let change = proposal.kernel_change(snapshot);
+    let source = ChangeSource::Ai {
+        allowed_once: Vec::new(),
+    };
+    let checked = match check_change(snapshot, &change, &source) {
+        Ok(checked) => checked,
+        Err(error) => {
+            return Checked {
+                change,
+                check: EntryCheck::Invalid {
+                    message: error.to_string(),
+                },
+                after: None,
+            };
+        }
+    };
+    let (outcome, after) = checked.into_parts();
+    let Some(after) = after else {
+        return Checked {
+            change,
+            check: blocked(&outcome),
+            after: None,
+        };
+    };
+    let warnings = new_warnings(report, outcome.report());
+    let changes = outcome
+        .entries()
+        .iter()
+        .map(|entry| entry_change(entry, &[&after, snapshot]))
+        .collect();
+    Checked {
+        change,
+        check: EntryCheck::Valid {
+            entries: outcome.entries().to_vec(),
+            changes,
+            warnings,
+        },
+        after: Some(CheckedState {
+            snapshot: after,
+            report: outcome.report().clone(),
+        }),
+    }
+}
+
+/// The check result of the blocked change with `outcome`: locked for the AI, or invalid.
+pub(crate) fn blocked(outcome: &ChangeOutcome) -> EntryCheck {
+    let message = error_message(outcome.report());
+    if outcome.locked_for_ai().is_empty() {
+        EntryCheck::Invalid { message }
+    } else {
+        EntryCheck::Locked {
+            locked: outcome.locked_for_ai().to_vec(),
+            message,
+        }
+    }
+}
+
+/// The Validation Errors of `report`, in the kernel's wording.
+pub(crate) fn error_message(report: &ValidationReport) -> String {
+    report
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(|diagnostic| diagnostic.message())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The Validation Warnings of `after` that `before` lacks, by path and message.
+fn new_warnings(before: &ValidationReport, after: &ValidationReport) -> Vec<String> {
+    let key = |diagnostic: &project_kernel::ValidationDiagnostic| {
+        (
+            diagnostic.path().map(PathBuf::from),
+            diagnostic.message().to_string(),
+        )
+    };
+    let known: BTreeSet<_> = before
+        .diagnostics_of(ValidationSeverity::Warning)
+        .map(key)
+        .collect();
+    after
+        .diagnostics_of(ValidationSeverity::Warning)
+        .filter(|diagnostic| !known.contains(&key(diagnostic)))
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect()
+}
+
+/// The kernel's Change Entry `entry`, named after its component as the first of
+/// `snapshots` that has it shows it.
+pub(crate) fn entry_change(
+    entry: &project_kernel::ChangeEntry,
+    snapshots: &[&ProjectSnapshot],
+) -> AiEntryChange {
+    let change = crate::ChangeEntry::from(entry);
+    AiEntryChange {
+        label: label(&change.entity_id, snapshots),
+        entity_id: change.entity_id,
+        operation: change.operation,
+    }
+}
+
+/// The name of the Project Entity `id` for the chat: its type in German and its name, or
+/// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“;
+/// a name that is just the type is left out.
+fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
+    let named = |kind: &str, name: Option<&str>| match name {
+        // A new wall is named „Wand“, which says nothing beside the type.
+        Some(name) if !name.is_empty() && name != kind => format!("{kind} „{name}“ ({id})"),
+        _ => format!("{kind} {id}"),
+    };
+    for snapshot in snapshots {
+        if let Some(object) = snapshot.objects().iter().find(|object| object.id() == id) {
+            let kind = match object.object_type() {
+                "wall" => "Wand",
+                "window" => "Fenster",
+                "door" => "Tür",
+                _ => "Bauteil",
+            };
+            return named(kind, object.name());
+        }
+        if let Some(storey) = snapshot.storeys().iter().find(|storey| storey.id() == id) {
+            return named("Geschoss", Some(storey.name()));
+        }
+    }
+    id.to_string()
+}
+
+/// „Wand wall-004 erstellt“: a Change Entry for the AI.
+fn change_text(change: &AiEntryChange) -> String {
+    let done = match change.operation {
+        ChangeOperation::Created => "erstellt",
+        ChangeOperation::Updated => "geändert",
+        ChangeOperation::Deleted => "gelöscht",
+    };
+    format!("{} {done}", change.label)
+}
