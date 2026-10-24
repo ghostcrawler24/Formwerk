@@ -1,0 +1,189 @@
+import { useState, type FormEvent } from "react";
+
+import type { AiAccount, AiKeyCheck } from "../backend/BackendClient";
+import { useAction, useLayoutContract } from "../layout/contract";
+import { maskedKey, useAiAccounts, type AiAccounts } from "./AiAccounts";
+
+/** The id of the dialog „Konten“ with the layout contract, and of its action. */
+export const ACCOUNTS_DIALOG = "accounts";
+
+/** Title of the dialog „Konten“. */
+export const ACCOUNTS_TITLE = "Konten";
+
+/**
+ * Offers „Konten“ as an action of the menu „Einstellungen“ while the calling component is
+ * mounted: it opens the dialog registered as {@link ACCOUNTS_DIALOG}.
+ */
+export function useAccountsAction(): void {
+  const contract = useLayoutContract();
+  useAction({
+    id: ACCOUNTS_DIALOG,
+    label: ACCOUNTS_TITLE,
+    menu: "settings",
+    title: "API-Keys der KI-Anbieter",
+    run: () => contract.openDialog(ACCOUNTS_DIALOG),
+  });
+}
+
+/**
+ * The dialog „Konten“ (#218), registered as {@link ACCOUNTS_DIALOG}: the settings of the user
+ * for the AI, not of the project. The section „API-Keys“ has a group per provider that takes
+ * a key: whether one is set, only masked („API-Key gesetzt: ••••abcd“, the last four
+ * characters), a password field to set or replace it, „Entfernen“, which asks first, and
+ * „Prüfen“, which sends the provider a short request and shows ✓ or ✗ with the message of
+ * the kind of failure. The key goes to the backend and into the keychain of the operating
+ * system and never comes back. Every change takes place at once; „Schließen“ and Escape close
+ * the dialog. Further sections follow the keys: the standard model per provider (#220),
+ * usage and prices (#231).
+ */
+export function AccountsDialog() {
+  const contract = useLayoutContract();
+  const accounts = useAiAccounts();
+  return (
+    <div className="dialog-form accounts-form">
+      <section className="accounts-section" aria-label="API-Keys">
+        <h3 className="accounts-heading">API-Keys</h3>
+        {accounts.accounts?.length === 0 ? (
+          <p className="accounts-empty">Kein KI-Anbieter braucht einen API-Key.</p>
+        ) : null}
+        {accounts.accounts?.map((account) => (
+          <AccountKey key={account.provider} account={account} accounts={accounts} />
+        ))}
+      </section>
+      {accounts.error === null ? null : (
+        <p className="dialog-refusal" role="alert">
+          {accounts.error}
+        </p>
+      )}
+      <div className="dialog-buttons">
+        <button type="button" className="btn" onClick={() => contract.closeDialog(ACCOUNTS_DIALOG)}>
+          Schließen
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The group of one provider in the dialog „Konten“. */
+function AccountKey({ account, accounts }: { account: AiAccount; accounts: AiAccounts }) {
+  const [confirming, setConfirming] = useState(false);
+  const [check, setCheck] = useState<AiKeyCheck | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  async function remove() {
+    setConfirming(false);
+    setCheck(null);
+    setRefusal(await accounts.removeKey(account.provider));
+  }
+
+  async function runCheck() {
+    setCheck(null);
+    setCheck(await accounts.check(account.provider));
+  }
+
+  return (
+    <fieldset className="parameter-group accounts-account">
+      <legend>{account.name}</legend>
+      <p className="accounts-key-state">
+        {account.keySet ? `API-Key gesetzt: ${maskedKey(account)}` : "Kein API-Key gesetzt"}
+      </p>
+      <AccountKeyField
+        account={account}
+        accounts={accounts}
+        onSet={() => {
+          setCheck(null);
+          setRefusal(null);
+        }}
+        onRefusal={setRefusal}
+      />
+      {confirming ? (
+        <div className="accounts-confirm">
+          <p>API-Key für {account.name} entfernen?</p>
+          <button type="button" className="btn" onClick={() => void remove()}>
+            Ja, entfernen
+          </button>
+          <button type="button" className="btn" onClick={() => setConfirming(false)}>
+            Behalten
+          </button>
+        </div>
+      ) : (
+        <div className="accounts-buttons">
+          {account.keySet ? (
+            <button type="button" className="btn" onClick={() => setConfirming(true)}>
+              Entfernen
+            </button>
+          ) : null}
+          <button type="button" className="btn" onClick={() => void runCheck()}>
+            Prüfen
+          </button>
+        </div>
+      )}
+      <p
+        className={`accounts-check ${check === null ? "" : check.ok ? "accounts-check-ok" : "accounts-check-failed"}`}
+        role="status"
+      >
+        {check === null ? "" : `${check.ok ? "✓" : "✗"} ${check.message}`}
+      </p>
+      {refusal === null ? null : (
+        <p className="dialog-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/**
+ * The password field „API-Key für <Anbieter>“ with „Setzen“ (or „Ersetzen“ while a key is
+ * set): it hands the typed key to the backend and empties itself; the core's message of a
+ * refused key goes to `onRefusal`. The dialog „Konten“ and the head of the chat use it.
+ */
+export function AccountKeyField({
+  account,
+  accounts,
+  onSet,
+  onRefusal,
+}: {
+  account: AiAccount;
+  accounts: AiAccounts;
+  onSet?: () => void;
+  onRefusal: (message: string | null) => void;
+}) {
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || key.trim() === "") {
+      return;
+    }
+    setBusy(true);
+    try {
+      const refusal = await accounts.setKey(account.provider, key);
+      onRefusal(refusal);
+      if (refusal === null) {
+        setKey("");
+        onSet?.();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="accounts-key" onSubmit={(event) => void submit(event)}>
+      <input
+        className="field-input"
+        type="password"
+        autoComplete="off"
+        aria-label={`API-Key für ${account.name}`}
+        placeholder={account.keyRequired ? "API-Key" : "API-Key (optional)"}
+        value={key}
+        onChange={(event) => setKey(event.target.value)}
+      />
+      <button type="submit" className="btn" disabled={busy || key.trim() === ""}>
+        {account.keySet ? "Ersetzen" : "Setzen"}
+      </button>
+    </form>
+  );
+}

@@ -142,6 +142,7 @@ impl AiProvider for ScriptedProvider {
                 input: answer.tokens.input,
                 output: answer.tokens.output,
             },
+            provider_content: None,
         })
     }
 }

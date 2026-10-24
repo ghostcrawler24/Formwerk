@@ -11,7 +11,9 @@
 //! from the commands, see [`typescript_bindings`].
 //!
 //! The orders to the AI run on threads of their own ([`ai_commands`]) and report their end
-//! as an event; the app adds the AI providers to the orchestrator.
+//! as an event; the app adds the AI providers to the orchestrator (Claude through
+//! `ai-claude`, the only place with network besides `ai-http`, ADR 0008) and keeps their API
+//! keys in the keychain of the operating system ([`keyring_store`]).
 //!
 //! For the end-to-end test, a debug build lets environment variables replace the folder
 //! dialog and the user-local data folder and give the app a scripted fake AI provider
@@ -19,6 +21,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use ai_claude::ClaudeProvider;
 use ai_provider::ScriptedProvider;
 use application_orchestrator::Orchestrator;
 use geometry_occt::OpenCascadeEngine;
@@ -31,7 +34,10 @@ mod ai_commands;
 mod commands;
 mod component_commands;
 mod folder_dialog;
+mod keyring_store;
 mod test_overrides;
+
+use keyring_store::KeyringStore;
 
 pub use test_overrides::{Build, TestOverrides};
 
@@ -53,10 +59,17 @@ pub fn run() {
                 Box::new(GitVersionControl),
                 user_data_folder,
             );
+            // The fake first: an order without a provider goes to the first.
             if let Some(script) = &overrides.ai_script {
                 let fake = ScriptedProvider::from_file(script)?;
                 orchestrator.add_ai_provider("fake", "Fake (Skript)", Arc::new(fake));
             }
+            match ClaudeProvider::new() {
+                Ok(claude) => orchestrator.add_ai_provider("claude", "Claude", Arc::new(claude)),
+                // Without TLS the app still works, only without Claude.
+                Err(error) => eprintln!("Formwerk: Claude is not available: {error}"),
+            }
+            orchestrator.set_secret_store(Arc::new(KeyringStore));
             app.manage(Mutex::new(orchestrator));
             app.manage(ai_commands::AiOrders::default());
             specta.mount_events(app);
@@ -129,5 +142,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             component_commands::change_ai_access,
             ai_commands::send_ai_order,
             ai_commands::cancel_ai_order,
+            ai_commands::ai_accounts,
+            ai_commands::set_ai_key,
+            ai_commands::remove_ai_key,
+            ai_commands::check_ai_key,
         ])
 }

@@ -2526,3 +2526,111 @@ button.ai-ref-link:hover {
 .component-list-lock:hover {
   border-color: var(--line);
 }
+
+/* Konten (#218): API-Key je Anbieter im Dialog und im Kopf des Chats, nur maskiert. */
+.accounts-form {
+  min-width: 360px;
+}
+
+.accounts-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.accounts-heading {
+  margin: 0;
+  font-size: 12px;
+}
+
+.accounts-empty,
+.accounts-key-state,
+.accounts-confirm p {
+  margin: 0;
+}
+
+.accounts-key,
+.accounts-buttons,
+.accounts-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.accounts-key .field-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.accounts-check {
+  min-height: 1em;
+  margin: 0;
+}
+
+.accounts-check-ok {
+  color: var(--ok);
+}
+
+.accounts-check-failed {
+  color: var(--danger);
+}
+
+.ai-chat-from-account {
+  align-self: flex-start;
+  padding: 0 2px;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.ai-chat-accounts {
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+.ai-chat-connection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-chat-connection-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-chat-connection-label {
+  color: var(--text);
+}
+
+.ai-chat-connection-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-chat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+
+.ai-chat-dot-set {
+  background: var(--ok);
+}
+
+.ai-chat-connection-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

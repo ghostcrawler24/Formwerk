@@ -62,6 +62,7 @@ import {
 import { lineCuts, wallParts } from "../plan/LineCuts";
 import { mockComponentList, mockLockedForAi, withAiAccess } from "./MockComponents";
 import type { AiOrderEnded } from "./BackendClient";
+import type { AiAccount, AiKeyCheck } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { adjustedWalls, nearerEnd } from "../plan/WallAdjust";
 import { offsetAxes } from "../plan/WallOffset";
@@ -3938,6 +3939,23 @@ export class MockBackendClient implements BackendClient {
       lockedForAi: { before, after },
     });
     return accepted(this.#state(open.project), entries);
+  }
+
+  /** Konten (#218): see {@link MockAi}; the keys stay in the mock. */
+  aiAccounts(): Promise<Result<AiAccount[], ErrorMessage>> {
+    return Promise.resolve({ status: "ok", data: this.#ai.accounts() });
+  }
+
+  setAiKey(provider: string, key: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setKey(provider, key));
+  }
+
+  removeAiKey(provider: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return Promise.resolve(this.#ai.removeKey(provider));
+  }
+
+  checkAiKey(provider: string): Promise<AiKeyCheck> {
+    return Promise.resolve(this.#ai.check(provider));
   }
 
   /**

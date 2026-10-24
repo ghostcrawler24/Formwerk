@@ -52,6 +52,7 @@ import type {
 } from "./bindings";
 import type { AiAccess, ComponentEntry } from "./bindings";
 import type { AiOrder, AiOrderEnded } from "./bindings";
+import type { AiAccount, AiKeyCheck } from "./bindings";
 
 export type {
   AllStoreysScene,
@@ -109,6 +110,7 @@ export type {
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
+export type { AiAccount, AiKeyCheck } from "./bindings";
 
 /**
  * The only connection between the UI and the core: every component that reads data or
@@ -634,4 +636,27 @@ export interface BackendClient {
     entityIds: string[],
     access: AiAccess,
   ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * Konten (#218): the accounts with the AI providers that take an API key, in their order,
+   * each with whether a key is set (`keySet`) and its last four characters (`keyEnd`), never
+   * the key itself. An error if the keychain of the operating system cannot be read.
+   */
+  aiAccounts(): Promise<Result<AiAccount[], ErrorMessage>>;
+
+  /**
+   * Sets `key` as the API key of the provider `provider` (in the keychain of the operating
+   * system, in place of the one before) and answers with its account. An error for an empty
+   * key or an unknown provider.
+   */
+  setAiKey(provider: string, key: string): Promise<Result<AiAccount, ErrorMessage>>;
+
+  /** Removes the API key of the provider `provider` and answers with its account. */
+  removeAiKey(provider: string): Promise<Result<AiAccount, ErrorMessage>>;
+
+  /**
+   * *Prüfen*: sends the provider `provider` a short request with its key and answers whether
+   * it worked (`ok`), with a message for the user, e.g. the kind of failure.
+   */
+  checkAiKey(provider: string): Promise<AiKeyCheck>;
 }

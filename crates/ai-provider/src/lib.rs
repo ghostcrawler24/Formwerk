@@ -6,12 +6,17 @@
 //! each a pure translation of [`AiRequest`] and [`AiResponse`] to and from the provider's
 //! JSON plus a thin transport. [`ScriptedProvider`] is the fake for tests and the
 //! end-to-end demo: it plays a script of answers and keeps every request it got.
+//!
+//! The API keys of the providers lie behind a [`SecretStore`] (#218): the app keeps them in
+//! the keychain of the operating system, [`MemorySecretStore`] is the fake in memory.
 
 use std::fmt;
 
 mod scripted;
+mod secrets;
 
 pub use scripted::ScriptedProvider;
+pub use secrets::{ApiKey, MemorySecretStore, SecretStore, SecretStoreError};
 
 /// A replaceable AI provider. It is shared between the thread of an order and the app, so
 /// it is `Send` and `Sync`.
@@ -20,6 +25,24 @@ pub trait AiProvider: Send + Sync {
     /// It blocks (a network call for a real provider), so the AI Orchestrator calls it
     /// without holding its lock.
     fn send(&self, request: &AiRequest) -> Result<AiResponse, AiError>;
+
+    /// Whether the provider takes an API key ([`AiRequest::key`]); left out, it takes none,
+    /// like the scripted fake.
+    fn key_use(&self) -> KeyUse {
+        KeyUse::NotUsed
+    }
+}
+
+/// Whether a provider takes an API key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyUse {
+    /// It answers nothing without a key, e.g. Claude: an order without one fails as
+    /// [`AiErrorKind::NoKey`] before anything is sent.
+    Required,
+    /// It takes a key if one is set, e.g. a local server.
+    Optional,
+    /// It takes none.
+    NotUsed,
 }
 
 /// One request to a provider: the whole conversation so far, as providers keep no state.
@@ -34,6 +57,8 @@ pub struct AiRequest {
     pub messages: Vec<AiMessage>,
     /// The tools the model may call in its answer.
     pub tools: Vec<AiTool>,
+    /// The API key of the account, from the [`SecretStore`]; `None` without one.
+    pub key: Option<ApiKey>,
 }
 
 /// A message of the conversation.
@@ -44,10 +69,12 @@ pub enum AiMessage {
         text: String,
         attachments: Vec<AiAttachment>,
     },
-    /// An answer of the model: its text and the tools it called.
+    /// An answer of the model: its text and the tools it called, and the answer as the
+    /// provider gave it ([`AiResponse::provider_content`]).
     Assistant {
         text: String,
         tool_calls: Vec<AiToolCall>,
+        provider_content: Option<serde_json::Value>,
     },
     /// The results of the tools the model called in its previous answer, one per call.
     ToolResults { results: Vec<AiToolResult> },
@@ -113,6 +140,10 @@ pub struct AiResponse {
     pub tokens: TokenUsage,
     /// Why the model stopped.
     pub stop_reason: StopReason,
+    /// The answer in the provider's own form, for a provider that wants it back unchanged
+    /// in the next request of the order (Claude: with its thinking blocks); `None` for one
+    /// that does not.
+    pub provider_content: Option<serde_json::Value>,
 }
 
 /// Tokens a request took, as the provider counts them.

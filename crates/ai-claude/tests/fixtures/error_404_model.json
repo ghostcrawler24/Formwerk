@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "error": { "type": "not_found_error", "message": "model: claude-unbekannt" },
+  "request_id": "req_04"
+}

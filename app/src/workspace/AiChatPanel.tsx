@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { AiSetEntry, ChangeOperation, ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
+import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
+import { maskedKey, useAiAccounts } from "./AiAccounts";
 import { useAiChat, type ChatLine } from "./AiChat";
 import {
   isKnownReference,
@@ -36,6 +38,9 @@ const UNKNOWN_REFERENCE = "Unbekannte Referenz";
  * with ✓ or ✗ (e.g. a component the AI read). The field „Nachricht an die KI“ is several
  * lines high: Enter sends, Shift+Enter breaks the line. While an order runs, the panel says
  * „arbeitet …“ and offers *Abbrechen*; the project stays usable meanwhile.
+ *
+ * In its head, „Verbindung“ shows the state of the API keys and unfolds a field for each
+ * (#218); a line about a missing or refused key leads to *Einstellungen › Konten*.
  *
  * References (#228): `#storey-ground`, `#wall-001` and `#wall-001.height` in the text name
  * Storeys, components and their parameters. `@` and a search text open the list
@@ -138,7 +143,13 @@ export function AiChatPanel({
 
   return (
     <div className="ai-chat">
-      <ChatLines lines={chat.lines} index={index} target={target} />
+      <AiConnection />
+      <ChatLines
+        lines={chat.lines}
+        index={index}
+        target={target}
+        onOpenAccounts={() => contract.openDialog(ACCOUNTS_DIALOG)}
+      />
       <p className="ai-chat-status" role="status">
         {chat.working ? "arbeitet …" : ""}
       </p>
@@ -263,15 +274,20 @@ function referenceClass(reference: Reference, index: ReferenceIndex): string {
   return isKnownReference(reference, index) ? "ai-ref" : "ai-ref ai-ref-unknown";
 }
 
-/** The lines of the chat as the list „Verlauf“, scrolled to the newest. */
+/**
+ * The lines of the chat as the list „Verlauf“, scrolled to the newest. A line about the API
+ * key (`account`, #218) offers „Einstellungen › Konten“, which calls `onOpenAccounts`.
+ */
 function ChatLines({
   lines,
   index,
   target,
+  onOpenAccounts,
 }: {
   lines: readonly ChatLine[];
   index: ReferenceIndex;
   target: SelectionTarget | null;
+  onOpenAccounts: () => void;
 }) {
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -284,13 +300,19 @@ function ChatLines({
     <ol ref={list} className="ai-chat-lines" aria-label="Verlauf">
       {lines.map((line, position) => (
         <li key={position} className={`ai-chat-line ai-chat-from-${line.kind}`}>
-          {line.kind === "changeSet" ? (
-            <ChangeSetSummary entries={line.entries} />
-          ) : line.kind === "system" ? (
-            `${line.ok ? "✓" : "✗"} ${line.text}`
-          ) : (
+          {line.kind === "changeSet" ? <ChangeSetSummary entries={line.entries} /> : null}
+          {line.kind === "system" ? `${line.ok ? "✓" : "✗"} ${line.text}` : null}
+          {line.kind === "account" ? (
+            <>
+              {`✗ ${line.text}`}{" "}
+              <button type="button" className="btn ai-chat-accounts" onClick={onOpenAccounts}>
+                Einstellungen › Konten
+              </button>
+            </>
+          ) : null}
+          {line.kind === "user" || line.kind === "ai" ? (
             <ReferenceText text={line.text} index={index} target={target} />
-          )}
+          ) : null}
         </li>
       ))}
     </ol>
@@ -329,6 +351,61 @@ function ChangeSetSummary({ entries }: { entries: readonly AiSetEntry[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The connection in the head of the chat (#218), unfolded with „Verbindung“: per provider
+ * that takes a key a dot (set or not) and the state of its key, masked; unfolded, a field
+ * per provider to set the key at once. Without such a provider it shows nothing.
+ */
+function AiConnection() {
+  const accounts = useAiAccounts();
+  const [open, setOpen] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const shown = accounts.accounts ?? [];
+  if (shown.length === 0) {
+    return null;
+  }
+  return (
+    <div className="ai-chat-connection">
+      <button
+        type="button"
+        className="ai-chat-connection-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((before) => !before)}
+      >
+        <span className="ai-chat-connection-label">Verbindung</span>
+        {shown.map((account) => (
+          <span key={account.provider} className="ai-chat-connection-state">
+            <span
+              className={`ai-chat-dot ${account.keySet ? "ai-chat-dot-set" : "ai-chat-dot-unset"}`}
+              aria-hidden="true"
+            />
+            {account.keySet
+              ? `${account.name}: API-Key ${maskedKey(account)}`
+              : `${account.name}: kein API-Key`}
+          </span>
+        ))}
+      </button>
+      {open ? (
+        <div className="ai-chat-connection-keys">
+          {shown.map((account) => (
+            <AccountKeyField
+              key={account.provider}
+              account={account}
+              accounts={accounts}
+              onRefusal={setRefusal}
+            />
+          ))}
+          {refusal === null ? null : (
+            <p className="dialog-refusal" role="alert">
+              {refusal}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

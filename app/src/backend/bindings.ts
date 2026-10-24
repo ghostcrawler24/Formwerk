@@ -656,6 +656,50 @@ async sendAiOrder(order: AiOrder) : Promise<number> {
  */
 async cancelAiOrder(orderId: number) : Promise<void> {
     await TAURI_INVOKE("cancel_ai_order", { orderId });
+},
+/**
+ * The accounts with the AI providers that take an API key: per provider whether a key is
+ * set and its last four characters, never the key itself. An error if the keychain of the
+ * operating system cannot be read.
+ */
+async aiAccounts() : Promise<Result<AiAccount[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_accounts") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Sets `key` as the API key of the provider `provider` in the keychain of the operating
+ * system, in place of the one before, and answers with its account (without the key).
+ */
+async setAiKey(provider: string, key: string) : Promise<Result<AiAccount, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_key", { provider, key }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Removes the API key of the provider `provider` from the keychain and answers with its
+ * account.
+ */
+async removeAiKey(provider: string) : Promise<Result<AiAccount, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remove_ai_key", { provider }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Prüfen*: sends the provider `provider` a short request with its key and answers whether
+ * it worked, with a message. The project stays usable meanwhile.
+ */
+async checkAiKey(provider: string) : Promise<AiKeyCheck> {
+    return await TAURI_INVOKE("check_ai_key", { provider });
 }
 }
 
@@ -688,6 +732,33 @@ export type AiAccess =
  */
 "locked"
 /**
+ * The account with a provider that takes an API key, as the UI sees it: never the key
+ * itself.
+ */
+export type AiAccount = { 
+/**
+ * The ID of the provider, e.g. `claude`.
+ */
+provider: string; 
+/**
+ * Its name for the user, e.g. „Claude“.
+ */
+name: string; 
+/**
+ * Whether the provider answers nothing without a key (Claude); otherwise the key is
+ * optional (a local server).
+ */
+keyRequired: boolean; 
+/**
+ * Whether a key is set.
+ */
+keySet: boolean; 
+/**
+ * The last four characters of the key, to tell keys apart; empty without a key or for
+ * a key of eight characters or less.
+ */
+keyEnd: string }
+/**
  * A line of the chat that an order adds.
  */
 export type AiChatLine = 
@@ -704,7 +775,12 @@ export type AiChatLine =
  * The AI Change Set of an order in Full Access once it was applied: its entries in
  * order, each with its Change Entries, warnings, or the kernel's message when blocked.
  */
-{ kind: "changeSet"; entries: AiSetEntry[] }
+{ kind: "changeSet"; entries: AiSetEntry[] } | 
+/**
+ * A line of the system that failed (✗) because of the API key, none set or refused
+ * (#218): the chat offers the way to *Einstellungen › Konten* with it.
+ */
+{ kind: "account"; text: string }
 /**
  * A Change Entry of an entry, named after its component.
  */
@@ -730,6 +806,11 @@ export type AiEntryStatus =
  * Not applied: invalid also after the AI Repair Attempt, or blocked by the kernel.
  */
 "blocked"
+/**
+ * What *Prüfen* found: whether the provider answered a short request with the key, and a
+ * message for the user.
+ */
+export type AiKeyCheck = { ok: boolean; message: string }
 /**
  * The AI Interaction Mode of an order: how far the AI may go.
  */

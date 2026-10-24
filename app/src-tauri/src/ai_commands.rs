@@ -3,14 +3,19 @@
 //! commands go on meanwhile; its end comes to the UI as the event [`AiOrderEnded`]. Like
 //! [`crate::commands`], they hold no logic worth testing: that lies at the orchestrator's
 //! seam (ADR 0001, Seam B).
+//!
+//! The accounts of the providers (#218): their API keys go into the keychain and never
+//! back; *Prüfen* asks the provider like an order, outside the orchestrator's lock.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use application_orchestrator::Orchestrator;
-use application_orchestrator::ai::{AiCancel, AiOrder, AiOrderEnd, run_ai_order};
+use application_orchestrator::ai::{
+    AiAccount, AiCancel, AiKeyCheck, AiOrder, AiOrderEnd, check_ai_key as check_key, run_ai_order,
+};
+use application_orchestrator::{ErrorMessage, Orchestrator};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
@@ -68,4 +73,68 @@ pub fn cancel_ai_order(orders: State<'_, AiOrders>, order_id: u32) {
     if let Some(cancel) = orders.running().get(&order_id) {
         cancel.cancel();
     }
+}
+
+/// The accounts with the AI providers that take an API key: per provider whether a key is
+/// set and its last four characters, never the key itself. An error if the keychain of the
+/// operating system cannot be read.
+#[tauri::command]
+#[specta::specta]
+pub fn ai_accounts(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+) -> Result<Vec<AiAccount>, ErrorMessage> {
+    lock(&orchestrator)
+        .ai_accounts()
+        .map_err(ErrorMessage::from)
+}
+
+/// Sets `key` as the API key of the provider `provider` in the keychain of the operating
+/// system, in place of the one before, and answers with its account (without the key).
+#[tauri::command]
+#[specta::specta]
+pub fn set_ai_key(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    provider: String,
+    key: String,
+) -> Result<AiAccount, ErrorMessage> {
+    lock(&orchestrator)
+        .set_ai_key(&provider, &key)
+        .map_err(ErrorMessage::from)
+}
+
+/// Removes the API key of the provider `provider` from the keychain and answers with its
+/// account.
+#[tauri::command]
+#[specta::specta]
+pub fn remove_ai_key(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    provider: String,
+) -> Result<AiAccount, ErrorMessage> {
+    lock(&orchestrator)
+        .remove_ai_key(&provider)
+        .map_err(ErrorMessage::from)
+}
+
+/// *Prüfen*: sends the provider `provider` a short request with its key and answers whether
+/// it worked, with a message. The project stays usable meanwhile.
+#[tauri::command]
+#[specta::specta]
+pub async fn check_ai_key(app: AppHandle, provider: String) -> AiKeyCheck {
+    // Async, so the main thread does not wait for the network; the blocking HTTP client
+    // runs on a thread of its own, outside the async runtime.
+    let checking = tauri::async_runtime::spawn_blocking(move || {
+        thread::spawn(move || check_key(&app.state::<Mutex<Orchestrator>>(), &provider)).join()
+    });
+    match checking.await {
+        Ok(Ok(check)) => check,
+        _ => AiKeyCheck {
+            ok: false,
+            message: "Die Prüfung ist fehlgeschlagen.".to_string(),
+        },
+    }
+}
+
+/// The orchestrator for one command, as in `commands.rs`.
+fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
+    orchestrator.lock().unwrap_or_else(PoisonError::into_inner)
 }

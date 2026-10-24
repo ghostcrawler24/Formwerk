@@ -1,4 +1,5 @@
 import { useAction } from "../layout/contract";
+import { useAccountsAction } from "./AccountsDialog";
 import { useAttributeActions } from "./AttributeEditor";
 import type { ChangeHandler } from "./Changes";
 import { useHistoryActions } from "./History";
@@ -17,7 +18,7 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * history of Rückgängig `undoSteps` (see {@link useHistoryActions}, which gets
  * `onHistoryStep` and `handleChange`), „Model Commit“,
  * „Projekt-Einstellungen“ and „Geschosse“ (both of the menu „Projekt“), the attribute
- * editors (menu „Attribute“), „Arbeitsumgebung“ (menu „Einstellungen“), „3D“ and the switch
+ * editors (menu „Attribute“), „Arbeitsumgebung“ and „Konten“ (menu „Einstellungen“), „3D“ and the switch
  * „Fang“, pressed while `snapping` is on, which hands the other state to `onSnappingChange`,
  * and the switch „Raster“, pressed while the construction grid is shown (`gridVisible`),
  * which hands the other state to `onGridVisibleChange`, the switch „Rasterfang“, pressed
@@ -62,6 +63,7 @@ export function ProjectActions({
   useAttributeActions();
   useThreeDAction();
   useWorkEnvironmentAction();
+  useAccountsAction();
   useAction({
     id: "snapping",
     label: "Fang",

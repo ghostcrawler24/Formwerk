@@ -12,6 +12,7 @@ import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
+import { ACCOUNTS_DIALOG, ACCOUNTS_TITLE, AccountsDialog } from "./AccountsDialog";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
 import { ATTRIBUTE_EDITORS, AttributeEditor } from "./AttributeEditor";
 import { changeHandler, type ChangeHandler } from "./Changes";
@@ -676,6 +677,12 @@ function workspaceRegistrations({
       component: (
         <AiChatPanel project={project} targets={selectionTargets} onChanged={onChanged} />
       ),
+    },
+    {
+      id: ACCOUNTS_DIALOG,
+      title: ACCOUNTS_TITLE,
+      place: "dialog",
+      component: <AccountsDialog />,
     },
   ];
 }

@@ -14,12 +14,14 @@
 //! loop), `context.rs` (system text and the overview of the model), `references.rs` (the
 //! `#id` and `#id.parameter` references of the order and their details in the context),
 //! `tools.rs` (the tools of the AI with their schemas), `state.rs` (the providers the
-//! orchestrator knows).
+//! orchestrator knows and the store of their keys), `accounts.rs` (Konten: the API keys as
+//! the UI sees them, #218).
 //! Changes (#222): `proposal.rs` (the tool „Änderung vorschlagen“ and the changes the AI
 //! may propose), `schema.rs` (JSON Schema from the specta types), `change_set.rs` (the AI
 //! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
 //! Step).
 
+mod accounts;
 mod change_set;
 mod context;
 mod full_access;
@@ -31,6 +33,7 @@ mod schema;
 mod state;
 mod tools;
 
+pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
 pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use proposal::ProposedChange;

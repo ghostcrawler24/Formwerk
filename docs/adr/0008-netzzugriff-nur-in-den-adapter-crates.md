@@ -1,0 +1,36 @@
+# Netzzugriff nur in den Adapter-Crates, Lock nicht während des Aufrufs
+
+Formwerk spricht mit einem KI-Anbieter **nur in den Adapter-Crates**: `ai-http` hält den einzigen HTTP-Client (`reqwest`) hinter dem schmalen `trait Transport` („schicke JSON an eine URL mit Kopfzeilen, gib Status und Text zurück“), und jedes Adapter-Crate (`ai-claude`, mit #219 `ai-openai`) ist eine **reine Übersetzung** zwischen den Typen von `ai-provider` und dem JSON des Anbieters um diesen Transport. Der Trait `AiProvider`, der Application Orchestrator und der Project Kernel haben keinen Netzzugriff. Und der **Aufruf des Anbieters hält den Lock des Orchestrators nicht**: Ein Auftrag (`run_ai_order`) und *Prüfen* eines Keys (`check_ai_key`) laufen als freie Funktionen über `&Mutex<Orchestrator>` und sperren ihn nur, um Kontext, Anbieter und Key zu holen und um je ein Werkzeug auszuführen. Gewählt, weil ein Anbieter Sekunden bis Minuten für eine Antwort braucht und der Nutzer währenddessen weiterzeichnen soll, und weil nur so die Übersetzung ohne Netz prüfbar ist und keine Abhängigkeit mit TLS in Crates wandert, die sie nicht brauchen. Beschlossen in der Spec von M10 ([#216](https://github.com/ghostcrawler24/Formwerk/issues/216)), gebaut mit dem Claude-Adapter ([#218](https://github.com/ghostcrawler24/Formwerk/issues/218)); der Lock-Schnitt stammt aus dem Ask-Grundgerüst ([#217](https://github.com/ghostcrawler24/Formwerk/issues/217)).
+
+## Zuschnitt
+
+| Crate | Inhalt | Netz |
+| --- | --- | --- |
+| `ai-provider` | `trait AiProvider`, Anfrage/Antwort/Fehlerarten, `KeyUse`, `trait SecretStore` mit `MemorySecretStore`, der geskriptete Fake | nein |
+| `ai-http` | `trait Transport`, `HttpReply`, `TransportError`, `HttpTransport` (reqwest blockierend) | ja |
+| `ai-claude` | `ClaudeProvider`: Anfrage → JSON der Messages API, Antwort-JSON → `AiResponse`, Status → `AiErrorKind` | über `ai-http` |
+| `application-orchestrator` | AI Orchestrator (`ai/`): Kontext, Schleife, Werkzeuge, Konten | nein |
+| `formwerk-desktop` | trägt die Adapter ein, hält die Keys im Schlüsselbund (`keyring`) | über die Adapter |
+
+`crates/geometry/tests/dependency_tree.rs` setzt es durch: `ai-provider` und `application-orchestrator` dürfen weder `reqwest`/`hyper`/`ureq` noch `keyring` im Baum haben. Die Adapter-Crates stehen absichtlich nicht in der Liste.
+
+## Vertragstests der Adapter
+
+Jedes Adapter-Crate prüft seine Übersetzung in `tests/contract.rs` mit einem Fake-Transport und JSON-Fixtures unter `tests/fixtures/` (wie Seam G für die Geometrie, [ADR 0001](0001-teststrategie.md)): Anfrage mit Werkzeugen, Anhängen und Werkzeugergebnissen → erwartetes HTTP-JSON samt Kopfzeilen; Antwort mit Text und mit Werkzeugaufruf → `AiResponse`; HTTP 401/429/500, unbekanntes Modell und ein Fehler des Transports → Fehlerart. In CI gibt es kein Netz.
+
+## Transport
+
+`reqwest` ohne Standard-Features, mit `blocking`, `native-tls` und `system-proxy`. Blockierend, weil ein Auftrag ohnehin auf einem eigenen Thread läuft; eine zweite async-Laufzeit brächte nichts. `native-tls` statt rustls, weil die Standard-TLS von reqwest 0.13 rustls mit `aws-lc-rs` ist, das C mit CMake baut; `native-tls` nimmt unter Windows SChannel (kein C-Build, die Zertifikate des Systems, auch die eines Firmen-Proxys), unter macOS das Security Framework und unter Linux OpenSSL. Der blockierende Client darf nicht in einer async-Laufzeit entstehen oder senden: Die App erzeugt ihn beim Start und ruft ihn aus eigenen `std::thread`s. Zeitlimit 10 Minuten je Anfrage, weil es kein Streaming gibt (Spec: nicht im MVP).
+
+## Considered Options
+
+- **HTTP im Orchestrator oder im Trait-Crate:** weniger Crates, aber jeder Test des Orchestrators baute TLS mit, und die Übersetzung wäre nur mit Netz oder einem Mock-Server prüfbar.
+- **Transport je Adapter-Crate:** kein eigenes Crate `ai-http`, aber jedes Adapter-Crate hätte seinen eigenen HTTP-Code und seine eigene TLS-Wahl. Mit `ai-http` teilen Claude und OpenAI (#219) denselben Transport.
+- **Async-Aufruf (`reqwest` async, Tauri-`async` Commands):** passt zu Tauri, aber der Orchestrator ist synchron und hinter einem `std::sync::Mutex`; ein async-Aufruf bräuchte eine Laufzeit im Orchestrator oder eine Brücke. Ein eigener Thread pro Auftrag ist einfacher und genügt für einen Auftrag zur Zeit.
+- **Lock während des ganzen Auftrags:** einfacher, aber die UI stünde für die Dauer der Antwort still. Ohne Lock sieht jede Runde das Projekt, wie es dann ist; Werkzeuge laufen unter dem Lock und sehen einen festen Stand.
+
+## Consequences
+
+- Ein neuer Anbieter ist ein neues Crate auf `ai-http` mit eigenen Vertragstests; die App trägt ihn ein (ADR 0003).
+- `Cargo.lock` hat mit #218 TLS (`native-tls`, unter Windows `schannel`) und `keyring`; das ändert den Cache-Schlüssel der CI für OpenCascade einmal.
+- Ein laufender Aufruf lässt sich nicht abbrechen; *Abbrechen* verwirft seine Antwort (#217).

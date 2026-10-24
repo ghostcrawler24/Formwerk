@@ -25,6 +25,7 @@ import type {
 } from "./BackendClient";
 import { commands, type AiAccess, type ComponentEntry } from "./bindings";
 import { events, type AiOrder, type AiOrderEnded } from "./bindings";
+import type { AiAccount, AiKeyCheck } from "./bindings";
 
 /**
  * {@link BackendClient} of the desktop app: calls the commands of the Rust side through
@@ -233,5 +234,21 @@ export class TauriBackendClient implements BackendClient {
     access: AiAccess,
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.changeAiAccess(entityIds, access);
+  }
+
+  aiAccounts(): Promise<Result<AiAccount[], ErrorMessage>> {
+    return commands.aiAccounts();
+  }
+
+  setAiKey(provider: string, key: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return commands.setAiKey(provider, key);
+  }
+
+  removeAiKey(provider: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return commands.removeAiKey(provider);
+  }
+
+  checkAiKey(provider: string): Promise<AiKeyCheck> {
+    return commands.checkAiKey(provider);
   }
 }

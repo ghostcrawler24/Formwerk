@@ -82,6 +82,9 @@ pub enum AiChatLine {
     /// The AI Change Set of an order in Full Access once it was applied: its entries in
     /// order, each with its Change Entries, warnings, or the kernel's message when blocked.
     ChangeSet { entries: Vec<AiSetEntry> },
+    /// A line of the system that failed (✗) because of the API key, none set or refused
+    /// (#218): the chat offers the way to *Einstellungen › Konten* with it.
+    Account { text: String },
 }
 
 /// Cancels an order from another thread: [`crate::ai::run_ai_order`] asks it between the

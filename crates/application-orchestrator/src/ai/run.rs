@@ -3,7 +3,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest};
+use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest, KeyUse};
 
 use super::change_set::ChangeSet;
 use super::context::system_text;
@@ -31,6 +31,10 @@ pub const MAX_ROUNDS: usize = 10;
 /// Set of the order; once it answers, the valid entries are applied as one Undo Step and the
 /// last line is the summary of the set ([`AiChatLine::ChangeSet`]). A cancelled or failed
 /// order applies nothing.
+///
+/// The provider gets the API key of its account from the [`ai_provider::SecretStore`]
+/// (#218); one that needs a key fails without it before anything is sent, with a line
+/// [`AiChatLine::Account`] that leads to *Einstellungen › Konten*.
 pub fn run_ai_order(
     orchestrator: &Mutex<Orchestrator>,
     order: &AiOrder,
@@ -43,16 +47,42 @@ pub fn run_ai_order(
         orchestrator.current_project().map(|project| {
             (
                 orchestrator.ai.provider(order.provider.as_deref()),
+                orchestrator.ai.secret_store(),
                 system_text(&project.snapshot, order.mode)
                     + &references::details(&orchestrator, &order.text),
             )
         })
     };
-    let (provider, system) = match start {
-        Ok((Some(provider), system)) => (provider, system),
-        Ok((None, _)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
+    let (known, store, system) = match start {
+        Ok((Some(known), store, system)) => (known, store, system),
+        Ok((None, _, _)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
         Err(error) => return failed(lines, &error.to_string()),
     };
+    let key = match known.provider.key_use() {
+        KeyUse::NotUsed => None,
+        KeyUse::Required | KeyUse::Optional => match store.read(&known.id) {
+            Ok(key) => key,
+            Err(error) => {
+                return failed(
+                    lines,
+                    &format!(
+                        "Der Schlüsselbund des Betriebssystems ist nicht erreichbar: {}",
+                        error.message
+                    ),
+                );
+            }
+        },
+    };
+    if key.is_none() && known.provider.key_use() == KeyUse::Required {
+        return account_failed(
+            lines,
+            &format!(
+                "Für {} ist kein API-Key gesetzt (Einstellungen › Konten).",
+                known.name
+            ),
+        );
+    }
+    let provider = known.provider;
     let mut select = Vec::new();
     let mut request = AiRequest {
         model: order.model.clone(),
@@ -62,6 +92,7 @@ pub fn run_ai_order(
             attachments: Vec::new(),
         }],
         tools: tools::offered(order.mode),
+        key,
     };
     for _ in 0..MAX_ROUNDS {
         if cancel.is_cancelled() {
@@ -73,6 +104,9 @@ pub fn run_ai_order(
         }
         let response = match response {
             Ok(response) => response,
+            Err(error) if matches!(error.kind, AiErrorKind::NoKey | AiErrorKind::InvalidKey) => {
+                return account_failed(lines, &provider_failure(&error));
+            }
             Err(error) => return failed(lines, &provider_failure(&error)),
         };
         if !response.text.is_empty() {
@@ -115,6 +149,7 @@ pub fn run_ai_order(
         request.messages.push(AiMessage::Assistant {
             text: response.text,
             tool_calls: response.tool_calls,
+            provider_content: response.provider_content,
         });
         request.messages.push(AiMessage::ToolResults { results });
     }
@@ -149,7 +184,7 @@ fn apply(
 
 /// The orchestrator for one step of an order. An operation that panicked while holding it
 /// leaves its state as it was at the panic; the order still gets it.
-fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
+pub(super) fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
     orchestrator.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -157,6 +192,20 @@ fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
 fn failed(mut lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
     lines.push(AiChatLine::System {
         ok: false,
+        text: reason.to_string(),
+    });
+    AiOrderEnd {
+        status: AiOrderStatus::Failed,
+        lines,
+        changed: false,
+        select: Vec::new(),
+    }
+}
+
+/// The order ended without an answer because of the key: `lines` and a line with `reason`
+/// that leads to *Einstellungen › Konten*.
+fn account_failed(mut lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
+    lines.push(AiChatLine::Account {
         text: reason.to_string(),
     });
     AiOrderEnd {
@@ -183,7 +232,7 @@ fn cancelled(mut lines: Vec<AiChatLine>) -> AiOrderEnd {
 
 /// Why the provider gave no answer, for the user: the kind of failure in German, then what
 /// the provider said.
-fn provider_failure(error: &AiError) -> String {
+pub(super) fn provider_failure(error: &AiError) -> String {
     let kind = match error.kind {
         AiErrorKind::NoKey => "Für den Anbieter ist kein API-Key gesetzt",
         AiErrorKind::InvalidKey => "Der Anbieter lehnt den API-Key ab",

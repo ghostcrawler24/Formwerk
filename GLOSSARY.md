@@ -349,6 +349,10 @@ _Avoid_: Agent, AI Runner
 Austauschbarer Zugang zu einem Sprachmodell hinter `trait AiProvider`, z. B. Claude, OpenAI oder der geskriptete Fake-Anbieter der Tests.
 _Avoid_: Backend, LLM Client
 
+**Konto (KI-Konto)**:
+Zugang des Nutzers zu einem KI-Anbieter, vor allem sein API-Key. Der Key liegt im Schlüsselbund des Betriebssystems hinter `trait SecretStore`, nie im Projekt; die UI sieht nur, ob einer gesetzt ist, und seine letzten vier Zeichen (*Einstellungen › Konten*).
+_Avoid_: Account-Datei, Token
+
 ## Nodes
 
 **Node**:
