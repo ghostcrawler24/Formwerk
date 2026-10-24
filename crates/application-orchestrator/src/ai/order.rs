@@ -41,6 +41,11 @@ pub struct AiOrderEnd {
     /// What the chat shows of the order, in order: the AI's texts and a system line per
     /// tool the AI used, and at the end why it failed or that it was cancelled.
     pub lines: Vec<AiChatLine>,
+    /// The IDs the AI selected with *Nach Kriterien auswählen* (#229), for the app to select
+    /// in the active view instead of its selection; those of the last call, none if the AI
+    /// selected nothing or the order did not end with an answer.
+    #[serde(default)]
+    pub select: Vec<String>,
 }
 
 /// Whether an order came to an answer.

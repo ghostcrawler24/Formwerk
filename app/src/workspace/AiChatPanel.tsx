@@ -30,7 +30,8 @@ export const AI_CHAT_TITLE = "KI";
 const UNKNOWN_REFERENCE = "Unbekannte Referenz";
 
 /**
- * The panel „KI“ (#217): the chat with the AI in the mode Ask. The lines stand in a list
+ * The panel „KI“ (#217): the chat with the AI in the mode Ask; what the AI selects (#229)
+ * becomes the selection of the view shown, through `targets`. The lines stand in a list
  * „Verlauf“: what the user wrote on the right, the AI's answers on the left, system lines
  * with ✓ or ✗ (e.g. a component the AI read). The field „Nachricht an die KI“ is several
  * lines high: Enter sends, Shift+Enter breaks the line. While an order runs, the panel says
@@ -66,7 +67,7 @@ export function AiChatPanel({
     panel: AI_CHAT_PANEL,
     run: () => contract.showPanel(AI_CHAT_PANEL),
   });
-  const chat = useAiChat();
+  const chat = useAiChat(targets);
   const index = useReferenceIndex(project);
   const target = useCurrentSelectionTarget(targets);
   const [text, setText] = useState("");

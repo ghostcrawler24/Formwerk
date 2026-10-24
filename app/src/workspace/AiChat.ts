@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { AiChatLine, AiOrderEnd } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import type { SelectionTargets } from "./SelectionTarget";
 
 /** A line of the chat: what the user wrote, or a line an order added. */
 export type ChatLine = { readonly kind: "user"; readonly text: string } | AiChatLine;
@@ -30,9 +31,10 @@ const CANCELLED: ChatLine = { kind: "system", ok: false, text: "Abgebrochen" };
  * The chat with the AI (#217) for the session: an order goes out with `sendAiOrder`, and
  * its end comes as the event `aiOrderEnded` and adds its lines. One order runs at a time;
  * an end that comes before the ID of its order waits for it, the end of a cancelled order
- * is dropped.
+ * is dropped. The components an order selected (#229) become the selection of the view shown
+ * in `targets`, instead of the one it has.
  */
-export function useAiChat(): AiChat {
+export function useAiChat(targets: SelectionTargets): AiChat {
   const backend = useBackend();
   const [lines, setLines] = useState<readonly ChatLine[]>([]);
   const [working, setWorking] = useState(false);
@@ -45,6 +47,9 @@ export function useAiChat(): AiChat {
     early.current.clear();
     setWorking(false);
     setLines((before) => [...before, ...end.lines]);
+    if (end.select !== undefined && end.select.length > 0) {
+      targets.current()?.select(end.select, "replace");
+    }
   }
 
   useEffect(
@@ -57,7 +62,7 @@ export function useAiChat(): AiChat {
           early.current.set(orderId, end);
         }
       }),
-    [backend],
+    [backend, targets],
   );
 
   return {

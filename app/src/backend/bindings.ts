@@ -738,7 +738,13 @@ export type AiOrderEnd = { status: AiOrderStatus;
  * What the chat shows of the order, in order: the AI's texts and a system line per
  * tool the AI used, and at the end why it failed or that it was cancelled.
  */
-lines: AiChatLine[] }
+lines: AiChatLine[]; 
+/**
+ * The IDs the AI selected with *Nach Kriterien auswählen* (#229), for the app to select
+ * in the active view instead of its selection; those of the last call, none if the AI
+ * selected nothing or the order did not end with an answer.
+ */
+select?: string[] }
 /**
  * An order to the AI ended (#217): the ID `sendAiOrder` gave it and how it ended. A
  * cancelled order ends too, once the provider's answer it was waiting for is in.

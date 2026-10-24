@@ -197,7 +197,11 @@ fn in_ask_mode_only_reading_tools_are_offered_and_no_file_is_written() {
         .iter()
         .map(|tool| tool.name.clone())
         .collect();
-    assert_eq!(offered, ["overview", "read_component"]);
+    // Selecting changes nothing either (#229).
+    assert_eq!(
+        offered,
+        ["overview", "read_component", "select_by_criteria"]
+    );
     let results = tool_results(&provider.requests()[1]);
     assert!(results.contains("window-001"), "{results}");
     assert_eq!(folder_contents(project.path()), before);

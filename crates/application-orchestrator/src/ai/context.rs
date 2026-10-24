@@ -6,15 +6,18 @@ use serde_json::{Map, Value, json};
 
 use super::AiMode;
 
+/// The rule of the mode Ask: the AI changes nothing, declines a wish to change and points to
+/// the Approval Mode (#229).
+const ASK_RULES: &str = "Modus: Ask. Du beantwortest Fragen zum Projekt und änderst nichts; \
+     Werkzeuge zum Ändern hast du in diesem Modus nicht. Wünscht der Nutzer eine Änderung am \
+     Projekt, lehnst du ab und verweist auf den Approval Mode, in dem du Änderungen vorschlägst.";
+
 /// The system text of an order in `mode` on the project `snapshot`: role, mode and rules,
 /// then the overview of the model ([`overview`]). No parameters: the AI reads them with the
 /// tool `read_component`.
 pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
     let mode_rules = match mode {
-        AiMode::Ask => {
-            "Modus: Ask. Du beantwortest Fragen zum Projekt und änderst nichts; Werkzeuge zum \
-             Ändern hast du in diesem Modus nicht."
-        }
+        AiMode::Ask => ASK_RULES,
     };
     format!(
         "Du bist der KI-Assistent von Formwerk, einer Software für Gebäudemodelle (BIM). \
@@ -22,8 +25,11 @@ pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
          Regeln: Antworte knapp in der Sprache des Nutzers. Nenne Storeys und Bauteile mit \
          ihrer ID, z. B. #wall-001, einen Parameter als #wall-001.height; ebenso verweist der \
          Nutzer mit # auf Storeys, Bauteile und Parameter. Die Übersicht unten nennt Storeys \
-         und Bauteile mit ID, Typ, Name und Host-Baum (Subblöcke unter ihrem Host), aber keine Parameter; die Parameter \
-         eines Bauteils liest du mit dem Werkzeug read_component. Längen sind in Metern.\n\
+         und Bauteile mit ID, Typ, Name und Host-Baum (Subblöcke unter ihrem Host), aber keine \
+         Parameter; die Parameter eines Bauteils liest du mit dem Werkzeug read_component. Sollen \
+         Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name …) für den Nutzer markiert werden, \
+         wählst du sie mit dem Werkzeug select_by_criteria in seiner View aus; das ändert nichts am \
+         Projekt. Längen sind in Metern.\n\
          Übersicht des Modells (JSON):\n{}",
         overview(snapshot)
     )

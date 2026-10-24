@@ -13,6 +13,11 @@ export interface MockAiReply {
   /** How the order ends; left out, `answered`. */
   status?: AiOrderStatus;
   /**
+   * The IDs the AI selects (#229) for the app to select in the active view when the order
+   * ends; left out, none.
+   */
+  select?: string[];
+  /**
    * The answer comes once this settles, like the call of a real provider; left out, right
    * after the order. Cancelled meanwhile, the order ends as `cancelled` then.
    */
@@ -64,7 +69,11 @@ export class MockAi {
         ? CANCELLED
         : reply === undefined
           ? NO_PROVIDER
-          : { status: reply.status ?? "answered", lines: reply.lines };
+          : {
+              status: reply.status ?? "answered",
+              lines: reply.lines,
+              ...(reply.select === undefined ? {} : { select: reply.select }),
+            };
       for (const listener of this.#listeners) {
         listener(structuredClone({ orderId, end }));
       }

@@ -45,6 +45,7 @@ pub fn run_ai_order(
         Ok((None, _)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
         Err(error) => return failed(lines, &error.to_string()),
     };
+    let mut select = Vec::new();
     let mut request = AiRequest {
         model: order.model.clone(),
         system,
@@ -75,6 +76,7 @@ pub fn run_ai_order(
             return AiOrderEnd {
                 status: AiOrderStatus::Answered,
                 lines,
+                select,
             };
         }
         let results = {
@@ -85,6 +87,9 @@ pub fn run_ai_order(
                 .map(|call| {
                     let run = tools::run(&orchestrator, call);
                     lines.push(run.line);
+                    if let Some(ids) = run.select {
+                        select = ids;
+                    }
                     run.result
                 })
                 .collect()
@@ -116,6 +121,7 @@ fn failed(mut lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
     AiOrderEnd {
         status: AiOrderStatus::Failed,
         lines,
+        select: Vec::new(),
     }
 }
 
@@ -128,6 +134,7 @@ fn cancelled(mut lines: Vec<AiChatLine>) -> AiOrderEnd {
     AiOrderEnd {
         status: AiOrderStatus::Cancelled,
         lines,
+        select: Vec::new(),
     }
 }
 
