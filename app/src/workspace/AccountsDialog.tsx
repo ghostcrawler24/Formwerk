@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
-import type { AiAccount, AiKeyCheck, AiProviderInfo } from "../backend/BackendClient";
+import type { AiAccount, AiKeyCheck, AiProviderInfo, AiServer } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { maskedKey, useAiAccounts, type AiAccounts } from "./AiAccounts";
 import { useAiProviders, type AiProviders } from "./AiModels";
@@ -33,9 +33,10 @@ export function useAccountsAction(): void {
  * characters), a password field to set or replace it, „Entfernen“, which asks first, and
  * „Prüfen“, which sends the provider a short request and shows ✓ or ✗ with the message of
  * the kind of failure. The key goes to the backend and into the keychain of the operating
- * system and never comes back. Every change takes place at once; „Schließen“ and Escape close
- * the dialog. Further sections follow the keys: the standard model per provider (#220, see
- * {@link DefaultModels}), usage and prices (#231).
+ * system and never comes back. A local OpenAI-compatible server (#219) has „Adresse“ and
+ * „Modellname“ in its group as well, its key is optional. Every change takes place at once;
+ * „Schließen“ and Escape close the dialog. Further sections follow the keys: the standard
+ * model per provider (#220, see {@link DefaultModels}), usage and prices (#231).
  */
 export function AccountsDialog() {
   const contract = useLayoutContract();
@@ -164,6 +165,9 @@ function AccountKey({ account, accounts }: { account: AiAccount; accounts: AiAcc
   return (
     <fieldset className="parameter-group accounts-account">
       <legend>{account.name}</legend>
+      {account.server == null ? null : (
+        <AccountServer account={account} server={account.server} accounts={accounts} />
+      )}
       <p className="accounts-key-state">
         {account.keySet ? `API-Key gesetzt: ${maskedKey(account)}` : "Kein API-Key gesetzt"}
       </p>
@@ -210,6 +214,72 @@ function AccountKey({ account, accounts }: { account: AiAccount; accounts: AiAcc
         </p>
       )}
     </fieldset>
+  );
+}
+
+/**
+ * The fields of a local server (#219) in its group: „Adresse“ and „Modellname“, typed in
+ * freely, with „Speichern“. The core keeps them for the user, not in the project, and gives
+ * them back trimmed, which the fields then show; its message for an address it refuses
+ * stands under them. The local server is experimental, which its name says.
+ */
+function AccountServer({
+  account,
+  server,
+  accounts,
+}: {
+  account: AiAccount;
+  server: AiServer;
+  accounts: AiAccounts;
+}) {
+  const [address, setAddress] = useState(server.address);
+  const [model, setModel] = useState(server.model);
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  // What the core keeps is what the fields show, also after a change elsewhere.
+  useEffect(() => {
+    setAddress(server.address);
+    setModel(server.model);
+  }, [server.address, server.model]);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setRefusal(await accounts.setServer(account.provider, address, model));
+  }
+
+  return (
+    <form className="accounts-server" onSubmit={(event) => void save(event)}>
+      <label className="accounts-server-field">
+        Adresse
+        <input
+          className="field-input"
+          type="text"
+          autoComplete="off"
+          placeholder="http://localhost:11434/v1"
+          value={address}
+          onChange={(event) => setAddress(event.target.value)}
+        />
+      </label>
+      <label className="accounts-server-field">
+        Modellname
+        <input
+          className="field-input"
+          type="text"
+          autoComplete="off"
+          placeholder="z. B. llama3.1"
+          value={model}
+          onChange={(event) => setModel(event.target.value)}
+        />
+      </label>
+      <button type="submit" className="btn">
+        Speichern
+      </button>
+      {refusal === null ? null : (
+        <p className="dialog-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
+    </form>
   );
 }
 

@@ -13,6 +13,7 @@ use ai_provider::{AiMessage, AiRequest, ApiKey, KeyUse};
 use serde::Serialize;
 
 use super::run::{lock, provider_failure};
+use super::servers::AiServer;
 use super::state::KnownProvider;
 use crate::{Orchestrator, OrchestratorError};
 
@@ -33,6 +34,12 @@ pub struct AiAccount {
     /// The last four characters of the key, to tell keys apart; empty without a key or for
     /// a key of eight characters or less.
     pub key_end: String,
+    /// The address and the model name of a local server (#219) the user types in; `None`
+    /// for a provider with a fixed address. Such an account is marked as experimental in
+    /// the chat.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub server: Option<AiServer>,
 }
 
 /// What *Prüfen* found: whether the provider answered a short request with the key, and a
@@ -87,7 +94,7 @@ impl Orchestrator {
         self.ai_account(&known)
     }
 
-    fn ai_account(&self, known: &KnownProvider) -> Result<AiAccount, OrchestratorError> {
+    pub(super) fn ai_account(&self, known: &KnownProvider) -> Result<AiAccount, OrchestratorError> {
         let key = self
             .ai
             .secret_store()
@@ -99,6 +106,10 @@ impl Orchestrator {
             key_required: known.provider.key_use() == KeyUse::Required,
             key_set: key.is_some(),
             key_end: key.as_ref().map(key_end).unwrap_or_default(),
+            server: known
+                .provider
+                .local_server()
+                .then(|| self.ai_server(&known.id)),
         })
     }
 
@@ -113,11 +124,12 @@ impl Orchestrator {
 /// and says whether it answered. Like an order it locks `orchestrator` only to look up the
 /// provider and its key, never while the provider works; it blocks until the answer is in.
 pub fn check_ai_key(orchestrator: &Mutex<Orchestrator>, provider: &str) -> AiKeyCheck {
-    let (known, store) = {
+    let (known, store, server) = {
         let orchestrator = lock(orchestrator);
         (
             orchestrator.known_provider(provider),
             orchestrator.ai.secret_store(),
+            orchestrator.ai_server(provider),
         )
     };
     let failed = |message: String| AiKeyCheck { ok: false, message };
@@ -133,19 +145,24 @@ pub fn check_ai_key(orchestrator: &Mutex<Orchestrator>, provider: &str) -> AiKey
         return failed(format!("Für {} ist kein API-Key gesetzt.", known.name));
     }
     let request = AiRequest {
-        model: None,
+        model: server.model().map(str::to_string),
         system: String::new(),
         messages: vec![AiMessage::User {
             text: "Antworte nur mit OK.".to_string(),
             attachments: Vec::new(),
         }],
         tools: Vec::new(),
+        address: server.address().map(str::to_string),
         key,
     };
     match known.provider.send(&request) {
         Ok(_) => AiKeyCheck {
             ok: true,
-            message: format!("{} antwortet, der API-Key funktioniert.", known.name),
+            message: if request.key.is_some() {
+                format!("{} antwortet, der API-Key funktioniert.", known.name)
+            } else {
+                format!("{} antwortet.", known.name)
+            },
         },
         Err(error) => failed(provider_failure(&error)),
     }

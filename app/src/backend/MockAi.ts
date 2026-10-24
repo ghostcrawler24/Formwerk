@@ -8,6 +8,7 @@ import type {
   AiOrderEnded,
   AiOrderStatus,
   AiProviderInfo,
+  AiServer,
   ErrorMessage,
   Result,
 } from "./bindings";
@@ -43,6 +44,11 @@ export interface MockAiAccount {
   key?: string;
   /** What *Prüfen* answers with a key; left out, it works. */
   check?: AiKeyCheck;
+  /**
+   * Address and model name of a local OpenAI-compatible server (#219); present, the account
+   * is one of those, and its key is optional.
+   */
+  server?: AiServer;
 }
 
 /** The answer of the mock's AI to one order. */
@@ -192,10 +198,44 @@ export class MockAi {
     if (account === undefined) {
       return { ok: false, message: `Den KI-Anbieter „${provider}“ gibt es nicht.` };
     }
-    if (account.key === undefined) {
+    if (account.key === undefined && (account.keyRequired ?? true)) {
       return { ok: false, message: `Für ${account.name} ist kein API-Key gesetzt.` };
     }
-    return account.check ?? { ok: true, message: `${account.name} antwortet, der API-Key funktioniert.` };
+    return (
+      account.check ?? {
+        ok: true,
+        message:
+          account.key === undefined
+            ? `${account.name} antwortet.`
+            : `${account.name} antwortet, der API-Key funktioniert.`,
+      }
+    );
+  }
+
+  /**
+   * Sets address and model name of the local server `provider` (without spaces around
+   * them), like the core: an address must start with `http://` or `https://`.
+   */
+  setServer(provider: string, address: string, model: string): Result<AiAccount, ErrorMessage> {
+    const account = this.#accounts.find((other) => other.provider === provider);
+    if (account === undefined) {
+      return { status: "error", error: { message: `Den KI-Anbieter „${provider}“ gibt es nicht.` } };
+    }
+    if (account.server === undefined) {
+      return {
+        status: "error",
+        error: { message: `Für „${provider}“ lassen sich Adresse und Modell nicht einstellen.` },
+      };
+    }
+    const trimmed = address.trim();
+    if (trimmed !== "" && !/^https?:\/\//.test(trimmed)) {
+      return {
+        status: "error",
+        error: { message: "Die Adresse muss mit http:// oder https:// beginnen." },
+      };
+    }
+    account.server = { address: trimmed, model: model.trim() };
+    return { status: "ok", data: shownAccount(account) };
   }
 
   /**
@@ -346,5 +386,6 @@ function shownAccount(account: MockAiAccount): AiAccount {
     keyRequired: account.keyRequired ?? true,
     keySet: key !== undefined,
     keyEnd: key !== undefined && key.length > 8 ? key.slice(-4).join("") : "",
+    ...(account.server === undefined ? {} : { server: { ...account.server } }),
   };
 }

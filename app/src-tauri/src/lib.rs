@@ -12,7 +12,8 @@
 //!
 //! The orders to the AI run on threads of their own ([`ai_commands`]) and report their end
 //! as an event; the app adds the AI providers to the orchestrator (Claude through
-//! `ai-claude`, the only place with network besides `ai-http`, ADR 0008) and keeps their API
+//! `ai-claude`, OpenAI and local servers through `ai-openai`, the only places with network
+//! besides `ai-http`, ADR 0008) and keeps their API
 //! keys in the keychain of the operating system ([`keyring_store`]).
 //!
 //! For the end-to-end test, a debug build lets environment variables replace the folder
@@ -22,6 +23,7 @@
 use std::sync::{Arc, Mutex};
 
 use ai_claude::ClaudeProvider;
+use ai_openai::OpenAiProvider;
 use ai_provider::ScriptedProvider;
 use application_orchestrator::Orchestrator;
 use geometry_occt::OpenCascadeEngine;
@@ -69,6 +71,20 @@ pub fn run() {
                 Ok(claude) => orchestrator.add_ai_provider("claude", "Claude", Arc::new(claude)),
                 // Without TLS the app still works, only without Claude.
                 Err(error) => eprintln!("Formwerk: Claude is not available: {error}"),
+            }
+            // OpenAI, and a server of the user's that speaks the same (Ollama, LM Studio).
+            match (OpenAiProvider::new(), OpenAiProvider::new_local()) {
+                (Ok(openai), Ok(local)) => {
+                    orchestrator.add_ai_provider("openai", "OpenAI", Arc::new(openai));
+                    orchestrator.add_ai_provider(
+                        "openai-compatible",
+                        "OpenAI-kompatibel (experimentell)",
+                        Arc::new(local),
+                    );
+                }
+                (Err(error), _) | (_, Err(error)) => {
+                    eprintln!("Formwerk: OpenAI is not available: {error}");
+                }
             }
             orchestrator.set_secret_store(Arc::new(KeyringStore));
             app.manage(Mutex::new(orchestrator));
@@ -153,5 +169,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ai_commands::set_default_model,
             ai_commands::ai_chat,
             ai_commands::save_ai_chat,
+            ai_commands::set_ai_server,
         ])
 }

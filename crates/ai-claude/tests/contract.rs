@@ -91,6 +91,7 @@ fn short_request() -> AiRequest {
         }],
         tools: Vec::new(),
         key: Some(ApiKey::new("sk-ant-test-1234")),
+        address: None,
     }
 }
 
@@ -161,6 +162,7 @@ fn a_request_with_tools_attachments_and_tool_results_becomes_the_json_of_the_mes
             }),
         }],
         key: Some(ApiKey::new("sk-ant-test-1234")),
+        address: None,
     };
 
     provider.send(&request).unwrap();

@@ -283,4 +283,8 @@ export class TauriBackendClient implements BackendClient {
   saveAiChat(chat: AiChatRecord): Promise<Result<null, ErrorMessage>> {
     return commands.saveAiChat(chat);
   }
+
+  setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return commands.setAiServer(provider, address, model);
+  }
 }

@@ -116,6 +116,22 @@ pub fn remove_ai_key(
         .map_err(ErrorMessage::from)
 }
 
+/// Sets the address and the model name of the local server `provider` (#219), kept in the
+/// user-local folder and never in the project, and answers with its account. An error for
+/// a provider with a fixed address or an address that is no `http://` or `https://` one.
+#[tauri::command]
+#[specta::specta]
+pub fn set_ai_server(
+    orchestrator: State<'_, Mutex<Orchestrator>>,
+    provider: String,
+    address: String,
+    model: String,
+) -> Result<AiAccount, ErrorMessage> {
+    lock(&orchestrator)
+        .set_ai_server(&provider, &address, &model)
+        .map_err(ErrorMessage::from)
+}
+
 /// *Prüfen*: sends the provider `provider` a short request with its key and answers whether
 /// it worked, with a message. The project stays usable meanwhile.
 #[tauri::command]

@@ -128,6 +128,7 @@ fn a_set_key_goes_to_the_provider_but_never_back_to_the_ui_or_into_a_file() {
         key_required: true,
         key_set: true,
         key_end: "wxyz".to_string(),
+        server: None,
     };
     assert_eq!(account, claude);
     // The fake takes no key, so it has no account.

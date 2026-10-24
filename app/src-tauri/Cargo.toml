@@ -29,8 +29,10 @@ tauri-build = { version = "=2.7.3", features = [] }
 [dependencies]
 # ai-provider: der geskriptete Fake-Anbieter, nur mit FORMWERK_E2E_AI_SCRIPT (#217), und der
 # SecretStore. ai-claude: der Adapter für Claude mit dem HTTP-Client (#218, ADR 0008).
+# ai-openai: der Adapter für OpenAI und lokale OpenAI-kompatible Server (#219).
 ai-provider = { path = "../../crates/ai-provider" }
 ai-claude = { path = "../../crates/ai-claude" }
+ai-openai = { path = "../../crates/ai-openai" }
 # Die API-Keys der KI-Anbieter im Schlüsselbund des Betriebssystems (#218). Ohne ein
 # Feature je Plattform nähme keyring 3 still einen Speicher, der beim Beenden vergisst.
 keyring = { version = "3.6.3", features = ["windows-native", "apple-native", "linux-native"] }

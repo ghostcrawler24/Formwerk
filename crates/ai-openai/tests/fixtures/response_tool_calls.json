@@ -1,0 +1,23 @@
+{
+  "id": "chatcmpl-02",
+  "object": "chat.completion",
+  "model": "gpt-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Ich lese die Wand.",
+        "tool_calls": [
+          {
+            "id": "call_01",
+            "type": "function",
+            "function": { "name": "read_component", "arguments": "{\"id\": \"wall-001\"}" }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": { "prompt_tokens": 900, "completion_tokens": 55, "total_tokens": 955 }
+}

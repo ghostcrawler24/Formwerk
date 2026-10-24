@@ -15,6 +15,11 @@ export interface AiAccounts {
   removeKey(provider: string): Promise<string | null>;
   /** *Prüfen*: whether the provider answers with its key. */
   check(provider: string): Promise<AiKeyCheck>;
+  /**
+   * Sets address and model name of the local server `provider` (#219); the core's message
+   * if it refused them, else `null`.
+   */
+  setServer(provider: string, address: string, model: string): Promise<string | null>;
 }
 
 /** Who loads the accounts of a backend, so a change in one place shows everywhere. */
@@ -85,6 +90,14 @@ export function useAiAccounts(): AiAccounts {
       return null;
     },
     check: (provider) => backend.checkAiKey(provider),
+    async setServer(provider, address, model) {
+      const answer = await backend.setAiServer(provider, address, model);
+      if (answer.status === "error") {
+        return answer.error.message;
+      }
+      changed(backend);
+      return null;
+    },
   };
 }
 

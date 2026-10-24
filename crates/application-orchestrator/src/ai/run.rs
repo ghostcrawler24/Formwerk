@@ -48,15 +48,19 @@ pub fn run_ai_order(
         // A new order discards the open AI Change Set (#223); the chat says so before.
         orchestrator.discard_ai_set();
         orchestrator.current_project().map(|project| {
+            let known = orchestrator.ai.provider(order.provider.as_deref());
             (
-                orchestrator.ai.provider(order.provider.as_deref()),
+                known.map(|known| {
+                    let server = orchestrator.ai_server(&known.id);
+                    (known, server)
+                }),
                 orchestrator.ai.secret_store(),
                 system_text(&project.snapshot, order.mode)
                     + &references::details(&orchestrator, &order.text),
             )
         })
     };
-    let (known, store, system) = match start {
+    let ((known, server), store, system) = match start {
         Ok((Some(known), store, system)) => (known, store, system),
         Ok((None, _, _)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
         Err(error) => return failed(lines, &error.to_string()),
@@ -89,7 +93,11 @@ pub fn run_ai_order(
     let provider = known.provider;
     let mut select = Vec::new();
     let mut request = AiRequest {
-        model: order.model.clone(),
+        // The model of the order, else the one the user typed for a local server (#219).
+        model: order
+            .model
+            .clone()
+            .or_else(|| server.model().map(str::to_string)),
         system,
         messages: vec![AiMessage::User {
             text: order.text.clone(),
@@ -97,6 +105,7 @@ pub fn run_ai_order(
         }],
         tools: tools::offered(order.mode),
         key,
+        address: server.address().map(str::to_string),
     };
     for _ in 0..MAX_ROUNDS {
         if cancel.is_cancelled() {

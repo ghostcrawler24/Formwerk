@@ -770,6 +770,19 @@ async saveAiChat(chat: AiChatRecord) : Promise<Result<null, ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Sets the address and the model name of the local server `provider` (#219), kept in the
+ * user-local folder and never in the project, and answers with its account. An error for
+ * a provider with a fixed address or an address that is no `http://` or `https://` one.
+ */
+async setAiServer(provider: string, address: string, model: string) : Promise<Result<AiAccount, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_server", { provider, address, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -827,7 +840,13 @@ keySet: boolean;
  * The last four characters of the key, to tell keys apart; empty without a key or for
  * a key of eight characters or less.
  */
-keyEnd: string }
+keyEnd: string; 
+/**
+ * The address and the model name of a local server (#219) the user types in; `None`
+ * for a provider with a fixed address. Such an account is marked as experimental in
+ * the chat.
+ */
+server?: AiServer | null }
 /**
  * A line of the chat that an order adds.
  */
@@ -1120,6 +1139,19 @@ modelsAsOf: string;
  * takes its own).
  */
 defaultModel: string }
+/**
+ * Where a local server runs and which model it answers with, as the user typed it. Empty
+ * text: not set, the provider's standard address and the server's own model.
+ */
+export type AiServer = { 
+/**
+ * The base address, e.g. `http://localhost:11434/v1`.
+ */
+address: string; 
+/**
+ * The name of the model on the server, e.g. `llama3.1`.
+ */
+model: string }
 /**
  * An entry of an AI Change Set as the chat shows it.
  */

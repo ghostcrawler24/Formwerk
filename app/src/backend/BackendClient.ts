@@ -112,7 +112,7 @@ export type {
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
-export type { AiAccount, AiKeyCheck } from "./bindings";
+export type { AiAccount, AiKeyCheck, AiServer } from "./bindings";
 export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
 export type { AiChatRecord, AiModel, AiProviderInfo } from "./bindings";
 
@@ -716,4 +716,12 @@ export interface BackendClient {
    * is *Neuer Chat*. An error without an open project.
    */
   saveAiChat(chat: AiChatRecord): Promise<Result<null, ErrorMessage>>;
+
+  /**
+   * Sets the address and the model name of the local OpenAI-compatible server `provider`
+   * (#219), e.g. `http://localhost:11434/v1` and `llama3.1`; empty text is not set. They are
+   * kept for the user, not in the project. Answers with its account. An error for a provider
+   * with a fixed address and for an address that does not start with `http://` or `https://`.
+   */
+  setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>>;
 }

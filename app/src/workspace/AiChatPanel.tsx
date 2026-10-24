@@ -43,7 +43,8 @@ const UNKNOWN_REFERENCE = "Unbekannte Referenz";
  * „arbeitet …“ and offers *Abbrechen*; the project stays usable meanwhile.
  *
  * In its head, „Verbindung“ shows the state of the API keys and unfolds a field for each
- * (#218); a line about a missing or refused key leads to *Einstellungen › Konten*.
+ * (#218); a line about a missing or refused key leads to *Einstellungen › Konten*. A local
+ * OpenAI-compatible server (#219) chosen in the head is marked as experimental there.
  *
  * References (#228): `#storey-ground`, `#wall-001` and `#wall-001.height` in the text name
  * Storeys, components and their parameters. `@` and a search text open the list
@@ -88,6 +89,9 @@ export function AiChatPanel({
   });
   const chat = useAiChat(targets, onChanged);
   const index = useReferenceIndex(project);
+  // The account of the provider chosen: a local server (#219) is marked as experimental.
+  const accounts = useAiAccounts();
+  const chosen = accounts.accounts?.find((account) => account.provider === chat.provider);
   const target = useCurrentSelectionTarget(targets);
   const { openSet, reload: reloadOpenSet } = useAiOpenSet();
   useEffect(() => {
@@ -158,6 +162,11 @@ export function AiChatPanel({
     <div className="ai-chat">
       <AiChatHead chat={chat} />
       <AiConnection />
+      {chosen?.server == null ? null : (
+        <p className="ai-chat-experimental" role="note">
+          {`${chosen.name}: experimentell. Lokale Modelle rufen Werkzeuge nicht immer zuverlässig auf.`}
+        </p>
+      )}
       <ChatLines
         lines={chat.lines}
         index={index}

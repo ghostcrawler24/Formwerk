@@ -1,0 +1,22 @@
+{
+  "id": "chatcmpl-03",
+  "object": "chat.completion",
+  "model": "llama3.1",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_7",
+            "type": "function",
+            "function": { "name": "overview", "arguments": "" }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ]
+}

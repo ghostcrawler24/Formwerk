@@ -4008,6 +4008,10 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#ai.saveChat(this.#openFolder, chat));
   }
 
+  setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setServer(provider, address, model));
+  }
+
   /**
    * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the one chosen for
    * its Storey if the mock has it, else the first; its pens are those of that Pen Set.

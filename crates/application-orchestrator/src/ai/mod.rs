@@ -15,7 +15,7 @@
 //! `#id` and `#id.parameter` references of the order and their details in the context),
 //! `tools.rs` (the tools of the AI with their schemas), `state.rs` (the providers the
 //! orchestrator knows and the store of their keys), `accounts.rs` (Konten: the API keys as
-//! the UI sees them, #218).
+//! the UI sees them, #218), `servers.rs` (address and model of a local server, #219).
 //! Changes (#222): `proposal.rs` (the tool „Änderung vorschlagen“ and the changes the AI
 //! may propose), `schema.rs` (JSON Schema from the specta types), `change_set.rs` (the AI
 //! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
@@ -38,6 +38,7 @@ mod provenance;
 mod references;
 mod run;
 mod schema;
+mod servers;
 mod state;
 mod store;
 mod tools;
@@ -50,4 +51,5 @@ pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use proposal::ProposedChange;
 pub use run::{MAX_ROUNDS, run_ai_order};
+pub use servers::AiServer;
 pub(crate) use state::AiState;

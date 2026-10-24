@@ -42,6 +42,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ai-openai"
+version = "0.1.0"
+dependencies = [
+ "ai-http",
+ "ai-provider",
+ "base64 0.22.1",
+ "serde_json",
+]
+
+[[package]]
 name = "ai-provider"
 version = "0.1.0"
 dependencies = [
@@ -1032,6 +1042,7 @@ name = "formwerk-desktop"
 version = "0.1.0"
 dependencies = [
  "ai-claude",
+ "ai-openai",
  "ai-provider",
  "application-orchestrator",
  "geometry-occt",

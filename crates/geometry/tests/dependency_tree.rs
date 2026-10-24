@@ -15,7 +15,7 @@ const OPENCASCADE: &[&str] = &["opencascade", "opencascade-sys", "occt-sys"];
 const LIBGIT2: &[&str] = &["git2", "libgit2-sys"];
 
 /// An HTTP client: only the adapters of the AI providers reach the network (M10, #216,
-/// ADR 0008), that is `ai-http` and the adapter crates on it (`ai-claude`), which are
+/// ADR 0008), that is `ai-http` and the adapter crates on it (`ai-claude`, `ai-openai`), which are
 /// therefore not in [`RULES`].
 const HTTP_CLIENT: &[&str] = &["reqwest", "hyper", "ureq"];
 

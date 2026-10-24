@@ -32,6 +32,14 @@ pub trait AiProvider: Send + Sync {
         KeyUse::NotUsed
     }
 
+    /// Whether the user sets where the provider runs and which model it answers with (#219):
+    /// a server of their own, e.g. Ollama or LM Studio. Such an account has an address
+    /// ([`AiRequest::address`]) and a model name typed in, and the chat marks it as
+    /// experimental. Left out, the provider is a fixed service.
+    fn local_server(&self) -> bool {
+        false
+    }
+
     /// The models the adapter ships (#220), the standard model first; left out, none (the
     /// scripted fake has no choice). A model not in the list can still be named in an
     /// [`AiRequest`]: the provider decides whether it knows it.
@@ -90,6 +98,10 @@ pub struct AiRequest {
     pub tools: Vec<AiTool>,
     /// The API key of the account, from the [`SecretStore`]; `None` without one.
     pub key: Option<ApiKey>,
+    /// The address of the server the user set for the account (#219), e.g.
+    /// `http://localhost:11434/v1`; `None` without one. Only a provider that is a
+    /// [`AiProvider::local_server`] looks at it, the others have a fixed address.
+    pub address: Option<String>,
 }
 
 /// A message of the conversation.

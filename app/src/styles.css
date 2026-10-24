@@ -2558,6 +2558,27 @@ button.ai-ref-link:hover {
   gap: 6px;
 }
 
+.accounts-server {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.accounts-server-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.accounts-server .btn {
+  align-self: flex-start;
+}
+
+.ai-chat-experimental {
+  margin: 0;
+  color: #b7791f;
+}
+
 .accounts-key .field-input {
   flex: 1;
   min-width: 0;

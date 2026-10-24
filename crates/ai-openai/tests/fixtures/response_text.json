@@ -1,0 +1,13 @@
+{
+  "id": "chatcmpl-01",
+  "object": "chat.completion",
+  "model": "gpt-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": { "role": "assistant", "content": "Die Wand ist 0,24 m dick." },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": { "prompt_tokens": 1200, "completion_tokens": 40, "total_tokens": 1240 }
+}

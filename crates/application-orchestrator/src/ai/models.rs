@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use ai_provider::{ModelInfo, ModelList};
 use serde::{Deserialize, Serialize};
 
+use super::servers::AiServer;
 use super::state::KnownProvider;
 use crate::{Orchestrator, OrchestratorError};
 
@@ -74,7 +75,7 @@ impl Orchestrator {
         self.ai
             .providers()
             .iter()
-            .map(|known| provider_info(known, &settings))
+            .map(|known| provider_info(known, &settings, self.local_server_of(known)))
             .collect()
     }
 
@@ -106,16 +107,21 @@ impl Orchestrator {
             }
         }
         store.write(SETTINGS_FILE, &settings)?;
-        Ok(provider_info(&known, &settings))
+        let server = self.local_server_of(&known);
+        Ok(provider_info(&known, &settings, server))
     }
 }
 
-fn provider_info(known: &KnownProvider, settings: &AiSettings) -> AiProviderInfo {
+fn provider_info(
+    known: &KnownProvider,
+    settings: &AiSettings,
+    server: Option<AiServer>,
+) -> AiProviderInfo {
     let ModelList { as_of, models } = known.provider.models();
-    let default_model = settings
-        .default_models
-        .get(&known.id)
-        .cloned()
+    // The model of a local server is the one the user typed for it (#219).
+    let default_model = server
+        .and_then(|server| server.model().map(str::to_string))
+        .or_else(|| settings.default_models.get(&known.id).cloned())
         .or_else(|| models.first().map(|model| model.id.clone()))
         .unwrap_or_default();
     AiProviderInfo {
