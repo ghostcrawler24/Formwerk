@@ -12,8 +12,17 @@ import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
+import { ACCOUNTS_DIALOG, ACCOUNTS_TITLE, AccountsDialog } from "./AccountsDialog";
+import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
 import { ATTRIBUTE_EDITORS, AttributeEditor } from "./AttributeEditor";
 import { changeHandler, type ChangeHandler } from "./Changes";
+import {
+  COMPONENT_LIST_PANEL,
+  COMPONENT_LIST_TITLE,
+  ComponentListPanel,
+  placedNextToChat,
+  type ComponentListPlacement,
+} from "./ComponentListPanel";
 import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
@@ -149,6 +158,15 @@ export function Workspace({
   );
   // The selection of the view shown, for the panel „Suchen & Auswählen“.
   const selectionTargets = useSelectionTargets();
+  // Whether the Bauteil-Liste stands below the KI-Chat instead of above it, for the session.
+  const [componentsBelowChat, setComponentsBelowChat] = useState(false);
+  const componentListPlacement = useMemo(
+    (): ComponentListPlacement => ({
+      belowChat: componentsBelowChat,
+      setBelowChat: setComponentsBelowChat,
+    }),
+    [componentsBelowChat],
+  );
   // The entry an attribute editor opens on, set before it opens and dropped once it has
   // (a double click in the panel „Ebenen“, #174); without one, the first entry.
   const [editorStart, setEditorStart] = useState<AttributeEditorStart | null>(null);
@@ -192,7 +210,7 @@ export function Workspace({
       }),
     [backend, onChanged, showToast],
   );
-  const registrations = useMemo(
+  const placeableRegistrations = useMemo(
     () =>
       workspaceRegistrations({
         project,
@@ -237,6 +255,7 @@ export function Workspace({
         choosePenSet,
         paperScales,
         setPaperScale,
+        componentListPlacement,
       }),
     [
       project,
@@ -267,7 +286,13 @@ export function Workspace({
       choosePenSet,
       paperScales,
       setPaperScale,
+      componentListPlacement,
     ],
+  );
+  // The Bauteil-Liste above or below the KI-Chat, as the session has it.
+  const registrations = useMemo(
+    () => placedNextToChat(placeableRegistrations, componentsBelowChat),
+    [placeableRegistrations, componentsBelowChat],
   );
   return (
     <UnitsProvider units={project.units}>
@@ -344,6 +369,7 @@ function workspaceRegistrations({
   choosePenSet,
   paperScales,
   setPaperScale,
+  componentListPlacement,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -383,6 +409,7 @@ function workspaceRegistrations({
   choosePenSet: (storeyId: string, penSetId: string) => void;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (storeyId: string, paperScale: number | null) => void;
+  componentListPlacement: ComponentListPlacement;
 }): Registration[] {
   return [
     {
@@ -482,6 +509,7 @@ function workspaceRegistrations({
       id: "validation",
       title: "Prüfung",
       place: "right",
+      icon: "validation",
       component: (
         <ValidationPanel diagnostics={project.diagnostics} geometryHints={project.geometryHints} />
       ),
@@ -584,6 +612,7 @@ function workspaceRegistrations({
       id: FIND_SELECT_PANEL,
       title: FIND_SELECT_TITLE,
       place: "right",
+      icon: "find-select",
       component: (
         <FindSelectPanel
           project={project}
@@ -608,6 +637,7 @@ function workspaceRegistrations({
       id: LAYERS_PANEL,
       title: LAYERS_TITLE,
       place: "left",
+      icon: "layers",
       component: (
         <LayersPanel
           project={project}
@@ -628,10 +658,47 @@ function workspaceRegistrations({
       id: SURFACE_CATALOG_PANEL,
       title: SURFACE_CATALOG_TITLE,
       place: "right",
+      icon: "surface-catalog",
       component: <SurfaceCatalogPanel project={project} handleChange={handleChange} />,
+    },
+    {
+      id: COMPONENT_LIST_PANEL,
+      title: COMPONENT_LIST_TITLE,
+      place: "right",
+      icon: "component-list",
+      // The tab „KI“ with the chat; hidden and shown together with it (#235).
+      tab: AI_TAB,
+      with: AI_CHAT_PANEL,
+      component: (
+        <ComponentListPanel
+          project={project}
+          targets={selectionTargets}
+          placement={componentListPlacement}
+          handleChange={handleChange}
+        />
+      ),
+    },
+    {
+      id: AI_CHAT_PANEL,
+      title: AI_CHAT_TITLE,
+      place: "right",
+      icon: "ai-chat",
+      tab: AI_TAB,
+      component: (
+        <AiChatPanel project={project} targets={selectionTargets} onChanged={onChanged} />
+      ),
+    },
+    {
+      id: ACCOUNTS_DIALOG,
+      title: ACCOUNTS_TITLE,
+      place: "dialog",
+      component: <AccountsDialog />,
     },
   ];
 }
+
+/** The tab of the right side with the KI-Chat and the Bauteil-Liste (#235). */
+const AI_TAB = "KI";
 
 /** The entry `id` of the kind `kind` an attribute editor opens on. */
 interface AttributeEditorStart {

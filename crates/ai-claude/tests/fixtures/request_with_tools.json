@@ -1,0 +1,52 @@
+{
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 16000,
+  "system": "Du bist der Assistent von Formwerk.",
+  "tools": [
+    {
+      "name": "read_component",
+      "description": "Liest die Parameter eines Bauteils.",
+      "input_schema": {
+        "type": "object",
+        "properties": { "id": { "type": "string" } },
+        "required": ["id"]
+      }
+    }
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "image",
+          "source": { "type": "base64", "media_type": "image/png", "data": "UE5H" }
+        },
+        {
+          "type": "document",
+          "title": "plan.pdf",
+          "source": { "type": "base64", "media_type": "application/pdf", "data": "JVBERg==" }
+        },
+        {
+          "type": "document",
+          "title": "notiz.txt",
+          "source": { "type": "text", "media_type": "text/plain", "data": "Bestand: EG" }
+        },
+        { "type": "text", "text": "Wie dick ist die Wand?" }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        { "type": "text", "text": "Ich lese die Wand." },
+        { "type": "tool_use", "id": "toolu_01", "name": "read_component", "input": { "id": "wall-001" } }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        { "type": "tool_result", "tool_use_id": "toolu_01", "content": "{\"thickness\":0.24}" },
+        { "type": "tool_result", "tool_use_id": "toolu_02", "content": "Unbekanntes Bauteil wall-009", "is_error": true }
+      ]
+    }
+  ]
+}

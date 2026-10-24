@@ -341,6 +341,18 @@ _Avoid_: Retry, Self-Correction
 **AI Access**:
 Sperre pro Element nur für die KI: free (darf ändern) oder locked (darf nicht ändern).
 
+**AI Orchestrator**:
+Teil des Application Orchestrators, der einen Auftrag an einen KI-Anbieter schickt, die Werkzeugaufrufe der KI ausführt und die Ergebnisse zurückgibt, bis die KI antwortet.
+_Avoid_: Agent, AI Runner
+
+**AI Provider (KI-Anbieter)**:
+Austauschbarer Zugang zu einem Sprachmodell hinter `trait AiProvider`, z. B. Claude, OpenAI oder der geskriptete Fake-Anbieter der Tests.
+_Avoid_: Backend, LLM Client
+
+**Konto (KI-Konto)**:
+Zugang des Nutzers zu einem KI-Anbieter, vor allem sein API-Key. Der Key liegt im Schlüsselbund des Betriebssystems hinter `trait SecretStore`, nie im Projekt; die UI sieht nur, ob einer gesetzt ist, und seine letzten vier Zeichen (*Einstellungen › Konten*). Bei einem lokalen OpenAI-kompatiblen Server (Ollama, LM Studio; experimentell) gehören auch seine Adresse und der Modellname dazu, nutzerlokal gespeichert, und der Key ist optional.
+_Avoid_: Account-Datei, Token
+
 ## Nodes
 
 **Node**:

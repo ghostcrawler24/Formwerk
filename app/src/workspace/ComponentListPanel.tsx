@@ -1,0 +1,201 @@
+import { useEffect, useMemo, useState } from "react";
+
+import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import type { Registration } from "../layout/contract";
+import { AI_CHAT_PANEL } from "./AiChatPanel";
+import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
+import type { ChangeHandler } from "./Changes";
+import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+
+/** The id of the panel „Bauteile“ in the layout contract. */
+export const COMPONENT_LIST_PANEL = "component-list";
+
+/** Title of the panel „Bauteile“. */
+export const COMPONENT_LIST_TITLE = "Bauteile";
+
+/**
+ * The id of the panel of the KI-Chat (#217) in the layout contract: the Bauteil-Liste stands
+ * above or below it. Without a registration under this id the list keeps its place.
+ */
+export { AI_CHAT_PANEL };
+
+/**
+ * Whether the Bauteil-Liste stands below the KI-Chat instead of above it: a setting of the
+ * session, kept by the workspace and changed by the panel.
+ */
+export interface ComponentListPlacement {
+  readonly belowChat: boolean;
+  readonly setBelowChat: (belowChat: boolean) => void;
+}
+
+/**
+ * `registrations` with the panel „Bauteile“ moved directly above the panel of the KI-Chat,
+ * or directly below it with `belowChat`; unchanged without either of the two.
+ */
+export function placedNextToChat(
+  registrations: readonly Registration[],
+  belowChat: boolean,
+): Registration[] {
+  const list = registrations.find(({ id }) => id === COMPONENT_LIST_PANEL);
+  const others = registrations.filter((registration) => registration !== list);
+  const chat = others.findIndex(({ id }) => id === AI_CHAT_PANEL);
+  if (list === undefined || chat < 0) {
+    return [...registrations];
+  }
+  others.splice(belowChat ? chat + 1 : chat, 0, list);
+  return others;
+}
+
+/**
+ * The panel „Bauteile“ (#224): the components of the open project by name, else by ID, as
+ * the orchestrator lists them (`componentList`, loaded anew for every new `project`), no
+ * parameters. Without a selection they stand by Storey, each Subblock (window, door)
+ * indented under its host; with one, the components selected in the view shown (read from
+ * `targets`) stand at the top with their Subblocks, under „Auswahl“. A click on a row selects
+ * that component in the view shown instead of its selection.
+ *
+ * The Schloss of each row („Für KI gesperrt: <Name> (<ID>)“, or „Für KI gesperrt: <ID>“
+ * without a name; pressed while locked) switches the AI
+ * Access of its component (#225), as the Undo Step „Für KI sperren“ or „Für KI freigeben“,
+ * whose answer goes to `handleChange`. It is the only change the panel makes.
+ *
+ * The button „Unter dem Chat“ puts the list below the KI-Chat instead of above it, for the
+ * session (`placement`).
+ *
+ * Its switch „Bauteile“ stands in the title bar with those of the other panels (#235), without
+ * a key.
+ */
+export function ComponentListPanel({
+  project,
+  targets,
+  placement,
+  handleChange,
+}: {
+  project: ProjectState;
+  targets: SelectionTargets;
+  placement: ComponentListPlacement;
+  handleChange: ChangeHandler;
+}) {
+  const backend = useBackend();
+  const target = useCurrentSelectionTarget(targets);
+  const entries = useComponentList(project);
+  const selected = target?.ids;
+  const groups = useMemo(
+    () => groupComponents(entries, project.storeys, selected ?? NOTHING),
+    [entries, project.storeys, selected],
+  );
+  const select = (entityId: string) => target?.select([entityId], "replace");
+  const lock = (entry: ComponentEntry) =>
+    void backend
+      .changeAiAccess([entry.id], entry.aiAccess === "locked" ? "free" : "locked")
+      .then(handleChange);
+  const actions = { selected: selected ?? NOTHING, select, lock };
+
+  return (
+    <div className="component-list">
+      <button
+        type="button"
+        className="btn component-list-placement"
+        aria-pressed={placement.belowChat}
+        onClick={() => placement.setBelowChat(!placement.belowChat)}
+      >
+        Unter dem Chat
+      </button>
+      {groups.map((group) => (
+        <section key={group.key} className="component-list-group">
+          <h3 className="component-list-heading">{group.title}</h3>
+          <ul className="component-list-rows">
+            {group.rows.map((row) => (
+              <ComponentItem key={row.entry.id} row={row} actions={actions} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const NOTHING: ReadonlySet<string> = new Set();
+
+/** What every row needs: the selected IDs, selecting a component and switching its Schloss. */
+interface RowActions {
+  readonly selected: ReadonlySet<string>;
+  readonly select: (entityId: string) => void;
+  readonly lock: (entry: ComponentEntry) => void;
+}
+
+/** A component with the list of its Subblocks, indented under it. */
+function ComponentItem({ row, actions }: { row: ComponentRow; actions: RowActions }) {
+  return (
+    <li className="component-list-item">
+      <ComponentButton entry={row.entry} actions={actions} />
+      {row.subblocks.length > 0 && (
+        <ul className="component-list-rows component-list-subblocks">
+          {row.subblocks.map((subblock) => (
+            <li key={subblock.id} className="component-list-item">
+              <ComponentButton entry={subblock} actions={actions} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The row of one component: its name, else its ID, with its ID and type as the tooltip; then
+ * its Schloss, pressed while the component is locked for the AI.
+ */
+function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: RowActions }) {
+  // Names repeat (a new wall is „Wand“): with its ID the Schloss is unique.
+  const name = componentLabel(entry);
+  const label = `Für KI gesperrt: ${name === entry.id ? name : `${name} (${entry.id})`}`;
+  return (
+    <div className="component-list-line">
+      <button
+        type="button"
+        className="component-list-row"
+        aria-pressed={actions.selected.has(entry.id)}
+        title={`${entry.id} (${entry.objectType})`}
+        onClick={() => actions.select(entry.id)}
+      >
+        {componentLabel(entry)}
+      </button>
+      <button
+        type="button"
+        className="component-list-lock"
+        aria-label={label}
+        title={label}
+        aria-pressed={entry.aiAccess === "locked"}
+        onClick={() => actions.lock(entry)}
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+          <rect x="2.5" y="6" width="9" height="6.5" rx="1" fill="none" stroke="currentColor" />
+          <path d="M4.5 6V4.2a2.5 2.5 0 0 1 5 0V6" fill="none" stroke="currentColor" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The components of the open project, loaded anew whenever `project` is a new state: after
+ * every change, which can add, delete or rename components.
+ */
+export function useComponentList(project: ProjectState): readonly ComponentEntry[] {
+  const backend = useBackend();
+  const [entries, setEntries] = useState<readonly ComponentEntry[]>([]);
+  useEffect(() => {
+    let current = true;
+    void backend.componentList().then((loaded) => {
+      if (current) {
+        setEntries(loaded.status === "ok" ? loaded.data : []);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project]);
+  return entries;
+}

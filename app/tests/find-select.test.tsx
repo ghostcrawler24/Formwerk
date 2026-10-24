@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, showOtherPanels } from "./shellButtons";
 
 /*
  * Panel *Suchen & Auswählen* (#160): Kriterien als Zeilen aus Feld, Vergleich und Wert, die
@@ -68,6 +68,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Wand");
+  await showOtherPanels();
   return plan;
 }
 
@@ -233,7 +234,7 @@ test("an error of the backend shows as a short message and keeps the selection",
 
 test("without a view shown, its buttons are greyed out", async () => {
   await openPlan(musterhausBackend());
-  const tabs = screen.getByRole("tablist");
+  const tabs = within(screen.getByRole("main")).getByRole("tablist");
 
   for (const close of within(tabs).getAllByRole("button", { name: /schließen/ })) {
     fireEvent.click(close);

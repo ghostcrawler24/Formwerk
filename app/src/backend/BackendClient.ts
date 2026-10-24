@@ -50,6 +50,13 @@ import type {
   ProjectPenSet,
   TableGrid,
 } from "./bindings";
+import type { AiAccess, ComponentEntry } from "./bindings";
+import type { AiOrder, AiOrderAttachments, AiOrderEnded } from "./bindings";
+import type { AiAccount, AiKeyCheck } from "./bindings";
+import type { AiDecision, AiOpenSet } from "./bindings";
+import type { AiChatRecord, AiProviderInfo } from "./bindings";
+import type { AiLockAnswer } from "./bindings";
+import type { AiPriceList, AiUsage } from "./bindings";
 
 export type {
   AllStoreysScene,
@@ -103,6 +110,16 @@ export type {
   ProjectPenSet,
   TableGrid,
 };
+
+export type { AiAccess, ComponentEntry } from "./bindings";
+export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
+export type { AiFile, AiOrderAttachments } from "./bindings";
+export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
+export type { AiAccount, AiKeyCheck, AiServer } from "./bindings";
+export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
+export type { AiChatRecord, AiModel, AiProviderInfo } from "./bindings";
+export type { AiLockAnswer, AiLockQuestion } from "./bindings";
+export type { AiOrderUsage, AiPrice, AiPriceList, AiUsage, AiUsageRow } from "./bindings";
 
 /**
  * The only connection between the UI and the core: every component that reads data or
@@ -583,4 +600,172 @@ export interface BackendClient {
     storeyId: string,
     penSetId: string | null,
   ): Promise<Result<ProjectState, ErrorMessage>>;
+
+  // KI (M10)
+
+  /**
+   * Die Bauteil-Liste (#224): every 3D Object of the open project, in the order of the
+   * project, with its `id`, `objectType` (e.g. `wall`, `window`), `name` (if it has one),
+   * `storeyId` (the Base Storey; a Subblock has none of its own) and `hostId` (the host of
+   * a Subblock, e.g. the wall of a window). Windows and doors are in it though the scenes
+   * show only walls. It changes nothing and is no Undo Step. An error without an open
+   * project.
+   */
+  componentList(): Promise<Result<ComponentEntry[], ErrorMessage>>;
+
+  /**
+   * Sends `order` to the AI (#217) and answers with its ID at once; the order runs in the
+   * background and its end comes through {@link onAiOrderEnded}, whatever happens (no open
+   * project, no provider, a failing provider are ends with a ✗ line). The project stays
+   * usable meanwhile. In the mode `ask` the AI only reads (the tools `overview` and
+   * `read_component`) and nothing is written. `attachments` are the files and links attached
+   * with 📎 (#230): context only, kept nowhere; left out, none.
+   */
+  sendAiOrder(order: AiOrder, attachments?: AiOrderAttachments): Promise<number>;
+
+  /**
+   * Cancels the order `orderId`: it ends without a further change, as `cancelled`, once the
+   * answer of the provider it waits for is in. An order that already ended stays as it is.
+   */
+  cancelAiOrder(orderId: number): Promise<void>;
+
+  /**
+   * Calls `listener` with the end of every order from now on (`aiOrderEnded`, the ID
+   * {@link sendAiOrder} gave and how it ended); the result stops it.
+   */
+  onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void;
+
+  /**
+   * „AI Access ändern“ (#225), the Schloss of the Bauteil-Liste: the components `entityIds`
+   * get the AI Access `access` (`locked`: the AI may change them in no way; `free`), as one
+   * Undo Step „Für KI sperren“ or „Für KI freigeben“. For the user nothing else changes; the
+   * list and the scene carry the new `aiAccess`. An error without an open project, without
+   * an ID or for one that names no component.
+   */
+  changeAiAccess(
+    entityIds: string[],
+    access: AiAccess,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * Konten (#218): the accounts with the AI providers that take an API key, in their order,
+   * each with whether a key is set (`keySet`) and its last four characters (`keyEnd`), never
+   * the key itself. An error if the keychain of the operating system cannot be read.
+   */
+  aiAccounts(): Promise<Result<AiAccount[], ErrorMessage>>;
+
+  /**
+   * Sets `key` as the API key of the provider `provider` (in the keychain of the operating
+   * system, in place of the one before) and answers with its account. An error for an empty
+   * key or an unknown provider.
+   */
+  setAiKey(provider: string, key: string): Promise<Result<AiAccount, ErrorMessage>>;
+
+  /** Removes the API key of the provider `provider` and answers with its account. */
+  removeAiKey(provider: string): Promise<Result<AiAccount, ErrorMessage>>;
+
+  /**
+   * *Prüfen*: sends the provider `provider` a short request with its key and answers whether
+   * it worked (`ok`), with a message for the user, e.g. the kind of failure.
+   */
+  checkAiKey(provider: string): Promise<AiKeyCheck>;
+
+  /**
+   * The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
+   * entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)
+   * and the `preview` of the open ones, the scenes after them with only the components they
+   * create, change or delete, each wall and mesh with `proposed`. `null` without one: no
+   * order in Approval, every entry decided, or a new order, opening or closing a project
+   * discarded it. Every change of the project checks it again.
+   */
+  aiOpenSet(): Promise<AiOpenSet | null>;
+
+  /**
+   * Accepts (`accept`) or rejects (`reject`) the entries `numbers` of the open AI Change Set
+   * (#223). Accepting applies them as one Undo Step „KI: <Auftrag gekürzt>“; rejecting takes
+   * them out of the set with the entries that depend on them and changes no file. A
+   * decision that cannot be made (e.g. an entry whose dependency is open) is `blocked` with a
+   * message and changes nothing. An error without an open project.
+   */
+  decideAiEntries(
+    numbers: number[],
+    decision: AiDecision,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * The AI providers in their order (#220), each with the models its adapter ships
+   * (`models`: ID, name, whether it reads pictures and PDFs; the standard model first), the
+   * day of that list (`modelsAsOf`) and the model a new chat starts with (`defaultModel`: the
+   * one set in *Konten*, else the first of the list, empty for a provider without a list).
+   */
+  aiProviders(): Promise<AiProviderInfo[]>;
+
+  /**
+   * Sets the standard model of the provider `provider` (#220) to `model`, any name, or `null`
+   * for the standard model of the adapter; it lies in the user-local folder, never in the
+   * project. Answers with the provider. An error for an unknown provider.
+   */
+  setDefaultModel(
+    provider: string,
+    model: string | null,
+  ): Promise<Result<AiProviderInfo, ErrorMessage>>;
+
+  /**
+   * The saved chat of the open project (#220): its lines and the provider and model chosen,
+   * empty if there is none. It lies in the user-local folder, never in the project. An
+   * error without an open project.
+   */
+  aiChat(): Promise<Result<AiChatRecord, ErrorMessage>>;
+
+  /**
+   * Saves `chat` as the chat of the open project, in place of the one before; an empty one
+   * is *Neuer Chat*. An error without an open project.
+   */
+  saveAiChat(chat: AiChatRecord): Promise<Result<null, ErrorMessage>>;
+
+  /**
+   * Sets the address and the model name of the local OpenAI-compatible server `provider`
+   * (#219), e.g. `http://localhost:11434/v1` and `llama3.1`; empty text is not set. They are
+   * kept for the user, not in the project. Answers with its account. An error for a provider
+   * with a fixed address and for an address that does not start with `http://` or `https://`.
+   */
+  setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>>;
+
+  /**
+   * Nachfrage bei Sperren (#226): answers the `question` of the entry `number` of the open AI
+   * Change Set, an entry blocked because it would change components locked for the AI.
+   * `allowOnce` (*Einmalig erlauben*) lets the AI change them in this order only;
+   * `unlock` (*Sperre aufheben*) sets their AI Access to `free`, its own Undo Step „Für KI
+   * freigeben“, which a locked Layer does not offer (`unlockable`). Then the entry is checked
+   * again: in Full Access it is applied at once („KI: <Auftrag gekürzt>“), in Approval it
+   * becomes acceptable. An answer that cannot be given, or an entry still blocked, is
+   * `blocked` with a message. An error without an open project.
+   */
+  answerAiLock(
+    number: number,
+    answer: AiLockAnswer,
+  ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * The tokens and estimated costs of every order so far (#231), by day (`days`) and by
+   * month (`months`) for each provider, the latest period first. A day is a day in UTC. The
+   * costs follow the price list of now. They lie in the user-local folder, never in the
+   * project.
+   */
+  aiUsage(): Promise<AiUsage>;
+
+  /**
+   * The price list of the models (#231): USD for a million tokens in and out, the shipped
+   * prices with the day they were checked (`asOf`) and the ones the user changed (`changed`).
+   */
+  aiPrices(): Promise<AiPriceList>;
+
+  /**
+   * Sets the price of `model` (USD for a million tokens in and out) and answers with the
+   * list. An error for a price below 0 or that is no number.
+   */
+  setAiPrice(model: string, input: number, output: number): Promise<Result<AiPriceList, ErrorMessage>>;
+
+  /** Takes every change of the user back, so the shipped prices count again. */
+  resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>>;
 }

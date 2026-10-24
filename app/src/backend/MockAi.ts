@@ -1,0 +1,496 @@
+import type {
+  AiAccount,
+  AiChatLine,
+  AiChatRecord,
+  AiDecision,
+  AiKeyCheck,
+  AiLockAnswer,
+  AiModel,
+  AiOpenEntry,
+  AiOpenSet,
+  AiOrderEnd,
+  AiOrderEnded,
+  AiOrderStatus,
+  AiOrderUsage,
+  AiPriceList,
+  AiProviderInfo,
+  AiServer,
+  AiUsage,
+  ErrorMessage,
+  Result,
+  StoreyScene,
+} from "./bindings";
+
+/** What the AI of the mock answers (`MockBackendState.ai`); left out, it has no provider. */
+export interface MockAiState {
+  /** The answers, one per order in turn; an order after the last fails like the core's. */
+  replies?: MockAiReply[];
+  /** The accounts with providers that take a key (#218), in order; left out, none. */
+  accounts?: MockAiAccount[];
+  /** The providers with the models their adapters ship (#220), in order; left out, none. */
+  providers?: MockAiProvider[];
+  /** The usage the core would report (#231), as it is; left out, none. */
+  usage?: AiUsage;
+  /**
+   * The shipped price list (#231); left out, an empty one. A price the UI sets changes the
+   * list, resetting brings this one back. The usage keeps the costs it was given.
+   */
+  prices?: AiPriceList;
+}
+
+/** A provider of the mock's AI (#220), as the core lists it. */
+export interface MockAiProvider {
+  id: string;
+  name: string;
+  /** The models of its adapter, the standard model first; left out, none. */
+  models?: AiModel[];
+  /** The day of that list, `YYYY-MM-DD`; left out, empty. */
+  modelsAsOf?: string;
+}
+
+/** An account of the mock's AI (#218), with the key the core would keep in the keychain. */
+export interface MockAiAccount {
+  provider: string;
+  name: string;
+  /** Left out, `true`. */
+  keyRequired?: boolean;
+  /** The key; left out, none is set. */
+  key?: string;
+  /** What *Prüfen* answers with a key; left out, it works. */
+  check?: AiKeyCheck;
+  /**
+   * Address and model name of a local OpenAI-compatible server (#219); present, the account
+   * is one of those, and its key is optional.
+   */
+  server?: AiServer;
+}
+
+/** The answer of the mock's AI to one order. */
+export interface MockAiReply {
+  /** What the chat shows of the order. */
+  lines: AiChatLine[];
+  /** How the order ends; left out, `answered`. */
+  status?: AiOrderStatus;
+  /**
+   * Whether the order changed the project (Full Access, #222), so the UI reads its state
+   * anew; left out, it did not. The mock's project stays as it is.
+   */
+  changed?: boolean;
+  /**
+   * The IDs the AI selects (#229) for the app to select in the active view when the order
+   * ends; left out, none.
+   */
+  select?: string[];
+  /** What the order took in tokens and costs (#231); left out, nothing is reported. */
+  usage?: AiOrderUsage;
+  /**
+   * The AI Change Set the order leaves open (Approval, #223), as the core would give it with
+   * `aiOpenSet`; left out, none.
+   */
+  openSet?: AiOpenSet;
+  /**
+   * The answer comes once this settles, like the call of a real provider; left out, right
+   * after the order. Cancelled meanwhile, the order ends as `cancelled` then.
+   */
+  until?: Promise<unknown>;
+}
+
+/** The core's end of an order without a provider. */
+const NO_PROVIDER: AiOrderEnd = {
+  status: "failed",
+  lines: [{ kind: "system", ok: false, text: "Es ist kein KI-Anbieter eingerichtet." }],
+};
+
+/** The core's end of a cancelled order. */
+const CANCELLED: AiOrderEnd = {
+  status: "cancelled",
+  lines: [{ kind: "system", ok: false, text: "Abgebrochen" }],
+};
+
+/**
+ * The AI of {@link MockBackendClient} (#217): like the core, an order gets an ID at once and
+ * ends later, reported to every listener of `aiOrderEnded`; the answers come from the
+ * mock's state, not from a model.
+ */
+export class MockAi {
+  readonly #replies: MockAiReply[];
+  readonly #listeners = new Set<(ended: AiOrderEnded) => void>();
+  readonly #cancelled = new Set<number>();
+  #lastOrderId = 0;
+  readonly #usage: AiUsage;
+  readonly #shippedPrices: AiPriceList;
+  #prices: AiPriceList;
+  /** The open AI Change Set (#223) and the numbers of its entries accepted so far. */
+  #openSet: AiOpenSet | null = null;
+  #accepted = new Set<number>();
+  readonly #accounts: MockAiAccount[];
+  readonly #providers: MockAiProvider[];
+  // The standard models the user set, by provider (#220), and the chats, by project folder.
+  readonly #defaultModels = new Map<string, string>();
+  readonly #chats = new Map<string, AiChatRecord>();
+
+  constructor(state: MockAiState = {}) {
+    this.#replies = [...(state.replies ?? [])];
+    this.#accounts = (state.accounts ?? []).map((account) => ({ ...account }));
+    this.#providers = (state.providers ?? []).map((provider) => ({ ...provider }));
+    this.#usage = structuredClone(state.usage ?? { days: [], months: [] });
+    this.#shippedPrices = structuredClone(
+      state.prices ?? { asOf: "", currency: "USD", prices: [] },
+    );
+    this.#prices = structuredClone(this.#shippedPrices);
+  }
+
+  /** The usage as the core reports it. */
+  usage(): AiUsage {
+    return structuredClone(this.#usage);
+  }
+
+  /** The price list with the prices set so far. */
+  prices(): AiPriceList {
+    return structuredClone(this.#prices);
+  }
+
+  /** Sets the price of `model`, like the core: a price below 0 is refused. */
+  setPrice(model: string, input: number, output: number): Result<AiPriceList, ErrorMessage> {
+    if (!(input >= 0) || !(output >= 0) || model.trim() === "") {
+      return {
+        status: "error",
+        error: { message: "Ein Preis ist eine Zahl ab 0, für ein Modell." },
+      };
+    }
+    const shipped = this.#shippedPrices.prices.find((price) => price.model === model);
+    const changed = shipped === undefined || shipped.input !== input || shipped.output !== output;
+    const known = this.#prices.prices.find((price) => price.model === model);
+    if (known === undefined) {
+      this.#prices.prices.push({ model, name: model, input, output, changed });
+    } else {
+      Object.assign(known, { input, output, changed });
+    }
+    return { status: "ok", data: this.prices() };
+  }
+
+  /** Brings the shipped price list back. */
+  resetPrices(): Result<AiPriceList, ErrorMessage> {
+    this.#prices = structuredClone(this.#shippedPrices);
+    return { status: "ok", data: this.prices() };
+  }
+
+  /** The providers as the core lists them, with the standard model of each. */
+  providers(): AiProviderInfo[] {
+    return this.#providers.map((provider) => this.#shownProvider(provider));
+  }
+
+  /** Sets the standard model of `provider`; `null` or a blank name takes it back. */
+  setDefaultModel(provider: string, model: string | null): Result<AiProviderInfo, ErrorMessage> {
+    const known = this.#providers.find((other) => other.id === provider);
+    if (known === undefined) {
+      return { status: "error", error: { message: `Den KI-Anbieter „${provider}“ gibt es nicht.` } };
+    }
+    const name = model?.trim() ?? "";
+    if (name === "") {
+      this.#defaultModels.delete(provider);
+    } else {
+      this.#defaultModels.set(provider, name);
+    }
+    return { status: "ok", data: this.#shownProvider(known) };
+  }
+
+  /** The saved chat of the project in `folder`; an empty one if there is none. */
+  chat(folder: string | null): Result<AiChatRecord, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    return { status: "ok", data: structuredClone(this.#chats.get(folder) ?? { lines: [] }) };
+  }
+
+  /** Saves `chat` as the chat of the project in `folder`. */
+  saveChat(folder: string | null, chat: AiChatRecord): Result<null, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    this.#chats.set(folder, structuredClone(chat));
+    return { status: "ok", data: null };
+  }
+
+  #shownProvider(provider: MockAiProvider): AiProviderInfo {
+    const models = provider.models ?? [];
+    return {
+      id: provider.id,
+      name: provider.name,
+      models: structuredClone(models),
+      modelsAsOf: provider.modelsAsOf ?? "",
+      defaultModel: this.#defaultModels.get(provider.id) ?? models[0]?.id ?? "",
+    };
+  }
+
+  /** The accounts as the core shows them: whether a key is set and its last four characters. */
+  accounts(): AiAccount[] {
+    return this.#accounts.map(shownAccount);
+  }
+
+  /** Sets `key` (without spaces around it) for `provider`, like the core. */
+  setKey(provider: string, key: string): Result<AiAccount, ErrorMessage> {
+    const account = this.#accounts.find((other) => other.provider === provider);
+    if (account === undefined) {
+      return { status: "error", error: { message: `Den KI-Anbieter „${provider}“ gibt es nicht.` } };
+    }
+    if (key.trim() === "") {
+      return { status: "error", error: { message: "Der API-Key ist leer." } };
+    }
+    account.key = key.trim();
+    return { status: "ok", data: shownAccount(account) };
+  }
+
+  /** Removes the key of `provider`. */
+  removeKey(provider: string): Result<AiAccount, ErrorMessage> {
+    const account = this.#accounts.find((other) => other.provider === provider);
+    if (account === undefined) {
+      return { status: "error", error: { message: `Den KI-Anbieter „${provider}“ gibt es nicht.` } };
+    }
+    delete account.key;
+    return { status: "ok", data: shownAccount(account) };
+  }
+
+  /** *Prüfen*: without a key the core's message, with one the account's `check`. */
+  check(provider: string): AiKeyCheck {
+    const account = this.#accounts.find((other) => other.provider === provider);
+    if (account === undefined) {
+      return { ok: false, message: `Den KI-Anbieter „${provider}“ gibt es nicht.` };
+    }
+    if (account.key === undefined && (account.keyRequired ?? true)) {
+      return { ok: false, message: `Für ${account.name} ist kein API-Key gesetzt.` };
+    }
+    return (
+      account.check ?? {
+        ok: true,
+        message:
+          account.key === undefined
+            ? `${account.name} antwortet.`
+            : `${account.name} antwortet, der API-Key funktioniert.`,
+      }
+    );
+  }
+
+  /**
+   * Sets address and model name of the local server `provider` (without spaces around
+   * them), like the core: an address must start with `http://` or `https://`.
+   */
+  setServer(provider: string, address: string, model: string): Result<AiAccount, ErrorMessage> {
+    const account = this.#accounts.find((other) => other.provider === provider);
+    if (account === undefined) {
+      return { status: "error", error: { message: `Den KI-Anbieter „${provider}“ gibt es nicht.` } };
+    }
+    if (account.server === undefined) {
+      return {
+        status: "error",
+        error: { message: `Für „${provider}“ lassen sich Adresse und Modell nicht einstellen.` },
+      };
+    }
+    const trimmed = address.trim();
+    if (trimmed !== "" && !/^https?:\/\//.test(trimmed)) {
+      return {
+        status: "error",
+        error: { message: "Die Adresse muss mit http:// oder https:// beginnen." },
+      };
+    }
+    account.server = { address: trimmed, model: model.trim() };
+    return { status: "ok", data: shownAccount(account) };
+  }
+
+  /**
+   * Sends an order and returns its ID; whatever it asks, it gets the next answer, and
+   * without an open project (`projectOpen`) the core's message. (Tests watch the orders with
+   * `vi.spyOn(backend, "sendAiOrder")`.)
+   */
+  send(projectOpen: boolean): number {
+    const orderId = ++this.#lastOrderId;
+    // A new order discards the open AI Change Set, like the core's.
+    this.discardSet();
+    const reply: MockAiReply | undefined = projectOpen
+      ? this.#replies.shift()
+      : {
+          status: "failed",
+          lines: [{ kind: "system", ok: false, text: "Es ist kein Projekt geöffnet." }],
+        };
+    void Promise.resolve(reply?.until).then(() => {
+      const end: AiOrderEnd = this.#cancelled.has(orderId)
+        ? CANCELLED
+        : reply === undefined
+          ? NO_PROVIDER
+          : {
+              status: reply.status ?? "answered",
+              lines: reply.lines,
+              changed: reply.changed ?? false,
+              ...(reply.select === undefined ? {} : { select: reply.select }),
+              ...(reply.usage === undefined ? {} : { usage: reply.usage }),
+            };
+      if (end.status === "answered" && reply?.openSet !== undefined) {
+        this.#openSet = structuredClone(reply.openSet);
+        this.#accepted = new Set();
+      }
+      for (const listener of this.#listeners) {
+        listener(structuredClone({ orderId, end }));
+      }
+    });
+    return orderId;
+  }
+
+  /** Cancels the order `orderId`; one that already ended stays as it is. */
+  cancel(orderId: number): void {
+    this.#cancelled.add(orderId);
+  }
+
+  /** Calls `listener` with the end of every order from now on; the result stops it. */
+  onEnded(listener: (ended: AiOrderEnded) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** The open AI Change Set (#223); `null` without one. */
+  openSet(): AiOpenSet | null {
+    return structuredClone(this.#openSet);
+  }
+
+  /** Answers the question about the lock of the entry `number` (#226): see {@link answerMockLock}. */
+  answerLock(number: number, answer: AiLockAnswer): MockLockAnswer {
+    return answerMockLock(this.#openSet, this.#accepted, number, answer);
+  }
+
+  /** Discards the open AI Change Set: opening or closing a project, a new order. */
+  discardSet(): void {
+    this.#openSet = null;
+  }
+
+  /**
+   * Accepts or rejects the entries `numbers` of the open set like the core: an accepted
+   * entry leaves the set and makes those that depend on it acceptable, a rejected one takes
+   * those that depend on it along; the preview keeps only the components of the entries
+   * left, and without one the set is gone. Returns why the decision cannot be made, `null`
+   * once made.
+   */
+  decide(numbers: readonly number[], decision: AiDecision): string | null {
+    const set = this.#openSet;
+    if (set === null) {
+      return "Es gibt keine offenen Vorschläge der KI.";
+    }
+    const asked = [...new Set(numbers)].sort((a, b) => a - b);
+    for (const number of asked) {
+      const entry = set.entries.find((open) => open.number === number);
+      if (entry === undefined) {
+        return `Es gibt keinen Eintrag ${number}.`;
+      }
+      if (decision === "reject") {
+        continue;
+      }
+      if (entry.status !== "open") {
+        return `Eintrag ${number} ist blockiert und kann nur abgelehnt werden.`;
+      }
+      const waiting = entry.dependsOn.find(
+        (earlier) => !this.#accepted.has(earlier) && !asked.includes(earlier),
+      );
+      if (waiting !== undefined) {
+        return `Eintrag ${number} ist noch nicht annehmbar: erst über Eintrag ${waiting} entscheiden.`;
+      }
+    }
+    const gone = new Set(asked);
+    if (decision === "accept") {
+      asked.forEach((number) => this.#accepted.add(number));
+    } else {
+      for (const entry of set.entries) {
+        if (entry.dependsOn.some((earlier) => gone.has(earlier))) {
+          gone.add(entry.number);
+        }
+      }
+    }
+    const entries = set.entries
+      .filter((entry) => !gone.has(entry.number))
+      .map(
+        (entry): AiOpenEntry => ({
+          ...entry,
+          acceptable:
+            entry.status === "open" &&
+            entry.dependsOn.every((earlier) => this.#accepted.has(earlier)),
+        }),
+      );
+    if (!entries.some((entry) => entry.status === "open")) {
+      this.#openSet = null;
+      return null;
+    }
+    const shown = new Set(entries.flatMap((entry) => entry.changes.map((change) => change.entityId)));
+    const keep = <T extends { entityId: string }>(items: readonly T[]) =>
+      items.filter((item) => shown.has(item.entityId));
+    const scene = (preview: StoreyScene): StoreyScene => ({
+      ...preview,
+      meshes: keep(preview.meshes),
+      walls: keep(preview.walls),
+      cutPolygons: keep(preview.cutPolygons),
+      outlines: keep(preview.outlines),
+      lines: keep(preview.lines),
+    });
+    this.#openSet = {
+      ...set,
+      entries,
+      preview: {
+        scenes: set.preview.scenes.map(scene),
+        allStoreysScene: {
+          ...set.preview.allStoreysScene,
+          meshes: keep(set.preview.allStoreysScene.meshes),
+        },
+      },
+    };
+    return null;
+  }
+}
+
+/** What answering a question about a lock (#226) does in the mock. */
+export type MockLockAnswer =
+  | { status: "refused"; message: string }
+  | { status: "answered"; unlock: string[] };
+
+/**
+ * Answers the question about the lock of the entry `number` of `set` (#226) like the core in
+ * Approval: the entry becomes open, acceptable once the entries it depends on are accepted
+ * (`accepted`), without its question and message. `unlock` gives the IDs whose AI Access
+ * the mock frees; for a locked Layer (not `unlockable`) it is refused, as is an entry
+ * without a question.
+ */
+export function answerMockLock(
+  set: AiOpenSet | null,
+  accepted: ReadonlySet<number>,
+  number: number,
+  answer: AiLockAnswer,
+): MockLockAnswer {
+  const entry = set?.entries.find((open) => open.number === number);
+  const question = entry?.question;
+  if (set === null || entry === undefined || question == null) {
+    return { status: "refused", message: `Eintrag ${number} ist nicht für die KI gesperrt.` };
+  }
+  if (answer === "unlock" && !question.unlockable) {
+    return {
+      status: "refused",
+      message: `Eintrag ${number} betrifft einen gesperrten Layer: den Layer entsperrt man im Ebenen-Panel; hier geht nur „Einmalig erlauben“.`,
+    };
+  }
+  const opened: AiOpenEntry = {
+    ...entry,
+    status: "open",
+    acceptable: entry.dependsOn.every((earlier) => accepted.has(earlier)),
+    message: null,
+    question: null,
+  };
+  set.entries = set.entries.map((open) => (open.number === number ? opened : open));
+  return { status: "answered", unlock: answer === "unlock" ? question.entityIds : [] };
+}
+
+/** `account` as the core shows it, without the key. */
+function shownAccount(account: MockAiAccount): AiAccount {
+  const key = account.key === undefined ? undefined : [...account.key];
+  return {
+    provider: account.provider,
+    name: account.name,
+    keyRequired: account.keyRequired ?? true,
+    keySet: key !== undefined,
+    keyEnd: key !== undefined && key.length > 8 ? key.slice(-4).join("") : "",
+    ...(account.server === undefined ? {} : { server: { ...account.server } }),
+  };
+}

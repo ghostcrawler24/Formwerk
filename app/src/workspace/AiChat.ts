@@ -1,0 +1,268 @@
+import { useEffect, useRef, useState } from "react";
+
+import type {
+  AiChatLine,
+  AiMode,
+  AiOrder,
+  AiOrderAttachments,
+  AiOrderEnd,
+  AiOrderUsage,
+  AiProviderInfo,
+  ProjectState,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { useAiProviders } from "./AiModels";
+import type { SelectionTargets } from "./SelectionTarget";
+
+/** A line of the chat: what the user wrote, or a line an order added. */
+export type ChatLine = AiChatLine;
+
+/** The AI Interaction Mode a new chat starts in. */
+export const START_MODE: AiMode = "approval";
+
+/** The chat of the panel „KI“: its lines, its choice of provider, model and mode. */
+export interface AiChat {
+  /** The lines, the oldest first. */
+  readonly lines: readonly ChatLine[];
+  /** Whether an order is running. */
+  readonly working: boolean;
+  /** The providers the chat can choose from, with their models. */
+  readonly providers: readonly AiProviderInfo[];
+  /** The ID of the provider chosen; `null` while there is none to choose. */
+  readonly provider: string | null;
+  /** The model chosen, any name; empty for the provider's own standard. */
+  readonly model: string;
+  /** The AI Interaction Mode chosen. */
+  readonly mode: AiMode;
+  /** What the last order of this session took (#231); `null` before an order ended. */
+  readonly usage: AiOrderUsage | null;
+  /** Chooses the provider `id`; the model becomes its standard model. */
+  setProvider(id: string): void;
+  /** Chooses the model `name`, one of the provider's list or any other. */
+  setModel(name: string): void;
+  /** Chooses the AI Interaction Mode. */
+  setMode(mode: AiMode): void;
+  /**
+   * *Neuer Chat*: empties the chat and starts it with the standard model of the provider
+   * chosen, in the Approval Mode. A running order is cancelled.
+   */
+  newChat(): void;
+  /**
+   * Sends `text` as an order with the choice, and the files and links attached (#230); the
+   * line of the user names them. Nothing while an order is running.
+   */
+  send(text: string, attachments?: AiOrderAttachments): void;
+  /** Cancels the running order: the chat says „Abgebrochen“ at once and drops its end. */
+  cancel(): void;
+  /** Adds `line` to the chat, a line of the system about the open AI Change Set (#223). */
+  note(line: ChatLine): void;
+}
+
+/** The provider and model of a chat; `null`: the standard of the providers. */
+interface Choice {
+  provider: string | null;
+  model: string | null;
+}
+
+/** The running order: its ID once `sendAiOrder` gave it. */
+interface RunningOrder {
+  orderId: number | null;
+}
+
+/** The line the chat shows for a cancelled order, as the core words it. */
+const CANCELLED: ChatLine = { kind: "system", ok: false, text: "Abgebrochen" };
+
+/**
+ * The chat with the AI (#217): an order goes out with `sendAiOrder`, and
+ * its end comes as the event `aiOrderEnded` and adds its lines. One order runs at a time;
+ * an end that comes before the ID of its order waits for it, the end of a cancelled order
+ * is dropped. The components an order selected (#229) become the selection of the view shown
+ * in `targets`, instead of the one it has. An order that changed the project (Full Access,
+ * #222) changed it in the background: the chat then reads its state anew and hands it to
+ * `onChanged`.
+ *
+ * An order belongs to the open project: when the chat goes with it (the project is closed),
+ * the running order is cancelled.
+ *
+ * The order carries the provider, model and mode chosen (#220). The chat lies in the
+ * user-local folder per project, never in the project: it is loaded when the chat opens and
+ * saved with every change, together with the provider and model (not the mode: a chat that
+ * comes back starts in the Approval Mode, so Full Access is never on by itself).
+ */
+export function useAiChat(
+  targets: SelectionTargets,
+  onChanged?: (state: ProjectState) => void,
+): AiChat {
+  const backend = useBackend();
+  const [lines, setLines] = useState<readonly ChatLine[]>([]);
+  const [working, setWorking] = useState(false);
+  const { providers } = useAiProviders();
+  const [choice, setChoice] = useState<Choice>({ provider: null, model: null });
+  const [mode, setMode] = useState<AiMode>(START_MODE);
+  const [usage, setUsage] = useState<AiOrderUsage | null>(null);
+  // Whether the saved chat is loaded, and the last chat loaded or saved (as text).
+  const [loaded, setLoaded] = useState(false);
+  const saved = useRef("");
+  const running = useRef<RunningOrder | null>(null);
+  // Ends whose order had no ID yet, by its ID.
+  const early = useRef(new Map<number, AiOrderEnd>());
+  // The listener of the ends lives as long as the backend; it reaches the latest `onChanged`.
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
+
+  const provider = providers.find((other) => other.id === choice.provider) ?? providers[0];
+  const model = choice.model ?? provider?.defaultModel ?? "";
+
+  useEffect(() => {
+    let current = true;
+    void backend.aiChat().then((result) => {
+      if (!current || result.status !== "ok") {
+        return;
+      }
+      const { provider, model, lines } = result.data;
+      saved.current = JSON.stringify({ provider: provider ?? null, model: model ?? null, lines });
+      setLines(lines);
+      setChoice({ provider: provider ?? null, model: model ?? null });
+      setLoaded(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend]);
+
+  useEffect(() => {
+    if (!loaded) {
+      return;
+    }
+    const id = provider?.id ?? null;
+    const text = JSON.stringify({ provider: id, model: id === null ? null : model, lines });
+    if (text === saved.current) {
+      return;
+    }
+    saved.current = text;
+    void backend.saveAiChat({
+      ...(id === null ? {} : { provider: id, model }),
+      lines: [...lines],
+    });
+  }, [backend, loaded, lines, provider?.id, model]);
+
+  function finish(end: AiOrderEnd) {
+    running.current = null;
+    early.current.clear();
+    setWorking(false);
+    setLines((before) => [...before, ...end.lines]);
+    setUsage(end.usage ?? null);
+    if (end.select !== undefined && end.select.length > 0) {
+      targets.current()?.select(end.select, "replace");
+    }
+    if (end.changed === true) {
+      void backend.projectState().then((result) => {
+        if (result.status === "ok") {
+          changed.current?.(result.data);
+        }
+      });
+    }
+  }
+
+  useEffect(
+    () =>
+      backend.onAiOrderEnded(({ orderId, end }) => {
+        const order = running.current;
+        if (order?.orderId === orderId) {
+          finish(end);
+        } else if (order !== null && order.orderId === null) {
+          early.current.set(orderId, end);
+        }
+      }),
+    [backend, targets],
+  );
+
+  // Closing the project takes the chat away: its running order goes with it.
+  useEffect(
+    () => () => {
+      const order = running.current;
+      if (order?.orderId != null) {
+        void backend.cancelAiOrder(order.orderId);
+      }
+      running.current = null;
+    },
+    [backend],
+  );
+
+  function cancel() {
+    const order = running.current;
+    if (order === null) {
+      return;
+    }
+    if (order.orderId !== null) {
+      void backend.cancelAiOrder(order.orderId);
+    }
+    running.current = null;
+    early.current.clear();
+    setWorking(false);
+    setLines((before) => [...before, CANCELLED]);
+  }
+
+  return {
+    lines,
+    working,
+    providers,
+    provider: provider?.id ?? null,
+    model,
+    mode,
+    usage,
+    setProvider: (id) => setChoice({ provider: id, model: null }),
+    setModel: (name) => setChoice({ provider: provider?.id ?? null, model: name }),
+    setMode,
+    newChat() {
+      cancel();
+      setLines([]);
+      setChoice({ provider: provider?.id ?? null, model: null });
+      setMode(START_MODE);
+      setUsage(null);
+    },
+    send(text, attachments) {
+      if (running.current !== null || text.trim() === "") {
+        return;
+      }
+      const order: RunningOrder = { orderId: null };
+      running.current = order;
+      setWorking(true);
+      const attached =
+        attachments === undefined
+          ? []
+          : [...(attachments.files ?? []).map((file) => file.name), ...(attachments.links ?? [])];
+      setLines((before) => [
+        ...before,
+        {
+          kind: "user",
+          text: attached.length === 0 ? text : `${text}\n📎 ${attached.join(", ")}`,
+        },
+      ]);
+      const request: AiOrder = {
+        text,
+        mode,
+        ...(provider === undefined ? {} : { provider: provider.id }),
+        ...(model === "" ? {} : { model }),
+      };
+      const sending =
+        attachments === undefined || attached.length === 0
+          ? backend.sendAiOrder(request)
+          : backend.sendAiOrder(request, attachments);
+      void sending.then((orderId) => {
+        if (running.current !== order) {
+          // Cancelled before its ID came.
+          void backend.cancelAiOrder(orderId);
+          return;
+        }
+        order.orderId = orderId;
+        const end = early.current.get(orderId);
+        if (end !== undefined) {
+          finish(end);
+        }
+      });
+    },
+    cancel,
+    note: (line) => setLines((before) => [...before, line]),
+  };
+}

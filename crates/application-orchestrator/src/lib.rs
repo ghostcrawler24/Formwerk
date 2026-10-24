@@ -17,10 +17,14 @@
 //! `cad_attributes.rs` (the CAD Attributes and „Attribute ändern“, on the same path),
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
 //! `model_commit.rs` (the Model Commit) and `criteria.rs` („nach Kriterien auswählen“,
-//! which changes nothing). `scene.rs` builds the scene of each Storey and
+//! which changes nothing), `components.rs` (the Bauteil-Liste) and `ai_access.rs` („AI
+//! Access ändern“, on the path of `changes.rs`). `scene.rs` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory; `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
 //! Pen Set chosen for each floor plan.
+//!
+//! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
+//! the AI may use; its types stay under `ai::`.
 //!
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
@@ -35,8 +39,12 @@ use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::scene::{ProjectScenes, WallMeshes};
 
+pub mod ai;
+mod ai_access;
 mod cad_attributes;
+mod calendar;
 mod changes;
+mod components;
 mod criteria;
 mod error;
 mod history;
@@ -57,6 +65,7 @@ mod wall_creation;
 mod wall_curve;
 mod wall_offset;
 
+pub use ai_access::AiAccess;
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
 };
@@ -64,6 +73,7 @@ pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
     WallTrim,
 };
+pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
@@ -108,6 +118,8 @@ pub struct Orchestrator {
     /// The Pen Set chosen for the floor plan of each Storey, for the session (#185); kept
     /// here for the same reason.
     plan_pen_sets: PlanPenSets,
+    /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
+    ai: ai::AiState,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -134,6 +146,7 @@ impl Orchestrator {
             wall_meshes: WallMeshes::default(),
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
+            ai: ai::AiState::default(),
         }
     }
 

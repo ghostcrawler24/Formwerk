@@ -411,7 +411,7 @@ function browser(): WebdriverIO.Browser {
 
 /** The titles of the tabs in the middle, from left to right. */
 async function tabTitles(): Promise<string[]> {
-  return browser().$$("[role=tab]").map((tab) => tab.getText());
+  return browser().$$("button.shell-tab").map((tab) => tab.getText());
 }
 
 /** The floor plan of the Storey `storey`: the viewport, named by the title of its tab. */

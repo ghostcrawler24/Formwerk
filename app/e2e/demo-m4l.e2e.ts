@@ -40,6 +40,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import {
+  chooseRightTab,
   commandButton,
   measureReference,
   snapButton,
@@ -162,6 +163,8 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     const right = panelToggle("Rechtes Panel");
     const panel = browser().$("aside.shell-right");
     expect(await right.getAttribute("aria-pressed")).toBe("true");
+    // The right side has the tabs „KI“ and „Panels“ (#235); „Prüfung“ is in the second.
+    await chooseRightTab(browser(), "Panels");
     expect(await panel.$("h2=Prüfung").isDisplayed()).toBe(true);
     await right.click();
     await panel.waitForDisplayed({ reverse: true });
@@ -459,7 +462,7 @@ function browser(): WebdriverIO.Browser {
 
 /** The titles of the tabs in the middle, from left to right. */
 async function tabTitles(): Promise<string[]> {
-  return browser().$$("[role=tab]").map((tab) => tab.getText());
+  return browser().$$("button.shell-tab").map((tab) => tab.getText());
 }
 
 /** The floor plan of the Storey `storey`: the viewport, named by the title of its tab. */

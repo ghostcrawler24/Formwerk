@@ -23,6 +23,7 @@ use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::numerical_interpretation::round_coordinate;
+use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
 use crate::{ChangedRecord, format_project_record_path};
 
 pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
@@ -540,6 +541,8 @@ impl ViewOverride {
 pub struct ProvenanceLog {
     record_path: PathBuf,
     entry_count: usize,
+    entries: Vec<ProvenanceEntry>,
+    invalid_lines: Vec<InvalidProvenanceLine>,
 }
 
 impl ProvenanceLog {
@@ -547,8 +550,21 @@ impl ProvenanceLog {
         &self.record_path
     }
 
+    /// The number of nonblank lines.
     pub fn entry_count(&self) -> usize {
         self.entry_count
+    }
+
+    /// The lines of a Provenance Log of the AI (`provenance/ai/`, #227) that are valid
+    /// entries, in their order; none for any other Provenance Log, which stays free-form.
+    pub fn entries(&self) -> &[ProvenanceEntry] {
+        &self.entries
+    }
+
+    /// The lines of a Provenance Log of the AI that are no valid entry; each is a Validation
+    /// Warning.
+    pub fn invalid_lines(&self) -> &[InvalidProvenanceLine] {
+        &self.invalid_lines
     }
 }
 
@@ -1173,13 +1189,22 @@ fn parse_provenance_logs(records: &[ProjectRecord]) -> Vec<ProvenanceLog> {
     records
         .iter()
         .filter(|record| is_provenance_log_record_path(record.relative_path()))
-        .map(|record| ProvenanceLog {
-            record_path: record.relative_path.clone(),
-            entry_count: record
-                .text
-                .lines()
-                .filter(|line| !line.trim().is_empty())
-                .count(),
+        .map(|record| {
+            let (entries, invalid_lines) = if provenance::is_ai_log_path(record.relative_path()) {
+                provenance::read_lines(&record.text)
+            } else {
+                (Vec::new(), Vec::new())
+            };
+            ProvenanceLog {
+                record_path: record.relative_path.clone(),
+                entry_count: record
+                    .text
+                    .lines()
+                    .filter(|line| !line.trim().is_empty())
+                    .count(),
+                entries,
+                invalid_lines,
+            }
         })
         .collect()
 }

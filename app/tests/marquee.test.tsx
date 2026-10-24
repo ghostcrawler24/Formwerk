@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
-import { findToolButton, toolButton } from "./shellButtons";
+import { findToolButton, toolButton, showOtherPanels } from "./shellButtons";
 
 /*
  * Strg+A und Markierungsbereich (#162): Strg+A wählt alle Bauteile des Geschosses, mit
@@ -65,6 +65,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Wand");
+  await showOtherPanels();
   return plan;
 }
 

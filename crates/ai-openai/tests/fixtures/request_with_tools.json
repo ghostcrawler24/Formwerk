@@ -1,0 +1,48 @@
+{
+  "model": "gpt-5",
+  "messages": [
+    { "role": "system", "content": "Du bist der Assistent von Formwerk." },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "image_url",
+          "image_url": { "url": "data:image/png;base64,UE5H" }
+        },
+        {
+          "type": "file",
+          "file": { "filename": "plan.pdf", "file_data": "data:application/pdf;base64,JVBERg==" }
+        },
+        { "type": "text", "text": "Datei notiz.txt:\nBestand: EG" },
+        { "type": "text", "text": "Wie dick ist die Wand?" }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": "Ich lese die Wand.",
+      "tool_calls": [
+        {
+          "id": "call_01",
+          "type": "function",
+          "function": { "name": "read_component", "arguments": "{\"id\":\"wall-001\"}" }
+        }
+      ]
+    },
+    { "role": "tool", "tool_call_id": "call_01", "content": "{\"thickness\":0.24}" },
+    { "role": "tool", "tool_call_id": "call_02", "content": "Fehler: Unbekanntes Bauteil wall-009" }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read_component",
+        "description": "Liest die Parameter eines Bauteils.",
+        "parameters": {
+          "type": "object",
+          "properties": { "id": { "type": "string" } },
+          "required": ["id"]
+        }
+      }
+    }
+  ]
+}

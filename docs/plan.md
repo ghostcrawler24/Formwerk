@@ -89,7 +89,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | offen | (Prototyp) |
 | M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | offen | |
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | offen | |
-| M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | Tickets | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
+| M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | in Arbeit | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
 | M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
 | M12 | Dach und Objekt | M5, M11 | Werkzeuge | Pascal | offen | |
 | M13 | 2D-Werkzeuge | M2 | 2D/Pläne | Pascal | offen | |
@@ -333,6 +333,8 @@ flowchart TB
 - **Kernel anpassen:** AI Access free/locked lesen und prüfen (ein Verstoß ist ein Validation Error); den Provenance Log mit Auftrag und Ergebnis lesen statt nur seine Zeilen zu zählen.
 - **Fertig, wenn:** Im Approval Mode schlägt die KI zwei Wände vor, eine wird angenommen, eine abgelehnt; eine gesperrte Wand bleibt unverändert, und der Provenance Log enthält den Auftrag.
 - **Doku:** [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md), [KI-Chat](../Documentation/ui/ui-README.md#ki-chat)
+- **Stand 24.10.2026:** Kern gebaut und „Fertig, wenn“ erfüllt (Tickets #217–#232, E2E-Demo `demo-m10`); Code-Review mit Fix-Runde; Entscheidungen des Nutzers in [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md) (Abschnitt „Entscheidungen nach dem Code-Review von M10“). Offen im Meilenstein: [#233](https://github.com/ghostcrawler24/Formwerk/issues/233) (Fragen zur Software aus der Doku, Story 18) und [#234](https://github.com/ghostcrawler24/Formwerk/issues/234) (Eintrag der KI rückt das Bauteil ins Bild, Story 31, nach M3.6).
+- **Nachtrag 24.10.2026** (aus `verbesserungen_PW.md`, [#235](https://github.com/ghostcrawler24/Formwerk/issues/235), [Layout-Vertrag](../Documentation/ui/ui-README.md#layout-vertrag)): Alle Panels links und rechts sind einzeln über Schalter in der Titelleiste ein- und ausblendbar; rechts gibt es einen eigenen Tab **KI** (Chat und Bauteil-Liste, die mit dem Chat zusammen ein- und ausgeblendet wird) und einen Tab **Panels** für die übrigen.
 
 ### M11 – Node-Ansicht und Freiform
 

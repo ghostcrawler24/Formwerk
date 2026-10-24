@@ -33,22 +33,6 @@ export function Commands() {
 }
 
 /**
- * The switches of panels (actions with `panel`, #205) in the topbar, between the switches of
- * the sides at the right (#207); without such an action there is nothing.
- */
-export function PanelSwitches() {
-  return (
-    <>
-      {useActions()
-        .filter((action) => action.panel !== undefined)
-        .map((action) => (
-          <ActionButton key={action.id} action={action} />
-        ))}
-    </>
-  );
-}
-
-/**
  * The menus of the shell in the title bar (#206): the offered actions of the group
  * `command` that name a menu are its entries, „Projekt“, „Attribute“ and „Einstellungen“ in
  * this order and only if one of them has an entry. Without entries there is nothing.

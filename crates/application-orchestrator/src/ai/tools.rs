@@ -1,0 +1,227 @@
+//! The tools of the AI (Tool Use), each with its JSON Schema, and running them on the
+//! orchestrator. Reading tools are offered in every mode; tools that change the project
+//! come with the modes Approval and Full Access.
+
+use ai_provider::{AiTool, AiToolCall, AiToolResult};
+use serde_json::{Map, Value, json};
+
+use super::context::overview;
+use super::{AiChatLine, AiMode};
+use crate::{Criterion, Orchestrator};
+
+/// „Übersicht“: the overview of the model, as in the system text, but as it is now.
+const OVERVIEW: &str = "overview";
+/// „Bauteil lesen“: the parameters of one component.
+const READ_COMPONENT: &str = "read_component";
+/// „Nach Kriterien auswählen“ (#229): the components that criteria hit, selected in the
+/// active view.
+const SELECT_BY_CRITERIA: &str = "select_by_criteria";
+
+/// The tools offered to the AI in `mode`; in Ask only the reading ones.
+pub(crate) fn offered(mode: AiMode) -> Vec<AiTool> {
+    match mode {
+        AiMode::Ask => reading_tools(),
+        AiMode::FullAccess | AiMode::Approval => [reading_tools(), changing_tools()].concat(),
+    }
+}
+
+/// The tools that change the project, for Approval and Full Access: „Änderung
+/// vorschlagen“, run by the AI Change Set of the order, not by [`run`].
+fn changing_tools() -> Vec<AiTool> {
+    vec![super::proposal::tool()]
+}
+
+/// The tools that only read, for every mode.
+fn reading_tools() -> Vec<AiTool> {
+    vec![
+        AiTool {
+            name: OVERVIEW.to_string(),
+            description: "Übersicht des Modells, wie sie jetzt ist: Storeys und Bauteile mit ID, \
+                          Typ, Name und Host-Baum, ohne Parameter."
+                .to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false,
+            }),
+        },
+        AiTool {
+            name: READ_COMPONENT.to_string(),
+            description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad)."
+                .to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "ID des Bauteils, z. B. wall-001",
+                    },
+                },
+                "required": ["id"],
+                "additionalProperties": false,
+            }),
+        },
+        select_by_criteria_tool(),
+    ]
+}
+
+/// The tool „Nach Kriterien auswählen“ (#229): the operation of *Suchen & Auswählen*. It
+/// only reads; the app selects the hits in the active view when the order ends.
+fn select_by_criteria_tool() -> AiTool {
+    AiTool {
+        name: SELECT_BY_CRITERIA.to_string(),
+        description: "Wählt die Bauteile aus, auf die alle Kriterien zutreffen (ohne Kriterien: \
+                      alle), in der aktiven View des Nutzers und gibt ihre IDs zurück. Bauteile \
+                      auf ausgeblendeten oder gesperrten Layern fehlen. Ändert nichts am Projekt. \
+                      Felder: type (Objekttyp, z. B. wall), layer (Layer-ID), assembly \
+                      (Assembly-ID, null für keine), buildingMaterial (Building-Material-ID), \
+                      storey (ID des Base Storey), height und thickness (Gesamtdicke, beide in \
+                      Metern), name. Vergleiche: is und isNot; für height und thickness auch \
+                      lessThan und greaterThan; für name auch contains (ohne Groß-/Kleinschreibung). \
+                      Der Wert ist Text für type, storey und name, eine ID für layer, assembly \
+                      und buildingMaterial, eine Zahl für height und thickness."
+            .to_string(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "criteria": {
+                    "type": "array",
+                    "description": "Alle Kriterien müssen zutreffen.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "field": {
+                                "type": "string",
+                                "enum": [
+                                    "type", "layer", "assembly", "buildingMaterial", "storey",
+                                    "height", "thickness", "name"
+                                ],
+                            },
+                            "operator": {
+                                "type": "string",
+                                "enum": ["is", "isNot", "lessThan", "greaterThan", "contains"],
+                            },
+                            "value": {
+                                "description": "Text, ID oder Zahl, je nach Feld; null für keine ID.",
+                            },
+                        },
+                        "required": ["field", "operator", "value"],
+                        "additionalProperties": false,
+                    },
+                },
+                "storey": {
+                    "type": "string",
+                    "description": "Nur Bauteile dieses Base Storey, z. B. storey-ground.",
+                },
+            },
+            "additionalProperties": false,
+        }),
+    }
+}
+
+/// What running a tool call gave: the result for the AI and the line for the chat.
+pub(crate) struct ToolRun {
+    pub(crate) result: AiToolResult,
+    pub(crate) line: AiChatLine,
+    /// The IDs the call selected for the active view, if it was a selection.
+    pub(crate) select: Option<Vec<String>>,
+}
+
+/// Runs `call` on `orchestrator`, which has an open project. A call the tools cannot run
+/// (an unknown tool, a missing argument, an unknown component) is a result with
+/// `is_error` for the AI to read, never an error of the order.
+pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
+    let mut select = None;
+    let outcome = match call.name.as_str() {
+        OVERVIEW => orchestrator
+            .current_project()
+            .map(|project| (overview(&project.snapshot), "Übersicht gelesen".to_string()))
+            .map_err(|error| error.to_string()),
+        READ_COMPONENT => read_component(orchestrator, &call.arguments),
+        SELECT_BY_CRITERIA => {
+            select_by_criteria(orchestrator, &call.arguments).map(|(content, done, ids)| {
+                select = Some(ids);
+                (content, done)
+            })
+        }
+        name => Err(format!("Unbekanntes Werkzeug „{name}“")),
+    };
+    // A failed call tells the AI and the chat the same message.
+    let (content, line, ok) = match outcome {
+        Ok((content, done)) => (content, done, true),
+        Err(message) => (message.clone(), message, false),
+    };
+    ToolRun {
+        result: AiToolResult {
+            call_id: call.id.clone(),
+            content,
+            is_error: !ok,
+        },
+        line: AiChatLine::System { ok, text: line },
+        select,
+    }
+}
+
+/// „Bauteil lesen“: the ID, type and parameters of the component `arguments.id` as JSON,
+/// and the line „Bauteil … gelesen“.
+fn read_component(
+    orchestrator: &Orchestrator,
+    arguments: &Value,
+) -> Result<(String, String), String> {
+    let Some(id) = arguments.get("id").and_then(Value::as_str) else {
+        return Err("read_component braucht die ID eines Bauteils (id).".to_string());
+    };
+    let not_read = |message: String| format!("Bauteil {id} nicht gelesen: {message}");
+    let snapshot = &orchestrator
+        .current_project()
+        .map_err(|error| not_read(error.to_string()))?
+        .snapshot;
+    let parameters = orchestrator
+        .object_parameters(&[id.to_string()])
+        .map_err(|error| not_read(error.to_string()))?;
+    let object_type = snapshot
+        .objects()
+        .iter()
+        .find(|object| object.id() == id)
+        .map(|object| object.object_type());
+    let values: Map<String, Value> = parameters
+        .into_iter()
+        .map(|parameter| (parameter.key, json!(parameter.value)))
+        .collect();
+    let content = json!({ "id": id, "type": object_type, "parameters": values }).to_string();
+    Ok((content, format!("Bauteil {id} gelesen")))
+}
+
+/// „Nach Kriterien auswählen“: the IDs that `arguments.criteria` (all components without)
+/// hit, with `arguments.storey` only those of that Storey, as JSON for the AI, the line
+/// „n Bauteile ausgewählt“ and the IDs. It reads only: nothing changes, nothing is logged.
+fn select_by_criteria(
+    orchestrator: &Orchestrator,
+    arguments: &Value,
+) -> Result<(String, String, Vec<String>), String> {
+    let not_selected =
+        |message: String| format!("Auswahl nach Kriterien fehlgeschlagen: {message}");
+    let criteria: Vec<Criterion> = match arguments.get("criteria") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(criteria) => serde_json::from_value(criteria.clone()).map_err(|error| {
+            not_selected(format!(
+                "criteria braucht eine Liste aus field, operator und value ({error})"
+            ))
+        })?,
+    };
+    let storey = match arguments.get("storey") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(storey)) => Some(storey.as_str()),
+        Some(_) => return Err(not_selected("storey braucht eine ID als Text".to_string())),
+    };
+    let ids = orchestrator
+        .select_by_criteria(&criteria, storey)
+        .map_err(|error| not_selected(error.to_string()))?;
+    let count = ids.len();
+    let line = match count {
+        1 => "1 Bauteil ausgewählt".to_string(),
+        count => format!("{count} Bauteile ausgewählt"),
+    };
+    let content = json!({ "count": count, "ids": ids }).to_string();
+    Ok((content, line, ids))
+}

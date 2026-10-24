@@ -1,0 +1,15 @@
+[package]
+name = "ai-openai"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+# Der Adapter für OpenAI und für lokale OpenAI-kompatible Server wie Ollama oder LM Studio
+# (#219): reine Übersetzung zwischen ai-provider und der Chat Completions API um den
+# Transport aus ai-http, den einzigen HTTP-Client (ADR 0008). Die Vertragstests
+# (tests/contract.rs) geben ihm einen Fake-Transport mit JSON-Fixtures, ohne Netz.
+[dependencies]
+ai-provider = { path = "../ai-provider" }
+ai-http = { path = "../ai-http" }
+base64 = "0.22"
+serde_json = "1"

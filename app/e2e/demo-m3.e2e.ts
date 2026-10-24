@@ -36,7 +36,7 @@ type AnyElement = ChainablePromiseElement | WebdriverIO.Element;
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
-import { commandButton, titleBar, toolButton, type ToolName } from "./shellButtons";
+import { commandButton, panelSwitch, titleBar, toolButton, type ToolName } from "./shellButtons";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3";
@@ -277,7 +277,7 @@ function browser(): WebdriverIO.Browser {
 
 /** The titles of the tabs in the middle, from left to right. */
 async function tabTitles(): Promise<string[]> {
-  return browser().$$("[role=tab]").map((tab) => tab.getText());
+  return browser().$$("button.shell-tab").map((tab) => tab.getText());
 }
 
 /** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
@@ -368,11 +368,14 @@ async function expectTopbarInOneRow(): Promise<void> {
     'button[aria-label="Rückgängig"]',
     'button[aria-label="Model Commit"]',
     'button[aria-label="Bezugsseite"]',
-    'button[aria-label="Suchen & Auswählen"]',
-    'button[aria-label="Rechtes Panel"]',
   ]) {
     const { y, height } = await box(header.$(selector));
     expect(y + height / 2 - top, `${selector} in the first row`).toBeLessThan(44);
+  }
+  // The switches of the panels stand in the title bar (#235).
+  for (const name of ["Linkes Panel", "Ebenen", "Suchen & Auswählen", "Bauteile", "KI", "Rechtes Panel"]) {
+    const { y, height } = await box(panelSwitch(browser(), name));
+    expect(y + height / 2, `${name} in the title bar`).toBeLessThan(bar.y + bar.height);
   }
   const infobox = await box(header.$('[role="group"][aria-label="Infobox"]'));
   expect(infobox.y - top).toBeGreaterThanOrEqual(44);

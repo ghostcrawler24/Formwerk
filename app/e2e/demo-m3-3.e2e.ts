@@ -30,7 +30,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { commandButton, toolButton, type ToolName } from "./shellButtons";
+import { chooseRightTab, commandButton, panelSwitch, toolButton, type ToolName } from "./shellButtons";
 import { step } from "./step";
 
 /** The folder of the new project; the app names the project after it. */
@@ -290,8 +290,10 @@ test("the demo of M3.3: a wall turned by 90° with Strg+E, copied three times 3 
   await step("„Suchen & Auswählen“: „Typ ist Wand“ and „Aufbau ist Außenwand verputzt“ saved as the Kriterien-Set „Aufbau Außenwand“, the Undo Step „Attribute ändern“, in cad/criteria.json", async () => {
     // The command is a switch of the panel now (#205): it is there from the start, so a click
     // would hide it.
+    // It stands in the tab „Panels“ of the right side (#235).
+    await chooseRightTab(browser(), "Panels");
     if (!(await findSelect().isDisplayed())) {
-      await commandButton(browser(), "Suchen & Auswählen").click();
+      await panelSwitch(browser(), "Suchen & Auswählen").click();
     }
     const panel = findSelect();
     await panel.waitForDisplayed();

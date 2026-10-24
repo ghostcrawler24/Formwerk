@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, showOtherPanels } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -24,6 +24,7 @@ function musterhausBackend(project: ProjectState): MockBackendClient {
 async function openMusterhaus(backend: MockBackendClient): Promise<void> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await showOtherPanels();
 }
 
 /**

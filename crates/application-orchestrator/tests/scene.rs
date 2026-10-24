@@ -3,13 +3,13 @@
 
 use std::fs;
 
+use application_orchestrator::{AiAccess, LineKind, SceneHatchOrientation, SceneLine};
 use application_orchestrator::{
     CadAttributeEdit, ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind,
     ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneEmission, SceneFaceGroup,
     SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall,
     WallConnections, WallEnd, WallEndRef,
 };
-use application_orchestrator::{LineKind, SceneHatchOrientation, SceneLine};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with};
@@ -41,6 +41,8 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             surface_id: None,
             wireframe: false,
             locked: false,
+            ai_access: AiAccess::Free,
+            proposed: None,
             groups: ["right", "end", "left", "start", "bottom", "top"]
                 .into_iter()
                 .zip(0..)
@@ -76,6 +78,8 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
                 locked: false,
+                ai_access: AiAccess::Free,
+                proposed: None,
             },
             SceneWall {
                 entity_id: "wall-003".to_string(),
@@ -86,6 +90,8 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
                 locked: false,
+                ai_access: AiAccess::Free,
+                proposed: None,
             },
         ],
         "the walls of the ground Storey in plan, without a Reference Side in the middle"

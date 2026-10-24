@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, showOtherPanels } from "./shellButtons";
 
 /*
  * Kriterien-Sets (#161): the criteria of *Suchen & Auswählen* saved under a name in
@@ -52,6 +52,7 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Wand");
+  await showOtherPanels();
   return plan;
 }
 

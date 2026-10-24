@@ -60,6 +60,11 @@ export {
 export { DEFAULT_PAPER_SCALE, GRID_MIN_PIXELS, hatchSegments } from "./PlanGeometry";
 export { ViewportView, type ViewportViewProps } from "./ViewportView";
 export {
+  type ViewportProposal,
+  type ViewportProposed,
+  type ViewportProposedComponent,
+} from "./Proposed";
+export {
   boxMappingUvs,
   MODEL_DEFAULT_COLOR,
   ModelViewport,

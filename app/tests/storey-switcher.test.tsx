@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MOCK_EMPTY_PLAN, MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { selectedCenterTab } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -70,7 +71,7 @@ test("at the plan the switcher lists the Storeys with the highest on top and mar
   await openMusterhaus();
 
   expect(switcherStoreys()).toEqual(["Dachgeschoss", "Obergeschoss", "Erdgeschoss"]);
-  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Obergeschoss");
+  expect(selectedCenterTab()).toHaveTextContent("Grundriss Obergeschoss");
   expect(current()).toBe("Obergeschoss");
 });
 
@@ -81,13 +82,13 @@ test("a click in the switcher opens the plan of that Storey and makes it active,
 
   fireEvent.click(within(switcher()).getByRole("button", { name: "Dachgeschoss" }));
 
-  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Dachgeschoss");
+  expect(selectedCenterTab()).toHaveTextContent("Grundriss Dachgeschoss");
   expect(screen.getByRole("img", { name: "Grundriss Dachgeschoss" })).toBeInTheDocument();
   expect(current()).toBe("Dachgeschoss");
 
   fireEvent.click(within(switcher()).getByRole("button", { name: "Erdgeschoss" }));
 
-  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss Erdgeschoss");
+  expect(selectedCenterTab()).toHaveTextContent("Grundriss Erdgeschoss");
   expect(current()).toBe("Erdgeschoss");
 });
 

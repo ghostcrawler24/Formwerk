@@ -45,10 +45,34 @@ export function measureReference(browser: WebdriverIO.Browser) {
 
 /**
  * The command `name` as a symbol in the topbar (#207), found by its accessible name: e.g.
- * „Rückgängig“, „Model Commit“, „Löschen“ or the panel switch „Suchen & Auswählen“.
+ * „Rückgängig“, „Model Commit“ or „Löschen“. The switches of the panels stand in the title
+ * bar ({@link panelSwitch}), which is part of the topbar, so they are found here as well.
  */
 export function commandButton(browser: WebdriverIO.Browser, name: string) {
   return browser.$(`header.shell-topbar button[aria-label="${name}"]`);
+}
+
+/**
+ * The switch of the panel `name` (e.g. „Ebenen“, „Prüfung“, „KI“, „Bauteile“) or of a side
+ * („Linkes Panel“, „Rechtes Panel“) in the title bar (#235): `aria-pressed` tells whether it
+ * is shown.
+ */
+export function panelSwitch(browser: WebdriverIO.Browser, name: string) {
+  return browser.$(`header.shell-topbar .shell-panel-toggles button[aria-label="${name}"]`);
+}
+
+/**
+ * Chooses the tab `name` of the right side (#235): „KI“ with the chat and the Bauteil-Liste
+ * (shown first) or „Panels“ with the other panels (Prüfung, Suchen & Auswählen, …).
+ */
+export async function chooseRightTab(
+  browser: WebdriverIO.Browser,
+  name: "KI" | "Panels",
+): Promise<void> {
+  const tab = browser.$("aside.shell-right").$(`button.shell-side-tab=${name}`);
+  if ((await tab.getAttribute("aria-selected")) !== "true") {
+    await tab.click();
+  }
 }
 
 /** The menus in the title bar at the top of the window (#206). */

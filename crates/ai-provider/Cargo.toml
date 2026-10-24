@@ -1,0 +1,13 @@
+[package]
+name = "ai-provider"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+# Nur die Schnittstelle zu den KI-Anbietern und der geskriptete Fake, ohne HTTP-Client und
+# ohne nativen Code: Die Adapter für Claude und OpenAI sind eigene Crates (ADR 0003), und
+# crates/geometry/tests/dependency_tree.rs prüft, dass reqwest nicht im Abhängigkeitsbaum
+# steht.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

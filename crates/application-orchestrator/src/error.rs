@@ -55,6 +55,9 @@ pub enum OrchestratorError {
     /// „Multiplizieren“ with no copies, which would transform the components themselves;
     /// nothing was written.
     NoCopies,
+    /// An operation of the AI, e.g. on the accounts of the providers (#218), did not take
+    /// place; `message` says why.
+    Ai { message: String },
 }
 
 impl fmt::Display for OrchestratorError {
@@ -110,6 +113,7 @@ impl fmt::Display for OrchestratorError {
                 "Die Werkzeug-Voreinstellungen wurden nicht gespeichert: {message}"
             ),
             Self::NoCopies => formatter.write_str("Multiplizieren braucht mindestens eine Kopie."),
+            Self::Ai { message } => formatter.write_str(message),
         }
     }
 }

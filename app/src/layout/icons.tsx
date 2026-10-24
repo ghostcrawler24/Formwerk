@@ -96,4 +96,21 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   delete: <path d="M3.5 5h11M7 5V3h4v2M5 5l.7 10h6.6L13 5M7.5 8v4.5M10.5 8v4.5" />,
   // A wall with its left, middle and right reference line (Bezugsseite).
   "reference-side": <path d="M5.5 3v12M9 3v12M12.5 3v12" strokeWidth="1.1" />,
+  // A list with an indented row below its first (Bauteile).
+  "component-list": <path d="M3 4h12M3 8.5h12M6.5 13h8.5M3.5 10.5v2.5h2" />,
+  // A speech bubble with a spark in it (KI).
+  "ai-chat": (
+    <>
+      <path d="M3 3.5h12v8.5H8l-3.5 3v-3H3z" strokeLinejoin="round" />
+      <path d="M9 5.5v4M7 7.5h4" />
+    </>
+  ),
+  // A window with a bar at its side (a panel without a symbol of its own).
+  panel: <path d="M2.5 3.5h13v11h-13zM7 3.5v11" strokeLinejoin="round" />,
+  // Three sheets stacked (Ebenen).
+  layers: <path d="M9 3l6.5 3.5L9 10 2.5 6.5zM2.5 9.5L9 13l6.5-3.5M2.5 12L9 15.5l6.5-3.5" strokeLinejoin="round" />,
+  // A check mark in a circle (Prüfung).
+  validation: <path d="M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 9l2.3 2.3L12.2 7" strokeLinejoin="round" />,
+  // A grid of swatches (Oberflächen-Katalog).
+  "surface-catalog": <path d="M3 3h5v5H3zM10 3h5v5h-5zM3 10h5v5H3zM10 10h5v5h-5z" />,
 };

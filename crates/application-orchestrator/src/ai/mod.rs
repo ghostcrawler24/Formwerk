@@ -1,0 +1,67 @@
+//! AI Orchestrator (M10, #216): the part of the Application Orchestrator that works with an
+//! AI provider. It builds the context of an order, runs the loop „request → tool calls →
+//! run the tools → results back“ up to an answer, and is the only way the AI reaches the
+//! project: through the tools it offers, which use the operations of the orchestrator.
+//!
+//! The providers come from outside as [`ai_provider::AiProvider`] (ADR 0003); the app adds
+//! them with [`Orchestrator::add_ai_provider`]. An order runs with [`run_ai_order`] on the
+//! orchestrator behind its mutex: only building the context and running a tool take the
+//! lock, never the call of the provider, so the UI keeps working while the AI thinks. The
+//! app runs it on a thread of its own and reports its [`AiOrderEnd`] as an event;
+//! [`AiCancel`] ends it without a change.
+//!
+//! Parts: `order.rs` (the order and its end, as the UI sends and gets them), `run.rs` (the
+//! loop), `context.rs` (system text and the overview of the model), `references.rs` (the
+//! `#id` and `#id.parameter` references of the order and their details in the context),
+//! `tools.rs` (the tools of the AI with their schemas), `state.rs` (the providers the
+//! orchestrator knows and the store of their keys), `accounts.rs` (Konten: the API keys as
+//! the UI sees them, #218), `servers.rs` (address and model of a local server, #219).
+//! Changes (#222): `proposal.rs` (the tool „Änderung vorschlagen“ and the changes the AI
+//! may propose), `schema.rs` (JSON Schema from the specta types), `change_set.rs` (the AI
+//! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
+//! Step), `approval.rs` (the open AI Change Set of Approval with its preview, #223),
+//! `provenance.rs` (the Provenance Log of an order, #227), `lock_question.rs` (the question
+//! to the user about a lock for the AI, #226), `attachments.rs` (files and links attached to
+//! an order, #230).
+//! Model choice and history (#220): `models.rs` (the providers with the models their
+//! adapters ship, and the standard model per provider), `chat.rs` (the chat of a project),
+//! `store.rs` (the small store in the user-local folder both use, and #231 after them).
+//! Usage and costs (#231): `usage.rs` (the tokens of each order by day and provider),
+//! `prices.rs` (the price list of the models, changeable by the user).
+
+mod accounts;
+mod approval;
+mod attachments;
+mod change_set;
+mod chat;
+mod context;
+mod full_access;
+mod lock_question;
+mod models;
+mod order;
+mod prices;
+mod proposal;
+mod provenance;
+mod references;
+mod run;
+mod schema;
+mod servers;
+mod state;
+mod store;
+mod tools;
+mod usage;
+
+pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
+pub use approval::{AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed};
+pub use attachments::{AiFile, AiOrderAttachments};
+pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
+pub use chat::AiChatRecord;
+pub use lock_question::{AiLockAnswer, AiLockQuestion};
+pub use models::{AiModel, AiProviderInfo};
+pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
+pub use prices::{AiPrice, AiPriceList};
+pub use proposal::ProposedChange;
+pub use run::{MAX_ROUNDS, run_ai_order, run_ai_order_with};
+pub use servers::AiServer;
+pub(crate) use state::AiState;
+pub use usage::{AiOrderUsage, AiUsage, AiUsageRow};

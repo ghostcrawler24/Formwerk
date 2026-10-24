@@ -1,0 +1,127 @@
+//! An [`AiRequest`] as the JSON body of the Messages API.
+
+use ai_provider::{AiAttachment, AiMessage, AiRequest, AiTool, AiToolCall, AiToolResult};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use serde_json::{Map, Value, json};
+
+use crate::STANDARD_MODEL;
+
+/// Most tokens of one answer: room for a long answer while the request still ends before
+/// the transport's timeout without streaming.
+const MAX_TOKENS: u32 = 16_000;
+
+/// The body of the request: the model (the standard model without one), the system text
+/// (left out if empty, which Claude refuses), the tools and the conversation.
+pub(crate) fn body(request: &AiRequest) -> Value {
+    let mut body = Map::new();
+    body.insert(
+        "model".to_string(),
+        json!(request.model.as_deref().unwrap_or(STANDARD_MODEL)),
+    );
+    body.insert("max_tokens".to_string(), json!(MAX_TOKENS));
+    if !request.system.is_empty() {
+        body.insert("system".to_string(), json!(request.system));
+    }
+    if !request.tools.is_empty() {
+        body.insert(
+            "tools".to_string(),
+            request.tools.iter().map(tool).collect(),
+        );
+    }
+    body.insert(
+        "messages".to_string(),
+        request.messages.iter().map(message).collect(),
+    );
+    Value::Object(body)
+}
+
+fn tool(tool: &AiTool) -> Value {
+    json!({
+        "name": tool.name,
+        "description": tool.description,
+        "input_schema": tool.input_schema,
+    })
+}
+
+/// A message: the user's with the attachments before the text (as Claude advises), an
+/// answer of Claude as it gave it if it is at hand, else rebuilt from text and tool calls,
+/// and the tool results as a message of the user.
+fn message(message: &AiMessage) -> Value {
+    match message {
+        AiMessage::User { text, attachments } => {
+            let mut content: Vec<Value> = attachments.iter().map(attachment).collect();
+            content.push(json!({ "type": "text", "text": text }));
+            json!({ "role": "user", "content": content })
+        }
+        AiMessage::Assistant {
+            text,
+            tool_calls,
+            provider_content,
+        } => {
+            let content = provider_content.clone().unwrap_or_else(|| {
+                let text = (!text.is_empty()).then(|| json!({ "type": "text", "text": text }));
+                text.into_iter()
+                    .chain(tool_calls.iter().map(tool_use))
+                    .collect()
+            });
+            json!({ "role": "assistant", "content": content })
+        }
+        AiMessage::ToolResults { results } => {
+            let content: Vec<Value> = results.iter().map(tool_result).collect();
+            json!({ "role": "user", "content": content })
+        }
+    }
+}
+
+/// An image as an image block, a PDF and a text as a document with the name as its title.
+fn attachment(attachment: &AiAttachment) -> Value {
+    match attachment {
+        AiAttachment::Image {
+            media_type, data, ..
+        } => json!({
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": media_type,
+                "data": BASE64.encode(data),
+            },
+        }),
+        AiAttachment::Pdf { name, data } => json!({
+            "type": "document",
+            "title": name,
+            "source": {
+                "type": "base64",
+                "media_type": "application/pdf",
+                "data": BASE64.encode(data),
+            },
+        }),
+        AiAttachment::Text { name, text } => json!({
+            "type": "document",
+            "title": name,
+            "source": { "type": "text", "media_type": "text/plain", "data": text },
+        }),
+    }
+}
+
+fn tool_use(call: &AiToolCall) -> Value {
+    json!({
+        "type": "tool_use",
+        "id": call.id,
+        "name": call.name,
+        "input": call.arguments,
+    })
+}
+
+/// A tool result; `is_error` only for a failed call.
+fn tool_result(result: &AiToolResult) -> Value {
+    let mut block = json!({
+        "type": "tool_result",
+        "tool_use_id": result.call_id,
+        "content": result.content,
+    });
+    if result.is_error {
+        block["is_error"] = json!(true);
+    }
+    block
+}

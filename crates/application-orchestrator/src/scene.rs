@@ -7,7 +7,8 @@
 //! with. For the 3D view, the scene of all Storeys holds the meshes of every Storey together.
 //! Components on a hidden Layer are left out of every scene. The meshes of components on a
 //! Layer shown as wireframe say so; the 3D view draws only their edges. Those on a locked
-//! Layer stay, their walls and meshes marked `locked` (#171).
+//! Layer stay, their walls and meshes marked `locked` (#171). Walls and meshes carry the AI
+//! Access of their 3D Object (#225).
 //!
 //! Only changed walls are built again (ADR 0004): the meshes stay in memory under the
 //! kernel's cache key of the wall, and only a wall with a key the orchestrator does not
@@ -18,11 +19,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, WallBody};
 use project_kernel::{
     ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_line_types,
-    derive_pens, derive_surfaces, derive_wall_parameters, objects_on_hidden_layers,
-    objects_on_locked_layers, objects_on_wireframe_layers,
+    derive_pens, derive_surfaces, derive_wall_parameters, objects_locked_for_ai,
+    objects_on_hidden_layers, objects_on_locked_layers, objects_on_wireframe_layers,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::AiAccess;
+use crate::ai::AiProposed;
 use crate::plan_pen_sets::PlanPenSets;
 
 /// The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
@@ -381,6 +384,16 @@ pub struct SceneWall {
     /// changed. Optional in TypeScript, so that a wall without it is open.
     #[specta(optional)]
     pub locked: bool,
+    /// Whether the AI may change the wall (#225). It comes from the record as it is now and
+    /// is not part of the wall's cache key. Optional in TypeScript, so that a wall without it
+    /// is free.
+    #[specta(optional)]
+    pub ai_access: AiAccess,
+    /// Only in the preview of an open AI Change Set (#223): what its entries do to the wall.
+    /// Left out in the scenes of the project.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub proposed: Option<AiProposed>,
 }
 
 /// One end of a wall's axis.
@@ -480,6 +493,14 @@ impl SceneWall {
             ..self
         }
     }
+
+    /// This wall, locked for the AI if its ID is among `locked_for_ai` (#225).
+    fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+        Self {
+            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
+            ..self
+        }
+    }
 }
 
 impl From<&WallParameters> for SceneWall {
@@ -494,6 +515,8 @@ impl From<&WallParameters> for SceneWall {
             reference_offset: wall.reference_offset(),
             connections: wall.connections().into(),
             locked: false,
+            ai_access: AiAccess::Free,
+            proposed: None,
         }
     }
 }
@@ -527,6 +550,13 @@ pub struct SceneMesh {
     /// without it is open.
     #[specta(optional)]
     pub locked: bool,
+    /// Whether the AI may change the 3D Object (#225), as [`SceneWall::ai_access`].
+    #[specta(optional)]
+    pub ai_access: AiAccess,
+    /// Only in the preview of an open AI Change Set (#223), as [`SceneWall::proposed`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub proposed: Option<AiProposed>,
     /// The triangles by the name of the faces they lie on (ADR 0007), each group with the
     /// Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
     /// one after the other that together hold every triangle once.
@@ -570,6 +600,14 @@ impl SceneMesh {
         }
     }
 
+    /// This mesh, locked for the AI if the ID of its 3D Object is among `locked_for_ai`.
+    fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+        Self {
+            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
+            ..self
+        }
+    }
+
     /// The scene mesh of the display mesh of `wall`'s layer `layer_index`.
     fn of_layer(mesh: DisplayMesh, wall: &WallParameters, layer_index: usize) -> Self {
         let surface_id = wall
@@ -587,6 +625,8 @@ impl SceneMesh {
             surface_id,
             wireframe: false,
             locked: false,
+            ai_access: AiAccess::Free,
+            proposed: None,
         }
     }
 
@@ -694,11 +734,16 @@ impl WallMeshes {
         // From the Layers as they are now, not from the cache (#171, #172).
         let wireframe = objects_on_wireframe_layers(snapshot);
         let locked = objects_on_locked_layers(snapshot);
+        let locked_for_ai = objects_locked_for_ai(snapshot);
         let meshes_of = |walls: &mut dyn Iterator<Item = &WallParameters>| -> Vec<SceneMesh> {
             walls
                 .filter_map(|wall| built(wall).as_ref().ok())
                 .flatten()
-                .map(|mesh| mesh.as_shown(&wireframe).with_lock(&locked))
+                .map(|mesh| {
+                    mesh.as_shown(&wireframe)
+                        .with_lock(&locked)
+                        .with_ai_access(&locked_for_ai)
+                })
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);
@@ -737,7 +782,11 @@ impl WallMeshes {
                         walls: walls
                             .iter()
                             .filter(|wall| wall.base_storey() == storey.id())
-                            .map(|wall| SceneWall::from(wall).with_lock(&locked))
+                            .map(|wall| {
+                                SceneWall::from(wall)
+                                    .with_lock(&locked)
+                                    .with_ai_access(&locked_for_ai)
+                            })
                             .collect(),
                         meshes,
                     }

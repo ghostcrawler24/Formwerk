@@ -1,10 +1,12 @@
 import type {
+  AiAccess,
   AllStoreysScene,
   BackendClient,
   CadAttributeEdit,
   CadAttributeKind,
   CadAttributeList,
   ChangeEntry,
+  ComponentEntry,
   ChangeResult,
   CornerMove,
   Criterion,
@@ -58,6 +60,19 @@ import {
   type PlanPoint,
 } from "../plan/WallPlan";
 import { lineCuts, wallParts } from "../plan/LineCuts";
+import { mockComponentList, mockLockedForAi, withAiAccess } from "./MockComponents";
+import type {
+  AiDecision,
+  AiOpenSet,
+  AiOrder,
+  AiOrderAttachments,
+  AiOrderEnded,
+} from "./BackendClient";
+import type { AiLockAnswer } from "./BackendClient";
+import type { AiAccount, AiKeyCheck } from "./BackendClient";
+import type { AiChatRecord, AiProviderInfo } from "./BackendClient";
+import type { AiPriceList, AiUsage } from "./BackendClient";
+import { MockAi, type MockAiState } from "./MockAi";
 import { adjustedWalls, nearerEnd } from "../plan/WallAdjust";
 import { offsetAxes } from "../plan/WallOffset";
 import {
@@ -93,6 +108,8 @@ export interface MockBackendState {
    * in folders for the panel „Ebenen“, #174); a kind left out has the mock's.
    */
   attributes?: Partial<Record<CadAttributeKind, readonly MockAttributeEntry[]>>;
+  /** The answers of the AI (#217), see {@link MockAi}; left out, there is no provider. */
+  ai?: MockAiState;
 }
 
 /**
@@ -101,7 +118,17 @@ export interface MockBackendState {
  * folder). `workingChanges` says whether the project changed since its last Model Commit
  * (or was never committed); left out, there is nothing to commit.
  */
-export type MockFolder = { project: ProjectState; workingChanges?: boolean } | { files: string[] };
+export type MockFolder =
+  | {
+      project: ProjectState;
+      workingChanges?: boolean;
+      /**
+       * The Bauteil-Liste the core gives for the project (`componentList`, #224), with windows,
+       * doors and names; left out, the walls of its scenes.
+       */
+      components?: ComponentEntry[];
+    }
+  | { files: string[] };
 
 /** Longest list of recently used projects, as in the core. */
 const MAX_RECENT_PROJECTS = 10;
@@ -117,6 +144,7 @@ interface OpenProject {
   folder: string;
   project: ProjectState;
   workingChanges?: boolean;
+  components?: ComponentEntry[];
 }
 
 /** An Undo Step of the mock: the name of the change and the project state around it. */
@@ -130,6 +158,8 @@ interface MockUndoStep {
   projectInfo?: { before: MockProjectInfo; after: MockProjectInfo };
   /** For „Attribute ändern“: the CAD Attributes the mock keeps, before and after. */
   attributes?: { before: MockAttributes; after: MockAttributes };
+  /** For „AI Access ändern“: the components locked for the AI, before and after. */
+  lockedForAi?: { before: ReadonlySet<string>; after: ReadonlySet<string> };
 }
 
 /** An entry of a CAD Attribute in the mock: its ID and its values by parameter key. */
@@ -1275,6 +1305,10 @@ export class MockBackendClient implements BackendClient {
   readonly #startAttributes: MockAttributes;
   /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
   #planPenSets = new Map<string, string>();
+  /** The AI of the mock (#217). */
+  readonly #ai: MockAi;
+  /** The components of the open project locked for the AI (#225), by „AI Access ändern“. */
+  #lockedForAi: ReadonlySet<string> = new Set();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -1285,6 +1319,7 @@ export class MockBackendClient implements BackendClient {
       Object.entries(state.toolPresets ?? {}).map(([tool, values]) => [tool, { ...values }]),
     );
     this.#startAttributes = { ...MOCK_ATTRIBUTES, ...state.attributes };
+    this.#ai = new MockAi(state.ai);
   }
 
   recentProjects(): Promise<RecentProject[]> {
@@ -1329,6 +1364,7 @@ export class MockBackendClient implements BackendClient {
 
   closeProject(): Promise<void> {
     this.#openFolder = null;
+    this.#ai.discardSet();
     this.#undoSteps = [];
     this.#redoSteps = [];
     return Promise.resolve();
@@ -3849,6 +3885,186 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve({ status: "ok", data: this.#state(open.project) });
   }
 
+  /** The Bauteil-Liste (#224): see {@link mockComponentList}. */
+  componentList(): Promise<Result<ComponentEntry[], ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    return Promise.resolve({
+      status: "ok",
+      data: mockComponentList(open.project, open.components, this.#lockedForAi),
+    });
+  }
+
+  /** An order to the AI (#217): see {@link MockAi}; whatever it asks, the next answer. */
+  sendAiOrder(_order: AiOrder, _attachments?: AiOrderAttachments): Promise<number> {
+    return Promise.resolve(this.#ai.send(this.#openFolder !== null));
+  }
+
+  cancelAiOrder(orderId: number): Promise<void> {
+    this.#ai.cancel(orderId);
+    return Promise.resolve();
+  }
+
+  onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void {
+    return this.#ai.onEnded(listener);
+  }
+
+  /**
+   * „AI Access ändern“ (#225): the components `entityIds` of the Bauteil-Liste get `access`,
+   * one Undo Step „Für KI sperren“ or „Für KI freigeben“; no ID or one the list lacks is an
+   * error, like in the core.
+   */
+  changeAiAccess(
+    entityIds: string[],
+    access: AiAccess,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const known = new Set(mockComponentList(open.project, open.components).map(({ id }) => id));
+    const unknown = entityIds.find((id) => !known.has(id));
+    if (entityIds.length === 0 || unknown !== undefined) {
+      return error(
+        `Die Änderung ist ungültig: ${unknown ?? "kein Bauteil"} is no 3D Object of the project`,
+      );
+    }
+    const before = this.#lockedForAi;
+    const after = new Set(before);
+    for (const id of entityIds) {
+      if (access === "locked") {
+        after.add(id);
+      } else {
+        after.delete(id);
+      }
+    }
+    this.#lockedForAi = after;
+    this.#folders.set(open.folder, { ...open, workingChanges: true });
+    const entries = this.#record({
+      name: access === "locked" ? "Für KI sperren" : "Für KI freigeben",
+      before: open.project,
+      after: open.project,
+      lockedForAi: { before, after },
+    });
+    return accepted(this.#state(open.project), entries);
+  }
+
+  /** Konten (#218): see {@link MockAi}; the keys stay in the mock. */
+  aiAccounts(): Promise<Result<AiAccount[], ErrorMessage>> {
+    return Promise.resolve({ status: "ok", data: this.#ai.accounts() });
+  }
+
+  setAiKey(provider: string, key: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setKey(provider, key));
+  }
+
+  removeAiKey(provider: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return Promise.resolve(this.#ai.removeKey(provider));
+  }
+
+  checkAiKey(provider: string): Promise<AiKeyCheck> {
+    return Promise.resolve(this.#ai.check(provider));
+  }
+
+  /** The open AI Change Set (#223): see {@link MockAi}. */
+  aiOpenSet(): Promise<AiOpenSet | null> {
+    return Promise.resolve(this.#ai.openSet());
+  }
+
+  /**
+   * Accepts or rejects entries of the open AI Change Set (#223), see {@link MockAi}; the
+   * mock's project stays as it is.
+   */
+  decideAiEntries(
+    numbers: number[],
+    decision: AiDecision,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const message = this.#ai.decide(numbers, decision);
+    if (message !== null) {
+      const state = this.#state(open.project);
+      return Promise.resolve({
+        status: "ok",
+        data: { status: "blocked", report: [], message, state, entries: [] },
+      });
+    }
+    return accepted(this.#state(open.project));
+  }
+
+  /** Modellwahl und Chatverlauf (#220): see {@link MockAi}; they stay in the mock. */
+  aiProviders(): Promise<AiProviderInfo[]> {
+    return Promise.resolve(this.#ai.providers());
+  }
+
+  setDefaultModel(
+    provider: string,
+    model: string | null,
+  ): Promise<Result<AiProviderInfo, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setDefaultModel(provider, model));
+  }
+
+  aiChat(): Promise<Result<AiChatRecord, ErrorMessage>> {
+    return Promise.resolve(this.#ai.chat(this.#openFolder));
+  }
+
+  saveAiChat(chat: AiChatRecord): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.saveChat(this.#openFolder, chat));
+  }
+
+  setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setServer(provider, address, model));
+  }
+
+  /**
+   * Nachfrage bei Sperren (#226), see {@link MockAi}: the entry becomes open like in the
+   * core's Approval; `unlock` frees the components like {@link changeAiAccess}, one Undo Step
+   * „Für KI freigeben“. The mock's project stays as it is otherwise.
+   */
+  answerAiLock(number: number, answer: AiLockAnswer): Promise<Result<ChangeResult, ErrorMessage>> {
+    const open = this.#openProject();
+    if (open === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const answered = this.#ai.answerLock(number, answer);
+    if (answered.status === "refused") {
+      const state = this.#state(open.project);
+      return Promise.resolve({
+        status: "ok",
+        data: { status: "blocked", report: [], message: answered.message, state, entries: [] },
+      });
+    }
+    if (answered.unlock.length > 0) {
+      return this.changeAiAccess(answered.unlock, "free");
+    }
+    return accepted(this.#state(open.project));
+  }
+
+  /** Verbrauch und Preise (#231): see {@link MockAi}; they stay in the mock. */
+  aiUsage(): Promise<AiUsage> {
+    return Promise.resolve(this.#ai.usage());
+  }
+
+  aiPrices(): Promise<AiPriceList> {
+    return Promise.resolve(this.#ai.prices());
+  }
+
+  setAiPrice(
+    model: string,
+    input: number,
+    output: number,
+  ): Promise<Result<AiPriceList, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setPrice(model, input, output));
+  }
+
+  resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>> {
+    return Promise.resolve(this.#ai.resetPrices());
+  }
+
   /**
    * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the one chosen for
    * its Storey if the mock has it, else the first; its pens are those of that Pen Set.
@@ -3943,7 +4159,10 @@ export class MockBackendClient implements BackendClient {
         direction === "undo" ? step.parameters.before : step.parameters.after,
       );
     }
-    this.#folders.set(folder, { project, workingChanges: true });
+    if (step.lockedForAi !== undefined) {
+      this.#lockedForAi = direction === "undo" ? step.lockedForAi.before : step.lockedForAi.after;
+    }
+    this.#folders.set(folder, { project, workingChanges: true, components: open.components });
     return accepted(this.#state(project), entries);
   }
 
@@ -3986,10 +4205,11 @@ export class MockBackendClient implements BackendClient {
       ...scene,
       meshes: scene.meshes
         .filter((mesh) => !hidden.has(mesh.entityId))
-        .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked)),
+        .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
+        .map((mesh) => withAiAccess(mesh, this.#lockedForAi)),
       walls: scene.walls
         .filter((wall) => !hidden.has(wall.entityId))
-        .map((wall) => withLock(wall, locked)),
+        .map((wall) => withAiAccess(withLock(wall, locked), this.#lockedForAi)),
     }));
     return {
       ...copy,
@@ -4058,10 +4278,15 @@ export class MockBackendClient implements BackendClient {
    */
   #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
     this.#openFolder = project.folder;
+    this.#ai.discardSet();
     this.#parameters = new Map();
     this.#projectInfo = NO_PROJECT_INFO;
     this.#attributes = this.#startAttributes;
     this.#planPenSets = new Map();
+    const contents = this.#folders.get(project.folder);
+    this.#lockedForAi = mockLockedForAi(
+      contents !== undefined && "project" in contents ? contents.components : undefined,
+    );
     this.#undoSteps = [];
     this.#redoSteps = [];
     const entry: RecentProject = {

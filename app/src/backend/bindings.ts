@@ -612,12 +612,244 @@ async hasSavedToolPresets(tool: string) : Promise<Result<boolean, ErrorMessage>>
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The Bauteil-Liste: every 3D Object of the open project with its ID, type, name, Base
+ * Storey and, for a Subblock like a window, its host, in the order of the project. It
+ * changes nothing and is no Undo Step. An error without an open project.
+ */
+async componentList() : Promise<Result<ComponentEntry[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("component_list") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „AI Access ändern“ (#225): the components `entity_ids` of the open project get the AI
+ * Access `access` (`locked`: the AI may change them in no way; `free`), as one Undo Step
+ * „Für KI sperren“ or „Für KI freigeben“; the result holds the state of the project
+ * afterwards. For the user nothing else changes. An error means there is no open project,
+ * no ID or one that names no component, or the project folder could not be read or
+ * written.
+ */
+async changeAiAccess(entityIds: string[], access: AiAccess) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_ai_access", { entityIds, access }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Sends the order `order` to the AI and returns its ID at once; the order runs in the
+ * background and reports its end as the event `aiOrderEnded`. The project stays usable
+ * meanwhile. In the mode Ask the AI reads the project and changes nothing. `attachments` are
+ * the files and links attached to the order (#230): context only, kept nowhere.
+ */
+async sendAiOrder(order: AiOrder, attachments: AiOrderAttachments) : Promise<number> {
+    return await TAURI_INVOKE("send_ai_order", { order, attachments });
+},
+/**
+ * Cancels the order `order_id`: it ends without a further change, as `cancelled`. An order
+ * that already ended stays as it is.
+ */
+async cancelAiOrder(orderId: number) : Promise<void> {
+    await TAURI_INVOKE("cancel_ai_order", { orderId });
+},
+/**
+ * The accounts with the AI providers that take an API key: per provider whether a key is
+ * set and its last four characters, never the key itself. An error if the keychain of the
+ * operating system cannot be read.
+ */
+async aiAccounts() : Promise<Result<AiAccount[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_accounts") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Sets `key` as the API key of the provider `provider` in the keychain of the operating
+ * system, in place of the one before, and answers with its account (without the key).
+ */
+async setAiKey(provider: string, key: string) : Promise<Result<AiAccount, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_key", { provider, key }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Removes the API key of the provider `provider` from the keychain and answers with its
+ * account.
+ */
+async removeAiKey(provider: string) : Promise<Result<AiAccount, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remove_ai_key", { provider }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Prüfen*: sends the provider `provider` a short request with its key and answers whether
+ * it worked, with a message. The project stays usable meanwhile.
+ */
+async checkAiKey(provider: string) : Promise<AiKeyCheck> {
+    return await TAURI_INVOKE("check_ai_key", { provider });
+},
+/**
+ * The open AI Change Set of the project (Approval Mode): the text of its order, its
+ * entries not yet decided (open or blocked, each with whether it is acceptable now and the
+ * entries it depends on) and the preview of the open ones, the scenes after them with only
+ * the components they create, change or delete, each marked `proposed`. `null` without
+ * one. It changes nothing.
+ */
+async aiOpenSet() : Promise<AiOpenSet | null> {
+    return await TAURI_INVOKE("ai_open_set");
+},
+/**
+ * Accepts (`accept`) or rejects (`reject`) the entries `numbers` of the open AI Change Set.
+ * Accepting applies them as one Undo Step „KI: <Auftrag gekürzt>“; rejecting takes them
+ * out of the set with the entries that depend on them and changes no file. The result
+ * holds the state of the project afterwards; a decision that cannot be made (e.g. an entry
+ * whose dependency is still open) is `blocked` with a message and changes nothing. An error
+ * means there is no open project or the project folder could not be read or written.
+ */
+async decideAiEntries(numbers: number[], decision: AiDecision) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("decide_ai_entries", { numbers, decision }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The AI providers with the models their adapters ship and their standard model (#220),
+ * for the head of the chat and *Konten*.
+ */
+async aiProviders() : Promise<AiProviderInfo[]> {
+    return await TAURI_INVOKE("ai_providers");
+},
+/**
+ * Sets the standard model of the provider `provider` (#220), any model name; without a
+ * name (`null`) the standard model of the adapter counts again. It lies in the user-local
+ * folder, never in the project. Answers with the provider.
+ */
+async setDefaultModel(provider: string, model: string | null) : Promise<Result<AiProviderInfo, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_default_model", { provider, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The saved chat of the open project (#220), empty if there is none. It lies in the
+ * user-local folder, never in the project.
+ */
+async aiChat() : Promise<Result<AiChatRecord, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_chat") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves `chat` as the chat of the open project, in place of the one before (#220); an
+ * empty one is *Neuer Chat*.
+ */
+async saveAiChat(chat: AiChatRecord) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_ai_chat", { chat }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Sets the address and the model name of the local server `provider` (#219), kept in the
+ * user-local folder and never in the project, and answers with its account. An error for
+ * a provider with a fixed address or an address that is no `http://` or `https://` one.
+ */
+async setAiServer(provider: string, address: string, model: string) : Promise<Result<AiAccount, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_server", { provider, address, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Nachfrage bei Sperren (#226): answers the question about the lock of the entry `number`
+ * of the open AI Change Set, *Einmalig erlauben* (`allowOnce`, for this order only) or
+ * *Sperre aufheben* (`unlock`, the AI Access of the components becomes `free` as its own
+ * Undo Step), then checks the entry again: in Full Access it is applied at once, in
+ * Approval it becomes acceptable. An answer that cannot be given (e.g. `unlock` for a
+ * locked Layer) or an entry still blocked is `blocked` with a message. An error means there
+ * is no open project or the project folder could not be read or written.
+ */
+async answerAiLock(number: number, answer: AiLockAnswer) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("answer_ai_lock", { number, answer }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The tokens and estimated costs of every order so far, by day and by month, for each
+ * provider (#231). They lie in the user-local folder, never in the project.
+ */
+async aiUsage() : Promise<AiUsage> {
+    return await TAURI_INVOKE("ai_usage");
+},
+/**
+ * The price list of the models (#231): USD for a million tokens in and out, the shipped
+ * prices with the day they were checked and the ones the user changed.
+ */
+async aiPrices() : Promise<AiPriceList> {
+    return await TAURI_INVOKE("ai_prices");
+},
+/**
+ * Sets the price of the model `model` (USD for a million tokens in and out) and answers
+ * with the list. An error for a price below 0 or that is no number.
+ */
+async setAiPrice(model: string, input: number, output: number) : Promise<Result<AiPriceList, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, input, output }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Takes every change of the user back, so the shipped prices count again; answers with the
+ * list.
+ */
+async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_ai_prices") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
 /** user-defined events **/
 
 
+export const events = __makeEvents__<{
+aiOrderEnded: AiOrderEnded
+}>({
+aiOrderEnded: "ai-order-ended"
+})
 
 /** user-defined constants **/
 
@@ -625,6 +857,539 @@ async hasSavedToolPresets(tool: string) : Promise<Result<boolean, ErrorMessage>>
 
 /** user-defined types **/
 
+/**
+ * Whether the AI may change a component: `locked` in the Bauteil-Datei, `free` without it.
+ */
+export type AiAccess = 
+/**
+ * The AI may change it.
+ */
+"free" | 
+/**
+ * The AI may change it in no way, unless the user allows it once; the user changes it
+ * like any other.
+ */
+"locked"
+/**
+ * The account with a provider that takes an API key, as the UI sees it: never the key
+ * itself.
+ */
+export type AiAccount = { 
+/**
+ * The ID of the provider, e.g. `claude`.
+ */
+provider: string; 
+/**
+ * Its name for the user, e.g. „Claude“.
+ */
+name: string; 
+/**
+ * Whether the provider answers nothing without a key (Claude); otherwise the key is
+ * optional (a local server).
+ */
+keyRequired: boolean; 
+/**
+ * Whether a key is set.
+ */
+keySet: boolean; 
+/**
+ * The last four characters of the key, to tell keys apart; empty without a key or for
+ * a key of eight characters or less.
+ */
+keyEnd: string; 
+/**
+ * The address and the model name of a local server (#219) the user types in; `None`
+ * for a provider with a fixed address. Such an account is marked as experimental in
+ * the chat.
+ */
+server?: AiServer | null }
+/**
+ * A line of the chat that an order adds.
+ */
+export type AiChatLine = 
+/**
+ * What the user wrote, shown on the right. An order never adds it: the UI puts it in
+ * front of the lines of the order, and it is part of the saved chat (#220).
+ */
+{ kind: "user"; text: string } | 
+/**
+ * A text of the AI, shown on the left.
+ */
+{ kind: "ai"; text: string } | 
+/**
+ * A line of the system: something done (`ok`, ✓) or failed (✗), e.g. a tool the AI
+ * used.
+ */
+{ kind: "system"; ok: boolean; text: string } | 
+/**
+ * The AI Change Set of an order in Full Access once it was applied: its entries in
+ * order, each with its Change Entries, warnings, or the kernel's message when blocked.
+ */
+{ kind: "changeSet"; entries: AiSetEntry[] } | 
+/**
+ * A line of the system that failed (✗) because of the API key, none set or refused
+ * (#218): the chat offers the way to *Einstellungen › Konten* with it.
+ */
+{ kind: "account"; text: string }
+/**
+ * The chat of a project as it is saved: its lines and the choice of provider and model that
+ * was current. The AI Interaction Mode is not kept: a chat from before starts in the
+ * Approval Mode, so Full Access is never on by itself.
+ */
+export type AiChatRecord = { 
+/**
+ * The ID of the provider chosen for the chat; left out: the first one.
+ */
+provider?: string | null; 
+/**
+ * The model chosen for the chat; left out: the standard model of the provider.
+ */
+model?: string | null; 
+/**
+ * The lines, the oldest first; none for a new chat.
+ */
+lines: AiChatLine[] }
+/**
+ * The decision of the user over entries of the open AI Change Set.
+ */
+export type AiDecision = "accept" | "reject"
+/**
+ * A Change Entry of an entry, named after its component.
+ */
+export type AiEntryChange = { 
+/**
+ * ID of the Project Entity, e.g. `wall-004`.
+ */
+entityId: string; 
+/**
+ * Its name for the chat: type and name or ID, e.g. „Wand wall-004“ or „Wand „Nord“
+ * (wall-004)“.
+ */
+label: string; operation: ChangeOperation }
+/**
+ * What became of an entry of an AI Change Set.
+ */
+export type AiEntryStatus = 
+/**
+ * Applied to the project.
+ */
+"accepted" | 
+/**
+ * Not applied: invalid also after the AI Repair Attempt, or blocked by the kernel.
+ */
+"blocked" | 
+/**
+ * Approval (#223): valid and not yet decided; shown in the preview.
+ */
+"open" | 
+/**
+ * Approval (#223): rejected by the user, or with an entry it depends on.
+ */
+"rejected"
+/**
+ * A file the user attached: it is read in the UI and lives only in the order.
+ */
+export type AiFile = { 
+/**
+ * The name of the file, e.g. `skizze.png`.
+ */
+name: string; 
+/**
+ * The media type the browser gave, e.g. `image/png`; may be empty.
+ */
+mediaType: string; 
+/**
+ * The bytes of the file, Base64.
+ */
+data: string }
+/**
+ * What *Prüfen* found: whether the provider answered a short request with the key, and a
+ * message for the user.
+ */
+export type AiKeyCheck = { ok: boolean; message: string }
+/**
+ * The user's answer to an [`AiLockQuestion`].
+ */
+export type AiLockAnswer = 
+/**
+ * *Einmalig erlauben*: the AI may change these components in this order.
+ */
+"allowOnce" | 
+/**
+ * *Sperre aufheben*: their AI Access becomes `free`, a change of the user.
+ */
+"unlock"
+/**
+ * The question to the user for an entry blocked by a lock for the AI.
+ */
+export type AiLockQuestion = { 
+/**
+ * The components locked for the AI that the entry would change, by ID, in the kernel's
+ * order.
+ */
+entityIds: string[]; 
+/**
+ * Whether *Sperre aufheben* is offered: only when every lock is the AI Access of the
+ * component, not a locked Layer.
+ */
+unlockable: boolean }
+/**
+ * The AI Interaction Mode of an order: how far the AI may go.
+ */
+export type AiMode = 
+/**
+ * The AI answers questions about the project and changes nothing: it gets only the
+ * reading tools, and the order writes nothing.
+ */
+"ask" | 
+/**
+ * The AI changes the project directly (#222): it proposes changes with the tool
+ * „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
+ * order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
+ */
+"fullAccess" | 
+/**
+ * The AI proposes changes, the user decides (#223): its AI Change Set stays open once it
+ * answered, its valid entries shown as a preview, until the user has accepted or
+ * rejected each entry ([`crate::Orchestrator::decide_ai_entries`]).
+ */
+"approval"
+/**
+ * A model of a provider.
+ */
+export type AiModel = { 
+/**
+ * The provider's ID of the model; what an order names.
+ */
+id: string; 
+/**
+ * The name for the user.
+ */
+name: string; 
+/**
+ * Whether the model reads pictures.
+ */
+images: boolean; 
+/**
+ * Whether the model reads PDFs.
+ */
+pdfs: boolean }
+/**
+ * An entry of the open AI Change Set not yet decided.
+ */
+export type AiOpenEntry = { 
+/**
+ * Its number in the set, from 1, which [`Orchestrator::decide_ai_entries`] takes.
+ */
+number: number; 
+/**
+ * What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+ */
+title: string; 
+/**
+ * `open`, or `blocked` when it is not valid on the project as it is now.
+ */
+status: AiEntryStatus; 
+/**
+ * Whether it can be accepted now: open, and every entry it depends on accepted.
+ */
+acceptable: boolean; 
+/**
+ * The numbers of the earlier entries it depends on (host before Subblock: an entry that
+ * creates a component it changes or puts something into).
+ */
+dependsOn: number[]; 
+/**
+ * Its Change Entries on the project now, named after their components; none when
+ * blocked.
+ */
+changes: AiEntryChange[]; 
+/**
+ * The Validation Warnings it adds, in the kernel's wording.
+ */
+warnings: string[]; 
+/**
+ * Why it is blocked: the kernel's message.
+ */
+message?: string | null; 
+/**
+ * The question to the user when it is blocked by a lock for the AI (#226).
+ */
+question?: AiLockQuestion | null }
+/**
+ * The open AI Change Set of the project, as the chat and the views show it.
+ */
+export type AiOpenSet = { 
+/**
+ * The text of the order that proposed it.
+ */
+order: string; 
+/**
+ * The entries not yet decided, in the order the AI proposed them: open ones and those
+ * blocked now.
+ */
+entries: AiOpenEntry[]; 
+/**
+ * The preview of the open entries.
+ */
+preview: AiPreview }
+/**
+ * An order to the AI, as the UI sends it.
+ */
+export type AiOrder = { 
+/**
+ * What the user wrote.
+ */
+text: string; 
+/**
+ * The AI Interaction Mode of the order.
+ */
+mode: AiMode; 
+/**
+ * The ID of the provider, e.g. `claude`; left out: the first one the orchestrator
+ * knows.
+ */
+provider?: string | null; 
+/**
+ * The model by the provider's ID; left out: the provider's standard model.
+ */
+model?: string | null }
+/**
+ * The files and links of an order, as the UI sends them next to the [`super::AiOrder`].
+ */
+export type AiOrderAttachments = { 
+/**
+ * The files attached with 📎, in order.
+ */
+files?: AiFile[]; 
+/**
+ * The addresses of the pages to attach, in order.
+ */
+links?: string[] }
+/**
+ * How an order ended, as the app reports it to the UI.
+ */
+export type AiOrderEnd = { status: AiOrderStatus; 
+/**
+ * What the chat shows of the order, in order: the AI's texts and a system line per
+ * tool the AI used, and at the end why it failed or that it was cancelled.
+ */
+lines: AiChatLine[]; 
+/**
+ * Whether the order changed the project (Full Access): the UI then reads its state
+ * anew. Left out: it did not.
+ */
+changed?: boolean; 
+/**
+ * The IDs the AI selected with *Nach Kriterien auswählen* (#229), for the app to select
+ * in the active view instead of its selection; those of the last call, none if the AI
+ * selected nothing or the order did not end with an answer.
+ */
+select?: string[]; 
+/**
+ * What the order took in tokens and estimated costs (#231), summed over its requests;
+ * left out if no request was answered (or the provider reported no tokens).
+ */
+usage?: AiOrderUsage | null }
+/**
+ * An order to the AI ended (#217): the ID `sendAiOrder` gave it and how it ended. A
+ * cancelled order ends too, once the provider's answer it was waiting for is in.
+ */
+export type AiOrderEnded = { orderId: number; end: AiOrderEnd }
+/**
+ * Whether an order came to an answer.
+ */
+export type AiOrderStatus = 
+/**
+ * The AI answered.
+ */
+"answered" | 
+/**
+ * The user cancelled the order; nothing was changed.
+ */
+"cancelled" | 
+/**
+ * The order ended without an answer, e.g. the provider failed; the last line says why.
+ */
+"failed"
+/**
+ * What an order took, shown under the chat.
+ */
+export type AiOrderUsage = { 
+/**
+ * Tokens of all requests of the order.
+ */
+input: number; 
+/**
+ * Tokens of all answers of the order.
+ */
+output: number; 
+/**
+ * Estimated costs in USD; 0 for a model without a price.
+ */
+cost: number }
+/**
+ * The preview of an open AI Change Set: the scenes of the project after its open entries,
+ * with only the components they create, change or delete, every wall and mesh of them
+ * with `proposed`. A deleted component is shown as it is now. The views draw it over the
+ * scenes of the project, highlighted; it is not selectable.
+ */
+export type AiPreview = { 
+/**
+ * One scene per Storey of the project after the entries, in their order.
+ */
+scenes: StoreyScene[]; 
+/**
+ * The meshes of all Storeys together, for the 3D view.
+ */
+allStoreysScene: AllStoreysScene }
+/**
+ * A model of the price list.
+ */
+export type AiPrice = { 
+/**
+ * The provider's ID of the model.
+ */
+model: string; 
+/**
+ * The name for the user; the ID if no adapter lists the model.
+ */
+name: string; 
+/**
+ * USD for a million tokens of the request.
+ */
+input: number; 
+/**
+ * USD for a million tokens of the answer.
+ */
+output: number; 
+/**
+ * Whether the user changed this price from the shipped one.
+ */
+changed: boolean }
+/**
+ * The price list as *Konten* shows it.
+ */
+export type AiPriceList = { 
+/**
+ * The day the shipped prices were last checked, `YYYY-MM-DD`.
+ */
+asOf: string; 
+/**
+ * The currency of the prices.
+ */
+currency: string; 
+/**
+ * The models with a shipped price, then the ones the adapters list, then the ones the
+ * user priced.
+ */
+prices: AiPrice[] }
+/**
+ * What the entries of an open AI Change Set do to a component, as the preview marks it.
+ */
+export type AiProposed = "created" | "updated" | "deleted"
+/**
+ * A provider as the chat head and *Konten* show it: its models and its standard model.
+ */
+export type AiProviderInfo = { 
+/**
+ * The ID of the provider, e.g. `claude`.
+ */
+id: string; 
+/**
+ * Its name for the user, e.g. „Claude“.
+ */
+name: string; 
+/**
+ * The models its adapter ships, the adapter's standard model first; none for a
+ * provider without a choice. Another model name can be typed in.
+ */
+models: AiModel[]; 
+/**
+ * The day the list of models was last checked, `YYYY-MM-DD`; empty without a list.
+ */
+modelsAsOf: string; 
+/**
+ * The model a new chat starts with: the one the user set in *Konten*, else the first of
+ * the list; empty if there is neither (an order then names no model, and the provider
+ * takes its own).
+ */
+defaultModel: string }
+/**
+ * Where a local server runs and which model it answers with, as the user typed it. Empty
+ * text: not set, the provider's standard address and the server's own model.
+ */
+export type AiServer = { 
+/**
+ * The base address, e.g. `http://localhost:11434/v1`.
+ */
+address: string; 
+/**
+ * The name of the model on the server, e.g. `llama3.1`.
+ */
+model: string }
+/**
+ * An entry of an AI Change Set as the chat shows it.
+ */
+export type AiSetEntry = { 
+/**
+ * What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+ */
+title: string; status: AiEntryStatus; 
+/**
+ * The Change Entries of an accepted entry, named after their components, in the
+ * kernel's order; none for a blocked one.
+ */
+changes: AiEntryChange[]; 
+/**
+ * The Validation Warnings the entry adds to the project, in the kernel's wording; the
+ * AI does not repair them.
+ */
+warnings: string[]; 
+/**
+ * Why a blocked entry is blocked: the kernel's message.
+ */
+message?: string | null }
+/**
+ * The usage by day and by month, the latest period first, then by provider.
+ */
+export type AiUsage = { 
+/**
+ * A row per day (`YYYY-MM-DD`, UTC) and provider.
+ */
+days: AiUsageRow[]; 
+/**
+ * A row per month (`YYYY-MM`) and provider.
+ */
+months: AiUsageRow[] }
+/**
+ * Tokens and costs of a period for one provider, as *Konten* shows them.
+ */
+export type AiUsageRow = { 
+/**
+ * The day `YYYY-MM-DD` or the month `YYYY-MM`.
+ */
+period: string; 
+/**
+ * The ID of the provider.
+ */
+provider: string; 
+/**
+ * Its name for the user; the ID if the provider is gone.
+ */
+providerName: string; 
+/**
+ * Tokens of the requests.
+ */
+input: number; 
+/**
+ * Tokens of the answers.
+ */
+output: number; 
+/**
+ * Estimated costs in USD at the price list of now.
+ */
+cost: number }
 /**
  * The scene of all Storeys for the 3D view: the display meshes of every wall whose Base
  * Storey is a Storey of the project, each at its height, and the Surfaces they use.
@@ -788,6 +1553,36 @@ export type ChangeStatus =
  * or Wiederholen would restore was changed outside Formwerk; no file was changed.
  */
 "blocked"
+/**
+ * One component in the list of „Bauteile“.
+ */
+export type ComponentEntry = { 
+/**
+ * The ID of the 3D Object, e.g. `wall-001`.
+ */
+id: string; 
+/**
+ * The object type, e.g. `wall`, `window`.
+ */
+objectType: string; 
+/**
+ * The name of the component; the list shows its ID without one.
+ */
+name?: string | null; 
+/**
+ * The ID of the Base Storey. A Subblock has none of its own: it stands on that of its
+ * host.
+ */
+storeyId?: string | null; 
+/**
+ * The ID of the host of a Subblock, e.g. the wall of a window.
+ */
+hostId?: string | null; 
+/**
+ * Whether the AI may change the component (#225), switched by the Schloss of its row.
+ * Optional in TypeScript, so that a component without it is free.
+ */
+aiAccess?: AiAccess }
 /**
  * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
  */
@@ -1497,6 +2292,14 @@ wireframe: boolean;
  */
 locked?: boolean; 
 /**
+ * Whether the AI may change the 3D Object (#225), as [`SceneWall::ai_access`].
+ */
+aiAccess?: AiAccess; 
+/**
+ * Only in the preview of an open AI Change Set (#223), as [`SceneWall::proposed`].
+ */
+proposed?: AiProposed | null; 
+/**
  * The triangles by the name of the faces they lie on (ADR 0007), each group with the
  * Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
  * one after the other that together hold every triangle once.
@@ -1625,7 +2428,18 @@ connections: WallConnections;
  * Whether the wall's Layer is locked (#171): it is shown, but neither selected nor
  * changed. Optional in TypeScript, so that a wall without it is open.
  */
-locked?: boolean }
+locked?: boolean; 
+/**
+ * Whether the AI may change the wall (#225). It comes from the record as it is now and
+ * is not part of the wall's cache key. Optional in TypeScript, so that a wall without it
+ * is free.
+ */
+aiAccess?: AiAccess; 
+/**
+ * Only in the preview of an open AI Change Set (#223): what its entries do to the wall.
+ * Left out in the scenes of the project.
+ */
+proposed?: AiProposed | null }
 /**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */

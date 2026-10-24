@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { previewContent } from "../src/preview";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, showOtherPanels } from "./shellButtons";
 
 /*
  * Panel *Oberflächen-Katalog* (#189): die mitgelieferten Oberflächen mit Suche und Vorschau;
@@ -47,6 +47,7 @@ async function openPlan(backend: MockBackendClient): Promise<void> {
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Wand");
+  await showOtherPanels();
 }
 
 function banner(): HTMLElement {

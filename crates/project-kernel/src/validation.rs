@@ -19,6 +19,7 @@ use crate::numerical_interpretation::{
     wall_axis_length, wall_base_offset, wall_inclination, wall_top_storey,
 };
 use crate::project_settings::validate_project_settings;
+use crate::provenance::provenance_warnings;
 use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
 };
@@ -64,6 +65,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_view_override_records(snapshot, &mut diagnostics);
     validate_documentation_warnings(snapshot, &mut diagnostics);
     validate_duplicate_entity_ids(snapshot, &mut diagnostics);
+    provenance_warnings(snapshot, &mut diagnostics);
 
     let diagnostics = diagnostics
         .into_iter()
@@ -144,7 +146,7 @@ impl ValidationDiagnostic {
         }
     }
 
-    fn warning(path: Option<PathBuf>, message: impl Into<String>) -> Self {
+    pub(crate) fn warning(path: Option<PathBuf>, message: impl Into<String>) -> Self {
         Self {
             severity: ValidationSeverity::Warning,
             path,
@@ -504,6 +506,7 @@ fn validate_object_records(
         validate_wall_inclination(record, json, diagnostics);
         validate_wall_connections(record, json, snapshot, diagnostics);
         validate_wall_hatch_orientation(record, json, diagnostics);
+        diagnostics.extend(crate::ai_access::ai_access_error(record, json));
     }
 }
 

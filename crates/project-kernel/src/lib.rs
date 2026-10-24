@@ -2,6 +2,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+mod ai_access;
 mod axis_arc;
 mod cad_attribute_change;
 mod cad_attributes;
@@ -29,6 +30,7 @@ mod object_parameters;
 mod pen_sets;
 mod plan_attributes;
 mod project_settings;
+mod provenance;
 mod reference_side_switch;
 mod representation;
 mod restoration;
@@ -47,6 +49,7 @@ mod wall_split;
 mod wall_trim;
 mod writing;
 
+pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
 pub use axis_arc::AxisArc;
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
@@ -55,7 +58,8 @@ pub use cad_attribute_change::{
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
-    ChangeOutcome, ChangeStatus, ChangedRecord, NewWall, ProjectChange, apply_change,
+    ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewWall, ProjectChange,
+    apply_change, apply_change_from, check_change,
 };
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
@@ -84,6 +88,10 @@ pub use plan_attributes::{
 pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit, project_settings,
     project_settings_parameter_list,
+};
+pub use provenance::{
+    InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenanceResult,
+    ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
 pub use representation::{
     AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,

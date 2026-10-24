@@ -23,7 +23,13 @@ import type {
   WallSplit,
   WallTrim,
 } from "./BackendClient";
-import { commands } from "./bindings";
+import { commands, type AiAccess, type ComponentEntry } from "./bindings";
+import { events, type AiOrder, type AiOrderAttachments, type AiOrderEnded } from "./bindings";
+import type { AiAccount, AiKeyCheck } from "./bindings";
+import type { AiDecision, AiOpenSet } from "./bindings";
+import type { AiChatRecord, AiProviderInfo } from "./bindings";
+import type { AiLockAnswer } from "./bindings";
+import type { AiPriceList, AiUsage } from "./bindings";
 
 /**
  * {@link BackendClient} of the desktop app: calls the commands of the Rust side through
@@ -206,5 +212,108 @@ export class TauriBackendClient implements BackendClient {
     penSetId: string | null,
   ): Promise<Result<ProjectState, ErrorMessage>> {
     return commands.choosePlanPenSet(storeyId, penSetId);
+  }
+
+  // KI (M10)
+
+  componentList(): Promise<Result<ComponentEntry[], ErrorMessage>> {
+    return commands.componentList();
+  }
+
+  sendAiOrder(order: AiOrder, attachments?: AiOrderAttachments): Promise<number> {
+    return commands.sendAiOrder(order, attachments ?? { files: [], links: [] });
+  }
+
+  cancelAiOrder(orderId: number): Promise<void> {
+    return commands.cancelAiOrder(orderId);
+  }
+
+  onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void {
+    const listening = events.aiOrderEnded.listen((event) => listener(event.payload));
+    return () => void listening.then((stop) => stop());
+  }
+
+  changeAiAccess(
+    entityIds: string[],
+    access: AiAccess,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.changeAiAccess(entityIds, access);
+  }
+
+  aiAccounts(): Promise<Result<AiAccount[], ErrorMessage>> {
+    return commands.aiAccounts();
+  }
+
+  setAiKey(provider: string, key: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return commands.setAiKey(provider, key);
+  }
+
+  removeAiKey(provider: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return commands.removeAiKey(provider);
+  }
+
+  checkAiKey(provider: string): Promise<AiKeyCheck> {
+    return commands.checkAiKey(provider);
+  }
+
+  aiOpenSet(): Promise<AiOpenSet | null> {
+    return commands.aiOpenSet();
+  }
+
+  decideAiEntries(
+    numbers: number[],
+    decision: AiDecision,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.decideAiEntries(numbers, decision);
+  }
+
+  aiProviders(): Promise<AiProviderInfo[]> {
+    return commands.aiProviders();
+  }
+
+  setDefaultModel(
+    provider: string,
+    model: string | null,
+  ): Promise<Result<AiProviderInfo, ErrorMessage>> {
+    return commands.setDefaultModel(provider, model);
+  }
+
+  aiChat(): Promise<Result<AiChatRecord, ErrorMessage>> {
+    return commands.aiChat();
+  }
+
+  saveAiChat(chat: AiChatRecord): Promise<Result<null, ErrorMessage>> {
+    return commands.saveAiChat(chat);
+  }
+
+  setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {
+    return commands.setAiServer(provider, address, model);
+  }
+
+  answerAiLock(
+    number: number,
+    answer: AiLockAnswer,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return commands.answerAiLock(number, answer);
+  }
+
+  aiUsage(): Promise<AiUsage> {
+    return commands.aiUsage();
+  }
+
+  aiPrices(): Promise<AiPriceList> {
+    return commands.aiPrices();
+  }
+
+  setAiPrice(
+    model: string,
+    input: number,
+    output: number,
+  ): Promise<Result<AiPriceList, ErrorMessage>> {
+    return commands.setAiPrice(model, input, output);
+  }
+
+  resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>> {
+    return commands.resetAiPrices();
   }
 }

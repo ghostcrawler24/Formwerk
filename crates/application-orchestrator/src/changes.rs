@@ -150,7 +150,7 @@ pub struct ChangeEntry {
 }
 
 /// What a change did to a Project Entity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ChangeOperation {
     Created,
@@ -460,7 +460,7 @@ impl Orchestrator {
     }
 
     /// The folder of the open project.
-    fn open_folder(&self) -> Result<PathBuf, OrchestratorError> {
+    pub(crate) fn open_folder(&self) -> Result<PathBuf, OrchestratorError> {
         Ok(self.current_project()?.snapshot.root().to_path_buf())
     }
 
@@ -494,11 +494,12 @@ impl Orchestrator {
 
     /// Reloads the open project from `folder` through the kernel and gives its state; if
     /// that fails, the open project stays as it was.
-    fn reload(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
+    pub(crate) fn reload(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
         let snapshot = load_project(folder).map_err(|error| kernel_error(folder, error))?;
         let project = self.load(snapshot);
         let state = ProjectState::of(&project, &self.history);
         self.open_project = Some(project);
+        self.recheck_ai_set();
         Ok(state)
     }
 }

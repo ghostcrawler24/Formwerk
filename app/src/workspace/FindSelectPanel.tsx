@@ -11,7 +11,6 @@ import type {
   ProjectUnits,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayoutContract } from "../layout/contract";
 import { createdIds, type ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
 import type { SelectionUpdate } from "./Selection";
@@ -169,16 +168,6 @@ export function FindSelectPanel({
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
-  const contract = useLayoutContract();
-  useAction({
-    id: "find-select",
-    icon: "find-select",
-    label: FIND_SELECT_TITLE,
-    title: "Suchen & Auswählen: nach Eigenschaften auswählen",
-    group: "command",
-    panel: FIND_SELECT_PANEL,
-    run: () => contract.showPanel(FIND_SELECT_PANEL),
-  });
   const units = useUnits();
   const target = useCurrentSelectionTarget(targets);
   const attributes = useCadAttributes(project);

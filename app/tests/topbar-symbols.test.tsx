@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
 import { App } from "../src/App";
@@ -25,7 +25,7 @@ async function openProject(): Promise<HTMLElement> {
   return screen.getByRole("banner");
 }
 
-/** The buttons of the commands and panel switches in the topbar, not those of the title bar. */
+/** The buttons of the commands in the topbar and the panel switches in the title bar. */
 function commandButtons(banner: HTMLElement): HTMLButtonElement[] {
   return [
     ...banner.querySelectorAll<HTMLButtonElement>(
@@ -74,14 +74,28 @@ test("the symbols keep the names of the commands and carry the key in the toolti
   );
 });
 
-test("the switches stand at the right: left panel, Suchen & Auswählen, right panel", async () => {
+test("the switches of the panels stand in the title bar, not among the commands (#235)", async () => {
   const banner = await openProject();
-  await waitFor(() => expect(commandButtons(banner).length).toBeGreaterThan(0));
+  const titleBar = within(banner).getByRole("group", { name: "Titelleiste" });
 
-  const switches = [...banner.querySelectorAll(".shell-panel-toggles button")].map((button) =>
+  const switches = [...titleBar.querySelectorAll(".shell-panel-toggles button")].map((button) =>
     button.getAttribute("aria-label"),
   );
-  expect(switches).toEqual(["Linkes Panel", "Suchen & Auswählen", "Rechtes Panel"]);
+  expect(switches).toEqual([
+    "Linkes Panel",
+    "Ebenen",
+    "Prüfung",
+    "Suchen & Auswählen",
+    "Oberflächen-Katalog",
+    "Bauteile",
+    "KI",
+    "Rechtes Panel",
+  ]);
+  expect(banner.querySelectorAll(".shell-commands .shell-panel-switch")).toHaveLength(0);
+  for (const name of ["Ebenen", "Prüfung", "Suchen & Auswählen", "Oberflächen-Katalog", "Bauteile", "KI"]) {
+    expect(within(titleBar).getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+    expect(within(banner.querySelector(".shell-commands") as HTMLElement).queryByRole("button", { name })).toBeNull();
+  }
 });
 
 test("a button with a key announces it as aria-keyshortcuts, its name stays without it (#215)", async () => {

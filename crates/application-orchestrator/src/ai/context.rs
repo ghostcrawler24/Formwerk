@@ -1,0 +1,105 @@
+//! The context of an order: the system text with role, mode and rules, and the compact
+//! overview of the model the AI always gets.
+
+use project_kernel::{Object3d, ProjectSnapshot};
+use serde_json::{Map, Value, json};
+
+use super::AiMode;
+
+/// The rule of the mode Ask: the AI changes nothing, declines a wish to change and points to
+/// the Approval Mode (#229).
+const ASK_RULES: &str = "Modus: Ask. Du beantwortest Fragen zum Projekt und änderst nichts; \
+     Werkzeuge zum Ändern hast du in diesem Modus nicht. Wünscht der Nutzer eine Änderung am \
+     Projekt, lehnst du ab und verweist auf den Approval Mode, in dem du Änderungen vorschlägst.";
+
+/// The system text of an order in `mode` on the project `snapshot`: role, mode and rules,
+/// then the overview of the model ([`overview`]). No parameters: the AI reads them with the
+/// tool `read_component`.
+pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
+    let mode_rules = match mode {
+        AiMode::Ask => ASK_RULES,
+        AiMode::FullAccess => {
+            "Modus: Full Access. Du änderst das Modell direkt: Schlage jede Änderung mit dem \
+             Werkzeug propose_change vor, eine pro Aufruf, in der Reihenfolge, in der sie \
+             gelten sollen. Formwerk prüft jeden Eintrag sofort; ist einer ungültig, darfst du \
+             genau einmal einen Ersatz vorschlagen (replaces = seine Nummer). Warnungen sind \
+             erlaubt, repariere sie nicht. Bist du fertig, antworte ohne Werkzeug mit einer \
+             kurzen Zusammenfassung; dann wendet Formwerk die gültigen Einträge an."
+        }
+        AiMode::Approval => {
+            "Modus: Approval. Du schlägst Änderungen vor, der Nutzer entscheidet: Schlage jede \
+             Änderung mit dem Werkzeug propose_change vor, eine pro Aufruf, in der \
+             Reihenfolge, in der sie gelten sollen. Formwerk prüft jeden Eintrag sofort; ist \
+             einer ungültig, darfst du genau einmal einen Ersatz vorschlagen (replaces = seine \
+             Nummer). Warnungen sind erlaubt, repariere sie nicht. Bist du fertig, antworte \
+             ohne Werkzeug mit einer kurzen Zusammenfassung; dann zeigt Formwerk die gültigen \
+             Einträge als Vorschau, und der Nutzer nimmt sie an oder lehnt sie ab."
+        }
+    };
+    format!(
+        "Du bist der KI-Assistent von Formwerk, einer Software für Gebäudemodelle (BIM). \
+         {mode_rules}\n\
+         Regeln: Antworte knapp in der Sprache des Nutzers. Nenne Storeys und Bauteile mit \
+         ihrer ID, z. B. #wall-001, einen Parameter als #wall-001.height; ebenso verweist der \
+         Nutzer mit # auf Storeys, Bauteile und Parameter. Die Übersicht unten nennt Storeys \
+         und Bauteile mit ID, Typ, Name und Host-Baum (Subblöcke unter ihrem Host), aber keine \
+         Parameter; die Parameter eines Bauteils liest du mit dem Werkzeug read_component. Sollen \
+         Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name …) für den Nutzer markiert werden, \
+         wählst du sie mit dem Werkzeug select_by_criteria in seiner View aus; das ändert nichts am \
+         Projekt. Längen sind in Metern.\n\
+         Übersicht des Modells (JSON):\n{}",
+        overview(snapshot)
+    )
+}
+
+/// The compact overview of the model as JSON: the Storeys (ID, name, elevation, height) and
+/// the 3D Objects with ID, type, name and Storeys, each Subblock under its host
+/// (`subblocks`), without parameters.
+pub(crate) fn overview(snapshot: &ProjectSnapshot) -> String {
+    let storeys: Vec<Value> = snapshot
+        .storeys()
+        .iter()
+        .map(|storey| {
+            json!({
+                "id": storey.id(),
+                "name": storey.name(),
+                "elevation": storey.elevation(),
+                "height": storey.height(),
+            })
+        })
+        .collect();
+    let objects = snapshot.objects();
+    let hosted = |object: &Object3d| {
+        object
+            .host_reference()
+            .is_some_and(|host| objects.iter().any(|other| other.id() == host))
+    };
+    let components: Vec<Value> = objects
+        .iter()
+        .filter(|object| !hosted(object))
+        .map(|object| component(object, objects))
+        .collect();
+    json!({ "storeys": storeys, "components": components }).to_string()
+}
+
+/// `object` in the overview, with the Subblocks among `objects` hosted by it.
+fn component(object: &Object3d, objects: &[Object3d]) -> Value {
+    let mut entry = Map::new();
+    entry.insert("id".to_string(), json!(object.id()));
+    entry.insert("type".to_string(), json!(object.object_type()));
+    if let Some(name) = object.name() {
+        entry.insert("name".to_string(), json!(name));
+    }
+    if !object.storey_references().is_empty() {
+        entry.insert("storeys".to_string(), json!(object.storey_references()));
+    }
+    let subblocks: Vec<Value> = objects
+        .iter()
+        .filter(|other| other.host_reference() == Some(object.id()))
+        .map(|other| component(other, objects))
+        .collect();
+    if !subblocks.is_empty() {
+        entry.insert("subblocks".to_string(), Value::Array(subblocks));
+    }
+    Value::Object(entry)
+}

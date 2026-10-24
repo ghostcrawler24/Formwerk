@@ -1,0 +1,25 @@
+[package]
+name = "ai-http"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+# Der schmale Transport der KI-Adapter (ADR 0008): der einzige HTTP-Client von Formwerk.
+# Die Adapter-Crates (ai-claude, später ai-openai) nutzen ihn; kein anderes Crate hat
+# Netzzugriff (crates/geometry/tests/dependency_tree.rs).
+#
+# reqwest blockierend: Ein Auftrag läuft ohnehin auf einem eigenen Thread, async brächte nur
+# eine zweite Laufzeit. Ohne Standard-Features, also ohne rustls mit aws-lc-rs (C-Build mit
+# CMake); TLS über native-tls, unter Windows SChannel des Betriebssystems (kein C-Build, die
+# Zertifikate des Systems, auch die eines Firmen-Proxys). Ohne http2, charset, json (der
+# Adapter serialisiert selbst); system-proxy nimmt den Proxy aus den Einstellungen des
+# Systems.
+[dependencies]
+# Der Lader für die Links der Anhänge (#230) setzt den Trait PageFetcher um.
+ai-provider = { path = "../ai-provider" }
+reqwest = { version = "0.13.5", default-features = false, features = [
+    "blocking",
+    "native-tls",
+    "system-proxy",
+] }
+serde_json = "1"
