@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use super::AiSetEntry;
+use super::{AiOrderUsage, AiSetEntry};
 
 /// An order to the AI, as the UI sends it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
@@ -60,6 +60,11 @@ pub struct AiOrderEnd {
     /// selected nothing or the order did not end with an answer.
     #[serde(default)]
     pub select: Vec<String>,
+    /// What the order took in tokens and estimated costs (#231), summed over its requests;
+    /// left out if no request was answered (or the provider reported no tokens).
+    #[serde(default)]
+    #[specta(optional)]
+    pub usage: Option<AiOrderUsage>,
 }
 
 /// Whether an order came to an answer.

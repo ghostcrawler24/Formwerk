@@ -56,6 +56,7 @@ import type { AiAccount, AiKeyCheck } from "./bindings";
 import type { AiDecision, AiOpenSet } from "./bindings";
 import type { AiChatRecord, AiProviderInfo } from "./bindings";
 import type { AiLockAnswer } from "./bindings";
+import type { AiPriceList, AiUsage } from "./bindings";
 
 export type {
   AllStoreysScene,
@@ -117,6 +118,7 @@ export type { AiAccount, AiKeyCheck, AiServer } from "./bindings";
 export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
 export type { AiChatRecord, AiModel, AiProviderInfo } from "./bindings";
 export type { AiLockAnswer, AiLockQuestion } from "./bindings";
+export type { AiOrderUsage, AiPrice, AiPriceList, AiUsage, AiUsageRow } from "./bindings";
 
 /**
  * The only connection between the UI and the core: every component that reads data or
@@ -741,4 +743,27 @@ export interface BackendClient {
     number: number,
     answer: AiLockAnswer,
   ): Promise<Result<ChangeResult, ErrorMessage>>;
+
+  /**
+   * The tokens and estimated costs of every order so far (#231), by day (`days`) and by
+   * month (`months`) for each provider, the latest period first. A day is a day in UTC. The
+   * costs follow the price list of now. They lie in the user-local folder, never in the
+   * project.
+   */
+  aiUsage(): Promise<AiUsage>;
+
+  /**
+   * The price list of the models (#231): USD for a million tokens in and out, the shipped
+   * prices with the day they were checked (`asOf`) and the ones the user changed (`changed`).
+   */
+  aiPrices(): Promise<AiPriceList>;
+
+  /**
+   * Sets the price of `model` (USD for a million tokens in and out) and answers with the
+   * list. An error for a price below 0 or that is no number.
+   */
+  setAiPrice(model: string, input: number, output: number): Promise<Result<AiPriceList, ErrorMessage>>;
+
+  /** Takes every change of the user back, so the shipped prices count again. */
+  resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>>;
 }

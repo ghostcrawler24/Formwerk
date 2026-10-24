@@ -800,6 +800,44 @@ async answerAiLock(number: number, answer: AiLockAnswer) : Promise<Result<Change
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The tokens and estimated costs of every order so far, by day and by month, for each
+ * provider (#231). They lie in the user-local folder, never in the project.
+ */
+async aiUsage() : Promise<AiUsage> {
+    return await TAURI_INVOKE("ai_usage");
+},
+/**
+ * The price list of the models (#231): USD for a million tokens in and out, the shipped
+ * prices with the day they were checked and the ones the user changed.
+ */
+async aiPrices() : Promise<AiPriceList> {
+    return await TAURI_INVOKE("ai_prices");
+},
+/**
+ * Sets the price of the model `model` (USD for a million tokens in and out) and answers
+ * with the list. An error for a price below 0 or that is no number.
+ */
+async setAiPrice(model: string, input: number, output: number) : Promise<Result<AiPriceList, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, input, output }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Takes every change of the user back, so the shipped prices count again; answers with the
+ * list.
+ */
+async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_ai_prices") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -1118,7 +1156,12 @@ changed?: boolean;
  * in the active view instead of its selection; those of the last call, none if the AI
  * selected nothing or the order did not end with an answer.
  */
-select?: string[] }
+select?: string[]; 
+/**
+ * What the order took in tokens and estimated costs (#231), summed over its requests;
+ * left out if no request was answered (or the provider reported no tokens).
+ */
+usage?: AiOrderUsage | null }
 /**
  * An order to the AI ended (#217): the ID `sendAiOrder` gave it and how it ended. A
  * cancelled order ends too, once the provider's answer it was waiting for is in.
@@ -1141,6 +1184,22 @@ export type AiOrderStatus =
  */
 "failed"
 /**
+ * What an order took, shown under the chat.
+ */
+export type AiOrderUsage = { 
+/**
+ * Tokens of all requests of the order.
+ */
+input: number; 
+/**
+ * Tokens of all answers of the order.
+ */
+output: number; 
+/**
+ * Estimated costs in USD; 0 for a model without a price.
+ */
+cost: number }
+/**
  * The preview of an open AI Change Set: the scenes of the project after its open entries,
  * with only the components they create, change or delete, every wall and mesh of them
  * with `proposed`. A deleted component is shown as it is now. The views draw it over the
@@ -1155,6 +1214,47 @@ scenes: StoreyScene[];
  * The meshes of all Storeys together, for the 3D view.
  */
 allStoreysScene: AllStoreysScene }
+/**
+ * A model of the price list.
+ */
+export type AiPrice = { 
+/**
+ * The provider's ID of the model.
+ */
+model: string; 
+/**
+ * The name for the user; the ID if no adapter lists the model.
+ */
+name: string; 
+/**
+ * USD for a million tokens of the request.
+ */
+input: number; 
+/**
+ * USD for a million tokens of the answer.
+ */
+output: number; 
+/**
+ * Whether the user changed this price from the shipped one.
+ */
+changed: boolean }
+/**
+ * The price list as *Konten* shows it.
+ */
+export type AiPriceList = { 
+/**
+ * The day the shipped prices were last checked, `YYYY-MM-DD`.
+ */
+asOf: string; 
+/**
+ * The currency of the prices.
+ */
+currency: string; 
+/**
+ * The models with a shipped price, then the ones the adapters list, then the ones the
+ * user priced.
+ */
+prices: AiPrice[] }
 /**
  * What the entries of an open AI Change Set do to a component, as the preview marks it.
  */
@@ -1221,6 +1321,38 @@ warnings: string[];
  * Why a blocked entry is blocked: the kernel's message.
  */
 message?: string | null }
+/**
+ * The usage by day and by month, the latest period first, then by provider.
+ */
+export type AiUsage = { days: AiUsageRow[]; months: AiUsageRow[] }
+/**
+ * Tokens and costs of a period for one provider, as *Konten* shows them.
+ */
+export type AiUsageRow = { 
+/**
+ * The day `YYYY-MM-DD` or the month `YYYY-MM`.
+ */
+period: string; 
+/**
+ * The ID of the provider.
+ */
+provider: string; 
+/**
+ * Its name for the user; the ID if the provider is gone.
+ */
+providerName: string; 
+/**
+ * Tokens of the requests.
+ */
+input: number; 
+/**
+ * Tokens of the answers.
+ */
+output: number; 
+/**
+ * Estimated costs in USD at the price list of now.
+ */
+cost: number }
 /**
  * The scene of all Storeys for the 3D view: the display meshes of every wall whose Base
  * Storey is a Storey of the project, each at its height, and the Surfaces they use.

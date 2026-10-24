@@ -2765,3 +2765,44 @@ button.ai-ref-link:hover {
   color: var(--dim);
   font-size: 0.85em;
 }
+
+/* Verbrauch und Kosten (#231) */
+.accounts-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.accounts-table th,
+.accounts-table td {
+  padding: 2px 8px;
+  text-align: left;
+}
+
+.accounts-table td:nth-child(n + 3),
+.accounts-table th:nth-child(n + 3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.accounts-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.accounts-price-field {
+  width: 5.5em;
+  text-align: right;
+}
+
+.accounts-price-changed,
+.ai-chat-usage {
+  color: var(--dim);
+  font-size: 0.85em;
+}
+
+.ai-chat-usage {
+  margin: 0;
+}

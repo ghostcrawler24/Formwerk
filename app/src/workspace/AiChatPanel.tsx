@@ -8,6 +8,7 @@ import { useAiChat, type AiChat, type ChatLine } from "./AiChat";
 import { modelNote } from "./AiModels";
 import { useAiOpenSet } from "./AiOpenSet";
 import { AiProposals } from "./AiProposals";
+import { formatCost, formatTokens } from "./AiUsage";
 import {
   isKnownReference,
   parseReferences,
@@ -291,6 +292,12 @@ export function AiChatPanel({
           Senden
         </button>
       </div>
+      {chat.usage === null ? null : (
+        <p className="ai-chat-usage" role="note" aria-label="Verbrauch des letzten Auftrags">
+          Letzter Auftrag: {formatTokens(chat.usage.input)} Tokens ein ·{" "}
+          {formatTokens(chat.usage.output)} aus · {formatCost(chat.usage.cost)}
+        </p>
+      )}
     </div>
   );
 }

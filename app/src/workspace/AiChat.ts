@@ -5,6 +5,7 @@ import type {
   AiMode,
   AiOrder,
   AiOrderEnd,
+  AiOrderUsage,
   AiProviderInfo,
   ProjectState,
 } from "../backend/BackendClient";
@@ -32,6 +33,8 @@ export interface AiChat {
   readonly model: string;
   /** The AI Interaction Mode chosen. */
   readonly mode: AiMode;
+  /** What the last order of this session took (#231); `null` before an order ended. */
+  readonly usage: AiOrderUsage | null;
   /** Chooses the provider `id`; the model becomes its standard model. */
   setProvider(id: string): void;
   /** Chooses the model `name`, one of the provider's list or any other. */
@@ -87,6 +90,7 @@ export function useAiChat(
   const { providers } = useAiProviders();
   const [choice, setChoice] = useState<Choice>({ provider: null, model: null });
   const [mode, setMode] = useState<AiMode>(START_MODE);
+  const [usage, setUsage] = useState<AiOrderUsage | null>(null);
   // Whether the saved chat is loaded, and the last chat loaded or saved (as text).
   const [loaded, setLoaded] = useState(false);
   const saved = useRef("");
@@ -138,6 +142,7 @@ export function useAiChat(
     early.current.clear();
     setWorking(false);
     setLines((before) => [...before, ...end.lines]);
+    setUsage(end.usage ?? null);
     if (end.select !== undefined && end.select.length > 0) {
       targets.current()?.select(end.select, "replace");
     }
@@ -184,6 +189,7 @@ export function useAiChat(
     provider: provider?.id ?? null,
     model,
     mode,
+    usage,
     setProvider: (id) => setChoice({ provider: id, model: null }),
     setModel: (name) => setChoice({ provider: provider?.id ?? null, model: name }),
     setMode,
@@ -192,6 +198,7 @@ export function useAiChat(
       setLines([]);
       setChoice({ provider: provider?.id ?? null, model: null });
       setMode(START_MODE);
+      setUsage(null);
     },
     send(text) {
       if (running.current !== null || text.trim() === "") {

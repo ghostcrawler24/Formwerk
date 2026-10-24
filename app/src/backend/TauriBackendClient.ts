@@ -29,6 +29,7 @@ import type { AiAccount, AiKeyCheck } from "./bindings";
 import type { AiDecision, AiOpenSet } from "./bindings";
 import type { AiChatRecord, AiProviderInfo } from "./bindings";
 import type { AiLockAnswer } from "./bindings";
+import type { AiPriceList, AiUsage } from "./bindings";
 
 /**
  * {@link BackendClient} of the desktop app: calls the commands of the Rust side through
@@ -294,5 +295,25 @@ export class TauriBackendClient implements BackendClient {
     answer: AiLockAnswer,
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return commands.answerAiLock(number, answer);
+  }
+
+  aiUsage(): Promise<AiUsage> {
+    return commands.aiUsage();
+  }
+
+  aiPrices(): Promise<AiPriceList> {
+    return commands.aiPrices();
+  }
+
+  setAiPrice(
+    model: string,
+    input: number,
+    output: number,
+  ): Promise<Result<AiPriceList, ErrorMessage>> {
+    return commands.setAiPrice(model, input, output);
+  }
+
+  resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>> {
+    return commands.resetAiPrices();
   }
 }

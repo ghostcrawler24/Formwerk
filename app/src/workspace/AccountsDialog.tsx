@@ -1,9 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react";
 
-import type { AiAccount, AiKeyCheck, AiProviderInfo, AiServer } from "../backend/BackendClient";
+import type {
+  AiAccount,
+  AiKeyCheck,
+  AiPrice,
+  AiProviderInfo,
+  AiServer,
+  AiUsageRow,
+} from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { maskedKey, useAiAccounts, type AiAccounts } from "./AiAccounts";
 import { useAiProviders, type AiProviders } from "./AiModels";
+import {
+  formatCost,
+  formatTokens,
+  priceText,
+  useAiUsageAndPrices,
+  type AiUsageAndPrices,
+} from "./AiUsage";
 
 /** The id of the dialog „Konten“ with the layout contract, and of its action. */
 export const ACCOUNTS_DIALOG = "accounts";
@@ -42,6 +56,7 @@ export function AccountsDialog() {
   const contract = useLayoutContract();
   const accounts = useAiAccounts();
   const models = useAiProviders();
+  const usage = useAiUsageAndPrices();
   return (
     <div className="dialog-form accounts-form">
       <section className="accounts-section" aria-label="API-Keys">
@@ -54,6 +69,8 @@ export function AccountsDialog() {
         ))}
       </section>
       <DefaultModels models={models} />
+      <UsageTables usage={usage} />
+      <PriceList usage={usage} />
       {accounts.error === null ? null : (
         <p className="dialog-refusal" role="alert">
           {accounts.error}
@@ -85,6 +102,149 @@ function DefaultModels({ models }: { models: AiProviders }) {
         <DefaultModel key={provider.id} provider={provider} models={models} />
       ))}
     </section>
+  );
+}
+
+/**
+ * The section „Verbrauch“ (#231): the tokens of the orders and their estimated costs per day
+ * and per month for each provider, the latest first. The costs follow the price list below.
+ * The usage lies in the user-local folder, never in the project.
+ */
+function UsageTables({ usage }: { usage: AiUsageAndPrices }) {
+  return (
+    <section className="accounts-section" aria-label="Verbrauch">
+      <h3 className="accounts-heading">Verbrauch</h3>
+      {usage.usage === null || usage.usage.days.length === 0 ? (
+        <p className="accounts-empty">Noch kein Verbrauch.</p>
+      ) : (
+        <>
+          <UsageTable label="Verbrauch pro Tag" first="Tag" rows={usage.usage.days} />
+          <UsageTable label="Verbrauch pro Monat" first="Monat" rows={usage.usage.months} />
+          <p className="accounts-default-model-note">
+            Die Kosten sind Schätzungen nach der Preisliste; ein Tag ist ein Tag in UTC.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function UsageTable({ label, first, rows }: { label: string; first: string; rows: AiUsageRow[] }) {
+  return (
+    <table className="accounts-table" aria-label={label}>
+      <thead>
+        <tr>
+          <th scope="col">{first}</th>
+          <th scope="col">Anbieter</th>
+          <th scope="col">Tokens ein</th>
+          <th scope="col">Tokens aus</th>
+          <th scope="col">Kosten</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={`${row.period}/${row.provider}`}>
+            <td>{row.period}</td>
+            <td>{row.providerName}</td>
+            <td>{formatTokens(row.input)}</td>
+            <td>{formatTokens(row.output)}</td>
+            <td>{formatCost(row.cost)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * The section „Preisliste“ (#231): per model what a million tokens cost in and out, in US
+ * dollars. The prices are shipped with the day they were checked; „Übernehmen“ sets a price,
+ * „Preisliste zurücksetzen“ takes every change back.
+ */
+function PriceList({ usage }: { usage: AiUsageAndPrices }) {
+  const [refusal, setRefusal] = useState<string | null>(null);
+  if (usage.prices === null) {
+    return null;
+  }
+  const { prices } = usage;
+  return (
+    <section className="accounts-section" aria-label="Preisliste">
+      <h3 className="accounts-heading">Preisliste</h3>
+      <p className="accounts-default-model-note">
+        US-Dollar je Million Tokens, Stand {prices.asOf}. Ein Modell ohne Preis kostet nichts.
+      </p>
+      {prices.prices.map((price) => (
+        <PriceRow key={price.model} price={price} usage={usage} onRefusal={setRefusal} />
+      ))}
+      <div className="accounts-buttons">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => void usage.resetPrices().then(setRefusal)}
+        >
+          Preisliste zurücksetzen
+        </button>
+      </div>
+      {refusal === null ? null : (
+        <p className="dialog-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function PriceRow({
+  price,
+  usage,
+  onRefusal,
+}: {
+  price: AiPrice;
+  usage: AiUsageAndPrices;
+  onRefusal: (message: string | null) => void;
+}) {
+  // What the user typed; `null`: the price as the core has it.
+  const [input, setInput] = useState<string | null>(null);
+  const [output, setOutput] = useState<string | null>(null);
+  const dirty = input !== null || output !== null;
+
+  async function apply() {
+    const message = await usage.setPrice(
+      price.model,
+      Number((input ?? priceText(price.input)).replace(",", ".")),
+      Number((output ?? priceText(price.output)).replace(",", ".")),
+    );
+    onRefusal(message);
+    if (message === null) {
+      setInput(null);
+      setOutput(null);
+    }
+  }
+
+  return (
+    <div role="group" aria-label={`Preis ${price.name}`} className="accounts-price">
+      <span className="accounts-default-model-name">{price.name}</span>
+      <input
+        className="field-input accounts-price-field"
+        aria-label={`Preis ein für ${price.name}`}
+        inputMode="decimal"
+        autoComplete="off"
+        value={input ?? priceText(price.input)}
+        onChange={(event) => setInput(event.target.value)}
+      />
+      <input
+        className="field-input accounts-price-field"
+        aria-label={`Preis aus für ${price.name}`}
+        inputMode="decimal"
+        autoComplete="off"
+        value={output ?? priceText(price.output)}
+        onChange={(event) => setOutput(event.target.value)}
+      />
+      <button type="button" className="btn" disabled={!dirty} onClick={() => void apply()}>
+        Übernehmen
+      </button>
+      {price.changed ? <span className="accounts-price-changed">geändert</span> : null}
+    </div>
   );
 }
 

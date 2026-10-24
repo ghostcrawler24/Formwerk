@@ -25,6 +25,8 @@
 //! Model choice and history (#220): `models.rs` (the providers with the models their
 //! adapters ship, and the standard model per provider), `chat.rs` (the chat of a project),
 //! `store.rs` (the small store in the user-local folder both use, and #231 after them).
+//! Usage and costs (#231): `usage.rs` (the tokens of each order by day and provider),
+//! `prices.rs` (the price list of the models, changeable by the user).
 
 mod accounts;
 mod approval;
@@ -35,6 +37,7 @@ mod full_access;
 mod lock_question;
 mod models;
 mod order;
+mod prices;
 mod proposal;
 mod provenance;
 mod references;
@@ -44,6 +47,7 @@ mod servers;
 mod state;
 mod store;
 mod tools;
+mod usage;
 
 pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
 pub use approval::{AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed};
@@ -52,7 +56,9 @@ pub use chat::AiChatRecord;
 pub use lock_question::{AiLockAnswer, AiLockQuestion};
 pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
+pub use prices::{AiPrice, AiPriceList};
 pub use proposal::ProposedChange;
 pub use run::{MAX_ROUNDS, run_ai_order};
 pub use servers::AiServer;
 pub(crate) use state::AiState;
+pub use usage::{AiOrderUsage, AiUsage, AiUsageRow};

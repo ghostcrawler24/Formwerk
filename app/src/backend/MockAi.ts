@@ -7,8 +7,11 @@ import type {
   AiOrderEnd,
   AiOrderEnded,
   AiOrderStatus,
+  AiOrderUsage,
+  AiPriceList,
   AiProviderInfo,
   AiServer,
+  AiUsage,
   ErrorMessage,
   Result,
 } from "./bindings";
@@ -23,6 +26,13 @@ export interface MockAiState {
   accounts?: MockAiAccount[];
   /** The providers with the models their adapters ship (#220), in order; left out, none. */
   providers?: MockAiProvider[];
+  /** The usage the core would report (#231), as it is; left out, none. */
+  usage?: AiUsage;
+  /**
+   * The shipped price list (#231); left out, an empty one. A price the UI sets changes the
+   * list, resetting brings this one back. The usage keeps the costs it was given.
+   */
+  prices?: AiPriceList;
 }
 
 /** A provider of the mock's AI (#220), as the core lists it. */
@@ -68,6 +78,8 @@ export interface MockAiReply {
    * ends; left out, none.
    */
   select?: string[];
+  /** What the order took in tokens and costs (#231); left out, nothing is reported. */
+  usage?: AiOrderUsage;
   /**
    * The AI Change Set the order leaves open (Approval, #223), as the core would give it with
    * `aiOpenSet`; left out, none.
@@ -102,6 +114,9 @@ export class MockAi {
   readonly #listeners = new Set<(ended: AiOrderEnded) => void>();
   readonly #cancelled = new Set<number>();
   #lastOrderId = 0;
+  readonly #usage: AiUsage;
+  readonly #shippedPrices: AiPriceList;
+  #prices: AiPriceList;
   /** The open AI Change Set (#223) and the numbers of its entries accepted so far. */
   #openSet: AiOpenSet | null = null;
   #accepted = new Set<number>();
@@ -115,6 +130,46 @@ export class MockAi {
     this.#replies = [...(state.replies ?? [])];
     this.#accounts = (state.accounts ?? []).map((account) => ({ ...account }));
     this.#providers = (state.providers ?? []).map((provider) => ({ ...provider }));
+    this.#usage = structuredClone(state.usage ?? { days: [], months: [] });
+    this.#shippedPrices = structuredClone(
+      state.prices ?? { asOf: "", currency: "USD", prices: [] },
+    );
+    this.#prices = structuredClone(this.#shippedPrices);
+  }
+
+  /** The usage as the core reports it. */
+  usage(): AiUsage {
+    return structuredClone(this.#usage);
+  }
+
+  /** The price list with the prices set so far. */
+  prices(): AiPriceList {
+    return structuredClone(this.#prices);
+  }
+
+  /** Sets the price of `model`, like the core: a price below 0 is refused. */
+  setPrice(model: string, input: number, output: number): Result<AiPriceList, ErrorMessage> {
+    if (!(input >= 0) || !(output >= 0) || model.trim() === "") {
+      return {
+        status: "error",
+        error: { message: "Ein Preis ist eine Zahl ab 0, für ein Modell." },
+      };
+    }
+    const shipped = this.#shippedPrices.prices.find((price) => price.model === model);
+    const changed = shipped === undefined || shipped.input !== input || shipped.output !== output;
+    const known = this.#prices.prices.find((price) => price.model === model);
+    if (known === undefined) {
+      this.#prices.prices.push({ model, name: model, input, output, changed });
+    } else {
+      Object.assign(known, { input, output, changed });
+    }
+    return { status: "ok", data: this.prices() };
+  }
+
+  /** Brings the shipped price list back. */
+  resetPrices(): Result<AiPriceList, ErrorMessage> {
+    this.#prices = structuredClone(this.#shippedPrices);
+    return { status: "ok", data: this.prices() };
   }
 
   /** The providers as the core lists them, with the standard model of each. */
@@ -264,6 +319,7 @@ export class MockAi {
               lines: reply.lines,
               changed: reply.changed ?? false,
               ...(reply.select === undefined ? {} : { select: reply.select }),
+              ...(reply.usage === undefined ? {} : { usage: reply.usage }),
             };
       if (end.status === "answered" && reply?.openSet !== undefined) {
         this.#openSet = structuredClone(reply.openSet);

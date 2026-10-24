@@ -39,6 +39,7 @@ mod component_commands;
 mod folder_dialog;
 mod keyring_store;
 mod test_overrides;
+mod usage_commands;
 
 use keyring_store::KeyringStore;
 
@@ -171,5 +172,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ai_commands::save_ai_chat,
             ai_commands::set_ai_server,
             approval_commands::answer_ai_lock,
+            usage_commands::ai_usage,
+            usage_commands::ai_prices,
+            usage_commands::set_ai_price,
+            usage_commands::reset_ai_prices,
         ])
 }

@@ -65,6 +65,7 @@ import type { AiDecision, AiOpenSet, AiOrderEnded } from "./BackendClient";
 import type { AiLockAnswer } from "./BackendClient";
 import type { AiAccount, AiKeyCheck } from "./BackendClient";
 import type { AiChatRecord, AiProviderInfo } from "./BackendClient";
+import type { AiPriceList, AiUsage } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { adjustedWalls, nearerEnd } from "../plan/WallAdjust";
 import { offsetAxes } from "../plan/WallOffset";
@@ -4035,6 +4036,27 @@ export class MockBackendClient implements BackendClient {
       return this.changeAiAccess(answered.unlock, "free");
     }
     return accepted(this.#state(open.project));
+  }
+
+  /** Verbrauch und Preise (#231): see {@link MockAi}; they stay in the mock. */
+  aiUsage(): Promise<AiUsage> {
+    return Promise.resolve(this.#ai.usage());
+  }
+
+  aiPrices(): Promise<AiPriceList> {
+    return Promise.resolve(this.#ai.prices());
+  }
+
+  setAiPrice(
+    model: string,
+    input: number,
+    output: number,
+  ): Promise<Result<AiPriceList, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setPrice(model, input, output));
+  }
+
+  resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>> {
+    return Promise.resolve(this.#ai.resetPrices());
   }
 
   /**

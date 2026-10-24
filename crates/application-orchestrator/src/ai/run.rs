@@ -3,7 +3,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest, KeyUse};
+use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest, KeyUse, TokenUsage};
 
 use super::change_set::{AiEntryStatus, ChangeSet};
 use super::context::system_text;
@@ -41,6 +41,29 @@ pub fn run_ai_order(
     orchestrator: &Mutex<Orchestrator>,
     order: &AiOrder,
     cancel: &AiCancel,
+) -> AiOrderEnd {
+    let mut spent = Spent::default();
+    let mut end = run_order(orchestrator, order, cancel, &mut spent);
+    // The tokens count however the order ended: the provider took them.
+    if let Some(provider) = spent.provider {
+        end.usage =
+            lock(orchestrator).record_ai_usage(&provider, order.model.as_deref(), spent.tokens);
+    }
+    end
+}
+
+/// What an order cost so far: the provider it went to and the tokens of its answers.
+#[derive(Default)]
+struct Spent {
+    provider: Option<String>,
+    tokens: TokenUsage,
+}
+
+fn run_order(
+    orchestrator: &Mutex<Orchestrator>,
+    order: &AiOrder,
+    cancel: &AiCancel,
+    spent: &mut Spent,
 ) -> AiOrderEnd {
     let mut lines = Vec::new();
     let mut set = ChangeSet::default();
@@ -92,6 +115,7 @@ pub fn run_ai_order(
     }
     let mut record = OrderRecord::of(order, &known.id);
     let provider = known.provider;
+    spent.provider = Some(known.id.clone());
     let mut select = Vec::new();
     let mut request = AiRequest {
         // The model of the order, else the one the user typed for a local server (#219).
@@ -113,6 +137,10 @@ pub fn run_ai_order(
             return cancelled(lines);
         }
         let response = provider.send(&request);
+        if let Ok(response) = &response {
+            spent.tokens.input += response.tokens.input;
+            spent.tokens.output += response.tokens.output;
+        }
         if cancel.is_cancelled() {
             return cancelled(lines);
         }
@@ -144,6 +172,7 @@ pub fn run_ai_order(
                 lines,
                 changed,
                 select,
+                usage: None,
             };
         }
         let results = {
@@ -262,6 +291,7 @@ fn failed(mut lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
         lines,
         changed: false,
         select: Vec::new(),
+        usage: None,
     }
 }
 
@@ -276,6 +306,7 @@ fn account_failed(mut lines: Vec<AiChatLine>, reason: &str) -> AiOrderEnd {
         lines,
         changed: false,
         select: Vec::new(),
+        usage: None,
     }
 }
 
@@ -290,6 +321,7 @@ fn cancelled(mut lines: Vec<AiChatLine>) -> AiOrderEnd {
         lines,
         changed: false,
         select: Vec::new(),
+        usage: None,
     }
 }
 

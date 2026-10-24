@@ -13,6 +13,8 @@ pub(crate) struct AiState {
     secret_store: Arc<dyn SecretStore>,
     /// The open AI Change Set of the project in Approval (#223), one at most.
     pub(super) open_set: Option<super::approval::OpenSet>,
+    /// The clock that books an order to a day (#231); `None`: the system time.
+    pub(super) clock: Option<super::usage::Clock>,
 }
 
 impl Default for AiState {
@@ -22,6 +24,7 @@ impl Default for AiState {
             providers: Vec::new(),
             secret_store: Arc::new(MemorySecretStore::new()),
             open_set: None,
+            clock: None,
         }
     }
 }
