@@ -6,3 +6,7 @@ app/src-tauri/gen/
 
 # Worktrees der Claude-Code-Agents (lokal, nie einchecken).
 .claude/worktrees/
+
+# Lokale Umgebungsdateien mit Schlüsseln (nie einchecken).
+*.env
+.env*
