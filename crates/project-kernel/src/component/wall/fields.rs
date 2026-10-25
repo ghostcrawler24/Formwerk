@@ -9,6 +9,7 @@
 
 use serde_json::Value;
 
+use super::super::thickness::thickness;
 use crate::ProjectSnapshot;
 use crate::cad_attribute_table::pen;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
@@ -412,17 +413,8 @@ fn fields() -> Vec<WallField> {
         .written_by(write_structure),
         WallField::new(
             SchemaField::new(ParameterDefinition {
-                min: Some(ParameterBound {
-                    value: 0.0,
-                    inclusive: false,
-                }),
                 condition: only_with("thickness"),
-                ..parameter(
-                    "thickness",
-                    "Dicke",
-                    ParameterGroup::Structure,
-                    ParameterKind::Length,
-                )
+                ..thickness()
             })
             .at("parameters.thickness")
             .initial(InitialValue::Value(ParameterValue::Number(

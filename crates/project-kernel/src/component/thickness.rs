@@ -7,9 +7,28 @@ use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
 use crate::derivation::{assembly_layers, cad_attribute, total_thickness};
 use crate::numerical_interpretation::number_field;
+use crate::object_parameters::{
+    ParameterBound, ParameterDefinition, ParameterGroup, ParameterKind,
+};
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
+
+/// The thickness of a wall or slab, `parameters.thickness`, greater than zero.
+pub(super) fn thickness() -> ParameterDefinition {
+    ParameterDefinition {
+        min: Some(ParameterBound {
+            value: 0.0,
+            inclusive: false,
+        }),
+        ..ParameterDefinition::new(
+            "thickness",
+            "Dicke",
+            ParameterGroup::Structure,
+            ParameterKind::Length,
+        )
+    }
+}
 
 /// Total thickness of a wall or slab: `parameters.thickness`, or the sum of the layers'
 /// thicknesses of its Assembly (`parameters.assemblyRef`).
@@ -30,7 +49,7 @@ pub(super) fn object_thickness(snapshot: &ProjectSnapshot, json: &Value) -> Opti
     Some(total_thickness(thicknesses))
 }
 
-/// Requires exactly one of `parameters.thickness`, greater than zero, and
+/// Requires exactly one of `parameters.thickness`, within the bounds of [`thickness`], and
 /// `parameters.assemblyRef`, a non-empty text, of `record`, a component of the kind `kind`.
 pub(super) fn validate_thickness(
     record: &ProjectRecord,
@@ -56,11 +75,15 @@ pub(super) fn validate_thickness(
         return;
     }
 
-    if let Some(thickness) = thickness {
-        if thickness.as_f64().is_none_or(|thickness| thickness <= 0.0) {
+    if let Some(value) = thickness {
+        let definition = self::thickness();
+        if value.as_f64().is_none_or(|value| !definition.allows(value)) {
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
-                format!("{object_type} {id} parameters.thickness must be greater than zero"),
+                format!(
+                    "{object_type} {id} parameters.thickness must be {}",
+                    definition.bounds_text()
+                ),
             ));
         }
     }
