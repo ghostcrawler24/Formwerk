@@ -63,6 +63,13 @@ import {
   polylineSegments,
   type PlanSegment,
 } from "./PlanGeometry";
+import {
+  GESTURES_AT_REST,
+  gestureStep,
+  type GestureInput,
+  type GesturePointer,
+  type GestureState,
+} from "./Gestures";
 import { hitInRectangle, hitTest, type Hit, type HitBody } from "./HitTest";
 import { PointerLayer } from "./PointerLayer";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
@@ -125,17 +132,11 @@ const AREA_OPACITY = 0.25;
 /** The dashes of a dashed preview outline and the gaps between them, in px on the screen. */
 export const DASH_PIXELS = 6;
 export const GAP_PIXELS = 4;
-/** A press of the primary button that moves farther than this, in px, is a drag. */
-const DRAG_PIXELS = 4;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
 const DEFAULT_PIXELS_PER_METRE = 50;
 /** Zoom limits: 0.5 px per metre (800 px show 1.6 km) up to 20 px per millimetre. */
 const MIN_PIXELS_PER_METRE = 0.5;
 const MAX_PIXELS_PER_METRE = 20_000;
-/** Zoom per pixel the wheel turns: one notch of 100 px zooms by about 16 %. */
-const ZOOM_PER_WHEEL_PIXEL = 0.0015;
-/** Pixels per line, for a wheel that counts in lines. */
-const WHEEL_LINE_PIXELS = 16;
 /** The share of width or height the scene fills after {@link Viewport.showAll}. */
 const SHOW_ALL_FILL = 0.8;
 /** How opaque the fills of the underlay are: pale beside the scene. */
@@ -255,30 +256,13 @@ export class Viewport {
   #height = 0;
   /** {@link showAll} waits for the element to get a size. */
   #showAllPending = false;
-  /** Whether Space is held: then the primary button moves the view. */
-  #spaceHeld = false;
-  /**
-   * The pointer the view draws itself, on its layer over the canvas; it also knows whether
-   * the pointer is over the view (then Space does nothing else, e.g. press a button) and
-   * where the last move put it.
-   */
+  /** The pointer the view draws itself, on its layer over the canvas. */
   readonly #pointer: PointerLayer;
-  /** While a button moves the view: its pointer and where it was last. */
-  #pan: { pointerId: number; x: number; y: number } | null = null;
   /**
-   * While the primary button is down: its pointer, where it went down (in px and in project
-   * coordinates), where the pointer was last, and whether it has become a drag.
+   * What the gestures know: Space, the pointer over the view, the button moving the view, the
+   * press of the primary button and the click after it, see {@link gestureStep}.
    */
-  #press: {
-    pointerId: number;
-    x: number;
-    y: number;
-    start: ProjectPoint;
-    end: ProjectPoint;
-    dragging: boolean;
-  } | null = null;
-  /** After a drag, the click the browser sends on release is none. */
-  #swallowClick = false;
+  #gestures: GestureState = GESTURES_AT_REST;
 
   readonly #listening = new AbortController();
   readonly #resizeObserver: ResizeObserver | null;
@@ -691,38 +675,29 @@ export class Viewport {
     this.#pointer.dispose();
   }
 
+  /**
+   * The DOM side of the gestures: turns the events of the pointer, the keys and the wheel
+   * into inputs of {@link gestureStep} and does what they intend, see {@link #follow}.
+   */
   #listen(): void {
     const host = this.#host;
     const options = { signal: this.#listening.signal };
+    const keys = (event: MouseEvent | KeyboardEvent) => ({
+      shift: event.shiftKey,
+      alt: event.altKey,
+      ctrl: event.ctrlKey,
+    });
     host.addEventListener(
       "pointerdown",
-      (event) => {
-        if (event.button === 0 && this.#spaceHeld) {
-          // Moves the view; the click the browser sends on release is none.
-          this.#swallowClick = true;
-          this.#startPan(event);
-          return;
-        }
-        if (event.button === 0) {
-          this.#swallowClick = false;
-          const start = this.#toProject(event);
-          this.#press =
-            start === null
-              ? null
-              : {
-                  pointerId: event.pointerId,
-                  x: event.clientX,
-                  y: event.clientY,
-                  start,
-                  end: start,
-                  dragging: false,
-                };
-        }
-        if (event.button === 1) {
-          event.preventDefault();
-          this.#startPan(event);
-        }
-      },
+      (event) =>
+        this.#follow(event, {
+          kind: "down",
+          pointerId: event.pointerId,
+          button: event.button,
+          x: event.clientX,
+          y: event.clientY,
+          point: this.#toProject(event),
+        }),
       options,
     );
     // Without this, a middle click starts the browser's autoscroll on Windows.
@@ -737,269 +712,197 @@ export class Viewport {
     );
     host.addEventListener(
       "pointermove",
-      (event) => {
-        this.#pointer.move(this.#toProject(event));
-        const pan = this.#pan;
-        if (pan !== null && pan.pointerId === event.pointerId) {
-          // The plan moves with the pointer.
-          this.#centre = {
-            x: this.#centre.x - (event.clientX - pan.x) / this.#pixelsPerMetre,
-            y: this.#centre.y + (event.clientY - pan.y) / this.#pixelsPerMetre,
-          };
-          this.#pan = { ...pan, x: event.clientX, y: event.clientY };
-          this.#updateCamera();
-          return;
-        }
-        const point = this.#toProject(event);
-        if (point !== null) {
-          this.#options.onPointer?.({
-            kind: "move",
-            point,
-            shift: event.shiftKey,
-            alt: event.altKey,
-            ctrl: event.ctrlKey,
-            pixelsPerMetre: this.#pixelsPerMetre,
-          });
-          if (this.#options.onHover !== undefined) {
-            this.#hover(this.#hitAt(point).entityIds);
-          }
-          this.#followPress(event, point);
-        }
-      },
+      (event) =>
+        this.#follow(event, {
+          kind: "move",
+          pointerId: event.pointerId,
+          buttons: event.buttons,
+          x: event.clientX,
+          y: event.clientY,
+          point: this.#toProject(event),
+          ...keys(event),
+        }),
       options,
     );
-    const endPan = (event: PointerEvent) => {
-      if (this.#pan?.pointerId === event.pointerId) {
-        this.#pan = null;
-        this.#showCursor();
-      }
-    };
-    host.addEventListener(
-      "pointerup",
-      (event) => {
-        endPan(event);
-        this.#endPress(event, "end");
-      },
-      options,
-    );
-    host.addEventListener(
-      "pointercancel",
-      (event) => {
-        endPan(event);
-        this.#endPress(event, "cancel");
-      },
-      options,
-    );
+    const release = (event: PointerEvent) =>
+      this.#follow(event, {
+        kind: event.type === "pointercancel" ? "cancel" : "up",
+        pointerId: event.pointerId,
+        point: this.#toProject(event),
+        shift: event.shiftKey,
+      });
+    host.addEventListener("pointerup", release, options);
+    host.addEventListener("pointercancel", release, options);
     host.addEventListener(
       "click",
-      (event) => {
-        if (this.#swallowClick) {
-          this.#swallowClick = false;
-          return;
-        }
-        const point = event.button === 0 ? this.#toProject(event) : null;
-        if (point !== null) {
-          const pointer: ViewportPointer = {
-            kind: "click",
-            point,
-            shift: event.shiftKey,
-            alt: event.altKey,
-            ctrl: event.ctrlKey,
-            pixelsPerMetre: this.#pixelsPerMetre,
-          };
-          this.#options.onPointer?.(pointer);
-          const hit = this.#hitAt(point);
-          this.#options.onPick?.(hit.entityId, pointer, hit.hotspots, hit.entityIds);
-        }
-      },
+      (event) =>
+        this.#follow(event, {
+          kind: "click",
+          button: event.button,
+          point: this.#toProject(event),
+          ...keys(event),
+        }),
       options,
     );
     host.addEventListener(
       "contextmenu",
       (event) => {
         event.preventDefault();
-        const point = this.#toProject(event);
-        if (point !== null) {
-          const hit = this.#hitAt(point);
-          this.#options.onContextPick?.(
-            hit.entityId,
-            {
-              kind: "click",
-              point,
-              shift: event.shiftKey,
-              alt: event.altKey,
-              ctrl: event.ctrlKey,
-              pixelsPerMetre: this.#pixelsPerMetre,
-            },
-            hit.hotspots,
-            hit.entityIds,
-          );
-        }
+        this.#follow(event, { kind: "contextMenu", point: this.#toProject(event), ...keys(event) });
       },
       options,
     );
     host.addEventListener(
       "dblclick",
-      (event) => {
-        // With Space held a double click opens nothing: it belongs to moving the view.
-        const point = event.button === 0 && !this.#spaceHeld ? this.#toProject(event) : null;
-        if (point !== null) {
-          this.#options.onDoublePick?.(this.#hitAt(point).entityId);
-        }
-      },
+      (event) =>
+        this.#follow(event, {
+          kind: "doubleClick",
+          button: event.button,
+          point: this.#toProject(event),
+        }),
       options,
     );
     host.addEventListener(
       "pointerleave",
-      () => {
-        this.#pointer.leave();
-        this.#hover([]);
-      },
+      (event) => this.#follow(event, { kind: "leave" }),
       options,
     );
-    // Space, not typed into an input field or a dialog, makes the primary button move the
-    // view; released anywhere, it no longer does (the focus may have gone into a field).
-    const followSpace = (event: KeyboardEvent) => {
-      if (event.key !== " ") {
-        return;
-      }
-      const down = event.type === "keydown";
-      if (down && leavesKeysAlone(event.target)) {
-        return;
-      }
-      if (this.#pointer.over && (down || this.#spaceHeld)) {
-        // Over the view Space is only the hand: it presses no focused button.
-        event.preventDefault();
-      }
-      this.#spaceHeld = down;
-      this.#showCursor();
-    };
-    window.addEventListener("keydown", followSpace, options);
-    window.addEventListener("keyup", followSpace, options);
-    // Alt and Strg change what a click does (#199): the tools hear it as a move of the pointer
-    // that stays where it is, so that the pointer follows without a move of the mouse.
-    const followModifiers = (event: KeyboardEvent) => {
-      if ((event.key !== "Alt" && event.key !== "Control") || !this.#pointer.over) {
-        return;
-      }
-      if (event.key === "Alt" && event.type === "keydown") {
-        // Alt alone would put the focus on the menu of the window.
-        event.preventDefault();
-      }
-      const point = this.#pointer.point;
-      if (point !== null && this.#pan === null) {
-        this.#options.onPointer?.({
-          kind: "move",
-          point,
-          shift: event.shiftKey,
-          alt: event.altKey,
-          ctrl: event.ctrlKey,
-          pixelsPerMetre: this.#pixelsPerMetre,
-        });
-      }
-    };
-    window.addEventListener("keydown", followModifiers, options);
-    window.addEventListener("keyup", followModifiers, options);
-    window.addEventListener(
-      "blur",
-      () => {
-        this.#spaceHeld = false;
-        this.#showCursor();
-      },
-      options,
-    );
+    // Space and the modifiers, wherever the focus is; the gestures know what counts.
+    const followKey = (event: KeyboardEvent) =>
+      this.#follow(event, {
+        kind: "key",
+        key: event.key,
+        down: event.type === "keydown",
+        inField: leavesKeysAlone(event.target),
+        ...keys(event),
+      });
+    window.addEventListener("keydown", followKey, options);
+    window.addEventListener("keyup", followKey, options);
+    window.addEventListener("blur", (event) => this.#follow(event, { kind: "blur" }), options);
     host.addEventListener(
       "wheel",
       (event) => {
         event.preventDefault();
-        const pixels =
-          event.deltaMode === WheelEvent.DOM_DELTA_LINE
-            ? event.deltaY * WHEEL_LINE_PIXELS
-            : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-              ? event.deltaY * this.#height
-              : event.deltaY;
-        this.#zoomAt(event, Math.exp(-pixels * ZOOM_PER_WHEEL_PIXEL));
+        this.#follow(event, {
+          kind: "wheel",
+          delta: event.deltaY,
+          unit:
+            event.deltaMode === WheelEvent.DOM_DELTA_LINE
+              ? "line"
+              : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+                ? "page"
+                : "pixel",
+          viewHeight: this.#height,
+        });
       },
       { ...options, passive: false },
     );
   }
 
-  /** Starts moving the view with the pointer of `event`. */
-  #startPan(event: PointerEvent): void {
-    this.#showAllPending = false;
-    this.#pan = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-    // Keeps the pointer while the view moves, also beyond the element.
-    this.#host.setPointerCapture?.(event.pointerId);
-    this.#showCursor();
-  }
-
-  /** The pointer: a closed hand while the view moves, an open one while Space is held. */
-  #showCursor(): void {
-    this.#pointer.setHand(this.#pan !== null ? "grabbing" : this.#spaceHeld ? "grab" : null);
+  /**
+   * Feeds `input`, from `event`, to the gestures and does what they intend, in their order:
+   * reports the pointer, picks and drags (with what the hit test finds), moves and zooms the
+   * view and shows the pointer.
+   */
+  #follow(event: Event, input: GestureInput): void {
+    const { state, intents } = gestureStep(this.#gestures, input);
+    this.#gestures = state;
+    // The same pointer goes to `onPointer` and `onPick`, with the scale of the moment.
+    const pointers = new Map<GesturePointer, ViewportPointer>();
+    const pointerOf = (pointer: GesturePointer): ViewportPointer => {
+      const known = pointers.get(pointer);
+      if (known !== undefined) {
+        return known;
+      }
+      const full = { ...pointer, pixelsPerMetre: this.#pixelsPerMetre };
+      pointers.set(pointer, full);
+      return full;
+    };
+    for (const intent of intents) {
+      switch (intent.kind) {
+        case "pointerAt":
+          this.#pointer.move(intent.point);
+          break;
+        case "pointerLeft":
+          this.#pointer.leave();
+          break;
+        case "pointer":
+          this.#options.onPointer?.(pointerOf(intent.pointer));
+          break;
+        case "hover":
+          if (intent.point === null) {
+            this.#hover([]);
+          } else if (this.#options.onHover !== undefined) {
+            this.#hover(this.#hitAt(intent.point).entityIds);
+          }
+          break;
+        case "pick": {
+          const hit = this.#hitAt(intent.pointer.point);
+          this.#options.onPick?.(
+            hit.entityId,
+            pointerOf(intent.pointer),
+            hit.hotspots,
+            hit.entityIds,
+          );
+          break;
+        }
+        case "contextPick": {
+          const hit = this.#hitAt(intent.pointer.point);
+          this.#options.onContextPick?.(
+            hit.entityId,
+            pointerOf(intent.pointer),
+            hit.hotspots,
+            hit.entityIds,
+          );
+          break;
+        }
+        case "doublePick":
+          this.#options.onDoublePick?.(this.#hitAt(intent.point).entityId);
+          break;
+        case "drag":
+          // Once released, with the components its rectangle touches and those it contains.
+          this.#options.onDrag?.({
+            kind: intent.drag,
+            corners: intent.corners,
+            shift: intent.shift,
+            ...(intent.drag === "end"
+              ? this.#inRectangle(intent.corners)
+              : { entityIds: [], containedEntityIds: [] }),
+          });
+          break;
+        case "capture":
+          this.#host.setPointerCapture?.(intent.pointerId);
+          break;
+        case "panStart":
+          this.#showAllPending = false;
+          this.#host.setPointerCapture?.(intent.pointerId);
+          break;
+        case "pan":
+          // The plan moves with the pointer.
+          this.#centre = {
+            x: this.#centre.x - intent.dx / this.#pixelsPerMetre,
+            y: this.#centre.y + intent.dy / this.#pixelsPerMetre,
+          };
+          this.#updateCamera();
+          break;
+        case "zoom":
+          // Only the wheel zooms.
+          this.#zoomAt(event as WheelEvent, intent.factor);
+          break;
+        case "hand":
+          this.#pointer.setHand(intent.hand);
+          break;
+        case "preventDefault":
+          event.preventDefault();
+          break;
+      }
+    }
   }
 
   /** Where the project point `point` lies in the element, in px from its top left corner. */
   #toScreen(point: ProjectPoint): { x: number; y: number } {
     const device = new Vector3(point.x, point.y, 0).project(this.#camera);
     return { x: ((device.x + 1) / 2) * this.#width, y: ((1 - device.y) / 2) * this.#height };
-  }
-
-  /**
-   * Follows the press of the primary button to the pointer of `event` at `point`: once it
-   * has moved more than {@link DRAG_PIXELS}, it is a drag, reported with every move.
-   */
-  #followPress(event: PointerEvent, point: ProjectPoint): void {
-    const press = this.#press;
-    if (press === null || press.pointerId !== event.pointerId) {
-      return;
-    }
-    if ((event.buttons & 1) === 0) {
-      // Released where the viewport did not see it.
-      this.#endPress(event, "end");
-      return;
-    }
-    press.end = point;
-    if (!press.dragging) {
-      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= DRAG_PIXELS) {
-        return;
-      }
-      press.dragging = true;
-      // Keeps the pointer while the rectangle grows, also beyond the element.
-      this.#host.setPointerCapture?.(event.pointerId);
-    }
-    this.#options.onDrag?.({
-      kind: "move",
-      corners: [press.start, point],
-      shift: event.shiftKey,
-      entityIds: [],
-      containedEntityIds: [],
-    });
-  }
-
-  /**
-   * Ends the press of the primary button by the pointer of `event`. A drag reports how it
-   * ended, once released with the components its rectangle touches and those it contains;
-   * the click the browser sends after the release is none.
-   */
-  #endPress(event: PointerEvent, kind: "end" | "cancel"): void {
-    const press = this.#press;
-    if (press === null || press.pointerId !== event.pointerId) {
-      return;
-    }
-    this.#press = null;
-    if (!press.dragging) {
-      return;
-    }
-    this.#swallowClick = kind === "end";
-    const corners = [press.start, this.#toProject(event) ?? press.end] as const;
-    this.#options.onDrag?.({
-      kind,
-      corners,
-      shift: event.shiftKey,
-      ...(kind === "end"
-        ? this.#inRectangle(corners)
-        : { entityIds: [], containedEntityIds: [] }),
-    });
   }
 
   /** Zooms by `factor` (above 1: closer) so that the point under the pointer stays. */

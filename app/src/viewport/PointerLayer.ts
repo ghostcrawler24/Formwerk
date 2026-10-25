@@ -60,16 +60,6 @@ export class PointerLayer {
     host.append(this.#layer);
   }
 
-  /** Whether the pointer is over the view. */
-  get over(): boolean {
-    return this.#over;
-  }
-
-  /** The pointer as the last move reported it, in project coordinates; `null` outside. */
-  get point(): ProjectPoint | null {
-    return this.#raw;
-  }
-
   /** The pointer moved over the view to `point`; `null` where the view has no point for it. */
   move(point: ProjectPoint | null): void {
     this.#over = true;
