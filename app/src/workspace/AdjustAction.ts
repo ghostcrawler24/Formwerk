@@ -6,11 +6,26 @@ import { useAction } from "../layout/contract";
 import { adjustedWalls } from "../plan/WallAdjust";
 import { axisArc, footprint } from "../plan/WallPlan";
 import { REFERENCE_LINE_PIXELS, type PreviewShape, type ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
+import type { EditActionContext, EditActionDescription, EditActionInstance } from "./EditActions";
 import { wallUnder } from "./Track";
 
-/** What the mode „Anpassen“ gives the tools of the floor plan. */
-export interface AdjustMode {
+/**
+ * The Edit Action „Anpassen“, at an end point of the selection and from its action, refused
+ * without a selected wall or with an arc wall among them (see {@link adjustRefusal},
+ * {@link useAdjustAction}).
+ */
+export const ADJUST_ACTION: EditActionDescription = {
+  id: "adjust",
+  name: "Anpassen",
+  shortcut: null,
+  hotspots: ["endpoint"],
+  refusal: adjustRefusal,
+  topbarOrder: 2,
+  use: useAdjustAction,
+};
+
+/** What the Edit Action „Anpassen“ gives the tools of the floor plan. */
+export interface AdjustAction extends EditActionInstance {
   /** Whether „Anpassen“ is on: from its start until the click on the target or a cancel. */
   readonly active: boolean;
   /**
@@ -21,9 +36,9 @@ export interface AdjustMode {
   readonly preview: readonly PreviewShape[];
   /** What the hint text says while „Anpassen“ is on; `null` otherwise. */
   readonly hint: string | null;
-  /** „Anpassen“ from the Pet Palette: the next click is the target wall. */
+  /** „Anpassen“ from the Pet Palette or its action: the next click is the target wall. */
   readonly start: () => void;
-  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels „Anpassen“; the selection stays. Whether it was on. */
   readonly cancel: () => boolean;
@@ -51,35 +66,27 @@ interface Target {
 }
 
 /**
- * The mode „Anpassen“ on the selection `selection` of a view, outside the viewport, like in
+ * The Edit Action „Anpassen“ on the selection `selection` of a view, outside the viewport, like in
  * ArchiCAD: started from the Pet Palette at an end of a selected wall (see
- * {@link AdjustMode.start}) or with the action „Anpassen“ of the group command (while
+ * {@link AdjustAction.start}) or with the action „Anpassen“ of the group command (while
  * `startable`, greyed out without a selected wall or with an arc wall among them, see
  * {@link adjustRefusal}), the next click on a wall of `walls`, on its body or within
  * {@link REFERENCE_LINE_PIXELS} of it, is the target wall („Ziel-Wand klicken, Escape bricht
  * ab.“). Over a wall the preview shows the selected walls lengthened or shortened up to the
  * line through its reference line, each at its end nearer to it (see {@link adjustedWalls});
  * the click sends them, without the target if it is selected as well, through `BackendClient`
- * („Anpassen“, one Undo Step), and the mode ends. An arc wall cannot be the target, nor the
+ * („Anpassen“, one Undo Step), and the Edit Action ends. An arc wall cannot be the target, nor the
  * one selected wall itself; the hint says so and the click changes nothing. The answer of the
  * backend goes to `handleChange`, which shows the notice that names the walls parallel to
- * the target. `onStart` runs before the action starts it, e.g. to cancel another mode.
+ * the target. `before` runs before the action starts it, e.g. to cancel another Edit Action.
  */
-export function useAdjustMode({
-  selection,
+function useAdjustAction({
+  selection: { ids: selection },
   walls,
   startable,
-  onStart,
+  before,
   handleChange,
-}: {
-  selection: ReadonlySet<string>;
-  /** The walls of the Storey, among them the targets. */
-  walls: readonly SceneWall[];
-  /** Whether the action may start „Anpassen“ now, e.g. with „Auswahl“ on. */
-  startable: boolean;
-  onStart: () => void;
-  handleChange: ChangeHandler;
-}): AdjustMode {
+}: EditActionContext): AdjustAction {
   const backend = useBackend();
   const [active, setActive] = useState(false);
   const [target, setTarget] = useState<Target | null>(null);
@@ -104,7 +111,7 @@ export function useAdjustMode({
         : `Anpassen: ${refusal}`,
     disabled: !startable || refusal !== null,
     run: () => {
-      onStart();
+      before();
       start();
     },
   });

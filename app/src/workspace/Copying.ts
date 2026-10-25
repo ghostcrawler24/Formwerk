@@ -13,9 +13,9 @@ import { createdIds, type ChangeHandler } from "./Changes";
  */
 export type CopyKind = "none" | "one" | "several";
 
-/** What „Kopie mit Strg“ gives a mode of „Auswahl“. */
+/** What „Kopie mit Strg“ gives an Edit Action of „Auswahl“. */
 export interface Copying {
-  /** Whether the next click of the mode makes a copy, and whether one or one per click. */
+  /** Whether the next click of the Edit Action makes a copy, and whether one or one per click. */
   readonly kind: CopyKind;
   /** The sign of the copy at `point`, „+“ or „++“, while a copy is on; none otherwise. */
   readonly preview: (point: ProjectPoint | null) => readonly PreviewShape[];
@@ -25,13 +25,13 @@ export interface Copying {
    * change created to `onCopied`, e.g. to select them.
    */
   readonly copy: (entityIds: readonly string[], transformation: Transformation) => Promise<void>;
-  /** No copy again, e.g. at the end of the mode. */
+  /** No copy again, e.g. at the end of the Edit Action. */
   readonly reset: () => void;
 }
 
 /**
- * „Kopie mit Strg“ for a mode of „Auswahl“ while it is `active`, like in ArchiCAD: pressing
- * Strg once switches a copy on, which the next click makes instead of moving, rotating or
+ * „Kopie mit Strg“ for an Edit Action of „Auswahl“ while it is `active`, like in ArchiCAD:
+ * pressing Strg once switches a copy on, which the next click makes instead of moving, rotating or
  * mirroring the selection („+“ at the pointer); pressing it again switches it off. Strg+Alt
  * (pressed together, in either order) switches on a copy per click until Escape („++“), and
  * off again. A key pressed while Strg is down, e.g. Strg+Z or Strg+V, undoes what that Strg

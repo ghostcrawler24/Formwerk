@@ -2,14 +2,27 @@ import { useState } from "react";
 
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
+import type { EditActionContext, EditActionDescription, EditActionInstance } from "./EditActions";
 import { useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { EMPTY_TEXTS, type PointerField, type TrackerField } from "./PointerField";
 import { endTransformation } from "./Transforming";
 import { parseLength, useUnits } from "./Units";
 
-/** What the mode „Erhöhen“ gives the tools of the floor plan. */
-export interface RaiseMode {
+/**
+ * The Edit Action „Erhöhen“, on the body of the selection (see {@link useRaiseAction}); it
+ * lays out the rows of „Multiplizieren“ with Erhöhen.
+ */
+export const RAISE_ACTION: EditActionDescription = {
+  id: "raise",
+  name: "Erhöhen",
+  shortcut: null,
+  hotspots: ["body"],
+  multiply: "raise",
+  use: useRaiseAction,
+};
+
+/** What the Edit Action „Erhöhen“ gives the tools of the floor plan. */
+export interface RaiseAction extends EditActionInstance {
   /** Whether „Erhöhen“ is on: from its start until Enter or a cancel. */
   readonly active: boolean;
   /** Nothing: raising leaves the plan as it is. */
@@ -18,14 +31,17 @@ export interface RaiseMode {
   readonly hint: string | null;
   /** The tracker with the one field „Höhenunterschied“ while it is on; `null` otherwise. */
   readonly field: PointerField | null;
-  /** „Erhöhen“ from the Pet Palette: opens the field for the height difference. */
+  /**
+   * „Erhöhen“ from the Pet Palette: opens the field for the height difference; the click
+   * plays no part.
+   */
   readonly start: () => void;
   /**
    * „Multiplizieren“ with Erhöhen after its dialog: opens the field for the height difference
    * of `entityIds`, whose Enter lays out the row instead; a click `from` plays no part.
    */
   readonly multiply: StartRow;
-  /** Hands the mode the pointer of the viewport: a click in the plan cancels it. */
+  /** Hands the Edit Action the pointer of the viewport: a click in the plan cancels it. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels „Erhöhen“; the selection stays. Whether it was on. */
   readonly cancel: () => boolean;
@@ -41,8 +57,8 @@ interface Typed {
 }
 
 /**
- * The mode „Erhöhen“ on the selection `selection` of a view, outside the viewport, like in
- * ArchiCAD: started from the Pet Palette on the body (see {@link RaiseMode.start}), it opens
+ * The Edit Action „Erhöhen“ on the selection `selection` of a view, outside the viewport, like in
+ * ArchiCAD: started from the Pet Palette on the body (see {@link RaiseAction.start}), it opens
  * the tracker with the one field „Höhenunterschied“ at the pointer, in the length unit of
  * the project, which may be negative and a sum (see {@link parseLength}); the hint says
  * „Höhenunterschied tippen, Enter erhöht, Escape bricht ab.“. Enter raises the selected
@@ -52,20 +68,13 @@ interface Typed {
  * and raises nothing. Escape in the field and a click in the plan cancel it. The answer of
  * the backend goes to `handleChange`.
  *
- * „Multiplizieren“ (see {@link RaiseMode.multiply}): after the dialog, Enter lays out the row
+ * „Multiplizieren“ (see {@link RaiseAction.multiply}): after the dialog, Enter lays out the row
  * the dialog sets with the height difference typed (see {@link rowOf}), in the change
  * „Multiplizieren“, and the copies go to `onCopied`.
  */
-export function useRaiseMode({
-  selection,
-  handleChange,
-  onCopied,
-}: {
-  selection: ReadonlySet<string>;
-  handleChange: ChangeHandler;
-  /** Takes the IDs of the copies of an accepted row, e.g. to select them. */
-  onCopied: (entityIds: readonly string[]) => void;
-}): RaiseMode {
+function useRaiseAction({ selection, handleChange }: EditActionContext): RaiseAction {
+  // The copies of a row are selected afterwards.
+  const onCopied = selection.selectNew;
   const backend = useBackend();
   const units = useUnits();
   const [typed, setTyped] = useState<Typed | null>(null);
@@ -100,7 +109,7 @@ export function useRaiseMode({
       setTyped({ ...current, invalid: true });
       return;
     }
-    const subjects = row?.entityIds ?? [...selection];
+    const subjects = row?.entityIds ?? [...selection.ids];
     endTransformation({
       transformation: { kind: "raise", difference },
       subjects,

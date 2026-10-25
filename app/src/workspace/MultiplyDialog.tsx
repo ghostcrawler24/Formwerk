@@ -1,11 +1,9 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import { useLayoutContract } from "../layout/contract";
-import { useShortcuts } from "../shortcuts/useShortcuts";
-import type { ViewportPointer } from "../viewport";
+import { MULTIPLY_ACTIONS, MULTIPLY_METHODS } from "./EditActions";
+import { MULTIPLY_DIALOG } from "./MultiplyAction";
 import {
-  MULTIPLY_ACTIONS,
-  MULTIPLY_METHODS,
   checkedMultiplication,
   usesCount,
   usesSpacing,
@@ -13,14 +11,11 @@ import {
   type MultiplyAction,
   type MultiplyMethod,
   type MultiplySettings,
-  type StartRow,
 } from "./Multiplying";
-import type { Selection } from "./Selection";
 import { lengthSymbol, useUnits } from "./Units";
 import "./MultiplyDialog.css";
 
-/** The id of the dialog „Multiplizieren“ with the layout contract. */
-export const MULTIPLY_DIALOG = "multiply";
+export { MULTIPLY_DIALOG } from "./MultiplyAction";
 
 /** What OK in the dialog „Multiplizieren“ starts: the row in the floor plan that opened it. */
 export interface MultiplyTarget {
@@ -29,54 +24,6 @@ export interface MultiplyTarget {
 
 /** What opens the dialog before a floor plan asks for it: nothing to start. */
 export const NO_MULTIPLY_TARGET: MultiplyTarget = { start: () => {} };
-
-/**
- * „Multiplizieren“ (Strg+U) on the selection of a floor plan, while the calling component is
- * mounted: Strg+U, while `startable` and with a selection, and {@link MultiplyCommand.open}
- * (from the Pet Palette) first call `before`, so an input begun stops, then hand `onOpen`
- * what OK starts and open the dialog registered as {@link MULTIPLY_DIALOG}. OK starts the
- * row through `startRow` with the components selected now and the click `from` of the Pet
- * Palette (`null` for Strg+U), with the `startRow` of the latest render.
- */
-export function useMultiplyCommand({
-  startable,
-  selection,
-  before,
-  onOpen,
-  startRow,
-}: {
-  startable: boolean;
-  selection: Selection;
-  before: () => void;
-  onOpen: (target: MultiplyTarget) => void;
-  startRow: StartRow;
-}): MultiplyCommand {
-  const contract = useLayoutContract();
-  const latestStartRow = useRef(startRow);
-  useLayoutEffect(() => {
-    latestStartRow.current = startRow;
-  });
-  const open = (from: ViewportPointer | null) => {
-    const entityIds = [...selection.ids];
-    before();
-    onOpen({ start: (multiplication) => latestStartRow.current(multiplication, entityIds, from) });
-    contract.openDialog(MULTIPLY_DIALOG);
-  };
-  useShortcuts({
-    "Ctrl+U": () => {
-      if (startable && selection.ids.size > 0) {
-        open(null);
-      }
-    },
-  });
-  return { open };
-}
-
-/** What {@link useMultiplyCommand} gives the tools of the floor plan. */
-export interface MultiplyCommand {
-  /** Opens the dialog for the selection, with the click `from` of the Pet Palette. */
-  readonly open: (from: ViewportPointer | null) => void;
-}
 
 /**
  * The dialog „Multiplizieren“, registered as {@link MULTIPLY_DIALOG}, like in ArchiCAD: the

@@ -5,31 +5,34 @@ import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import { drawingAid } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 
-/** What the mode „Benutzerursprung setzen“ gives the tools of the floor plan. */
-export interface UserOriginMode {
+/**
+ * What the action „Benutzerursprung setzen“ gives the tools of the floor plan. It is no Edit
+ * Action of the selection: it takes the clicks before every tool (see `useTools`).
+ */
+export interface UserOriginAction {
   /** Whether the next click sets the user origin: from „setzen“ until that click or Escape. */
   readonly active: boolean;
   /** While on, the shapes of the drawing aid at the pointer (the snap marker); else none. */
   readonly preview: readonly PreviewShape[];
   /** What the hint text says while it is on; `null` otherwise. */
   readonly hint: string | null;
-  /** Switches the mode on: the next click sets the user origin. */
+  /** Switches it on: the next click sets the user origin. */
   readonly start: () => void;
-  /** Hands the mode the pointer of the viewport; a click sets the user origin and ends it. */
+  /** Hands it the pointer of the viewport; a click sets the user origin and ends it. */
   readonly onPointer: (pointer: ViewportPointer) => void;
-  /** Cancels the mode; the user origin stays as it was. Whether it was on. */
+  /** Cancels it; the user origin stays as it was. Whether it was on. */
   readonly cancel: () => boolean;
 }
 
 /**
- * The mode „Benutzerursprung setzen“ of a floor plan: after {@link UserOriginMode.start},
+ * The action „Benutzerursprung setzen“ of a floor plan: after {@link UserOriginAction.start},
  * the next click, set by the drawing aid among `walls` with every snap (see
  * {@link drawingAid}), goes to `onSet` as the new user origin (Benutzerursprung); Escape
  * (through the tools) cancels it without a change. While it is on, the clicks set no other
  * point. The user origin itself is held by the workspace in the input aids `aids`; it is UI
  * state only, never through the backend and no step of the history.
  */
-export function useUserOriginMode({
+export function useUserOriginAction({
   walls,
   aids,
   onSet,
@@ -40,7 +43,7 @@ export function useUserOriginMode({
   aids: InputAids;
   /** Takes the new user origin. */
   onSet: (userOrigin: ProjectPoint) => void;
-}): UserOriginMode {
+}): UserOriginAction {
   const [active, setActive] = useState(false);
   const [preview, setPreview] = useState<readonly PreviewShape[]>([]);
 

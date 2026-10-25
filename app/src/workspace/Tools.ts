@@ -10,53 +10,34 @@ import type {
   ViewportHotspot,
   ViewportPointer,
 } from "../viewport";
-import { adjustRefusal, useAdjustMode } from "./AdjustMode";
 import type { ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useContextPick } from "./ContextPick";
-import { useCornerMode } from "./CornerMode";
-import { useCurveMode } from "./CurveMode";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
-import { intersectionRefusal, useIntersectionAction } from "./CornerJoin";
-import { useDeleteAction } from "./Deletion";
+import { useEditActions } from "./EditActions";
 import { type EyedropperAction, useEyedropper } from "./Eyedropper";
-import {
-  offeredActions,
-  startHotspotAction,
-  type HotspotActions,
-} from "./HotspotActions";
 import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
 import { touchedBy, useMarquee } from "./Marquee";
-import { useMoveMode } from "./MoveMode";
-import { useMultiplyCommand, type MultiplyTarget } from "./MultiplyDialog";
-import type { StartRow } from "./Multiplying";
-import { useOffsetMode } from "./OffsetMode";
+import type { MultiplyTarget } from "./MultiplyDialog";
 import type { PetPaletteEntry } from "./PetPalette";
 import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
-import { useReferenceSideAction } from "./ReferenceSide";
-import { useMirrorMode } from "./MirrorMode";
-import { useRaiseMode } from "./RaiseMode";
-import { useRotateMode } from "./RotateMode";
+import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
 import { useSelectSame } from "./SelectSame";
 import { SELECTION_METHOD, useSelection, type SelectableScene, type Selection } from "./Selection";
 import { useSessionSetting } from "./SessionSettings";
-import { useStoreyMoveAction, type StoreyMoveTarget } from "./StoreyMoveDialog";
-import { useSplitLineMode } from "./SplitLineMode";
-import { useSplitMode } from "./SplitMode";
+import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import {
   DEFAULT_TOOL,
   TOOLS,
-  type EditMode,
   type SegmentChoice,
   type ToolDescription,
-  type ToolEdits,
   type ToolId,
   type ToolInstance,
 } from "./ToolRegistry";
 import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
-import { useUserOriginMode } from "./UserOriginMode";
+import { useUserOriginAction } from "./UserOriginAction";
 import { useWallInfobox } from "./WallInfobox";
 
 export type { SegmentChoice } from "./ToolRegistry";
@@ -67,16 +48,6 @@ const REGISTRY: readonly ToolDescription[] = TOOLS;
 /** The place of the tool `id` in {@link TOOLS}. */
 function indexOf(id: ToolId): number {
   return REGISTRY.findIndex((description) => description.id === id);
-}
-
-/**
- * The Pet Palette open: the click on the hotspot that opened it, and which of the actions
- * there is on, `null` for none.
- */
-interface OpenPalette {
-  readonly pointer: ViewportPointer;
-  readonly hotspot: ViewportHotspot;
-  readonly active: number | null;
 }
 
 /** What the tools give the view: what to show besides the scene, and where the pointer goes. */
@@ -99,7 +70,7 @@ export interface Tools {
   readonly preview: readonly PreviewShape[];
   /**
    * The Eingabefeld am Zeiger of the wall being drawn, of a move or of a corner move, if open
-   * (see `useWallTool`, {@link useMoveMode}, {@link useCornerMode}), or the tracker of
+   * (see `useWallTool`, `MoveAction.ts`, `CornerAction.ts`), or the tracker of
    * „Messen“ while it measures (see `useMeasureTool`).
    */
   readonly pointerField: PointerField | null;
@@ -172,49 +143,22 @@ export interface Tools {
  * tool, „Auswahl“ included, cancels a begun Edit Action and „Benutzerursprung setzen“; another
  * tool drops what the one on has begun, and starts itself (see {@link ToolInstance.start}).
  *
- * The Edit Actions of the selection (the modes, a mode of „Auswahl“ each, see
- * {@link EditMode}) start only under a tool that edits the selection
- * ({@link ToolDescription.editsSelection}), from a click on a hotspot of the selection (see
- * {@link HotspotActions}): on the body, any long edge included, the mode „Verschieben“ from
- * that click, whose next click is the target point (see {@link useMoveMode}); on an end point
- * of a wall's axis the mode „Ecke verschieben“, whose next click is the new end (see
- * {@link useCornerMode}); on the reference line of a wall between its ends a new point there,
- * whose next click is its new place, which splits the wall (see {@link useSplitMode}). Beside
- * that click the Pet Palette opens with all actions on the hotspot (see
- * {@link Tools.petPalette}), on the reference line also „Kante krümmen“ (see
- * {@link useCurveMode}); choosing another there cancels the one on and starts it from the
- * same click, its reference point, e.g. „Versetzen“ on the body of one wall (see
- * {@link useOffsetMode}). It closes with the next click in the plan, the end of the action,
- * every Escape and every cancel of the action.
- *
- * With „Auswahl“ on and a selection, Strg+E starts the mode „Drehen“ (see
- * {@link useRotateMode}), whose clicks are the centre, the start and the target direction;
- * the Pet Palette offers it on the body, with the click there as the centre. It is a mode
- * of „Auswahl“ like the others: Escape, Rückgängig and choosing a tool cancel it. Strg+M
- * starts „Spiegeln“ the same way (see {@link useMirrorMode}), whose two clicks are the axis;
- * from the Pet Palette on the body the click there is its first point. Strg while moving,
- * rotating or mirroring makes a copy instead, Strg+Alt one per click until Escape („Kopie
- * mit Strg“, see `Copying.ts`); the copies are selected afterwards.
- *
- * The Pet Palette on the body offers „Erhöhen“ too (see {@link useRaiseMode}), which asks
- * for the height difference in the tracker and raises the selection by it with Enter.
- *
- * Strg+U with „Auswahl“ on and a selection, and „Multiplizieren“ of the Pet Palette on the
- * body, open the dialog „Multiplizieren“ through `onOpenMultiply` (see
- * {@link useMultiplyCommand}); its OK starts the mode of its action with a row of copies
- * (see `Multiplying.ts`), from the click on the body as its first point, after Strg+U from
- * the next click. The copies are selected afterwards.
- *
- * The action „Löschen“, Entf and Backspace delete the selection and cancel such an action
- * (see {@link useDeleteAction}, which hands its answer to `handleChange` as well). The
- * action „Schnittpunkt“ joins two selected walls in their corner and cancels such an
- * action as well (see {@link useIntersectionAction}), also from the Pet Palette at an end
- * and from the context menu; the action „Bezugsseite“ switches the
- * Reference Side of the selected walls, after the same (see {@link useReferenceSideAction}).
+ * The Edit Actions of the selection, sub-tools of „Auswahl“, come from their list (see
+ * `EditActions.ts`, {@link useEditActions}) and start only under a tool that edits the
+ * selection ({@link ToolDescription.editsSelection}): from a click on a hotspot of the
+ * selection the first there, e.g. „Verschieben“ on the body, „Ecke verschieben“ at an end
+ * point of a wall's axis, „Wand teilen“ on its reference line, with the Pet Palette of all
+ * there beside that click (see {@link Tools.petPalette}); from their keys, e.g. Strg+E
+ * „Drehen“, Strg+M „Spiegeln“, Strg+U „Multiplizieren“, with a selection; and from the context
+ * menu, e.g. „Löschen“, „Bezugsseite“, „Schnittpunkt“. Escape, Rückgängig and choosing a tool
+ * cancel the one on. Strg while moving, rotating or mirroring makes a copy instead, Strg+Alt
+ * one per click until Escape („Kopie mit Strg“, see `Copying.ts`); the copies are selected
+ * afterwards. Entf and Backspace delete the selection (see `Deletion.ts`); the answers of
+ * the actions done at once go to `handleChange` as well.
  *
  * The action „Benutzerursprung setzen“ makes the next click, with every snap, the user
  * origin (Benutzerursprung), which goes to `onUserOriginChange` (see
- * {@link useUserOriginMode}); until then the clicks set nothing else, and Escape, before
+ * {@link useUserOriginAction}); until then the clicks set nothing else, and Escape, before
  * every other step, cancels it, like choosing a tool. „Benutzerursprung zurücksetzen“ hands
  * on `null`, the project zero point. Neither goes to the backend nor into the history.
  *
@@ -235,8 +179,8 @@ export interface Tools {
  * a component, it opens the context menu (see {@link useContextPick}).
  *
  * The infobox shows the fields of the tool on, then, with exactly one wall selected, its
- * thickness, height and Reference Side, and a change there cancels a begun mode first; with a
- * tool on that has Werkzeug-Voreinstellungen, those of the next wall instead (see
+ * thickness, height and Reference Side, and a change there cancels a begun Edit Action first;
+ * with a tool on that has Werkzeug-Voreinstellungen, those of the next wall instead (see
  * {@link useWallInfobox}). Strg+T opens the settings of the selection, without one the
  * Werkzeug-Voreinstellungen of the tool on, if it has some; with „Auswahl“ on there is nothing
  * to open, as in 3D.
@@ -264,7 +208,7 @@ export function useTools({
   cancelInputSignal: number;
   /**
    * The state of the input aids (Eingabehilfen), handed on unchanged to the wall tool,
-   * „Messen“ and the modes of „Auswahl“.
+   * „Messen“ and the Edit Actions of „Auswahl“.
    */
   aids: InputAids;
   /** Takes a new user origin (Benutzerursprung), `null` for the project zero point. */
@@ -304,84 +248,29 @@ export function useTools({
   );
   const within = (entityIds: readonly string[]): readonly string[] =>
     marked === null ? entityIds : entityIds.filter((id) => marked.has(id));
-  const userOrigin = useUserOriginMode({
+  const userOrigin = useUserOriginAction({
     walls: scene.walls,
     aids: tracked,
     onSet: onUserOriginChange,
   });
-  const startable = editable && !userOrigin.active;
-  const move = useMoveMode({
-    selection: selection.ids,
-    walls: scene.walls,
-    aids: tracked,
-    handleChange: finished,
-    onCopied: selection.selectNew,
-  });
-  const corner = useCornerMode({
-    selection: selection.ids,
-    walls: scene.walls,
-    aids: tracked,
-    handleChange: finished,
-  });
-  const split = useSplitMode({ walls: scene.walls, aids: tracked, handleChange: finished });
-  const offset = useOffsetMode({ walls: scene.walls, aids: tracked, handleChange: finished });
-  const splitLine = useSplitLineMode({
+  // The Edit Actions of the selection, which start only under a tool that edits it.
+  const {
+    edits,
+    petPalette,
+    closePetPalette,
+    contextMenu,
+    run: runEditAction,
+  } = useEditActions({
     selection,
     walls: scene.walls,
     aids: tracked,
-    onStart: () => cancelEdit(),
     handleChange: finished,
-    onSplit: selection.selectNew,
+    handleCommand: handleChange,
+    startable: editable && !userOrigin.active,
+    onOpenStoreyMove,
+    onOpenMultiply,
   });
-  const curve = useCurveMode({ walls: scene.walls, aids: tracked, handleChange: finished });
-  // Strg+E starts „Drehen“ with „Auswahl“ on, after cancelling what is begun.
-  const rotate = useRotateMode({
-    selection: selection.ids,
-    walls: scene.walls,
-    aids: tracked,
-    startable,
-    onStart: () => cancelEdit(),
-    handleChange: finished,
-    onCopied: selection.selectNew,
-  });
-  const raise = useRaiseMode({
-    selection: selection.ids,
-    handleChange: finished,
-    onCopied: selection.selectNew,
-  });
-  // Strg+M starts „Spiegeln“ with „Auswahl“ on, after cancelling what is begun.
-  const mirror = useMirrorMode({
-    selection: selection.ids,
-    walls: scene.walls,
-    aids: tracked,
-    startable,
-    onStart: () => cancelEdit(),
-    handleChange: finished,
-    onCopied: selection.selectNew,
-  });
-  // The action „Anpassen“ starts it with „Auswahl“ on, after cancelling what is begun.
-  const adjust = useAdjustMode({
-    selection: selection.ids,
-    walls: scene.walls,
-    startable,
-    onStart: () => cancelEdit(),
-    handleChange: finished,
-  });
-  // Strg+U and the Pet Palette open „Multiplizieren“ with „Auswahl“ on; OK starts the row
-  // in the mode of its action.
-  const startRow: StartRow = (multiplication, entityIds, from) =>
-    ({ move, rotate, mirror, raise })[multiplication.action].multiply(
-      multiplication,
-      entityIds,
-      from,
-    );
-  const multiply = useMultiplyCommand({
-    startable,
-    selection,
-    before: () => cancelEdit(),
-    onOpen: onOpenMultiply,
-    startRow,
-  });
+  const cancelEdit = edits.cancel;
 
   // Once the pointer has rested long enough on its snap point, the track keeps it.
   const keepAt = keptAt(track);
@@ -423,198 +312,6 @@ export function useTools({
     setTrack(EMPTY_TRACK);
     return keptPoints.length > 0;
   };
-  /**
-   * The modes a click on a hotspot of the selection starts; at most one is on, and its
-   * clicks are its points.
-   */
-  const modes: readonly EditMode[] = [
-    move,
-    rotate,
-    mirror,
-    corner,
-    split,
-    raise,
-    offset,
-    splitLine,
-    curve,
-    adjust,
-  ];
-  const editing = modes.find((mode) => mode.active);
-  const [palette, setPalette] = useState<OpenPalette | null>(null);
-  // The palette goes with the end of the action on, e.g. with Enter in the Eingabefeld.
-  const editingOn = editing !== undefined;
-  useEffect(() => {
-    if (!editingOn) {
-      setPalette(null);
-    }
-  }, [editingOn]);
-
-  /** Cancels a begun mode, the Pet Palette left open. Whether one was on. */
-  const cancelModes = () => modes.map((mode) => mode.cancel()).includes(true);
-
-  /** Cancels a begun mode, and closes the Pet Palette. Whether one was on. */
-  const cancelEdit = () => {
-    setPalette(null);
-    return cancelModes();
-  };
-
-  /**
-   * „Verschieben“ from the click on any hotspot as its reference point: like in ArchiCAD the
-   * Pet Palette offers it everywhere, e.g. to move a wall by its end onto another point.
-   */
-  const moving = {
-    name: "Verschieben",
-    shortcut: null,
-    refusal: () => null,
-    start: (pointer: ViewportPointer) => move.start(pointer),
-  };
-
-  /**
-   * „Schnittpunkt“ at an end of the selection: joins two selected walls at once, through
-   * the action below (see {@link useIntersectionAction}), which a choice in the palette runs.
-   */
-  const intersecting = {
-    name: "Schnittpunkt",
-    shortcut: null,
-    refusal: () => intersectionRefusal(selection.ids, scene.walls),
-    start: () => intersection.run(),
-  };
-
-  /** „Drehen“ (Strg+E) from the click on the body as its centre. */
-  const rotating = {
-    name: "Drehen",
-    shortcut: "Ctrl+E" as const,
-    refusal: () => null,
-    start: (pointer: ViewportPointer) => rotate.start(pointer),
-  };
-
-  /** „Spiegeln“ (Strg+M) from the click on the body as the first point of its axis. */
-  const mirroring = {
-    name: "Spiegeln",
-    shortcut: "Ctrl+M" as const,
-    refusal: () => null,
-    start: (pointer: ViewportPointer) => mirror.start(pointer),
-  };
-
-  /**
-   * „Multiplizieren“ (Strg+U), which opens its dialog; the click on the body is the first
-   * point of the row.
-   */
-  const multiplying = {
-    name: "Multiplizieren",
-    shortcut: "Ctrl+U" as const,
-    refusal: () => null,
-    start: (pointer: ViewportPointer) => multiply.open(pointer),
-  };
-
-  /** „Erhöhen“, which asks for the height difference at the click on the body. */
-  const raising = {
-    name: "Erhöhen",
-    shortcut: null,
-    refusal: () => null,
-    start: () => raise.start(),
-  };
-
-  /** The actions on each kind of hotspot, the one a click on it starts first. */
-  const hotspotActions: HotspotActions = {
-    endpoint: [
-      {
-        name: "Ecke verschieben",
-        shortcut: null,
-        refusal: () => null,
-        start: (_pointer, hotspot) => corner.start(hotspot),
-      },
-      moving,
-      {
-        name: "Anpassen",
-        shortcut: null,
-        refusal: () => adjustRefusal(selection.ids, scene.walls),
-        start: () => adjust.start(),
-      },
-      intersecting,
-    ],
-    referenceLine: [
-      {
-        name: "Wand teilen",
-        shortcut: null,
-        refusal: () => null,
-        start: (_pointer, hotspot) => split.start(hotspot),
-      },
-      moving,
-      {
-        name: "Teilen",
-        shortcut: null,
-        refusal: () => null,
-        start: (_pointer, hotspot) => splitLine.start(hotspot.point),
-      },
-      {
-        name: "Kante krümmen",
-        shortcut: null,
-        refusal: () => null,
-        start: (_pointer, hotspot) => curve.start(hotspot),
-      },
-    ],
-    body: [
-      moving,
-      rotating,
-      mirroring,
-      raising,
-      {
-        name: "Versetzen",
-        shortcut: null,
-        refusal: () =>
-          selection.ids.size === 1 ? null : "Nur eine Wand auf einmal lässt sich versetzen.",
-        start: (pointer, hotspot) => offset.start(pointer, hotspot),
-      },
-      multiplying,
-    ],
-  };
-
-  /**
-   * The entries of the open Pet Palette: the actions on its hotspot, from the click that
-   * opened it; choosing one cancels the one on and starts it from that click.
-   */
-  const petPalette =
-    palette === null
-      ? null
-      : offeredActions(hotspotActions, palette.pointer, palette.hotspot).map(
-          (offered, index): PetPaletteEntry => ({
-            name: offered.name,
-            shortcut: offered.shortcut,
-            possible: offered.possible,
-            reason: offered.reason,
-            active: index === palette.active,
-            choose: () => {
-              if (!offered.possible || index === palette.active) {
-                return;
-              }
-              cancelModes();
-              // An action done at once, like „Schnittpunkt“, closes the palette on starting.
-              setPalette({ ...palette, active: index });
-              offered.start();
-            },
-          }),
-        );
-
-  /** The Edit Actions as the tools see them. */
-  const edits: ToolEdits = {
-    editing,
-    onPointer: (pointer) => {
-      // The next click closes the Pet Palette; it opens anew if that click starts an action.
-      if (pointer.kind === "click") {
-        setPalette(null);
-      }
-      for (const mode of modes) {
-        mode.onPointer(pointer);
-      }
-    },
-    cancel: cancelEdit,
-    startAt: (pointer, hotspot) => {
-      const started = startHotspotAction(hotspotActions, pointer, hotspot);
-      setPalette({ pointer, hotspot, active: started ? 0 : null });
-    },
-  };
-
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
   const openSettings = (entityIds: readonly string[]) => {
     onOpenSettings({ tool: "wall", entityIds });
@@ -690,7 +387,7 @@ export function useTools({
   };
 
   /**
-   * Switches `next` on; what the tool switched off had begun is dropped. A begun mode ends
+   * Switches `next` on; what the tool switched off had begun is dropped. A begun Edit Action ends
    * with any choice, also of „Auswahl“ while it is on.
    */
   const switchTo = (next: ToolId) => {
@@ -765,7 +462,7 @@ export function useTools({
    * What Escape takes back, in this order: „Benutzerursprung setzen“; a tool laid over
    * another, back to that one, with the kept points of the track; the steps of the tool on;
    * that tool, back to „Auswahl“. Each says whether it did something. „Benutzerursprung
-   * setzen“ comes first, as a mode that takes every click, so Escape never leaves it on while
+   * setzen“ comes first, as an action that takes every click, so Escape never leaves it on while
    * it clears something else.
    */
   const escapeSteps: (() => boolean)[] = [
@@ -801,7 +498,7 @@ export function useTools({
     },
     // Escape closes the Pet Palette whichever step it takes back.
     Escape: () => {
-      setPalette(null);
+      closePetPalette();
       escapeSteps.some((step) => step());
     },
     // The settings of the selection; without one the presets of the active tool, which
@@ -815,21 +512,6 @@ export function useTools({
       }
     },
   });
-  const deletion = useDeleteAction({ selection, onDelete: cancelEdit, handleChange });
-  const intersection = useIntersectionAction({
-    selection,
-    walls: scene.walls,
-    onJoin: cancelEdit,
-    handleChange,
-  });
-  useStoreyMoveAction({ selection, before: cancelEdit, onOpen: onOpenStoreyMove });
-  const referenceSide = useReferenceSideAction({
-    selection,
-    walls: scene.walls,
-    onSwitch: cancelEdit,
-    handleChange,
-  });
-
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {
     for (const instance of instances) {
@@ -853,9 +535,7 @@ export function useTools({
     clearTrack,
     selecting: editable,
     selection,
-    deletion,
-    referenceSide,
-    intersection,
+    actions: contextMenu,
     openSettings,
     comparable,
     selectSame,
@@ -868,7 +548,7 @@ export function useTools({
     walls: scene.walls,
     wallTool: current.presets ?? null,
     onChange: cancelEdit,
-    switchReferenceSide: referenceSide.run,
+    switchReferenceSide: () => runEditAction(REFERENCE_SIDE_ACTION),
     handleChange,
   });
 

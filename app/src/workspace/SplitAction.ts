@@ -5,14 +5,30 @@ import { useBackend } from "../backend/BackendContext";
 import { PLANE_TOLERANCE, distance as distanceBetween } from "../plan/Plane";
 import { axisLength, footprint, onLineOfAxis } from "../plan/WallPlan";
 import { REFERENCE_LINE_PIXELS, type PreviewShape, type ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
 import type { HotspotOf } from "./HotspotActions";
-import type { InputAids } from "./InputAids";
+import type {
+  EditActionContext,
+  EditActionDescription,
+  EditActionInstance,
+  HotspotClick,
+} from "./EditActions";
 import { roundToMillimetres } from "./Millimetres";
 import { drawingAid, type ConnectedPoint } from "./DrawingAid";
 
-/** What the mode „Wand teilen“ gives the tools of the floor plan. */
-export interface SplitMode {
+/**
+ * The Edit Action „Wand teilen“, on the reference line of the selection, where a click starts
+ * it at once (see {@link useSplitAction}).
+ */
+export const SPLIT_ACTION: EditActionDescription = {
+  id: "split",
+  name: "Wand teilen",
+  shortcut: null,
+  hotspots: ["referenceLine"],
+  use: useSplitAction,
+};
+
+/** What the Edit Action „Wand teilen“ gives the tools of the floor plan. */
+export interface SplitAction extends EditActionInstance {
   /** Whether a split is on: from the new point until its target or until it is cancelled. */
   readonly active: boolean;
   /**
@@ -24,10 +40,10 @@ export interface SplitMode {
   readonly hint: string | null;
   /**
    * A click on the reference line of a selected wall: sets a new point there. The reference
-   * line of a wall not in the scene starts nothing.
+   * line of a wall not in the scene, another hotspot and no click start nothing.
    */
-  readonly start: (hotspot: HotspotOf<"referenceLine">) => void;
-  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  readonly start: (from: HotspotClick | null) => void;
+  /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a split; the selection stays. Whether one was on. */
   readonly cancel: () => boolean;
@@ -40,7 +56,7 @@ interface NewPoint {
 }
 
 /**
- * The mode „Wand teilen“ on the walls `walls` of a view, outside the viewport: like in
+ * The Edit Action „Wand teilen“ on the walls `walls` of a view, outside the viewport: like in
  * ArchiCAD, a click on the reference line of a selected wall sets a new point there, projected
  * onto the line and to the millimetre from its start, and the next click is its new place
  * („Neue Lage des Punkts klicken, Escape bricht ab.“, with both halves of the wall as preview,
@@ -50,21 +66,12 @@ interface NewPoint {
  * it. Only a target beside the line of the axis makes a new corner and splits the wall
  * through `BackendClient` into two walls; a target on the line, which is within the strip of
  * the reference line on the screen ({@link REFERENCE_LINE_PIXELS}, also beyond its ends),
- * Escape and any other cancel change nothing. Afterwards the mode is off and the selection stays. The answer of the
- * backend goes to `handleChange`, which shows the message of a split the kernel blocks or of
- * an error. When the mode is started and the keys are up to the tools of the floor plan (see
- * `useTools`).
+ * Escape and any other cancel change nothing. Afterwards the Edit Action is off and the
+ * selection stays. The answer of the backend goes to `handleChange`, which shows the message
+ * of a split the kernel blocks or of an error. When it is started and the keys are up to the
+ * tools of the floor plan (see `useEditActions`).
  */
-export function useSplitMode({
-  walls,
-  aids,
-  handleChange,
-}: {
-  walls: readonly SceneWall[];
-  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
-  aids: InputAids;
-  handleChange: ChangeHandler;
-}): SplitMode {
+function useSplitAction({ walls, aids, handleChange }: EditActionContext): SplitAction {
   const backend = useBackend();
   // The new point being placed; `null` without a split.
   const [point, setPoint] = useState<NewPoint | null>(null);
@@ -147,7 +154,18 @@ export function useSplitMode({
   }, [point, target, aidPreview]);
 
   const hint = active ? "Neue Lage des Punkts klicken, Escape bricht ab." : null;
-  return { active, preview, hint, start, onPointer, cancel };
+  return {
+    active,
+    preview,
+    hint,
+    start: (from) => {
+      if (from?.hotspot.kind === "referenceLine") {
+        start(from.hotspot);
+      }
+    },
+    onPointer,
+    cancel,
+  };
 }
 
 /** The point of the axis of `wall` at `distance` from its start. */

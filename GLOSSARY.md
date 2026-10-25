@@ -239,6 +239,10 @@ _Avoid_: Kontextmenü, Quickswitch
 Feste Liste aller Werkzeuge eines Grundrisses (*Auswahl*, *Wand*, *Messen*, *Markierungsbereich*) in der Reihenfolge der Werkzeugleiste. Jedes Werkzeug ist eine Beschreibung (Kennung, Aktion mit Name, Symbol und Titel, Kürzel) mit einer Instanz für Vorschau, Hinweis, Feld am Zeiger, Live-Anzeige, Palette, Infobox, Klick, Doppelklick, Ziehen und Escape; der Werkzeug-Hook verteilt nur auf das aktive Werkzeug. Ein neues Werkzeug ist eine Datei und ein Eintrag in der Liste.
 _Avoid_: Werkzeugliste, Tool-Switch
 
+**Edit Action**:
+Bearbeiten-Befehl auf der Auswahl im Grundriss (*Verschieben*, *Drehen*, *Spiegeln*, *Ecke verschieben*, *Wand teilen*, *Teilen*, *Versetzen*, *Kante krümmen*, *Erhöhen*, *Anpassen*, *Multiplizieren*, *Schnittpunkt*, *Löschen*, *Bezugsseite*, *Auf Geschoss*), ein Unterwerkzeug der *Auswahl*. Jede ist eine Beschreibung (Name, Kürzel, Hotspot-Arten, an denen sie startet, Ablehnung abhängig von Auswahl und Bauteilen, Multiplizieren, Kontextmenü) in einer festen Liste; Pet Palette, Kontextmenü, Kürzel, Escape und die Aktionen von *Multiplizieren* leiten sich aus der Liste ab. Höchstens eine läuft, ihre Klicks sind ihre Punkte. Ein neuer Bearbeiten-Befehl ist eine Datei und ein Eintrag in der Liste.
+_Avoid_: Mode, Modus (das ist der AI Interaction Mode), Bearbeitungsmodus
+
 **Marquee (Markierungsbereich)**:
 Bereich, der das Bearbeiten und die 3D-Darstellung auf seinen Inhalt begrenzt.
 _Avoid_: Auswahlrechteck, Selection

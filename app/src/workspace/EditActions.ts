@@ -1,0 +1,421 @@
+/**
+ * The Edit Actions: the actions on the selection of „Auswahl“ (Verschieben, Drehen, Ecke
+ * verschieben, Löschen, …), sub-tools of every tool that edits the selection (see
+ * `ToolDescription.editsSelection`). Each is an {@link EditActionDescription} in its own
+ * file, with an entry in the fixed list {@link EDIT_ACTIONS}; its `use` gives its
+ * {@link EditActionInstance} for a render. From the list come the Pet Palette on each kind of
+ * hotspot ({@link petPaletteActions}), the entries of the context menu
+ * ({@link contextMenuActions}), the keys, the tables of „Multiplizieren“
+ * ({@link MULTIPLY_ACTIONS}) and what Escape cancels; {@link useEditActions} is the frame
+ * around them for the tool hook: when one may start and how the one on is cancelled. A new
+ * Edit Action is a file with its description and an entry here.
+ */
+
+import { useEffect, useState } from "react";
+
+import type { SceneWall } from "../backend/BackendClient";
+import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
+import type { ViewportHotspot, ViewportPointer } from "../viewport";
+import { ADJUST_ACTION } from "./AdjustAction";
+import type { ChangeHandler } from "./Changes";
+import type { ContextMenuItem } from "./ContextMenu";
+import { CORNER_ACTION } from "./CornerAction";
+import { INTERSECTION_ACTION } from "./CornerJoin";
+import { CURVE_ACTION } from "./CurveAction";
+import { DELETE_ACTION } from "./Deletion";
+import type { HotspotKind } from "./HotspotActions";
+import type { InputAids } from "./InputAids";
+import { MIRROR_ACTION } from "./MirrorAction";
+import { MOVE_ACTION } from "./MoveAction";
+import { MULTIPLY_ACTION } from "./MultiplyAction";
+import type { MultiplyTarget } from "./MultiplyDialog";
+import type { MultiplyAction, MultiplyMethod, StartRow } from "./Multiplying";
+import { OFFSET_ACTION } from "./OffsetAction";
+import type { PetPaletteEntry } from "./PetPalette";
+import { RAISE_ACTION } from "./RaiseAction";
+import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
+import { ROTATE_ACTION } from "./RotateAction";
+import type { Selection } from "./Selection";
+import { SPLIT_ACTION } from "./SplitAction";
+import { SPLIT_LINE_ACTION } from "./SplitLineAction";
+import { STOREY_MOVE_ACTION, type StoreyMoveTarget } from "./StoreyMoveDialog";
+import type { EditAction, ToolEdits } from "./ToolRegistry";
+
+/**
+ * The Edit Actions in their order, which is the order of the Pet Palette on each kind of
+ * hotspot (the first on a kind is the one a click there starts at once) and of the context
+ * menu; their actions among the commands of the topbar keep their own order
+ * ({@link EditActionDescription.topbarOrder}).
+ */
+export const EDIT_ACTIONS: readonly EditActionDescription[] = [
+  CORNER_ACTION,
+  SPLIT_ACTION,
+  MOVE_ACTION,
+  ROTATE_ACTION,
+  MIRROR_ACTION,
+  RAISE_ACTION,
+  OFFSET_ACTION,
+  MULTIPLY_ACTION,
+  SPLIT_LINE_ACTION,
+  CURVE_ACTION,
+  ADJUST_ACTION,
+  DELETE_ACTION,
+  REFERENCE_SIDE_ACTION,
+  INTERSECTION_ACTION,
+  STOREY_MOVE_ACTION,
+];
+
+/**
+ * An Edit Action of the list: its name and key as the Pet Palette shows them, the kinds of
+ * hotspot it starts at, why it is refused for a selection, whether it lays out a row of
+ * „Multiplizieren“ and stands in the context menu, and `use`, a hook that gives its
+ * {@link EditActionInstance} with `context` for every render.
+ */
+export interface EditActionDescription {
+  readonly id: string;
+  /** Its name in the Pet Palette and the context menu, e.g. „Verschieben“. */
+  readonly name: string;
+  /**
+   * The key that starts it, while it may start (see {@link EditActionContext.startable}),
+   * with a selection it does not refuse, e.g. `"Ctrl+E"`; the Pet Palette shows it. `null`
+   * without one.
+   */
+  readonly shortcut: KeyCombination | null;
+  /** The kinds of hotspot of a selected component whose Pet Palette offers it. */
+  readonly hotspots: readonly HotspotKind[];
+  /**
+   * Why it is not possible on `selection` among `walls`, e.g. „Nur eine Wand auf einmal lässt
+   * sich versetzen.“; `null` or missing if it is.
+   */
+  readonly refusal?: (
+    selection: ReadonlySet<string>,
+    walls: readonly SceneWall[],
+  ) => string | null;
+  /** The action of „Multiplizieren“ whose row it lays out (see {@link EditActionInstance.multiply}). */
+  readonly multiply?: MultiplyAction;
+  /** Whether the context menu of the selection offers it, greyed out where it is refused. */
+  readonly contextMenu?: boolean;
+  /**
+   * Where its own action, which its `use` offers among the commands of the topbar, stands
+   * there among those of the other Edit Actions, the lowest first; missing without one.
+   */
+  readonly topbarOrder?: number;
+  readonly use: (context: EditActionContext) => EditActionInstance;
+}
+
+/** A click on a hotspot of the selection, from which an Edit Action starts. */
+export interface HotspotClick {
+  readonly pointer: ViewportPointer;
+  readonly hotspot: ViewportHotspot;
+}
+
+/**
+ * An Edit Action for one render, from {@link EditActionDescription.use}: what the tools show
+ * of it while it is on ({@link EditAction}), how it starts and how it lays out a row.
+ */
+export interface EditActionInstance extends EditAction {
+  /**
+   * Starts it: from a click on a hotspot of the selection (the Pet Palette), or `null` from
+   * its key, its entry in the context menu or another place. An action done at once, e.g.
+   * „Löschen“, does it here.
+   */
+  readonly start: (from: HotspotClick | null) => void;
+  /** The row of „Multiplizieren“ of its action (see {@link EditActionDescription.multiply}). */
+  readonly multiply?: StartRow;
+}
+
+/** What an Edit Action gets for its {@link EditActionDescription.use}. */
+export interface EditActionContext {
+  /** The selection of the view. */
+  readonly selection: Selection;
+  /** The walls of the Storey of the view, which the points snap to. */
+  readonly walls: readonly SceneWall[];
+  /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
+  readonly aids: InputAids;
+  /** Takes the answer of the backend to its change, the end of a tool, which clears the track. */
+  readonly handleChange: ChangeHandler;
+  /** Takes the answer of the backend to a command done at once, e.g. „Löschen“; the track stays. */
+  readonly handleCommand: ChangeHandler;
+  /**
+   * Whether it may start now from its key or its action: under a tool that edits the
+   * selection, without „Benutzerursprung setzen“.
+   */
+  readonly startable: boolean;
+  /** Cancels the Edit Action on and closes the Pet Palette, before this one starts. */
+  readonly before: () => void;
+  /** Starts the row of „Multiplizieren“ in the Edit Action of its action. */
+  readonly startRow: StartRow;
+  /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
+  readonly onOpenStoreyMove: (target: StoreyMoveTarget) => void;
+  /** Takes what OK in the dialog „Multiplizieren“ starts, before it opens. */
+  readonly onOpenMultiply: (target: MultiplyTarget) => void;
+}
+
+/** An Edit Action of the list offered for a selection, and why it is refused (`null` if not). */
+export interface OfferedEditAction {
+  readonly action: EditActionDescription;
+  readonly reason: string | null;
+}
+
+/** `actions` offered for `selection` among `walls`. */
+function offered(
+  actions: readonly EditActionDescription[],
+  selection: ReadonlySet<string>,
+  walls: readonly SceneWall[],
+): readonly OfferedEditAction[] {
+  return actions.map((action) => ({ action, reason: action.refusal?.(selection, walls) ?? null }));
+}
+
+/**
+ * What the Pet Palette offers on a hotspot of the kind `kind` of `selection` among `walls`:
+ * the Edit Actions of `actions` (default {@link EDIT_ACTIONS}) that start there, in their
+ * order, the one a click there starts at once first.
+ */
+export function petPaletteActions(
+  kind: HotspotKind,
+  selection: ReadonlySet<string>,
+  walls: readonly SceneWall[],
+  actions: readonly EditActionDescription[] = EDIT_ACTIONS,
+): readonly OfferedEditAction[] {
+  return offered(
+    actions.filter((action) => action.hotspots.includes(kind)),
+    selection,
+    walls,
+  );
+}
+
+/**
+ * What the context menu offers for `selection` among `walls`, before its other entries: the
+ * Edit Actions of `actions` (default {@link EDIT_ACTIONS}) with
+ * {@link EditActionDescription.contextMenu}, in their order.
+ */
+export function contextMenuActions(
+  selection: ReadonlySet<string>,
+  walls: readonly SceneWall[],
+  actions: readonly EditActionDescription[] = EDIT_ACTIONS,
+): readonly OfferedEditAction[] {
+  return offered(
+    actions.filter((action) => action.contextMenu === true),
+    selection,
+    walls,
+  );
+}
+
+/**
+ * The actions of the dialog „Multiplizieren“ with their labels, in its order: the Edit Actions
+ * that multiply (see {@link EditActionDescription.multiply}), with their names.
+ */
+export const MULTIPLY_ACTIONS: readonly {
+  readonly value: MultiplyAction;
+  readonly label: string;
+}[] = EDIT_ACTIONS.flatMap((action) =>
+  action.multiply === undefined ? [] : [{ value: action.multiply, label: action.name }],
+);
+
+/** The methods of the dialog „Multiplizieren“ with their labels, in its order. */
+export const MULTIPLY_METHODS: readonly {
+  readonly value: MultiplyMethod;
+  readonly label: string;
+}[] = [
+  { value: "spacing", label: "Abstand" },
+  { value: "distribute", label: "Verteilen" },
+  { value: "fill", label: "Füllen" },
+];
+
+/**
+ * The order in which {@link useEditActions} calls the `use` of each: that of
+ * {@link EDIT_ACTIONS}, but those with an action in the topbar last, by
+ * {@link EditActionDescription.topbarOrder}, since actions stand in the order first offered.
+ * It never changes, so the rules of hooks hold.
+ */
+const USE_ORDER: readonly EditActionDescription[] = [...EDIT_ACTIONS].sort(
+  (first, second) => (first.topbarOrder ?? 0) - (second.topbarOrder ?? 0),
+);
+
+/**
+ * The Pet Palette open: the click on the hotspot that opened it, and which of the actions
+ * there is on, `null` for none.
+ */
+interface OpenPalette {
+  readonly click: HotspotClick;
+  readonly active: number | null;
+}
+
+/** What the frame of the Edit Actions gives the tool hook. */
+export interface EditActions {
+  /** The Edit Actions as the tools see them. */
+  readonly edits: ToolEdits;
+  /**
+   * The entries of the Pet Palette while it is open, beside the click on a hotspot of the
+   * selection that opened it; `null` while it is closed.
+   */
+  readonly petPalette: readonly PetPaletteEntry[] | null;
+  /** Closes the Pet Palette, e.g. with every Escape; the Edit Action on goes on. */
+  readonly closePetPalette: () => void;
+  /** The Edit Actions of the context menu for the selection (see {@link contextMenuActions}). */
+  readonly contextMenu: readonly ContextMenuItem[];
+  /** Starts `action` without a click, e.g. „Bezugsseite“ from the infobox. */
+  readonly run: (action: EditActionDescription) => void;
+}
+
+/**
+ * The frame of the Edit Actions of {@link EDIT_ACTIONS} on `selection` of a view: it calls
+ * the `use` of every one on every render, in a fixed order (see {@link USE_ORDER}); at most
+ * one is on, and its clicks are its points.
+ *
+ * When one starts: a click on a hotspot of the selection (see {@link ToolEdits.startAt})
+ * starts the first there, unless it is refused, and opens the Pet Palette beside it with
+ * all there (see {@link petPaletteActions}); choosing another there cancels the one on and
+ * starts it from the same click. Its key starts one while `startable` with a selection it
+ * does not refuse, after cancelling the one on; so does its entry in the context menu (see
+ * {@link contextMenuActions}), greyed out where it is refused. How they are cancelled:
+ * {@link ToolEdits.cancel} cancels every one and closes the Pet Palette, which closes as
+ * well with the next click in the plan and the end of the action on. A row of
+ * „Multiplizieren“ starts in the Edit Action of its action (see
+ * {@link EditActionDescription.multiply}).
+ *
+ * `handleChange`, `handleCommand`, the walls, the input aids and the dialogs go to every one
+ * in its {@link EditActionContext}.
+ */
+export function useEditActions({
+  selection,
+  walls,
+  aids,
+  handleChange,
+  handleCommand,
+  startable,
+  onOpenStoreyMove,
+  onOpenMultiply,
+}: Omit<EditActionContext, "before" | "startRow">): EditActions {
+  const [palette, setPalette] = useState<OpenPalette | null>(null);
+
+  // The instances in the order of the list, whatever the order of the calls.
+  const instances: EditActionInstance[] = new Array(EDIT_ACTIONS.length);
+  const context: EditActionContext = {
+    selection,
+    walls,
+    aids,
+    handleChange,
+    handleCommand,
+    startable,
+    before: () => cancel(),
+    startRow: (multiplication, entityIds, from) =>
+      instances[
+        EDIT_ACTIONS.findIndex((action) => action.multiply === multiplication.action)
+      ]?.multiply?.(multiplication, entityIds, from),
+    onOpenStoreyMove,
+    onOpenMultiply,
+  };
+  for (const action of USE_ORDER) {
+    instances[EDIT_ACTIONS.indexOf(action)] = action.use(context);
+  }
+  const instanceOf = (action: EditActionDescription) => instances[EDIT_ACTIONS.indexOf(action)];
+
+  const editing = instances.find((instance) => instance.active);
+  // The palette goes with the end of the action on, e.g. with Enter in the Eingabefeld.
+  const editingOn = editing !== undefined;
+  useEffect(() => {
+    if (!editingOn) {
+      setPalette(null);
+    }
+  }, [editingOn]);
+
+  /** Cancels a begun Edit Action, the Pet Palette left open. Whether one was on. */
+  const cancelAll = () => instances.map((instance) => instance.cancel()).includes(true);
+
+  /** Cancels a begun Edit Action, and closes the Pet Palette. Whether one was on. */
+  const cancel = () => {
+    setPalette(null);
+    return cancelAll();
+  };
+
+  /** Starts `action` without a click, after cancelling the one on. */
+  const startAlone = (action: EditActionDescription) => {
+    cancel();
+    instanceOf(action).start(null);
+  };
+
+  const keys: Shortcuts = Object.fromEntries(
+    EDIT_ACTIONS.flatMap((action) =>
+      action.shortcut === null
+        ? []
+        : [
+            [
+              action.shortcut,
+              () => {
+                if (
+                  startable &&
+                  selection.ids.size > 0 &&
+                  (action.refusal?.(selection.ids, walls) ?? null) === null
+                ) {
+                  startAlone(action);
+                }
+              },
+            ],
+          ],
+    ),
+  );
+  useShortcuts(keys);
+
+  /**
+   * The entries of the open Pet Palette: the actions on its hotspot, from the click that
+   * opened it; choosing one cancels the one on and starts it from that click.
+   */
+  const petPalette =
+    palette === null
+      ? null
+      : petPaletteActions(palette.click.hotspot.kind, selection.ids, walls).map(
+          ({ action, reason }, index): PetPaletteEntry => ({
+            name: action.name,
+            shortcut: action.shortcut,
+            possible: reason === null,
+            reason,
+            active: index === palette.active,
+            choose: () => {
+              if (reason !== null || index === palette.active) {
+                return;
+              }
+              cancelAll();
+              // An action done at once, like „Schnittpunkt“, closes the palette on starting.
+              setPalette({ ...palette, active: index });
+              instanceOf(action).start(palette.click);
+            },
+          }),
+        );
+
+  const edits: ToolEdits = {
+    editing,
+    onPointer: (pointer) => {
+      // The next click closes the Pet Palette; it opens anew if that click starts an action.
+      if (pointer.kind === "click") {
+        setPalette(null);
+      }
+      for (const instance of instances) {
+        instance.onPointer(pointer);
+      }
+    },
+    cancel,
+    startAt: (pointer, hotspot) => {
+      const click = { pointer, hotspot };
+      const [first] = petPaletteActions(hotspot.kind, selection.ids, walls);
+      const started = first !== undefined && first.reason === null;
+      if (started) {
+        instanceOf(first.action).start(click);
+      }
+      setPalette({ click, active: started ? 0 : null });
+    },
+  };
+
+  return {
+    edits,
+    petPalette,
+    closePetPalette: () => setPalette(null),
+    contextMenu: contextMenuActions(selection.ids, walls).map(({ action, reason }) => ({
+      id: action.id,
+      label: action.name,
+      disabled: reason !== null,
+      run: () => startAlone(action),
+    })),
+    run: (action) => instanceOf(action).start(null),
+  };
+}

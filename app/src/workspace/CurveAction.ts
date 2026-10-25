@@ -15,15 +15,31 @@ import {
   type ViewportPointer,
 } from "../viewport";
 import { PLANE_TOLERANCE } from "../plan/Plane";
-import type { ChangeHandler } from "./Changes";
 import { drawingAid } from "./DrawingAid";
 import type { HotspotOf } from "./HotspotActions";
-import type { InputAids } from "./InputAids";
+import type {
+  EditActionContext,
+  EditActionDescription,
+  EditActionInstance,
+  HotspotClick,
+} from "./EditActions";
 import { usePointerField, type PointerField } from "./PointerField";
 import { angleText, lengthWithSymbol, useUnits } from "./Units";
 
-/** What the mode „Kante krümmen“ gives the tools of the floor plan. */
-export interface CurveMode {
+/**
+ * The Edit Action „Kante krümmen“, on the reference line of the selection (see
+ * {@link useCurveAction}).
+ */
+export const CURVE_ACTION: EditActionDescription = {
+  id: "curve",
+  name: "Kante krümmen",
+  shortcut: null,
+  hotspots: ["referenceLine"],
+  use: useCurveAction,
+};
+
+/** What the Edit Action „Kante krümmen“ gives the tools of the floor plan. */
+export interface CurveAction extends EditActionInstance {
   /** Whether a bend is on: from its start until its point or until it is cancelled. */
   readonly active: boolean;
   /**
@@ -43,11 +59,11 @@ export interface CurveMode {
   /** While a bend is on and its point is typed, the Eingabefeld am Zeiger; `null` otherwise. */
   readonly field: PointerField | null;
   /**
-   * Starts a bend of the wall whose reference line the click `hotspot` hit; the reference
-   * line of a wall not in the scene starts nothing.
+   * Starts a bend of the wall whose reference line the click hit; the reference line of a
+   * wall not in the scene, another hotspot and no click start nothing.
    */
-  readonly start: (hotspot: HotspotOf<"referenceLine">) => void;
-  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  readonly start: (from: HotspotClick | null) => void;
+  /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a bend; the selection stays. Whether one was on. */
   readonly cancel: () => boolean;
@@ -60,12 +76,12 @@ interface Bend {
 }
 
 /**
- * The mode „Kante krümmen“ on the walls `walls` of a view, outside the viewport: like in
+ * The Edit Action „Kante krümmen“ on the walls `walls` of a view, outside the viewport: like in
  * ArchiCAD, chosen in the Pet Palette on the reference line of a selected wall, the next click
  * is the point the arc of the wall runs through, set by the drawing aid among `walls` (see
  * {@link drawingAid}), so that it snaps e.g. onto the centre of an arc wall („Punkt klicken,
  * durch den der Bogen gehen soll, Escape bricht ab.“, with the wall on the arc through the
- * pointer as preview and radius and arc angle in {@link CurveMode.live}, → click). The wall
+ * pointer as preview and radius and arc angle in {@link CurveAction.live}, → click). The wall
  * keeps its ends; the click bends it through `BackendClient`. The point goes out from the
  * click on the reference line that started the bend: the drawing aid measures from there, and
  * typing a length (and an angle) or coordinates opens the Eingabefeld am Zeiger for it (see
@@ -73,21 +89,12 @@ interface Bend {
  * point within the strip of the reference line on the screen ({@link REFERENCE_LINE_PIXELS})
  * around the chord between the ends lies on the chord and makes the wall straight, a typed
  * one only exactly on it; one on the line of the axis beyond its ends, Escape and any other
- * cancel change nothing. Afterwards the mode is off and the
+ * cancel change nothing. Afterwards the Edit Action is off and the
  * selection stays. The answer of the backend goes to `handleChange`, which shows the message
- * of a bend the kernel blocks or of an error. When the mode is started and the keys are up to
- * the tools of the floor plan (see `useTools`).
+ * of a bend the kernel blocks or of an error. When it is started and the keys are up to the
+ * tools of the floor plan (see `useEditActions`).
  */
-export function useCurveMode({
-  walls,
-  aids,
-  handleChange,
-}: {
-  walls: readonly SceneWall[];
-  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
-  aids: InputAids;
-  handleChange: ChangeHandler;
-}): CurveMode {
+function useCurveAction({ walls, aids, handleChange }: EditActionContext): CurveAction {
   const backend = useBackend();
   const units = useUnits();
   // The wall being bent and the click on its reference line that started the bend; `null`
@@ -207,7 +214,11 @@ export function useCurveMode({
     hint,
     live: active ? live : null,
     field: typing.field,
-    start,
+    start: (from) => {
+      if (from?.hotspot.kind === "referenceLine") {
+        start(from.hotspot);
+      }
+    },
     onPointer,
     cancel,
   };

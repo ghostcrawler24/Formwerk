@@ -1,9 +1,16 @@
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
-import type { OfferedAction } from "./HotspotActions";
 import "./PetPalette.css";
 
-/** An entry of the {@link PetPalette}: an action offered on the hotspot clicked. */
-export interface PetPaletteEntry extends Omit<OfferedAction, "start"> {
+/** An entry of the {@link PetPalette}: an Edit Action offered on the hotspot clicked. */
+export interface PetPaletteEntry {
+  /** Its name, e.g. „Verschieben“. */
+  readonly name: string;
+  /** The key combination that starts it, e.g. `"Ctrl+E"`; `null` without one. */
+  readonly shortcut: KeyCombination | null;
+  /** Whether the action is possible on the hotspot with the selection. */
+  readonly possible: boolean;
+  /** Why it is not possible; `null` if it is. */
+  readonly reason: string | null;
   /** Whether it is the action on, which the palette shows highlighted. */
   readonly active: boolean;
   /**

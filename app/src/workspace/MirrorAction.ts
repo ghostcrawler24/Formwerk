@@ -1,20 +1,36 @@
 import { useMemo, useState } from "react";
 
-import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
 import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
-import type { InputAids } from "./InputAids";
+import type {
+  EditActionContext,
+  EditActionDescription,
+  EditActionInstance,
+  HotspotClick,
+} from "./EditActions";
 import { useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField } from "./PointerField";
 import { endTransformation } from "./Transforming";
 import { useUnits } from "./Units";
 
-/** What the mode „Spiegeln“ gives the tools of the floor plan. */
-export interface MirrorMode {
+/**
+ * The Edit Action „Spiegeln“ (Strg+M), on the body of the selection, the click there the first
+ * point of its axis (see {@link useMirrorAction}); it lays out the rows of „Multiplizieren“
+ * with Spiegeln.
+ */
+export const MIRROR_ACTION: EditActionDescription = {
+  id: "mirror",
+  name: "Spiegeln",
+  shortcut: "Ctrl+M",
+  hotspots: ["body"],
+  multiply: "mirror",
+  use: useMirrorAction,
+};
+
+/** What the Edit Action „Spiegeln“ gives the tools of the floor plan. */
+export interface MirrorAction extends EditActionInstance {
   /** Whether a mirroring is on: from its start until the second point of the axis or a cancel. */
   readonly active: boolean;
   /**
@@ -32,15 +48,16 @@ export interface MirrorMode {
   /**
    * „Spiegeln“ from the Pet Palette: the click on the selection that opened it, as the
    * drawing aid sets it, is the first point of the axis; the next click is the second.
+   * Without a click (Strg+M) the next two clicks are the axis.
    */
-  readonly start: (first: ViewportPointer) => void;
+  readonly start: (from: HotspotClick | null) => void;
   /**
    * „Multiplizieren“ with Spiegeln after its dialog: a mirroring of `entityIds` whose
    * second point makes the one mirrored copy of the row instead, from the click `from` as
    * the first point, or from the next click without one.
    */
   readonly multiply: StartRow;
-  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a mirroring; the selection stays. Whether one was on. */
   readonly cancel: () => boolean;
@@ -55,51 +72,37 @@ type Phase =
   | { readonly step: "second"; readonly first: ProjectPoint };
 
 /**
- * The mode „Spiegeln“ on the selection `selection` of a view, like in ArchiCAD: Strg+M
- * (while `startable`, with a selection) starts it, and two clicks set the axis of the
+ * The Edit Action „Spiegeln“ on the selection `selection` of a view, like in ArchiCAD: Strg+M
+ * (see `useEditActions`) starts it, and two clicks set the axis of the
  * mirror image („Ersten Punkt der Spiegelachse klicken“, „Zweiten Punkt der Spiegelachse
  * klicken“, each with „Escape bricht ab.“); from the Pet Palette (see
- * {@link MirrorMode.start}) the click on the selection is the first point. Both points are
+ * {@link MirrorAction.start}) the click on the selection is the first point. Both points are
  * set by the drawing aid among `walls` (see {@link drawingAid}), with every snap, the second
  * from the first, so Shift snaps the axis onto the angle list. Typing a digit opens the
  * tracker from the first point (see {@link usePointerField}), and Enter takes the typed
  * point as the second. The second click mirrors the selected components through
  * `BackendClient` at the axis, in the change „Transformieren“ without copies; a second
  * point on the first sets no axis. The preview shows the axis and the outlines mirrored.
- * The answer of the backend goes to `handleChange`. `onStart` runs before Strg+M starts it,
- * e.g. to cancel another mode.
+ * The answer of the backend goes to `handleChange`.
  *
  * „Kopie mit Strg“ (see {@link useCopying}): after Strg the second click makes a mirrored
  * copy of the selection instead (the change „Transformieren“ with one copy, the Undo Step
  * „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each second point makes one
- * more, at an axis from the same first point, until Escape. The mode mirrors or copies the
+ * more, at an axis from the same first point, until Escape. It mirrors or copies the
  * components selected when it started.
  *
- * „Multiplizieren“ (see {@link MirrorMode.multiply}): after the dialog the first point is the
+ * „Multiplizieren“ (see {@link MirrorAction.multiply}): after the dialog the first point is the
  * click on the Pet Palette or, after Strg+U, the next click; the second point makes one
  * mirrored copy, in the change „Multiplizieren“, the copy to `onCopied`.
  */
-export function useMirrorMode({
+function useMirrorAction({
   selection,
   walls,
   aids,
-  startable,
-  onStart,
   handleChange,
-  onCopied,
-}: {
-  selection: ReadonlySet<string>;
-  /** The walls of the Storey, which the points snap to. */
-  walls: readonly SceneWall[];
-  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
-  aids: InputAids;
-  /** Whether Strg+M may start a mirroring now, e.g. with „Auswahl“ on. */
-  startable: boolean;
-  onStart: () => void;
-  handleChange: ChangeHandler;
-  /** Takes the IDs of the copies of an accepted copy, e.g. to select them. */
-  onCopied: (entityIds: readonly string[]) => void;
-}): MirrorMode {
+}: EditActionContext): MirrorAction {
+  // The copies are selected afterwards.
+  const onCopied = selection.selectNew;
   const backend = useBackend();
   const units = useUnits();
   const [phase, setPhase] = useState<Phase | null>(null);
@@ -126,11 +129,18 @@ export function useMirrorMode({
     copying.reset();
     return active;
   };
-  const start = (event: ViewportPointer) => {
-    const { point } = drawingAid({ pointer: event, walls, aids }).point;
-    setPhase({ step: "second", first: point });
-    setPointer(point);
-    setSubjects([...selection]);
+  const start = (from: HotspotClick | null) => {
+    if (from === null) {
+      setPointer(null);
+      setAidPreview([]);
+      setLive(null);
+      setPhase({ step: "first" });
+    } else {
+      const { point } = drawingAid({ pointer: from.pointer, walls, aids }).point;
+      setPhase({ step: "second", first: point });
+      setPointer(point);
+    }
+    setSubjects([...selection.ids]);
   };
   const multiply: StartRow = (row, entityIds, from) => {
     const point = from === null ? null : drawingAid({ pointer: from, walls, aids }).point.point;
@@ -141,19 +151,6 @@ export function useMirrorMode({
     setPointer(point);
     setPhase(point === null ? { step: "first" } : { step: "second", first: point });
   };
-  useShortcuts({
-    "Ctrl+M": () => {
-      if (!startable || selection.size === 0) {
-        return;
-      }
-      onStart();
-      setPointer(null);
-      setAidPreview([]);
-      setLive(null);
-      setPhase({ step: "first" });
-      setSubjects([...selection]);
-    },
-  });
 
   async function mirror(entityIds: string[], from: ProjectPoint, to: ProjectPoint): Promise<void> {
     handleChange(
@@ -173,7 +170,7 @@ export function useMirrorMode({
 
   /**
    * Ends the mirroring at the axis from `from` to `to`, or copies at it; equal points set no
-   * axis. With a copy per click, the mode stays on.
+   * axis. With a copy per click, the Edit Action stays on.
    */
   const finish = (from: ProjectPoint, to: ProjectPoint) => {
     if (from.x === to.x && from.y === to.y) {

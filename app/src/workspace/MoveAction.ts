@@ -1,20 +1,37 @@
 import { useMemo, useState } from "react";
 
-import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
 import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
-import type { InputAids } from "./InputAids";
+import type {
+  EditActionContext,
+  EditActionDescription,
+  EditActionInstance,
+  HotspotClick,
+} from "./EditActions";
 import { pointToMillimetres } from "./Millimetres";
 import { rowOf, rowPreview, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField } from "./PointerField";
 import { endTransformation } from "./Transforming";
 import { useUnits } from "./Units";
 
-/** What the mode „Verschieben“ gives the tools of the floor plan. */
-export interface MoveMode {
+/**
+ * The Edit Action „Verschieben“, on every hotspot of the selection, the click there its
+ * reference point (see {@link useMoveAction}); it lays out the rows of „Multiplizieren“ with
+ * Verschieben.
+ */
+export const MOVE_ACTION: EditActionDescription = {
+  id: "move",
+  name: "Verschieben",
+  shortcut: null,
+  hotspots: ["endpoint", "referenceLine", "body"],
+  multiply: "move",
+  use: useMoveAction,
+};
+
+/** What the Edit Action „Verschieben“ gives the tools of the floor plan. */
+export interface MoveAction extends EditActionInstance {
   /** Whether a move is on: from its start until the target point or until it is cancelled. */
   readonly active: boolean;
   /**
@@ -34,24 +51,24 @@ export interface MoveMode {
   /** While a move is on and a distance is typed, the Eingabefeld am Zeiger; `null` otherwise. */
   readonly field: PointerField | null;
   /**
-   * A click on the body of a selected component: starts a move of the selection from the
-   * reference point, that click as the drawing aid sets it.
+   * A click on a hotspot of a selected component: starts a move of the selection from the
+   * reference point, that click as the drawing aid sets it. Without a click nothing starts.
    */
-  readonly start: (reference: ViewportPointer) => void;
+  readonly start: (from: HotspotClick | null) => void;
   /**
    * „Multiplizieren“ with Verschieben after its dialog: a move of `entityIds` whose target
    * click lays out the row instead, from the click `from` as the reference point, or from
    * the next click without one.
    */
   readonly multiply: StartRow;
-  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a move, with its reference point; the selection stays. Whether one was on. */
   readonly cancel: () => boolean;
 }
 
 /**
- * The mode „Verschieben“ on the selection `selection` of a view, outside the viewport: like
+ * The Edit Action „Verschieben“ on the selection `selection` of a view, outside the viewport: like
  * *Ziehen* in ArchiCAD, the reference point (the click on the body of the selection that
  * started it) and the target point (the next click) move the selected components through
  * `BackendClient` by the difference of the two points, to the millimetre („Zielpunkt
@@ -61,43 +78,30 @@ export interface MoveMode {
  * exactly onto another, and the way from the reference point snaps onto the axes of the plan
  * and the directions of straight walls unless Alt is held; the switch „Fang“ (in `aids`)
  * turns both off. Length and angle of the way stand at the pointer and in
- * {@link MoveMode.live}. Typing a distance (and an angle) opens the Eingabefeld am Zeiger
+ * {@link MoveAction.live}. Typing a distance (and an angle) opens the Eingabefeld am Zeiger
  * (see {@link usePointerField}): the target lies that far from the reference point in the
  * direction of the pointer, or in the typed angle, and Enter moves there. Afterwards the
- * mode is off and the selection stays. A target on the reference point moves nothing. The
+ * Edit Action is off and the selection stays. A target on the reference point moves nothing. The
  * answer of the backend goes to `handleChange`, which shows the message of a move the kernel
- * blocks or of an error. When the mode is started and the keys are up to the tools of the
- * floor plan (see `useTools`).
+ * blocks or of an error. When it is started and the keys are up to the tools of the
+ * floor plan (see `useEditActions`).
  *
  * „Kopie mit Strg“ (see {@link useCopying}): after Strg the target click copies the
  * selection by the offset instead, in the change „Transformieren“ with one copy (the Undo
  * Step „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each click copies it
- * once more, from the same reference point, until Escape. The mode moves or copies the
+ * once more, from the same reference point, until Escape. It moves or copies the
  * components selected when it started.
  *
- * „Multiplizieren“ (see {@link MoveMode.multiply}): after the dialog the reference point is
+ * „Multiplizieren“ (see {@link MoveAction.multiply}): after the dialog the reference point is
  * the click on the Pet Palette or, after Strg+U, the next click („Bezugspunkt klicken,
  * Escape bricht ab.“), and the target click lays out the row the dialog sets with the way
  * from the reference point (see {@link rowOf}), in the change „Multiplizieren“ (one Undo
  * Step), the copies to `onCopied`. The preview shows the outlines of every copy of the row;
  * Strg makes no copy then.
  */
-export function useMoveMode({
-  selection,
-  walls,
-  aids,
-  handleChange,
-  onCopied,
-}: {
-  selection: ReadonlySet<string>;
-  /** The walls of the Storey, which the points snap to. */
-  walls: readonly SceneWall[];
-  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
-  aids: InputAids;
-  handleChange: ChangeHandler;
-  /** Takes the IDs of the copies of an accepted copy, e.g. to select them. */
-  onCopied: (entityIds: readonly string[]) => void;
-}): MoveMode {
+function useMoveAction({ selection, walls, aids, handleChange }: EditActionContext): MoveAction {
+  // The copies are selected afterwards.
+  const onCopied = selection.selectNew;
   const backend = useBackend();
   const units = useUnits();
   // The reference point of the move, and the target since; `null` without a move.
@@ -124,11 +128,14 @@ export function useMoveMode({
     copying.reset();
     return active;
   };
-  const start = (event: ViewportPointer) => {
-    const { point } = drawingAid({ pointer: event, walls, aids }).point;
+  const start = (from: HotspotClick | null) => {
+    if (from === null) {
+      return;
+    }
+    const { point } = drawingAid({ pointer: from.pointer, walls, aids }).point;
     setReference(point);
     setPointer(point);
-    setSubjects([...selection]);
+    setSubjects([...selection.ids]);
   };
   const multiply: StartRow = (row, entityIds, from) => {
     const point = from === null ? null : drawingAid({ pointer: from, walls, aids }).point.point;
@@ -146,7 +153,7 @@ export function useMoveMode({
 
   /**
    * Ends the move to `target`, or copies to it; a target on the reference point `from`
-   * moves or copies nothing. With a copy per click, the mode stays on.
+   * moves or copies nothing. With a copy per click, the Edit Action stays on.
    */
   const finish = (from: ProjectPoint, target: ProjectPoint) => {
     const offset = difference(from, target);

@@ -1,9 +1,24 @@
 import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { lineCrossing } from "../plan/WallPlan";
-import { useChangeAction, type ChangeCommand } from "./ChangeAction";
-import type { ChangeHandler } from "./Changes";
-import type { Selection } from "./Selection";
+import { doneAtOnce, useChangeAction } from "./ChangeAction";
+import type { EditActionContext, EditActionDescription, EditActionInstance } from "./EditActions";
+
+/**
+ * The Edit Action „Schnittpunkt“, done at once: in the Pet Palette at an end of the selection
+ * and in the context menu, refused unless two selected walls can meet (see
+ * {@link intersectionRefusal}, {@link useIntersectionAction}).
+ */
+export const INTERSECTION_ACTION: EditActionDescription = {
+  id: "intersection",
+  name: "Schnittpunkt",
+  shortcut: null,
+  hotspots: ["endpoint"],
+  contextMenu: true,
+  refusal: intersectionRefusal,
+  topbarOrder: 4,
+  use: useIntersectionAction,
+};
 
 /**
  * „Schnittpunkt“ (until M3.3 „Ecken zusammenfügen“) of the `selection` of a view, while the
@@ -11,32 +26,27 @@ import type { Selection } from "./Selection";
  * selected walls of `walls` whose axes are not parallel (see {@link intersectionRefusal}),
  * greyed out otherwise. It calls `joinCorners` with both IDs; the core lengthens or shortens
  * both walls up to the intersection of their axes and connects them there, in one Undo Step.
- * Returns it for the Pet Palette and the context menu as well; {@link intersectionRefusal}
- * says why it is greyed out.
+ * Its start, from the Pet Palette or the context menu, joins them as well.
  *
- * It first calls `onJoin`, so an input begun on the selection (a move) stops. The answer
- * of the backend goes to `handleChange`; the selection stays either way. While the backend
+ * It first calls `before`, so an input begun on the selection (a move) stops. The answer of
+ * the backend goes to `handleCommand`; the selection stays either way. While the backend
  * joins, a second click does not send the same walls again.
  */
-export function useIntersectionAction({
+function useIntersectionAction({
   selection,
   walls,
-  onJoin,
-  handleChange,
-}: {
-  selection: Selection;
-  walls: readonly SceneWall[];
-  onJoin: () => void;
-  handleChange: ChangeHandler;
-}): ChangeCommand {
+  before,
+  handleCommand,
+}: EditActionContext): EditActionInstance {
   const backend = useBackend();
-  return useChangeAction({
+  const intersection = useChangeAction({
     action: { id: "intersection", icon: "intersection", label: "Schnittpunkt", title: "Schnittpunkt" },
     subject: joinableWalls(selection.ids, walls),
-    before: onJoin,
+    before,
     send: (pair) => backend.joinCorners(pair),
-    handleChange,
+    handleChange: handleCommand,
   });
+  return doneAtOnce(intersection.run);
 }
 
 /**

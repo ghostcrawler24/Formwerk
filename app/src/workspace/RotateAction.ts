@@ -3,19 +3,36 @@ import { useMemo, useState } from "react";
 import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { distance } from "../plan/Plane";
-import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
 import { useCopying } from "./Copying";
 import { drawingAid } from "./DrawingAid";
+import type {
+  EditActionContext,
+  EditActionDescription,
+  EditActionInstance,
+  HotspotClick,
+} from "./EditActions";
 import type { InputAids } from "./InputAids";
 import { rowOf, rowPreview, useMultiplying, type Multiplication, type StartRow } from "./Multiplying";
 import { usePointerField, type PointerField, type TrackerField } from "./PointerField";
 import { endTransformation } from "./Transforming";
 import { directionDegrees, directionText, parseNumber, useUnits } from "./Units";
 
-/** What the mode „Drehen“ gives the tools of the floor plan. */
-export interface RotateMode {
+/**
+ * The Edit Action „Drehen“ (Strg+E), on the body of the selection, the click there its centre
+ * (see {@link useRotateAction}); it lays out the rows of „Multiplizieren“ with Drehen.
+ */
+export const ROTATE_ACTION: EditActionDescription = {
+  id: "rotate",
+  name: "Drehen",
+  shortcut: "Ctrl+E",
+  hotspots: ["body"],
+  multiply: "rotate",
+  use: useRotateAction,
+};
+
+/** What the Edit Action „Drehen“ gives the tools of the floor plan. */
+export interface RotateAction extends EditActionInstance {
   /** Whether a rotation is on: from its start until the target direction or a cancel. */
   readonly active: boolean;
   /**
@@ -34,15 +51,16 @@ export interface RotateMode {
   /**
    * „Drehen“ from the Pet Palette: the click on the selection that opened it, as the drawing
    * aid sets it, is the centre; the next clicks are the start and the target direction.
+   * Without a click (Strg+E) the next click is the centre.
    */
-  readonly start: (centre: ViewportPointer) => void;
+  readonly start: (from: HotspotClick | null) => void;
   /**
    * „Multiplizieren“ with Drehen after its dialog: a rotation of `entityIds` whose target
    * direction lays out the row instead, about the click `from` as the centre, or about the
    * next click without one.
    */
   readonly multiply: StartRow;
-  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a rotation; the selection stays. Whether one was on. */
   readonly cancel: () => boolean;
@@ -61,11 +79,11 @@ type Phase =
 const ROTATION_FIELDS: readonly TrackerField[] = ["angle"];
 
 /**
- * The mode „Drehen“ on the selection `selection` of a view, outside the viewport, like in
- * ArchiCAD: Strg+E (while `startable`, with a selection) starts it, and three clicks set
+ * The Edit Action „Drehen“ on the selection `selection` of a view, outside the viewport, like in
+ * ArchiCAD: Strg+E (see `useEditActions`) starts it, and three clicks set
  * the centre of the rotation, the start direction and the target direction („Drehzentrum
  * klicken“, „Startrichtung klicken“, „Zielrichtung klicken“, each with „Escape bricht ab.“);
- * from the Pet Palette (see {@link RotateMode.start}) the click on the selection is the
+ * from the Pet Palette (see {@link RotateAction.start}) the click on the selection is the
  * centre. All three points are set by the drawing aid among `walls` (see
  * {@link drawingAid}), with every snap. The angle is the one from the start to the target
  * direction, counter-clockwise in [0°, 360°); with Shift it snaps onto the nearest angle of
@@ -75,41 +93,28 @@ const ROTATION_FIELDS: readonly TrackerField[] = ["angle"];
  * rotates the selected components through `BackendClient` about the centre by the angle, in
  * the change „Transformieren“ without copies; an angle of 0° rotates nothing, and a click
  * on the centre sets no direction. The preview shows the outlines turned, with the angle at
- * the pointer and in {@link RotateMode.live}. The answer of the backend goes to
- * `handleChange`. `onStart` runs before Strg+E starts it, e.g. to cancel another mode.
+ * the pointer and in {@link RotateAction.live}. The answer of the backend goes to
+ * `handleChange`.
  *
  * „Kopie mit Strg“ (see {@link useCopying}): after Strg the target click makes a copy of the
  * selection turned by the angle instead (the change „Transformieren“ with one copy, the Undo
  * Step „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each target click makes
- * one more, about the same centre from the same start direction, until Escape. The mode
+ * one more, about the same centre from the same start direction, until Escape. It
  * rotates or copies the components selected when it started.
  *
- * „Multiplizieren“ (see {@link RotateMode.multiply}): after the dialog the centre is the
+ * „Multiplizieren“ (see {@link RotateAction.multiply}): after the dialog the centre is the
  * click on the Pet Palette or, after Strg+U, the next click; the target direction lays out
  * the row the dialog sets with the angle (see {@link rowOf}), in the change
  * „Multiplizieren“, the copies to `onCopied`. The preview shows every copy turned.
  */
-export function useRotateMode({
+function useRotateAction({
   selection,
   walls,
   aids,
-  startable,
-  onStart,
   handleChange,
-  onCopied,
-}: {
-  selection: ReadonlySet<string>;
-  /** The walls of the Storey, which the points snap to. */
-  walls: readonly SceneWall[];
-  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
-  aids: InputAids;
-  /** Whether Strg+E may start a rotation now, e.g. with „Auswahl“ on. */
-  startable: boolean;
-  onStart: () => void;
-  handleChange: ChangeHandler;
-  /** Takes the IDs of the copies of an accepted copy, e.g. to select them. */
-  onCopied: (entityIds: readonly string[]) => void;
-}): RotateMode {
+}: EditActionContext): RotateAction {
+  // The copies are selected afterwards.
+  const onCopied = selection.selectNew;
   const backend = useBackend();
   const units = useUnits();
   const [phase, setPhase] = useState<Phase | null>(null);
@@ -139,9 +144,19 @@ export function useRotateMode({
     copying.reset();
     return active;
   };
-  const start = (event: ViewportPointer) => {
-    setPhase({ step: "start", centre: drawingAid({ pointer: event, walls, aids }).point.point });
-    setSubjects([...selection]);
+  const start = (from: HotspotClick | null) => {
+    if (from === null) {
+      setPointer(null);
+      setAidPreview([]);
+      setPointerAngle(null);
+      setPhase({ step: "centre" });
+    } else {
+      setPhase({
+        step: "start",
+        centre: drawingAid({ pointer: from.pointer, walls, aids }).point.point,
+      });
+    }
+    setSubjects([...selection.ids]);
   };
   const multiply: StartRow = (row, entityIds, from) => {
     setPointer(null);
@@ -155,19 +170,6 @@ export function useRotateMode({
         : { step: "start", centre: drawingAid({ pointer: from, walls, aids }).point.point },
     );
   };
-  useShortcuts({
-    "Ctrl+E": () => {
-      if (!startable || selection.size === 0) {
-        return;
-      }
-      onStart();
-      setPointer(null);
-      setAidPreview([]);
-      setPointerAngle(null);
-      setPhase({ step: "centre" });
-      setSubjects([...selection]);
-    },
-  });
 
   async function rotate(
     entityIds: string[],
@@ -185,7 +187,7 @@ export function useRotateMode({
 
   /**
    * Ends the rotation about `about` by `angle`, or copies by it; 0° rotates or copies
-   * nothing. With a copy per click, the mode stays on.
+   * nothing. With a copy per click, the Edit Action stays on.
    */
   const finish = (about: ProjectPoint, angle: number) => {
     const transformation = {

@@ -6,16 +6,33 @@ import { useAction } from "../layout/contract";
 import { lineCuts, wallParts } from "../plan/LineCuts";
 import { alongAndAcross, axisArc, footprint, leftOfAxis } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
-import { createdIds, type ChangeHandler } from "./Changes";
+import { createdIds } from "./Changes";
 import { drawingAid } from "./DrawingAid";
-import type { InputAids } from "./InputAids";
+import type {
+  EditActionContext,
+  EditActionDescription,
+  EditActionInstance,
+  HotspotClick,
+} from "./EditActions";
 import { pointToMillimetres } from "./Millimetres";
 import { usePointerField, type PointerField } from "./PointerField";
-import type { Selection } from "./Selection";
 import { useUnits } from "./Units";
 
-/** What the mode „Teilen“ gives the tools of the floor plan. */
-export interface SplitLineMode {
+/**
+ * The Edit Action „Teilen“, on the reference line of the selection, the click there the first
+ * point of its line, and from its action (see {@link useSplitLineAction}).
+ */
+export const SPLIT_LINE_ACTION: EditActionDescription = {
+  id: "split-line",
+  name: "Teilen",
+  shortcut: null,
+  hotspots: ["referenceLine"],
+  topbarOrder: 1,
+  use: useSplitLineAction,
+};
+
+/** What the Edit Action „Teilen“ gives the tools of the floor plan. */
+export interface SplitLineAction extends EditActionInstance {
   /** Whether „Teilen“ is on: from its start until the line is complete or it is cancelled. */
   readonly active: boolean;
   /**
@@ -33,12 +50,11 @@ export interface SplitLineMode {
   /** From the first point on, while the second is typed, the Eingabefeld am Zeiger. */
   readonly field: PointerField | null;
   /**
-   * Starts „Teilen“ on the selection: with `first`, e.g. the click on a reference line from
-   * which the Pet Palette offers it, as the first point of the line; with `null` waiting for
-   * it.
+   * Starts „Teilen“ on the selection: from the click on a reference line from which the Pet
+   * Palette offers it, as the first point of the line; without one waiting for it.
    */
-  readonly start: (first: ProjectPoint | null) => void;
-  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  readonly start: (from: HotspotClick | null) => void;
+  /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels „Teilen“; the selection stays. Whether it was on. */
   readonly cancel: () => boolean;
@@ -50,44 +66,36 @@ interface Started {
 }
 
 /**
- * The mode „Teilen“ on the `selection` of a view with the walls `walls`, outside the
+ * The Edit Action „Teilen“ on the `selection` of a view with the walls `walls`, outside the
  * viewport, like in ArchiCAD: the selection is split at a line from two clicks, each set by the
  * drawing aid with every snap and rounded to the millimetre („Ersten Punkt der Teilungslinie
  * klicken oder auf die Bezugslinie einer ausgewählten Wand, …“, then „Zweiten Punkt der
  * Teilungslinie klicken, …“). Every selected wall whose reference line the line without end
  * crosses falls apart there (see {@link lineCuts}); the preview shows the line and the parts,
  * and length and angle from the first point stand at the pointer and in
- * {@link SplitLineMode.live}. Typing a length (and an angle) opens the Eingabefeld am Zeiger
+ * {@link SplitLineAction.live}. Typing a length (and an angle) opens the Eingabefeld am Zeiger
  * for the second point (see {@link usePointerField}), and Enter splits there. As the first
  * click, a click that snaps onto the reference line of a selected wall splits
  * that wall alone there, at the line across it (radial on an arc). The change goes to the
  * backend in one Undo Step „Teilen“; its answer goes to `handleChange`, which shows the
  * message of a split the kernel refuses, e.g. a line that crosses no selected wall.
- * Afterwards the mode is off, and the walls sent and their new parts go to `onSplit`, e.g.
- * to select them (US 132).
+ * Afterwards the Edit Action is off, and the walls sent and their new parts are selected
+ * (US 132).
  *
  * While the calling component is mounted, it offers the action „Teilen“, greyed out without
- * a selected wall, which first calls `onStart`, so that a begun mode stops, and starts it
- * without a first point; the Pet Palette starts it on a reference line from the click (see
- * `useTools`).
+ * a selected wall, which first calls `before`, so that a begun Edit Action stops, and starts
+ * it without a first point; the Pet Palette starts it on a reference line from the click (see
+ * `useEditActions`).
  */
-export function useSplitLineMode({
+function useSplitLineAction({
   selection,
   walls,
   aids,
-  onStart,
+  before,
   handleChange,
-  onSplit,
-}: {
-  selection: Selection;
-  walls: readonly SceneWall[];
-  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
-  aids: InputAids;
-  onStart: () => void;
-  handleChange: ChangeHandler;
-  /** Takes the IDs of the walls of an accepted split and of their new parts. */
-  onSplit: (entityIds: readonly string[]) => void;
-}): SplitLineMode {
+}: EditActionContext): SplitLineAction {
+  // The walls of an accepted split and their new parts are selected afterwards.
+  const onSplit = selection.selectNew;
   const backend = useBackend();
   const units = useUnits();
   const [started, setStarted] = useState<Started | null>(null);
@@ -126,7 +134,7 @@ export function useSplitLineMode({
       "Teilen: die Auswahl an einer Linie aus zwei Klicks teilen, oder eine Wand mit einem Klick auf ihre Bezugslinie",
     disabled: selectedWalls.length === 0,
     run: () => {
-      onStart();
+      before();
       start(null);
     },
   });
@@ -249,7 +257,7 @@ export function useSplitLineMode({
     hint,
     live: first === null ? null : (typed?.live?.text ?? live),
     field: typing.field,
-    start,
+    start: (from) => start(from?.hotspot.kind === "referenceLine" ? from.hotspot.point : null),
     onPointer,
     cancel,
   };

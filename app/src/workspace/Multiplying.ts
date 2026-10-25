@@ -5,7 +5,10 @@ import type { PreviewShape, ViewportPointer } from "../viewport";
 import { createdIds, type ChangeHandler } from "./Changes";
 import { parseLength, parseNumber } from "./Units";
 
-/** What „Multiplizieren“ does to each copy: the transformation of one of the single commands. */
+/**
+ * What „Multiplizieren“ does to each copy: the transformation of one of the single commands,
+ * the Edit Actions that multiply (see `MULTIPLY_ACTIONS` in `EditActions.ts`).
+ */
 export type MultiplyAction = "move" | "rotate" | "mirror" | "raise";
 
 /**
@@ -15,23 +18,6 @@ export type MultiplyAction = "move" | "rotate" | "mirror" | "raise";
  * spacing further, as many as fit up to the target (`"fill"`, Füllen).
  */
 export type MultiplyMethod = "spacing" | "distribute" | "fill";
-
-/** The actions of the dialog „Multiplizieren“ with their labels, in its order. */
-export const MULTIPLY_ACTIONS: readonly { readonly value: MultiplyAction; readonly label: string }[] =
-  [
-    { value: "move", label: "Verschieben" },
-    { value: "rotate", label: "Drehen" },
-    { value: "mirror", label: "Spiegeln" },
-    { value: "raise", label: "Erhöhen" },
-  ];
-
-/** The methods of the dialog „Multiplizieren“ with their labels, in its order. */
-export const MULTIPLY_METHODS: readonly { readonly value: MultiplyMethod; readonly label: string }[] =
-  [
-    { value: "spacing", label: "Abstand" },
-    { value: "distribute", label: "Verteilen" },
-    { value: "fill", label: "Füllen" },
-  ];
 
 /**
  * The values of the dialog „Multiplizieren“ as chosen and typed, which the workspace keeps
@@ -209,10 +195,10 @@ export function rowPreview(entityIds: readonly string[], row: Row): readonly Pre
 }
 
 /**
- * A mode of „Auswahl“ that lays out a row of copies after the dialog „Multiplizieren“: it
- * starts with the components `entityIds` and takes its points like the single command,
- * from the click `from` that opened the Pet Palette as its first point, or from the next
- * click without one (Strg+U).
+ * An Edit Action of „Auswahl“ that lays out a row of copies after the dialog
+ * „Multiplizieren“: it starts with the components `entityIds` and takes its points like the
+ * single command, from the click `from` that opened the Pet Palette as its first point, or
+ * from the next click without one (Strg+U).
  */
 export type StartRow = (
   multiplication: Multiplication,

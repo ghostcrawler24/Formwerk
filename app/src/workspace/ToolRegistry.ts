@@ -60,19 +60,18 @@ export interface ToolDescription {
   readonly liesOver?: readonly string[];
   /**
    * Whether the clicks under it work on the selection: the Edit Actions of the selection
-   * (the modes of `useTools`) start only under it, and a right click opens the context menu.
+   * (see `EditActions.ts`) start only under it, and a right click opens the context menu.
    */
   readonly editsSelection?: boolean;
   readonly use: (context: ToolContext) => ToolInstance;
 }
 
 /**
- * What every action on the selection that a click on a hotspot or a key starts gives the
- * tools while it is on (an Edit Action, see `useMoveMode`, `useCornerMode`, …): its preview,
- * hint, Live-Anzeige and Eingabefeld am Zeiger are those of the tools, and its clicks are its
- * points.
+ * What every Edit Action on the selection that a click on a hotspot or a key starts gives the
+ * tools while it is on (see `EditActions.ts`): its preview, hint, Live-Anzeige and Eingabefeld
+ * am Zeiger are those of the tools, and its clicks are its points.
  */
-export interface EditMode {
+export interface EditAction {
   readonly active: boolean;
   readonly preview: readonly PreviewShape[];
   readonly hint: string | null;
@@ -86,10 +85,10 @@ export interface EditMode {
 
 /**
  * A tool for one render, from {@link ToolDescription.use}: the contract of the Edit Actions
- * ({@link EditMode}, `active` as {@link ToolContext.active}), and what the tool shows besides
+ * ({@link EditAction}, `active` as {@link ToolContext.active}), and what the tool shows besides
  * (infobox, palette, the pointer), the clicks, drags and Escape it takes while it is on.
  */
-export interface ToolInstance extends EditMode {
+export interface ToolInstance extends EditAction {
   /** Its fields of the infobox while it is on, before those of the selection. */
   readonly infobox: readonly InfoboxField[];
   /** The palette „Segment“ of a Polywand being drawn (#202); `null` or missing without one. */
@@ -187,7 +186,7 @@ export interface ToolContext {
 /** The Edit Actions of the selection as the tools see them (see `useTools`). */
 export interface ToolEdits {
   /** The one on; at most one is. */
-  readonly editing: EditMode | undefined;
+  readonly editing: EditAction | undefined;
   /** Hands them the pointer; a click closes the Pet Palette. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels the one on and closes the Pet Palette. Whether one was on. */

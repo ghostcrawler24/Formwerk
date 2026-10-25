@@ -4,15 +4,31 @@ import type { SceneWall, WallEnd, WallEndRef } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { axisPoint, endIndex, footprint } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
 import type { HotspotOf } from "./HotspotActions";
 import { drawingAid, type ConnectedPoint } from "./DrawingAid";
-import type { InputAids } from "./InputAids";
+import type {
+  EditActionContext,
+  EditActionDescription,
+  EditActionInstance,
+  HotspotClick,
+} from "./EditActions";
 import { usePointerField, type PointerField } from "./PointerField";
 import { useUnits } from "./Units";
 
-/** What the mode „Ecke verschieben“ gives the tools of the floor plan. */
-export interface CornerMode {
+/**
+ * The Edit Action „Ecke verschieben“, at an end point of the selection, where a click starts
+ * it at once (see {@link useCornerAction}).
+ */
+export const CORNER_ACTION: EditActionDescription = {
+  id: "corner",
+  name: "Ecke verschieben",
+  shortcut: null,
+  hotspots: ["endpoint"],
+  use: useCornerAction,
+};
+
+/** What the Edit Action „Ecke verschieben“ gives the tools of the floor plan. */
+export interface CornerAction extends EditActionInstance {
   /** Whether a corner move is on: from its start until the new end or until it is cancelled. */
   readonly active: boolean;
   /**
@@ -35,11 +51,11 @@ export interface CornerMode {
    */
   readonly field: PointerField | null;
   /**
-   * A click on an end point of a selected wall's axis: starts moving the end point `hotspot`.
-   * An end point of a wall not in the scene starts nothing.
+   * A click on an end point of a selected wall's axis: starts moving that end point. An end
+   * point of a wall not in the scene, another hotspot and no click start nothing.
    */
-  readonly start: (hotspot: HotspotOf<"endpoint">) => void;
-  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  readonly start: (from: HotspotClick | null) => void;
+  /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a corner move; the selection stays. Whether one was on. */
   readonly cancel: () => boolean;
@@ -52,7 +68,7 @@ interface MovingEnd {
 }
 
 /**
- * The mode „Ecke verschieben“ (Strecken) on the walls `walls` of a view, outside the
+ * The Edit Action „Ecke verschieben“ (Strecken) on the walls `walls` of a view, outside the
  * viewport: like in ArchiCAD, the end point of the axis of a selected wall that a click hit
  * goes to the next click, rounded to millimetres, through `BackendClient` („Neues Ende klicken,
  * Escape bricht ab.“, with the walls with their new ends as preview, → click); the other
@@ -65,27 +81,20 @@ interface MovingEnd {
  * another wall it is connected to its body (T). Beside a snap, the direction of the wall
  * clicked from its end that stays snaps onto the axes of the plan and the directions of
  * straight walls, unless Alt is held (Winkel-Einrasten); its length and angle from there
- * stand at the pointer and in {@link CornerMode.live}. Typing a length (and an angle) opens
+ * stand at the pointer and in {@link CornerAction.live}. Typing a length (and an angle) opens
  * the Eingabefeld am Zeiger (see {@link usePointerField}), and Enter sets the new end there
- * like a click, as when drawing a wall. Afterwards the mode is off
+ * like a click, as when drawing a wall. Afterwards the Edit Action is off
  * and the selection stays. A click on the end itself moves nothing. The answer of the
  * backend goes to `handleChange`, which shows the message of a move the kernel blocks or of
- * an error. When the mode is started and the keys are up to the tools of the floor plan
- * (see `useTools`).
+ * an error. When it is started and the keys are up to the tools of the floor plan
+ * (see `useEditActions`).
  */
-export function useCornerMode({
+function useCornerAction({
   selection,
   walls,
   aids,
   handleChange,
-}: {
-  /** IDs of the selected 3D Objects: the partners whose ends go along. */
-  selection: ReadonlySet<string>;
-  walls: readonly SceneWall[];
-  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
-  aids: InputAids;
-  handleChange: ChangeHandler;
-}): CornerMode {
+}: EditActionContext): CornerAction {
   const backend = useBackend();
   const units = useUnits();
   // The ends of the corner being moved, the one clicked first, and the target
@@ -121,7 +130,7 @@ export function useCornerMode({
       return;
     }
     const { end } = hotspot;
-    const ends = connectedEnds({ wall, end }, walls, selection);
+    const ends = connectedEnds({ wall, end }, walls, selection.ids);
     setCorner(ends.moving);
     setStaying(ends.staying);
     setTarget({ point: pointOf(wall, end), connections: [] });
@@ -231,7 +240,11 @@ export function useCornerMode({
     hint,
     live: active ? (typed?.live?.text ?? live) : null,
     field: typing.field,
-    start,
+    start: (from) => {
+      if (from?.hotspot.kind === "endpoint") {
+        start(from.hotspot);
+      }
+    },
     onPointer,
     cancel,
   };

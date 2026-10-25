@@ -5,16 +5,34 @@ import { useBackend } from "../backend/BackendContext";
 import { offsetAxes } from "../plan/WallOffset";
 import { alongAndAcross, footprint, pointBeside } from "../plan/WallPlan";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
-import type { ChangeHandler } from "./Changes";
 import { drawingAid } from "./DrawingAid";
 import type { HotspotOf } from "./HotspotActions";
-import type { InputAids } from "./InputAids";
+import type {
+  EditActionContext,
+  EditActionDescription,
+  EditActionInstance,
+  HotspotClick,
+} from "./EditActions";
 import { roundToMillimetres } from "./Millimetres";
 import { usePointerField, type PointerField } from "./PointerField";
 import { lengthWithSymbol, useUnits } from "./Units";
 
-/** What the mode „Versetzen“ gives the tools of the floor plan. */
-export interface OffsetMode {
+/**
+ * The Edit Action „Versetzen“, on the body of the selection, refused unless one component is
+ * selected (see {@link useOffsetAction}).
+ */
+export const OFFSET_ACTION: EditActionDescription = {
+  id: "offset",
+  name: "Versetzen",
+  shortcut: null,
+  hotspots: ["body"],
+  refusal: (selection) =>
+    selection.size === 1 ? null : "Nur eine Wand auf einmal lässt sich versetzen.",
+  use: useOffsetAction,
+};
+
+/** What the Edit Action „Versetzen“ gives the tools of the floor plan. */
+export interface OffsetAction extends EditActionInstance {
   /** Whether an offset is on: from its start until the new place or until it is cancelled. */
   readonly active: boolean;
   /**
@@ -33,10 +51,11 @@ export interface OffsetMode {
   /**
    * „Versetzen“ from the Pet Palette of a click on the body of a selected wall: starts an
    * offset of that wall from the reference point, that click as the drawing aid sets it.
-   * The body of a component that is no wall of the scene starts nothing.
+   * The body of a component that is no wall of the scene, another hotspot and no click start
+   * nothing.
    */
-  readonly start: (reference: ViewportPointer, hotspot: HotspotOf<"body">) => void;
-  /** Hands the mode the pointer of the viewport, in project coordinates. */
+  readonly start: (from: HotspotClick | null) => void;
+  /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels an offset; the selection stays. Whether one was on. */
   readonly cancel: () => boolean;
@@ -54,7 +73,7 @@ interface Offset {
 }
 
 /**
- * The mode „Versetzen“ (#149) on the walls `walls` of a view, outside the viewport: like
+ * The Edit Action „Versetzen“ (#149) on the walls `walls` of a view, outside the viewport: like
  * *Versetzen* in ArchiCAD, the wall whose body was clicked goes across its reference line by
  * as far as the next click lies across it from the first one, in parallel, or on an arc
  * concentrically („Neue Lage klicken oder Abstand tippen, Escape bricht ab.“, with the wall
@@ -66,21 +85,11 @@ interface Offset {
  * the millimetre through `BackendClient.offsetWall`, positive to the left of the wall; the
  * kernel takes the neighbours at its corners along, and so does the preview. A distance of 0
  * changes nothing.
- * Afterwards the mode is off and the selection stays. The answer of the backend goes to
- * `handleChange`. When the mode is started and the keys are up to the tools of the floor
- * plan (see `useTools`).
+ * Afterwards the Edit Action is off and the selection stays. The answer of the backend goes to
+ * `handleChange`. When it is started and the keys are up to the tools of the floor
+ * plan (see `useEditActions`).
  */
-export function useOffsetMode({
-  walls,
-  aids,
-  handleChange,
-}: {
-  /** The walls of the Storey, which the points snap to. */
-  walls: readonly SceneWall[];
-  /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
-  aids: InputAids;
-  handleChange: ChangeHandler;
-}): OffsetMode {
+function useOffsetAction({ walls, aids, handleChange }: EditActionContext): OffsetAction {
   const backend = useBackend();
   const units = useUnits();
   const [offset, setOffset] = useState<Offset | null>(null);
@@ -183,7 +192,11 @@ export function useOffsetMode({
     hint,
     live: distance === null ? null : lengthWithSymbol(distance, units),
     field: typing.field,
-    start,
+    start: (from) => {
+      if (from?.hotspot.kind === "body") {
+        start(from.pointer, from.hotspot);
+      }
+    },
     onPointer,
     cancel,
   };

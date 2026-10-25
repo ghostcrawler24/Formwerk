@@ -1,8 +1,22 @@
 import { useBackend } from "../backend/BackendContext";
-import type { SceneWall } from "../backend/BackendClient";
-import { useChangeAction, type ChangeCommand } from "./ChangeAction";
-import type { ChangeHandler } from "./Changes";
-import type { Selection } from "./Selection";
+import { doneAtOnce, useChangeAction } from "./ChangeAction";
+import type { EditActionContext, EditActionDescription, EditActionInstance } from "./EditActions";
+
+/**
+ * The Edit Action „Bezugsseite“, done at once: in the context menu, greyed out without a
+ * selected wall (see {@link useReferenceSideAction}).
+ */
+export const REFERENCE_SIDE_ACTION: EditActionDescription = {
+  id: "reference-side",
+  name: "Bezugsseite",
+  shortcut: null,
+  hotspots: [],
+  contextMenu: true,
+  refusal: (selection, walls) =>
+    walls.some((wall) => selection.has(wall.entityId)) ? null : "Keine Wand ausgewählt.",
+  topbarOrder: 6,
+  use: useReferenceSideAction,
+};
 
 /**
  * „Bezugsseite umschalten“ of the selected walls of a view, while the calling component is
@@ -11,27 +25,22 @@ import type { Selection } from "./Selection";
  * `center` to `right` and back to `left`, their bodies staying where they are; it is one
  * Undo Step. Selected components that are no walls stay out of it.
  *
- * It first calls `onSwitch`, so an input begun on the selection (a move, a corner move)
- * stops. The answer of the backend goes to `handleChange`; the selection stays, as the walls
- * stay where they are. While the backend switches, a second click does not send the same
- * walls again. Returns the switch, e.g. for the context menu of the floor plan.
+ * It first calls `before`, so an input begun on the selection (a move, a corner move) stops.
+ * The answer of the backend goes to `handleCommand`; the selection stays, as the walls stay
+ * where they are. While the backend switches, a second click does not send the same walls
+ * again. Its start, e.g. from the context menu or the infobox, switches as well.
  */
-export function useReferenceSideAction({
+function useReferenceSideAction({
   selection,
   walls,
-  onSwitch,
-  handleChange,
-}: {
-  selection: Selection;
-  walls: readonly SceneWall[];
-  onSwitch: () => void;
-  handleChange: ChangeHandler;
-}): ChangeCommand {
+  before,
+  handleCommand,
+}: EditActionContext): EditActionInstance {
   const backend = useBackend();
   const selectedWalls = walls
     .map((wall) => wall.entityId)
     .filter((entityId) => selection.ids.has(entityId));
-  return useChangeAction({
+  const switchSides = useChangeAction({
     action: {
       id: "reference-side",
       icon: "reference-side",
@@ -39,8 +48,9 @@ export function useReferenceSideAction({
       title: "Bezugsseite: links, Mitte, rechts",
     },
     subject: selectedWalls.length === 0 ? null : selectedWalls,
-    before: onSwitch,
+    before,
     send: (wallIds) => backend.switchReferenceSides(wallIds),
-    handleChange,
+    handleChange: handleCommand,
   });
+  return doneAtOnce(switchSides.run);
 }
