@@ -285,8 +285,7 @@ export function mockLayers(values: MockWallParameters, thickness: number): numbe
  * like the kernel resolves it; `null` for a layer boundary or free offset outside the wall.
  */
 export function mockReferenceOffset(values: MockWallParameters, layers: number[]): number | null {
-  const round = (metres: number) => Math.round(metres * 1e9) / 1e9;
-  const thickness = round(layers.reduce((sum, layer) => sum + layer, 0));
+  const thickness = roundCoordinate(layers.reduce((sum, layer) => sum + layer, 0));
   switch (values.referenceSide) {
     case "left":
       return 0;
@@ -298,7 +297,7 @@ export function mockReferenceOffset(values: MockWallParameters, layers: number[]
         Number.isInteger(boundary) &&
         boundary >= 1 &&
         boundary < layers.length
-        ? round(layers.slice(0, boundary).reduce((sum, layer) => sum + layer, 0))
+        ? roundCoordinate(layers.slice(0, boundary).reduce((sum, layer) => sum + layer, 0))
         : null;
     }
     case "free": {
@@ -306,7 +305,7 @@ export function mockReferenceOffset(values: MockWallParameters, layers: number[]
       return typeof offset === "number" && offset >= 0 && offset <= thickness ? offset : null;
     }
     default:
-      return round(thickness / 2);
+      return roundCoordinate(thickness / 2);
   }
 }
 
@@ -325,7 +324,7 @@ export function referenceLineError(id: string, values: MockWallParameters): stri
   if (values.referenceSide === "layer") {
     return `wall ${id} parameters.referenceLayerBoundary must be a whole number from 1 to ${layers.length - 1}, a boundary between two layers of its Assembly`;
   }
-  const thickness = Math.round(layers.reduce((sum, layer) => sum + layer, 0) * 1e9) / 1e9;
+  const thickness = roundCoordinate(layers.reduce((sum, layer) => sum + layer, 0));
   return `wall ${id} parameters.referenceOffset must be a number from 0 to ${thickness}, its total thickness`;
 }
 
@@ -435,7 +434,7 @@ export function wallParameters(state: MockProjectState, wallId: string): MockWal
     referenceLayerBoundary: null,
     referenceOffset: side === "free" ? wall.referenceOffset : null,
     ...given,
-    height: Math.round(height * 1e9) / 1e9,
+    height: roundCoordinate(height),
     arcAngle: wall.arcAngle,
     thickness: given?.structure === "assembly" ? null : wall.thickness,
     // At a wall with Assembly a field counts for nothing, its layers have their own (#195).

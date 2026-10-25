@@ -5,6 +5,7 @@ import type {
   ProjectState,
   SceneWall,
 } from "../../BackendClient";
+import { roundCoordinate } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
 import { rebuiltMesh } from "../Scene";
 import {
@@ -99,7 +100,7 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
       const arcAngle = typeof values.arcAngle === "number" ? values.arcAngle : wall.arcAngle;
       return {
         ...moved,
-        thickness: Math.round(thickness * 1e9) / 1e9,
+        thickness: roundCoordinate(thickness),
         height: typeof values.height === "number" ? values.height : wall.height,
         referenceOffset: offset,
         arcAngle,

@@ -11,6 +11,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
+import { roundCoordinate } from "../plan/WallPlan";
 import { changeHandler } from "./Changes";
 import {
   MaterialPriorityView,
@@ -486,7 +487,7 @@ function totalThickness(
     return total + (typeof thickness === "number" ? thickness : 0);
   }, 0);
   // Rounded to a nanometre, so that 0.015 + 0.3 + 0.05 shows as 0.365 does.
-  const rounded = Math.round(sum * 1e9) / 1e9;
+  const rounded = roundCoordinate(sum);
   return `Gesamtdicke: ${lengthText(rounded, units)} ${lengthSymbol(units)}`;
 }
 

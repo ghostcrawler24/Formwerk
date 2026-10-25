@@ -5,6 +5,7 @@ import type {
   StoreyEntry,
 } from "../../BackendClient";
 import { PLANE_TOLERANCE } from "../../../plan/Plane";
+import { roundCoordinate } from "../../../plan/WallPlan";
 import {
   blockedBy,
   changedTo,
@@ -141,7 +142,7 @@ function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]):
       Math.abs(storey.height - distance) > PLANE_TOLERANCE
     ) {
       errors.push(
-        `Storey ${storey.id} height ${storey.height} must equal the distance ${Math.round(distance * 1e9) / 1e9} to the next Storey ${next.id}`,
+        `Storey ${storey.id} height ${storey.height} must equal the distance ${roundCoordinate(distance)} to the next Storey ${next.id}`,
       );
     }
   });
