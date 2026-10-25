@@ -6,7 +6,8 @@
 //! [`Orchestrator`], together with Tauri's app data folder for user-local data (for the
 //! bundle identifier `de.formwerk.desktop`, on Windows `%APPDATA%\de.formwerk.desktop`).
 //! The commands in [`commands`] are thin adapters on the orchestrator without knowledge of
-//! projects; the folder dialog is the native one of Tauri's dialog plugin
+//! projects, most of them one line of a macro that also lists every command
+//! ([`commands::all`]); the folder dialog is the native one of Tauri's dialog plugin
 //! ([`folder_dialog`]). tauri-specta generates the TypeScript bindings of `BackendClient`
 //! from the commands, see [`typescript_bindings`].
 //!
@@ -30,17 +31,14 @@ use application_orchestrator::Orchestrator;
 use geometry_occt::OpenCascadeEngine;
 use specta_typescript::Typescript;
 use tauri::Manager;
-use tauri_specta::{collect_commands, collect_events};
+use tauri_specta::collect_events;
 use version_control_git::GitVersionControl;
 
 mod ai_commands;
-mod approval_commands;
-mod commands;
-mod component_commands;
+pub mod commands;
 mod folder_dialog;
 mod keyring_store;
 mod test_overrides;
-mod usage_commands;
 
 use keyring_store::KeyringStore;
 
@@ -122,65 +120,5 @@ const BINDINGS_HEADER: &str = "// @ts-nocheck
 fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .events(collect_events![ai_commands::AiOrderEnded])
-        .commands(collect_commands![
-            commands::recent_projects,
-            commands::pick_folder,
-            commands::create_project,
-            commands::open_project,
-            commands::close_project,
-            commands::project_state,
-            commands::create_wall,
-            commands::move_objects,
-            commands::move_corner,
-            commands::split_wall,
-            commands::parameter_list,
-            commands::object_parameters,
-            commands::change_object_parameters,
-            commands::project_settings,
-            commands::change_project_settings,
-            commands::tool_presets,
-            commands::save_tool_presets,
-            commands::cad_attributes,
-            commands::change_cad_attributes,
-            commands::undo,
-            commands::redo,
-            commands::delete_objects,
-            commands::join_corners,
-            commands::model_commit,
-            commands::change_storeys,
-            commands::switch_reference_sides,
-            commands::offset_wall,
-            commands::move_to_storeys,
-            commands::spray_tool_presets,
-            commands::select_by_criteria,
-            commands::transform_objects,
-            commands::create_walls,
-            commands::trim_wall,
-            commands::split_objects,
-            commands::curve_wall,
-            commands::adjust_walls,
-            commands::multiply_objects,
-            commands::choose_plan_pen_set,
-            commands::has_saved_tool_presets,
-            component_commands::component_list,
-            component_commands::change_ai_access,
-            ai_commands::send_ai_order,
-            ai_commands::cancel_ai_order,
-            ai_commands::ai_accounts,
-            ai_commands::set_ai_key,
-            ai_commands::remove_ai_key,
-            ai_commands::check_ai_key,
-            approval_commands::ai_open_set,
-            approval_commands::decide_ai_entries,
-            ai_commands::ai_providers,
-            ai_commands::set_default_model,
-            ai_commands::ai_chat,
-            ai_commands::save_ai_chat,
-            ai_commands::set_ai_server,
-            approval_commands::answer_ai_lock,
-            usage_commands::ai_usage,
-            usage_commands::ai_prices,
-            usage_commands::set_ai_price,
-            usage_commands::reset_ai_prices,
-        ])
+        .commands(commands::all())
 }
