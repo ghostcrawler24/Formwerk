@@ -89,7 +89,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | offen | (Prototyp) |
 | M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | offen | |
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | offen | |
-| M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | in Arbeit | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
+| M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | fertig | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
 | M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
 | M12 | Dach und Objekt | M5, M11 | Werkzeuge | Pascal | offen | |
 | M13 | 2D-Werkzeuge | M2 | 2D/Pläne | Pascal | offen | |
@@ -138,8 +138,8 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L done
-    class M36,M37,M4,M5,M6,M7,P2,M8,M9,M10,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10 done
+    class M36,M37,M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -333,7 +333,7 @@ flowchart TB
 - **Kernel anpassen:** AI Access free/locked lesen und prüfen (ein Verstoß ist ein Validation Error); den Provenance Log mit Auftrag und Ergebnis lesen statt nur seine Zeilen zu zählen.
 - **Fertig, wenn:** Im Approval Mode schlägt die KI zwei Wände vor, eine wird angenommen, eine abgelehnt; eine gesperrte Wand bleibt unverändert, und der Provenance Log enthält den Auftrag.
 - **Doku:** [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md), [KI-Chat](../Documentation/ui/ui-README.md#ki-chat)
-- **Stand 24.10.2026:** Kern gebaut und „Fertig, wenn“ erfüllt (Tickets #217–#232, E2E-Demo `demo-m10`); Code-Review mit Fix-Runde; Entscheidungen des Nutzers in [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md) (Abschnitt „Entscheidungen nach dem Code-Review von M10“). Offen im Meilenstein: [#233](https://github.com/ghostcrawler24/Formwerk/issues/233) (Fragen zur Software aus der Doku, Story 18) und [#234](https://github.com/ghostcrawler24/Formwerk/issues/234) (Eintrag der KI rückt das Bauteil ins Bild, Story 31, nach M3.6).
+- **Stand 25.10.2026: fertig** (PR [#236](https://github.com/ghostcrawler24/Formwerk/pull/236), Tickets #217–#232 und #235, E2E-Demo `demo-m10`); Code-Review mit Fix-Runde; Entscheidungen des Nutzers in [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md) (Abschnitt „Entscheidungen nach dem Code-Review von M10“). [#233](https://github.com/ghostcrawler24/Formwerk/issues/233) (Fragen zur Software aus der Doku, Story 18) und [#234](https://github.com/ghostcrawler24/Formwerk/issues/234) (Eintrag der KI rückt das Bauteil ins Bild, Story 31) sind ohne Umsetzung geschlossen: Sie und die übrigen KI-Restpunkte geht später der geplante AI Harness an (Entscheidung des Nutzers, 25.10.2026).
 - **Nachtrag 24.10.2026** (aus `verbesserungen_PW.md`, [#235](https://github.com/ghostcrawler24/Formwerk/issues/235), [Layout-Vertrag](../Documentation/ui/ui-README.md#layout-vertrag)): Alle Panels links und rechts sind einzeln über Schalter in der Titelleiste ein- und ausblendbar; rechts gibt es einen eigenen Tab **KI** (Chat und Bauteil-Liste, die mit dem Chat zusammen ein- und ausgeblendet wird) und einen Tab **Panels** für die übrigen.
 
 ### M11 – Node-Ansicht und Freiform
