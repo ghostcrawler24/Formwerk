@@ -27,7 +27,7 @@ export interface Circle {
 /**
  * The tolerance of plan geometry: two lines whose angle has a sine up to this are parallel, a
  * point up to this many metres from a line, a point or a cut lies on it. As in the Project
- * Kernel (`PARALLEL_SINE`, `CONNECTION_TOLERANCE` and `COLLINEAR_TOLERANCE` there); change
+ * Kernel (`plane::TOLERANCE` in `crates/project-kernel/src/plane.rs`, `CONNECTION_TOLERANCE` and `COLLINEAR_TOLERANCE` there); change
  * both together.
  */
 export const PLANE_TOLERANCE = 1e-9;
