@@ -1970,7 +1970,19 @@ columns: ParameterDefinition[];
  * moved, and for the other kinds. Optional in TypeScript, so that a definition without
  * it is no grid.
  */
-grid?: TableGrid | null }
+grid?: TableGrid | null; 
+/**
+ * For a column of a table whose rows are added, removed and moved: whether its field
+ * stands below the table, for the row chosen there, instead of in the row (#275), e.g.
+ * the pens and Line Types of the lines of a layer. Optional in TypeScript, so that a
+ * definition without it is no detail.
+ */
+detail?: boolean; 
+/**
+ * For a table with detail columns: the name of a row, e.g. „Schicht“; `null` for
+ * „Zeile“. Optional in TypeScript.
+ */
+rowLabel?: string | null }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for

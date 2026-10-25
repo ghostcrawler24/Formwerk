@@ -146,6 +146,14 @@ pub struct ParameterDefinition {
     /// pens of a Pen Set (#185): which of its columns the fields of the grid show. `None`
     /// for a table whose rows are added, removed and moved, and for every other parameter.
     pub grid: Option<TableGrid>,
+    /// For a column of a table whose rows are added, removed and moved: whether its field
+    /// stands not in the row but below the table, for the row chosen there (#275), e.g. the
+    /// pens and Line Types of the lines of a layer. `false` for every other parameter. It
+    /// changes only where the field is shown, not the value.
+    pub detail: bool,
+    /// For a table with detail columns: the name of a row, e.g. „Schicht“, with which the
+    /// dialog names the row chosen; `None` for „Zeile“ and for every other parameter.
+    pub row_label: Option<String>,
 }
 
 /// A table with fixed rows, shown as a grid (Raster) of fields, one per row, e.g. the 255

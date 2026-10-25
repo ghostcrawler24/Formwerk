@@ -3,6 +3,13 @@
   width: 860px;
 }
 
+/* Wider for a table of rows (the layers of an Assembly, the line families of a Hatch
+   Pattern), so that its fields stay readable beside the buttons of a row (#275); with
+   margin, it still fits a window of 1280 px. */
+.dialog:has(.attribute-form .parameter-table) {
+  width: 760px;
+}
+
 .attribute-total {
   margin: 8px 0 0;
 }
@@ -16,7 +23,8 @@
 
 .attribute-editor {
   display: grid;
-  grid-template-columns: 200px 1fr;
+  /* The parameter list takes what is left and never widens the dialog (#275). */
+  grid-template-columns: 200px minmax(0, 1fr);
   gap: 12px;
 }
 

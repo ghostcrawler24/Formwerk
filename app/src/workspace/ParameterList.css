@@ -9,7 +9,9 @@
   gap: 10px;
 }
 
+/* No field widens a group beyond its dialog (a fieldset is as wide as its content else). */
 .parameter-group {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -25,15 +27,20 @@
   font-weight: 600;
 }
 
+/* The label wraps instead of widening its column, the field takes what is left (#275). */
 .parameter-field {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: 140px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
 }
 
+.parameter-field > span {
+  overflow-wrap: anywhere;
+}
+
 .parameter-table {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
 
@@ -56,8 +63,26 @@
   white-space: nowrap;
 }
 
+/* The buttons of a row stay small, so that its fields keep the width (#275). */
+.parameter-table .table-row-buttons .btn,
+.parameter-table .table-row-choose {
+  padding: 2px 6px;
+}
+
 .parameter-table > .btn {
   justify-self: start;
+}
+
+/* The detail columns of the chosen row below the table (#275), like the fields beside the
+   grid of a Pen Set. */
+.table-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.table-detail-name {
+  font-weight: 600;
 }
 
 /* A table with fixed rows as a grid (#185), e.g. the 255 pens of a Pen Set: 15 × 17 small
@@ -103,7 +128,7 @@
 }
 
 .table-grid-row .parameter-field {
-  grid-template-columns: 90px 1fr;
+  grid-template-columns: 90px minmax(0, 1fr);
 }
 
 .table-grid-name {

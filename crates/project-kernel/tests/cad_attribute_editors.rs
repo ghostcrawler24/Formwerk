@@ -1123,3 +1123,51 @@ fn the_pens_of_a_pen_set_are_fixed_rows_shown_as_a_grid() {
         }
     }
 }
+
+// --- The detail columns of the layers (#275) ---------------------------------------------
+
+#[test]
+fn the_line_and_hatch_columns_of_the_layers_are_detail_of_a_row_called_schicht() {
+    let assembly = cad_attribute_parameter_list(CadAttributeKind::Assembly);
+    let layers = assembly
+        .iter()
+        .find(|parameter| parameter.key == "layers")
+        .unwrap();
+    let ParameterKind::Table(columns) = &layers.kind else {
+        panic!("layers is no table");
+    };
+
+    let detail: Vec<&str> = columns
+        .iter()
+        .filter(|column| column.detail)
+        .map(|column| column.key.as_str())
+        .collect();
+    assert_eq!(
+        detail,
+        [
+            "boundaryPen",
+            "boundaryLineTypeRef",
+            "endPen",
+            "endLineTypeRef",
+            "hatchOrientation",
+        ]
+    );
+    assert_eq!(layers.row_label.as_deref(), Some("Schicht"));
+    // No other parameter or column is detail, and no other table names its rows.
+    for kind in CadAttributeKind::ALL {
+        for parameter in cad_attribute_parameter_list(kind) {
+            assert!(!parameter.detail, "{kind:?} {}", parameter.key);
+            if let ParameterKind::Table(columns) = &parameter.kind {
+                if parameter.key == "layers" && kind == CadAttributeKind::Assembly {
+                    continue;
+                }
+                assert_eq!(parameter.row_label, None, "{kind:?} {}", parameter.key);
+                for column in columns {
+                    assert!(!column.detail, "{kind:?} {} {}", parameter.key, column.key);
+                }
+            } else {
+                assert_eq!(parameter.row_label, None, "{kind:?} {}", parameter.key);
+            }
+        }
+    }
+}

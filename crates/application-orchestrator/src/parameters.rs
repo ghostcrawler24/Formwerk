@@ -45,6 +45,16 @@ pub struct ParameterDefinition {
     /// it is no grid.
     #[specta(optional)]
     pub grid: Option<TableGrid>,
+    /// For a column of a table whose rows are added, removed and moved: whether its field
+    /// stands below the table, for the row chosen there, instead of in the row (#275), e.g.
+    /// the pens and Line Types of the lines of a layer. Optional in TypeScript, so that a
+    /// definition without it is no detail.
+    #[specta(optional)]
+    pub detail: bool,
+    /// For a table with detail columns: the name of a row, e.g. „Schicht“; `null` for
+    /// „Zeile“. Optional in TypeScript.
+    #[specta(optional)]
+    pub row_label: Option<String>,
 }
 
 /// A table with fixed rows, shown as a grid of fields, one per row: no row is added,
@@ -452,6 +462,8 @@ pub(crate) fn definition(
             color: grid.color,
             title: grid.title,
         }),
+        detail: parameter.detail,
+        row_label: parameter.row_label,
     }
 }
 

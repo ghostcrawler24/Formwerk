@@ -224,6 +224,14 @@ fn optional(definition: ParameterDefinition) -> ParameterDefinition {
     }
 }
 
+/// `definition` as a detail column of its table, shown below it for the chosen row (#275).
+fn detail(definition: ParameterDefinition) -> ParameterDefinition {
+    ParameterDefinition {
+        detail: true,
+        ..definition
+    }
+}
+
 pub(crate) fn pen(key: &str, label: &str) -> ParameterDefinition {
     within(key, label, ParameterKind::Pen, FIRST_PEN, LAST_PEN)
 }
@@ -476,54 +484,60 @@ fn building_material_fields() -> Vec<SchemaField> {
 
 fn assembly_fields() -> Vec<SchemaField> {
     vec![
-        SchemaField::new(parameter(
-            "layers",
-            "Schichten",
-            ParameterKind::Table(vec![
-                parameter(
-                    "materialRef",
-                    "Baustoff",
-                    ParameterKind::CadAttribute(CadAttributeKind::BuildingMaterial),
-                ),
-                positive("thickness", "Dicke", ParameterKind::Length),
-                parameter(
-                    "kind",
-                    "Schichtart",
-                    ParameterKind::Choice(
-                        LayerKind::ALL
-                            .into_iter()
-                            .map(|kind| ParameterOption::new(kind.value(), layer_kind_label(kind)))
-                            .collect(),
+        SchemaField::new(ParameterDefinition {
+            // Each row is a „Schicht“; its lines and hatch stand below the table (#275).
+            row_label: Some("Schicht".to_string()),
+            ..parameter(
+                "layers",
+                "Schichten",
+                ParameterKind::Table(vec![
+                    parameter(
+                        "materialRef",
+                        "Baustoff",
+                        ParameterKind::CadAttribute(CadAttributeKind::BuildingMaterial),
                     ),
-                ),
-                // The boundary to the next layer and the end lines at a free end (#180);
-                // without a pen the wall's contour pen, without a Line Type solid.
-                optional(pen("boundaryPen", "Stift der Schichtlinie")),
-                optional(parameter(
-                    "boundaryLineTypeRef",
-                    "Linientyp der Schichtlinie",
-                    ParameterKind::CadAttribute(CadAttributeKind::LineType),
-                )),
-                optional(pen("endPen", "Stift der Endlinie")),
-                optional(parameter(
-                    "endLineTypeRef",
-                    "Linientyp der Endlinie",
-                    ParameterKind::CadAttribute(CadAttributeKind::LineType),
-                )),
-                // The orientation of the layer's cut hatch (#195); empty is global.
-                optional(parameter(
-                    HATCH_ORIENTATION,
-                    "Ausrichtung der Schnittschraffur",
-                    ParameterKind::Choice(
-                        HatchOrientation::ALL
-                            .map(|orientation| {
-                                ParameterOption::new(orientation.key(), orientation.label())
-                            })
-                            .to_vec(),
+                    positive("thickness", "Dicke", ParameterKind::Length),
+                    parameter(
+                        "kind",
+                        "Schichtart",
+                        ParameterKind::Choice(
+                            LayerKind::ALL
+                                .into_iter()
+                                .map(|kind| {
+                                    ParameterOption::new(kind.value(), layer_kind_label(kind))
+                                })
+                                .collect(),
+                        ),
                     ),
-                )),
-            ]),
-        ))
+                    // The boundary to the next layer and the end lines at a free end (#180);
+                    // without a pen the wall's contour pen, without a Line Type solid.
+                    detail(optional(pen("boundaryPen", "Stift der Schichtlinie"))),
+                    detail(optional(parameter(
+                        "boundaryLineTypeRef",
+                        "Linientyp der Schichtlinie",
+                        ParameterKind::CadAttribute(CadAttributeKind::LineType),
+                    ))),
+                    detail(optional(pen("endPen", "Stift der Endlinie"))),
+                    detail(optional(parameter(
+                        "endLineTypeRef",
+                        "Linientyp der Endlinie",
+                        ParameterKind::CadAttribute(CadAttributeKind::LineType),
+                    ))),
+                    // The orientation of the layer's cut hatch (#195); empty is global.
+                    detail(optional(parameter(
+                        HATCH_ORIENTATION,
+                        "Ausrichtung der Schnittschraffur",
+                        ParameterKind::Choice(
+                            HatchOrientation::ALL
+                                .map(|orientation| {
+                                    ParameterOption::new(orientation.key(), orientation.label())
+                                })
+                                .to_vec(),
+                        ),
+                    ))),
+                ]),
+            )
+        })
         // One core layer of 0.20 m of the first Building Material, none without one.
         .initial(InitialValue::FromProject(|snapshot, _| {
             let cell = |key: &str, value| ParameterSetting {

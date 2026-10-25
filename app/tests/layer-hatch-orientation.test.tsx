@@ -67,10 +67,14 @@ test("each layer of an assembly sets the orientation of its cut hatch, empty for
     name: /Außenwand verputzt/,
   });
   const layers = within(dialog).getByRole("table", { name: "Schichten" });
-  const orientation = (row: number) =>
-    within(layers).getByRole("combobox", {
-      name: `Ausrichtung der Schnittschraffur in Zeile ${row}`,
-    });
+  // The orientation of a layer stands below the table, in the group of the chosen layer (#275).
+  const orientation = (row: number) => {
+    fireEvent.click(within(layers).getByRole("button", { name: `Schicht ${row} wählen` }));
+    return within(within(dialog).getByRole("group", { name: `Schicht ${row}` })).getByRole(
+      "combobox",
+      { name: "Ausrichtung der Schnittschraffur" },
+    );
+  };
   expect(orientation(1)).toHaveValue("");
   expect(optionsOf(orientation(1))).toEqual(["–", "Global", "Am Element"]);
 
