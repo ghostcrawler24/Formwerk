@@ -426,10 +426,10 @@ impl ChangeSet {
 }
 
 impl SetEntry {
-    /// Its name for the user: the title of the kernel's description of its change, e.g.
-    /// „Wand anlegen“.
+    /// Its name for the user: the title for a proposal of the kernel's description of its
+    /// change, e.g. „Wand anlegen“, or „Transformieren“ for a transformation without copies.
     fn title(&self) -> &'static str {
-        self.change.describe().title()
+        self.change.describe().proposal_title()
     }
 
     pub(crate) fn is_valid(&self) -> bool {

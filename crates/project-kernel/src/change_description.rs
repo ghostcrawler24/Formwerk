@@ -40,6 +40,7 @@ use crate::{
 /// The description of one change, as [`ProjectChange::describe`] gives it.
 pub struct ChangeDescription<'c> {
     title: &'static str,
+    proposal_title: Option<&'static str>,
     failure: &'static str,
     exempt_from_locks: bool,
     blocking: Blocking,
@@ -95,6 +96,7 @@ impl<'c> ChangeDescription<'c> {
     ) -> Self {
         Self {
             title,
+            proposal_title: None,
             failure,
             exempt_from_locks: false,
             blocking: Blocking::AnyError,
@@ -108,6 +110,13 @@ impl<'c> ChangeDescription<'c> {
         self
     }
 
+    /// The same, but an entry of an AI Change Set for it is named `title`, not like its
+    /// command.
+    fn proposed_as(mut self, title: &'static str) -> Self {
+        self.proposal_title = Some(title);
+        self
+    }
+
     /// The same, but only a Validation Error the project lacks before blocks it.
     fn blocked_by_new_errors(mut self) -> Self {
         self.blocking = Blocking::NewError;
@@ -117,6 +126,13 @@ impl<'c> ChangeDescription<'c> {
     /// The name of its command and of its Undo Step, e.g. „Wand anlegen“.
     pub fn title(&self) -> &'static str {
         self.title
+    }
+
+    /// The name of an entry of an AI Change Set for it, in the chat, the result for the AI
+    /// and the Provenance Log: its title, but „Transformieren“ for a transformation without
+    /// copies.
+    pub fn proposal_title(&self) -> &'static str {
+        self.proposal_title.unwrap_or(self.title)
     }
 
     /// The start of its message when blocked, before the Validation Errors, e.g. „Die Wand
@@ -252,9 +268,14 @@ impl ProjectChange {
                         ("Spiegeln", "Die Bauteile wurden nicht gespiegelt")
                     }
                 };
-                ChangeDescription::new(title, failure, move |snapshot| {
+                let description = ChangeDescription::new(title, failure, move |snapshot| {
                     transform_objects(snapshot, transform)
-                })
+                });
+                if transform.copies > 0 {
+                    description
+                } else {
+                    description.proposed_as("Transformieren")
+                }
             }
             Self::TrimWall(trim) => ChangeDescription::new(
                 "Stutzen",
