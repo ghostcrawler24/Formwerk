@@ -18,6 +18,7 @@ mod creation;
 mod criteria;
 mod deletion;
 mod derivation;
+mod derived_outputs;
 mod general_material;
 mod hatch_orientation;
 mod id_counters;
@@ -70,9 +71,12 @@ pub use corner_move::CornerMove;
 pub use creation::create_project;
 pub use criteria::{Criterion, select_by_criteria};
 pub use derivation::{
-    BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs, Emission,
-    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
-    WallLayer, WallParameters, derive_project_outputs, derive_surfaces, derive_wall_parameters,
+    DerivedOutputKind, DerivedOutputMetadata, Emission, ReferenceSide, Surface, WallLayer,
+    WallParameters, derive_surfaces, derive_wall_parameters,
+};
+pub use derived_outputs::{
+    BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
+    QuantitySummary, derive_project_outputs,
 };
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
