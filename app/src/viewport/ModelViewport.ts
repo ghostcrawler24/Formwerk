@@ -56,12 +56,13 @@ import {
   builtinTextureName,
   builtinTexturePixels,
 } from "./BuiltinTextures";
-import { createRenderer, type ViewportMesh } from "./Viewport";
+import { createRenderer } from "./Viewport";
 import {
   ProposedShapes,
   type ViewportProposal,
   type ViewportProposedComponent,
 } from "./Proposed";
+import type { ViewportMesh } from "./ViewportTypes";
 
 /**
  * A display mesh of the 3D view: a {@link ViewportMesh} with the layer it shows and the ID

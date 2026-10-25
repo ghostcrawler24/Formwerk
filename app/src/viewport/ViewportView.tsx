@@ -2,19 +2,19 @@ import { useLayoutEffect, useRef } from "react";
 
 import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
 import type { ViewportProposal } from "./Proposed";
-import {
-  Viewport,
-  type PreviewShape,
-  type ProjectPoint,
-  type ViewportDrag,
-  type ViewportGrid,
-  type ViewportHotspot,
-  type ViewportLineWeight,
-  type ViewportPointer,
-  type ViewportPointerStyle,
-  type ViewportPointerTool,
-  type ViewportScene,
-} from "./Viewport";
+import { Viewport } from "./Viewport";
+import type {
+  PreviewShape,
+  ProjectPoint,
+  ViewportDrag,
+  ViewportGrid,
+  ViewportHotspot,
+  ViewportLineWeight,
+  ViewportPointer,
+  ViewportPointerStyle,
+  ViewportPointerTool,
+  ViewportScene,
+} from "./ViewportTypes";
 import "./Viewport.css";
 
 export interface ViewportViewProps {

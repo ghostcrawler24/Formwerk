@@ -58,8 +58,6 @@ import {
   facesAcrossAxis,
   pointBeside,
   referenceLinePoints,
-  type PlanWall,
-  type WallEnd,
 } from "../plan/WallPlan";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
@@ -72,661 +70,38 @@ import {
   hatchSegments,
   penWidth,
   polylineSegments,
-  type HatchOrientation,
-  type PlanGrid,
   type PlanSegment,
 } from "./PlanGeometry";
-import {
-  ProposedShapes,
-  type ViewportProposal,
-  type ViewportProposedComponent,
-} from "./Proposed";
-
-/** A point in project coordinates, in metres. In the floor plan x points right, y up. */
-export interface ProjectPoint {
-  readonly x: number;
-  readonly y: number;
-}
-
-/**
- * The display mesh of one component, as the backend sends it: number sequences in project
- * coordinates (metres, Z up) with the ID of the component. A `SceneMesh` of
- * `BackendClient` is one.
- */
-export interface ViewportMesh {
-  /** ID of the component (a Project Entity ID). */
-  readonly entityId: string;
-  /** Vertex positions as consecutive x, y, z. */
-  readonly positions: readonly number[];
-  /** Unit normal per vertex as consecutive x, y, z. */
-  readonly normals: readonly number[];
-  /** Every three indices into the vertices form one triangle. */
-  readonly indices: readonly number[];
-}
-
-/**
- * A wall in plan, for its hotspots: the axis, which is its reference line, the thickness and
- * on which side of the body the axis lies, looking from its start to its end point (see
- * `PlanWall`). A `SceneWall` of `BackendClient` is one.
- */
-export interface ViewportWall extends PlanWall {
-  /** ID of the wall (a Project Entity ID). */
-  readonly entityId: string;
-}
-
-/**
- * A cut area of the floor plan with its fill: the polygon of a layer, or of neighbouring
- * layers of the same Building Material, of a component. A `SceneCutPolygon` of
- * `BackendClient` is one.
- */
-export interface ViewportCutPolygon {
-  /** ID of the component (a Project Entity ID). */
-  readonly entityId: string;
-  /** Indices of its layers, counted from 0 at the left face of the component. */
-  readonly layers: readonly number[];
-  /** The closed polygon, `[x, y]` in metres, its corners without repeating the first. */
-  readonly points: readonly (readonly [number, number])[];
-  /** ID of its pattern among the scene's `hatchPatterns`. */
-  readonly hatchPatternId: string;
-  /** Pen number of the pattern's lines or solid fill, among the scene's `pens`. */
-  readonly foregroundPen: number;
-  /** Pen number of the fill behind the pattern; `null`: transparent. */
-  readonly backgroundPen: number | null;
-  /** How its pattern lies; without one at the project origin along x and y. */
-  readonly hatchOrientation?: ViewportHatchOrientation;
-}
-
-/**
- * How a hatch lies in plan: the origin and the axes of the pattern's own coordinates, in
- * which its angles, spacings and offsets are measured; the point `(u, v)` of the pattern
- * lies at `origin + u · xAxis + v · yAxis`. Every hatch is drawn this way, with turned,
- * scaled or skewed axes alike.
- */
-export type ViewportHatchOrientation = HatchOrientation;
-
-/**
- * A closed outline of the floor plan in a pen: of a cut area (`"cut"`), or a view line of a
- * component below the cut plane (`"view"`). A `SceneOutline` of `BackendClient` is one.
- */
-export interface ViewportOutline {
-  /** ID of the component (a Project Entity ID). */
-  readonly entityId: string;
-  /** The closed outline, `[x, y]` in metres, its corners without repeating the first. */
-  readonly points: readonly (readonly [number, number])[];
-  /** Pen number, among the scene's `pens`. */
-  readonly pen: number;
-  readonly kind: "cut" | "view";
-}
-
-/**
- * A line of the floor plan in a pen, by what it shows of a component: a piece of its contour
- * (`"contour"`), the boundary between two of its layers (`"boundary"`), the end of a layer
- * at a free end (`"end"`) or its view line below the cut plane (`"view"`). A `SceneLine` of
- * `BackendClient` is one.
- */
-export interface ViewportLine {
-  /** ID of the component (a Project Entity ID). */
-  readonly entityId: string;
-  /** The polyline, `[x, y]` in metres; a closed one repeats its first point at the end. */
-  readonly points: readonly (readonly [number, number])[];
-  /** Pen number, among the scene's `pens`. */
-  readonly pen: number;
-  readonly kind: "contour" | "boundary" | "end" | "view";
-  /** Index of the layer of a boundary (the layer before it) or an end line; else `null`. */
-  readonly layer: number | null;
-  /**
-   * ID of its Line Type among the scene's `lineTypes` (#178); `null`, a missing field or a
-   * Line Type the scene lacks: solid.
-   */
-  readonly lineType?: string | null;
-}
-
-/**
- * A Line Type of the floor plan (#178): solid, or dashes each with the gap after it,
- * repeated along the line from its first point, the lengths in millimetres on paper or in
- * metres in the model. A `SceneLineType` of `BackendClient` is one.
- */
-export interface ViewportLineType {
-  readonly id: string;
-  readonly kind: "solid" | "dashed";
-  readonly dashes: readonly { readonly dash: number; readonly gap: number }[];
-  /** `"paper"`: millimetres on paper at the scale 1:100; `"model"`: metres. */
-  readonly scale: "paper" | "model";
-}
-
-/**
- * A hatch pattern of the floor plan: a solid fill or families of parallel lines, its lengths
- * in millimetres on paper or in metres in the model. A `SceneHatchPattern` of
- * `BackendClient` is one.
- */
-export interface ViewportHatchPattern {
-  readonly id: string;
-  readonly kind: "solid" | "lines";
-  /** The line families: direction in degrees, spacing and shift from the origin across them. */
-  readonly lines: readonly {
-    readonly angle: number;
-    readonly spacing: number;
-    readonly offset: number;
-  }[];
-  /** `"paper"`: millimetres on the screen at every zoom; `"model"`: metres. */
-  readonly scale: "paper" | "model";
-  /** Opacity of the foreground from 0 to 100. */
-  readonly opacity: number;
-}
-
-/** A pen: its number, colour as `#rrggbb` and width in millimetres on paper. */
-export interface ViewportPen {
-  readonly number: number;
-  readonly color: string;
-  readonly width: number;
-}
-
-/** A cut area as the floor plan draws it, for tests ({@link ViewportContent}). */
-export interface ViewportPlanArea {
-  readonly entityId: string;
-  readonly hatchPatternId: string;
-  /** Colour of the background; `null`: transparent. */
-  readonly background: string | null;
-  /** Colour of the lines or the solid fill. */
-  readonly foreground: string;
-  /** Opacity of the foreground from 0 to 1. */
-  readonly opacity: number;
-  /** The spacing of each line family in the model at the current zoom, in metres. */
-  readonly spacings: readonly number[];
-  /** How many line pieces lie in the area at the current zoom. */
-  readonly segments: number;
-  /**
-   * Width of its lines in the model at the current zoom, in metres, like that of a
-   * {@link ViewportPlanLine}; `null` for a solid fill.
-   */
-  readonly width: number | null;
-  /** The pieces of its lines as drawn, each from one edge of the area to another, in metres. */
-  readonly hatchLines: readonly PlanSegment[];
-}
-
-/**
- * How the floor plan draws its lines, the outlines, view lines and the lines of hatches:
- * `"pen"` in the width of their pens, `"thin"` all 1 px wide on the screen. Backgrounds and
- * solid fills stay areas either way.
- */
-export type ViewportLineWeight = "pen" | "thin";
-
-/**
- * The construction grid (Konstruktionsraster) the floor plan draws under everything else:
- * major lines every `major` metres and minor lines every `minor` metres between them, in
- * the direction `angle` (degrees, counter-clockwise from x) and square to it, through the
- * project origin. See {@link Viewport.setGrid}.
- */
-export type ViewportGrid = PlanGrid;
-
-/** A line of the grid as drawn, from one edge of the visible area to the other. */
-export type ViewportGridLine = readonly [ProjectPoint, ProjectPoint];
-
-/** A line or outline as the floor plan draws it, for tests ({@link ViewportContent}). */
-export interface ViewportPlanLine {
-  readonly entityId: string;
-  readonly kind: ViewportOutline["kind"] | ViewportLine["kind"];
-  readonly color: string;
-  /** Width in the model at the current zoom, in metres. */
-  readonly width: number;
-  /**
-   * Only for a dashed line (#178): each dash with the gap after it, in metres in the model,
-   * and how many straight pieces its dashes draw.
-   */
-  readonly dashes?: readonly { readonly dash: number; readonly gap: number }[];
-  readonly pieces?: number;
-}
-
-/**
- * What the viewport shows: display meshes, e.g. those of one Storey, and the walls among
- * them in plan, whose hotspots a click reports, as far as they are shown; without `walls`,
- * a click reports bodies only. With `outlines`, the floor plan's cut, it draws the plan
- * instead of the meshes: the cut polygons with their hatch patterns and pens, and the
- * outlines in their pens; a component shows (and a click hits it) within its outlines, so
- * one with meshes but without outlines, e.g. above the cut plane, does not show. A
- * `StoreyScene` of `BackendClient` is one.
- */
-export interface ViewportScene {
-  readonly meshes: readonly ViewportMesh[];
-  readonly walls?: readonly ViewportWall[];
-  readonly cutPolygons?: readonly ViewportCutPolygon[];
-  readonly outlines?: readonly ViewportOutline[];
-  /** The hatch patterns the cut polygons name. */
-  readonly hatchPatterns?: readonly ViewportHatchPattern[];
-  /** The pens the cut polygons and outlines name; a missing one draws in `--text`, 1 px. */
-  readonly pens?: readonly ViewportPen[];
-  /**
-   * The lines of the floor plan, drawn in their pens instead of the outlines, which then
-   * only give the area a click hits; without them, it draws the outlines in their pens.
-   */
-  readonly lines?: readonly ViewportLine[];
-  /** The Line Types the lines name (#178); without them every line is solid. */
-  readonly lineTypes?: readonly ViewportLineType[];
-}
-
-/**
- * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
- * mesh, its long edges included, beside every mesh also within {@link EDGE_PIXELS} outside
- * a long edge of a wall that is not its reference line); an end point of the axis of a wall
- * (`"endpoint"`, `end` `"start"` or `"end"`); the reference line of a wall between its ends
- * (`"referenceLine"`, with `point`, the click projected onto the line).
- */
-export type ViewportHotspot =
-  | { readonly kind: "body"; readonly entityId: string }
-  | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd }
-  | { readonly kind: "referenceLine"; readonly entityId: string; readonly point: ProjectPoint };
-
-/**
- * A line of the preview, e.g. the axis of the wall the wall tool would create; with an
- * `arcAngle` other than 0 it runs on the arc between its ends, like the reference line of an
- * arc wall (`placement.arcAngle`: degrees, positive bulging left).
- */
-export interface PreviewLine {
-  readonly kind: "line";
-  readonly start: ProjectPoint;
-  readonly end: ProjectPoint;
-  readonly arcAngle?: number;
-}
-
-/**
- * A rectangle of the preview from two opposite corners, e.g. the one a drag spans; with
- * `dashed` its outline is dashed ({@link DASH_PIXELS} on, {@link GAP_PIXELS} off, at every
- * zoom), otherwise solid.
- */
-export interface PreviewRectangle {
-  readonly kind: "rectangle";
-  readonly corners: readonly [ProjectPoint, ProjectPoint];
-  readonly dashed?: boolean;
-}
-
-/**
- * A closed outline of the preview through `points`, back to the first, e.g. the plan of a
- * wall with a new end („Ecke verschieben“); with `dashed` dashed like a
- * {@link PreviewRectangle}, e.g. a Markierungsbereich, otherwise solid.
- */
-export interface PreviewPolygon {
-  readonly kind: "polygon";
-  readonly points: readonly ProjectPoint[];
-  readonly dashed?: boolean;
-}
-
-/**
- * The outlines of shown components, moved by `offset` in the plan, e.g. where the
- * components being moved would go, and first turned by `rotation` if given, e.g. where the
- * components being rotated would go („Drehen“). An ID the scene does not show has no
- * outline.
- */
-export interface PreviewOutlines {
-  readonly kind: "outlines";
-  /** The IDs of the components whose outlines it shows. */
-  readonly entityIds: readonly string[];
-  /** How far the outlines lie from their components, in metres along x and y. */
-  readonly offset: ProjectPoint;
-  /** A turn of the outlines about `centre` by `angle` degrees counter-clockwise, before `offset`. */
-  readonly rotation?: PreviewRotation;
-  /**
-   * A mirror image of the outlines at the line through `start` and `end`, e.g. where the
-   * components being mirrored would go („Spiegeln“), before `offset` and instead of
-   * `rotation`. Two equal points mirror nothing.
-   */
-  readonly mirror?: PreviewMirror;
-}
-
-/** The axis of a mirror image in the plan: the line through two points. */
-export interface PreviewMirror {
-  readonly start: ProjectPoint;
-  readonly end: ProjectPoint;
-}
-
-/** A turn in the plan about `centre` by `angle` degrees counter-clockwise. */
-export interface PreviewRotation {
-  readonly centre: ProjectPoint;
-  readonly angle: number;
-}
-
-/**
- * The kind of a snap (Fangart), which picks the symbol of its marker: a wall end
- * (`"endpoint"`, „Endpunkt“), the middle of the reference line of a wall (`"midpoint"`,
- * „Mitte“), the point where the reference lines of two walls cross, extended beyond their
- * ends (`"intersection"`, „Schnittpunkt“), or the foot of the perpendicular from the point a
- * tool goes out from onto the reference line of a wall (`"perpendicular"`, „Lot“),
- * or a point on the reference line of a wall
- * between its ends (`"referenceLine"`, „Auf Bezugslinie“), or a point on a long edge of a
- * wall (`"edge"`, „Kante“), or the user origin (`"userOrigin"`, „Benutzerursprung“), or the
- * centre of an arc wall (`"center"`, „Zentrum“), or the point of contact of a tangent to an
- * arc wall (`"tangent"`, „Tangente“), or a
- * point of the special snap (Sonderfang) on a reference line: a division point
- * (`"division"`, „Teilung 1/3“) or a point at a distance from an end (`"distance"`, „Abstand
- * 1.20 m“), or a crossing of the construction grid (`"gridPoint"`, „Rasterpunkt“) or a point
- * on one of its lines (`"gridLine"`, „Rasterlinie“), or the crossing of two track lines
- * (`"guideCrossing"`, „Schnitt zweier Spurlinien“) or a point on a track line
- * (`"guideLine"`, „Spurlinie“). A new kind is a new value here and a symbol in the viewport.
- */
-export type SnapKind =
-  | "endpoint"
-  | "midpoint"
-  | "center"
-  | "intersection"
-  | "perpendicular"
-  | "tangent"
-  | "referenceLine"
-  | "edge"
-  | "userOrigin"
-  | "division"
-  | "distance"
-  | "guideCrossing"
-  | "guideLine"
-  | "gridPoint"
-  | "gridLine";
-
-/**
- * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the
- * screen at every zoom, centred on `point`, and beside it the hint text `text`, e.g.
- * „Endpunkt“.
- */
-export interface PreviewSnapMarker {
-  readonly kind: "snapMarker";
-  readonly snap: SnapKind;
-  readonly point: ProjectPoint;
-  readonly text: string;
-}
-
-/**
- * A guide line (Hilfslinie): the line without end through `point` along `direction`, a unit
- * vector, drawn across the whole view at every zoom, and beside `point` the hint text
- * `text`, e.g. „90°“ for a direction snapped to the axis of the plan upwards.
- */
-export interface PreviewGuideLine {
-  readonly kind: "guideLine";
-  readonly point: ProjectPoint;
-  readonly direction: ProjectPoint;
-  readonly text: string;
-}
-
-/**
- * A dimension line (Maßlinie) of a measurement: from `start` to `end`, with a tick of the
- * same size on the screen at every zoom across each end, and the text `text` over its
- * middle, e.g. „5.00 m · 53.1° · Δx 3.00 · Δy 4.00“. With `reference`, the abbreviation of
- * the reference (Bezug) the value is measured at, e.g. „IK“ for the inner edge, the text is
- * led by it: „IK · Abstand 3.76 m · Winkel 0.0°“.
- */
-export interface PreviewDimension {
-  readonly kind: "dimension";
-  readonly start: ProjectPoint;
-  readonly end: ProjectPoint;
-  readonly text: string;
-  readonly reference?: string;
-}
-
-/**
- * A label at the pointer (Etikett am Zeiger): the text `text` beside `point`, the same size
- * on the screen at every zoom, e.g. length and angle of the wall being drawn, „3.50 m ·
- * 90.0°“.
- */
-export interface PreviewLabel {
-  readonly kind: "label";
-  readonly point: ProjectPoint;
-  readonly text: string;
-}
-
-/**
- * The user origin (Benutzerursprung), the temporary zero point of the coordinates: two short
- * arrows from `point` along +x and +y, the same size on the screen at every zoom.
- */
-export interface PreviewUserOrigin {
-  readonly kind: "userOrigin";
-  readonly point: ProjectPoint;
-}
-
-/**
- * A temporary area (Fläche) of the preview: the polygon through `points`, back to the first,
- * filled in a pale grey without outline or text, e.g. the area „Messen“ measures between its
- * points and the pointer. Its corners may cross; it is filled as given.
- */
-export interface PreviewArea {
-  readonly kind: "area";
-  readonly points: readonly ProjectPoint[];
-}
-
-/**
- * The sign of a copy at the pointer (Kopie, #147): „+“ left of and above `point`, the same
- * size on the screen at every zoom, while a move, a rotation or a mirroring makes a copy
- * instead of moving the selection; „++“ with `several`, while each click makes one more.
- */
-export interface PreviewCopySign {
-  readonly kind: "copySign";
-  readonly point: ProjectPoint;
-  readonly several: boolean;
-}
-
-/**
- * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
- * which shape it is.
- */
-export type PreviewShape =
-  | PreviewLine
-  | PreviewRectangle
-  | PreviewPolygon
-  | PreviewOutlines
-  | PreviewSnapMarker
-  | PreviewGuideLine
-  | PreviewDimension
-  | PreviewLabel
-  | PreviewUserOrigin
-  | PreviewArea
-  | PreviewCopySign;
-
-/** The pointer over the viewport in project coordinates: moved, or clicked. */
-export interface ViewportPointer {
-  /** `"click"`: a click with the primary button. */
-  readonly kind: "move" | "click";
-  readonly point: ProjectPoint;
-  /** Whether Shift was held. */
-  readonly shift: boolean;
-  /** Whether Alt was held, e.g. to lift the angle snap of a tool. */
-  readonly alt: boolean;
-  /**
-   * Whether Ctrl was held, e.g. for a copy while moving, for trimming a wall or for the
-   * syringe.
-   */
-  readonly ctrl: boolean;
-  /**
-   * The scale of the view at that moment, in px per metre, e.g. for a tool that snaps to
-   * points within a radius on the screen.
-   */
-  readonly pixelsPerMetre: number;
-}
-
-/**
- * A drag with the primary button: the pointer moved more than 4 px while the button was
- * down, which is no click. Its rectangle in the plan spans from where the button went down
- * to the pointer.
- */
-export interface ViewportDrag {
-  /**
-   * `"move"` while the button is down; `"end"` once it is released; `"cancel"` when the
-   * browser takes the pointer away before.
-   */
-  readonly kind: "move" | "end" | "cancel";
-  /** The two corners in project coordinates: where the button went down, and the pointer. */
-  readonly corners: readonly [ProjectPoint, ProjectPoint];
-  /** Whether Shift was held. */
-  readonly shift: boolean;
-  /**
-   * With `"end"`, the IDs of the components whose display mesh the rectangle touches in the
-   * plan, in the order of the scene; otherwise none.
-   */
-  readonly entityIds: readonly string[];
-  /**
-   * With `"end"`, the IDs of the components whose display mesh the rectangle contains
-   * completely in the plan, in the order of the scene, a part of `entityIds`; otherwise none.
-   */
-  readonly containedEntityIds: readonly string[];
-}
-
-export interface ViewportOptions {
-  /**
-   * `"webgl"` draws with three.js on WebGL 2. `"none"` switches the renderer off: the
-   * viewport builds its scene, picks and converts coordinates just the same, but draws
-   * nothing, e.g. in jsdom, which has no WebGL. Without it, the viewport draws where the
-   * browser has WebGL 2.
-   */
-  readonly renderer?: "webgl" | "none";
-  /**
-   * A click with the primary button: the ID of the component whose body it hits (the first
-   * body among the hotspots), `null` beside every component, the click as `onPointer` got it
-   * just before, and the hotspots under the pointer. These are, in this order, the end points
-   * of the axes of walls within {@link HOTSPOT_PIXELS} on the screen, the nearest first, the
-   * reference lines between their ends within {@link REFERENCE_LINE_PIXELS}, the nearest
-   * first, and then the bodies under the pointer, the topmost first, or, beside every display
-   * mesh, those of the walls with a long edge within {@link EDGE_PIXELS}, the nearest first;
-   * none beside all of them. Last, the IDs of all components under the pointer, each once,
-   * e.g. to step through them: the bodies under the pointer, the topmost first (so the hit one
-   * comes first), then the walls with a long edge within {@link EDGE_PIXELS} beside them, the
-   * nearest first, then the other walls with an end point or the reference line among the
-   * hotspots; none beside all of them.
-   */
-  readonly onPick?: (
-    entityId: string | null,
-    pointer: ViewportPointer,
-    hotspots: readonly ViewportHotspot[],
-    entityIds: readonly string[],
-  ) => void;
-  /**
-   * A double click with the primary button, after the two clicks it consists of: the ID of
-   * the component whose body it hits, as for `onPick`, `null` beside every component.
-   */
-  readonly onDoublePick?: (entityId: string | null) => void;
-  /**
-   * A right click: built like `onPick`, with the component, the hotspots and all components
-   * under the pointer, but no `onPick` and no `onPointer`, e.g. for a context menu. The
-   * browser's own menu does not open.
-   */
-  readonly onContextPick?: (
-    entityId: string | null,
-    pointer: ViewportPointer,
-    hotspots: readonly ViewportHotspot[],
-    entityIds: readonly string[],
-  ) => void;
-  /**
-   * The pointer moved or clicked; not while the middle button moves the view. During a
-   * drag it moves, but there is no click.
-   */
-  readonly onPointer?: (pointer: ViewportPointer) => void;
-  /**
-   * The pointer moved onto other components: the IDs of all components under it, built like
-   * the last argument of `onPick`, after `onPointer`, each time they change; `[]` once it is
-   * beside all of them or leaves the view. Not while the middle button moves the view. E.g.
-   * to step through the components under the pointer.
-   */
-  readonly onHover?: (entityIds: readonly string[]) => void;
-  /** A drag with the primary button, each move after `onPointer`. */
-  readonly onDrag?: (drag: ViewportDrag) => void;
-  /**
-   * The scale of the view, in px per metre: once when the viewport is created and after
-   * every change, e.g. by zooming; moving the view keeps it.
-   */
-  readonly onScale?: (pixelsPerMetre: number) => void;
-}
-
-/**
- * The reference line of a highlighted wall, which the viewport shows over it: its axis, the
- * two end points drawn as handles that a click can grab.
- */
-export interface ViewportReferenceLine {
-  /** ID of the wall. */
-  readonly entityId: string;
-  /** Start and end point of the axis, in project coordinates (metres). */
-  readonly ends: readonly [ProjectPoint, ProjectPoint];
-  /**
-   * For an arc wall, the line drawn along the arc from the start to the end point, split into
-   * chords no farther than 1 mm from it; none for a straight wall.
-   */
-  readonly points?: readonly ProjectPoint[];
-}
-
-/** What a viewport shows, as plain data, e.g. for tests, which run without WebGL. */
-export interface ViewportContent {
-  /** The scale of the view, in px per metre. */
-  readonly pixelsPerMetre: number;
-  /** The IDs of the shown components, one object per ID, in the order of the scene. */
-  readonly objectIds: readonly string[];
-  /**
-   * The IDs of the pale underlay (see {@link Viewport.setUnderlay}), one per component, in
-   * its order; `[]` without one.
-   */
-  readonly underlayIds: readonly string[];
-  /**
-   * The shapes of the preview as last set, in their order; none without a preview. Outlines
-   * name only the IDs of shown components, in the order of the scene.
-   */
-  readonly preview: readonly PreviewShape[];
-  /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
-  readonly highlightedIds: readonly string[];
-  /**
-   * The components of the preview of an open AI Change Set (#223, see
-   * {@link Viewport.setProposed}), each once with what it proposes, in its order; `[]`
-   * without one.
-   */
-  readonly proposed: readonly ViewportProposedComponent[];
-  /**
-   * The reference lines with their handles, one per highlighted wall of the scene that has
-   * a display mesh, in the order of its walls.
-   */
-  readonly referenceLines: readonly ViewportReferenceLine[];
-  /**
-   * The floor plan's cut as drawn at the current zoom, in the order of the scene: the cut
-   * areas with a known pattern and the outlines; `null` for a scene without it.
-   */
-  readonly plan: {
-    readonly areas: readonly ViewportPlanArea[];
-    readonly lines: readonly ViewportPlanLine[];
-  } | null;
-  /**
-   * The lines of the construction grid as drawn in the visible area at the current zoom,
-   * major and minor (without those on a major line); a family closer than a few pixels is
-   * empty. `null` without a grid (see {@link Viewport.setGrid}).
-   */
-  readonly grid: {
-    readonly major: readonly ViewportGridLine[];
-    readonly minor: readonly ViewportGridLine[];
-  } | null;
-  /**
-   * The pointer the view draws itself (#198), `null` while the pointer is not over it. See
-   * {@link ViewportPointerShape}.
-   */
-  readonly pointer: ViewportPointerShape | null;
-}
-
-/** The two kinds the user chooses from (working environment, #198). */
-export type ViewportPointerStyle = "crosshair" | "arrow";
-
-/** The tool a click would use now (#199), shown instead of the chosen pointer. */
-export type ViewportPointerTool = "eyedropper" | "syringe";
-
-/**
- * The kinds of pointer over the view: `crosshair` two lines across the whole view through the
- * point, `arrow` an arrow with its tip at the point (the styles, {@link ViewportPointerStyle});
- * `eyedropper` and `syringe` the Pipette and the Spritze with their tip at the point (the
- * tools, {@link ViewportPointerTool}); `pan` the system's hand (moving the view with Space or
- * the middle button), which the view does not draw itself.
- */
-export type ViewportPointerKind = ViewportPointerStyle | ViewportPointerTool | "pan";
-
-/**
- * What the view shows as its pointer, as plain data, e.g. for tests: its `kind`, its
- * `colour` (always black, whatever lies under it) and the `point` it sits on in project
- * coordinates: the snapped point if the caller named one (see
- * {@link Viewport.setPointerSnap}), else the pointer itself.
- */
-export interface ViewportPointerShape {
-  readonly kind: ViewportPointerKind;
-  readonly colour: string;
-  readonly point: ProjectPoint | null;
-}
-
-/** The colour of the pointer the view draws: black, also over the selection. */
-const POINTER_COLOUR = "#000000";
+import { PointerLayer } from "./PointerLayer";
+import { ProposedShapes, type ViewportProposal } from "./Proposed";
+import type {
+  PreviewDimension,
+  PreviewGuideLine,
+  PreviewLine,
+  PreviewMirror,
+  PreviewPolygon,
+  PreviewRectangle,
+  PreviewShape,
+  PreviewSnapMarker,
+  PreviewUserOrigin,
+  ProjectPoint,
+  SnapKind,
+  ViewportContent,
+  ViewportGrid,
+  ViewportGridLine,
+  ViewportHotspot,
+  ViewportLine,
+  ViewportLineWeight,
+  ViewportOptions,
+  ViewportPlanArea,
+  ViewportPlanLine,
+  ViewportPointer,
+  ViewportPointerStyle,
+  ViewportPointerTool,
+  ViewportReferenceLine,
+  ViewportScene,
+  ViewportWall,
+} from "./ViewportTypes";
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
 const HANDLE_PIXELS = 7;
@@ -905,18 +280,12 @@ export class Viewport {
   #showAllPending = false;
   /** Whether Space is held: then the primary button moves the view. */
   #spaceHeld = false;
-  /** Whether the pointer is over the view: then Space does nothing else, e.g. press a button. */
-  #pointerOver = false;
-  /** The pointer as the last move reported it, in project coordinates; `null` outside. */
-  #pointerRaw: ProjectPoint | null = null;
-  /** The kind of pointer the user chose, see {@link setPointerStyle}. */
-  #pointerStyle: ViewportPointerStyle = "crosshair";
-  /** The Pipette or Spritze a click would use, see {@link setPointerTool}; `null`: none. */
-  #pointerTool: ViewportPointerTool | null = null;
-  /** The snapped point the pointer sits on, see {@link setPointerSnap}; `null`: none. */
-  #pointerSnap: ProjectPoint | null = null;
-  /** The layer the pointer is drawn on, over the canvas and under the palettes. */
-  readonly #pointerLayer: HTMLDivElement;
+  /**
+   * The pointer the view draws itself, on its layer over the canvas; it also knows whether
+   * the pointer is over the view (then Space does nothing else, e.g. press a button) and
+   * where the last move put it.
+   */
+  readonly #pointer: PointerLayer;
   /** While a button moves the view: its pointer and where it was last. */
   #pan: { pointerId: number; x: number; y: number } | null = null;
   /**
@@ -943,12 +312,8 @@ export class Viewport {
     this.#options = options;
     this.#canvas = document.createElement("canvas");
     this.#canvas.className = "viewport-canvas";
-    // The view draws its own pointer (#198).
-    this.#canvas.style.cursor = "none";
     host.append(this.#canvas);
-    this.#pointerLayer = document.createElement("div");
-    this.#pointerLayer.className = "viewport-pointer";
-    host.append(this.#pointerLayer);
+    this.#pointer = new PointerLayer(host, this.#canvas, (point) => this.#toScreen(point));
     this.#renderer = createRenderer(this.#canvas, options.renderer);
 
     // Colours of the template, from the CSS variables of the page.
@@ -1283,7 +648,7 @@ export class Viewport {
       referenceLines: this.#referenceLines(),
       plan: this.#planContent,
       grid: this.#gridContent,
-      pointer: this.#pointerShape(),
+      pointer: this.#pointer.shape(),
     };
   }
 
@@ -1292,10 +657,7 @@ export class Viewport {
    * `arrow`; the system pointer is hidden over it. Holds for later scenes too.
    */
   setPointerStyle(style: ViewportPointerStyle): void {
-    if (style !== this.#pointerStyle) {
-      this.#pointerStyle = style;
-      this.#showCursor();
-    }
+    this.#pointer.setStyle(style);
   }
 
   /**
@@ -1303,10 +665,7 @@ export class Viewport {
    * (#199); `null`: the chosen pointer again. The hand of moving the view goes before.
    */
   setPointerTool(tool: ViewportPointerTool | null): void {
-    if (tool !== this.#pointerTool) {
-      this.#pointerTool = tool;
-      this.#drawPointer();
-    }
+    this.#pointer.setTool(tool);
   }
 
   /**
@@ -1314,14 +673,7 @@ export class Viewport {
    * the pointer itself.
    */
   setPointerSnap(point: ProjectPoint | null): void {
-    const same =
-      point === null || this.#pointerSnap === null
-        ? point === this.#pointerSnap
-        : point.x === this.#pointerSnap.x && point.y === this.#pointerSnap.y;
-    if (!same) {
-      this.#pointerSnap = point;
-      this.#drawPointer();
-    }
+    this.#pointer.setSnap(point);
   }
 
   /** Stops listening, frees the resources of three.js and removes the canvas. */
@@ -1354,7 +706,7 @@ export class Viewport {
     this.#highlightLineMaterial.dispose();
     this.#renderer?.dispose();
     this.#canvas.remove();
-    this.#pointerLayer.remove();
+    this.#pointer.dispose();
   }
 
   #listen(): void {
@@ -1404,9 +756,7 @@ export class Viewport {
     host.addEventListener(
       "pointermove",
       (event) => {
-        this.#pointerOver = true;
-        this.#pointerRaw = this.#toProject(event);
-        this.#drawPointer();
+        this.#pointer.move(this.#toProject(event));
         const pan = this.#pan;
         if (pan !== null && pan.pointerId === event.pointerId) {
           // The plan moves with the pointer.
@@ -1520,9 +870,7 @@ export class Viewport {
     host.addEventListener(
       "pointerleave",
       () => {
-        this.#pointerOver = false;
-        this.#pointerRaw = null;
-        this.#drawPointer();
+        this.#pointer.leave();
         this.#hover([]);
       },
       options,
@@ -1537,7 +885,7 @@ export class Viewport {
       if (down && leavesKeysAlone(event.target)) {
         return;
       }
-      if (this.#pointerOver && (down || this.#spaceHeld)) {
+      if (this.#pointer.over && (down || this.#spaceHeld)) {
         // Over the view Space is only the hand: it presses no focused button.
         event.preventDefault();
       }
@@ -1549,14 +897,14 @@ export class Viewport {
     // Alt and Strg change what a click does (#199): the tools hear it as a move of the pointer
     // that stays where it is, so that the pointer follows without a move of the mouse.
     const followModifiers = (event: KeyboardEvent) => {
-      if ((event.key !== "Alt" && event.key !== "Control") || !this.#pointerOver) {
+      if ((event.key !== "Alt" && event.key !== "Control") || !this.#pointer.over) {
         return;
       }
       if (event.key === "Alt" && event.type === "keydown") {
         // Alt alone would put the focus on the menu of the window.
         event.preventDefault();
       }
-      const point = this.#pointerRaw;
+      const point = this.#pointer.point;
       if (point !== null && this.#pan === null) {
         this.#options.onPointer?.({
           kind: "move",
@@ -1605,59 +953,13 @@ export class Viewport {
 
   /** The pointer: a closed hand while the view moves, an open one while Space is held. */
   #showCursor(): void {
-    // The hand is the system's; otherwise the system pointer is hidden, the view draws its own.
-    this.#canvas.style.cursor = this.#pan !== null ? "grabbing" : this.#spaceHeld ? "grab" : "none";
-    this.#drawPointer();
+    this.#pointer.setHand(this.#pan !== null ? "grabbing" : this.#spaceHeld ? "grab" : null);
   }
 
-  /** The kind of pointer now: the hand while the view moves or Space is held. */
-  #pointerKind(): ViewportPointerKind {
-    return this.#pan !== null || this.#spaceHeld ? "pan" : (this.#pointerTool ?? this.#pointerStyle);
-  }
-
-  /** What the pointer shows now, `null` outside the view. */
-  #pointerShape(): ViewportPointerShape | null {
-    if (!this.#pointerOver) {
-      return null;
-    }
-    return {
-      kind: this.#pointerKind(),
-      colour: POINTER_COLOUR,
-      point: this.#pointerSnap ?? this.#pointerRaw,
-    };
-  }
-
-  /** Draws the pointer on its layer anew: two lines across the view, or an arrow. */
-  #drawPointer(): void {
-    const layer = this.#pointerLayer;
-    const shape = this.#pointerShape();
-    layer.replaceChildren();
-    if (shape === null || shape.point === null || shape.kind === "pan") {
-      return;
-    }
-    const device = new Vector3(shape.point.x, shape.point.y, 0).project(this.#camera);
-    const x = ((device.x + 1) / 2) * this.#width;
-    const y = ((1 - device.y) / 2) * this.#height;
-    if (shape.kind === "crosshair") {
-      const horizontal = document.createElement("div");
-      horizontal.className = "viewport-pointer-line";
-      horizontal.style.cssText = `left:0;width:100%;top:${y}px;height:1px;background:${shape.colour}`;
-      const vertical = document.createElement("div");
-      vertical.className = "viewport-pointer-line";
-      vertical.style.cssText = `top:0;height:100%;left:${x}px;width:1px;background:${shape.colour}`;
-      layer.append(horizontal, vertical);
-      return;
-    }
-    if (shape.kind === "eyedropper" || shape.kind === "syringe") {
-      // The tip sits on the point, the body reaches up and to the right.
-      const look = { left: x, top: y - 20, fill: "#ffffff", stroke: shape.colour, strokeWidth: 1.5 };
-      layer.append(
-        pointerSymbol(shape.kind, POINTER_TOOL_PATHS[shape.kind], { width: 20, height: 20 }, look),
-      );
-      return;
-    }
-    const look = { left: x, top: y, fill: shape.colour, stroke: "#ffffff", strokeWidth: 1 };
-    layer.append(pointerSymbol("arrow", POINTER_ARROW_PATH, { width: 14, height: 20 }, look));
+  /** Where the project point `point` lies in the element, in px from its top left corner. */
+  #toScreen(point: ProjectPoint): { x: number; y: number } {
+    const device = new Vector3(point.x, point.y, 0).project(this.#camera);
+    return { x: ((device.x + 1) / 2) * this.#width, y: ((1 - device.y) / 2) * this.#height };
   }
 
   /**
@@ -1949,7 +1251,7 @@ export class Viewport {
     } else if (this.#preview.some((shape) => SCREEN_BOUND_PREVIEW.has(shape.kind))) {
       this.#drawPreview();
     }
-    this.#drawPointer();
+    this.#pointer.draw();
     this.#reportScale();
     this.#requestRender();
   }
@@ -2943,40 +2245,4 @@ function meets(geometry: BufferGeometry, box: Box3): boolean {
 
 function clampScale(pixelsPerMetre: number): number {
   return Math.min(MAX_PIXELS_PER_METRE, Math.max(MIN_PIXELS_PER_METRE, pixelsPerMetre));
-}
-
-/** The outline of the arrow pointer, its tip at (0, 0) of a 14 × 20 box. */
-const POINTER_ARROW_PATH = "M0 0 L0 16 L4 12 L7 19 L9.5 18 L6.5 11 L12 11 Z";
-
-/** The outlines of the Pipette and the Spritze, their tip at (1, 19) of a 20 × 20 box. */
-const POINTER_TOOL_PATHS: Readonly<Record<ViewportPointerTool, string>> = {
-  eyedropper: "M1 19 L3 13 L12 4 L16 8 L7 17 Z M12 4 L15 1 L19 5 L16 8",
-  syringe: "M1 19 L6 14 M5 10 L10 15 M7 8 L14 15 L17 12 L10 5 Z M12 3 L17 8",
-};
-
-/**
- * A symbol of the pointer layer: an SVG `size` px with the class `viewport-pointer-{kind}`
- * and the one path `d`, its top left corner at (`left`, `top`) px of the layer.
- */
-function pointerSymbol(
-  kind: "arrow" | ViewportPointerTool,
-  d: string,
-  size: { width: number; height: number },
-  look: { left: number; top: number; fill: string; stroke: string; strokeWidth: number },
-): SVGSVGElement {
-  const svg = "http://www.w3.org/2000/svg";
-  const symbol = document.createElementNS(svg, "svg");
-  symbol.setAttribute("class", `viewport-pointer-${kind}`);
-  symbol.setAttribute("width", String(size.width));
-  symbol.setAttribute("height", String(size.height));
-  symbol.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
-  symbol.style.left = `${look.left}px`;
-  symbol.style.top = `${look.top}px`;
-  const path = document.createElementNS(svg, "path");
-  path.setAttribute("d", d);
-  path.setAttribute("fill", look.fill);
-  path.setAttribute("stroke", look.stroke);
-  path.setAttribute("stroke-width", String(look.strokeWidth));
-  symbol.append(path);
-  return symbol;
 }
