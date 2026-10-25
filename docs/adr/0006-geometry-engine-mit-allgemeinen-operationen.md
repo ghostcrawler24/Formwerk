@@ -51,6 +51,6 @@ Eine geneigte Achse (Endpunkte unterschiedlich hoch) hat bis zur geneigten Wand 
 ## Consequences
 
 - **Neue Engine:** setzt `tessellate` für die drei Operationen um und besteht die Vertragstests in `geometry::contract`: Extrusion senkrecht, schräg, mit Bögen und mit Profil im Uhrzeigersinn, eine Vereinigung und eine Differenz, je mit Hüllquader, Volumen, Normalen, Indizes und ID. Bei Bögen darf das Mesh Hüllquader und Volumen um `contract::CHORD_TOLERANCE` (1 mm Sehnenabstand) verfehlen. `geometry` erfüllt den Vertrag mit einer Test-Engine ohne OpenCascade (`tests/contract.rs`), die Booleans nur für die Fälle des Vertrags kann.
-- **Neues Bauteil:** neuer neutraler Code in `geometry`, der einen `Solid` baut; keine Engine ändert sich, solange die Operationen reichen.
+- **Neues Bauteil:** neuer neutraler Code in `geometry`, der einen `Solid` baut, in eigener Datei neben dem Körper der Wand (`wall_body.rs`, seit M3.6); keine Engine ändert sich, solange die Operationen reichen. Schnitte von Linien und Kreisen im Grundriss rechnet er mit der gemeinsamen 2D-Mathematik des Kernels (`project_kernel::plane`, eine Toleranz `plane::TOLERANCE`), wie der Kernel selbst.
 - **Tests des Orchestrators:** `FakeEngine` bekommt einen `Solid` statt einer Wand und prüft, wo der Grundriss liegt (`last_built_footprint`).
 - **Normalen:** `OpenCascadeEngine` gibt jedem Eckpunkt den flächengewichteten Mittelwert der Normalen seiner Dreiecke: exakt auf ebenen Flächen, glatt auf gekrümmten.

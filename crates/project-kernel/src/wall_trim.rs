@@ -23,13 +23,11 @@ use serde_json::Value;
 use crate::connection::{RecordEdits, WallEnd, WallEndRef, on_reference_line};
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_angle, wall_axis};
+use crate::plane::{Line, line_shares};
 use crate::representation::block_record_path;
 use crate::validation::CONNECTION_TOLERANCE;
 use crate::wall_split::move_openings_beyond;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
-
-/// Below this sine of the angle between two axes they count as parallel and do not cross.
-const PARALLEL_SINE: f64 = 1e-9;
 
 /// Input of „Stutzen“, in metres.
 #[derive(Debug, Clone, PartialEq)]
@@ -198,8 +196,7 @@ fn crossings(
     let Some(storey) = record_of(wall_id).and_then(storey_of) else {
         return Vec::new();
     };
-    let cross = |u: [f64; 2], v: [f64; 2]| u[0] * v[1] - u[1] * v[0];
-    let own = [end[0] - start[0], end[1] - start[1]];
+    let own = Line::through(start, end);
     snapshot
         .objects()
         .iter()
@@ -215,16 +212,10 @@ fn crossings(
                 return None;
             }
             let [[a_x, a_y, _], [b_x, b_y, _]] = wall_axis(json)?;
-            let other = [b_x - a_x, b_y - a_y];
-            let other_length = other[0].hypot(other[1]);
-            let denominator = cross(own, other);
-            if denominator.abs() <= PARALLEL_SINE * length * other_length {
-                return None;
-            }
-            let offset = [a_x - start[0], a_y - start[1]];
-            // Shares of the own and of the other axis, from their starts.
-            let share = cross(offset, other) / denominator;
-            let other_share = cross(offset, own) / denominator;
+            let other = Line::through([a_x, a_y], [b_x, b_y]);
+            let other_length = other.direction[0].hypot(other.direction[1]);
+            // Shares of the own and of the other axis, from their starts; none if parallel.
+            let [share, other_share] = line_shares(own, other)?;
             let along = round_coordinate(share * length);
             let tolerance = CONNECTION_TOLERANCE / other_length;
             let on_other = other_share >= -tolerance && other_share <= 1.0 + tolerance;

@@ -30,6 +30,7 @@ mod numerical_interpretation;
 mod object_parameters;
 mod pen_sets;
 mod plan_attributes;
+pub mod plane;
 mod project_settings;
 mod provenance;
 mod reference_side_switch;

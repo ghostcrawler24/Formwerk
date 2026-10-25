@@ -22,6 +22,7 @@ use crate::axis_arc::AxisArc;
 use crate::connection::{RecordEdits, WallEndRef};
 use crate::derivation::ReferenceSide;
 use crate::numerical_interpretation::{json_number, round_coordinate};
+use crate::plane::line_crossing;
 use crate::validation::CONNECTION_TOLERANCE;
 use crate::{
     ChangedRecord, ProjectKernelError, ProjectSnapshot, WallParameters, derive_wall_parameters,
@@ -172,7 +173,7 @@ pub(crate) fn move_reference_lines(
         if arcs.contains(a) || arcs.contains(b) {
             return None;
         }
-        lines_crossing(*axes.get(a)?, *axes.get(b)?)
+        line_crossing((*axes.get(a)?).into(), (*axes.get(b)?).into())
     };
     let mut followers = Vec::<String>::new();
     for &id in &switched {
@@ -235,22 +236,6 @@ pub(crate) fn move_reference_lines(
             .chain(followers.iter().map(String::as_str)),
     );
     Ok(())
-}
-
-/// Where the straight lines through the axes `a` and `b` cross in plan; `None` for lines
-/// in parallel, or an axis of length zero.
-fn lines_crossing(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<[f64; 2]> {
-    let [[ax, ay], [ax2, ay2]] = a;
-    let [[bx, by], [bx2, by2]] = b;
-    let (dx, dy) = (ax2 - ax, ay2 - ay);
-    let (ex, ey) = (bx2 - bx, by2 - by);
-    let cross = dx * ey - dy * ex;
-    let lengths = dx.hypot(dy) * ex.hypot(ey);
-    if lengths.is_nan() || lengths <= 0.0 || (cross / lengths).abs() < 1e-9 {
-        return None;
-    }
-    let t = ((bx - ax) * ey - (by - ay) * ex) / cross;
-    Some([ax + t * dx, ay + t * dy])
 }
 
 /// The Reference Side after `side`: `left`, `center`, `right`, then `left` again; `left`

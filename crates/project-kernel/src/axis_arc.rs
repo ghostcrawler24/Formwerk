@@ -9,6 +9,8 @@
 
 use std::f64::consts::PI;
 
+use crate::plane::{Circle, Line, line_circle_crossings};
+
 /// The circular arc of a wall's axis in plan, in project coordinates (metres).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AxisArc {
@@ -158,28 +160,24 @@ impl AxisArc {
         (turned * self.radius, across)
     }
 
-    /// Where the infinite line through `point` in the direction `direction` (not zero)
-    /// crosses the arc: how far along the arc from its start (as [`AxisArc::point`] takes
-    /// it), strictly between 0 and its length, in increasing order; none for a line beside
-    /// the circle or touching it.
-    pub fn line_crossings(&self, point: [f64; 2], direction: [f64; 2]) -> Vec<f64> {
-        let length = direction[0].hypot(direction[1]);
-        let unit = [direction[0] / length, direction[1] / length];
-        let to_centre = [self.centre[0] - point[0], self.centre[1] - point[1]];
-        let foot = to_centre[0] * unit[0] + to_centre[1] * unit[1];
-        let beside = unit[0] * to_centre[1] - unit[1] * to_centre[0];
-        let half_chord_squared = self.radius * self.radius - beside * beside;
-        // Also for NaN: no crossing.
-        if half_chord_squared.is_nan() || half_chord_squared <= 0.0 {
+    /// Where the infinite line `line` (with a direction) crosses the arc: how far along the
+    /// arc from its start (as [`AxisArc::point`] takes it), strictly between 0 and its
+    /// length, in increasing order; none for a line beside the circle or touching it.
+    pub fn line_crossings(&self, line: Line) -> Vec<f64> {
+        let circle = Circle {
+            centre: self.centre,
+            radius: self.radius,
+        };
+        let Some(crossings) = line_circle_crossings(line, circle) else {
+            return Vec::new();
+        };
+        // A line that touches the circle crosses it nowhere.
+        if crossings[0] == crossings[1] {
             return Vec::new();
         }
-        let half_chord = half_chord_squared.sqrt();
-        let mut alongs = [foot - half_chord, foot + half_chord]
+        let mut alongs = crossings
             .into_iter()
-            .map(|at| {
-                self.locate([point[0] + at * unit[0], point[1] + at * unit[1]])
-                    .0
-            })
+            .map(|point| self.locate(point).0)
             .filter(|along| *along > 0.0 && *along < self.length())
             .collect::<Vec<_>>();
         alongs.sort_by(f64::total_cmp);
