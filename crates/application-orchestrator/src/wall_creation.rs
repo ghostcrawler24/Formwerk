@@ -6,7 +6,6 @@ use project_kernel::{CadAttributeKind, ProjectChange};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::tool_presets::new_wall_parameters;
 use crate::{ChangeEntry, ChangeOperation, ChangeResult, NewWall, Orchestrator, OrchestratorError};
 
 /// How the walls of „Wände anlegen“ hang together, as the UI sends it.
@@ -56,22 +55,16 @@ impl Orchestrator {
         let walls = walls
             .iter()
             .map(|wall| {
-                let (parameters, fallback) = new_wall_parameters(snapshot, &wall.parameters);
+                let (wall, fallback) = wall.for_kernel(snapshot);
                 notice = notice.take().or(fallback);
-                project_kernel::NewWall {
-                    base_storey: wall.base_storey.clone(),
-                    start: wall.start,
-                    end: wall.end,
-                    parameters: parameters.into_iter().map(Into::into).collect(),
-                    connections: (&wall.connections).into(),
-                }
+                wall
             })
             .collect();
         let change = ProjectChange::CreateWalls {
             walls,
             chain: chain.into(),
         };
-        let mut result = self.apply(&change, "Wände anlegen", "Die Wände wurden nicht angelegt")?;
+        let mut result = self.apply(&change)?;
         result.notice = self.new_walls_notice(&result, notice)?;
         Ok(result)
     }

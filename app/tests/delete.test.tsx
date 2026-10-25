@@ -1,19 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -39,8 +34,16 @@ function musterhaus(): ProjectState {
  * Screen positions in the plan of {@link musterhaus}: on the bodies, about 6 px beside the
  * axes, so off the reference lines, where a click would set a new point.
  */
-const ON_WALL_001 = { clientX: 400, clientY: 528 };
-const ON_WALL_002 = { clientX: 400, clientY: 84 };
+const ON_WALL_001: Metres = { x: 2, y: -0.04 };
+const ON_WALL_002: Metres = { x: 2, y: 2.96 };
+
+/** The middle of the view in {@link musterhaus}: the middle of the two walls. */
+const CENTRE: Metres = { x: 2, y: 1.5 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhaus}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
 
 /** The mock with the project {@link musterhaus} on disk. */
 function musterhausBackend(): MockBackendClient {
@@ -83,8 +86,8 @@ test("Entf and Backspace delete all selected walls in one call, without asking, 
   const deleteObjects = vi.spyOn(backend, "deleteObjects");
   const plan = await openPlan(backend);
 
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), shiftKey: true });
   fireEvent.keyDown(document.body, { key: "Delete" });
   // A second press while the core deletes sends the same IDs no second time.
   fireEvent.keyDown(document.body, { key: "Delete" });
@@ -102,7 +105,7 @@ test("Entf and Backspace delete all selected walls in one call, without asking, 
 
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]));
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   fireEvent.keyDown(document.body, { key: "Backspace" });
 
   expect(deleteObjects).toHaveBeenCalledTimes(2);
@@ -116,7 +119,7 @@ test("Entf and Backspace delete nothing in an input field, in a dialog, with Ctr
   const plan = await openPlan(backend);
 
   fireEvent.keyDown(document.body, { key: "Delete" });
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   fireEvent.keyDown(document.body, { key: "Backspace", ctrlKey: true });
   fireEvent.keyDown(document.body, { key: "Delete", ctrlKey: true });
 
@@ -138,7 +141,7 @@ test("the action „Löschen“ is greyed out without a selection and deletes th
   expect(await action("Löschen")).toBeDisabled();
   expect(await action("Löschen")).toHaveAttribute("title", "Löschen (Entf)");
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   expect(await action("Löschen")).toBeEnabled();
   fireEvent.click(await action("Löschen"));
 
@@ -154,9 +157,9 @@ test("Entf during a move deletes the selection and cancels the move, so the next
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
 
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   // The second click on the selected wall starts the move.
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   fireEvent.keyDown(document.body, { key: "Delete" });
 
@@ -164,7 +167,7 @@ test("Entf during a move deletes the selection and cancels the move, so the next
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-002"]));
   await waitFor(() => expect(statusbar).toHaveTextContent("Bereit."));
   expect(viewportContent(plan)?.preview).toEqual([]);
-  fireEvent.click(plan, { clientX: 500, clientY: 300 });
+  fireEvent.click(plan, at(plan, { x: 2.7, y: 1.5 }));
   expect(moveObjects).not.toHaveBeenCalled();
 });
 
@@ -187,7 +190,7 @@ test("a blocked deletion and an error of the backend show their message as a toa
       error: { message: "invalid change: cannot delete wall-001: no Project Entity has this ID" },
     });
 
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   fireEvent.keyDown(document.body, { key: "Delete" });
 
   expect(await screen.findByRole("alert")).toHaveTextContent(message);

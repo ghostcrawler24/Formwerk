@@ -1,0 +1,22 @@
+/* The floor plan: the viewport fills it, the Eingabefeld am Zeiger floats over it. */
+.floor-plan {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* The navigation over the top right corner of the floor plan („Alles zeigen“). */
+.floor-plan-navigation {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+}
+
+/* A switch with a symbol in that bar, e.g. „Dünne Linien“: as high as the buttons there. */
+.floor-plan-switch {
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+}

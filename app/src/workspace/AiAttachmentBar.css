@@ -1,0 +1,41 @@
+/* Anhänge (#230): 📎 und Linkfeld, darunter die Liste mit Thumbnails. */
+.ai-chat-attach {
+  display: flex;
+  gap: 6px;
+}
+
+.ai-chat-attach-link {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-chat-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-chat-attachment {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.ai-chat-attachment-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-chat-thumbnail {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 3px;
+}

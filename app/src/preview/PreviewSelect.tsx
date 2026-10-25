@@ -9,6 +9,7 @@ import {
 
 import type { AttributePreview } from "./AttributePreview";
 import { PreviewPicture } from "./PreviewPicture";
+import "./PreviewSelect.css";
 
 /** Something to choose with its preview: the value, its label, what its picture shows. */
 export interface PreviewOption {

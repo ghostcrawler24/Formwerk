@@ -1,24 +1,21 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { computedColours, contrastRatio } from "./computedColours";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 // The palette „Segment“ of the Polywand (#202): from the first point on, the kind of the next
 // piece, „Gerade“ or „Bogen: tangential“, which goes on from the last piece without a kink.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px. Its Storey has no walls, so the plan
-  // shows the project origin in its middle at 50 px per metre: the point (x, y) lies at
-  // (400 + 50·x, 300 − 50·y) px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+// Its Storey has no walls, so the plan
+// shows the project origin in its middle at 50 px per metre: the point (x, y) lies at
+// (400 + 50·x, 300 − 50·y) px.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -42,17 +39,12 @@ async function openWallTool(backend: MockBackendClient): Promise<HTMLElement> {
   return plan;
 }
 
-/** The point (x, y) of the plan on the screen. */
-function at(x: number, y: number): { clientX: number; clientY: number } {
-  return { clientX: 400 + 50 * x, clientY: 300 - 50 * y };
-}
-
 /**
  * Clicks the point (x, y) of `plan` as the user does: the pointer moves there, presses and
  * releases, and the browser sends the click.
  */
 function userClick(plan: HTMLElement, x: number, y: number): void {
-  const pointer = { ...at(x, y), pointerId: 1, button: 0 };
+  const pointer = { ...clientPoint(plan, { x, y }), pointerId: 1, button: 0 };
   fireEvent.pointerMove(plan, pointer);
   fireEvent.pointerDown(plan, { ...pointer, buttons: 1 });
   fireEvent.pointerUp(plan, pointer);
@@ -60,7 +52,7 @@ function userClick(plan: HTMLElement, x: number, y: number): void {
 }
 
 function move(plan: HTMLElement, x: number, y: number): void {
-  fireEvent.pointerMove(plan, { ...at(x, y), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x, y }), pointerId: 1 });
 }
 
 /** Chooses the method `label` in the infobox field „Methode“. */
@@ -347,7 +339,7 @@ test("after an arc a double click ends the Polywand, a click on the first point 
   fireEvent.click(entry("Bogen: tangential"));
   userClick(plan, 6, 2);
   userClick(plan, 6, 2);
-  fireEvent.dblClick(plan, at(6, 2));
+  fireEvent.dblClick(plan, clientPoint(plan, { x: 6, y: 2 }));
 
   await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
   expect(createWalls).toHaveBeenLastCalledWith(
@@ -362,7 +354,7 @@ test("after an arc a double click ends the Polywand, a click on the first point 
   fireEvent.click(entry("Bogen: tangential"));
   userClick(plan, 6, -3);
   fireEvent.click(entry("Gerade"));
-  fireEvent.click(plan, { clientX: 400 + 4, clientY: 300 + 250 - 3 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0.08, y: -4.94 }));
 
   await waitFor(() => expect(createWalls).toHaveBeenCalledTimes(2));
   expect(createWalls).toHaveBeenLastCalledWith(

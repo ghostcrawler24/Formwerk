@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import type { CadAttributeEdit, ChangeStatus, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { CommitInput } from "../layout/CommitInput";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { activeLayerOf, type ActiveLayerMarking } from "./ActiveLayer";
-import { ATTRIBUTE_EDITORS } from "./AttributeEditor";
+import { useAttributeEditorOpener } from "./AttributeEditor";
 import type { ChangeHandler } from "./Changes";
 import { useCadAttributes } from "./FindSelectPanel";
 import { LayerCombinations } from "./LayerCombinations";
@@ -20,6 +21,7 @@ import {
   type PanelLayer,
   type SwitchState,
 } from "./LayerTree";
+import "./LayersPanel.css";
 
 /** The id of the panel „Ebenen“ in the layout contract. */
 export const LAYERS_PANEL = "layers";
@@ -33,9 +35,6 @@ const CHANGE_LAYER = "Layer ändern";
 /** The Undo Step of „Alle Layer einblenden“. */
 const SHOW_ALL_LAYERS = "Alle Layer einblenden";
 
-/** The dialog of the Layer editor, which a double click opens. */
-const LAYER_EDITOR = ATTRIBUTE_EDITORS.find((editor) => editor.kind === "layer")?.id ?? "";
-
 /**
  * The panel „Ebenen“ (#174), like the Ebenen palette of Archicad: the Layers of the project
  * in their folders as a tree (folders first, each by name; a folder folds in and out), each
@@ -47,8 +46,7 @@ const LAYER_EDITOR = ATTRIBUTE_EDITORS.find((editor) => editor.kind === "layer")
  * Layers, those of its subfolders too, are all on, all off or `mixed`; a click switches all
  * of them off if all are on, otherwise on, in one change with an edit per Layer that changes.
  * „Alle Layer einblenden“ shows every hidden Layer as the Undo Step of that name, greyed out
- * while all are shown. A double click on a Layer opens the Layer editor on it, after telling
- * `onEditLayer` which.
+ * while all are shown. A double click on a Layer opens the Layer editor on it.
  *
  * The Layers come from `cadAttributes`, loaded anew with every new `project`, so the panel
  * follows every change, Rückgängig and Wiederholen; each answer of the core goes to
@@ -67,12 +65,10 @@ const LAYER_EDITOR = ATTRIBUTE_EDITORS.find((editor) => editor.kind === "layer")
 export function LayersPanel({
   project,
   handleChange,
-  onEditLayer,
   activeLayer,
 }: {
   project: ProjectState;
   handleChange: ChangeHandler;
-  onEditLayer: (layerId: string) => void;
   /**
    * The marking of the active Layer (#177) while the switch „Neue Bauteile auf die aktive
    * Ebene“ is on; `null` with it off, then no Layer is marked.
@@ -81,6 +77,7 @@ export function LayersPanel({
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
+  const editLayer = useAttributeEditorOpener("layer");
   useAction({
     id: LAYERS_PANEL,
     label: LAYERS_TITLE,
@@ -123,10 +120,7 @@ export function LayersPanel({
           layers={layers}
           depth={0}
           send={(edits) => send(edits, CHANGE_LAYER)}
-          onEdit={(layerId) => {
-            onEditLayer(layerId);
-            contract.openDialog(LAYER_EDITOR);
-          }}
+          onEdit={editLayer}
           active={active}
         />
       </ul>
@@ -425,25 +419,20 @@ function GroupField({
   }
 
   return (
-    <input
-      className="field-input layer-group"
-      type="text"
+    <CommitInput
+      className="layer-group"
       inputMode="numeric"
       aria-label={`Verschneidungsgruppe: ${layer.name}`}
       title="Verschneidungsgruppe"
       aria-invalid={invalid}
       value={typed ?? String(layer.intersectionGroup)}
       onChange={(event) => setTyped(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          void commit();
-        } else if (event.key === "Escape") {
-          setTyped(null);
-          setInvalid(false);
-        }
+      onEnter={() => void commit()}
+      onLeave={() => void commit()}
+      onEscape={() => {
+        setTyped(null);
+        setInvalid(false);
       }}
-      onBlur={() => void commit()}
     />
   );
 }

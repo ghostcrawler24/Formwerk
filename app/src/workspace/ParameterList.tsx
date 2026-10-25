@@ -25,6 +25,7 @@ import {
   withWallSides,
 } from "./ParameterForm";
 import { useUnits } from "./Units";
+import "./ParameterList.css";
 
 /**
  * The building block „Parameterliste“: a form built from a parameter list alone, without

@@ -6,22 +6,24 @@ import {
   axisPoint,
   facesAcrossAxis,
   lineCrossing,
-  PARALLEL_SINE,
   pointBeside,
   roundCoordinate,
   wallLength,
   type PlanAxis,
 } from "../plan/WallPlan";
+import {
+  PLANE_TOLERANCE,
+  SNAP_TOLERANCE,
+  cross,
+  distance,
+  distanceFromLine,
+  type DirectedLine,
+} from "../plan/Plane";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
+import { SNAP_LOOKS, type SnapLook } from "../viewport/SnapSymbols";
 import { gridCrossingNear, gridLineCrossing, gridLineNear } from "./GridSnap";
 import { DEFAULT_INPUT_AIDS, fromUserOrigin, type InputAids } from "./InputAids";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
-import {
-  ON_LINE_METRES,
-  distanceBetween,
-  distanceFromLine,
-  type DirectedLine,
-} from "./PlanVector";
 import { specialSnapText, type SpecialSnap } from "./SpecialSnap";
 import type { Track } from "./Track";
 import { DEFAULT_UNITS, directionDegrees, directionText, lengthWithSymbol } from "./Units";
@@ -36,9 +38,6 @@ import type { WorkEnvironment } from "./WorkEnvironment";
  * „Wand teilen“, „Messen“ and the Eingabefeld am Zeiger (`PointerField.ts`) call
  * {@link drawingAid} only.
  */
-
-/** Two points closer than this, in metres, are one: the rounding of {@link toNanometres}. */
-const NANOMETRE = 1e-9;
 
 /**
  * Within this, two coordinates of a unit vector or two cosines are the same: the rounding
@@ -87,7 +86,7 @@ function nearestWithin<T>(
 
 /** The distance from `point` to (`x`, `y`). */
 function distanceTo(point: ProjectPoint, [x, y]: readonly [number, number]): number {
-  return Math.hypot(x - point.x, y - point.y);
+  return distance({ x, y }, point);
 }
 
 /**
@@ -103,7 +102,7 @@ interface SnapTarget {
 
 /**
  * Of `candidates`, the one whose point (`at`) is nearest to the point of `target`, within its
- * radius and, with Shift, on its line (within {@link ON_LINE_METRES}); `null` if there is
+ * radius and, with Shift, on its line (within {@link SNAP_TOLERANCE}); `null` if there is
  * none. Of two equally near, the first wins.
  */
 function nearestTo<T>(
@@ -114,7 +113,7 @@ function nearestTo<T>(
   const { point, radius, line } = target;
   return nearestWithin(candidates, radius, (candidate) => {
     const [x, y] = at(candidate);
-    return line !== null && distanceFromLine(line, { x, y }) > ON_LINE_METRES
+    return line !== null && distanceFromLine(line, { x, y }) > SNAP_TOLERANCE
       ? null
       : distanceTo(point, [x, y]);
   });
@@ -259,8 +258,8 @@ function snapToEdge(
 }
 
 /**
- * (`x`, `y`) to 1e-9 m ({@link NANOMETRE}) like the kernel, which keeps a point on a line
- * within its tolerance; `+ 0` turns −0 into 0.
+ * (`x`, `y`) to 1e-9 m ({@link PLANE_TOLERANCE}) like the kernel, which keeps a point on a
+ * line within its tolerance; `+ 0` turns −0 into 0.
  */
 function toNanometres([x, y]: readonly [number, number]): ProjectPoint {
   return { x: roundCoordinate(x), y: roundCoordinate(y) };
@@ -317,13 +316,13 @@ function snapToTangent(
       return [];
     }
     const { centre } = arc;
-    const distance = distanceBetween(origin, centre);
-    if (!(distance > arc.radius)) {
+    const toCentre = distance(origin, centre);
+    if (!(toCentre > arc.radius)) {
       return [];
     }
     // Seen from the centre, the points of contact lie acos(r/d) to either side of the origin.
     const towards = Math.atan2(origin.y - centre.y, origin.x - centre.x);
-    const aside = Math.acos(arc.radius / distance);
+    const aside = Math.acos(arc.radius / toCentre);
     return [towards - aside, towards + aside].flatMap((angle) => {
       const touch: [number, number] = [
         centre.x + arc.radius * Math.cos(angle),
@@ -384,7 +383,7 @@ function snapToPerpendicular(
     return stations
       .filter((station) => station > 0 && station < length)
       .map((station) => ({ wall, at: pointBeside(wall, station, 0) }))
-      .filter(({ at }) => distanceTo(origin, at) > NANOMETRE);
+      .filter(({ at }) => distanceTo(origin, at) > PLANE_TOLERANCE);
   });
   const nearest = nearestTo(feet, target, ({ at }) => at);
   return nearest === null ? null : onBody(nearest);
@@ -618,13 +617,12 @@ function trackLines(
         .slice(0, index)
         .some(
           (earlier) =>
-            Math.abs(earlier.direction.x * direction.y - earlier.direction.y * direction.x) <
-            PARALLEL_SINE,
+            Math.abs(cross(earlier.direction, direction)) < PLANE_TOLERANCE,
         ),
   );
   const sources = [
-    ...track.points.map(({ point, snap }) => ({ point, name: SNAP_TEXTS[snap] })),
-    ...(userOrigin === null ? [] : [{ point: userOrigin, name: SNAP_TEXTS.userOrigin }]),
+    ...track.points.map(({ point, snap }) => ({ point, name: SNAPS[snap].name })),
+    ...(userOrigin === null ? [] : [{ point: userOrigin, name: SNAPS.userOrigin.name }]),
   ];
   const lines: TrackLine[] = sources.flatMap(({ point, name }, source) =>
     directions.map(({ direction, text }) => ({
@@ -660,7 +658,7 @@ function guideOf(line: TrackLine, point: ProjectPoint): PreviewShape {
 
 /**
  * A snap point a kind of snap finds, with its own hint text instead of its text in
- * {@link SNAP_TEXTS}, if it brings one, and the guide lines it shows besides its marker.
+ * {@link SNAPS}, if it brings one, and the guide lines it shows besides its marker.
  */
 type Found = ConnectedPoint & {
   readonly text?: string;
@@ -807,24 +805,126 @@ function snapToGridLine(
   return onLine === null ? null : unconnected([onLine.x, onLine.y]);
 }
 
-/** The hint text of the snap marker of each kind of snap (Fangart). */
-export const SNAP_TEXTS: Readonly<Record<SnapKind, string>> = {
-  endpoint: "Endpunkt",
-  midpoint: "Mitte",
-  center: "Zentrum",
-  intersection: "Schnittpunkt",
-  perpendicular: "Lot",
-  tangent: "Tangente",
-  referenceLine: "Auf Bezugslinie",
-  edge: "Kante",
-  userOrigin: "Benutzerursprung",
-  division: "Teilung",
-  distance: "Abstand",
-  guideCrossing: "Schnitt zweier Spurlinien",
-  guideLine: "Spurlinie",
-  gridPoint: "Rasterpunkt",
-  gridLine: "Rasterlinie",
+/**
+ * What a kind of snap (Fangart) looks at to find its point for a pointer: where to look, the
+ * walls, the point the tool goes out from, the input aids, the scale and units, whether the
+ * long edges count (only „Messen“) and the track lines. Shift is in `target.line`.
+ */
+export interface SnapContext {
+  readonly target: SnapTarget;
+  readonly walls: readonly SceneWall[];
+  readonly origin: ProjectPoint | undefined;
+  readonly aids: InputAids;
+  readonly pixelsPerMetre: number | undefined;
+  readonly units: ProjectUnits | undefined;
+  readonly edges: boolean;
+  readonly trackLines: readonly TrackLine[];
+}
+
+/**
+ * A kind of snap in full: how it is found (`find`, `null` if the pointer snaps to none of
+ * its points), its symbol and its name (see {@link SnapLook}). The snap marker of the
+ * viewport, the hint text of the drawing aid and the snap palette all read this table.
+ */
+export interface SnapEntry extends SnapLook {
+  readonly find: (context: SnapContext) => Found | null;
+}
+
+/**
+ * Every kind of snap with its look and how to find it. A new kind is an entry in
+ * `SNAP_LOOKS` (name and symbol) and one here, and its place in {@link POINT_SNAPS} or
+ * {@link GRID_SNAPS}.
+ */
+export const SNAPS: Readonly<Record<SnapKind, SnapEntry>> = {
+  endpoint: { ...SNAP_LOOKS.endpoint, find: ({ target, walls }) => snapToWallEnd(target, walls) },
+  userOrigin: {
+    ...SNAP_LOOKS.userOrigin,
+    find: ({ target, aids }) => snapToUserOrigin(target, aids.userOrigin),
+  },
+  midpoint: { ...SNAP_LOOKS.midpoint, find: ({ target, walls }) => snapToMidpoint(target, walls) },
+  center: { ...SNAP_LOOKS.center, find: ({ target, walls }) => snapToCenter(target, walls) },
+  division: {
+    ...SNAP_LOOKS.division,
+    find: ({ target, walls, aids, units }) =>
+      aids.specialSnap?.kind === "division"
+        ? snapToSpecial(target, walls, aids.specialSnap, units ?? DEFAULT_UNITS)
+        : null,
+  },
+  distance: {
+    ...SNAP_LOOKS.distance,
+    find: ({ target, walls, aids, units }) =>
+      aids.specialSnap?.kind === "distance"
+        ? snapToSpecial(target, walls, aids.specialSnap, units ?? DEFAULT_UNITS)
+        : null,
+  },
+  intersection: {
+    ...SNAP_LOOKS.intersection,
+    find: ({ target, walls }) => snapToIntersection(target, walls),
+  },
+  perpendicular: {
+    ...SNAP_LOOKS.perpendicular,
+    find: ({ target, walls, origin }) => snapToPerpendicular(target, walls, origin),
+  },
+  tangent: {
+    ...SNAP_LOOKS.tangent,
+    find: ({ target, walls, origin }) => snapToTangent(target, walls, origin),
+  },
+  referenceLine: {
+    ...SNAP_LOOKS.referenceLine,
+    find: ({ target, walls }) =>
+      target.line === null
+        ? snapToReferenceLine(target.point, target.radius, walls)
+        : crossReferenceLine(target.line, target, walls),
+  },
+  edge: {
+    ...SNAP_LOOKS.edge,
+    find: ({ target, walls, edges }) =>
+      !edges
+        ? null
+        : target.line === null
+          ? snapToEdge(target.point, target.radius, walls)
+          : crossEdge(target.line, target, walls),
+  },
+  guideCrossing: {
+    ...SNAP_LOOKS.guideCrossing,
+    find: ({ target, trackLines }) => snapToTrackCrossing(target, trackLines),
+  },
+  guideLine: {
+    ...SNAP_LOOKS.guideLine,
+    find: ({ target, trackLines }) => snapToTrackLine(target, trackLines),
+  },
+  gridPoint: {
+    ...SNAP_LOOKS.gridPoint,
+    find: ({ target, aids, pixelsPerMetre }) => snapToGridPoint(target, aids, pixelsPerMetre),
+  },
+  gridLine: {
+    ...SNAP_LOOKS.gridLine,
+    find: ({ target, aids, pixelsPerMetre }) => snapToGridLine(target, aids, pixelsPerMetre),
+  },
 };
+
+/**
+ * The kinds of snap to points in their order of precedence (Vorrang): the first that snaps
+ * wins. They hang on the switch „Fang“ (see {@link snapsToPoints}).
+ */
+export const POINT_SNAPS: readonly SnapKind[] = [
+  "endpoint",
+  "userOrigin",
+  "midpoint",
+  "center",
+  "division",
+  "distance",
+  "intersection",
+  "perpendicular",
+  "tangent",
+  "referenceLine",
+  "edge",
+  "guideCrossing",
+  "guideLine",
+];
+
+/** The kinds of snap to the grid, after the points; they have their own switch „Rasterfang“. */
+export const GRID_SNAPS: readonly SnapKind[] = ["gridPoint", "gridLine"];
 
 /**
  * What a tool hands the drawing aid (Zeichenhilfe) for each pointer: the pointer of the
@@ -1000,7 +1100,7 @@ export function snapRadiusAt(
  * of its lines (see {@link snapToGridPoint}, {@link snapToGridLine}), or else the pointer to
  * the millimetre, connected to nothing.
  * A snapped point comes with a snap marker in the preview, with the symbol of its kind and
- * its hint text ({@link SNAP_TEXTS}). With the snap to points off (`aids.snapping` false),
+ * its hint text ({@link SNAPS}). With the snap to points off (`aids.snapping` false),
  * nothing up to the track lines snaps, only the grid with „Rasterfang“ on; with Alt held,
  * no point snaps at all (see {@link snapsToPoints}).
  *
@@ -1011,7 +1111,7 @@ export function snapRadiusAt(
  * {@link snapToAngle}); the preview shows a guide line along it through the point, with that
  * hint text. The pointer is then projected onto the direction, its distance to the
  * millimetre, and only points on the direction snap: the same kinds in the same order, a
- * snap point only if it lies on the direction (within {@link ON_LINE_METRES}) and within the
+ * snap point only if it lies on the direction (within {@link SNAP_TOLERANCE}) and within the
  * snap radius of the projected pointer, a line (reference line, edge, track line, grid line)
  * where it crosses the direction (see {@link crossReferenceLine}, {@link crossEdge}). Beside
  * every one, the point is the projected pointer. Shift and Alt together give the direction
@@ -1036,13 +1136,10 @@ export function drawingAid(input: DrawingAidInput): DrawingAid {
   };
 }
 
-/** A kind of snap and how it looks for its snap point, lazily. */
-type SnapCandidate = readonly [SnapKind, () => Found | null];
-
 /** The point the pointer of `input` sets and its snap marker, without the live display. */
 function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
   const { pointer, walls, origin, aids = DEFAULT_INPUT_AIDS } = input;
-  const { environment, track, specialSnap } = aids;
+  const { environment, track } = aids;
   const { point: at, pixelsPerMetre } = pointer;
   // With Shift, the direction first: then the points are looked for around the pointer
   // projected onto it, only on it, and lines snap where they cross it.
@@ -1062,50 +1159,20 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
     connections: [],
   };
   const lines = trackLines(track, aids.userOrigin, environment.angles, walls);
-  // The kinds of snap to points in their order of precedence; the first that snaps wins.
-  const pointKinds: SnapCandidate[] = [
-    ["endpoint", () => snapToWallEnd(target, walls)],
-    ["userOrigin", () => snapToUserOrigin(target, aids.userOrigin)],
-    ["midpoint", () => snapToMidpoint(target, walls)],
-    ["center", () => snapToCenter(target, walls)],
-    ...(specialSnap === null
-      ? []
-      : [
-          [
-            specialSnap.kind,
-            () => snapToSpecial(target, walls, specialSnap, input.units ?? DEFAULT_UNITS),
-          ] as const,
-        ]),
-    ["intersection", () => snapToIntersection(target, walls)],
-    ["perpendicular", () => snapToPerpendicular(target, walls, origin)],
-    ["tangent", () => snapToTangent(target, walls, origin)],
-    [
-      "referenceLine",
-      () =>
-        line === null
-          ? snapToReferenceLine(target.point, target.radius, walls)
-          : crossReferenceLine(line, target, walls),
-    ],
-    [
-      "edge",
-      () =>
-        input.edges !== true
-          ? null
-          : line === null
-            ? snapToEdge(target.point, target.radius, walls)
-            : crossEdge(line, target, walls),
-    ],
-    ["guideCrossing", () => snapToTrackCrossing(target, lines)],
-    ["guideLine", () => snapToTrackLine(target, lines)],
-  ];
+  const context: SnapContext = {
+    target,
+    walls,
+    origin,
+    aids,
+    pixelsPerMetre,
+    units: input.units,
+    edges: input.edges === true,
+    trackLines: lines,
+  };
   // The grid snap has its own switch („Rasterfang“), apart from „Fang“; Alt lifts it too.
-  const gridKinds: SnapCandidate[] = [
-    ["gridPoint", () => snapToGridPoint(target, aids, pixelsPerMetre)],
-    ["gridLine", () => snapToGridLine(target, aids, pixelsPerMetre)],
-  ];
   const kinds = [
-    ...(snapsToPoints(aids, pointer) ? pointKinds : []),
-    ...(pointer.alt === true ? [] : gridKinds),
+    ...(snapsToPoints(aids, pointer) ? POINT_SNAPS : []),
+    ...(pointer.alt === true ? [] : GRID_SNAPS),
   ];
   let snapped: {
     snap: SnapKind;
@@ -1113,10 +1180,10 @@ function snappedAid(input: DrawingAidInput): Omit<DrawingAid, "tracker"> {
     text: string;
     guides: readonly PreviewShape[];
   } | null = null;
-  for (const [snap, snapTo] of kinds) {
-    const found = snapTo();
+  for (const snap of kinds) {
+    const found = SNAPS[snap].find(context);
     if (found !== null) {
-      const { text = SNAP_TEXTS[snap], guides = [], ...point } = found;
+      const { text = SNAPS[snap].name, guides = [], ...point } = found;
       snapped = { snap, point, text, guides };
       break;
     }

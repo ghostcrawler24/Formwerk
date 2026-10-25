@@ -12,7 +12,10 @@ use application_orchestrator::{
 };
 
 mod support;
-use support::{FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with};
+use support::{
+    FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with, scene_walls,
+    wall_from,
+};
 
 #[test]
 fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_storey() {
@@ -1004,20 +1007,6 @@ fn the_meshes_of_a_wall_on_a_wireframe_layer_are_wireframe_and_switching_builds_
     );
 }
 
-/// A wall on the ground Storey of a new project with the wall tool's start values.
-fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
-    NewWall {
-        base_storey: "storey-ground".to_string(),
-        start,
-        end,
-        parameters: vec![
-            application_orchestrator::ParameterSetting::number("height", 2.8),
-            application_orchestrator::ParameterSetting::number("thickness", 0.24),
-        ],
-        connections: Default::default(),
-    }
-}
-
 /// Where the reference line lies in each wall in the scene of the first Storey, from its
 /// left face, in order.
 fn scene_reference_offsets(state: &ProjectState) -> Vec<f64> {
@@ -1025,24 +1014,6 @@ fn scene_reference_offsets(state: &ProjectState) -> Vec<f64> {
         .walls
         .iter()
         .map(|wall| wall.reference_offset)
-        .collect()
-}
-
-/// Every Storey's scene as the Storey's ID and the IDs of its meshes, in order.
-fn scene_walls(state: &ProjectState) -> Vec<(&str, Vec<&str>)> {
-    state
-        .scenes
-        .iter()
-        .map(|scene| {
-            (
-                scene.storey_id.as_str(),
-                scene
-                    .meshes
-                    .iter()
-                    .map(|mesh| mesh.entity_id.as_str())
-                    .collect(),
-            )
-        })
         .collect()
 }
 

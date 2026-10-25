@@ -1,0 +1,329 @@
+//! Befehls-Beschreibung (#264): every change of the Project Kernel describes itself, with
+//! the title of its command (the name of its Undo Step), the start of its message when
+//! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
+
+use project_kernel::{
+    AiAccess, CornerMove, NewWall, ObjectTransform, ProjectChange, StoreyEntry, Transformation,
+    WallAdjust, WallChain, WallConnections, WallCurve, WallEnd, WallEndRef, WallSplit, WallTrim,
+};
+
+/// One change per variant of [`ProjectChange`], and per value its description depends on,
+/// with its title, its failure and whether it is exempt from the locks.
+fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)> {
+    let ids = || vec!["wall-001".to_string()];
+    let new_wall = || NewWall {
+        base_storey: "storey-ground".to_string(),
+        start: [0.0, 0.0],
+        end: [4.0, 0.0],
+        parameters: Vec::new(),
+        connections: WallConnections::default(),
+    };
+    let transform = |transformation, copies| {
+        ProjectChange::TransformObjects(ObjectTransform {
+            entity_ids: ids(),
+            transformation,
+            copies,
+        })
+    };
+    let to_storeys = |copy| ProjectChange::MoveToStoreys {
+        entity_ids: ids(),
+        storeys: vec!["storey-upper".to_string()],
+        copy,
+    };
+    vec![
+        (
+            ProjectChange::CreateWall(new_wall()),
+            "Wand anlegen",
+            "Die Wand wurde nicht angelegt",
+            false,
+        ),
+        (
+            ProjectChange::MoveObjects {
+                entity_ids: ids(),
+                offset: [1.0, 0.0],
+            },
+            "Verschieben",
+            "Die Bauteile wurden nicht verschoben",
+            false,
+        ),
+        (
+            ProjectChange::MoveCorner(CornerMove {
+                corner: WallEndRef {
+                    wall_id: "wall-001".to_string(),
+                    end: WallEnd::End,
+                },
+                target: [5.0, 0.0],
+                connections: Vec::new(),
+                bodies: Vec::new(),
+                staying: Vec::new(),
+            }),
+            "Ecke verschieben",
+            "Die Ecke wurde nicht verschoben",
+            false,
+        ),
+        (
+            ProjectChange::SplitWall(WallSplit {
+                wall_id: "wall-001".to_string(),
+                distance: 2.0,
+                target: [2.0, 1.0],
+                connections: Vec::new(),
+            }),
+            "Wand teilen",
+            "Die Wand wurde nicht geteilt",
+            false,
+        ),
+        (
+            ProjectChange::DeleteObjects(ids()),
+            "Löschen",
+            "Die Bauteile wurden nicht gelöscht",
+            false,
+        ),
+        (
+            ProjectChange::ChangeObjectParameters {
+                entity_ids: ids(),
+                settings: Vec::new(),
+            },
+            "Einstellungen ändern",
+            "Die Einstellungen wurden nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::ChangeProjectSettings(Vec::new()),
+            "Projekt-Einstellungen ändern",
+            "Die Projekt-Einstellungen wurden nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::ChangeCadAttributes(Vec::new()),
+            "Attribute ändern",
+            "Die Attribute wurden nicht geändert",
+            true,
+        ),
+        (
+            ProjectChange::JoinCorners(vec!["wall-001".to_string(), "wall-002".to_string()]),
+            "Schnittpunkt",
+            "Die Wände wurden nicht zum Schnittpunkt geführt",
+            false,
+        ),
+        (
+            ProjectChange::ChangeStoreys(vec![StoreyEntry {
+                id: None,
+                name: "OG".to_string(),
+                elevation: 3.0,
+                height: 3.0,
+            }]),
+            "Geschosse ändern",
+            "Die Geschosse wurden nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::SwitchReferenceSides(ids()),
+            "Bezugsseite ändern",
+            "Die Bezugsseite wurde nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::OffsetWall {
+                wall_id: "wall-001".to_string(),
+                distance: 0.5,
+            },
+            "Versetzen",
+            "Die Wand wurde nicht versetzt",
+            false,
+        ),
+        (
+            to_storeys(false),
+            "Auf Geschoss verschieben",
+            "Die Auswahl wurde nicht auf das Geschoss verschoben",
+            false,
+        ),
+        (
+            to_storeys(true),
+            "Auf Geschoss kopieren",
+            "Die Auswahl wurde nicht auf die Geschosse kopiert",
+            false,
+        ),
+        (
+            transform(Transformation::Move { offset: [1.0, 0.0] }, 0),
+            "Verschieben",
+            "Die Bauteile wurden nicht verschoben",
+            false,
+        ),
+        (
+            transform(
+                Transformation::Rotate {
+                    centre: [0.0, 0.0],
+                    angle: 90.0,
+                },
+                0,
+            ),
+            "Drehen",
+            "Die Bauteile wurden nicht gedreht",
+            false,
+        ),
+        (
+            transform(Transformation::Raise { difference: 1.0 }, 0),
+            "Erhöhen",
+            "Die Bauteile wurden nicht erhöht",
+            false,
+        ),
+        (
+            transform(
+                Transformation::Mirror {
+                    axis: [[0.0, 0.0], [0.0, 1.0]],
+                },
+                0,
+            ),
+            "Spiegeln",
+            "Die Bauteile wurden nicht gespiegelt",
+            false,
+        ),
+        (
+            transform(
+                Transformation::Rotate {
+                    centre: [0.0, 0.0],
+                    angle: 90.0,
+                },
+                1,
+            ),
+            "Kopieren",
+            "Die Bauteile wurden nicht kopiert",
+            false,
+        ),
+        (
+            ProjectChange::TrimWall(WallTrim {
+                wall_id: "wall-001".to_string(),
+                point: [1.0, 0.0],
+            }),
+            "Stutzen",
+            "Die Wand wurde nicht gestutzt",
+            false,
+        ),
+        (
+            ProjectChange::SplitObjects {
+                entity_ids: ids(),
+                line: [[2.0, -1.0], [2.0, 1.0]],
+            },
+            "Teilen",
+            "Die Bauteile wurden nicht geteilt",
+            false,
+        ),
+        (
+            ProjectChange::CurveWall(WallCurve {
+                wall_id: "wall-001".to_string(),
+                through: [2.0, 1.0],
+            }),
+            "Kante krümmen",
+            "Die Kante wurde nicht gekrümmt",
+            false,
+        ),
+        (
+            ProjectChange::RestoreRecords(Vec::new()),
+            "Wiederherstellen",
+            "Die Records wurden nicht wiederhergestellt",
+            true,
+        ),
+        (
+            ProjectChange::CompleteCadAttributes,
+            "CAD-Attribute ergänzen",
+            "Die CAD-Attribute wurden nicht ergänzt",
+            true,
+        ),
+        (
+            ProjectChange::CreateWalls {
+                walls: vec![new_wall()],
+                chain: WallChain::Unchained,
+            },
+            "Wände anlegen",
+            "Die Wände wurden nicht angelegt",
+            false,
+        ),
+        (
+            ProjectChange::AdjustWalls(WallAdjust {
+                wall_ids: ids(),
+                target_wall: "wall-002".to_string(),
+            }),
+            "Anpassen",
+            "Die Wände wurden nicht angepasst",
+            false,
+        ),
+        (
+            ProjectChange::ChangeAiAccess {
+                entity_ids: ids(),
+                access: AiAccess::Locked,
+            },
+            "Für KI sperren",
+            "Die Bauteile wurden nicht für die KI gesperrt",
+            true,
+        ),
+        (
+            ProjectChange::ChangeAiAccess {
+                entity_ids: ids(),
+                access: AiAccess::Free,
+            },
+            "Für KI freigeben",
+            "Die Bauteile wurden nicht für die KI freigegeben",
+            true,
+        ),
+    ]
+}
+
+/// The number of the variant of `change`. Without a wildcard: a new variant does not
+/// compile here until it is numbered, and then [`every_variant_is_described`] asks for it.
+fn variant(change: &ProjectChange) -> usize {
+    match change {
+        ProjectChange::CreateWall(_) => 0,
+        ProjectChange::MoveObjects { .. } => 1,
+        ProjectChange::MoveCorner(_) => 2,
+        ProjectChange::SplitWall(_) => 3,
+        ProjectChange::DeleteObjects(_) => 4,
+        ProjectChange::ChangeObjectParameters { .. } => 5,
+        ProjectChange::ChangeProjectSettings(_) => 6,
+        ProjectChange::ChangeCadAttributes(_) => 7,
+        ProjectChange::JoinCorners(_) => 8,
+        ProjectChange::ChangeStoreys(_) => 9,
+        ProjectChange::SwitchReferenceSides(_) => 10,
+        ProjectChange::OffsetWall { .. } => 11,
+        ProjectChange::MoveToStoreys { .. } => 12,
+        ProjectChange::TransformObjects(_) => 13,
+        ProjectChange::TrimWall(_) => 14,
+        ProjectChange::SplitObjects { .. } => 15,
+        ProjectChange::CurveWall(_) => 16,
+        ProjectChange::RestoreRecords(_) => 17,
+        ProjectChange::CompleteCadAttributes => 18,
+        ProjectChange::CreateWalls { .. } => 19,
+        ProjectChange::AdjustWalls(_) => 20,
+        ProjectChange::ChangeAiAccess { .. } => 21,
+    }
+}
+
+const VARIANTS: usize = 22;
+
+#[test]
+fn every_variant_is_described() {
+    let described = described_changes();
+    for number in 0..VARIANTS {
+        assert!(
+            described
+                .iter()
+                .any(|(change, ..)| variant(change) == number),
+            "variant {number} of ProjectChange has no described change"
+        );
+    }
+}
+
+#[test]
+fn each_change_has_the_title_and_failure_of_its_command() {
+    for (change, title, failure, _) in described_changes() {
+        let description = change.describe();
+        assert_eq!(description.title(), title, "{change:?}");
+        assert_eq!(description.failure(), failure, "{change:?}");
+    }
+}
+
+#[test]
+fn the_locks_leave_alone_only_changes_that_reach_no_3d_object_in_the_model() {
+    for (change, _, _, exempt) in described_changes() {
+        assert_eq!(change.describe().exempt_from_locks(), exempt, "{change:?}");
+    }
+}

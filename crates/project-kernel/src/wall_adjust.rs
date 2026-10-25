@@ -16,8 +16,9 @@
 //! names it, so that the caller can tell.
 
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
-use crate::corner_join::{intersection, nearer_end};
+use crate::corner_join::nearer_end;
 use crate::numerical_interpretation::round_coordinate;
+use crate::plane::line_crossing;
 use crate::wall_trim::{connect_at, shift_openings};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -69,7 +70,7 @@ pub(crate) fn adjust_walls(
     let mut moved_starts = Vec::new();
     for wall_id in wall_ids {
         let axis @ [start, end] = edits.plan_axis(wall_id)?;
-        let Some(point) = intersection(axis, target) else {
+        let Some(point) = line_crossing(axis.into(), target.into()) else {
             continue;
         };
         let point = point.map(round_coordinate);
@@ -117,7 +118,7 @@ pub fn parallel_to_target(snapshot: &ProjectSnapshot, adjust: &WallAdjust) -> Ve
         .filter(|wall_id| {
             edits
                 .plan_axis(wall_id)
-                .is_ok_and(|axis| intersection(axis, target).is_none())
+                .is_ok_and(|axis| line_crossing(axis.into(), target.into()).is_none())
         })
         .cloned()
         .collect()

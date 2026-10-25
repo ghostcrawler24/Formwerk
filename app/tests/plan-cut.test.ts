@@ -8,6 +8,7 @@ import {
   type ViewportOptions,
   type ViewportScene,
 } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
 
@@ -27,8 +28,6 @@ function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
   host: HTMLElement;
 } {
   const host = document.createElement("div");
-  Object.defineProperty(host, "clientWidth", { value: 800 });
-  Object.defineProperty(host, "clientHeight", { value: 600 });
   document.body.append(host);
   const viewport = new Viewport(host, { ...options, renderer: "none" });
   opened.push({ viewport, host });
@@ -218,8 +217,8 @@ test("a pattern bound to paper has its spacing in mm on paper at the scale of th
   // 2 mm on paper at 1:100 are 0.2 m in the model.
   expect(viewportContent(host)?.plan?.areas[0].spacings[0]).toBeCloseTo(0.2, 9);
 
-  fireEvent.wheel(host, { deltaY: -300, clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(host, { clientX: 400, clientY: 300 });
+  fireEvent.wheel(host, { deltaY: -300, ...clientPoint(host, { x: 0, y: 0 }) });
+  fireEvent.pointerMove(host, clientPoint(host, { x: 0, y: 0 }));
 
   expect(pixelsPerMetre).toBeGreaterThan(50);
   let areas = viewportContent(host)?.plan?.areas;
@@ -255,7 +254,7 @@ test("pens are mm on paper at the scale of the plan, not at the zoom: at 1:100 t
 
   expectWidths([0.0125, 0.0125, 0.0065]);
 
-  fireEvent.wheel(host, { deltaY: -200, clientX: 400, clientY: 300 });
+  fireEvent.wheel(host, { deltaY: -200, ...clientPoint(host, { x: 0, y: 0 }) });
 
   expectWidths([0.0125, 0.0125, 0.0065]);
 
@@ -281,9 +280,9 @@ test("a wall without building material shows only its outline, and its body, hot
   ]);
 
   // (2, 0.05) on the body, (3.96, −0.025) 2 px from the end of its axis, on the reference line, (2, 3) on wall-002 above the cut plane.
-  fireEvent.click(host, { clientX: 500, clientY: 297.5 });
-  fireEvent.click(host, { clientX: 598, clientY: 301.25 });
-  fireEvent.click(host, { clientX: 500, clientY: 150 });
+  fireEvent.click(host, clientPoint(host, { x: 2, y: 0.05 }));
+  fireEvent.click(host, clientPoint(host, { x: 3.96, y: -0.025 }));
+  fireEvent.click(host, clientPoint(host, { x: 2, y: 3 }));
   expect(onPick.mock.calls.map(([id, , hotspots]) => [id, hotspots])).toEqual([
     ["wall-001", [{ kind: "body", entityId: "wall-001" }]],
     [
@@ -325,9 +324,9 @@ test("a wall below the cut plane shows its view line, and a drag over it reports
   ]);
 
   // From (1, 3.5) to (2, 2.5): over wall-002.
-  fireEvent.pointerDown(host, { button: 0, buttons: 1, pointerId: 1, clientX: 450, clientY: 125 });
-  fireEvent.pointerMove(host, { buttons: 1, pointerId: 1, clientX: 500, clientY: 175 });
-  fireEvent.pointerUp(host, { button: 0, pointerId: 1, clientX: 500, clientY: 175 });
+  fireEvent.pointerDown(host, { button: 0, buttons: 1, pointerId: 1, ...clientPoint(host, { x: 1, y: 3.5 }) });
+  fireEvent.pointerMove(host, { buttons: 1, pointerId: 1, ...clientPoint(host, { x: 2, y: 2.5 }) });
+  fireEvent.pointerUp(host, { button: 0, pointerId: 1, ...clientPoint(host, { x: 2, y: 2.5 }) });
   expect(onDrag.mock.calls.at(-1)?.[0].entityIds).toEqual(["wall-002"]);
 });
 
@@ -445,8 +444,8 @@ test("a hatch is drawn true at every zoom: lines bound to the model closer than 
   });
   viewport.setScene(scene);
 
-  fireEvent.wheel(host, { deltaY: 1500, clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(host, { clientX: 400, clientY: 300 });
+  fireEvent.wheel(host, { deltaY: 1500, ...clientPoint(host, { x: 0, y: 0 }) });
+  fireEvent.pointerMove(host, clientPoint(host, { x: 0, y: 0 }));
 
   // 0.1 m are less than a pixel now; the lines on y = −0.1 and y = 0 are still drawn.
   expect(0.1 * pixelsPerMetre).toBeLessThan(1);

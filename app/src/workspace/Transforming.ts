@@ -3,19 +3,19 @@ import type { Copying } from "./Copying";
 import { rowOf, type Multiplication, type Row } from "./Multiplying";
 
 /**
- * The end of a mode of „Auswahl“ that transforms the components `subjects` („Verschieben“,
- * „Drehen“, „Spiegeln“, „Erhöhen“) by `transformation`, the same for each:
+ * The end of an Edit Action of „Auswahl“ that transforms the components `subjects`
+ * („Verschieben“, „Drehen“, „Spiegeln“, „Erhöhen“) by `transformation`, the same for each:
  *
- * - after the dialog „Multiplizieren“ (`multiplication`), the mode ends (`end`) and the row the
- *   dialog sets goes to `multiplyRow` (see {@link rowOf});
- * - with a copy per click (Strg+Alt, see `Copying.ts`), the mode stays on, only its tracker
- *   closes (`keepOn`), and a copy goes to the backend;
- * - with one copy (Strg), the mode ends and the copy goes to the backend;
- * - otherwise the mode ends and `transform` transforms the components themselves.
+ * - after the dialog „Multiplizieren“ (`multiplication`), the Edit Action ends (`end`) and the
+ *   row the dialog sets goes to `multiplyRow` (see {@link rowOf});
+ * - with a copy per click (Strg+Alt, see `Copying.ts`), the Edit Action stays on, only its
+ *   tracker closes (`keepOn`), and a copy goes to the backend;
+ * - with one copy (Strg), the Edit Action ends and the copy goes to the backend;
+ * - otherwise the Edit Action ends and `transform` transforms the components themselves.
  *
  * A transformation that changes nothing (`changes` false, e.g. a rotation by 0°) sends
- * nothing; the mode ends or stays on all the same. A mode without „Kopie mit Strg“ has no
- * `copying`.
+ * nothing; the Edit Action ends or stays on all the same. An Edit Action without „Kopie mit
+ * Strg“ has no `copying`.
  */
 export function endTransformation({
   transformation,

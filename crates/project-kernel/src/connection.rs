@@ -32,6 +32,8 @@ use std::path::PathBuf;
 use serde_json::{Map, Value};
 
 use crate::axis_arc::AxisArc;
+use crate::component::placement::CoordinateFrame;
+use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_angle, wall_axis};
 use crate::validation::CONNECTION_TOLERANCE;
 use crate::writing::format_project_record;
@@ -247,7 +249,7 @@ pub(crate) fn on_reference_line(point: [f64; 2], through: &Value) -> bool {
 /// a wall for which `renamed` gives a new ID names that one instead, every other connection
 /// is removed. Nothing if `json` is no wall or its connections are unreadable.
 pub(crate) fn rename_connections(json: &mut Value, renamed: impl Fn(&str) -> Option<String>) {
-    if json.get("type").and_then(Value::as_str) != Some("wall") {
+    if ComponentKind::of_record(json) != ComponentKind::Wall {
         return;
     }
     let Ok(connections) = wall_connections(json) else {
@@ -603,11 +605,9 @@ impl<'a> RecordEdits<'a> {
         let json = self.wall_json(wall_id).ok_or_else(|| {
             ProjectKernelError::invalid_change(format!("{wall_id} is no wall of the project"))
         })?;
-        let frame = json
-            .pointer("/placement/coordinateFrame")
-            .and_then(Value::as_str);
+        let frame = CoordinateFrame::of(json);
         let [[start_x, start_y, _], [end_x, end_y, _]] = wall_axis(json)
-            .filter(|_| frame == Some("project"))
+            .filter(|_| frame == Some(CoordinateFrame::Project))
             .ok_or_else(|| {
                 ProjectKernelError::invalid_change(format!("{wall_id} has no axis in plan"))
             })?;
@@ -760,7 +760,7 @@ impl<'a> RecordEdits<'a> {
 
     fn wall_json(&self, wall_id: &str) -> Option<&Value> {
         self.object(wall_id)
-            .filter(|json| json.get("type").and_then(Value::as_str) == Some("wall"))
+            .filter(|json| ComponentKind::of_record(json) == ComponentKind::Wall)
     }
 
     fn position(&self, entity_id: &str) -> Option<usize> {

@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { findToolButton, toolButton, showOtherPanels } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 /*
  * Strg+A und Markierungsbereich (#162): Strg+A wählt alle Bauteile des Geschosses, mit
@@ -15,11 +16,8 @@ import { findToolButton, toolButton, showOtherPanels } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the views get 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -100,12 +98,10 @@ test("Strg+A selects every component of the Storey of the floor plan, without ca
   expect(called()).toEqual([]);
 });
 
-/** A point on the screen, as pointer events give it. */
-type ScreenPoint = { readonly clientX: number; readonly clientY: number };
-
 /** Clicks in `plan` at each of `points`, in turn, with the pointer moved there first. */
-function clickAt(plan: HTMLElement, ...points: readonly ScreenPoint[]): void {
-  for (const point of points) {
+function clickAt(plan: HTMLElement, ...points: readonly Metres[]): void {
+  for (const metres of points) {
+    const point = clientPoint(plan, metres, PLAN_CENTRE);
     fireEvent.pointerMove(plan, { pointerId: 1, ...point });
     fireEvent.click(plan, { button: 0, ...point });
   }
@@ -129,14 +125,14 @@ function near(x: number, y: number) {
   return { x: expect.closeTo(x, 2), y: expect.closeTo(y, 2) };
 }
 
-/** Screen positions on the body of wall-001 and wall-002, beside their axes. */
-const ON_WALL_001 = { clientX: 400, clientY: 528 };
-const ON_WALL_002 = { clientX: 400, clientY: 72 };
+/** Points (in metres) on the body of wall-001 and wall-002, beside their axes. */
+const ON_WALL_001 = { x: 2, y: -0.039 };
+const ON_WALL_002 = { x: 2, y: 3.039 };
 
 /** Corners of a rectangle of 200 × 80 px across the middle of wall-001 alone. */
 const ACROSS_WALL_001 = [
-  { clientX: 300, clientY: 480 },
-  { clientX: 500, clientY: 560 },
+  { x: 1.325, y: 0.285 },
+  { x: 2.675, y: -0.255 },
 ] as const;
 
 test("the tool „Markierungsbereich“ draws a rectangle with two clicks, dashed in the plan; Strg+A then selects only what touches it", async () => {
@@ -177,7 +173,7 @@ test("the tool „Markierungsbereich“ draws a rectangle with two clicks, dashe
 test("a drag with the tool „Markierungsbereich“ draws the rectangle from corner to corner", async () => {
   const plan = await openPlan(musterhausBackend());
   fireEvent.click(toolButton("Markierungsbereich"));
-  const [from, to] = ACROSS_WALL_001;
+  const [from, to] = ACROSS_WALL_001.map((corner) => clientPoint(plan, corner, PLAN_CENTRE));
 
   fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, ...from });
   fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, ...to });
@@ -203,11 +199,11 @@ test("with the Form „Polygon“ each click sets a point and a click on the fir
   expect(await infoboxField("Form")).toHaveDisplayValue("Polygon");
 
   // A triangle over the left part of wall-001, whose slanted side passes left of wall-002.
-  clickAt(plan, { clientX: 60, clientY: 560 }, { clientX: 360, clientY: 560 });
+  clickAt(plan, { x: -0.295, y: -0.255 }, { x: 1.73, y: -0.255 });
   expect(screen.getByRole("contentinfo")).toHaveTextContent(
     "Klick auf den ersten Punkt, Doppelklick oder Enter schließt",
   );
-  clickAt(plan, { clientX: 60, clientY: 40 }, { clientX: 60, clientY: 560 });
+  clickAt(plan, { x: -0.295, y: 3.255 }, { x: -0.295, y: -0.255 });
 
   const outlines = viewportContent(plan)?.preview.filter(
     (shape) => shape.kind === "polygon" && shape.dashed === true,
@@ -229,21 +225,21 @@ test("Backspace takes back the last point of a polygon being drawn, and deletes 
   const backend = musterhausBackend();
   const deleteObjects = vi.spyOn(backend, "deleteObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   fireEvent.click(toolButton("Markierungsbereich"));
   fireEvent.change(await infoboxField("Form"), { target: { value: "polygon" } });
   clickAt(
     plan,
-    { clientX: 60, clientY: 560 },
-    { clientX: 360, clientY: 560 },
-    { clientX: 360, clientY: 300 },
+    { x: -0.295, y: -0.255 },
+    { x: 1.73, y: -0.255 },
+    { x: 1.73, y: 1.5 },
   );
 
   fireEvent.keyDown(document.body, { key: "Backspace" });
 
   expect(deleteObjects).not.toHaveBeenCalled();
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
-  clickAt(plan, { clientX: 60, clientY: 40 });
+  clickAt(plan, { x: -0.295, y: 3.255 });
   fireEvent.keyDown(document.body, { key: "Enter" });
   expect(marqueeOutlines(plan)).toEqual([
     {
@@ -318,8 +314,8 @@ test("with a Markierungsbereich, *Suchen & Auswählen* selects and counts only t
   expect(within(search).getByRole("status")).toHaveTextContent("1 Treffer");
 
   // „Abziehen“ takes out only the hits in it, too.
-  fireEvent.click(plan, ON_WALL_002);
-  fireEvent.click(plan, { ...ON_WALL_001, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_001, PLAN_CENTRE), shiftKey: true });
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
   fireEvent.click(within(search).getByRole("button", { name: "Abziehen" }));
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]));
@@ -331,7 +327,7 @@ test("with a Markierungsbereich, „Alle gleichen auswählen“ selects only the
   const plan = await openPlan(backend);
   markWall001(plan);
 
-  fireEvent.contextMenu(plan, { button: 2, ...ON_WALL_002 });
+  fireEvent.contextMenu(plan, { button: 2, ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE) });
   const menu = await screen.findByRole("menu");
   fireEvent.click(
     within(menu).getByRole("menuitem", { name: "Alle gleichen auswählen: gleicher Typ" }),

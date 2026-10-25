@@ -1,20 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px. The project has no walls, so the
-  // plan shows the project origin in its middle at 50 px per metre: the point (x, y) lies
-  // at (400 + 50·x, 300 − 50·y) px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+// The project has no walls, so the
+// plan shows the project origin in its middle at 50 px per metre: the point (x, y) lies
+// at (400 + 50·x, 300 − 50·y) px.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -66,9 +63,9 @@ async function drawWalls(plan: HTMLElement, count: number): Promise<void> {
   fireEvent.keyDown(document.body, { key: "w" });
   const ids: string[] = [];
   for (let index = 0; index < count; index += 1) {
-    const y = 300 - 100 * index;
-    fireEvent.click(plan, { clientX: 400, clientY: y });
-    fireEvent.click(plan, { clientX: 600, clientY: y });
+    const y = 2 * index;
+    fireEvent.click(plan, clientPoint(plan, { x: 0, y }));
+    fireEvent.click(plan, clientPoint(plan, { x: 4, y }));
     ids.push(`wall-00${index + 1}`);
     await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(ids));
   }
@@ -94,7 +91,7 @@ test("the history next to Rückgängig is greyed out without steps and lists the
   // Bezugsseite of wall-001 (from (0, 0) to (4, 0)), chosen with the selection tool.
   fireEvent.keyDown(document.body, { key: "Escape" });
   fireEvent.keyDown(document.body, { key: "q" });
-  fireEvent.click(plan, { clientX: 500, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 0 }));
   fireEvent.click(await actionWhen("Bezugsseite", true));
   await waitFor(async () =>
     expect(await actionWhen("Rückgängig", true)).toHaveAttribute(
@@ -146,14 +143,14 @@ test("an entry drops a wall being drawn", async () => {
   await drawWalls(plan, 1);
 
   // The first point of a second wall at (0, 2).
-  fireEvent.click(plan, { clientX: 400, clientY: 200 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 2 }));
   expect(viewportContent(plan)?.preview).not.toEqual([]);
   fireEvent.click((await historyEntries())[0]);
 
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
   expect(viewportContent(plan)?.preview).toEqual([]);
   // The next click is a first point again, not the end of the wall from (0, 2).
-  fireEvent.click(plan, { clientX: 500, clientY: 200 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 2 }));
   expect(createWall).toHaveBeenCalledOnce();
 });
 

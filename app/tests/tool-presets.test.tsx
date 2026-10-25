@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import {
@@ -9,15 +9,12 @@ import {
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px. The Storey has no walls, so the plan
-  // shows the project origin in its middle at 50 px per metre.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+// The Storey has no walls, so the plan
+// shows the project origin in its middle at 50 px per metre.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -58,8 +55,8 @@ async function presetsDialog(): Promise<HTMLElement> {
 
 /** Draws a wall from (0, 0) to (4, 0) with the wall tool, which is on. */
 function drawWall(plan: HTMLElement): void {
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
 }
 
 test("a double click on „Wand“ switches the tool on and opens its presets; OK saves the changed values, no Undo Step, and new walls take them", async () => {

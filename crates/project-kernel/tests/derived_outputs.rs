@@ -4,8 +4,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use project_kernel::{
     DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs, GeneratedViewGeometry,
-    ObjectBoundingGeometry, QuantitySummary, derive_project_outputs, load_project,
-    validate_project,
+    ObjectBoundingGeometry, QuantitySummary, create_project, derive_project_outputs,
+    derive_wall_parameters, load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -1104,4 +1104,33 @@ fn copy_dir_all(source: &Path, destination: &Path) {
             fs::copy(entry.path(), destination_path).expect("fixture file should copy");
         }
     }
+}
+
+#[test]
+fn quantities_of_a_wall_follow_the_thickness_of_its_assembly() {
+    let fixture = ProjectFixture::empty_folder("Musterhaus");
+    create_project(fixture.path()).unwrap();
+    fixture.write(
+        "objects/wall-001/object.json",
+        r#"{"id":"wall-001","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[0,0,0],[4,0,0]]},"parameters":{"height":2.8,"assemblyRef":"assembly-001"}}"#,
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let thickness = derive_wall_parameters(&snapshot)[0].thickness();
+
+    let outputs = derive_project_outputs(&snapshot);
+    let quantities = outputs
+        .quantity_summaries()
+        .iter()
+        .find(|summary| summary.entity_id() == "wall-001")
+        .expect("wall quantities should be derived");
+
+    assert!(thickness > 0.0);
+    assert_eq!(quantities.quantity("length"), Some(4.0));
+    assert_eq!(quantities.quantity("height"), Some(2.8));
+    assert_eq!(quantities.quantity("grossSideArea"), Some(11.2));
+    assert_eq!(quantities.quantity("thickness"), Some(thickness));
+    assert_eq!(
+        quantities.quantity("volume"),
+        Some((4.0 * 2.8 * thickness * 1_000_000.0).round() / 1_000_000.0)
+    );
 }

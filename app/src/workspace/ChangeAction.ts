@@ -3,6 +3,7 @@ import { useRef } from "react";
 import type { ChangeResult, ChangeStatus, ErrorMessage, Result } from "../backend/BackendClient";
 import { useAction, type Action } from "../layout/contract";
 import type { ChangeHandler } from "./Changes";
+import type { EditActionInstance, HotspotClick } from "./EditActions";
 
 /**
  * An action of a view that sends one change of the open project, while the calling component
@@ -61,4 +62,19 @@ export interface ChangeCommand {
   readonly run: () => void;
   /** Whether it is greyed out: there is nothing to change. */
   readonly disabled: boolean;
+}
+
+/**
+ * An Edit Action done at once, e.g. „Löschen“ or the opening of a dialog: never on, without
+ * preview, hint and points; `start` does it.
+ */
+export function doneAtOnce(start: (from: HotspotClick | null) => void): EditActionInstance {
+  return {
+    active: false,
+    preview: [],
+    hint: null,
+    onPointer: () => {},
+    cancel: () => false,
+    start,
+  };
 }

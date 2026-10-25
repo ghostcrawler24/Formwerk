@@ -8,7 +8,9 @@ import {
   type InfoboxField,
   type InfoboxLengthField,
 } from "./contract";
+import { CommitInput } from "./CommitInput";
 import type { InfoboxFieldKind, InfoboxFieldOf } from "./infoboxKinds";
+import "./Infobox.css";
 
 /**
  * The infobox: the fields offered with `useInfobox`, side by side, like the info box of
@@ -73,9 +75,8 @@ function LengthField({ field }: { field: InfoboxLengthField }) {
   return (
     <label className="infobox-field">
       <span className="infobox-label">{field.label}</span>
-      <input
-        className="field-input infobox-length"
-        type="text"
+      <CommitInput
+        className="infobox-length"
         inputMode="decimal"
         aria-label={field.label}
         aria-invalid={!valid}
@@ -88,14 +89,9 @@ function LengthField({ field }: { field: InfoboxLengthField }) {
             setDraft(event.target.value);
           }
         }}
-        onBlur={() => void commit()}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            void commit();
-          } else if (event.key === "Escape") {
-            setDraft(null);
-          }
-        }}
+        onEnter={() => void commit()}
+        onLeave={() => void commit()}
+        onEscape={() => setDraft(null)}
       />
       <span className="infobox-unit">{field.format.symbol}</span>
       {field.note === undefined ? null : (

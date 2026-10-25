@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
@@ -19,12 +19,6 @@ import {
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();

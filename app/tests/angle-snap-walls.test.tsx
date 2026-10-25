@@ -1,18 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -53,15 +48,15 @@ async function openWallTool(backend: MockBackendClient): Promise<HTMLElement> {
   return plan;
 }
 
-/** Draws a wall with clicks at the pixels `from` and `to` and waits until it is there. */
+/** Draws a wall with clicks at the points `from` and `to` (metres) and waits until it is there. */
 async function drawWall(
   plan: HTMLElement,
   from: [number, number],
   to: [number, number],
   count: number,
 ): Promise<void> {
-  fireEvent.click(plan, { clientX: from[0], clientY: from[1] });
-  fireEvent.click(plan, { clientX: to[0], clientY: to[1] });
+  fireEvent.click(plan, clientPoint(plan, { x: from[0], y: from[1] }));
+  fireEvent.click(plan, clientPoint(plan, { x: to[0], y: to[1] }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toHaveLength(count));
 }
 
@@ -81,7 +76,7 @@ function axis(plan: HTMLElement): PreviewShape | undefined {
  * It lies 0.0007° beyond 30° of the angle list, so 3° beyond the wall it is nearer than 30°.
  */
 async function wallUnder30(plan: HTMLElement): Promise<void> {
-  await drawWall(plan, [100, 500], [273.2, 400], 1);
+  await drawWall(plan, [-6, -4], [-2.536, -2], 1);
 }
 
 test("with Shift, 3° beside a wall under 30°, the end snaps parallel to it, with the guide line along the wall and „parallel zu wall-001“", async () => {
@@ -92,10 +87,9 @@ test("with Shift, 3° beside a wall under 30°, the end snaps parallel to it, wi
 
   // First point (0, 0); the pointer at 4 m under 33°: (3.35468, 2.17853). Projected onto the
   // direction of the wall, 3.99451 m, to the millimetre 3.995 m: the end (3.459746, 1.997544).
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 567.734,
-    clientY: 191.0735,
+    ...clientPoint(plan, { x: 3.35468, y: 2.17853 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -117,7 +111,7 @@ test("with Shift, 3° beside a wall under 30°, the end snaps parallel to it, wi
   ]);
   expect(plan).toHaveTextContent("parallel zu wall-001");
 
-  fireEvent.click(plan, { clientX: 567.734, clientY: 191.0735, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 3.35468, y: 2.17853 }), shiftKey: true });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -130,10 +124,9 @@ test("with Shift, 3° beside 120°, the end snaps at right angles to the wall un
   await wallUnder30(plan);
 
   // First point (0, 0); the pointer at 4 m under 123°: (−2.17853, 3.35468), projected 3.995 m.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 291.0735,
-    clientY: 132.266,
+    ...clientPoint(plan, { x: -2.17853, y: 3.35468 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -156,8 +149,7 @@ test("with Shift, 3° beside 120°, the end snaps at right angles to the wall un
 
   // Against the direction of the wall, 3° beside 210°, it is parallel too: at 4 m under 213°.
   fireEvent.pointerMove(plan, {
-    clientX: 232.266,
-    clientY: 408.9265,
+    ...clientPoint(plan, { x: -3.35468, y: -2.17853 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -176,10 +168,9 @@ test("without Shift, the end follows the pointer freely 3° beside a wall under 
   const plan = await openWallTool(backendWith());
   await wallUnder30(plan);
 
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 567.734,
-    clientY: 191.0735,
+    ...clientPoint(plan, { x: 3.35468, y: 2.17853 }),
     pointerId: 1,
   });
   expect(axis(plan)).toEqual({
@@ -193,13 +184,12 @@ test("without Shift, the end follows the pointer freely 3° beside a wall under 
 test("with Shift, of a direction of the angle list and of a wall, the nearer wins", async () => {
   const plan = await openWallTool(backendWith());
   // wall-001 under 6°, from (−6, −4) to (−2.022, −3.582): its direction (3.978, 0.418).
-  await drawWall(plan, [100, 500], [298.9, 479.1], 1);
+  await drawWall(plan, [-6, -4], [-2.022, -3.582], 1);
 
   // First point (0, 0); at 4 m under 4.5°, 1.5° beside the wall and 4.5° beside 0°: the wall.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 599.3835,
-    clientY: 284.3075,
+    ...clientPoint(plan, { x: 3.98767, y: 0.31385 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -207,8 +197,7 @@ test("with Shift, of a direction of the angle list and of a wall, the nearer win
 
   // At 4 m under 1.5°, 1.5° beside 0° and 4.5° beside the wall: the axis.
   fireEvent.pointerMove(plan, {
-    clientX: 599.9315,
-    clientY: 294.7645,
+    ...clientPoint(plan, { x: 3.99863, y: 0.10471 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -230,13 +219,13 @@ test("with Shift, of a direction of the angle list and of a wall, the nearer win
 test("with Shift, a wall along a direction of the angle list ties, and the angle list wins", async () => {
   const plan = await openWallTool(backendWith());
   // wall-001 from (−6, −4) to (−2, −4), along 0°.
-  await drawWall(plan, [100, 500], [300, 500], 1);
+  await drawWall(plan, [-6, -4], [-2, -4], 1);
 
   // First point (0, 0); 2.9° beside 0° and beside 90°.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 600, clientY: 290, pointerId: 1, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 4, y: 0.2 }), pointerId: 1, shiftKey: true });
   expect(guideLines(plan)).toEqual([expect.objectContaining({ text: "0°" })]);
-  fireEvent.pointerMove(plan, { clientX: 410, clientY: 100, pointerId: 1, shiftKey: true });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 0.2, y: 4 }), pointerId: 1, shiftKey: true });
   expect(guideLines(plan)).toEqual([expect.objectContaining({ text: "90°" })]);
 });
 
@@ -254,7 +243,8 @@ test("with Shift, an arc wall gives no direction, only the angle list does", asy
   );
   const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
 
-  // The first point in the lower right corner, far from the wall; the pointer 1 m from there
+  // The first point is a pixel on purpose, not a point in metres: the lower right corner of the
+  // view, far from the wall; the pointer 1 m from there
   // under 213°, 3° beside the chord against its direction.
   fireEvent.click(plan, { clientX: 760, clientY: 580 });
   fireEvent.pointerMove(plan, {

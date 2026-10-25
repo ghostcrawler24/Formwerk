@@ -1,0 +1,43 @@
+/* The Eingabefeld am Zeiger: length and angle of the wall being drawn, left of and below the
+   pointer, clear of the labels of the drawing aid on its right. Without a pointer, in the
+   middle. */
+/* The tracker: one row per group (polar, relative, absolute), two fields each. */
+.pointer-input {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  transform: translate(calc(-100% - 12px), 12px);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* Only showing values („Messen“), the tracker takes no clicks: they go on to the plan. */
+.pointer-input-read-only {
+  pointer-events: none;
+}
+
+.pointer-input label {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pointer-input-name {
+  min-width: 5ch;
+  color: var(--dim);
+}
+
+/* The fields look like every field (.field-input), marked like them when invalid. */
+.pointer-input .field-input {
+  width: 10ch;
+  padding: 2px 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+}

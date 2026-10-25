@@ -7,12 +7,8 @@
 
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
 use crate::numerical_interpretation::round_coordinate;
+use crate::plane::line_crossing;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
-
-/// Below this sine of the angle between the two axes they count as parallel. The UI greys
-/// „Schnittpunkt“ out by the same rule (`PARALLEL_SINE` in
-/// `app/src/workspace/CornerJoin.ts`); change both together.
-pub(crate) const PARALLEL_SINE: f64 = 1e-9;
 
 /// The records of the walls `wall_ids` joined at the intersection of their axes: the two
 /// walls in the order given, then those of the walls that lose a connection to a moved end.
@@ -41,7 +37,8 @@ pub(crate) fn join_corners(
     for wall_id in [first, second] {
         edits.refuse_arc(wall_id, &format!("joining the corner of {wall_id}"))?;
     }
-    let Some(corner) = intersection(axes[0], axes[1]) else {
+    // Parallel by `plane::TOLERANCE`, as the UI greys „Schnittpunkt“ out.
+    let Some(corner) = line_crossing(axes[0].into(), axes[1].into()) else {
         return Err(ProjectKernelError::invalid_change(format!(
             "the axes of {first} and {second} are parallel and have no corner"
         )));
@@ -67,21 +64,6 @@ pub(crate) fn join_corners(
     edits.connect(a, b);
     edits.dissolve_detached_tees([first.as_str(), second.as_str()]);
     Ok(edits.into_changed_records())
-}
-
-/// Where the lines through the axes `a` and `b` cross; `None` if they are parallel (or an
-/// axis has no length). Also the corner that „Versetzen“ moves a neighbour to, and where
-/// „Anpassen“ moves an end.
-pub(crate) fn intersection(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<[f64; 2]> {
-    let direction = |[start, end]: [[f64; 2]; 2]| [end[0] - start[0], end[1] - start[1]];
-    let cross = |u: [f64; 2], v: [f64; 2]| u[0] * v[1] - u[1] * v[0];
-    let (da, db) = (direction(a), direction(b));
-    let denominator = cross(da, db);
-    if denominator.abs() <= PARALLEL_SINE * da[0].hypot(da[1]) * db[0].hypot(db[1]) {
-        return None;
-    }
-    let along = cross([b[0][0] - a[0][0], b[0][1] - a[0][1]], db) / denominator;
-    Some([a[0][0] + along * da[0], a[0][1] + along * da[1]])
 }
 
 /// The end of `axis` nearer to `point`; at the same distance the end.

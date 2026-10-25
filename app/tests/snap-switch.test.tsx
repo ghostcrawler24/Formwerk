@@ -1,18 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton, snapButton, toolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -86,8 +81,8 @@ test("with „Fang“ off, a wall drawn from beside a wall end starts at the poi
   );
   // wall-001 from (0, 0) to (4, 0).
   fireEvent.click(toolButton("Wand"));
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 
   const called = watchBackend(backend);
@@ -98,14 +93,14 @@ test("with „Fang“ off, a wall drawn from beside a wall end starts at the poi
   expect(called()).toEqual(before);
 
   // 6 px right of and 5 px above the end (4, 0): no marker, the point stays at the pointer.
-  fireEvent.pointerMove(plan, { clientX: 606, clientY: 295, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 4.12, y: 0.1 }), pointerId: 1 });
   expect(markers(plan)).toEqual([]);
-  fireEvent.click(plan, { clientX: 606, clientY: 295 });
-  fireEvent.pointerMove(plan, { clientX: 600, clientY: 150, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 4.12, y: 0.1 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 4, y: 3 }), pointerId: 1 });
   expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 4.12, y: 0.1 }, end: { x: 4, y: 3 } },
   ]);
-  fireEvent.click(plan, { clientX: 600, clientY: 150 });
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 3 }));
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({
       start: [4.12, 0.1],
@@ -121,12 +116,12 @@ test("with „Fang“ off, a wall drawn from beside a wall end starts at the poi
   expect(snapSwitch()).toHaveAttribute("aria-pressed", "true");
   // 6 px right of and 5 px above the start (0, 0) of wall-001 (the end (4, 0) now has
   // wall-002 beside it).
-  fireEvent.pointerMove(plan, { clientX: 406, clientY: 295, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 0.12, y: 0.1 }), pointerId: 1 });
   expect(markers(plan)).toEqual([
     { kind: "snapMarker", snap: "endpoint", point: { x: 0, y: 0 }, text: "Endpunkt" },
   ]);
-  fireEvent.click(plan, { clientX: 406, clientY: 295 });
-  fireEvent.click(plan, { clientX: 400, clientY: 150 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0.12, y: 0.1 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 3 }));
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({
       start: [0, 0],
@@ -153,11 +148,11 @@ test("„Fang“ holds for the session across every tab: off stays off in 3D and
 
   // Off there too: a wall from (0, 0) to (4, 0), then one from beside its end.
   fireEvent.click(toolButton("Wand"));
-  fireEvent.click(upper, { clientX: 400, clientY: 300 });
-  fireEvent.click(upper, { clientX: 600, clientY: 300 });
+  fireEvent.click(upper, clientPoint(upper, { x: 0, y: 0 }));
+  fireEvent.click(upper, clientPoint(upper, { x: 4, y: 0 }));
   await waitFor(() => expect(viewportContent(upper)?.objectIds).toEqual(["wall-001"]));
-  fireEvent.click(upper, { clientX: 606, clientY: 295 });
-  fireEvent.click(upper, { clientX: 600, clientY: 150 });
+  fireEvent.click(upper, clientPoint(upper, { x: 4.12, y: 0.1 }));
+  fireEvent.click(upper, clientPoint(upper, { x: 4, y: 3 }));
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({ start: [4.12, 0.1], connections: { start: [], end: [] } }),
   );

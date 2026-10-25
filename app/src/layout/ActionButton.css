@@ -1,0 +1,39 @@
+/* A command of the topbar is a symbol of 16 px (#207): a square button without text, so the
+   row does not wrap any more. */
+.shell-command {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+}
+
+/* A command with items (Action.items): the button and a narrow fold-out button beside it,
+   which folds out the entries below as a menu list. */
+.action-split {
+  display: inline-flex;
+}
+
+.action-split > .btn {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.action-items {
+  position: relative;
+  display: inline-flex;
+}
+
+.action-items-toggle {
+  margin-left: -1px;
+  padding-left: 4px;
+  padding-right: 4px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.action-items-list {
+  max-height: 60vh;
+  overflow-y: auto;
+  white-space: nowrap;
+}

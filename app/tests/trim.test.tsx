@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import {
@@ -10,14 +10,12 @@ import {
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of its walls, (2, 0.25). */
+const PLAN_CENTRE = { x: 2, y: 0.25 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -56,11 +54,6 @@ function crossingAt(entityId: string, x: number): MockWall {
   return { entityId, start: { x, y: -0.1 }, end: { x, y: 0.5 } };
 }
 
-/** The client position of the plan point (x, y). */
-function at(x: number, y: number): { clientX: number; clientY: number } {
-  return { clientX: 400 + 160 * (x - 2), clientY: 300 - 160 * (y - 0.25) };
-}
-
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
@@ -89,16 +82,16 @@ test("with Strg held over the overhang beyond a crossing wall, the preview marks
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
 
-  fireEvent.pointerMove(plan, { ...at(3.5, 0.05), pointerId: 1, ctrlKey: true });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 3.5, y: 0.05 }, PLAN_CENTRE), pointerId: 1, ctrlKey: true });
 
   expect(viewportContent(plan)?.preview).toEqual([outline(3, 4)]);
   expect(statusbar).toHaveTextContent("Klicken schneidet den markierten Teil der Wand ab.");
 
   // Without Strg, nothing is marked.
-  fireEvent.pointerMove(plan, { ...at(3.5, 0.05), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 3.5, y: 0.05 }, PLAN_CENTRE), pointerId: 1 });
   expect(viewportContent(plan)?.preview).toEqual([]);
 
-  fireEvent.click(plan, { ...at(3.5, 0.05), ctrlKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 3.5, y: 0.05 }, PLAN_CENTRE), ctrlKey: true });
 
   expect(trimWall).toHaveBeenCalledExactlyOnceWith({
     wallId: "wall-001",
@@ -132,14 +125,14 @@ test("Strg+Alt over the overhang marks nothing, and Strg+Alt+Klick is the Spritz
   const plan = await openPlan(backend);
 
   // The Spritze needs settings picked up (#199).
-  fireEvent.click(plan, { ...at(3.5, 0.05), altKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 3.5, y: 0.05 }, PLAN_CENTRE), altKey: true });
   await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
   fireEvent.click(toolButton("Auswahl"));
 
-  fireEvent.pointerMove(plan, { ...at(3.5, 0.05), pointerId: 1, ctrlKey: true, altKey: true });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 3.5, y: 0.05 }, PLAN_CENTRE), pointerId: 1, ctrlKey: true, altKey: true });
   expect(viewportContent(plan)?.preview).toEqual([]);
 
-  fireEvent.click(plan, { ...at(3.5, 0.05), ctrlKey: true, altKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 3.5, y: 0.05 }, PLAN_CENTRE), ctrlKey: true, altKey: true });
 
   await waitFor(() => expect(sprayToolPresets).toHaveBeenCalledExactlyOnceWith("wall-001"));
   expect(trimWall).not.toHaveBeenCalled();
@@ -154,9 +147,9 @@ test("Strg+Klick between two crossing walls trims the middle piece, and the wall
   const backend = musterhausBackend(crossingAt("wall-003", 1), crossingAt("wall-004", 3));
   const plan = await openPlan(backend);
 
-  fireEvent.pointerMove(plan, { ...at(2, -0.05), pointerId: 1, ctrlKey: true });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2, y: -0.05 }, PLAN_CENTRE), pointerId: 1, ctrlKey: true });
   expect(viewportContent(plan)?.preview).toEqual([outline(1, 3)]);
-  fireEvent.click(plan, { ...at(2, -0.05), ctrlKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 2, y: -0.05 }, PLAN_CENTRE), ctrlKey: true });
 
   await waitFor(async () => expect(await sceneWalls(backend)).toHaveLength(5));
   const walls = await sceneWalls(backend);
@@ -187,10 +180,10 @@ test("after the middle piece is trimmed, both parts of the wall are selected ins
   const backend = musterhausBackend(crossingAt("wall-003", 1), crossingAt("wall-004", 3));
   const plan = await openPlan(backend);
   // wall-002 selected, by a click on its body left of its axis.
-  fireEvent.click(plan, at(3.88, 0.4));
+  fireEvent.click(plan, clientPoint(plan, { x: 3.88, y: 0.4 }, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
 
-  fireEvent.click(plan, { ...at(2, -0.05), ctrlKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 2, y: -0.05 }, PLAN_CENTRE), ctrlKey: true });
 
   await waitFor(() =>
     expect([...(viewportContent(plan)?.highlightedIds ?? [])].sort()).toEqual([
@@ -206,14 +199,14 @@ test("without a crossing wall, Strg over the wall shows a hint instead of a prev
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
 
-  fireEvent.pointerMove(plan, { ...at(2, 0.05), pointerId: 1, ctrlKey: true });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2, y: 0.05 }, PLAN_CENTRE), pointerId: 1, ctrlKey: true });
 
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(statusbar).toHaveTextContent(
     "Keine andere Wand kreuzt diese Wand, es gibt nichts zu stutzen.",
   );
 
-  fireEvent.click(plan, { ...at(2, 0.05), ctrlKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 2, y: 0.05 }, PLAN_CENTRE), ctrlKey: true });
 
   expect(trimWall).not.toHaveBeenCalled();
   expect(statusbar).toHaveTextContent(

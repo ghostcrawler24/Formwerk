@@ -1,0 +1,257 @@
+//! Paritäts-Seam (ADR 0001): a test at Seam B plays calls of `BackendClient` in a new project
+//! and keeps their answers as a Golden File in `app/tests/parity/`, which
+//! `app/tests/parity.test.ts` plays against the mock. The file holds what the mock must
+//! answer the same: the calls as the UI sends them and, of each answer, its status, message,
+//! notice, report and Change Entries, and of the project state its name, units, Storeys,
+//! diagnostics, Undo Steps and, per scene, the walls and the outlines of the floor plan (see
+//! [`state_view`]). The meshes stay out:
+//! [`FakeEngine`](super::FakeEngine) builds no real geometry. The project folder stays out
+//! as well, and the values TypeScript takes as optional are left out when they are the
+//! standard (see [`wall_view`]).
+//!
+//! A file that no longer matches fails the test; write the files anew with
+//! `FORMWERK_UPDATE_PARITY=1 cargo test -p application-orchestrator --test parity`
+//! and check them in.
+
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+
+use application_orchestrator::{ChangeResult, ErrorMessage, Orchestrator, ProjectState};
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value, json};
+
+use super::{ProjectFixture, UserDataFolder, orchestrator};
+
+/// The environment variable that writes the Golden Files anew instead of checking them.
+pub const UPDATE_PARITY: &str = "FORMWERK_UPDATE_PARITY";
+
+/// A call of `BackendClient`: the name of its method and its arguments, as the UI sends them.
+pub fn call(method: &str, args: Value) -> (String, Value) {
+    (method.to_string(), args)
+}
+
+/// Creates a new project in a folder named `folder`, plays `calls` in it and checks that
+/// `app/tests/parity/<folder>.json` holds the answers; with [`UPDATE_PARITY`] set, writes
+/// the file instead. `about` says what the file shows.
+#[track_caller]
+pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::empty_folder(folder);
+    let mut orchestrator = orchestrator(&user_data);
+    let start = answer(
+        orchestrator
+            .create_project(project.path())
+            .map(|state| state_view(&state))
+            .map_err(ErrorMessage::from),
+    );
+    let steps: Vec<Value> = calls
+        .iter()
+        .map(|(method, args)| {
+            let args = args
+                .as_array()
+                .expect("the arguments of a call are an array");
+            json!({
+                "call": method,
+                "args": args,
+                "answer": answer(play(&mut orchestrator, method, args)),
+            })
+        })
+        .collect();
+    let golden = json!({ "about": about, "folder": folder, "start": start, "steps": steps });
+    let text = serde_json::to_string_pretty(&golden).expect("the Golden File is JSON") + "\n";
+
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../app/tests/parity")
+        .join(format!("{folder}.json"));
+    if env::var_os(UPDATE_PARITY).is_some() {
+        fs::create_dir_all(path.parent().expect("the file lies in a folder"))
+            .expect("the folder of the Golden Files should be writable");
+        fs::write(&path, &text).expect("the Golden File should be writable");
+    }
+    // Compared without carriage returns, in case a checkout has them.
+    let checked_in = fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    assert!(
+        checked_in == text,
+        "{} is out of date. Write it anew with \
+         `{UPDATE_PARITY}=1 cargo test -p application-orchestrator --test parity`.\n\
+         Played:\n{text}",
+        path.display()
+    );
+}
+
+/// Plays the call `method` with `args` like the Tauri command of the same name.
+fn play(
+    orchestrator: &mut Orchestrator,
+    method: &str,
+    args: &[Value],
+) -> Result<Value, ErrorMessage> {
+    let result = match method {
+        "createWall" => orchestrator.create_wall(&arg(args, 0)),
+        "createWalls" => orchestrator.create_walls(&arg::<Vec<_>>(args, 0), arg(args, 1)),
+        "moveObjects" => orchestrator.move_objects(&arg::<Vec<String>>(args, 0), arg(args, 1)),
+        "moveCorner" => orchestrator.move_corner(&arg(args, 0)),
+        "splitWall" => orchestrator.split_wall(&arg(args, 0)),
+        "trimWall" => orchestrator.trim_wall(&arg(args, 0)),
+        "offsetWall" => orchestrator.offset_wall(&arg::<String>(args, 0), arg(args, 1)),
+        "adjustWalls" => orchestrator.adjust_walls(&arg(args, 0)),
+        "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
+        "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
+        "changeCadAttributes" => match arg::<Option<String>>(args, 1) {
+            Some(step_name) => {
+                orchestrator.change_cad_attributes_named(&arg::<Vec<_>>(args, 0), &step_name)
+            }
+            None => orchestrator.change_cad_attributes(&arg::<Vec<_>>(args, 0)),
+        },
+        "undo" => orchestrator.undo(),
+        "redo" => orchestrator.redo(),
+        other => panic!("the parity test cannot play {other}"),
+    };
+    result
+        .map(|result| change_view(&result))
+        .map_err(ErrorMessage::from)
+}
+
+/// The argument `index` of a call; a missing one is `null`, e.g. an optional step name.
+fn arg<T: DeserializeOwned>(args: &[Value], index: usize) -> T {
+    let value = args.get(index).cloned().unwrap_or(Value::Null);
+    serde_json::from_value(value)
+        .unwrap_or_else(|error| panic!("argument {index} of the call is invalid: {error}"))
+}
+
+/// The answer as the UI gets it, `Result` of the bindings.
+fn answer(result: Result<Value, ErrorMessage>) -> Value {
+    match result {
+        Ok(data) => json!({ "status": "ok", "data": data }),
+        Err(error) => json!({ "status": "error", "error": { "message": error.message } }),
+    }
+}
+
+/// What the mock must answer of a change the same.
+fn change_view(result: &ChangeResult) -> Value {
+    let value = serde_json::to_value(result).expect("a change result is JSON");
+    let mut view = pick(
+        &value,
+        &["status", "report", "message", "notice", "entries"],
+    );
+    view.insert("state".to_string(), state_view(&result.state));
+    Value::Object(view)
+}
+
+/// What the mock must answer of a project state the same: everything but the folder, the
+/// meshes, the floor plan beside its outlines and the Pen Sets.
+fn state_view(state: &ProjectState) -> Value {
+    let value = serde_json::to_value(state).expect("a project state is JSON");
+    let mut view = pick(
+        &value,
+        &[
+            "name",
+            "units",
+            "storeys",
+            "diagnostics",
+            "geometryHints",
+            "undo",
+            "undoSteps",
+            "redo",
+        ],
+    );
+    let scenes = value["scenes"]
+        .as_array()
+        .expect("the scenes are an array")
+        .iter()
+        .map(|scene| {
+            json!({
+                "storeyId": scene["storeyId"],
+                "walls": each(&scene["walls"], wall_view),
+                "outlines": each(&scene["outlines"], outline_view),
+            })
+        })
+        .collect();
+    view.insert("scenes".to_string(), Value::Array(scenes));
+    Value::Object(view)
+}
+
+/// A wall of a scene without the values TypeScript takes as optional when they are the
+/// standard: `locked` false, `aiAccess` free, no T connections.
+fn wall_view(wall: &Value) -> Value {
+    let mut view = wall.as_object().expect("a wall is an object").clone();
+    if view.get("locked") == Some(&json!(false)) {
+        view.remove("locked");
+    }
+    if view.get("aiAccess") == Some(&json!("free")) {
+        view.remove("aiAccess");
+    }
+    if let Some(Value::Object(connections)) = view.get_mut("connections") {
+        connections.retain(|key, ends| key == "start" || key == "end" || ends != &json!([]));
+    }
+    Value::Object(view)
+}
+
+/// An outline of the floor plan with its corners as a ring: counter-clockwise, from the
+/// corner lowest on the left, without a closing corner.
+fn outline_view(outline: &Value) -> Value {
+    let mut view = outline
+        .as_object()
+        .expect("an outline is an object")
+        .clone();
+    let points: Vec<[f64; 2]> =
+        serde_json::from_value(view["points"].clone()).expect("the corners are points");
+    view.insert("points".to_string(), json!(ring(points)));
+    Value::Object(view)
+}
+
+/// `points`, the corners of a polygon, as a ring: counter-clockwise, from the corner lowest
+/// on the left (x first, then y, the same up to 1e-9), without a closing corner.
+fn ring(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    let area: f64 = (0..points.len())
+        .map(|index| {
+            let [a, b] = [points[index], points[(index + 1) % points.len()]];
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    if area < 0.0 {
+        points.reverse();
+    }
+    let lower = |a: [f64; 2], b: [f64; 2]| {
+        if (a[0] - b[0]).abs() > 1e-9 {
+            a[0] < b[0]
+        } else {
+            a[1] < b[1] - 1e-9
+        }
+    };
+    let first = (0..points.len())
+        .reduce(|best, index| {
+            if lower(points[index], points[best]) {
+                index
+            } else {
+                best
+            }
+        })
+        .unwrap_or(0);
+    points.rotate_left(first);
+    points
+}
+
+/// The fields `keys` of the object `value` that it has.
+fn pick(value: &Value, keys: &[&str]) -> Map<String, Value> {
+    keys.iter()
+        .filter_map(|&key| Some((key.to_string(), value.get(key)?.clone())))
+        .collect()
+}
+
+/// `view` of each element of the array `values`.
+fn each(values: &Value, view: fn(&Value) -> Value) -> Value {
+    Value::Array(
+        values
+            .as_array()
+            .expect("an array")
+            .iter()
+            .map(view)
+            .collect(),
+    )
+}

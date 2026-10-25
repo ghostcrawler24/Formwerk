@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
@@ -7,12 +7,6 @@ import { modelViewportContent, viewportContent } from "../src/viewport";
 import { chooseFromMenu, findToolButton, queryToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the views get 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -137,7 +131,8 @@ test("in 3D a click selects a wall, shown highlighted with its ID in the hint te
   const view = await screen.findByRole("img", { name: "3D" });
 
   // The camera looks at the middle of both walls, which stand one above the other, into the
-  // gap between them; 30 px below lies wall-001.
+  // gap between them; 30 px below lies wall-001. These are pixels of the 3D view, no points of
+  // the floor plan, so they are no metres.
   fireEvent.click(view, { clientX: 400, clientY: 330 });
 
   expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-001"]);

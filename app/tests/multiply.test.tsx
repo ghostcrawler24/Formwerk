@@ -1,18 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -38,11 +36,11 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** On the body of wall-002, 5 px beside its reference line. */
-const ON_WALL_002 = { clientX: 560, clientY: 305 };
+const ON_WALL_002 = { x: 3, y: -0.03125 };
 /** (4, 0), the end of wall-002. */
-const END_OF_WALL_002 = { clientX: 720, clientY: 300 };
+const END_OF_WALL_002 = { x: 4, y: 0 };
 /** (4, 1), away from every wall: straight above the end of wall-002. */
-const ABOVE_END = { clientX: 720, clientY: 140 };
+const ABOVE_END = { x: 4, y: 1 };
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -83,7 +81,7 @@ test("Strg+U opens „Multiplizieren“; three copies at a spacing of the vector
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
   const dialog = await pressCtrlU();
   expect(within(dialog).getByRole("radio", { name: "Verschieben" })).toBeChecked();
@@ -95,9 +93,9 @@ test("Strg+U opens „Multiplizieren“; three copies at a spacing of the vector
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Multiplizieren" })).toBeNull());
 
   expect(statusbar).toHaveTextContent("Bezugspunkt klicken, Escape bricht ab.");
-  fireEvent.click(plan, END_OF_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
-  fireEvent.pointerMove(plan, { ...ABOVE_END, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, ABOVE_END, PLAN_CENTRE), pointerId: 1 });
   const outlines = (viewportContent(plan)?.preview ?? []).filter(
     (shape) => shape.kind === "outlines",
   );
@@ -106,7 +104,7 @@ test("Strg+U opens „Multiplizieren“; three copies at a spacing of the vector
     { kind: "outlines", entityIds: ["wall-002"], offset: { x: 0, y: 2 } },
     { kind: "outlines", entityIds: ["wall-002"], offset: { x: 0, y: 3 } },
   ]);
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, clientPoint(plan, ABOVE_END, PLAN_CENTRE));
 
   expect(transformObjects).not.toHaveBeenCalled();
   expect(multiplyObjects).toHaveBeenCalledExactlyOnceWith({
@@ -148,8 +146,8 @@ test("„dreimal im Abstand 3 m“: Strg+U, Anzahl 3, OK, the reference point, t
   const statusbar = screen.getByRole("contentinfo");
 
   await multiplyWall002(plan, { count: "3" });
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.pointerMove(plan, { ...ABOVE_END, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, ABOVE_END, PLAN_CENTRE), pointerId: 1 });
   fireEvent.keyDown(plan, { key: "3" });
   const length = screen.getByRole("textbox", { name: "Länge" });
   expect(length).toHaveValue("3");
@@ -191,9 +189,9 @@ test("the Pet Palette on the body offers „Multiplizieren“ with Strg+U; with 
   const multiplyObjects = vi.spyOn(backend, "multiplyObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   // The click on the body snaps to the middle of wall-002, (3, 0).
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   const palette = screen.getByRole("toolbar", { name: "Pet Palette" });
   const entry = within(palette).getByRole("button", { name: "Multiplizieren" });
   expect(entry).toHaveAttribute("title", "Multiplizieren (Strg+U)");
@@ -209,8 +207,8 @@ test("the Pet Palette on the body offers „Multiplizieren“ with Strg+U; with 
 
   expect(statusbar).toHaveTextContent("Startrichtung klicken, Escape bricht ab.");
   // Start towards (3, 1), target towards (2, 0), the start of wall-002: a quarter turn.
-  fireEvent.click(plan, { clientX: 560, clientY: 140 });
-  fireEvent.pointerMove(plan, { clientX: 400, clientY: 300, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 3, y: 1 }, PLAN_CENTRE));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2, y: 0 }, PLAN_CENTRE), pointerId: 1 });
   expect(
     (viewportContent(plan)?.preview ?? []).flatMap((shape) =>
       shape.kind === "outlines" ? [shape.rotation] : [],
@@ -220,7 +218,7 @@ test("the Pet Palette on the body offers „Multiplizieren“ with Strg+U; with 
     { centre: { x: 3, y: 0 }, angle: 180 },
     { centre: { x: 3, y: 0 }, angle: 270 },
   ]);
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 0 }, PLAN_CENTRE));
 
   expect(multiplyObjects).toHaveBeenCalledExactlyOnceWith({
     entityIds: ["wall-002"],
@@ -239,14 +237,14 @@ test("with „Spiegeln“ the two clicks of the axis make one mirrored copy; wit
 
   await multiplyWall002(plan, { action: "Spiegeln" });
   expect(statusbar).toHaveTextContent("Ersten Punkt der Spiegelachse klicken, Escape bricht ab.");
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.pointerMove(plan, { ...ABOVE_END, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, ABOVE_END, PLAN_CENTRE), pointerId: 1 });
   expect(
     (viewportContent(plan)?.preview ?? []).flatMap((shape) =>
       shape.kind === "outlines" ? [shape.mirror] : [],
     ),
   ).toEqual([{ start: { x: 4, y: 0 }, end: { x: 4, y: 1 } }]);
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, clientPoint(plan, ABOVE_END, PLAN_CENTRE));
   await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Multiplizieren (Strg+Z)"));
 
   // Two copies distributed up to 3 m higher: at 1.5 m and 3 m.
@@ -280,7 +278,7 @@ async function multiplyWall002(
   plan: HTMLElement,
   values: { action?: string; method?: string; count?: string; spacing?: [string, string] },
 ): Promise<void> {
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   const dialog = await pressCtrlU();
   if (values.action !== undefined) {
     fireEvent.click(within(dialog).getByRole("radio", { name: values.action }));
@@ -316,21 +314,21 @@ test("„Verteilen“ lays the copies evenly up to the target, the last on it; �
   const plan = await openPlan(backend);
 
   await multiplyWall002(plan, { method: "Verteilen", count: "4" });
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.pointerMove(plan, { ...ABOVE_END, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, ABOVE_END, PLAN_CENTRE), pointerId: 1 });
   expect(previewOffsets(plan)).toEqual([
     { x: 0, y: 0.25 },
     { x: 0, y: 0.5 },
     { x: 0, y: 0.75 },
     { x: 0, y: 1 },
   ]);
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, clientPoint(plan, ABOVE_END, PLAN_CENTRE));
   await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Multiplizieren (Strg+Z)"));
 
   // 1 m up to the target at 0.3 m each: three copies, the last at 0.9 m.
   await multiplyWall002(plan, { method: "Füllen", spacing: ["Abstand je Kopie", "0,3"] });
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ABOVE_END, PLAN_CENTRE));
 
   expect(multiplyObjects.mock.calls).toEqual([
     [{ entityIds: ["wall-002"], transformation: { kind: "move", offset: [0, 0.25] }, copies: 4 }],
@@ -342,7 +340,7 @@ test("„Verteilen“ lays the copies evenly up to the target, the last on it; �
 test("values that are not valid are marked with their reason and grey out OK; „Spiegeln“ takes neither method nor number; the dialog keeps its values for the session", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   let dialog = await pressCtrlU();
   const count = within(dialog).getByRole("textbox", { name: "Anzahl" });
   const ok = within(dialog).getByRole("button", { name: "OK" });

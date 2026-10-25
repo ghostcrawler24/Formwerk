@@ -30,7 +30,7 @@ use super::change_set::{AiEntryChange, AiEntryStatus, ChangeSet, EntryCheck, Set
 use super::lock_question::AiLockQuestion;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
-use crate::scene::{ProjectScenes, WallMeshes};
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
     StoreyScene,
@@ -128,7 +128,7 @@ pub(crate) struct OpenSet {
     was_open: Vec<bool>,
     preview: AiPreview,
     /// The display meshes of the preview, apart from those of the project.
-    meshes: WallMeshes,
+    meshes: MeshCache,
 }
 
 /// Why an open AI Change Set lapsed before the user decided over every entry (E3).
@@ -341,7 +341,7 @@ impl Orchestrator {
             logged,
             was_open,
             preview: AiPreview::default(),
-            meshes: WallMeshes::default(),
+            meshes: MeshCache::default(),
         });
         self.recheck_ai_set();
         self.ai.open_set.is_some()
@@ -396,6 +396,7 @@ impl Orchestrator {
         open.build_preview(
             self.geometry_engine.as_ref(),
             &self.plan_pen_sets,
+            &self.component_sources,
             &project.scenes,
             &undecided,
         );
@@ -494,11 +495,13 @@ impl OpenSet {
     }
 
     /// Builds the preview of the valid ones of the entries `undecided`, checked on the
-    /// project with the scenes `scenes`.
+    /// project with the scenes `scenes`, its components those of the walls and of the kinds
+    /// among `sources`.
     fn build_preview(
         &mut self,
         engine: &dyn GeometryEngine,
         pen_sets: &PlanPenSets,
+        sources: &ComponentSources,
         scenes: &ProjectScenes,
         undecided: &[usize],
     ) {
@@ -508,7 +511,7 @@ impl OpenSet {
             .checked_snapshot()
             .expect("the set was just checked")
             .clone();
-        let after = self.meshes.scenes(engine, &after, pen_sets);
+        let after = self.meshes.scenes(engine, &after, pen_sets, sources);
         let shown = |id: &str| match proposed.get(id) {
             Some(AiProposed::Deleted) | None => None,
             Some(&kind) => Some(kind),

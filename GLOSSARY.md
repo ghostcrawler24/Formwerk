@@ -45,6 +45,10 @@ _Avoid_: Copy, Hotlink
 Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
+**Component Kind (Bauteilart)**:
+Art eines 3D Object (Wand, Decke, Stütze, Unterzug, Fenster, Tür, Freeform), aus dem Feld `type` seines Project Record beim Laden gelesen. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht im **Modul ihrer Art**; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+_Avoid_: Object Type, Typ
+
 **Block**:
 3D Object, das allein steht, z. B. eine Wand.
 _Avoid_: Host Object
@@ -231,6 +235,14 @@ _Avoid_: Griff, Handle
 Kleine Werkzeugauswahl am Zeiger wie in ArchiCAD, die die Aktionen anbietet, die am getroffenen Hotspot eines ausgewählten Bauteils möglich sind. Ein Klick startet die Aktion des Hotspots sofort; die Pet Palette erscheint daneben, um zu einer anderen zu wechseln.
 _Avoid_: Kontextmenü, Quickswitch
 
+**Tool Registry**:
+Feste Liste aller Werkzeuge eines Grundrisses (*Auswahl*, *Wand*, *Messen*, *Markierungsbereich*) in der Reihenfolge der Werkzeugleiste. Jedes Werkzeug ist eine Beschreibung (Kennung, Aktion mit Name, Symbol und Titel, Kürzel) mit einer Instanz für Vorschau, Hinweis, Feld am Zeiger, Live-Anzeige, Palette, Infobox, Klick, Doppelklick, Ziehen und Escape; der Werkzeug-Hook verteilt nur auf das aktive Werkzeug. Ein neues Werkzeug ist eine Datei und ein Eintrag in der Liste.
+_Avoid_: Werkzeugliste, Tool-Switch
+
+**Edit Action**:
+Bearbeiten-Befehl auf der Auswahl im Grundriss (*Verschieben*, *Drehen*, *Spiegeln*, *Ecke verschieben*, *Wand teilen*, *Teilen*, *Versetzen*, *Kante krümmen*, *Erhöhen*, *Anpassen*, *Multiplizieren*, *Schnittpunkt*, *Löschen*, *Bezugsseite*, *Auf Geschoss*), ein Unterwerkzeug der *Auswahl*. Jede ist eine Beschreibung (Name, Kürzel, Hotspot-Arten, an denen sie startet, Ablehnung abhängig von Auswahl und Bauteilen, Multiplizieren, Kontextmenü) in einer festen Liste; Pet Palette, Kontextmenü, Kürzel, Escape und die Aktionen von *Multiplizieren* leiten sich aus der Liste ab. Höchstens eine läuft, ihre Klicks sind ihre Punkte. Ein neuer Bearbeiten-Befehl ist eine Datei und ein Eintrag in der Liste.
+_Avoid_: Mode, Modus (das ist der AI Interaction Mode), Bearbeitungsmodus
+
 **Marquee (Markierungsbereich)**:
 Bereich, der das Bearbeiten und die 3D-Darstellung auf seinen Inhalt begrenzt.
 _Avoid_: Auswahlrechteck, Selection
@@ -279,6 +291,10 @@ _Avoid_: Changed File, Diff Item
 **Undo Step (Undo-Schritt)**:
 Eine angenommene Änderung über den Project Kernel, die Rückgängig als Ganzes zurücknimmt und Wiederholen erneut anwendet; lebt nur im Speicher, solange das Projekt offen ist.
 _Avoid_: Checkpoint, Version
+
+**Change Description (Befehls-Beschreibung)**:
+Was der Project Kernel von einem Befehl weiß: Titel (Name des Undo Step), Fehlertext der Meldung, wenn er blockiert ist, Prüfung (neue IDs und geänderte Records) und ob die Sperren ihn in Ruhe lassen. Eine je Variante von `ProjectChange` (ADR 0011).
+_Avoid_: Command Metadata, Change Info
 
 **Change Summary**:
 Vom Project Kernel berechneter Vergleich zweier Projektstände: die Liste der Change Entries (erstellt, geändert, gelöscht), jeweils mit Prüfergebnis und den Pfaden der Project Records vorher und nachher. Baustein der Working-Changes-Ansicht.
@@ -362,6 +378,10 @@ Geometrischer oder parametrischer Baustein eines Graphen. Nur für Geometrie und
 Ausgangs-Node jedes Elements mit seinen Grundeigenschaften; bei Werkzeug-Bauteilen die Werkzeug-Einstellungen.
 _Avoid_: Root Node, Grund-Node
 
+**Parameter Schema (Parameter-Schema)**:
+Die Felder eines Records als Daten im Kernel: je Feld Definition mit Grenzen, Pfad im Record, Standardwert und Wert eines neuen Records. Lesen, Schreiben nach Pfad und Prüfen laufen darüber, für CAD Attributes (eine Tabelle je Art) und Projekt-Einstellungen; die Prüfung nimmt die Grenzen aus der Definition.
+_Avoid_: Formular, Property
+
 **Basic Node (einfache Node)**:
 Werkzeugunabhängiger Node für Formen, Zeichnungen und Strukturen (Extrude, Raster, Boolean …).
 
@@ -411,3 +431,9 @@ _Avoid_: Dependency, Parent Link
 **Provenance Log**:
 Protokoll aller ändernden Aktionen.
 _Avoid_: Audit Log, History File
+
+## Tests
+
+**Paritäts-Seam**:
+Seam zwischen den Tests am Application Orchestrator (Seam B) und dem Mock der UI-Tests (Seam C): Tests an Seam B halten Aufrufe von `BackendClient` und die Antworten des Kerns als Golden Files fest, ein UI-Test spielt dieselben Aufrufe gegen den Mock und vergleicht. Weicht der Mock vom Kernel ab, wird sie rot; bewusste Abweichungen stehen mit Grund im Test. Siehe ADR 0001.
+_Avoid_: Snapshot-Test, Mock-Test

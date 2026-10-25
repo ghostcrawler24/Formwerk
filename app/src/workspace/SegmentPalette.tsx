@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
 import { WALL_SEGMENTS, type WallSegment } from "./WallMethods";
+import "./SegmentPalette.css";
 
 /**
  * The palette „Segment“ of a Polywand at `at` in px from the top left corner of its plan,

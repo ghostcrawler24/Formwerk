@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 /*
  * Eingabefeld am Zeiger (#104): with the first point of a wall set, typing a digit, a minus
@@ -13,12 +14,6 @@ import { findToolButton } from "./shellButtons";
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -65,8 +60,8 @@ function angleField(): HTMLInputElement {
 
 /** Sets the first point at (0, 0) and moves the pointer to (2, 0), at 0°. */
 function startAtOrigin(plan: HTMLElement): void {
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 500, clientY: 300, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2, y: 0 }), pointerId: 1 });
 }
 
 test("typing „3,2 + 0,3“ at 0° from (0, 0) and Enter creates the wall to (3.5, 0)", async () => {
@@ -128,7 +123,7 @@ test("Escape in the field closes it without a wall, and the preview follows the 
   expect(screen.queryByRole("textbox", { name: "Länge" })).toBeNull();
   // The wall hangs on at the pointer, (2, 0), and follows it to (1, 1).
   expect(previewLine(plan)?.end).toEqual({ x: 2, y: 0 });
-  fireEvent.pointerMove(plan, { clientX: 450, clientY: 250, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 1, y: 1 }), pointerId: 1 });
   expect(previewLine(plan)).toEqual({ kind: "line", start: { x: 0, y: 0 }, end: { x: 1, y: 1 } });
   expect(createWall).not.toHaveBeenCalled();
 });
@@ -156,7 +151,7 @@ test("„3 +“ and Enter marks the field and creates no wall", async () => {
 
 test("before the first point, typing opens no field for the length, only X and Y (#119)", async () => {
   const plan = await openWallTool(backendOf());
-  fireEvent.pointerMove(plan, { clientX: 500, clientY: 300, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2, y: 0 }), pointerId: 1 });
 
   fireEvent.keyDown(plan, { key: "3" });
 
@@ -165,17 +160,12 @@ test("before the first point, typing opens no field for the length, only X and Y
 });
 
 test("an end point typed onto a wall end snaps there like a click and connects to it", async () => {
-  // wall-001 from (2, 0) to (2, 4); the plan shows it at s px per metre, (x, y) at
-  // (400 + s·(x − 2), 300 − s·(y − 2)) px.
+  // wall-001 from (2, 0) to (2, 4); the plan shows it around its middle (2, 2).
   const backend = backendOf({ withWall: true });
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openWallTool(backend);
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
-  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
-  const at = (x: number, y: number) => ({
-    clientX: 400 + scale * (x - 2),
-    clientY: 300 - scale * (y - 2),
-  });
+  const at = (x: number, y: number) => clientPoint(plan, { x, y }, { x: 2, y: 2 });
 
   // From (0, 4) towards +x, away from every snap.
   fireEvent.click(plan, at(0, 4));

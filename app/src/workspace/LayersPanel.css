@@ -1,0 +1,152 @@
+/* Panel „Ebenen“ (#174): der Baum der Ordner und Layer, je Zeile Name, Auge, Schloss,
+   Drahtmodell und Verschneidungsgruppe in festen Spalten; darunter die Knöpfe. */
+.layers-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 8px 12px;
+  font-size: 12px;
+}
+
+.layer-tree,
+.layer-tree [role="group"] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.layer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 22px) 36px;
+  gap: 2px;
+  align-items: center;
+  min-height: 24px;
+  padding-left: calc(var(--layer-depth, 0) * 12px);
+  border-radius: var(--radius-s);
+}
+
+.layer-row:hover {
+  background: var(--panel2);
+}
+
+.layer-name {
+  overflow: hidden;
+  padding-left: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.layer-folder {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.layer-folder .layer-name {
+  padding-left: 0;
+  cursor: pointer;
+}
+
+.layer-switch {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  opacity: 0.45;
+  cursor: pointer;
+}
+
+.layer-switch[aria-pressed="true"] {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.layer-switch[aria-pressed="mixed"] {
+  color: var(--accent-dim);
+  opacity: 1;
+}
+
+.layer-switch:hover {
+  border-color: var(--line);
+}
+
+.layer-switch:focus-visible,
+.layer-folder:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Ordner haben kein Drahtmodell und keine Gruppe: ihre Schalter stehen unter Auge und Schloss. */
+.layer-folder + .layer-switch {
+  grid-column: 2;
+}
+
+/* Mit der Markierung der aktiven Ebene (#177) steht ihr Knopf vor dem Namen, im Einzug des Namens. */
+.layer-row--active-marking {
+  grid-template-columns: 14px minmax(0, 1fr) repeat(3, 22px) 36px;
+}
+
+.layer-row--active-marking .layer-name {
+  padding-left: 0;
+}
+
+.layer-active {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--dim);
+  opacity: 0.45;
+  cursor: pointer;
+}
+
+.layer-active[aria-pressed="true"] {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.layer-active:hover {
+  opacity: 1;
+}
+
+.layer-active:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.layer-group.field-input {
+  width: 36px;
+  min-width: 0;
+  padding: 2px 4px;
+  text-align: right;
+}
+
+.layer-group[aria-invalid="true"] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
+
+.layers-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

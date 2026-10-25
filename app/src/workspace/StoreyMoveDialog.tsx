@@ -2,9 +2,10 @@ import { useState, type FormEvent } from "react";
 
 import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useDialogFor, useLayoutContract } from "../layout/contract";
+import { doneAtOnce } from "./ChangeAction";
 import { changeHandler } from "./Changes";
-import type { Selection } from "./Selection";
+import type { EditActionContext, EditActionDescription, EditActionInstance } from "./EditActions";
 
 /** The id of the popup „Auf Geschoss“ with the layout contract. */
 export const STOREY_MOVE_DIALOG = "storey-move";
@@ -15,32 +16,55 @@ export interface StoreyMoveTarget {
 }
 
 /**
- * Offers „Auf Geschoss“ as an action of the group Befehl while the calling component is
- * mounted, greyed out without a selection: it first calls `before`, so an input begun on
- * the selection stops, hands the selected IDs to `onOpen` and opens the popup registered as
- * {@link STOREY_MOVE_DIALOG}.
+ * The Edit Action „Auf Geschoss“, done at once: it opens its popup (see
+ * {@link useStoreyMoveAction}).
  */
-export function useStoreyMoveAction({
+export const STOREY_MOVE_ACTION: EditActionDescription = {
+  id: "storey-move",
+  name: "Auf Geschoss",
+  shortcut: null,
+  hotspots: [],
+  refusal: (selection) => (selection.size === 0 ? "Nichts ausgewählt." : null),
+  topbarOrder: 5,
+  use: useStoreyMoveAction,
+};
+
+/**
+ * Offers „Auf Geschoss“ as an action of the group Befehl while the calling component is
+ * mounted, greyed out without a selection, and registers its popup as
+ * {@link STOREY_MOVE_DIALOG} for `storeys` and `onChanged`: the action first calls `before`,
+ * so an input begun on the selection stops, and opens the popup for the selected IDs; so does
+ * its start.
+ */
+function useStoreyMoveAction({
   selection,
   before,
-  onOpen,
-}: {
-  selection: Selection;
-  before: () => void;
-  onOpen: (target: StoreyMoveTarget) => void;
-}): void {
-  const contract = useLayoutContract();
+  storeys,
+  onChanged,
+}: EditActionContext): EditActionInstance {
+  const openDialog = useDialogFor<StoreyMoveTarget>({
+    id: STOREY_MOVE_DIALOG,
+    title: "Auf Geschoss",
+    component: (target) => (
+      <StoreyMoveDialog target={target} storeys={storeys} onChanged={onChanged} />
+    ),
+  });
+  const open = () => {
+    before();
+    openDialog({ entityIds: [...selection.ids] });
+  };
   useAction({
     id: STOREY_MOVE_DIALOG,
     icon: "move-storey",
     label: "Auf Geschoss",
     title: "Die Auswahl auf ein Geschoss verschieben oder auf Geschosse kopieren",
     disabled: selection.ids.size === 0,
-    run: () => {
-      before();
-      onOpen({ entityIds: [...selection.ids] });
-      contract.openDialog(STOREY_MOVE_DIALOG);
-    },
+    run: open,
+  });
+  return doneAtOnce(() => {
+    if (selection.ids.size > 0) {
+      open();
+    }
   });
 }
 

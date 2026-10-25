@@ -1,5 +1,7 @@
 import type { SceneWall, WallChain } from "../backend/BackendClient";
+import { PLANE_TOLERANCE, distance } from "../plan/Plane";
 import { arcAngleThrough, leftAtEnds, roundCoordinate, type PlanPoint } from "../plan/WallPlan";
+import { sessionSetting } from "./SessionSettings";
 import type { KeyCombination } from "../shortcuts/useShortcuts";
 import type { ProjectPoint } from "../viewport";
 import type { ConnectedPoint } from "./DrawingAid";
@@ -22,6 +24,9 @@ export type WallMethod =
   | "arcCentre"
   | "arcThreePoints"
   | "arcTangential";
+
+/** The Konstruktionsmethode of the wall tool, for every tab and the session; not stored. */
+export const WALL_METHOD = sessionSetting<WallMethod>("single");
 
 /** One wall a method makes, from one point set to the next. */
 export interface PlannedWall {
@@ -493,14 +498,14 @@ function pieces(
  * rounded to 1e-9 m like the kernel; `null` without a radius or a direction.
  */
 function onCircle(centre: PlanPoint, start: PlanPoint, toward: PlanPoint): ProjectPoint | null {
-  const radius = Math.hypot(start.x - centre.x, start.y - centre.y);
-  const distance = Math.hypot(toward.x - centre.x, toward.y - centre.y);
-  if (radius === 0 || distance === 0) {
+  const radius = distance(start, centre);
+  const reach = distance(toward, centre);
+  if (radius === 0 || reach === 0) {
     return null;
   }
   return {
-    x: roundCoordinate(centre.x + ((toward.x - centre.x) * radius) / distance),
-    y: roundCoordinate(centre.y + ((toward.y - centre.y) * radius) / distance),
+    x: roundCoordinate(centre.x + ((toward.x - centre.x) * radius) / reach),
+    y: roundCoordinate(centre.y + ((toward.y - centre.y) * radius) / reach),
   };
 }
 
@@ -559,14 +564,14 @@ function unconnected(point: ConnectedPoint): ConnectedPoint {
  * it; none for a side without length.
  */
 function depthOffset(start: ProjectPoint, end: ProjectPoint, depth: ProjectPoint): ProjectPoint {
-  const length = Math.hypot(end.x - start.x, end.y - start.y);
+  const length = distance(start, end);
   if (length === 0) {
     return { x: 0, y: 0 };
   }
   // The unit normal to the left of the side, and how far `depth` lies along it.
   const normal = { x: -(end.y - start.y) / length, y: (end.x - start.x) / length };
-  const distance = (depth.x - end.x) * normal.x + (depth.y - end.y) * normal.y;
-  return { x: normal.x * distance, y: normal.y * distance };
+  const shift = (depth.x - end.x) * normal.x + (depth.y - end.y) * normal.y;
+  return { x: normal.x * shift, y: normal.y * shift };
 }
 
 /** `point` moved by `offset`, rounded to 1e-9 m like the kernel, without −0. */
@@ -587,7 +592,7 @@ function arcRound(
   toward: ConnectedPoint,
   previous: number | null,
 ): PlannedWall {
-  const radius = Math.hypot(start.point.x - centre.x, start.point.y - centre.y);
+  const radius = distance(start.point, centre);
   const from = Math.atan2(start.point.y - centre.y, start.point.x - centre.x);
   const to = Math.atan2(toward.point.y - centre.y, toward.point.x - centre.x);
   const full = 2 * Math.PI;
@@ -603,7 +608,7 @@ function arcRound(
     sweep -= Math.sign(sweep) * full;
   }
   const onCircle =
-    Math.abs(Math.hypot(toward.point.x - centre.x, toward.point.y - centre.y) - radius) <= 1e-9;
+    Math.abs(distance(toward.point, centre) - radius) <= PLANE_TOLERANCE;
   const end: ConnectedPoint = onCircle
     ? toward
     : {

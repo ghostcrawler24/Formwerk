@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
 import {
   canDelete,
@@ -23,17 +23,26 @@ import {
   type StoreyRow,
 } from "./StoreyList";
 import { lengthSymbol, useUnits } from "./Units";
+import "./StoreysDialog.css";
 
 /** The id of the popup „Geschosse“ with the layout contract, and of its action. */
 export const STOREYS_DIALOG = "storeys";
 
 /**
  * Offers „Geschosse“ as an action of the menu „Projekt“ while the calling component is
- * mounted: it opens the popup registered as {@link STOREYS_DIALOG}. It belongs to the
- * project, not to a tab.
+ * mounted, and registers its popup as {@link STOREYS_DIALOG} for `storeys` and `onChanged`:
+ * the action opens it. It belongs to the project, not to a tab.
  */
-export function useStoreysAction(): void {
+export function useStoreysAction(
+  storeys: readonly ProjectStorey[],
+  onChanged: (state: ProjectState) => void,
+): void {
   const contract = useLayoutContract();
+  useDialog({
+    id: STOREYS_DIALOG,
+    title: "Geschosse",
+    component: <StoreysDialog storeys={storeys} onChanged={onChanged} />,
+  });
   useAction({
     id: STOREYS_DIALOG,
     label: "Geschosse",

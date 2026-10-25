@@ -1,0 +1,457 @@
+/*
+ * The open project of the mock: its state, its Undo Steps and the Change Entries of each
+ * change, like the orchestrator keeps them. A change comes in as a {@link MockChange} with the
+ * name of its Undo Step and the reason it was not done, and goes out as the `ChangeResult` the
+ * core answers with, the way `Orchestrator::apply` does it.
+ */
+
+import type {
+  CadAttributeKind,
+  ChangeEntry,
+  ChangeResult,
+  ComponentEntry,
+  ErrorMessage,
+  ProjectDiagnostic,
+  ProjectState,
+  Result,
+} from "../BackendClient";
+import { mockLockedForAi } from "../MockComponents";
+import { MOCK_ATTRIBUTES, mockRecordPath, type MockAttributes } from "./Attributes";
+import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
+import { derivedState } from "./Scene";
+import type { MockWallParameters } from "./WallParameters";
+
+/**
+ * A folder on disk: a Formwerk project with the state the core would load from it, or a
+ * folder that is no Formwerk project, with the names of the files in it (none: an empty
+ * folder). `workingChanges` says whether the project changed since its last Model Commit
+ * (or was never committed); left out, there is nothing to commit.
+ */
+export type MockFolder =
+  | {
+      project: ProjectState;
+      workingChanges?: boolean;
+      /**
+       * The Bauteil-Liste the core gives for the project (`componentList`, #224), with windows,
+       * doors and names; left out, the walls of its scenes.
+       */
+      components?: ComponentEntry[];
+    }
+  | { files: string[] };
+
+/**
+ * The state of the open project that an Undo Step restores: the project state, and beside it
+ * what the mock keeps of the project that the project state does not hold.
+ */
+export interface MockProjectState {
+  readonly project: ProjectState;
+  /**
+   * The parameter values the changes gave the walls, by wall ID, besides those the scenes
+   * hold (see `wallParameters`).
+   */
+  readonly parameters: ReadonlyMap<string, MockWallParameters>;
+  /** The project info, given by „Projekt-Einstellungen ändern“. */
+  readonly projectInfo: MockProjectInfo;
+  /** The CAD Attributes, given by „Attribute ändern“. */
+  readonly attributes: MockAttributes;
+  /** The components locked for the AI (#225), by „AI Access ändern“. */
+  readonly lockedForAi: ReadonlySet<string>;
+}
+
+/**
+ * The highest numbers of the IDs given out, like `id-counters.json`: Rückgängig of a new wall
+ * does not give its ID out again.
+ */
+export interface MockIdNumbers {
+  /** Of the walls of the folder. */
+  readonly wall: number;
+  /** Of the Storeys of the folder. */
+  readonly storey: number;
+  /** Of the CAD Attributes, per ID prefix. */
+  readonly attributes: ReadonlyMap<string, number>;
+}
+
+/**
+ * Where the mock counts the IDs it gave out: walls and Storeys per folder, CAD Attributes per
+ * ID prefix. They outlast closing the project.
+ */
+export interface MockIdCounters {
+  readonly walls: Map<string, number>;
+  readonly storeys: Map<string, number>;
+  readonly attributes: Map<string, number>;
+}
+
+/** What a change makes of the open project, see {@link MockChange}. */
+export type MockOutcome =
+  /** Accepted: the project has `state` now, one Undo Step; the IDs up to `numbers` are out. */
+  | {
+      readonly status: "changed";
+      readonly state: MockProjectState;
+      readonly numbers: Partial<MockIdNumbers>;
+      readonly notice: string | null;
+    }
+  /** Accepted, but nothing changed: no Undo Step, like the core. */
+  | { readonly status: "unchanged"; readonly notice: string | null }
+  /** Blocked by the kernel's Validation Errors `errors`; nothing changes. */
+  | { readonly status: "blocked"; readonly errors: readonly ProjectDiagnostic[] }
+  /** Blocked with `message` as it is, without a report; nothing changes. */
+  | { readonly status: "refused"; readonly message: string }
+  /** The kernel's error for an invalid change, in its wording. */
+  | { readonly status: "invalid"; readonly message: string };
+
+/**
+ * A change of the mock: what it makes of the state of the open project, with the IDs given out
+ * so far `numbers`. It changes nothing itself; {@link MockProject.apply} applies its outcome.
+ */
+export type MockChange = (state: MockProjectState, numbers: MockIdNumbers) => MockOutcome;
+
+/** The change made the project `state`, with the IDs up to `numbers` and `notice`. */
+export function changedTo(
+  state: MockProjectState,
+  {
+    numbers = {},
+    notice = null,
+  }: { numbers?: Partial<MockIdNumbers>; notice?: string | null } = {},
+): MockOutcome {
+  return { status: "changed", state, numbers, notice };
+}
+
+/** The change changed nothing, with `notice`. */
+export function noChange(notice: string | null = null): MockOutcome {
+  return { status: "unchanged", notice };
+}
+
+/** The kernel blocks the change with the Validation Errors `errors`. */
+export function blockedBy(errors: readonly ProjectDiagnostic[]): MockOutcome {
+  return { status: "blocked", errors };
+}
+
+/** The change is blocked with `message`, e.g. by the AI (#223). */
+export function refusedWith(message: string): MockOutcome {
+  return { status: "refused", message };
+}
+
+/** The change is invalid: the kernel's error `message`. */
+export function invalid(message: string): MockOutcome {
+  return { status: "invalid", message };
+}
+
+/** Most Undo Steps kept, as in the core; with one more, the oldest falls out. */
+const MAX_UNDO_STEPS = 100;
+
+/** An Undo Step of the mock: the name of the change and the state of the project around it. */
+interface MockUndoStep {
+  readonly name: string;
+  readonly before: MockProjectState;
+  readonly after: MockProjectState;
+}
+
+/**
+ * The open project of the mock in its folder of `folders`, the disk of the mock: it starts
+ * with the project there, the CAD Attributes `attributes` and no Undo Steps, and writes every
+ * change back into the folder, as Working Changes. The IDs it gives out it counts in
+ * `counters`.
+ */
+export class MockProject {
+  readonly folder: string;
+  /** The Bauteil-Liste the folder gives (see {@link MockFolder}). */
+  readonly components: readonly ComponentEntry[] | undefined;
+  readonly #folders: Map<string, MockFolder>;
+  readonly #counters: MockIdCounters;
+  #state: MockProjectState;
+  /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
+  #undoSteps: MockUndoStep[] = [];
+  #redoSteps: MockUndoStep[] = [];
+  /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
+  readonly #planPenSets = new Map<string, string>();
+
+  constructor(
+    folder: string,
+    folders: Map<string, MockFolder>,
+    {
+      attributes = MOCK_ATTRIBUTES,
+      counters = { walls: new Map(), storeys: new Map(), attributes: new Map() },
+    }: { attributes?: MockAttributes; counters?: MockIdCounters } = {},
+  ) {
+    const contents = folders.get(folder);
+    if (contents === undefined || !("project" in contents)) {
+      throw new Error(`„${folder}“ holds no project of the mock.`);
+    }
+    this.folder = folder;
+    this.components = contents.components;
+    this.#folders = folders;
+    this.#counters = counters;
+    this.#state = {
+      project: contents.project,
+      parameters: new Map(),
+      projectInfo: NO_PROJECT_INFO,
+      attributes,
+      lockedForAi: mockLockedForAi(contents.components),
+    };
+  }
+
+  /** The state of the project now. */
+  get state(): MockProjectState {
+    return this.#state;
+  }
+
+  /** The highest numbers of the IDs given out so far. */
+  get numbers(): MockIdNumbers {
+    return {
+      wall: this.#counters.walls.get(this.folder) ?? 0,
+      storey: this.#counters.storeys.get(this.folder) ?? 0,
+      attributes: new Map(this.#counters.attributes),
+    };
+  }
+
+  /**
+   * Applies `change`, like the orchestrator: an accepted one that changes something is the
+   * Undo Step `stepName` on top of Rückgängig (the oldest falls out beyond 100), empties
+   * Wiederholen and answers with its Change Entries; a blocked one answers with the message
+   * starting with `notDone`, e.g. „Die Wand wurde nicht angelegt: …“, and changes nothing.
+   */
+  apply(change: MockChange, stepName: string, notDone: string): Result<ChangeResult, ErrorMessage> {
+    const before = this.#state;
+    const outcome = change(before, this.numbers);
+    switch (outcome.status) {
+      case "invalid":
+        return { status: "error", error: { message: outcome.message } };
+      case "refused":
+        return ok({
+          status: "blocked",
+          report: [],
+          message: outcome.message,
+          state: this.answer(),
+          entries: [],
+        });
+      case "blocked": {
+        const state = this.answer();
+        return ok({
+          status: "blocked",
+          report: [...structuredClone(state.diagnostics), ...outcome.errors],
+          message: `${notDone}: ${outcome.errors.map((diagnostic) => diagnostic.message).join("; ")}.`,
+          state,
+          entries: [],
+        });
+      }
+      case "unchanged":
+        return accepted(this.answer(), [], outcome.notice);
+      case "changed": {
+        const { wall, storey, attributes } = outcome.numbers;
+        if (wall !== undefined) {
+          this.#counters.walls.set(this.folder, wall);
+        }
+        if (storey !== undefined) {
+          this.#counters.storeys.set(this.folder, storey);
+        }
+        for (const [prefix, number] of attributes ?? []) {
+          this.#counters.attributes.set(prefix, number);
+        }
+        const step: MockUndoStep = { name: stepName, before, after: outcome.state };
+        this.#undoSteps.push(step);
+        if (this.#undoSteps.length > MAX_UNDO_STEPS) {
+          this.#undoSteps.shift();
+        }
+        this.#redoSteps = [];
+        this.#write(outcome.state);
+        return accepted(this.answer(), changeEntries(before, outcome.state), outcome.notice);
+      }
+    }
+  }
+
+  /** Rückgängig: the state before the latest Undo Step; nothing to undo is an error. */
+  undo(): Result<ChangeResult, ErrorMessage> {
+    return this.#step("undo");
+  }
+
+  /** Wiederholen: the state after the latest undone step; nothing to redo is an error. */
+  redo(): Result<ChangeResult, ErrorMessage> {
+    return this.#step("redo");
+  }
+
+  /**
+   * Draws the floor plan of `storeyId` with the Pen Set `penSetId` (`null`: the first again),
+   * for the session only: no Working Change, no Undo Step (#185).
+   */
+  choosePlanPenSet(storeyId: string, penSetId: string | null): void {
+    if (penSetId === null) {
+      this.#planPenSets.delete(storeyId);
+    } else {
+      this.#planPenSets.set(storeyId, penSetId);
+    }
+  }
+
+  /**
+   * The state of the project for an answer: a copy with the names of its next Undo Steps and
+   * the scenes derived from it (see `derivedState`).
+   */
+  answer(): ProjectState {
+    return derivedState(this.#state, this.#planPenSets, {
+      undo: this.#undoSteps.at(-1)?.name ?? null,
+      undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
+      redo: this.#redoSteps.at(-1)?.name ?? null,
+    });
+  }
+
+  /**
+   * Rückgängig or Wiederholen: the state before or after the next Undo Step that way. Every
+   * step is accepted; the mock has no files to change outside it.
+   */
+  #step(direction: "undo" | "redo"): Result<ChangeResult, ErrorMessage> {
+    const [from, to] =
+      direction === "undo"
+        ? [this.#undoSteps, this.#redoSteps]
+        : [this.#redoSteps, this.#undoSteps];
+    const step = from.pop();
+    if (step === undefined) {
+      return {
+        status: "error",
+        error: {
+          message:
+            direction === "undo"
+              ? "Es gibt nichts rückgängig zu machen."
+              : "Es gibt nichts zu wiederholen.",
+        },
+      };
+    }
+    to.push(step);
+    const [start, end] =
+      direction === "undo" ? [step.after, step.before] : [step.before, step.after];
+    this.#write(end);
+    return accepted(this.answer(), changeEntries(start, end));
+  }
+
+  /** `state` becomes the state of the project, written to its folder as Working Changes. */
+  #write(state: MockProjectState): void {
+    this.#state = state;
+    this.#folders.set(this.folder, {
+      project: state.project,
+      workingChanges: true,
+      components: this.components === undefined ? undefined : [...this.components],
+    });
+  }
+}
+
+/**
+ * The highest number of `prefix` given out so far, like the kernel counts it: the higher of
+ * the counter `counter` and of the highest number among the IDs `ids` of the form
+ * `<prefix>-<digits>`; `storey-ground` does not count. The next ID gets one more.
+ */
+export function highestNumber(ids: readonly string[], prefix: string, counter: number): number {
+  const numbered = new RegExp(`^${prefix}-(\\d+)$`);
+  return Math.max(counter, ...ids.map((id) => Number(numbered.exec(id)?.[1] ?? 0)));
+}
+
+/** The ID `<prefix>-<number>` with three digits at least, e.g. `wall-007`. */
+export function numberedId(prefix: string, number: number): string {
+  return `${prefix}-${String(number).padStart(3, "0")}`;
+}
+
+/**
+ * The next wall ID in `project`, whose folder gave out the wall numbers up to `given`, and its
+ * number, like `IdAssignment` in the kernel: one more than the highest given out or shown.
+ */
+export function nextWall(
+  project: ProjectState,
+  given: number,
+): { wallNumber: number; wallId: string } {
+  const wallNumber = highestNumber(entityIdsOf(project), "wall", given) + 1;
+  return { wallNumber, wallId: numberedId("wall", wallNumber) };
+}
+
+/** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */
+export function entityIdsOf(project: ProjectState): string[] {
+  return [
+    ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
+    ...project.geometryHints.map((hint) => hint.entityId),
+  ];
+}
+
+/** The Project Entities of a project state in the mock, by ID: their record and contents. */
+type MockEntities = Map<string, { recordPath: string; contents: string }>;
+
+/**
+ * The Project Entities of `state`, as the kernel indexes them: each 3D Object by its scene
+ * data, meshes, Geometry Hints and parameters, each Storey and each CAD Attribute entry.
+ */
+function mockEntities({ project, parameters, attributes }: MockProjectState): MockEntities {
+  const entities: MockEntities = new Map();
+  for (const entityId of entityIdsOf(project)) {
+    entities.set(entityId, {
+      recordPath: `objects/${entityId}/object.json`,
+      contents: JSON.stringify([
+        project.scenes.map((scene) => [
+          scene.walls.filter((wall) => wall.entityId === entityId),
+          scene.meshes.filter((mesh) => mesh.entityId === entityId),
+        ]),
+        project.geometryHints.filter((hint) => hint.entityId === entityId),
+        parameters.get(entityId) ?? null,
+      ]),
+    });
+  }
+  for (const storey of project.storeys) {
+    entities.set(storey.id, { recordPath: "storeys.json", contents: JSON.stringify(storey) });
+  }
+  for (const kind of Object.keys(attributes) as CadAttributeKind[]) {
+    for (const entry of attributes[kind]) {
+      entities.set(entry.id, { recordPath: mockRecordPath(kind), contents: JSON.stringify(entry) });
+    }
+  }
+  return entities;
+}
+
+/**
+ * The Change Entries from the state `from` to `to`, like the kernel's Change Summary: one per
+ * entity that is new, different or gone; updated first, then created, then deleted, each by
+ * record path and ID.
+ */
+function changeEntries(from: MockProjectState, to: MockProjectState): ChangeEntry[] {
+  const before = mockEntities(from);
+  const after = mockEntities(to);
+  const entries: ChangeEntry[] = [];
+  for (const [entityId, entity] of after) {
+    const old = before.get(entityId);
+    if (old === undefined) {
+      entries.push({ entityId, operation: "created", recordPath: entity.recordPath });
+    } else if (old.recordPath !== entity.recordPath || old.contents !== entity.contents) {
+      entries.push({ entityId, operation: "updated", recordPath: entity.recordPath });
+    }
+  }
+  for (const [entityId, entity] of before) {
+    if (!after.has(entityId)) {
+      entries.push({ entityId, operation: "deleted", recordPath: entity.recordPath });
+    }
+  }
+  const rank = { updated: 0, created: 1, deleted: 2 } as const;
+  const order = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+  return entries.sort(
+    (left, right) =>
+      rank[left.operation] - rank[right.operation] ||
+      order(left.recordPath, right.recordPath) ||
+      order(left.entityId, right.entityId),
+  );
+}
+
+function ok(result: ChangeResult): Result<ChangeResult, ErrorMessage> {
+  return { status: "ok", data: result };
+}
+
+/**
+ * The answer to an accepted change with the Change Entries `entries`, none if it changed
+ * nothing, after which the open project has the state `state`.
+ */
+function accepted(
+  state: ProjectState,
+  entries: ChangeEntry[],
+  notice: string | null = null,
+): Result<ChangeResult, ErrorMessage> {
+  return ok({
+    status: "accepted",
+    report: structuredClone(state.diagnostics),
+    message: null,
+    // Like the core, left out without one.
+    ...(notice === null ? {} : { notice }),
+    state,
+    entries,
+  });
+}

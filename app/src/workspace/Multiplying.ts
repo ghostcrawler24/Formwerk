@@ -5,7 +5,16 @@ import type { PreviewShape, ViewportPointer } from "../viewport";
 import { createdIds, type ChangeHandler } from "./Changes";
 import { parseLength, parseNumber } from "./Units";
 
-/** What „Multiplizieren“ does to each copy: the transformation of one of the single commands. */
+/**
+ * What a quotient of „Füllen“ may lack and still count up to the next whole copy: a rest of
+ * floating point arithmetic in a ratio, not a length like `PLANE_TOLERANCE`.
+ */
+const COUNT_ROUNDING = 1e-9;
+
+/**
+ * What „Multiplizieren“ does to each copy: the transformation of one of the single commands,
+ * the Edit Actions that multiply (see `MULTIPLY_ACTIONS` in `EditActions.ts`).
+ */
 export type MultiplyAction = "move" | "rotate" | "mirror" | "raise";
 
 /**
@@ -16,26 +25,25 @@ export type MultiplyAction = "move" | "rotate" | "mirror" | "raise";
  */
 export type MultiplyMethod = "spacing" | "distribute" | "fill";
 
-/** The actions of the dialog „Multiplizieren“ with their labels, in its order. */
-export const MULTIPLY_ACTIONS: readonly { readonly value: MultiplyAction; readonly label: string }[] =
-  [
-    { value: "move", label: "Verschieben" },
-    { value: "rotate", label: "Drehen" },
-    { value: "mirror", label: "Spiegeln" },
-    { value: "raise", label: "Erhöhen" },
-  ];
+/** An action of the dialog „Multiplizieren“ with its label, the name of its Edit Action. */
+export interface MultiplyActionChoice {
+  readonly value: MultiplyAction;
+  readonly label: string;
+}
 
 /** The methods of the dialog „Multiplizieren“ with their labels, in its order. */
-export const MULTIPLY_METHODS: readonly { readonly value: MultiplyMethod; readonly label: string }[] =
-  [
-    { value: "spacing", label: "Abstand" },
-    { value: "distribute", label: "Verteilen" },
-    { value: "fill", label: "Füllen" },
-  ];
+export const MULTIPLY_METHODS: readonly {
+  readonly value: MultiplyMethod;
+  readonly label: string;
+}[] = [
+  { value: "spacing", label: "Abstand" },
+  { value: "distribute", label: "Verteilen" },
+  { value: "fill", label: "Füllen" },
+];
 
 /**
- * The values of the dialog „Multiplizieren“ as chosen and typed, which the workspace keeps
- * for the session: the action, the method, the number of copies („Anzahl“) and, for
+ * The values of the dialog „Multiplizieren“ as chosen and typed, which it keeps for the
+ * session (`MULTIPLY_SETTINGS` in `MultiplyDialog.tsx`): the action, the method, the number of copies („Anzahl“) and, for
  * Füllen, the spacing of the copies, in the length unit of the project (Verschieben,
  * Erhöhen) or in degrees (Drehen).
  */
@@ -156,7 +164,10 @@ export function rowOf(multiplication: Multiplication, whole: Transformation): Ro
     return { step: whole, copies: 0 };
   }
   // A rest of floating point arithmetic does not cost a copy, e.g. 0.9 / 0.3.
-  return { step: timesOver(whole, spacing / size), copies: Math.floor(size / spacing + 1e-9) };
+  return {
+    step: timesOver(whole, spacing / size),
+    copies: Math.floor(size / spacing + COUNT_ROUNDING),
+  };
 }
 
 /** The transformation of each copy of `row`, the first first: the step once, twice, … */
@@ -209,10 +220,10 @@ export function rowPreview(entityIds: readonly string[], row: Row): readonly Pre
 }
 
 /**
- * A mode of „Auswahl“ that lays out a row of copies after the dialog „Multiplizieren“: it
- * starts with the components `entityIds` and takes its points like the single command,
- * from the click `from` that opened the Pet Palette as its first point, or from the next
- * click without one (Strg+U).
+ * An Edit Action of „Auswahl“ that lays out a row of copies after the dialog
+ * „Multiplizieren“: it starts with the components `entityIds` and takes its points like the
+ * single command, from the click `from` that opened the Pet Palette as its first point, or
+ * from the next click without one (Strg+U).
  */
 export type StartRow = (
   multiplication: Multiplication,

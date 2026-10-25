@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 /**
@@ -12,12 +13,6 @@ import { findToolButton } from "./shellButtons";
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -50,13 +45,21 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** (1, 0.0375) on the body of wall-001, 6 px beside its axis. */
-const ON_BODY = { clientX: 240, clientY: 334 };
+const ON_BODY: Metres = { x: 1, y: 0.0375 };
 /** (2.5, 0), exactly on the reference line of wall-001. */
-const ON_LINE = { clientX: 480, clientY: 340 };
+const ON_LINE: Metres = { x: 2.5, y: 0 };
 /** (2, 2), above the middle of wall-001, away from every wall. */
-const ABOVE_MIDDLE = { clientX: 400, clientY: 20 };
+const ABOVE_MIDDLE: Metres = { x: 2, y: 2 };
 /** (−0.3, 0), on the line of the axis of wall-001 before its start, away from every wall. */
-const BEFORE_START = { clientX: 32, clientY: 340 };
+const BEFORE_START: Metres = { x: -0.3, y: 0 };
+
+/** The middle of the view in {@link musterhausBackend}: the middle of the walls. */
+const CENTRE: Metres = { x: 2, y: 0.25 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhausBackend}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -73,10 +76,10 @@ function paletteEntry(name: string): HTMLElement {
   });
 }
 
-/** Selects wall-001, clicks on its reference line at `at` and chooses „Kante krümmen“. */
-function startCurving(plan: HTMLElement, at = ON_LINE): void {
-  fireEvent.click(plan, ON_BODY);
-  fireEvent.click(plan, at);
+/** Selects wall-001, clicks on its reference line at `point` and chooses „Kante krümmen“. */
+function startCurving(plan: HTMLElement, point = ON_LINE): void {
+  fireEvent.click(plan, at(plan, ON_BODY));
+  fireEvent.click(plan, at(plan, point));
   fireEvent.click(paletteEntry("Kante krümmen"));
 }
 
@@ -97,7 +100,7 @@ test("„Kante krümmen“ from the palette shows the arc through the pointer wi
   );
   expect(paletteEntry("Kante krümmen")).toHaveAttribute("aria-pressed", "true");
 
-  fireEvent.pointerMove(plan, { ...ABOVE_MIDDLE, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, ABOVE_MIDDLE), pointerId: 1 });
   // A half circle around (2, 0): both long faces 0.12 m inside and outside its radius 2 m.
   const [outline] = viewportContent(plan)?.preview ?? [];
   if (outline?.kind !== "polygon") {
@@ -110,7 +113,7 @@ test("„Kante krümmen“ from the palette shows the arc through the pointer wi
   }
   expect(statusbar).toHaveTextContent("2.00 m · 180.0°");
 
-  fireEvent.click(plan, ABOVE_MIDDLE);
+  fireEvent.click(plan, at(plan, ABOVE_MIDDLE));
 
   expect(curveWall).toHaveBeenCalledExactlyOnceWith({ wallId: "wall-001", through: [2, 2] });
   expect(viewportContent(plan)?.preview).toEqual([]);
@@ -133,16 +136,16 @@ test("on an arc wall a click on the chord, here the snapped centre of its arc, m
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   startCurving(plan);
-  fireEvent.click(plan, ABOVE_MIDDLE);
+  fireEvent.click(plan, at(plan, ABOVE_MIDDLE));
   await waitFor(async () => expect((await wallsOf(backend))[0].arcAngle).toBe(180));
   const curveWall = vi.spyOn(backend, "curveWall");
 
   // On the arc, at the top of the half circle.
-  fireEvent.click(plan, ABOVE_MIDDLE);
+  fireEvent.click(plan, at(plan, ABOVE_MIDDLE));
   fireEvent.click(paletteEntry("Kante krümmen"));
-  fireEvent.pointerMove(plan, { ...ON_LINE, clientX: 400, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, { x: 2, y: 0 }), pointerId: 1 });
   expect(screen.getByRole("contentinfo")).toHaveTextContent("gerade");
-  fireEvent.click(plan, { ...ON_LINE, clientX: 400 });
+  fireEvent.click(plan, at(plan, { x: 2, y: 0 }));
 
   expect(curveWall).toHaveBeenCalledExactlyOnceWith({ wallId: "wall-001", through: [2, 0] });
   await waitFor(async () => expect((await wallsOf(backend))[0].arcAngle).toBe(0));
@@ -155,7 +158,7 @@ test("a click on the line of the axis beyond the wall changes nothing", async ()
   const statusbar = screen.getByRole("contentinfo");
 
   startCurving(plan);
-  fireEvent.click(plan, BEFORE_START);
+  fireEvent.click(plan, at(plan, BEFORE_START));
 
   expect(statusbar).not.toHaveTextContent("Escape bricht ab.");
   expect(curveWall).not.toHaveBeenCalled();
@@ -167,7 +170,7 @@ test("typing opens the tracker from the click on the reference line, its point s
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
   startCurving(plan);
-  fireEvent.pointerMove(plan, { ...ABOVE_MIDDLE, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, ABOVE_MIDDLE), pointerId: 1 });
 
   // 1 m at 90° from (2.5, 0): the arc through (2.5, 1).
   fireEvent.keyDown(plan, { key: "1" });

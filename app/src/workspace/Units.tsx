@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 import type { ProjectUnits } from "../backend/BackendClient";
+import { roundCoordinate } from "../plan/WallPlan";
 
 /**
  * The units of the Project Settings while `project.json` names none: m, m², m³ with two
@@ -93,7 +94,7 @@ function fixed(value: number, decimals: number): string {
  */
 export function parseLength(text: string, units: ProjectUnits): number | null {
   const number = parseNumber(text);
-  return number === null ? null : Math.round((number / PER_METRE[units.length]) * 1e9) / 1e9 + 0;
+  return number === null ? null : roundCoordinate(number / PER_METRE[units.length]);
 }
 
 /**

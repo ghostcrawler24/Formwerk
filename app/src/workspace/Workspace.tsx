@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
 import type {
-  CadAttributeKind,
   ProjectDiagnostic,
   ProjectState,
   ProjectStorey,
@@ -12,9 +11,7 @@ import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
-import { ACCOUNTS_DIALOG, ACCOUNTS_TITLE, AccountsDialog } from "./AccountsDialog";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
-import { ATTRIBUTE_EDITORS, AttributeEditor } from "./AttributeEditor";
 import { changeHandler, type ChangeHandler } from "./Changes";
 import {
   COMPONENT_LIST_PANEL,
@@ -27,34 +24,11 @@ import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSel
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { LAYERS_PANEL, LAYERS_TITLE, LayersPanel } from "./LayersPanel";
-import {
-  DEFAULT_MARQUEE_SETTINGS,
-  touchedBy,
-  type Marquee,
-  type MarqueeSettings,
-} from "./Marquee";
-import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
-import {
-  MULTIPLY_DIALOG,
-  MultiplyDialog,
-  NO_MULTIPLY_TARGET,
-  type MultiplyTarget,
-} from "./MultiplyDialog";
-import { DEFAULT_MULTIPLY_SETTINGS, type MultiplySettings } from "./Multiplying";
-import {
-  OBJECT_SETTINGS_DIALOG,
-  ObjectSettingsDialog,
-  TOOL_PRESETS_DIALOG,
-  type SettingsTarget,
-} from "./ObjectSettingsDialog";
+import { MARQUEES, touchedBy, withMarquee } from "./Marquee";
 import { ProjectActions } from "./ProjectActions";
-import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSettingsDialog";
-import type { SelectionMethod } from "./Selection";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
-import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
+import { SessionSettingsProvider, useSessionSettings } from "./SessionSettings";
 import { Statusbar } from "./Statusbar";
-import { STOREY_MOVE_DIALOG, StoreyMoveDialog, type StoreyMoveTarget } from "./StoreyMoveDialog";
-import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { floorPlanId } from "./StoreySwitcher";
 import {
   SURFACE_CATALOG_PANEL,
@@ -63,8 +37,6 @@ import {
 } from "./SurfaceCatalogPanel";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { UnitsProvider } from "./Units";
-import type { WallMethod } from "./WallMethods";
-import { WORK_ENVIRONMENT_DIALOG, WorkEnvironmentDialog } from "./WorkEnvironmentDialog";
 import { ValidationPanel } from "./ValidationPanel";
 
 /**
@@ -74,7 +46,9 @@ import { ValidationPanel } from "./ValidationPanel";
  * `onChanged`, the message of a blocked change or an error appears as a toast, like other
  * short messages of the components (the confirmation of a Model Commit). „Projekt
  * schließen“ closes the project in the backend and then hands on to `onClosed`. Every
- * component gets the units of the Project Settings through `UnitsProvider`. Each
+ * component gets the units of the Project Settings through `UnitsProvider`, and the settings
+ * of the tools for the session of the project through `SessionSettingsProvider` (see
+ * `useSessionSetting`), e.g. the Konstruktionsmethode of the wall tool. Each
  * Rückgängig and Wiederholen gives a new `cancelInputSignal`, so that the floor plan drops
  * an input it has begun.
  */
@@ -91,15 +65,6 @@ export function Workspace({
   const { toast, showToast } = useToast();
   const [cancelInputSignal, setCancelInputSignal] = useState(0);
   const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
-  // The components the settings dialog shows, set before it opens.
-  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>(NO_SETTINGS_TARGET);
-  // The selection the popup „Auf Geschoss“ moves or copies, set before it opens.
-  const [storeyMoveTarget, setStoreyMoveTarget] = useState<StoreyMoveTarget>({ entityIds: [] });
-  // What OK in the dialog „Multiplizieren“ starts, set before it opens, and its values for
-  // the session; not in the project.
-  const [multiplyTarget, setMultiplyTarget] = useState<MultiplyTarget>(NO_MULTIPLY_TARGET);
-  const [multiplySettings, setMultiplySettings] =
-    useState<MultiplySettings>(DEFAULT_MULTIPLY_SETTINGS);
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
   // The display mode of the tab 3D, kept here while the tab is not shown; not in the project.
   const [threeDMode, setThreeDMode] = useState<ModelDisplayMode>("shaded");
@@ -132,30 +97,11 @@ export function Workspace({
   // The input aids (Eingabehilfen), e.g. the switch „Fang“, for every tab and the session;
   // not in the project, nor stored.
   const [inputAids, setInputAids] = useState<InputAids>(DEFAULT_INPUT_AIDS);
-  // How a rectangle of „Auswahl“ selects, for every floor plan and the session; not in the
-  // project. „berührt“ at the start.
-  const [selectionMethod, setSelectionMethod] = useState<SelectionMethod>("touched");
-  // The Konstruktionsmethode of the wall tool, for every tab and the session; not stored.
-  const [wallMethod, setWallMethod] = useState<WallMethod>("single");
-  // The Markierungsbereich of each floor plan by Storey ID, kept here while its tab is not
-  // shown, and the fields of its tool for every tab and the session; not in the project.
-  const [marquees, setMarquees] = useState<ReadonlyMap<string, Marquee>>(() => new Map());
-  const setMarquee = useCallback(
-    (storeyId: string, marquee: Marquee | null) =>
-      setMarquees((current) => {
-        const next = new Map(current);
-        if (marquee === null) {
-          next.delete(storeyId);
-        } else {
-          next.set(storeyId, marquee);
-        }
-        return next;
-      }),
-    [],
-  );
-  const [marqueeSettings, setMarqueeSettings] = useState<MarqueeSettings>(
-    DEFAULT_MARQUEE_SETTINGS,
-  );
+  // The settings of the tools for the session, e.g. the Konstruktionsmethode of the wall tool
+  // and the Markierungsbereich of each floor plan; not in the project.
+  const sessionSettings = useSessionSettings();
+  const marquees = sessionSettings.get(MARQUEES);
+  const { set: setSessionSetting } = sessionSettings;
   // The selection of the view shown, for the panel „Suchen & Auswählen“.
   const selectionTargets = useSelectionTargets();
   // Whether the Bauteil-Liste stands below the KI-Chat instead of above it, for the session.
@@ -167,9 +113,6 @@ export function Workspace({
     }),
     [componentsBelowChat],
   );
-  // The entry an attribute editor opens on, set before it opens and dropped once it has
-  // (a double click in the panel „Ebenen“, #174); without one, the first entry.
-  const [editorStart, setEditorStart] = useState<AttributeEditorStart | null>(null);
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   const viewSwitch = useMemo(
@@ -227,31 +170,13 @@ export function Workspace({
         setLineWeight,
         inputAids,
         setInputAids,
-        selectionMethod,
-        setSelectionMethod,
-        settingsTarget,
-        openSettings: setSettingsTarget,
-        storeyMoveTarget,
-        openStoreyMove: setStoreyMoveTarget,
-        multiplyTarget,
-        openMultiply: setMultiplyTarget,
-        multiplySettings,
-        setMultiplySettings,
-        wallMethod,
-        setWallMethod,
         selectionTargets,
-        marquees,
-        setMarquee,
-        marqueeSettings,
-        setMarqueeSettings,
         markedInThreeD,
         removeThreeDMarquee: () => {
           if (lastStoreyId !== null) {
-            setMarquee(lastStoreyId, null);
+            setSessionSetting(MARQUEES, (current) => withMarquee(current, lastStoreyId, null));
           }
         },
-        editorStart,
-        setEditorStart,
         choosePenSet,
         paperScales,
         setPaperScale,
@@ -270,19 +195,10 @@ export function Workspace({
       lineWeights,
       setLineWeight,
       inputAids,
-      selectionMethod,
-      settingsTarget,
-      storeyMoveTarget,
-      multiplyTarget,
-      multiplySettings,
-      wallMethod,
       selectionTargets,
-      marquees,
-      setMarquee,
-      marqueeSettings,
+      setSessionSetting,
       markedInThreeD,
       lastStoreyId,
-      editorStart,
       choosePenSet,
       paperScales,
       setPaperScale,
@@ -296,15 +212,19 @@ export function Workspace({
   );
   return (
     <UnitsProvider units={project.units}>
-      <Shell registrations={registrations} title={project.name} />
+      <SessionSettingsProvider settings={sessionSettings}>
+        <Shell registrations={registrations} title={project.name} />
+      </SessionSettingsProvider>
       {toast}
     </UnitsProvider>
   );
 }
 
 /**
- * Every component of the open project, with its preferred place. A new panel, tab or
- * dialog gets its entry here; it gets what it needs of the project as props,
+ * Every component of the open project, with its preferred place. A new panel or tab gets its
+ * entry here; a dialog does not, it registers itself with the component that opens it
+ * (`useDialog`, #251) and keeps what it is opened for. Each gets what it needs of the
+ * project as props,
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
  * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
@@ -313,22 +233,15 @@ export function Workspace({
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
  * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the snap palette, whose working
  * environment (Arbeitsumgebung) the dialog of that name, whose user origin the floor plans
- * and whose active Layer the panel „Ebenen“ (#177) change with `setInputAids`; `wallMethod`
- * the Konstruktionsmethode of the wall tool of
- * all floor plans, which they change with `setWallMethod`. The view shown hands its
- * selection to the panel *Suchen & Auswählen* through `selectionTargets`. `marquees` is the
- * Markierungsbereich of each floor plan by Storey ID, which it changes with `setMarquee`
- * (`null` removes it), and `marqueeSettings` the fields of its tool for all floor plans,
- * which they change with `setMarqueeSettings`. `markedInThreeD` are the components that touch
+ * and whose active Layer the panel „Ebenen“ (#177) change with `setInputAids`. The view shown
+ * hands its selection to the panel *Suchen & Auswählen* through `selectionTargets`. The
+ * settings of the tools for the session do not come through here, but with
+ * `useSessionSetting`. `markedInThreeD` are the components that touch
  * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
- * (`null` without one); `removeThreeDMarquee` removes it. `multiplyTarget` is what OK in the
- * dialog „Multiplizieren“ starts, which a floor plan sets with `openMultiply` before it opens
- * it, and `multiplySettings` the values of that dialog for the session, which it changes
- * with `setMultiplySettings`. `editorStart` is the entry an attribute editor opens on, which
- * the panel „Ebenen“ sets with `setEditorStart` before it opens the Layer editor, and which
- * the editor drops once it has opened. A floor plan chooses the Pen Set it is drawn with through
- * `choosePenSet` (#185). `paperScales` is the paper scale of each floor plan by Storey ID,
- * which it changes with `setPaperScale` and which closing its tab drops (`null`, #193).
+ * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
+ * it is drawn with through `choosePenSet` (#185). `paperScales` is the paper scale of each
+ * floor plan by Storey ID, which it changes with `setPaperScale` and which closing its tab
+ * drops (`null`, #193).
  */
 function workspaceRegistrations({
   project,
@@ -345,27 +258,9 @@ function workspaceRegistrations({
   setLineWeight,
   inputAids,
   setInputAids,
-  selectionMethod,
-  setSelectionMethod,
-  settingsTarget,
-  openSettings,
-  storeyMoveTarget,
-  openStoreyMove,
-  multiplyTarget,
-  openMultiply,
-  multiplySettings,
-  setMultiplySettings,
-  wallMethod,
-  setWallMethod,
   selectionTargets,
-  marquees,
-  setMarquee,
-  marqueeSettings,
-  setMarqueeSettings,
   markedInThreeD,
   removeThreeDMarquee,
-  editorStart,
-  setEditorStart,
   choosePenSet,
   paperScales,
   setPaperScale,
@@ -385,27 +280,9 @@ function workspaceRegistrations({
   setLineWeight: (storeyId: string, lineWeight: ViewportLineWeight) => void;
   inputAids: InputAids;
   setInputAids: (update: (aids: InputAids) => InputAids) => void;
-  selectionMethod: SelectionMethod;
-  setSelectionMethod: (method: SelectionMethod) => void;
-  settingsTarget: SettingsTarget;
-  openSettings: (target: SettingsTarget) => void;
-  storeyMoveTarget: StoreyMoveTarget;
-  openStoreyMove: (target: StoreyMoveTarget) => void;
-  multiplyTarget: MultiplyTarget;
-  openMultiply: (target: MultiplyTarget) => void;
-  multiplySettings: MultiplySettings;
-  setMultiplySettings: (settings: MultiplySettings) => void;
-  wallMethod: WallMethod;
-  setWallMethod: (method: WallMethod) => void;
   selectionTargets: SelectionTargets;
-  marquees: ReadonlyMap<string, Marquee>;
-  setMarquee: (storeyId: string, marquee: Marquee | null) => void;
-  marqueeSettings: MarqueeSettings;
-  setMarqueeSettings: (settings: MarqueeSettings) => void;
   markedInThreeD: ReadonlySet<string> | null;
   removeThreeDMarquee: () => void;
-  editorStart: AttributeEditorStart | null;
-  setEditorStart: (start: AttributeEditorStart | null) => void;
   choosePenSet: (storeyId: string, penSetId: string) => void;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (storeyId: string, paperScale: number | null) => void;
@@ -424,23 +301,11 @@ function workspaceRegistrations({
             redo={project.redo}
             onHistoryStep={cancelInput}
             handleChange={handleChange}
-            snapping={inputAids.snapping}
-            onSnappingChange={(snapping) => setInputAids((aids) => ({ ...aids, snapping }))}
-            gridVisible={inputAids.environment.grid.visible}
-            onGridVisibleChange={(visible) =>
-              setInputAids((aids) => ({
-                ...aids,
-                environment: { ...aids.environment, grid: { ...aids.environment.grid, visible } },
-              }))
-            }
-            gridSnap={inputAids.environment.grid.snap}
-            onGridSnapChange={(snap) =>
-              setInputAids((aids) => ({
-                ...aids,
-                environment: { ...aids.environment, grid: { ...aids.environment.grid, snap } },
-              }))
-            }
-            specialSnap={inputAids.specialSnap}
+            onChanged={onChanged}
+            notify={showToast}
+            storeys={project.storeys}
+            aids={inputAids}
+            onAidsChange={setInputAids}
             onCloseProject={closeProject}
           />
         </>
@@ -464,21 +329,11 @@ function workspaceRegistrations({
               onUserOriginChange={(userOrigin) =>
                 setInputAids((aids) => ({ ...aids, userOrigin }))
               }
-              selectionMethod={selectionMethod}
-              onSelectionMethodChange={setSelectionMethod}
               handleChange={handleChange}
-              onOpenSettings={openSettings}
-              onOpenStoreyMove={openStoreyMove}
-              onOpenMultiply={openMultiply}
+              onChanged={onChanged}
               lineWeight={lineWeights.get(storey.id) ?? "pen"}
               onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
-              wallMethod={wallMethod}
-              onWallMethodChange={setWallMethod}
               selectionTargets={selectionTargets}
-              marquee={marquees.get(storey.id) ?? null}
-              onMarqueeChange={(marquee) => setMarquee(storey.id, marquee)}
-              marqueeSettings={marqueeSettings}
-              onMarqueeSettingsChange={setMarqueeSettings}
               penSets={project.penSets ?? []}
               onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
               paperScale={paperScales.get(storey.id) ?? DEFAULT_PAPER_SCALE}
@@ -498,7 +353,7 @@ function workspaceRegistrations({
           lastFloorPlan={viewSwitch.lastFloorPlan}
           displayMode={threeDMode}
           onDisplayModeChange={setThreeDMode}
-          onOpenSettings={openSettings}
+          onChanged={onChanged}
           selectionTargets={selectionTargets}
           marked={markedInThreeD}
           onRemoveMarquee={removeThreeDMarquee}
@@ -523,92 +378,6 @@ function workspaceRegistrations({
       component: <Statusbar counters={countersText(project.diagnostics)} />,
     },
     {
-      id: MODEL_COMMIT_DIALOG,
-      title: "Model Commit",
-      place: "dialog",
-      component: <ModelCommitDialog notify={showToast} />,
-    },
-    {
-      id: STOREYS_DIALOG,
-      title: "Geschosse",
-      place: "dialog",
-      component: <StoreysDialog storeys={project.storeys} onChanged={onChanged} />,
-    },
-    {
-      id: PROJECT_SETTINGS_DIALOG,
-      title: "Projekt-Einstellungen",
-      place: "dialog",
-      component: <ProjectSettingsDialog onChanged={onChanged} />,
-    },
-    {
-      id: WORK_ENVIRONMENT_DIALOG,
-      title: "Arbeitsumgebung",
-      place: "dialog",
-      component: (
-        <WorkEnvironmentDialog
-          environment={inputAids.environment}
-          onChange={(environment) => setInputAids((aids) => ({ ...aids, environment }))}
-        />
-      ),
-    },
-    {
-      id: SPECIAL_SNAP_DIALOG,
-      title: "Sonderfang",
-      place: "dialog",
-      component: (
-        <SpecialSnapDialog
-          specialSnap={inputAids.specialSnap}
-          onChange={(specialSnap) => setInputAids((aids) => ({ ...aids, specialSnap }))}
-        />
-      ),
-    },
-    ...ATTRIBUTE_EDITORS.map(
-      ({ kind, id, label }): Registration => ({
-        id,
-        title: label,
-        place: "dialog",
-        component: (
-          <AttributeEditor
-            kind={kind}
-            dialogId={id}
-            onChanged={onChanged}
-            start={editorStart?.kind === kind ? editorStart.id : null}
-            onStarted={() => setEditorStart(null)}
-          />
-        ),
-      }),
-    ),
-    {
-      id: OBJECT_SETTINGS_DIALOG,
-      title: "Einstellungen",
-      place: "dialog",
-      component: <ObjectSettingsDialog target={settingsTarget} onChanged={onChanged} />,
-    },
-    {
-      id: TOOL_PRESETS_DIALOG,
-      title: "Werkzeug-Voreinstellungen",
-      place: "dialog",
-      // The same dialog, for the presets of the tool instead of components.
-      component: (
-        <ObjectSettingsDialog
-          target={{ ...settingsTarget, entityIds: [] }}
-          onChanged={onChanged}
-        />
-      ),
-    },
-    {
-      id: STOREY_MOVE_DIALOG,
-      title: "Auf Geschoss",
-      place: "dialog",
-      component: (
-        <StoreyMoveDialog
-          target={storeyMoveTarget}
-          storeys={project.storeys}
-          onChanged={onChanged}
-        />
-      ),
-    },
-    {
       id: FIND_SELECT_PANEL,
       title: FIND_SELECT_TITLE,
       place: "right",
@@ -622,18 +391,6 @@ function workspaceRegistrations({
       ),
     },
     {
-      id: MULTIPLY_DIALOG,
-      title: "Multiplizieren",
-      place: "dialog",
-      component: (
-        <MultiplyDialog
-          target={multiplyTarget}
-          settings={multiplySettings}
-          onSettingsChange={setMultiplySettings}
-        />
-      ),
-    },
-    {
       id: LAYERS_PANEL,
       title: LAYERS_TITLE,
       place: "left",
@@ -642,7 +399,6 @@ function workspaceRegistrations({
         <LayersPanel
           project={project}
           handleChange={handleChange}
-          onEditLayer={(id) => setEditorStart({ kind: "layer", id })}
           activeLayer={
             inputAids.environment.layers.newOnActiveLayer
               ? {
@@ -688,26 +444,11 @@ function workspaceRegistrations({
         <AiChatPanel project={project} targets={selectionTargets} onChanged={onChanged} />
       ),
     },
-    {
-      id: ACCOUNTS_DIALOG,
-      title: ACCOUNTS_TITLE,
-      place: "dialog",
-      component: <AccountsDialog />,
-    },
   ];
 }
 
 /** The tab of the right side with the KI-Chat and the Bauteil-Liste (#235). */
 const AI_TAB = "KI";
-
-/** The entry `id` of the kind `kind` an attribute editor opens on. */
-interface AttributeEditorStart {
-  readonly kind: CadAttributeKind;
-  readonly id: string;
-}
-
-/** What the settings dialog shows before a component asks for it: nothing. */
-const NO_SETTINGS_TARGET: SettingsTarget = { tool: "wall", entityIds: [] };
 
 /** Which floor plan was shown last: each floor plan tells it when shown, 3D asks it. */
 interface ViewSwitch {

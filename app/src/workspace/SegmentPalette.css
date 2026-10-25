@@ -1,0 +1,34 @@
+/* The palette „Segment“ of a Polywand (#202): above and left of its first point, like the
+   Pet Palette, away from the labels and the tracker at the pointer; near the edge of the
+   plan on the other side (US 23), `SegmentPalette` places it. Only its buttons take clicks;
+   a pressed one follows the rule of every button. */
+.segment-palette {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  box-shadow: 0 4px 12px var(--shadow);
+  pointer-events: none;
+}
+
+.segment-palette .btn {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.segment-palette-shortcut {
+  font-family: var(--mono);
+  font-size: 10px;
+  opacity: 0.7;
+}

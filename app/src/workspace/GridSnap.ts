@@ -1,5 +1,5 @@
 import { GRID_MIN_PIXELS, type ProjectPoint } from "../viewport";
-import { distanceBetween, dot, type DirectedLine } from "./PlanVector";
+import { PLANE_TOLERANCE, distance, dot, type DirectedLine } from "../plan/Plane";
 import type { ConstructionGrid } from "./WorkEnvironment";
 
 /**
@@ -8,9 +8,6 @@ import type { ConstructionGrid } from "./WorkEnvironment";
  * the grid lie at whole multiples of a spacing across the axes of the grid, turned by
  * `grid.angle` about the project origin, like the lines the plan draws.
  */
-
-/** Below this, a direction runs parallel to a family of grid lines and crosses none. */
-const PARALLEL_SHARE = 1e-9;
 
 /** The lines of a grid the pointer snaps to: their spacing and the axes of the grid. */
 interface SnapLines {
@@ -74,7 +71,7 @@ export function gridCrossingNear(
     roundToLine(dot(point, lines.across), lines),
     lines,
   );
-  return distanceBetween(point, crossing) <= radius ? crossing : null;
+  return distance(point, crossing) <= radius ? crossing : null;
 }
 
 /**
@@ -97,9 +94,9 @@ export function gridLineNear(
     fromGrid(u, roundToLine(v, lines), lines),
   ];
   const nearest = candidates.reduce((a, b) =>
-    distanceBetween(point, b) < distanceBetween(point, a) ? b : a,
+    distance(point, b) < distance(point, a) ? b : a,
   );
-  return distanceBetween(point, nearest) <= radius ? nearest : null;
+  return distance(point, nearest) <= radius ? nearest : null;
 }
 
 /**
@@ -125,7 +122,7 @@ export function gridLineCrossing(
   const t = dot({ x: point.x - origin.x, y: point.y - origin.y }, direction);
   const candidates = [lines.along, lines.across].flatMap((axis) => {
     const [o, d] = [dot(origin, axis), dot(direction, axis)];
-    if (Math.abs(d) < PARALLEL_SHARE) {
+    if (Math.abs(d) < PLANE_TOLERANCE) {
       return [];
     }
     const here = o + t * d;
@@ -137,8 +134,8 @@ export function gridLineCrossing(
   let nearest: ProjectPoint | null = null;
   for (const candidate of candidates) {
     if (
-      distanceBetween(point, candidate) <= radius &&
-      (nearest === null || distanceBetween(point, candidate) < distanceBetween(point, nearest))
+      distance(point, candidate) <= radius &&
+      (nearest === null || distance(point, candidate) < distance(point, nearest))
     ) {
       nearest = candidate;
     }

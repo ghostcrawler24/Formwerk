@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import "./MaterialPriorityView.css";
 
 /** A Building Material in the view „Nach Priorität“: its draft, name and priority. */
 export interface PriorityMaterial {

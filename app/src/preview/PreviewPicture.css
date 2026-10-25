@@ -1,0 +1,18 @@
+.attribute-preview {
+  display: block;
+  flex: none;
+}
+
+.attribute-preview-frame {
+  stroke: var(--line);
+}
+
+.attribute-preview-edge {
+  stroke: var(--text);
+  stroke-width: 0.5;
+}
+
+.attribute-preview-line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}

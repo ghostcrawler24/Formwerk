@@ -1,18 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -41,7 +39,7 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** On the body of wall-002, 5 px beside its reference line. */
-const ON_WALL_002 = { clientX: 560, clientY: 305 };
+const ON_WALL_002 = { x: 3, y: -0.03125 };
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -57,13 +55,13 @@ function palette(): HTMLElement | null {
 
 /** Selects wall-002, clicks its body and chooses „Erhöhen“ in the Pet Palette. */
 function startRaising(plan: HTMLElement): void {
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   chooseRaising(plan);
 }
 
 /** Clicks the body of the selected wall-002 and chooses „Erhöhen“ in the Pet Palette. */
 function chooseRaising(plan: HTMLElement): void {
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   const open = palette();
   if (open === null) {
     throw new Error("no Pet Palette is open");

@@ -3,12 +3,10 @@
 
 use std::path::Path;
 
-use application_orchestrator::{
-    ChangeResult, ChangeStatus, NewWall, OrchestratorError, ProjectState,
-};
+use application_orchestrator::{ChangeStatus, OrchestratorError, ProjectState};
 
 mod support;
-use support::{ProjectFixture, UserDataFolder, orchestrator};
+use support::{ProjectFixture, UserDataFolder, assert_accepted, orchestrator, wall_from};
 
 #[test]
 fn undo_and_redo_go_through_two_walls_in_reverse_order_and_name_the_next_step() {
@@ -272,16 +270,6 @@ fn history(state: &ProjectState) -> (Option<&str>, Option<&str>) {
     (state.undo.as_deref(), state.redo.as_deref())
 }
 
-fn assert_accepted(result: &ChangeResult) {
-    assert_eq!(
-        result.status,
-        ChangeStatus::Accepted,
-        "{:?}",
-        result.message
-    );
-    assert_eq!(result.message, None);
-}
-
 /// The IDs of the walls in the project folder, by their folders `objects/<id>/`.
 fn walls(project: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(project.join("objects")) else {
@@ -302,18 +290,4 @@ fn scene_walls(state: &ProjectState) -> Vec<String> {
         .flat_map(|scene| &scene.meshes)
         .map(|mesh| mesh.entity_id.clone())
         .collect()
-}
-
-/// A wall on the ground Storey of a new project with the wall tool's start values.
-fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
-    NewWall {
-        base_storey: "storey-ground".to_string(),
-        start,
-        end,
-        parameters: vec![
-            application_orchestrator::ParameterSetting::number("height", 2.8),
-            application_orchestrator::ParameterSetting::number("thickness", 0.24),
-        ],
-        connections: Default::default(),
-    }
 }

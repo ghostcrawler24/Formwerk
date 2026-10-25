@@ -1,18 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { toolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -34,7 +32,7 @@ function musterhaus(): ProjectState {
 }
 
 /** The plan shows wall-001 at y ≈ 522 px. */
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
+const ON_WALL_001 = { x: 2, y: 0.0015 };
 
 function musterhausBackend(project = musterhaus()): MockBackendClient {
   return new MockBackendClient({
@@ -64,10 +62,11 @@ async function projectSettingsDialog(): Promise<HTMLElement> {
   return dialog;
 }
 
-function doubleClick(plan: HTMLElement, at: { clientX: number; clientY: number }): void {
-  fireEvent.click(plan, at);
-  fireEvent.click(plan, at);
-  fireEvent.dblClick(plan, at);
+function doubleClick(plan: HTMLElement, at: Metres): void {
+  const point = clientPoint(plan, at, PLAN_CENTRE);
+  fireEvent.click(plan, point);
+  fireEvent.click(plan, point);
+  fireEvent.dblClick(plan, point);
 }
 
 test("the topbar shows the actions that name a menu in that menu and the others as buttons", async () => {
@@ -219,7 +218,7 @@ test("lengths in the settings dialog and the coordinates of the status bar follo
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
 
-  fireEvent.pointerMove(plan, { clientX: 400, clientY: 300 });
+  fireEvent.pointerMove(plan, clientPoint(plan, { x: 2, y: 1.5 }, PLAN_CENTRE));
   expect(screen.getByRole("contentinfo")).toHaveTextContent(/x \d+\.\d cm · y -?\d+\.\d cm/);
 
   doubleClick(plan, ON_WALL_001);

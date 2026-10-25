@@ -8,6 +8,7 @@ import {
   type ViewportOptions,
   type ViewportScene,
 } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
 
@@ -27,8 +28,6 @@ function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
   host: HTMLElement;
 } {
   const host = document.createElement("div");
-  Object.defineProperty(host, "clientWidth", { value: 800 });
-  Object.defineProperty(host, "clientHeight", { value: 600 });
   document.body.append(host);
   const viewport = new Viewport(host, { ...options, renderer: "none" });
   opened.push({ viewport, host });
@@ -99,6 +98,6 @@ test("the floor plan draws each line of the scene in its pen, by kind, instead o
   );
 
   // (2, 0) inside the outline of the concrete.
-  fireEvent.click(host, { clientX: 500, clientY: 300 });
+  fireEvent.click(host, clientPoint(host, { x: 2, y: 0 }));
   expect(onPick.mock.calls.map(([id]) => id)).toEqual(["wall-001"]);
 });

@@ -19,9 +19,9 @@ use serde_json::Value;
 
 use crate::axis_arc::AxisArc;
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
-use crate::corner_join::PARALLEL_SINE;
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_axis_arc};
+use crate::plane::{Line, line_shares};
 use crate::representation::block_record_path;
 use crate::validation::CONNECTION_TOLERANCE;
 use crate::wall_split::move_openings_into_parts;
@@ -55,7 +55,7 @@ pub(crate) fn split_objects(
     }
     let line = Line {
         point: [from_x, from_y],
-        unit: [direction[0] / length, direction[1] / length],
+        direction: [direction[0] / length, direction[1] / length],
     };
 
     let mut edits = RecordEdits::new(snapshot);
@@ -97,12 +97,6 @@ pub(crate) fn split_objects(
     records.extend(moved_files);
     records.extend(ids.changed_record());
     Ok((new_ids, records))
-}
-
-/// The infinite line of „Teilen“: a point on it and its direction, of length 1.
-struct Line {
-    point: [f64; 2],
-    unit: [f64; 2],
 }
 
 /// A place where the line crosses the axis of a wall: how far along the axis from its start
@@ -176,23 +170,25 @@ impl WallGeometry {
 
     /// Where `line` crosses the axis strictly between its ends, more than
     /// [`CONNECTION_TOLERANCE`] from each end and from each other, in order along it. A line
-    /// parallel to a straight axis (by [`PARALLEL_SINE`]) or touching an arc crosses nowhere.
+    /// parallel to a straight axis (by [`plane::TOLERANCE`](crate::plane::TOLERANCE)) or
+    /// touching an arc crosses nowhere.
     fn cuts(&self, line: &Line) -> Vec<Cut> {
         let length = self.length();
         let alongs = match &self.arc {
-            Some((arc, _)) => arc.line_crossings(line.point, line.unit),
+            Some((arc, _)) => arc.line_crossings(*line),
             None => {
-                let wall = [
-                    (self.end[0] - self.start[0]) / length,
-                    (self.end[1] - self.start[1]) / length,
-                ];
-                let sine = line.unit[0] * wall[1] - line.unit[1] * wall[0];
-                if sine.abs() <= PARALLEL_SINE {
-                    Vec::new()
-                } else {
-                    let offset = [line.point[0] - self.start[0], line.point[1] - self.start[1]];
-                    vec![(line.unit[0] * offset[1] - line.unit[1] * offset[0]) / sine]
-                }
+                // Of length 1, so that its share of a crossing is metres along the axis.
+                let wall = Line {
+                    point: self.start,
+                    direction: [
+                        (self.end[0] - self.start[0]) / length,
+                        (self.end[1] - self.start[1]) / length,
+                    ],
+                };
+                line_shares(wall, *line)
+                    .map(|[along, _]| along)
+                    .into_iter()
+                    .collect()
             }
         };
         let mut cuts: Vec<Cut> = Vec::new();

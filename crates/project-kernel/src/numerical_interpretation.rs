@@ -2,6 +2,7 @@ use serde_json::{Number, Value};
 
 use crate::ProjectSnapshot;
 use crate::axis_arc::AxisArc;
+use crate::component::wall::fields::{arc_angle, inclination};
 use crate::derivation::ReferenceSide;
 
 pub(super) fn number_field(json: &Value, field_name: &str) -> Option<f64> {
@@ -44,7 +45,7 @@ pub(super) fn wall_axis_length(json: &Value) -> Option<f64> {
 }
 
 /// `placement.arcAngle` of a wall in degrees: 0 when it is missing, `None` for a value
-/// that is no finite number with a magnitude less than 360.
+/// that is no finite number within the bounds of its field, a magnitude less than 360.
 pub(super) fn wall_arc_angle(json: &Value) -> Option<f64> {
     let Some(value) = json
         .get("placement")
@@ -52,9 +53,7 @@ pub(super) fn wall_arc_angle(json: &Value) -> Option<f64> {
     else {
         return Some(0.0);
     };
-    value
-        .as_f64()
-        .filter(|angle| angle.is_finite() && angle.abs() < 360.0)
+    value.as_f64().filter(|angle| arc_angle().allows(*angle))
 }
 
 /// The arc of a wall's axis in plan: `Some(None)` for a straight wall (no arc angle, or 0,
@@ -84,7 +83,8 @@ pub(super) fn wall_height(json: &Value) -> Option<f64> {
 }
 
 /// `parameters.inclination` of a wall in degrees from the vertical: 0 when it is missing,
-/// `None` for a value that is no number or whose amount is 90 or more.
+/// `None` for a value that is no number or beyond the bounds of its field, an amount of 90
+/// or more.
 pub(super) fn wall_inclination(json: &Value) -> Option<f64> {
     let Some(value) = json
         .get("parameters")
@@ -92,7 +92,9 @@ pub(super) fn wall_inclination(json: &Value) -> Option<f64> {
     else {
         return Some(0.0);
     };
-    value.as_f64().filter(|degrees| degrees.abs() < 90.0)
+    value
+        .as_f64()
+        .filter(|degrees| inclination().allows(*degrees))
 }
 
 /// How far the top of a wall of `height` with the inclination `degrees` lies across its axis

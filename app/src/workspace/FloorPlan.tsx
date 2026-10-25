@@ -1,17 +1,9 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-  type PointerEvent,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import type {
   ProjectPenSet,
+  ProjectState,
   ProjectStorey,
-  ProjectUnits,
   StoreyScene,
 } from "../backend/BackendClient";
 import { useLayoutContract, useStatusChoice } from "../layout/contract";
@@ -26,20 +18,16 @@ import {
 import { useAiPreview } from "./AiOpenSet";
 import type { ChangeHandler } from "./Changes";
 import { ContextMenu } from "./ContextMenu";
-import { fromUserOrigin, type InputAids } from "./InputAids";
-import { marqueeOutline, type Marquee, type MarqueeSettings } from "./Marquee";
-import type { SettingsTarget } from "./ObjectSettingsDialog";
+import type { InputAids } from "./InputAids";
+import { marqueeOutline, useMarquee } from "./Marquee";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
+import { usePointerState } from "./PointerState";
 import { SegmentPalette } from "./SegmentPalette";
-import type { SelectionMethod } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
-import type { MultiplyTarget } from "./MultiplyDialog";
-import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
-import type { WallMethod } from "./WallMethods";
-import { lengthSymbol, lengthText, useUnits } from "./Units";
+import "./FloorPlan.css";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
 export function floorPlanTitle(storey: ProjectStorey): string {
@@ -59,8 +47,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * point without one), in the length unit of the project; the user origin shows in the plan
  * as a preview shape of its own, and the tools set it anew through `onUserOriginChange`
  * (the action „Benutzerursprung setzen“, see {@link useTools}), which the caller keeps for
- * every tab. A double click on a wall or Strg+T with a
- * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
+ * every tab. A double click on a wall or Strg+T with a selection opens the settings dialog
+ * for the walls; it and the other dialogs of the tools hand a new project state to
+ * `onChanged`. It draws its
  * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
@@ -69,9 +58,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
- * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput});
- * `wallMethod` is the method, which the caller keeps for every
- * tab and the session, and a new one from the infobox goes to `onWallMethodChange`. The Pet Palette of the
+ * am Zeiger of the wall tool stands over the plan beside the pointer (see {@link PointerInput},
+ * {@link usePointerState}). The Pet Palette of the
  * tools stands beside the click that opened it (see {@link PetPalette}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
  * in the middle again. The status bar offers its paper scale „Maßstab“ (`paperScale`,
@@ -83,12 +71,12 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * {@link useTools}); it closes when the plan goes, e.g. with another tab. While it is shown, its selection is the one `selectionTargets` hands to
  * the panel *Suchen & Auswählen*.
  *
- * Its Markierungsbereich `marquee`, which the caller keeps for the tab, shows dashed in the
+ * Its Markierungsbereich, kept for the session (see {@link useMarquee}), shows dashed in the
  * plan with every tool; the tools draw a new one and Escape removes it (see {@link useTools}),
  * and so does the button „Markierungsbereich entfernen“ over the top right corner, there while
- * it is; each hands the new one to `onMarqueeChange`. `marqueeSettings` are the fields of the
- * tool „Markierungsbereich“, kept for every tab and the session. *Suchen & Auswählen* selects
- * only what touches it.
+ * it is. *Suchen & Auswählen* selects only what touches it. The settings of the tools for the
+ * session, e.g. the Konstruktionsmethode of the wall tool, come with `useSessionSetting`, not
+ * as props.
  */
 export function FloorPlan({
   storey,
@@ -98,21 +86,11 @@ export function FloorPlan({
   cancelInputSignal,
   aids,
   onUserOriginChange,
-  selectionMethod,
-  onSelectionMethodChange,
   handleChange,
-  onOpenSettings,
-  onOpenStoreyMove,
-  onOpenMultiply,
+  onChanged,
   lineWeight,
   onLineWeightChange,
-  wallMethod,
-  onWallMethodChange,
   selectionTargets,
-  marquee,
-  onMarqueeChange,
-  marqueeSettings,
-  onMarqueeSettingsChange,
   penSets,
   onPenSetChange,
   paperScale,
@@ -126,26 +104,11 @@ export function FloorPlan({
   cancelInputSignal: number;
   aids: InputAids;
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
-  /** How a rectangle of „Auswahl“ selects (Auswahlmethode), kept for the session. */
-  selectionMethod: SelectionMethod;
-  onSelectionMethodChange: (method: SelectionMethod) => void;
   handleChange: ChangeHandler;
-  onOpenSettings: (target: SettingsTarget) => void;
-  /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
-  onOpenStoreyMove: (target: StoreyMoveTarget) => void;
-  /** Takes what OK in the dialog „Multiplizieren“ starts, before it opens. */
-  onOpenMultiply: (target: MultiplyTarget) => void;
+  onChanged: (state: ProjectState) => void;
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
-  /** The Konstruktionsmethode of the wall tool, which the caller keeps for every tab. */
-  wallMethod: WallMethod;
-  onWallMethodChange: (method: WallMethod) => void;
   selectionTargets: SelectionTargets;
-  /** The Markierungsbereich of the tab; `null` for none. */
-  marquee: Marquee | null;
-  onMarqueeChange: (marquee: Marquee | null) => void;
-  marqueeSettings: MarqueeSettings;
-  onMarqueeSettingsChange: (settings: MarqueeSettings) => void;
   /** The Pen Sets of the project, to choose the one the plan is drawn with (#185). */
   penSets: readonly ProjectPenSet[];
   /** Takes the Pen Set chosen for the plan; the scene drawn with it comes back as `scene`. */
@@ -155,7 +118,7 @@ export function FloorPlan({
   onPaperScaleChange: (paperScale: number) => void;
 }) {
   const contract = useLayoutContract();
-  const units = useUnits();
+  const [marquee, setMarquee] = useMarquee(storey.id);
   // The preview of an open AI Change Set (#223) on this Storey, drawn over the plan.
   const proposal = useAiPreview()?.scenes.find((scene) => scene.storeyId === storey.id) ?? null;
   const tools = useTools({
@@ -164,42 +127,12 @@ export function FloorPlan({
     cancelInputSignal,
     aids,
     onUserOriginChange,
-    selectionMethod,
-    onSelectionMethodChange,
     handleChange,
-    onOpenSettings,
-    onOpenStoreyMove,
-    onOpenMultiply,
-    wallMethod,
-    onWallMethodChange,
-    marquee,
-    onMarqueeChange,
-    marqueeSettings,
-    onMarqueeSettingsChange,
+    storeys,
+    onChanged,
   });
   useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within);
-  // The last pointer over the plan, whose coordinates the status bar shows from the user
-  // origin: anew with every move and at once when the user origin changes.
-  const [lastPoint, setLastPoint] = useState<ProjectPoint | null>(null);
   const { userOrigin } = aids;
-  useEffect(() => {
-    if (lastPoint !== null) {
-      contract.setStatus(
-        "coordinates",
-        formatCoordinates(fromUserOrigin(lastPoint, userOrigin), units),
-      );
-    }
-  }, [contract, lastPoint, userOrigin, units]);
-  const followPointer = (pointer: ViewportPointer) => {
-    setLastPoint(pointer.point);
-    tools.onPointer(pointer);
-  };
-  // Where the pointer is over the plan, in px from its top left corner, for the field there.
-  const [pointerAt, setPointerAt] = useState<{ left: number; top: number } | null>(null);
-  const trackPointer = (event: PointerEvent<HTMLDivElement>) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    setPointerAt({ left: event.clientX - bounds.left, top: event.clientY - bounds.top });
-  };
   // Where the last click in the plan was, in px from its top left corner, for the Pet
   // Palette, which a click there opens; a click on the palette itself is none in the plan.
   const [clickAt, setClickAt] = useState<{ left: number; top: number } | null>(null);
@@ -229,11 +162,12 @@ export function FloorPlan({
     ],
     [userOrigin, marquee, tools.preview],
   );
-  // The crosshair sits on the point the tool snapped to, which its snap marker names (#198).
-  const pointerSnap = useMemo(
-    () => preview.find((shape) => shape.kind === "snapMarker")?.point ?? null,
-    [preview],
-  );
+  // The pointer, its place over the plan and its coordinates in the status bar (#197).
+  const pointer = usePointerState({ aids, preview, tool: tools.pointerTool });
+  const followPointer = (moved: ViewportPointer) => {
+    pointer.follow(moved);
+    tools.onPointer(moved);
+  };
   // The paper scale in the status bar, and the zoom beside it in percent of the paper size,
   // anew after every zoom and with every other paper scale (#193).
   useStatusChoice({
@@ -254,14 +188,8 @@ export function FloorPlan({
     showZoom();
   };
   useEffect(showZoom);
-  // The coordinates and the zoom hold only while the plan is there.
-  useEffect(
-    () => () => {
-      contract.setStatus("coordinates", null);
-      contract.setStatus("zoom", null);
-    },
-    [contract],
-  );
+  // The zoom holds only while the plan is there.
+  useEffect(() => () => contract.setStatus("zoom", null), [contract]);
   // „Alles zeigen“: the button at the plan and Pos1.
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
@@ -275,7 +203,7 @@ export function FloorPlan({
     // the screen.
     <div
       className="floor-plan"
-      onPointerMove={trackPointer}
+      onPointerMove={pointer.onPlanMove}
       onClickCapture={trackClick}
       onContextMenuCapture={(event) => {
         rightClick.current = { x: event.clientX, y: event.clientY };
@@ -291,9 +219,9 @@ export function FloorPlan({
         lineWeight={lineWeight}
         paperScale={paperScale}
         grid={aids.environment.grid.visible ? aids.environment.grid : null}
-        pointerStyle={aids.environment.pointer.style}
-        pointerSnap={pointerSnap}
-        pointerTool={tools.pointerTool}
+        pointerStyle={pointer.style}
+        pointerSnap={pointer.snap}
+        pointerTool={pointer.tool}
         onPick={tools.onPick}
         onDoublePick={tools.onDoublePick}
         onContextPick={(entityId, pointer, hotspots) => {
@@ -321,13 +249,13 @@ export function FloorPlan({
           onChoose={onPenSetChange}
         />
         {marquee !== null && (
-          <button type="button" className="btn" onClick={() => onMarqueeChange(null)}>
+          <button type="button" className="btn" onClick={() => setMarquee(null)}>
             Markierungsbereich entfernen
           </button>
         )}
       </div>
       <StoreySwitcher storeys={storeys} currentId={storey.id} />
-      {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointerAt} />}
+      {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointer.at} />}
       {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
       {tools.segmentPalette !== null && (
         <SegmentPalette
@@ -409,13 +337,4 @@ function PenSetChoice({
       ))}
     </select>
   );
-}
-
-/**
- * `point` for the status bar, in the length unit of `units` with its decimals, e.g.
- * „x 1.23 m · y -0.50 m“ for (1.2346, −0.5002) in m with two decimals.
- */
-function formatCoordinates({ x, y }: ProjectPoint, units: ProjectUnits): string {
-  const unit = lengthSymbol(units);
-  return `x ${lengthText(x, units)} ${unit} · y ${lengthText(y, units)} ${unit}`;
 }

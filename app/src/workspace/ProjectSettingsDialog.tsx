@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import type { ProjectSettings, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
 import { changedSettings, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
@@ -13,10 +13,16 @@ export const PROJECT_SETTINGS_DIALOG = "project-settings";
 
 /**
  * Offers „Projekt-Einstellungen“ as an action of the menu „Projekt“ while the calling
- * component is mounted: it opens the dialog registered as {@link PROJECT_SETTINGS_DIALOG}.
+ * component is mounted, and registers its dialog as {@link PROJECT_SETTINGS_DIALOG}, which
+ * hands the new project state to `onChanged`: the action opens it.
  */
-export function useProjectSettingsAction(): void {
+export function useProjectSettingsAction(onChanged: (state: ProjectState) => void): void {
   const contract = useLayoutContract();
+  useDialog({
+    id: PROJECT_SETTINGS_DIALOG,
+    title: "Projekt-Einstellungen",
+    component: <ProjectSettingsDialog onChanged={onChanged} />,
+  });
   useAction({
     id: PROJECT_SETTINGS_DIALOG,
     label: "Projekt-Einstellungen",

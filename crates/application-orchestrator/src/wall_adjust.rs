@@ -35,14 +35,11 @@ impl Orchestrator {
     /// names no wall, a wall is an arc wall, or the kernel could not read or write the
     /// project folder.
     pub fn adjust_walls(&mut self, adjust: &WallAdjust) -> Result<ChangeResult, OrchestratorError> {
-        let adjust = project_kernel::WallAdjust {
-            wall_ids: adjust.wall_ids.clone(),
-            target_wall: adjust.target_wall.clone(),
-        };
+        let adjust = project_kernel::WallAdjust::from(adjust);
         let parallel =
             project_kernel::parallel_to_target(&self.current_project()?.snapshot, &adjust);
         let change = ProjectChange::AdjustWalls(adjust);
-        let mut result = self.apply(&change, "Anpassen", "Die Wände wurden nicht angepasst")?;
+        let mut result = self.apply(&change)?;
         if !parallel.is_empty() {
             result.notice = Some(format!(
                 "Parallel zur Ziel-Wand und daher nicht angepasst: {}.",

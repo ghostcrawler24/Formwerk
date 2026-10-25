@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
@@ -11,6 +11,8 @@ import {
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent } from "../src/viewport";
+
+import { clientPoint } from "./planSupport";
 
 // An arc wall: a half circle bulging to +y from (0, 0) to (4, 0), radius 2 around (2, 0),
 // 1 m thick around its axis, so between the radii 1.5 and 2.5. At 50 px per metre with the
@@ -31,8 +33,6 @@ afterEach(() => {
 
 function openViewport(onPick = vi.fn()): { viewport: Viewport; host: HTMLElement } {
   const host = document.createElement("div");
-  Object.defineProperty(host, "clientWidth", { value: 800 });
-  Object.defineProperty(host, "clientHeight", { value: 600 });
   document.body.append(host);
   const viewport = new Viewport(host, { onPick, renderer: "none" });
   opened.push({ viewport, host });
@@ -54,29 +54,29 @@ function referenceLineAt(x: number, y: number) {
 test("the reference line of an arc wall is a hotspot along the arc, and its body is the ring around it", () => {
   const onPick = vi.fn();
   const { host } = openViewport(onPick);
-  const hotspotsAt = (clientX: number, clientY: number) => {
-    fireEvent.click(host, { clientX, clientY });
+  const hotspotsAt = (x: number, y: number) => {
+    fireEvent.click(host, clientPoint(host, { x, y }));
     return onPick.mock.lastCall?.[2];
   };
   const body = { kind: "body", entityId: "wall-001" };
 
   // The apex (2, 2) and 2 px beside it: the point on the arc, then the body.
-  expect(hotspotsAt(500, 200)).toEqual([referenceLineAt(2, 2), body]);
-  expect(hotspotsAt(500, 202)).toEqual([referenceLineAt(2, 2), body]);
+  expect(hotspotsAt(2, 2)).toEqual([referenceLineAt(2, 2), body]);
+  expect(hotspotsAt(2, 1.96)).toEqual([referenceLineAt(2, 2), body]);
   // At 45°, 2 m from the centre: (2 + √2, √2).
   const diagonal = Math.SQRT2;
-  expect(hotspotsAt(500 + 50 * diagonal, 300 - 50 * diagonal)).toEqual([
+  expect(hotspotsAt(2 + diagonal, diagonal)).toEqual([
     referenceLineAt(2 + diagonal, diagonal),
     body,
   ]);
   // On the chord between the ends, inside the bend: nothing, the wall bends away.
-  expect(hotspotsAt(500, 290)).toEqual([]);
+  expect(hotspotsAt(2, 0.2)).toEqual([]);
   expect(onPick.mock.lastCall?.[0]).toBeNull();
   // (2, 2.3): on the body, 15 px beside the arc, not on the line.
-  expect(hotspotsAt(500, 185)).toEqual([body]);
+  expect(hotspotsAt(2, 2.3)).toEqual([body]);
   // 2 px outside the outer face (radius 2.5): the body, by its long edge.
-  expect(hotspotsAt(500, 173)).toEqual([body]);
-  expect(hotspotsAt(500, 170)).toEqual([]);
+  expect(hotspotsAt(2, 2.54)).toEqual([body]);
+  expect(hotspotsAt(2, 2.6)).toEqual([]);
 });
 
 test("the reference line of a highlighted arc wall follows the arc between its end points", () => {
@@ -107,11 +107,6 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-beforeEach(() => {
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
-
 test("the arc angle is set in the settings dialog and the wall in the plan bends", async () => {
   const backend = new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
@@ -121,8 +116,8 @@ test("the arc angle is set in the settings dialog and the wall in the plan bends
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  // The plan shows all: wall-001 in its middle.
-  const onWall = { clientX: 400, clientY: 300 };
+  // The plan shows all: the middle of the view is the middle of the half circle, (2, 1.25).
+  const onWall = clientPoint(plan, { x: 2, y: 1.25 }, { x: 2, y: 1.25 });
   fireEvent.click(plan, onWall);
   fireEvent.click(plan, onWall);
   fireEvent.dblClick(plan, onWall);

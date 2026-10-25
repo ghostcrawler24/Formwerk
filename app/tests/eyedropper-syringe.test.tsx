@@ -1,18 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -34,8 +29,16 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
-const ON_WALL_002 = { clientX: 400, clientY: 78 };
+const ON_WALL_001: Metres = { x: 2, y: 0 };
+const ON_WALL_002: Metres = { x: 2, y: 3 };
+
+/** The middle of the view in {@link musterhaus}: the middle of the walls. */
+const CENTRE: Metres = { x: 2, y: 1.5 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhaus}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
 
 /** Musterhaus with the presets of the wall 0.30 m thick and 3.00 m high. */
 function musterhausBackend(): MockBackendClient {
@@ -73,7 +76,7 @@ test("Alt+Klick auf eine Wand (Pipette) übernimmt ihre Einstellungen in die Vor
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
 
-  fireEvent.click(plan, { ...ON_WALL_001, altKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_001), altKey: true });
 
   await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
   await waitFor(async () => expect(await field("Dicke")).toHaveValue("0.24"));
@@ -83,8 +86,8 @@ test("Alt+Klick auf eine Wand (Pipette) übernimmt ihre Einstellungen in die Vor
   expect(command("Rückgängig")).toBeDisabled();
 
   // The next wall takes them, from (0, 1.5) to (4, 1.5).
-  fireEvent.click(plan, { clientX: 104, clientY: 300 });
-  fireEvent.click(plan, { clientX: 696, clientY: 300 });
+  fireEvent.click(plan, at(plan, { x: 0, y: 1.5 }));
+  fireEvent.click(plan, at(plan, { x: 4, y: 1.5 }));
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0].parameters).toEqual(
     expect.arrayContaining([
@@ -101,7 +104,7 @@ test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die gespeicherte Vorein
   const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
   const plan = await openPlan(backend);
 
-  fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), altKey: true, ctrlKey: true });
 
   await waitFor(() => expect(sprayToolPresets).toHaveBeenCalledOnce());
   expect(sprayToolPresets).toHaveBeenCalledWith("wall-002");
@@ -110,7 +113,7 @@ test("Strg+Alt+Klick auf eine Wand (Spritze) überträgt die gespeicherte Vorein
   );
   expect(saveToolPresets).not.toHaveBeenCalled();
   expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   expect(await field("Dicke")).toHaveValue("0.30");
   expect(await field("Höhe")).toHaveValue("3.00");
 });
@@ -132,17 +135,17 @@ test("ohne gespeicherte Voreinstellung tut Strg+Alt+Klick nichts, auch keine Aus
     ],
   );
 
-  fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), altKey: true, ctrlKey: true });
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(sprayToolPresets).not.toHaveBeenCalled();
   expect(within(infobox()).queryByRole("textbox", { name: "Dicke" })).toBeNull();
 
-  fireEvent.click(plan, { ...ON_WALL_001, altKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_001), altKey: true });
   await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
   fireEvent.click(toolButton("Auswahl"));
   const savedByPipette = saveToolPresets.mock.calls.length;
 
-  fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), altKey: true, ctrlKey: true });
 
   await waitFor(() => expect(sprayToolPresets).toHaveBeenCalledExactlyOnceWith("wall-002"));
   await waitFor(() =>
@@ -150,7 +153,7 @@ test("ohne gespeicherte Voreinstellung tut Strg+Alt+Klick nichts, auch keine Aus
   );
   expect(saveToolPresets).toHaveBeenCalledTimes(savedByPipette);
   // The presets are those the Pipette picked up from wall-001.
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   expect(await field("Dicke")).toHaveValue("0.24");
   expect(await field("Höhe")).toHaveValue("2.80");
 });
@@ -162,7 +165,7 @@ test("im Werkzeug „Wand“ nimmt Alt+Klick auf eine Wand vor dem ersten Punkt 
   fireEvent.click(toolButton("Wand"));
   expect(await field("Dicke")).toHaveValue("0.30");
 
-  fireEvent.click(plan, { ...ON_WALL_001, altKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_001), altKey: true });
 
   await waitFor(async () => expect(await field("Dicke")).toHaveValue("0.24"));
   expect(await field("Höhe")).toHaveValue("2.80");
@@ -170,8 +173,8 @@ test("im Werkzeug „Wand“ nimmt Alt+Klick auf eine Wand vor dem ersten Punkt 
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Anfangspunkt klicken.");
   expect(command("Rückgängig")).toBeDisabled();
   // The next wall takes them, from (0, 1.5) to (4, 1.5).
-  fireEvent.click(plan, { clientX: 104, clientY: 300 });
-  fireEvent.click(plan, { clientX: 696, clientY: 300 });
+  fireEvent.click(plan, at(plan, { x: 0, y: 1.5 }));
+  fireEvent.click(plan, at(plan, { x: 4, y: 1.5 }));
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   // The Alt+Klick on wall-001, at y = 0, set no point.
   expect(createWall.mock.calls[0][0]).toMatchObject({
@@ -192,17 +195,17 @@ test("in einer laufenden Aktion hebt Alt nur den Punktfang auf: weder Pipette no
   const plan = await openPlan(backend);
 
   // „Verschieben“ of wall-001, its second click with Alt and Strg on wall-002.
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   await field("Dicke");
   // On the body, beside the reference line.
-  fireEvent.click(plan, { clientX: 300, clientY: 530 });
-  fireEvent.click(plan, { ...ON_WALL_002, altKey: true, ctrlKey: true });
+  fireEvent.click(plan, at(plan, { x: 1.325, y: -0.052 }));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), altKey: true, ctrlKey: true });
   await waitFor(() => expect(moveObjects).toHaveBeenCalledOnce());
 
   // The second point of a wall with Alt on wall-002.
   fireEvent.click(toolButton("Wand"));
-  fireEvent.click(plan, { clientX: 104, clientY: 300 });
-  fireEvent.click(plan, { ...ON_WALL_002, altKey: true });
+  fireEvent.click(plan, at(plan, { x: 0, y: 1.5 }));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), altKey: true });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
 
   expect(saveToolPresets).not.toHaveBeenCalled();

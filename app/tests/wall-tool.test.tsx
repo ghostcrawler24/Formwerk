@@ -1,20 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MOCK_EMPTY_PLAN, MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px. Its Storeys have no walls, so the
-  // plan shows the project origin in its middle at 50 px per metre: the point (x, y) lies
-  // at (400 + 50·x, 300 − 50·y) px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+// Its Storeys have no walls, so the
+// plan shows the project origin in its middle at 50 px per metre: the point (x, y) lies
+// at (400 + 50·x, 300 − 50·y) px.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -71,8 +68,8 @@ test("two clicks create a wall through the backend with the points rounded to mi
   fireEvent.click(await wallTool());
 
   // At (1.2346, 0.5002) and (4.0008, 2.0004).
-  fireEvent.click(plan, { clientX: 461.73, clientY: 274.99 });
-  fireEvent.click(plan, { clientX: 600.04, clientY: 199.98 });
+  fireEvent.click(plan, clientPoint(plan, { x: 1.2346, y: 0.5002 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4.0008, y: 2.0004 }));
 
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall).toHaveBeenCalledWith({
@@ -99,8 +96,8 @@ test("after the first click the plan previews the wall up to the pointer; Escape
   fireEvent.click(await wallTool());
 
   // At (1, 0), then the pointer to (3, 1).
-  fireEvent.click(plan, { clientX: 450, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 550, clientY: 250, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 1, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 3, y: 1 }), pointerId: 1 });
   expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 1, y: 0 }, end: { x: 3, y: 1 } },
   ]);
@@ -109,7 +106,7 @@ test("after the first click the plan previews the wall up to the pointer; Escape
   expect(withoutLabels(plan)).toEqual([]);
 
   // The tool stays on, and the next click is the first point of a new wall.
-  fireEvent.click(plan, { clientX: 550, clientY: 250 });
+  fireEvent.click(plan, clientPoint(plan, { x: 3, y: 1 }));
   expect(createWall).not.toHaveBeenCalled();
   expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
   expect(withoutLabels(plan)).toEqual([
@@ -136,13 +133,13 @@ test("W switches the wall tool on, but not in an input field; after a wall it st
   expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
 
   // From (0, 0) to (4, 0), then on from (4, 0) to (4, 3).
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
   expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
 
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 150 });
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 3 }));
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
   );
@@ -157,8 +154,8 @@ test("a wall the kernel blocks shows the kernel's message as a toast and does no
   fireEvent.click(await wallTool());
 
   // Twice the same point: a wall without length.
-  fireEvent.click(plan, { clientX: 500, clientY: 250 });
-  fireEvent.click(plan, { clientX: 500, clientY: 250 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 1 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 1 }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Die Wand wurde nicht angelegt: wall wall-001 placement.axis must have a length greater than zero in plan.",
@@ -171,7 +168,7 @@ test("the status bar shows the coordinates of the pointer in the length unit of 
   const statusbar = screen.getByRole("contentinfo");
 
   // At (1.2346, −0.5002).
-  fireEvent.pointerMove(plan, { clientX: 461.73, clientY: 325.01, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 1.2346, y: -0.5002 }), pointerId: 1 });
   expect(statusbar).toHaveTextContent("x 1.23 m · y -0.50 m");
   expect(statusbar).not.toHaveTextContent("0.24 m");
 
@@ -188,18 +185,18 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
   const plan = await openPlan(backend);
   fireEvent.click(await wallTool());
   // wall-001 from (0, 0) to (4, 0).
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 
   // 6 px right of and 5 px above the end (4, 0) of wall-001, then on to (4, 3).
-  fireEvent.click(plan, { clientX: 606, clientY: 295 });
-  fireEvent.pointerMove(plan, { clientX: 600, clientY: 150, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 4.12, y: 0.1 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 4, y: 3 }), pointerId: 1 });
   // Straight up; without Shift no direction snaps, so there is no guide line.
   expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 4, y: 0 }, end: { x: 4, y: 3 } },
   ]);
-  fireEvent.click(plan, { clientX: 600, clientY: 150 });
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 3 }));
 
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -250,21 +247,21 @@ test("a click farther than 10 px from every wall end does not snap and connects 
   const plan = await openPlan(backend);
   fireEvent.click(await wallTool());
   // wall-001 from (0, 0) to (4, 0).
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 
   // 12 px right of the end (4, 0): at (4.24, 0).
-  fireEvent.click(plan, { clientX: 612, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 4.24, y: 0 }));
   // The pointer 8 px below the start (0, 0) of wall-001: the line ends exactly there, where
   // the drawing aid shows its snap marker.
-  fireEvent.pointerMove(plan, { clientX: 400, clientY: 308, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 0, y: -0.16 }), pointerId: 1 });
   expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 4.24, y: 0 }, end: { x: 0, y: 0 } },
     { kind: "snapMarker", snap: "endpoint", point: { x: 0, y: 0 }, text: "Endpunkt" },
   ]);
   // To (4.24, 3).
-  fireEvent.click(plan, { clientX: 612, clientY: 150 });
+  fireEvent.click(plan, clientPoint(plan, { x: 4.24, y: 3 }));
 
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -281,19 +278,19 @@ test("a click within 10 px of the reference line of a wall, between its ends, sn
   const plan = await openPlan(backend);
   fireEvent.click(await wallTool());
   // wall-001 from (0, 0) to (4, 0).
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 
   // From (0.5, 3) to 6 px below the reference line of wall-001 at (1, 0), far from its ends,
   // its middle and the foot of the perpendicular („Lot“) at (0.5, 0).
-  fireEvent.click(plan, { clientX: 425, clientY: 150 });
-  fireEvent.pointerMove(plan, { clientX: 450, clientY: 306, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0.5, y: 3 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 1, y: -0.12 }), pointerId: 1 });
   expect(withoutLabels(plan)).toEqual([
     { kind: "line", start: { x: 0.5, y: 3 }, end: { x: 1, y: 0 } },
     { kind: "snapMarker", snap: "referenceLine", point: { x: 1, y: 0 }, text: "Auf Bezugslinie" },
   ]);
-  fireEvent.click(plan, { clientX: 450, clientY: 306 });
+  fireEvent.click(plan, clientPoint(plan, { x: 1, y: -0.12 }));
 
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({

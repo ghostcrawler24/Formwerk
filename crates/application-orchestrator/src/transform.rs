@@ -38,18 +38,6 @@ pub enum Transformation {
     Mirror { axis: [[f64; 2]; 2] },
 }
 
-impl Transformation {
-    /// The name of its Undo Step and the start of its message when blocked.
-    fn names(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Move { .. } => ("Verschieben", "Die Bauteile wurden nicht verschoben"),
-            Self::Rotate { .. } => ("Drehen", "Die Bauteile wurden nicht gedreht"),
-            Self::Raise { .. } => ("Erhöhen", "Die Bauteile wurden nicht erhöht"),
-            Self::Mirror { .. } => ("Spiegeln", "Die Bauteile wurden nicht gespiegelt"),
-        }
-    }
-}
-
 impl From<Transformation> for project_kernel::Transformation {
     fn from(transformation: Transformation) -> Self {
         match transformation {
@@ -88,12 +76,7 @@ impl Orchestrator {
         &mut self,
         transform: &ObjectTransform,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let (step_name, not_done) = if transform.copies > 0 {
-            ("Kopieren", "Die Bauteile wurden nicht kopiert")
-        } else {
-            transform.transformation.names()
-        };
-        self.apply(&kernel_change(transform), step_name, not_done)
+        self.apply(&kernel_change(transform))
     }
 
     /// „Multiplizieren“ (#148): a row of `transform.copies` copies of the components in one
@@ -112,7 +95,7 @@ impl Orchestrator {
         if transform.copies == 0 {
             return Err(OrchestratorError::NoCopies);
         }
-        self.apply(
+        self.apply_as(
             &kernel_change(transform),
             "Multiplizieren",
             "Die Bauteile wurden nicht multipliziert",
@@ -122,9 +105,5 @@ impl Orchestrator {
 
 /// The change „Transformieren“ of the Project Kernel for `transform`.
 fn kernel_change(transform: &ObjectTransform) -> ProjectChange {
-    ProjectChange::TransformObjects(project_kernel::ObjectTransform {
-        entity_ids: transform.entity_ids.clone(),
-        transformation: transform.transformation.into(),
-        copies: transform.copies,
-    })
+    ProjectChange::TransformObjects(transform.into())
 }

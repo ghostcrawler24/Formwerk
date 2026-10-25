@@ -1,0 +1,319 @@
+import type {
+  ObjectTransform,
+  ProjectState,
+  SceneMesh,
+  SceneWall,
+  Transformation,
+  WallEndRef,
+} from "../../BackendClient";
+import { roundCoordinate } from "../../../plan/WallPlan";
+import {
+  isIdentity,
+  timesOver,
+  transformedPoint,
+  transformWording,
+} from "../../../plan/Transformation";
+import { withoutConnections } from "../Connections";
+import {
+  changedTo,
+  entityIdsOf,
+  highestNumber,
+  invalid,
+  noChange,
+  numberedId,
+  type MockChange,
+  type MockIdNumbers,
+  type MockOutcome,
+  type MockProjectState,
+} from "../MockProject";
+import { rebuiltMesh } from "../Scene";
+import { wallParameters } from "../WallParameters";
+
+/**
+ * The name of the Undo Step of `transform` and why it is not done, like the orchestrator's:
+ * with copies `copyStep`, „Kopieren“ or „Multiplizieren“ for a row, otherwise after the
+ * transformation, e.g. „Drehen“.
+ */
+export function transformNames(
+  { transformation, copies }: ObjectTransform,
+  copyStep: "Kopieren" | "Multiplizieren",
+): { step: string; notDone: string } {
+  if (copies !== 0) {
+    return {
+      step: copyStep,
+      notDone:
+        copyStep === "Kopieren"
+          ? "Die Bauteile wurden nicht kopiert"
+          : "Die Bauteile wurden nicht multipliziert",
+    };
+  }
+  const notDone = {
+    move: "Die Bauteile wurden nicht verschoben",
+    rotate: "Die Bauteile wurden nicht gedreht",
+    raise: "Die Bauteile wurden nicht erhöht",
+    mirror: "Die Bauteile wurden nicht gespiegelt",
+  }[transformation.kind];
+  return { step: transformWording(transformation).step, notDone };
+}
+
+/**
+ * „Transformieren“ like the kernel, „Drehen“ and „Spiegeln“: the axes and meshes of the
+ * walls `entityIds` turn about the centre, x and y rounded to 1e-9 m, z stays; a connection
+ * to a wall not turned dissolves, in both walls. A rotation by a multiple of 360° changes
+ * nothing and is no Undo Step. „Spiegeln“ mirrors the axes at the line and swaps start and
+ * end, connections included. The kernel's invalid changes the UI can send are errors in its
+ * wording; the mock knows walls only by their meshes, so it has neither Subblocks nor
+ * components without an axis. „Verschieben“ moves them by the offset. „Erhöhen“ goes to
+ * {@link raiseObjects}. With `copies` ≥ 1 the walls stay and copies are made instead (see
+ * {@link withCopies}).
+ */
+export function transformObjects({
+  entityIds,
+  transformation,
+  copies,
+}: ObjectTransform): MockChange {
+  return (state, numbers) => {
+    if (transformation.kind === "raise") {
+      return raiseObjects(state, numbers, entityIds, transformation.difference, copies);
+    }
+    const { project } = state;
+    const shown = new Set(
+      project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
+    );
+    const unknown = entityIds.find((id) => !shown.has(id));
+    const { gerund } = transformWording(transformation);
+    if (entityIds.length === 0) {
+      return invalid(`invalid change: ${gerund} needs at least one 3D Object`);
+    }
+    if (unknown !== undefined) {
+      return invalid(`invalid change: ${unknown} is no 3D Object of the project`);
+    }
+    if (copies !== 0) {
+      if (transformation.kind === "mirror" && copies > 1) {
+        return invalid("invalid change: mirroring makes at most one copy");
+      }
+      return withCopies(state, numbers, entityIds, transformation, copies);
+    }
+    if (isIdentity(transformation)) {
+      return noChange();
+    }
+
+    const isTurned = (wallId: string) => entityIds.includes(wallId);
+    const point = ([x, y]: readonly number[]) => transformedPoint(transformation, x, y);
+    const changed: ProjectState = {
+      ...project,
+      scenes: project.scenes.map((scene) => ({
+        ...scene,
+        walls: scene.walls.map((wall) =>
+          transformation.kind === "mirror" && isTurned(wall.entityId)
+            ? mirroredWall(withoutConnections(wall, (partner) => !isTurned(partner.wallId)), point)
+            : isTurned(wall.entityId)
+            ? {
+                ...withoutConnections(wall, (partner) => !isTurned(partner.wallId)),
+                axis: [point(wall.axis[0]), point(wall.axis[1])],
+              }
+            : withoutConnections(wall, (partner) => isTurned(partner.wallId)),
+        ),
+        meshes: scene.meshes.map((mesh) => {
+          if (!isTurned(mesh.entityId)) {
+            return mesh;
+          }
+          if (transformation.kind === "mirror") {
+            const wall = scene.walls.find((candidate) => candidate.entityId === mesh.entityId);
+            return wall === undefined ? mesh : rebuiltMesh(mesh, mirroredWall(wall, point));
+          }
+          const positions = [...mesh.positions];
+          for (let index = 0; index + 1 < positions.length; index += 3) {
+            [positions[index], positions[index + 1]] = point([
+              positions[index],
+              positions[index + 1],
+            ]);
+          }
+          return { ...mesh, positions };
+        }),
+      })),
+    };
+    return changedTo({ ...state, project: changed });
+  };
+}
+
+/**
+ * „Erhöhen“ like the kernel: the meshes of the walls `entityIds` go up by `difference`
+ * metres (down if negative), z rounded to 1e-9 m, and their base offset changes by it; the
+ * plan and every connection stay. 0 changes nothing and is no Undo Step. With `copies` ≥ 1
+ * the walls stay and raised copies are made instead (see {@link withCopies}). The kernel's
+ * invalid changes the UI can send are errors in its wording.
+ */
+function raiseObjects(
+  state: MockProjectState,
+  numbers: MockIdNumbers,
+  entityIds: string[],
+  difference: number,
+  copies: number,
+): MockOutcome {
+  const { project } = state;
+  if (entityIds.length === 0) {
+    return invalid("invalid change: raising needs at least one 3D Object");
+  }
+  const parameters = new Map(state.parameters);
+  for (const id of entityIds) {
+    const values = wallParameters(state, id);
+    if (values === null) {
+      return invalid(`invalid change: ${id} is no 3D Object of the project`);
+    }
+    const offset = typeof values.baseOffset === "number" ? values.baseOffset : 0;
+    parameters.set(id, { ...values, baseOffset: roundCoordinate(offset + difference) });
+  }
+  if (copies !== 0) {
+    return withCopies(state, numbers, entityIds, { kind: "raise", difference }, copies);
+  }
+  if (difference === 0) {
+    return noChange();
+  }
+
+  const changed: ProjectState = {
+    ...project,
+    scenes: project.scenes.map((scene) => ({
+      ...scene,
+      meshes: scene.meshes.map((mesh) =>
+        entityIds.includes(mesh.entityId)
+          ? {
+              ...mesh,
+              positions: mesh.positions.map((value, index) =>
+                index % 3 === 2 ? roundCoordinate(value + difference) : value,
+              ),
+            }
+          : mesh,
+      ),
+    })),
+  };
+  return changedTo({ ...state, project: changed, parameters });
+}
+
+/**
+ * The copies of „Transformieren“ like the kernel (#147): `copies` rounds of copies of the
+ * walls `entityIds` in the open project, round `i` with `transformation` applied `i` times,
+ * each copy with the next wall ID, round by round in the order of `entityIds`. Connections
+ * among the originals go over to the copies of the same round, every other one is left out.
+ * The originals stay as they are.
+ */
+function withCopies(
+  state: MockProjectState,
+  numbers: MockIdNumbers,
+  entityIds: readonly string[],
+  transformation: Transformation,
+  copies: number,
+): MockOutcome {
+  const { project } = state;
+  let wallNumber = highestNumber(entityIdsOf(project), "wall", numbers.wall);
+  const rounds = Array.from({ length: copies }, (_, index) => ({
+    step: timesOver(transformation, index + 1),
+    renamed: new Map(
+      entityIds.map((id) => {
+        wallNumber += 1;
+        return [id, numberedId("wall", wallNumber)] as const;
+      }),
+    ),
+  }));
+  const changed: ProjectState = {
+    ...project,
+    scenes: project.scenes.map((scene) => {
+      const walls: SceneWall[] = [];
+      const meshes: SceneMesh[] = [];
+      for (const { step, renamed } of rounds) {
+        const rename = (ends: readonly WallEndRef[]) =>
+          ends.flatMap(({ wallId, end }) => {
+            const copied = renamed.get(wallId);
+            return copied === undefined ? [] : [{ wallId: copied, end }];
+          });
+        for (const wall of scene.walls) {
+          const id = renamed.get(wall.entityId);
+          if (id === undefined) {
+            continue;
+          }
+          const copy = transformedWall(wall, step);
+          walls.push({
+            ...copy,
+            entityId: id,
+            connections: {
+              start: rename(copy.connections.start),
+              end: rename(copy.connections.end),
+            },
+          });
+          const mesh = scene.meshes.find((candidate) => candidate.entityId === wall.entityId);
+          if (mesh !== undefined) {
+            meshes.push({ ...transformedMesh(mesh, wall, step), entityId: id });
+          }
+        }
+      }
+      return {
+        ...scene,
+        walls: [...scene.walls, ...walls],
+        meshes: [...scene.meshes, ...meshes],
+      };
+    }),
+  };
+  return changedTo({ ...state, project: changed }, { numbers: { wall: wallNumber } });
+}
+
+/** `wall` gone through `transformation` like the kernel does it, its connections as they are. */
+function transformedWall(wall: SceneWall, transformation: Transformation): SceneWall {
+  if (transformation.kind === "raise") {
+    // The plan stays.
+    return wall;
+  }
+  const point = ([x, y]: readonly number[]) => transformedPoint(transformation, x, y);
+  return transformation.kind === "mirror"
+    ? mirroredWall(wall, point)
+    : { ...wall, axis: [point(wall.axis[0]), point(wall.axis[1])] };
+}
+
+/** The display mesh `mesh` of `wall` gone through `transformation`. */
+function transformedMesh(
+  mesh: SceneMesh,
+  wall: SceneWall,
+  transformation: Transformation,
+): SceneMesh {
+  if (transformation.kind === "mirror") {
+    return rebuiltMesh(mesh, transformedWall(wall, transformation));
+  }
+  if (transformation.kind === "raise") {
+    return {
+      ...mesh,
+      positions: mesh.positions.map((value, index) =>
+        index % 3 === 2 ? roundCoordinate(value + transformation.difference) : value,
+      ),
+    };
+  }
+  const positions = [...mesh.positions];
+  for (let index = 0; index + 1 < positions.length; index += 3) {
+    [positions[index], positions[index + 1]] = transformedPoint(
+      transformation,
+      positions[index],
+      positions[index + 1],
+    );
+  }
+  return { ...mesh, positions };
+}
+
+/**
+ * `wall` mirrored like the kernel does it: its axis points taken by `point`, start and end
+ * swapped, and so its connections at the start and at the end; every partner left is
+ * mirrored too, so each names the other end.
+ */
+function mirroredWall(
+  wall: SceneWall,
+  point: (xy: readonly number[]) => [number, number],
+): SceneWall {
+  const swapped = (partners: readonly WallEndRef[]): WallEndRef[] =>
+    partners.map((partner) => ({ ...partner, end: partner.end === "start" ? "end" : "start" }));
+  return {
+    ...wall,
+    axis: [point(wall.axis[1]), point(wall.axis[0])],
+    connections: {
+      ...wall.connections,
+      start: swapped(wall.connections.end),
+      end: swapped(wall.connections.start),
+    },
+  };
+}

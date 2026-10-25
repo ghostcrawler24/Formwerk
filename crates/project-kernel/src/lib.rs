@@ -5,11 +5,15 @@ use std::path::Path;
 mod ai_access;
 mod axis_arc;
 mod cad_attribute_change;
+mod cad_attribute_table;
 mod cad_attributes;
 mod cad_validation;
 mod change_application;
+mod change_description;
 mod change_summary;
+mod component;
 mod component_copies;
+mod component_kind;
 mod component_list;
 mod connection;
 mod corner_join;
@@ -18,6 +22,7 @@ mod creation;
 mod criteria;
 mod deletion;
 mod derivation;
+mod derived_outputs;
 mod general_material;
 mod hatch_orientation;
 mod id_counters;
@@ -27,8 +32,10 @@ mod line_types;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
+mod parameter_schema;
 mod pen_sets;
 mod plan_attributes;
+pub mod plane;
 mod project_settings;
 mod provenance;
 mod reference_side_switch;
@@ -61,18 +68,25 @@ pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewWall, ProjectChange,
     apply_change, apply_change_from, check_change,
 };
+pub use change_description::ChangeDescription;
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,
 };
+pub use component::wall::fields::wall_fields;
+pub use component::{ComponentModule, component_module};
+pub use component_kind::ComponentKind;
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
 pub use creation::create_project;
 pub use criteria::{Criterion, select_by_criteria};
 pub use derivation::{
-    BoundingBox, DerivedOutputKind, DerivedOutputMetadata, DerivedProjectOutputs, Emission,
-    GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary, ReferenceSide, Surface,
-    WallLayer, WallParameters, derive_project_outputs, derive_surfaces, derive_wall_parameters,
+    DerivedOutputKind, DerivedOutputMetadata, Emission, ReferenceSide, Surface, WallLayer,
+    WallParameters, derive_surfaces, derive_wall_parameters,
+};
+pub use derived_outputs::{
+    BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
+    QuantitySummary, derive_project_outputs,
 };
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
@@ -81,6 +95,7 @@ pub use object_parameters::{
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
     check_tool_setting, object_parameters, parameter_list, tool_standard_values,
 };
+pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,
     derive_hatch_patterns, derive_pens,

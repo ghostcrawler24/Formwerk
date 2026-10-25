@@ -64,10 +64,11 @@ impl Orchestrator {
                 self.plan_pen_sets.chosen.remove(storey_id);
             }
         }
-        project.scenes = self.wall_meshes.scenes(
+        project.scenes = self.mesh_cache.scenes(
             self.geometry_engine.as_ref(),
             &project.snapshot,
             &self.plan_pen_sets,
+            &self.component_sources,
         );
         Ok(ProjectState::of(project, &self.history))
     }

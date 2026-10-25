@@ -1,21 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { previewContent, type AttributePreview, type PreviewHatch } from "../src/preview";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 // The previews in the lists to choose from (#186): what each shows, as data.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -34,7 +29,15 @@ function musterhaus(): ProjectState {
 }
 
 /** On wall-001, away from its snap points. */
-const ON_WALL_001 = { clientX: 300, clientY: 522 };
+const ON_WALL_001: Metres = { x: 1.325, y: 0 };
+
+/** The middle of the view in {@link musterhaus}: the middle of the walls. */
+const CENTRE: Metres = { x: 2, y: 1.5 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhaus}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -53,9 +56,9 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 
 /** Opens the settings of wall-001 with a double click; the dialog once its fields are there. */
 async function wallSettings(plan: HTMLElement): Promise<HTMLElement> {
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.dblClick(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.dblClick(plan, at(plan, ON_WALL_001));
   const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
   await within(dialog).findByRole("textbox", { name: "Höhe (m)" });
   return dialog;
@@ -354,7 +357,7 @@ test("the Werkzeug-Voreinstellungen preview the Building Material of the next wa
 test("the field „Aufbau“ of the infobox previews the Assemblies like the settings dialog, and a choice in its list goes to the core as before", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
   const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
   fireEvent.change(await within(dialog).findByRole("combobox", { name: "Dicke oder Aufbau" }), {

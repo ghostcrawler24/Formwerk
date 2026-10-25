@@ -1,0 +1,298 @@
+//! Paritäts-Seam (ADR 0001): changes of the wall, of the CAD Attributes and the messages of
+//! the kernel's validation, played at Seam B in a new project and kept as Golden Files in
+//! `app/tests/parity/`, which `app/tests/parity.test.ts` plays against the mock. Each test is
+//! one file; see `support::parity` for what it holds and how to write it anew.
+
+use serde_json::json;
+
+mod support;
+use support::parity::{call, check_parity};
+
+/// A wall of the wall tool on the ground Storey from `start` to `end`, connected to nothing,
+/// as the UI sends it.
+fn wall(start: [f64; 2], end: [f64; 2]) -> serde_json::Value {
+    json!({
+        "baseStorey": "storey-ground",
+        "start": start,
+        "end": end,
+        "parameters": [
+            { "key": "height", "value": 2.8 },
+            { "key": "thickness", "value": 0.24 },
+        ],
+    })
+}
+
+/// `wall` with the connections `connections`.
+fn connected(mut wall: serde_json::Value, connections: serde_json::Value) -> serde_json::Value {
+    wall["connections"] = connections;
+    wall
+}
+
+#[test]
+fn wand_anlegen() {
+    check_parity(
+        "wand-anlegen",
+        "„Wand anlegen“: eine Wand, eine ohne Länge und eine an eine fehlende Wand geknüpfte \
+         (Meldungen der Prüfung), dann Rückgängig und Wiederholen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([1.0, 1.0], [1.0, 1.0])])),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([0.0, 2.0], [4.0, 2.0]),
+                    json!({ "start": [{ "wallId": "wall-009", "end": "end" }], "end": [] }),
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn versetzen() {
+    check_parity(
+        "versetzen",
+        "„Versetzen“: eine Wand um 0,5 m, die verknüpfte Wand geht an der Ecke mit; dann eine \
+         fehlende Wand (Fehler).",
+        &[
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 0.0], [4.0, 0.0]), wall([4.0, 0.0], [4.0, 3.0])],
+                    "open"
+                ]),
+            ),
+            call("offsetWall", json!(["wall-001", 0.5])),
+            call("offsetWall", json!(["wall-009", 0.5])),
+        ],
+    );
+}
+
+#[test]
+fn waende_anlegen() {
+    check_parity(
+        "waende-anlegen",
+        "„Wände anlegen“: ein offener Zug aus zwei Wänden, an der Ecke verknüpft, und ein \
+         geschlossener Zug aus zwei Wänden (Fehler des Kernels).",
+        &[
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 0.0], [4.0, 0.0]), wall([4.0, 0.0], [4.0, 3.0])],
+                    "open"
+                ]),
+            ),
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 5.0], [4.0, 5.0]), wall([4.0, 5.0], [0.0, 5.0])],
+                    "closed"
+                ]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn verschieben() {
+    check_parity(
+        "verschieben",
+        "„Verschieben“ einer Wand von zweien, dann eines fehlenden Bauteils (Fehler).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("moveObjects", json!([["wall-001"], [1.0, 0.5]])),
+            call("moveObjects", json!([["wall-007"], [1.0, 0.5]])),
+        ],
+    );
+}
+
+#[test]
+fn ecke_verschieben() {
+    check_parity(
+        "ecke-verschieben",
+        "„Ecke verschieben“: das Ende einer Wand an eine neue Stelle, die verknüpfte Wand geht \
+         mit; dann auf den Anfang derselben Wand (Wand ohne Länge, Meldung der Prüfung).",
+        &[
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 0.0], [4.0, 0.0]), wall([4.0, 0.0], [4.0, 3.0])],
+                    "open"
+                ]),
+            ),
+            call(
+                "moveCorner",
+                json!([{ "corner": { "wallId": "wall-001", "end": "end" }, "target": [5.0, 1.0] }]),
+            ),
+            call(
+                "moveCorner",
+                json!([{ "corner": { "wallId": "wall-001", "end": "end" }, "target": [0.0, 0.0] }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn drehen() {
+    check_parity(
+        "drehen",
+        "„Drehen“ einer Wand um 90° um ihren Anfang, dann einer Kopie um 45°.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["wall-001"],
+                    "transformation": { "kind": "rotate", "centre": [0.0, 0.0], "angle": 90.0 },
+                    "copies": 0,
+                }]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["wall-001"],
+                    "transformation": { "kind": "rotate", "centre": [1.0, 1.0], "angle": 45.0 },
+                    "copies": 1,
+                }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn teilen() {
+    check_parity(
+        "teilen",
+        "„Wand teilen“: eine Wand an einem Punkt ihrer Achse, der neben die Achse geht; dann an \
+         ihrem Anfang (Fehler).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "splitWall",
+                json!([{ "wallId": "wall-001", "distance": 1.5, "target": [1.5, 1.0] }]),
+            ),
+            call(
+                "splitWall",
+                json!([{ "wallId": "wall-001", "distance": 0.0, "target": [0.0, 1.0] }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn stutzen() {
+    check_parity(
+        "stutzen",
+        "„Stutzen“: der Überstand einer Wand hinter einer kreuzenden; dann eine Wand, die keine \
+         andere kreuzt (Fehler des Kernels).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([3.0, -1.0], [3.0, 1.0])])),
+            call(
+                "trimWall",
+                json!([{ "wallId": "wall-001", "point": [3.5, 0.0] }]),
+            ),
+            call("createWall", json!([wall([0.0, 5.0], [4.0, 5.0])])),
+            call(
+                "trimWall",
+                json!([{ "wallId": "wall-003", "point": [2.0, 5.0] }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn anpassen() {
+    check_parity(
+        "anpassen",
+        "„Anpassen“: eine zu kurze und eine zu lange Wand bis an die Ziel-Wand, dann eine \
+         parallele (Hinweis, keine Änderung).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [0.0, 4.0])])),
+            call("createWall", json!([wall([1.0, 1.0], [3.0, 1.0])])),
+            call("createWall", json!([wall([6.0, 3.0], [-1.0, 3.0])])),
+            call("createWall", json!([wall([5.0, 0.0], [5.0, 4.0])])),
+            call(
+                "adjustWalls",
+                json!([{ "wallIds": ["wall-002", "wall-003"], "targetWall": "wall-001" }]),
+            ),
+            call(
+                "adjustWalls",
+                json!([{ "wallIds": ["wall-004"], "targetWall": "wall-001" }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn kruemmen() {
+    check_parity(
+        "kruemmen",
+        "„Kante krümmen“: eine Wand durch einen Punkt neben ihrer Mitte, dann wieder gerade.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "curveWall",
+                json!([{ "wallId": "wall-001", "through": [2.0, 1.0] }]),
+            ),
+            call(
+                "curveWall",
+                json!([{ "wallId": "wall-001", "through": [2.0, 0.0] }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn attribute_aendern() {
+    check_parity(
+        "attribute-aendern",
+        "„Attribute ändern“: ein neuer Layer, der Layer der Wände gesperrt (eigener Undo Step), \
+         dann eine Wand auf ihm (Meldung der Prüfung), der neue Layer umbenannt und mit einem \
+         ungültigen Wert (Meldung der Prüfung).",
+        &[
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "layer",
+                    "settings": [
+                        { "key": "name", "value": "Tragwerk" },
+                        { "key": "visible", "value": true },
+                    ],
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([
+                    [{
+                        "action": "change",
+                        "id": "layer-001",
+                        "settings": [{ "key": "locked", "value": true }],
+                    }],
+                    "Layer sperren",
+                ]),
+            ),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "layer-002",
+                    "settings": [{ "key": "name", "value": "Tragende Wände" }],
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "layer-002",
+                    "settings": [{ "key": "visible", "value": "ja" }],
+                }]]),
+            ),
+        ],
+    );
+}

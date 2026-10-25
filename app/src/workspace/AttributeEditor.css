@@ -1,0 +1,38 @@
+/* Wider than the other attribute editors, so that the fields fit beside the grid. */
+.dialog:has(.attribute-form .table-grid) {
+  width: 860px;
+}
+
+.attribute-total {
+  margin: 8px 0 0;
+}
+
+/* The attribute editor: the list of entries with search and buttons on the left, the
+   parameter list of the chosen entry on the right. The chosen entry is filled in the accent
+   colour, like a pressed button; how often an entry is used stands at its right. */
+.dialog:has(.attribute-form) {
+  width: 600px;
+}
+
+.attribute-editor {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+}
+
+.attribute-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.attribute-usages {
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.attribute-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

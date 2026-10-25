@@ -1,0 +1,87 @@
+/* Bauteil-Liste (#224): die Bauteile nach Geschoss (oder Auswahl) mit den Subblöcken
+   eingerückt unter ihrem Host. */
+.component-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 8px 12px;
+  font-size: 12px;
+}
+
+.component-list-placement {
+  align-self: flex-end;
+}
+
+.component-list-placement[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.component-list-heading {
+  margin: 4px 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dim);
+}
+
+.component-list-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.component-list-subblocks {
+  padding-left: 16px;
+}
+
+.component-list-row {
+  display: block;
+  width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.component-list-row:hover {
+  background: var(--panel2);
+}
+
+.component-list-row[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Schloss der Bauteil-Liste (#225): sperrt das Bauteil nur für die KI, rechts neben der Zeile. */
+.component-list-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: center;
+}
+
+.component-list-lock {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  opacity: 0.45;
+  cursor: pointer;
+}
+
+.component-list-lock[aria-pressed="true"] {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.component-list-lock:hover {
+  border-color: var(--line);
+}

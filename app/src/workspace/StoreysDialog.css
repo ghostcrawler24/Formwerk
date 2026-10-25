@@ -1,0 +1,67 @@
+/* Popup „Geschosse“: the buttons for inserting and deleting above the list, a row per Storey
+   with the column heads of the panel „Prüfung“ and fields for name and elevation, the
+   elevation in mono type like the coordinates of the status bar. The marked row is filled
+   in the accent colour, like a pressed button. */
+.dialog:has(.storeys-form) {
+  width: 400px;
+}
+
+.storeys-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.storeys-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.storeys-table th,
+.storeys-table td {
+  padding: 5px 8px;
+  text-align: left;
+}
+
+.storeys-table th {
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+/* The text of a field lines up with its column head. */
+.storeys-table td {
+  padding: 3px 0;
+}
+
+.storeys-table td + td {
+  padding-left: 8px;
+}
+
+.storeys-table th:not(:first-child),
+.storeys-table .storeys-metres {
+  text-align: right;
+}
+
+.storeys-metres {
+  font-family: var(--mono);
+}
+
+.storeys-row {
+  cursor: default;
+}
+
+.storeys-row[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.storeys-row:focus-visible {
+  outline: 2px solid var(--accent-dim);
+  outline-offset: -2px;
+}

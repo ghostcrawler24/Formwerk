@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
@@ -10,6 +10,7 @@ import {
   type MockAttributeEntry,
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -20,12 +21,6 @@ import { findToolButton } from "./shellButtons";
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -64,8 +59,16 @@ function musterhausBackend(layers: MockAttributeEntry[] = LAYERS): MockBackendCl
 }
 
 /** On the bodies, about 6 px beside the axes, so off the reference lines. */
-const ON_WALL_001 = { clientX: 400, clientY: 528 };
-const ON_WALL_002 = { clientX: 400, clientY: 84 };
+const ON_WALL_001: Metres = { x: 2, y: -0.04 };
+const ON_WALL_002: Metres = { x: 2, y: 2.96 };
+
+/** The middle of the view in {@link musterhaus}: the middle of the two walls. */
+const CENTRE: Metres = { x: 2, y: 1.5 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhaus}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -99,7 +102,7 @@ test("the menu of a wall ends with the layer entries; „Layer ausblenden“ hid
   const change = vi.spyOn(backend, "changeCadAttributes");
   const plan = await openPlan(backend);
 
-  const menu = await rightClick(plan, ON_WALL_001);
+  const menu = await rightClick(plan, at(plan, ON_WALL_001));
 
   expect(labels(menu)).toEqual([
     "Löschen",
@@ -144,11 +147,11 @@ test("a right click on a wall of a locked layer keeps the selection and shows on
   await waitFor(() =>
     expect(undoButton()).toHaveAttribute("title", "Rückgängig: Layer ändern (Strg+Z)"),
   );
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   change.mockClear();
 
-  const menu = await rightClick(plan, ON_WALL_002);
+  const menu = await rightClick(plan, at(plan, ON_WALL_002));
 
   expect(labels(menu)).toEqual([
     "Layer ausblenden",
@@ -167,7 +170,7 @@ test("a right click on a wall of a locked layer keeps the selection and shows on
     [{ action: "change", id: "layer-002", settings: [{ key: "locked", value: false }] }],
     "Layer entsperren",
   );
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
 });
 
@@ -176,7 +179,7 @@ test("„Layer sperren“ locks the layer of the wall as the Undo Step of that n
   const change = vi.spyOn(backend, "changeCadAttributes");
   const plan = await openPlan(backend);
 
-  const menu = await rightClick(plan, ON_WALL_002);
+  const menu = await rightClick(plan, at(plan, ON_WALL_002));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Layer sperren" }));
 
@@ -190,7 +193,7 @@ test("„Layer sperren“ locks the layer of the wall as the Undo Step of that n
   await waitFor(() =>
     expect(undoButton()).toHaveAttribute("title", "Rückgängig: Layer sperren (Strg+Z)"),
   );
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
 });
 
@@ -201,7 +204,7 @@ test("„Alle anderen Layer ausblenden“ hides every other layer shown in one c
   // wall-002 on „Stützen“.
   await backend.changeObjectParameters(["wall-002"], [{ key: "layerRef", value: "layer-002" }]);
 
-  const menu = await rightClick(plan, ON_WALL_001);
+  const menu = await rightClick(plan, at(plan, ON_WALL_001));
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Alle anderen Layer ausblenden" }));
 
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));

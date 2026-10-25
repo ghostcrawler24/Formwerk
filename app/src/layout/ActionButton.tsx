@@ -3,8 +3,9 @@ import { useCallback, useId, useRef, useState } from "react";
 import type { Action, ActionItem } from "./contract";
 import { Icon } from "./icons";
 import { ariaKeyShortcuts } from "./keyShortcuts";
-import { useLayoutContract, usePanelShown } from "./LayoutContractProvider";
 import { useDismiss } from "./useDismiss";
+import "./ActionButton.css";
+import "./TopbarMenu.css";
 
 /**
  * The button of a command ({@link Action}) in the topbar (#207): its `icon` as a 16 px symbol
@@ -17,15 +18,6 @@ import { useDismiss } from "./useDismiss";
  * click elsewhere (see {@link useDismiss}).
  */
 export function ActionButton({ action }: { action: Action }) {
-  const contract = useLayoutContract();
-  const panelShown = usePanelShown(action.panel ?? "");
-  // The switch of a panel (#205): pressed while the panel is shown, a click hides or shows it.
-  const panel = action.panel;
-  const pressed = panel === undefined ? action.pressed : panelShown;
-  const run =
-    panel === undefined
-      ? action.run
-      : () => (panelShown ? contract.hidePanel(panel) : contract.showPanel(panel));
   const button = (
     <button
       type="button"
@@ -33,9 +25,9 @@ export function ActionButton({ action }: { action: Action }) {
       aria-label={action.icon === undefined ? undefined : action.label}
       title={action.title}
       aria-keyshortcuts={ariaKeyShortcuts(action.title)}
-      aria-pressed={pressed}
+      aria-pressed={action.pressed}
       disabled={action.disabled}
-      onClick={run}
+      onClick={action.run}
       onDoubleClick={action.doubleRun}
     >
       {action.icon === undefined ? action.label : <Icon name={action.icon} size={16} />}

@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 /*
  * Die Arbeitsumgebung (#117): der Dialog „Arbeitsumgebung“ im Menü Einstellungen stellt den
@@ -13,11 +14,8 @@ import { findToolButton, toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -43,7 +41,7 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** 15 px straight below the start (0, 0) of wall-001, so 15 px from its end and its line. */
-const BELOW_START_OF_WALL_001 = { clientX: 80, clientY: 315, pointerId: 1 };
+const BELOW_START_OF_WALL_001 = { x: 0, y: -0.09375 };
 
 /** Every method of the backend called after this, in order. */
 function watchBackend(backend: MockBackendClient): () => string[] {
@@ -88,7 +86,7 @@ test("with the snap radius at 20 px in „Arbeitsumgebung“, the wall tool snap
   const plan = await openPlan(musterhausBackend());
   fireEvent.click(toolButton("Wand"));
 
-  fireEvent.pointerMove(plan, BELOW_START_OF_WALL_001);
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, BELOW_START_OF_WALL_001, PLAN_CENTRE), pointerId: 1 });
   expect(markers(plan)).toEqual([]);
 
   const dialog = await openWorkEnvironment();
@@ -99,7 +97,7 @@ test("with the snap radius at 20 px in „Arbeitsumgebung“, the wall tool snap
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
   expect(screen.queryByRole("dialog", { name: "Arbeitsumgebung" })).toBeNull();
 
-  fireEvent.pointerMove(plan, BELOW_START_OF_WALL_001);
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, BELOW_START_OF_WALL_001, PLAN_CENTRE), pointerId: 1 });
   expect(markers(plan)).toEqual([
     expect.objectContaining({ kind: "snapMarker", snap: "endpoint", point: { x: 0, y: 0 } }),
   ]);
@@ -122,7 +120,7 @@ test("a snap radius of „0“ or „abc“ marks the field and greys out OK; no
 
   // Still 10 px: from 15 px, the wall tool does not snap onto the wall end.
   fireEvent.click(toolButton("Wand"));
-  fireEvent.pointerMove(plan, BELOW_START_OF_WALL_001);
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, BELOW_START_OF_WALL_001, PLAN_CENTRE), pointerId: 1 });
   expect(markers(plan)).toEqual([]);
   const reopened = await openWorkEnvironment();
   expect(within(reopened).getByRole("textbox", { name: "Fangradius (px)" })).toHaveValue("10");

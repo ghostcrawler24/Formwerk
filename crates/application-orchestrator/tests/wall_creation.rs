@@ -6,7 +6,7 @@ use application_orchestrator::{
 };
 
 mod support;
-use support::{ProjectFixture, UserDataFolder, orchestrator};
+use support::{ProjectFixture, UserDataFolder, orchestrator, wall_from};
 
 #[test]
 fn creating_a_wall_in_a_new_project_writes_its_object_record_and_leaves_no_diagnostics() {
@@ -246,18 +246,4 @@ fn a_wall_whose_end_lies_on_the_body_of_another_is_connected_as_t_and_ends_at_it
         "{:?}",
         outline.points
     );
-}
-
-/// A wall on the ground Storey of a new project with the wall tool's start values.
-fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
-    NewWall {
-        base_storey: "storey-ground".to_string(),
-        start,
-        end,
-        parameters: vec![
-            application_orchestrator::ParameterSetting::number("height", 2.8),
-            application_orchestrator::ParameterSetting::number("thickness", 0.24),
-        ],
-        connections: Default::default(),
-    }
 }

@@ -32,39 +32,19 @@
 use std::cmp::Ordering;
 use std::f64::consts::{PI, TAU};
 
-use crate::{LayerKind, Profile, Segment, WallBody, WallEnd, WallTee};
+// The tolerance of plan math also is the largest distance between the two end points of a
+// corner, the smallest sine of the angle between the two walls, and the distance (metres)
+// within which points count as the same.
+use project_kernel::plane::{
+    Circle, Line, TOLERANCE, add, circle_crossings, distance, dot, line_circle_crossings,
+    line_crossing, scale, sub,
+};
 
-/// Largest distance between the two end points of a corner, smallest sine of the angle
-/// between the two walls, and the distance (metres) within which points count as the same.
-const TOLERANCE: f64 = 1e-9;
+use crate::{LayerKind, Profile, Segment, WallBody, WallEnd, WallTee};
 
 /// Distance (metres) within which two corners of a path count as one; below the smallest
 /// segment an engine builds.
 const SAME_POINT: f64 = 1e-7;
-
-fn add(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
-    [a[0] + b[0], a[1] + b[1]]
-}
-
-fn sub(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
-    [a[0] - b[0], a[1] - b[1]]
-}
-
-fn scale(a: [f64; 2], factor: f64) -> [f64; 2] {
-    [a[0] * factor, a[1] * factor]
-}
-
-fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {
-    a[0] * b[0] + a[1] * b[1]
-}
-
-fn cross(a: [f64; 2], b: [f64; 2]) -> f64 {
-    a[0] * b[1] - a[1] * b[0]
-}
-
-fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
-}
 
 /// A face of a wall, or the mitre, continued without end: a line or a circle in plan.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,7 +71,7 @@ impl Curve {
 
     /// Where the curve crosses `other`, the crossing nearest `near` if there are two.
     fn meet(self, other: Self, near: [f64; 2]) -> Option<[f64; 2]> {
-        let nearest = |a: [f64; 2], b: [f64; 2]| {
+        let nearest = |[a, b]: [[f64; 2]; 2]| {
             if distance(a, near) <= distance(b, near) {
                 a
             } else {
@@ -108,24 +88,20 @@ impl Curve {
                     point: q,
                     direction: e,
                 },
-            ) => {
-                let denominator = cross(d, e);
-                (denominator.abs() > TOLERANCE)
-                    .then(|| add(p, scale(d, cross(sub(q, p), e) / denominator)))
-            }
+            ) => line_crossing(
+                Line {
+                    point: p,
+                    direction: d,
+                },
+                Line {
+                    point: q,
+                    direction: e,
+                },
+            ),
             (Self::Line { point, direction }, Self::Circle { centre, radius })
             | (Self::Circle { centre, radius }, Self::Line { point, direction }) => {
-                let offset = sub(point, centre);
-                let half = dot(offset, direction);
-                let discriminant = half * half - (dot(offset, offset) - radius * radius);
-                if discriminant < -TOLERANCE {
-                    return None;
-                }
-                let root = discriminant.max(0.0).sqrt();
-                Some(nearest(
-                    add(point, scale(direction, -half + root)),
-                    add(point, scale(direction, -half - root)),
-                ))
+                line_circle_crossings(Line { point, direction }, Circle { centre, radius })
+                    .map(nearest)
             }
             (
                 Self::Circle {
@@ -136,25 +112,17 @@ impl Curve {
                     centre: k,
                     radius: s,
                 },
-            ) => {
-                let gap = distance(c, k);
-                if gap < TOLERANCE {
-                    return None;
-                }
-                let along = (r * r - s * s + gap * gap) / (2.0 * gap);
-                let height_squared = r * r - along * along;
-                if height_squared < -TOLERANCE {
-                    return None;
-                }
-                let height = height_squared.max(0.0).sqrt();
-                let unit = scale(sub(k, c), 1.0 / gap);
-                let foot = add(c, scale(unit, along));
-                let across = [-unit[1], unit[0]];
-                Some(nearest(
-                    add(foot, scale(across, height)),
-                    add(foot, scale(across, -height)),
-                ))
-            }
+            ) => circle_crossings(
+                Circle {
+                    centre: c,
+                    radius: r,
+                },
+                Circle {
+                    centre: k,
+                    radius: s,
+                },
+            )
+            .map(nearest),
         }
     }
 

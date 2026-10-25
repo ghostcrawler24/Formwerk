@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import "./Toast.css";
 
 /**
  * How long a toast stays. Longer than the template's 2.6 s: the messages of the core often

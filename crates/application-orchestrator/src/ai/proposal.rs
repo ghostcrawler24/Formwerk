@@ -11,7 +11,6 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::schema::json_schema;
-use crate::tool_presets::new_wall_parameters;
 use crate::{
     CornerMove, NewWall, ObjectTransform, ParameterSetting, StoreyEntry, WallAdjust, WallChain,
     WallCurve, WallSplit, WallTrim,
@@ -130,60 +129,27 @@ pub(crate) fn read(arguments: &Value) -> Result<ProposalInput, String> {
 }
 
 impl ProposedChange {
-    /// Its name for the user, the name of its command, e.g. „Wand anlegen“.
-    pub(crate) fn title(&self) -> &'static str {
-        match self {
-            Self::CreateWall(_) => "Wand anlegen",
-            Self::CreateWalls { .. } => "Wände anlegen",
-            Self::MoveObjects { .. } => "Verschieben",
-            Self::MoveCorner(_) => "Ecke verschieben",
-            Self::SplitWall(_) => "Wand teilen",
-            Self::DeleteObjects { .. } => "Löschen",
-            Self::ChangeObjectParameters { .. } => "Einstellungen ändern",
-            Self::JoinCorners { .. } => "Schnittpunkt",
-            Self::SwitchReferenceSides { .. } => "Bezugsseite ändern",
-            Self::OffsetWall { .. } => "Versetzen",
-            Self::MoveToStoreys { copy: false, .. } => "Auf Geschoss verschieben",
-            Self::MoveToStoreys { copy: true, .. } => "Auf Geschoss kopieren",
-            Self::TransformObjects(transform) if transform.copies > 0 => "Kopieren",
-            Self::TransformObjects(_) => "Transformieren",
-            Self::TrimWall(_) => "Stutzen",
-            Self::SplitObjects { .. } => "Teilen",
-            Self::CurveWall(_) => "Kante krümmen",
-            Self::AdjustWalls(_) => "Anpassen",
-            Self::ChangeStoreys { .. } => "Geschosse ändern",
-        }
-    }
-
     /// The change of the Project Kernel for it on the project `snapshot`. The parameters of
     /// a new wall fall back like those of „Wand anlegen“ where `snapshot` lacks a reference.
+    /// Its name for the user is the title of the kernel's description of that change
+    /// ([`ProjectChange::describe`]), the name of its command, e.g. „Wand anlegen“.
     pub(crate) fn kernel_change(&self, snapshot: &ProjectSnapshot) -> ProjectChange {
         let ids = <[String]>::to_vec;
         match self {
-            Self::CreateWall(wall) => ProjectChange::CreateWall(new_wall(snapshot, wall)),
+            Self::CreateWall(wall) => ProjectChange::CreateWall(wall.for_kernel(snapshot).0),
             Self::CreateWalls { walls, chain } => ProjectChange::CreateWalls {
-                walls: walls.iter().map(|wall| new_wall(snapshot, wall)).collect(),
+                walls: walls
+                    .iter()
+                    .map(|wall| wall.for_kernel(snapshot).0)
+                    .collect(),
                 chain: (*chain).into(),
             },
             Self::MoveObjects { entity_ids, offset } => ProjectChange::MoveObjects {
                 entity_ids: ids(entity_ids),
                 offset: *offset,
             },
-            Self::MoveCorner(corner_move) => {
-                ProjectChange::MoveCorner(project_kernel::CornerMove {
-                    corner: (&corner_move.corner).into(),
-                    target: corner_move.target,
-                    connections: corner_move.connections.iter().map(Into::into).collect(),
-                    bodies: corner_move.bodies.clone(),
-                    staying: corner_move.staying.clone(),
-                })
-            }
-            Self::SplitWall(split) => ProjectChange::SplitWall(project_kernel::WallSplit {
-                wall_id: split.wall_id.clone(),
-                distance: split.distance,
-                target: split.target,
-                connections: split.connections.iter().map(Into::into).collect(),
-            }),
+            Self::MoveCorner(corner_move) => ProjectChange::MoveCorner(corner_move.into()),
+            Self::SplitWall(split) => ProjectChange::SplitWall(split.into()),
             Self::DeleteObjects { entity_ids } => ProjectChange::DeleteObjects(ids(entity_ids)),
             Self::ChangeObjectParameters {
                 entity_ids,
@@ -209,52 +175,17 @@ impl ProposedChange {
                 storeys: ids(storeys),
                 copy: *copy,
             },
-            Self::TransformObjects(transform) => {
-                ProjectChange::TransformObjects(project_kernel::ObjectTransform {
-                    entity_ids: ids(&transform.entity_ids),
-                    transformation: transform.transformation.into(),
-                    copies: transform.copies,
-                })
-            }
-            Self::TrimWall(trim) => ProjectChange::TrimWall(project_kernel::WallTrim {
-                wall_id: trim.wall_id.clone(),
-                point: trim.point,
-            }),
+            Self::TransformObjects(transform) => ProjectChange::TransformObjects(transform.into()),
+            Self::TrimWall(trim) => ProjectChange::TrimWall(trim.into()),
             Self::SplitObjects { entity_ids, line } => ProjectChange::SplitObjects {
                 entity_ids: ids(entity_ids),
                 line: *line,
             },
-            Self::CurveWall(curve) => ProjectChange::CurveWall(project_kernel::WallCurve {
-                wall_id: curve.wall_id.clone(),
-                through: curve.through,
-            }),
-            Self::AdjustWalls(adjust) => ProjectChange::AdjustWalls(project_kernel::WallAdjust {
-                wall_ids: ids(&adjust.wall_ids),
-                target_wall: adjust.target_wall.clone(),
-            }),
-            Self::ChangeStoreys { storeys } => ProjectChange::ChangeStoreys(
-                storeys
-                    .iter()
-                    .map(|storey| project_kernel::StoreyEntry {
-                        id: storey.id.clone(),
-                        name: storey.name.clone(),
-                        elevation: storey.elevation,
-                        height: storey.height,
-                    })
-                    .collect(),
-            ),
+            Self::CurveWall(curve) => ProjectChange::CurveWall(curve.into()),
+            Self::AdjustWalls(adjust) => ProjectChange::AdjustWalls(adjust.into()),
+            Self::ChangeStoreys { storeys } => {
+                ProjectChange::ChangeStoreys(storeys.iter().map(Into::into).collect())
+            }
         }
-    }
-}
-
-/// `wall` for the kernel, its parameters fallen back as for „Wand anlegen“.
-fn new_wall(snapshot: &ProjectSnapshot, wall: &NewWall) -> project_kernel::NewWall {
-    let (parameters, _) = new_wall_parameters(snapshot, &wall.parameters);
-    project_kernel::NewWall {
-        base_storey: wall.base_storey.clone(),
-        start: wall.start,
-        end: wall.end,
-        parameters: parameters.into_iter().map(Into::into).collect(),
-        connections: (&wall.connections).into(),
     }
 }

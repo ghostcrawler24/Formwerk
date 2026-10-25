@@ -9,7 +9,7 @@ import type {
   Result,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useLayoutContract } from "../layout/contract";
+import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
 import { changedSettings, editedForm, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
@@ -35,6 +35,37 @@ export interface SettingsTarget {
   readonly entityIds: readonly string[];
   /** For the Werkzeug-Voreinstellungen: called once they were saved. */
   readonly onPresetsSaved?: () => void;
+}
+
+/**
+ * Registers the settings dialog as {@link OBJECT_SETTINGS_DIALOG} while the calling component
+ * is mounted (a floor plan, 3D), which hands the new project state to `onChanged`; the
+ * function returned opens it for the walls `entityIds`, the only components of M3.
+ */
+export function useObjectSettingsDialog(
+  onChanged: (state: ProjectState) => void,
+): (entityIds: readonly string[]) => void {
+  const open = useDialogFor<SettingsTarget>({
+    id: OBJECT_SETTINGS_DIALOG,
+    title: "Einstellungen",
+    component: (target) => <ObjectSettingsDialog target={target} onChanged={onChanged} />,
+  });
+  return (entityIds) => open({ tool: "wall", entityIds });
+}
+
+/**
+ * Registers the dialog „Werkzeug-Voreinstellungen“ as {@link TOOL_PRESETS_DIALOG} while the
+ * calling component is mounted (the tool that has them); the function returned opens it for
+ * the presets of `tool`, and calls `onPresetsSaved` once they were saved.
+ */
+export function useToolPresetsDialog(): (tool: string, onPresetsSaved: () => void) => void {
+  const open = useDialogFor<SettingsTarget>({
+    id: TOOL_PRESETS_DIALOG,
+    title: "Werkzeug-Voreinstellungen",
+    // Saving the presets changes no project state.
+    component: (target) => <ObjectSettingsDialog target={target} onChanged={() => {}} />,
+  });
+  return (tool, onPresetsSaved) => open({ tool, entityIds: [], onPresetsSaved });
 }
 
 /** The parameter list and values once they are loaded. */

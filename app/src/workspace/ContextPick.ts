@@ -1,6 +1,5 @@
 import { useState } from "react";
 
-import type { ChangeCommand } from "./ChangeAction";
 import type { ContextMenuItem } from "./ContextMenu";
 import type { LayerEntries } from "./LayerEntries";
 import { SAMENESS_LABELS, type Sameness } from "./SelectSame";
@@ -27,13 +26,14 @@ export interface ContextPick {
  * something), then clears the kept points of the track with `clearTrack`, which alone do
  * not keep the menu shut. If nothing was cancelled, with „Auswahl“ on (`selecting`) and on
  * a component, the context menu opens: on a component not selected after selecting exactly
- * it, on a selected one for the whole selection. Its entries run `deletion` („Löschen“),
- * `referenceSide` („Bezugsseite“), `intersection` („Schnittpunkt“, greyed out unless two
- * selected walls can meet) and `openSettings` („Eigenschaften“, the settings dialog
- * for the selection, as with a double click), and „Alle gleichen auswählen“ with *gleicher
- * Typ*, *gleicher Aufbau* and *gleicher Layer* runs `selectSame` for the component right-
- * clicked (#142), greyed out where `comparable` says it cannot be compared. Last come the
- * Layer entries of `layers` for the component right-clicked (#175). A right click on a
+ * it, on a selected one for the whole selection. Its entries are first `actions`, the Edit
+ * Actions of the context menu („Löschen“, „Bezugsseite“, „Schnittpunkt“, greyed out where
+ * the selection refuses them, see `contextMenuActions`), then `openSettings`
+ * („Eigenschaften“, the settings dialog for the selection, as with a double click), and
+ * „Alle gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and *gleicher Layer*
+ * runs `selectSame` for the component right-clicked (#142), greyed out where `comparable`
+ * says it cannot be compared. Last come the Layer entries of `layers` for the component
+ * right-clicked (#175). A right click on a
  * component on a locked Layer (#171) keeps the selection, which cannot take it, and opens a
  * menu of only its Layer entries. Beside every component, and with „Wand“ or „Messen“ on,
  * it opens nothing and the selection stays.
@@ -43,9 +43,7 @@ export function useContextPick({
   clearTrack,
   selecting,
   selection,
-  deletion,
-  referenceSide,
-  intersection,
+  actions,
   openSettings,
   comparable,
   selectSame,
@@ -55,9 +53,7 @@ export function useContextPick({
   clearTrack: () => void;
   selecting: boolean;
   selection: Selection;
-  deletion: ChangeCommand;
-  referenceSide: ChangeCommand;
-  intersection: ChangeCommand;
+  actions: readonly ContextMenuItem[];
   openSettings: (entityIds: readonly string[]) => void;
   comparable: (entityId: string) => boolean;
   selectSame: (entityId: string, sameness: Sameness) => void;
@@ -68,14 +64,7 @@ export function useContextPick({
   // The entries for the selection, then the Layer entries (#175); on a component on a
   // locked Layer (#171), which the selection cannot take, only those.
   const forSelection: ContextMenuItem[] = [
-    { id: "delete", label: "Löschen", ...deletion },
-    { id: "reference-side", label: "Bezugsseite", ...referenceSide },
-    {
-      id: "intersection",
-      label: "Schnittpunkt",
-      run: intersection.run,
-      disabled: intersection.disabled,
-    },
+    ...actions,
     // The settings dialog of M3, for the whole selection as with a double click.
     { id: "properties", label: "Eigenschaften", run: () => openSettings([...selection.ids]) },
     ...SAMENESS_LABELS.map(({ sameness, label }) => ({

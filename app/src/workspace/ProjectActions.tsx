@@ -1,11 +1,12 @@
+import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { useAction } from "../layout/contract";
 import { useAccountsAction } from "./AccountsDialog";
 import { useAttributeActions } from "./AttributeEditor";
 import type { ChangeHandler } from "./Changes";
 import { useHistoryActions } from "./History";
+import type { InputAids } from "./InputAids";
 import { useModelCommitAction } from "./ModelCommitDialog";
 import { useProjectSettingsAction } from "./ProjectSettingsDialog";
-import type { SpecialSnap } from "./SpecialSnap";
 import { useSpecialSnapAction } from "./SpecialSnapDialog";
 import { useStoreysAction } from "./StoreysDialog";
 import { useThreeDAction } from "./ThreeDView";
@@ -13,18 +14,18 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
 
 /**
  * The actions of the open project itself, not of a tab, offered through the layout
- * contract while it is mounted, so that a later shell can show them elsewhere: „Rückgängig“
- * and „Wiederholen“ with the names of the next Undo Steps `undo` and `redo` and the
- * history of Rückgängig `undoSteps` (see {@link useHistoryActions}, which gets
- * `onHistoryStep` and `handleChange`), „Model Commit“,
- * „Projekt-Einstellungen“ and „Geschosse“ (both of the menu „Projekt“), the attribute
- * editors (menu „Attribute“), „Arbeitsumgebung“ and „Konten“ (menu „Einstellungen“), „3D“ and the switch
- * „Fang“, pressed while `snapping` is on, which hands the other state to `onSnappingChange`,
- * and the switch „Raster“, pressed while the construction grid is shown (`gridVisible`),
- * which hands the other state to `onGridVisibleChange`, the switch „Rasterfang“, pressed
- * while points snap to the grid (`gridSnap`), which hands the other state to
- * `onGridSnapChange`, and „Sonderfang“, pressed while `specialSnap` is chosen, which opens
- * its dialog, and „Projekt schließen“ at the end of the menu „Projekt“, which hands on to
+ * contract while it is mounted, so that a later shell can show them elsewhere, with the
+ * dialogs they open: „Rückgängig“ and „Wiederholen“ with the names of the next Undo Steps
+ * `undo` and `redo` and the history of Rückgängig `undoSteps` (see {@link useHistoryActions},
+ * which gets `onHistoryStep` and `handleChange`), „Model Commit“, which hands its
+ * confirmation to `notify`, „Projekt-Einstellungen“ and „Geschosse“ of `storeys` (both of the
+ * menu „Projekt“), the attribute editors (menu „Attribute“), „Arbeitsumgebung“ and „Konten“
+ * (menu „Einstellungen“), „3D“ and the switch „Fang“, pressed while the input aids `aids`
+ * snap, the switch „Raster“, pressed while the construction grid is shown, the switch
+ * „Rasterfang“, pressed while points snap to the grid, and „Sonderfang“, pressed while a
+ * special snap is chosen, which opens its dialog; each switch, the Arbeitsumgebung and the
+ * Sonderfang hand the new input aids to `onAidsChange`. The dialogs hand a new project state
+ * to `onChanged`. „Projekt schließen“ at the end of the menu „Projekt“ hands on to
  * `onCloseProject` (#206). It shows nothing itself.
  */
 export function ProjectActions({
@@ -33,13 +34,11 @@ export function ProjectActions({
   redo,
   onHistoryStep,
   handleChange,
-  snapping,
-  onSnappingChange,
-  gridVisible,
-  onGridVisibleChange,
-  gridSnap,
-  onGridSnapChange,
-  specialSnap,
+  onChanged,
+  notify,
+  storeys,
+  aids,
+  onAidsChange,
   onCloseProject,
 }: {
   undo: string | null;
@@ -47,22 +46,32 @@ export function ProjectActions({
   redo: string | null;
   onHistoryStep: () => void;
   handleChange: ChangeHandler;
-  snapping: boolean;
-  onSnappingChange: (snapping: boolean) => void;
-  gridVisible: boolean;
-  onGridVisibleChange: (visible: boolean) => void;
-  gridSnap: boolean;
-  onGridSnapChange: (snap: boolean) => void;
-  specialSnap: SpecialSnap | null;
+  onChanged: (state: ProjectState) => void;
+  notify: (message: string) => void;
+  storeys: readonly ProjectStorey[];
+  aids: InputAids;
+  onAidsChange: (update: (aids: InputAids) => InputAids) => void;
   onCloseProject: () => void;
 }): null {
+  const { snapping, specialSnap } = aids;
+  const grid = aids.environment.grid;
+  const changeGrid = (change: Partial<typeof grid>) =>
+    onAidsChange((current) => ({
+      ...current,
+      environment: {
+        ...current.environment,
+        grid: { ...current.environment.grid, ...change },
+      },
+    }));
   useHistoryActions({ undo, undoSteps, redo, onStep: onHistoryStep, handleChange });
-  useModelCommitAction();
-  useProjectSettingsAction();
-  useStoreysAction();
-  useAttributeActions();
+  useModelCommitAction(notify);
+  useProjectSettingsAction(onChanged);
+  useStoreysAction(storeys, onChanged);
+  useAttributeActions(onChanged);
   useThreeDAction();
-  useWorkEnvironmentAction();
+  useWorkEnvironmentAction(aids.environment, (environment) =>
+    onAidsChange((current) => ({ ...current, environment })),
+  );
   useAccountsAction();
   useAction({
     id: "snapping",
@@ -72,7 +81,7 @@ export function ProjectActions({
     group: "snap",
     icon: "snap",
     pressed: snapping,
-    run: () => onSnappingChange(!snapping),
+    run: () => onAidsChange((current) => ({ ...current, snapping: !snapping })),
   });
   useAction({
     id: "grid",
@@ -80,8 +89,8 @@ export function ProjectActions({
     title: "Raster: Konstruktionsraster im Grundriss zeigen",
     group: "snap",
     icon: "grid",
-    pressed: gridVisible,
-    run: () => onGridVisibleChange(!gridVisible),
+    pressed: grid.visible,
+    run: () => changeGrid({ visible: !grid.visible }),
   });
   useAction({
     id: "grid-snap",
@@ -90,10 +99,12 @@ export function ProjectActions({
       "Rasterfang: Punkte rasten an Kreuzungen und Linien des Konstruktionsrasters ein, nach allen Fangpunkten an Bauteilen. Alt hebt ihn auf.",
     group: "snap",
     icon: "grid-snap",
-    pressed: gridSnap,
-    run: () => onGridSnapChange(!gridSnap),
+    pressed: grid.snap,
+    run: () => changeGrid({ snap: !grid.snap }),
   });
-  useSpecialSnapAction(specialSnap);
+  useSpecialSnapAction(specialSnap, (chosen) =>
+    onAidsChange((current) => ({ ...current, specialSnap: chosen })),
+  );
   useAction({
     id: "close-project",
     label: "Projekt schließen",

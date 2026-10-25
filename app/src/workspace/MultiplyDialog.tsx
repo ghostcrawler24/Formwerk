@@ -1,80 +1,51 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
-import { useLayoutContract } from "../layout/contract";
-import { useShortcuts } from "../shortcuts/useShortcuts";
-import type { ViewportPointer } from "../viewport";
+import { useDialogFor, useLayoutContract } from "../layout/contract";
 import {
-  MULTIPLY_ACTIONS,
-  MULTIPLY_METHODS,
   checkedMultiplication,
+  DEFAULT_MULTIPLY_SETTINGS,
+  MULTIPLY_METHODS,
   usesCount,
   usesSpacing,
   type Multiplication,
   type MultiplyAction,
+  type MultiplyActionChoice,
   type MultiplyMethod,
   type MultiplySettings,
-  type StartRow,
 } from "./Multiplying";
-import type { Selection } from "./Selection";
+import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import { lengthSymbol, useUnits } from "./Units";
+import "./MultiplyDialog.css";
 
 /** The id of the dialog „Multiplizieren“ with the layout contract. */
 export const MULTIPLY_DIALOG = "multiply";
 
-/** What OK in the dialog „Multiplizieren“ starts: the row in the floor plan that opened it. */
+/**
+ * What OK in the dialog „Multiplizieren“ starts: the row in the floor plan that opened it;
+ * and the actions it offers (`MULTIPLY_ACTIONS` in `EditActions.ts`).
+ */
 export interface MultiplyTarget {
   readonly start: (multiplication: Multiplication) => void;
+  readonly actions: readonly MultiplyActionChoice[];
 }
 
-/** What opens the dialog before a floor plan asks for it: nothing to start. */
-export const NO_MULTIPLY_TARGET: MultiplyTarget = { start: () => {} };
+/** The values of the dialog „Multiplizieren“ for the session, for every floor plan. */
+export const MULTIPLY_SETTINGS = sessionSetting<MultiplySettings>(DEFAULT_MULTIPLY_SETTINGS);
 
 /**
- * „Multiplizieren“ (Strg+U) on the selection of a floor plan, while the calling component is
- * mounted: Strg+U, while `startable` and with a selection, and {@link MultiplyCommand.open}
- * (from the Pet Palette) first call `before`, so an input begun stops, then hand `onOpen`
- * what OK starts and open the dialog registered as {@link MULTIPLY_DIALOG}. OK starts the
- * row through `startRow` with the components selected now and the click `from` of the Pet
- * Palette (`null` for Strg+U), with the `startRow` of the latest render.
+ * Registers the dialog „Multiplizieren“ as {@link MULTIPLY_DIALOG} while the calling
+ * component is mounted, with its values of the session ({@link MULTIPLY_SETTINGS}); the
+ * function returned opens it for what its OK starts.
  */
-export function useMultiplyCommand({
-  startable,
-  selection,
-  before,
-  onOpen,
-  startRow,
-}: {
-  startable: boolean;
-  selection: Selection;
-  before: () => void;
-  onOpen: (target: MultiplyTarget) => void;
-  startRow: StartRow;
-}): MultiplyCommand {
-  const contract = useLayoutContract();
-  const latestStartRow = useRef(startRow);
-  useLayoutEffect(() => {
-    latestStartRow.current = startRow;
+export function useMultiplyDialog(): (target: MultiplyTarget) => void {
+  const [settings, setSettings] = useSessionSetting(MULTIPLY_SETTINGS);
+  return useDialogFor<MultiplyTarget>({
+    id: MULTIPLY_DIALOG,
+    title: "Multiplizieren",
+    component: (target) => (
+      <MultiplyDialog target={target} settings={settings} onSettingsChange={setSettings} />
+    ),
   });
-  const open = (from: ViewportPointer | null) => {
-    const entityIds = [...selection.ids];
-    before();
-    onOpen({ start: (multiplication) => latestStartRow.current(multiplication, entityIds, from) });
-    contract.openDialog(MULTIPLY_DIALOG);
-  };
-  useShortcuts({
-    "Ctrl+U": () => {
-      if (startable && selection.ids.size > 0) {
-        open(null);
-      }
-    },
-  });
-  return { open };
-}
-
-/** What {@link useMultiplyCommand} gives the tools of the floor plan. */
-export interface MultiplyCommand {
-  /** Opens the dialog for the selection, with the click `from` of the Pet Palette. */
-  readonly open: (from: ViewportPointer | null) => void;
 }
 
 /**
@@ -121,7 +92,7 @@ export function MultiplyDialog({
     <form className="dialog-form multiply-form" onSubmit={confirm}>
       <fieldset className="parameter-group">
         <legend>Aktion</legend>
-        {MULTIPLY_ACTIONS.map(({ value, label }) => (
+        {target.actions.map(({ value, label }) => (
           <label key={value} className="parameter-choice">
             <input
               type="radio"

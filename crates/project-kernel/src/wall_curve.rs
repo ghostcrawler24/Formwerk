@@ -18,9 +18,9 @@ use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_an
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// A point closer than this to the line through the axis, in metres, lies on the chord: the
-/// wall becomes straight. The UI and the mock of the backend use the same rule
-/// (`COLLINEAR_TOLERANCE` in `app/src/plan/WallPlan.ts`).
-const COLLINEAR_TOLERANCE: f64 = 1e-9;
+/// wall becomes straight. The tolerance of plan math; the UI and the mock of the backend use
+/// the same rule (`PLANE_TOLERANCE` in `app/src/plan/Plane.ts`).
+const COLLINEAR_TOLERANCE: f64 = crate::plane::TOLERANCE;
 
 /// Input of „Kante krümmen“, in metres.
 #[derive(Debug, Clone, PartialEq)]

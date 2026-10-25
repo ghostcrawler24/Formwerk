@@ -1,19 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,7 +49,8 @@ async function openLineTypes(): Promise<HTMLElement> {
 
 /** The settings dialog of wall-001, opened with a double click, once its fields are there. */
 async function wallSettings(plan: HTMLElement): Promise<HTMLElement> {
-  const at = { clientX: 400, clientY: 300 };
+  // The plan opens on the middle of the wall, (2, 0).
+  const at = clientPoint(plan, { x: 2, y: 0 }, { x: 2, y: 0 });
   fireEvent.click(plan, at);
   fireEvent.click(plan, at);
   fireEvent.dblClick(plan, at);

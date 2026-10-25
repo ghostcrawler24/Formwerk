@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState, SceneWall } from "../src/backend/BackendClient";
@@ -9,15 +9,10 @@ import {
   mockProject,
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -64,13 +59,21 @@ function musterhaus(): ProjectState {
 }
 
 /** Screen positions in the plan of {@link musterhaus}. */
-const ON_WALL_001 = { clientX: 357, clientY: 508 };
-const ON_WALL_002 = { clientX: 703, clientY: 231 };
-const ON_WALL_003 = { clientX: 357, clientY: 92 };
+const ON_WALL_001: Metres = { x: 2, y: 0 };
+const ON_WALL_002: Metres = { x: 4.5, y: 2 };
+const ON_WALL_003: Metres = { x: 2, y: 3 };
 /** (4.5, 0.5), the start of wall-002, which a click on it snaps to. */
-const AT_START_OF_WALL_002 = { clientX: 703, clientY: 438 };
+const AT_START_OF_WALL_002: Metres = { x: 4.5, y: 0.5 };
 /** (4, 3), the end of wall-003, away from wall-002. */
-const AT_END_OF_WALL_003 = { clientX: 634, clientY: 92 };
+const AT_END_OF_WALL_003: Metres = { x: 4, y: 3 };
+
+/** The middle of the view in {@link musterhaus}: the middle of the walls. */
+const CENTRE: Metres = { x: 2.31, y: 1.5 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhaus}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -117,14 +120,14 @@ test("„Schnittpunkt“ is on only with exactly two selected walls whose axes a
   const plan = await openPlan(musterhausBackend());
 
   await actionWhen("Schnittpunkt", false);
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   await actionWhen("Schnittpunkt", false);
-  fireEvent.click(plan, { ...ON_WALL_003, shiftKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_003), shiftKey: true });
   await actionWhen("Schnittpunkt", false);
-  fireEvent.click(plan, ON_WALL_002);
-  fireEvent.click(plan, { ...ON_WALL_003, shiftKey: true });
+  fireEvent.click(plan, at(plan, ON_WALL_002));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_003), shiftKey: true });
   await actionWhen("Schnittpunkt", true);
-  fireEvent.click(plan, { ...ON_WALL_001, shiftKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_001), shiftKey: true });
   await actionWhen("Schnittpunkt", false);
 });
 
@@ -133,8 +136,8 @@ test("„Schnittpunkt“ sends both walls, which then end in their corner, and S
   const joinCorners = vi.spyOn(backend, "joinCorners");
   const plan = await openPlan(backend);
 
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), shiftKey: true });
   fireEvent.click(await actionWhen("Schnittpunkt", true));
 
   expect(joinCorners).toHaveBeenCalledOnce();
@@ -192,10 +195,10 @@ test("at an end of two selected walls the Pet Palette offers „Schnittpunkt“ 
   const joinCorners = vi.spyOn(backend, "joinCorners");
   const moveCorner = vi.spyOn(backend, "moveCorner");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), shiftKey: true });
 
-  fireEvent.click(plan, AT_START_OF_WALL_002);
+  fireEvent.click(plan, at(plan, AT_START_OF_WALL_002));
   const open = palette();
   expect(open).not.toBeNull();
   expect(
@@ -224,9 +227,9 @@ test("in the Pet Palette „Schnittpunkt“ is greyed out with the reason in its
   const backend = musterhausBackend();
   const joinCorners = vi.spyOn(backend, "joinCorners");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
 
-  fireEvent.click(plan, AT_START_OF_WALL_002);
+  fireEvent.click(plan, at(plan, AT_START_OF_WALL_002));
   expect(paletteEntry("Schnittpunkt")).toHaveAttribute("aria-disabled", "true");
   expect(paletteEntry("Schnittpunkt")).toHaveAttribute(
     "title",
@@ -236,9 +239,9 @@ test("in the Pet Palette „Schnittpunkt“ is greyed out with the reason in its
   expect(joinCorners).not.toHaveBeenCalled();
   fireEvent.keyDown(document.body, { key: "Escape" });
 
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_003, shiftKey: true });
-  fireEvent.click(plan, AT_END_OF_WALL_003);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_003), shiftKey: true });
+  fireEvent.click(plan, at(plan, AT_END_OF_WALL_003));
   expect(paletteEntry("Schnittpunkt")).toHaveAttribute(
     "title",
     "Schnittpunkt: Die beiden Wände sind parallel und haben keinen Schnittpunkt.",
@@ -252,7 +255,7 @@ test("the context menu offers „Schnittpunkt“ for two selected walls, greyed 
   const joinCorners = vi.spyOn(backend, "joinCorners");
   const plan = await openPlan(backend);
 
-  fireEvent.contextMenu(plan, { button: 2, ...ON_WALL_001 });
+  fireEvent.contextMenu(plan, { button: 2, ...at(plan, ON_WALL_001) });
   let menu = await screen.findByRole("menu");
   expect(within(menu).getByRole("menuitem", { name: "Schnittpunkt" })).toHaveAttribute(
     "aria-disabled",
@@ -260,8 +263,8 @@ test("the context menu offers „Schnittpunkt“ for two selected walls, greyed 
   );
   fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
 
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
-  fireEvent.contextMenu(plan, { button: 2, ...ON_WALL_002 });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), shiftKey: true });
+  fireEvent.contextMenu(plan, { button: 2, ...at(plan, ON_WALL_002) });
   menu = await screen.findByRole("menu");
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Schnittpunkt" }));
 

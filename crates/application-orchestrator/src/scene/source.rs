@@ -1,0 +1,91 @@
+//! The interface through which each Component Kind gives the scene its components
+//! (Bauteil-Quelle, #266): their ID, Base Storey and cache key, their bodies for the 3D view
+//! and their pieces of the floor plan at the cut plane. The wall is one (`wall.rs`); a
+//! further kind, like the slab, is an adapter of its own beside it.
+
+use geometry::GeometryEngine;
+use project_kernel::ProjectSnapshot;
+
+use super::plan::PlanAttributes;
+use super::types::{GeometryHint, SceneCutPolygon, SceneLine, SceneMesh, SceneOutline, SceneWall};
+use super::wall::wall_sources;
+
+/// A component as the scene builds it: a 3D Object of a Component Kind with its bodies and
+/// its pieces of the floor plan.
+///
+/// The scene shows a component only if its Base Storey is a Storey of the project and its
+/// Layer is shown; it marks its meshes wireframe, locked and locked for the AI from the
+/// Layers and the record as they are now, by its ID.
+pub trait ComponentSource {
+    /// ID of the component's 3D Object.
+    fn entity_id(&self) -> &str;
+
+    /// ID of the component's Base Storey: the scene of that Storey holds it.
+    fn base_storey(&self) -> &str;
+
+    /// The key under which the scene keeps the component's bodies in memory: it changes
+    /// whenever the bodies do, and only a component with a key the scene does not know yet
+    /// is built (ADR 0004).
+    fn cache_key(&self) -> &str;
+
+    /// The display meshes of the component, built by `engine`, with the Surfaces of their
+    /// faces; or the geometry hint if the component cannot be built. A component with a
+    /// hint has no pieces in the floor plan.
+    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint>;
+
+    /// The pieces of the floor plan of the component with the cut plane at the height
+    /// `cut_z`, drawn with the CAD Attributes `attributes`.
+    fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces;
+
+    /// The data the tools and the hotspots of the viewport work with, for a wall
+    /// (`StoreyScene::walls`); none for a component of any other kind.
+    fn scene_wall(&self) -> Option<SceneWall> {
+        None
+    }
+}
+
+/// The pieces of the floor plan of one component: its cut areas with a fill, its outlines
+/// and its lines, each in the order it draws them. The scene adds the tables of the Hatch
+/// Patterns, pens and Line Types they name.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PlanPieces {
+    /// The cut areas whose Building Material has a cut fill, as `StoreyScene::cut_polygons`.
+    pub cut_polygons: Vec<SceneCutPolygon>,
+    /// The outlines of the cut areas and the view lines, as `StoreyScene::outlines`.
+    pub outlines: Vec<SceneOutline>,
+    /// The lines by kind, as `StoreyScene::lines`.
+    pub lines: Vec<SceneLine>,
+}
+
+/// The sources of the components of one kind in a snapshot.
+type SourcesOf = Box<dyn Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send>;
+
+/// The Component Kinds of the scene: the wall, which it always knows, then those the
+/// orchestrator was given (`Orchestrator::add_component_sources`).
+pub(crate) struct ComponentSources {
+    kinds: Vec<SourcesOf>,
+}
+
+impl Default for ComponentSources {
+    /// Only the wall.
+    fn default() -> Self {
+        Self {
+            kinds: vec![Box::new(wall_sources)],
+        }
+    }
+}
+
+impl ComponentSources {
+    /// Adds a kind whose components `sources` gives for each snapshot.
+    pub(crate) fn add(
+        &mut self,
+        sources: impl Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send + 'static,
+    ) {
+        self.kinds.push(Box::new(sources));
+    }
+
+    /// The components of `snapshot` of every kind, in the order the kinds were added.
+    pub(super) fn of(&self, snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
+        self.kinds.iter().flat_map(|kind| kind(snapshot)).collect()
+    }
+}

@@ -9,7 +9,8 @@
 //! [`WallBody::plan_lines`]: crate::WallBody::plan_lines
 
 use crate::corner::{Body, EndCut, PathPoint};
-use crate::{CHORD_TOLERANCE, CutGroup, Footprint, Profile, Segment};
+use crate::wall_body::{CutGroup, Footprint};
+use crate::{CHORD_TOLERANCE, Profile, Segment};
 
 /// A line of a wall's floor plan ([`WallBody::plan_lines`](crate::WallBody::plan_lines)):
 /// an open polyline of one kind.

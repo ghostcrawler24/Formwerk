@@ -1,0 +1,93 @@
+/* Viewport: fills its parent, the canvas of three.js fills the viewport. It takes the
+   colours of walls (--dim, outlined in --text), of the preview (--accent) and of the
+   background (--panel) from these variables when it starts. Touch and pen do not scroll
+   the page there. */
+.viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--panel);
+  touch-action: none;
+}
+
+.viewport-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: none;
+}
+
+/* The hint text of a snap marker beside its symbol, e.g. „Endpunkt“; the viewport places
+   it in px. It lets the pointer through to the canvas. */
+.viewport-snap-label {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--panel);
+  pointer-events: none;
+}
+
+/* The text of a dimension line over its middle, e.g. „5.00 m · 53.1°“; the viewport places
+   its centre in px. It lets the pointer through to the canvas. */
+.viewport-dimension-label {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--panel);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* The label at the pointer, e.g. length and angle of the wall being drawn; placed like the
+   hint text of a snap marker. */
+.viewport-pointer-label {
+  position: absolute;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--panel);
+  pointer-events: none;
+}
+
+/* The sign „+“ (or „++“) of a copy left of and above the pointer (#147); the viewport
+   places it in px. It lets the pointer through to the canvas. */
+.viewport-copy-sign {
+  position: absolute;
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: bold;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--accent);
+  pointer-events: none;
+}
+
+/* #198: der Zeiger des Grundrisses, selbst gezeichnet (immer schwarz); der Systemzeiger ist
+   am Canvas ausgeblendet. Die Schicht fängt keine Ereignisse; Paletten, Tracker und Leisten
+   sind Geschwister des Viewports und behalten den normalen Zeiger. */
+.viewport-pointer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.viewport-pointer-line {
+  position: absolute;
+}
+
+.viewport-pointer-arrow,
+.viewport-pointer-eyedropper,
+.viewport-pointer-syringe {
+  position: absolute;
+}

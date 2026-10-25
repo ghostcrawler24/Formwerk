@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import type { AiAttachmentList } from "./AiAttachments";
+import "./AiAttachmentBar.css";
 
 /** What 📎 offers in the file dialog: pictures, PDFs and text. */
 const ACCEPTED = "image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,.md,.csv,.json";

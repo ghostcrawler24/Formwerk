@@ -10,6 +10,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
+import { roundCoordinate } from "../plan/WallPlan";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
@@ -221,7 +222,7 @@ function totalThicknesses(attributes: readonly CadAttributeList[]): Map<string, 
       return total + (typeof thickness === "number" ? thickness : 0);
     }, 0);
     // Rounded to a nanometre, so that 0.015 + 0.3 + 0.05 is 0.365.
-    thicknesses.set(entry.id, Math.round(sum * 1e9) / 1e9);
+    thicknesses.set(entry.id, roundCoordinate(sum));
   }
   return thicknesses;
 }

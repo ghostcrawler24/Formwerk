@@ -3,11 +3,11 @@
 //! reloads the scenes.
 
 use application_orchestrator::{
-    ChangeOperation, ChangeStatus, NewWall, ProjectState, SceneWall, WallEnd, WallEndRef, WallTrim,
+    ChangeOperation, ChangeStatus, ProjectState, SceneWall, WallEnd, WallEndRef, WallTrim,
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, wall_from};
 
 fn wall_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneWall {
     state
@@ -18,20 +18,6 @@ fn wall_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneWall {
         .unwrap_or_else(|| panic!("no wall {entity_id}"))
 }
 
-/// A straight wall on the ground Storey from `start` to `end`, connected to nothing.
-fn new_wall(start: [f64; 2], end: [f64; 2]) -> NewWall {
-    NewWall {
-        base_storey: "storey-ground".to_string(),
-        start,
-        end,
-        parameters: vec![
-            application_orchestrator::ParameterSetting::number("height", 2.8),
-            application_orchestrator::ParameterSetting::number("thickness", 0.24),
-        ],
-        connections: Default::default(),
-    }
-}
-
 #[test]
 fn a_trimmed_overhang_is_the_undo_step_stutzen_and_rueckgaengig_brings_it_back() {
     let user_data = UserDataFolder::new();
@@ -40,7 +26,7 @@ fn a_trimmed_overhang_is_the_undo_step_stutzen_and_rueckgaengig_brings_it_back()
     orchestrator.open_project(project.path()).unwrap();
     // wall-001 runs on the ground Storey from (0, 0) to (4, 0); wall-004 crosses it at (3, 0).
     let crossed = orchestrator
-        .create_wall(&new_wall([3.0, -1.0], [3.0, 1.0]))
+        .create_wall(&wall_from([3.0, -1.0], [3.0, 1.0]))
         .unwrap();
     assert_eq!(
         crossed.status,

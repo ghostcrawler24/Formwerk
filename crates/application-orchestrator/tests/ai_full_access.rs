@@ -451,3 +451,39 @@ fn an_order_whose_project_is_closed_and_another_opened_changes_neither_of_them()
     assert_eq!(state.undo_steps, Vec::<String>::new());
     assert_eq!(orchestrator.lock().unwrap().ai_open_set(), None);
 }
+
+#[test]
+fn a_transformation_without_copies_is_the_entry_transformieren_and_with_copies_kopieren() {
+    let user_data = UserDataFolder::new();
+    let rotation = |copies: u32| {
+        format!(
+            r#"{{ "name": "propose_change", "arguments": {{ "change": {{
+                "type": "transformObjects", "entityIds": ["wall-001"],
+                "transformation": {{ "kind": "rotate", "centre": [0, 0], "angle": 90 }},
+                "copies": {copies}
+            }} }} }}"#
+        )
+    };
+    let provider = scripted(&format!(
+        r#"[ {{ "toolCalls": [{}, {}] }}, {{ "text": "Gedreht und kopiert." }} ]"#,
+        rotation(0),
+        rotation(1),
+    ));
+    let (orchestrator, _project) =
+        open_with(&user_data, "valid-wall-hosted-opening", provider.clone());
+
+    let end = run(
+        &orchestrator,
+        &full_access("Drehe die Wand und kopiere sie"),
+    );
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    let result = tool_results(&provider.requests()[1]);
+    assert!(
+        result.contains("Eintrag 1 gültig: Transformieren"),
+        "{result}"
+    );
+    assert!(result.contains("Eintrag 2 gültig: Kopieren"), "{result}");
+    let titles: Vec<String> = summary(&end).into_iter().map(|entry| entry.title).collect();
+    assert_eq!(titles, ["Transformieren", "Kopieren"]);
+}

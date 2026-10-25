@@ -27,8 +27,9 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { commandButton, panelSwitch } from "./shellButtons";
+import { panelSwitch } from "./shellButtons";
 import { step } from "./step";
+import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, expectHistory, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M10";
@@ -73,13 +74,12 @@ const SCRIPT = [
   { text: "Die Wand ist für mich gesperrt.", tokens: { input: 2000, output: 20 } },
 ];
 
-/** How long a check waits for the app to show the result of a change. */
-const WAIT_TIMEOUT_MS = 15_000;
-
 let temporary = "";
 let projectFolder = "";
 let app: DesktopApp | undefined;
 let passed = false;
+
+bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
 
 beforeAll(async () => {
   temporary = mkdtempSync(path.join(tmpdir(), "formwerk-e2e-m10-"));
@@ -165,7 +165,7 @@ test("the demo of M10: in the Approval Mode the AI proposes two walls, one is ac
     await expect.poll(() => lock.getAttribute("aria-pressed"), { timeout: WAIT_TIMEOUT_MS }).toBe("true");
     await expectHistory({ undo: "Für KI sperren", redo: null });
     await expect
-      .poll(() => (JSON.parse(wallFile(ACCEPTED_WALL)) as { aiAccess?: string }).aiAccess, {
+      .poll(() => wallRecord(ACCEPTED_WALL).aiAccess, {
         timeout: WAIT_TIMEOUT_MS,
       })
       .toBe("locked");
@@ -199,14 +199,6 @@ test("the demo of M10: in the Approval Mode the AI proposes two walls, one is ac
 
   passed = true;
 });
-
-/** The window of the running app. */
-function browser(): WebdriverIO.Browser {
-  if (app === undefined) {
-    throw new Error("the app is not running");
-  }
-  return app.browser;
-}
 
 /** A call of „Änderung vorschlagen“ for a new straight wall on the Erdgeschoss. */
 function proposeWall(id: string, axis: { start: readonly number[]; end: readonly number[] }) {
@@ -263,25 +255,6 @@ function lockButton(entityId: string): ChainablePromiseElement {
   return browser().$(`.component-list-lock[aria-label="Für KI gesperrt: Wand (${entityId})"]`);
 }
 
-/**
- * Waits until „Rückgängig“ and „Wiederholen“ name the next Undo Steps `undo` and `redo`,
- * greyed out without one (as in the demo of M2).
- */
-async function expectHistory({ undo, redo }: { undo: string | null; redo: string | null }): Promise<void> {
-  const shown = async (label: string) => {
-    const button = commandButton(browser(), label);
-    const title = await button.getAttribute("title");
-    return (await button.isEnabled()) ? title : `${title}, greyed out`;
-  };
-  const expected = (label: string, next: string | null, keys: string) =>
-    next === null ? `${label} (${keys}), greyed out` : `${label}: ${next} (${keys})`;
-  await expect
-    .poll(async () => [await shown("Rückgängig"), await shown("Wiederholen")], {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toEqual([expected("Rückgängig", undo, "Strg+Z"), expected("Wiederholen", redo, "Strg+Shift+Z")]);
-}
-
 /** The IDs of the walls in the project folder, sorted. */
 function wallIds(): string[] {
   const objects = path.join(projectFolder, "objects");
@@ -304,12 +277,6 @@ function wallCounter(): number | undefined {
 /** The text of the file of the wall `entityId`, byte for byte. */
 function wallFile(entityId: string): string {
   return readFileSync(path.join(projectFolder, "objects", entityId, "object.json"), "utf8");
-}
-
-/** The axis of the wall `entityId` from its file, start and end, as points in plan. */
-function axisOf(entityId: string): [number, number][] {
-  const record = JSON.parse(wallFile(entityId)) as { placement: { axis: [number, number, number][] } };
-  return record.placement.axis.map(([x, y]) => [x, y]);
 }
 
 /** One line of a Provenance Log of the AI, as far as the demo reads it. */

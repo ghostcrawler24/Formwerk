@@ -247,7 +247,7 @@ impl ChangeSet {
             EntryCheck::Valid {
                 changes, warnings, ..
             } => {
-                let mut content = format!("Eintrag {number} gültig: {}", entry.proposal.title());
+                let mut content = format!("Eintrag {number} gültig: {}", entry.title());
                 if !changes.is_empty() {
                     let done: Vec<String> = changes.iter().map(change_text).collect();
                     content.push_str(&format!(" ({})", done.join(", ")));
@@ -426,6 +426,12 @@ impl ChangeSet {
 }
 
 impl SetEntry {
+    /// Its name for the user: the title for a proposal of the kernel's description of its
+    /// change, e.g. „Wand anlegen“, or „Transformieren“ for a transformation without copies.
+    fn title(&self) -> &'static str {
+        self.change.describe().proposal_title()
+    }
+
     pub(crate) fn is_valid(&self) -> bool {
         matches!(self.check, EntryCheck::Valid { .. })
     }
@@ -442,14 +448,14 @@ impl SetEntry {
             EntryCheck::Valid {
                 changes, warnings, ..
             } => AiSetEntry {
-                title: self.proposal.title().to_string(),
+                title: self.title().to_string(),
                 status,
                 changes: changes.clone(),
                 warnings: warnings.clone(),
                 message: None,
             },
             EntryCheck::Invalid { message } | EntryCheck::Locked { message, .. } => AiSetEntry {
-                title: self.proposal.title().to_string(),
+                title: self.title().to_string(),
                 status,
                 changes: Vec::new(),
                 warnings: Vec::new(),
@@ -605,13 +611,7 @@ fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
     };
     for snapshot in snapshots {
         if let Some(object) = snapshot.objects().iter().find(|object| object.id() == id) {
-            let kind = match object.object_type() {
-                "wall" => "Wand",
-                "window" => "Fenster",
-                "door" => "Tür",
-                _ => "Bauteil",
-            };
-            return named(kind, object.name());
+            return named(object.kind().display_name(), object.name());
         }
         if let Some(storey) = snapshot.storeys().iter().find(|storey| storey.id() == id) {
             return named("Geschoss", Some(storey.name()));

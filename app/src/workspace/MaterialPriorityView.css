@@ -1,0 +1,72 @@
+/* The Building Materials by priority (#183): „Liste“ and „Nach Priorität“ above the right
+   side; a level per priority, the highest at the top, the materials of equal priority side
+   by side. Between the levels lie thin gaps; while a material is dragged, the gap or level
+   under the pointer shows where it lands. */
+.attribute-views {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.priority-levels {
+  height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font-size: 12px;
+  user-select: none;
+}
+
+.priority-levels.dragging {
+  cursor: grabbing;
+}
+
+.priority-level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+}
+
+.priority-number {
+  width: 3em;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 10px;
+  text-align: right;
+}
+
+.priority-material {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  cursor: grab;
+}
+
+.priority-material[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.priority-gap {
+  height: 4px;
+  margin: 0 8px;
+  border-radius: var(--radius-xs);
+}
+
+.priority-levels.dragging .priority-gap:hover {
+  background: var(--accent);
+}
+
+.priority-levels.dragging .priority-level:hover {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}

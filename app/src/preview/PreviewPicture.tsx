@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 
 import { BUILTIN_TEXTURE_PIXELS, builtinTexturePixels, hatchSegments } from "../viewport";
 import type { AttributePreview, PreviewHatch } from "./AttributePreview";
+import "./PreviewPicture.css";
 
 /** Width and height of a preview, in px. */
 const WIDTH = 40;
@@ -200,9 +201,9 @@ function Sphere({ color, texture, id }: { color: string; texture: string | null;
     <>
       <defs>
         <radialGradient id={`${id}-light`} cx="35%" cy="30%" r="75%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity={0.55} />
-          <stop offset="55%" stopColor="#ffffff" stopOpacity={0} />
-          <stop offset="100%" stopColor="#000000" stopOpacity={0.45} />
+          <stop offset="0%" style={{ stopColor: "var(--preview-light)" }} stopOpacity={0.55} />
+          <stop offset="55%" style={{ stopColor: "var(--preview-light)" }} stopOpacity={0} />
+          <stop offset="100%" style={{ stopColor: "var(--preview-shade)" }} stopOpacity={0.45} />
         </radialGradient>
         {cells === null ? null : (
           <pattern id={`${id}-texture`} patternUnits="userSpaceOnUse" width={tile} height={tile}>

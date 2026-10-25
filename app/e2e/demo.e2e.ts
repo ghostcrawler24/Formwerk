@@ -9,7 +9,6 @@
  * own „Zuletzt verwendet“ stays as it is) and the data of the WebView2.
  */
 
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,6 +18,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
 import { chooseFromMenu, commandButton, toolButton } from "./shellButtons";
+import { bindDemo, git } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -39,6 +39,8 @@ let temporary = "";
 let projectFolder = "";
 let app: DesktopApp | undefined;
 let passed = false;
+
+bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
 
 beforeAll(async () => {
   temporary = mkdtempSync(path.join(tmpdir(), "formwerk-e2e-"));
@@ -148,26 +150,4 @@ async function expectWallInFloorPlan(): Promise<void> {
       timeoutMsg: `a click into the middle of the floor plan does not show ${WALL_ID} in the status bar`,
     },
   );
-}
-
-/**
- * Runs Git in the project folder and returns what it prints; fails with Git's message
- * if Git fails, e.g. `git log` without any commit.
- */
-function git(...args: string[]): string {
-  const result = spawnSync("git", ["-C", projectFolder, ...args], {
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: path.join(temporary, "gitconfig"),
-      GIT_CONFIG_NOSYSTEM: "1",
-    },
-  });
-  if (result.error !== undefined) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    throw new Error(`git ${args.join(" ")} failed (${result.status}): ${result.stderr.trim()}`);
-  }
-  return result.stdout;
 }

@@ -19,8 +19,6 @@ afterEach(() => {
  */
 function openViewport(): { viewport: Viewport; host: HTMLElement } {
   const host = document.createElement("div");
-  Object.defineProperty(host, "clientWidth", { value: 800 });
-  Object.defineProperty(host, "clientHeight", { value: 600 });
   document.body.append(host);
   const viewport = new Viewport(host, { renderer: "none" });
   opened.push({ viewport, host });
@@ -142,6 +140,7 @@ test("a dashed line draws its dashes, bound to paper at 1:100 and to the model i
   ];
   expect(dashes()).toEqual(expected);
 
+  // Not the floor plan: a zoom in the middle of this bare viewport, so a pixel, not a point in metres.
   fireEvent.wheel(host, { deltaY: -300, clientX: 400, clientY: 300 });
 
   expect(dashes()).toEqual(expected);

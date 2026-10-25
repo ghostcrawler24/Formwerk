@@ -1,0 +1,17 @@
+/* The start screen below the title bar, the rest of the window high. */
+.start-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* In the column the 100 % basis of the title bar (a row of the topbar) would be its height. */
+.start-frame > .titlebar {
+  flex: none;
+}
+
+.start-frame > .start-screen {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}

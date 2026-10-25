@@ -16,6 +16,7 @@ import { valueOf } from "./ParameterForm";
 import type { SelectionUpdate } from "./Selection";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
+import "./FindSelectPanel.css";
 
 /** The id of the panel *Suchen & Auswählen* in the layout contract. */
 export const FIND_SELECT_PANEL = "find-select";

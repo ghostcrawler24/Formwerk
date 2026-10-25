@@ -1,21 +1,19 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 // „Verwenden mit“ of Hatch Patterns and Assemblies (#181): a switch per use in their editors,
 // and the lists of the cut fill and of the Assembly of a wall offer only entries for it.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -36,7 +34,7 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
+const ON_WALL_001 = { x: 2, y: 0.0015 };
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -125,9 +123,9 @@ test("an assembly not for walls is not offered in the settings of a wall", async
   fireEvent.click(wall);
   await confirm(dialog, "Aufbauten");
 
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.dblClick(plan, ON_WALL_001);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  fireEvent.dblClick(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
   const settings = await screen.findByRole("dialog", { name: "Einstellungen" });
   fireEvent.change(
     await within(settings).findByRole("combobox", { name: "Dicke oder Aufbau" }),

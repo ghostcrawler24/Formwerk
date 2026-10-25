@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { ProjectUnits, SceneWall } from "../backend/BackendClient";
-import { useInfobox, useLayoutContract } from "../layout/contract";
+import { useLayoutContract, type InfoboxField } from "../layout/contract";
+import { distance } from "../plan/Plane";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
 import {
@@ -20,6 +21,7 @@ import {
   type PointerField,
   type TrackerReadout,
 } from "./PointerField";
+import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
 import {
   angleText,
   areaSymbol,
@@ -106,6 +108,8 @@ export interface MeasureTool {
   readonly field: PointerField | null;
   /** While the tool is on, what the hint text says: the next step. */
   readonly hint: string | null;
+  /** While the tool is on, its field „Bezug“ of the infobox; none otherwise. */
+  readonly infobox: readonly InfoboxField[];
   /** Hands the tool the pointer of the viewport, in project coordinates; its moves only. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /**
@@ -189,22 +193,20 @@ export function useMeasureTool({
     (candidate) => candidate.reference === reference,
   );
   // While the tool is on, the reference is the field „Bezug“ of the infobox.
-  useInfobox(
-    active
-      ? [
-          {
-            kind: "cycle",
-            id: "measure-reference",
-            label: "Bezug",
-            value: MEASURE_REFERENCES[referenceIndex].name,
-            onNext: () =>
-              setReference(
-                MEASURE_REFERENCES[(referenceIndex + 1) % MEASURE_REFERENCES.length].reference,
-              ),
-          },
-        ]
-      : [],
-  );
+  const infobox: readonly InfoboxField[] = active
+    ? [
+        {
+          kind: "cycle",
+          id: "measure-reference",
+          label: "Bezug",
+          value: MEASURE_REFERENCES[referenceIndex].name,
+          onNext: () =>
+            setReference(
+              MEASURE_REFERENCES[(referenceIndex + 1) % MEASURE_REFERENCES.length].reference,
+            ),
+        },
+      ]
+    : [];
 
   const addPoint = (point: ProjectPoint) => {
     setMeasured(null);
@@ -382,7 +384,57 @@ export function useMeasureTool({
           ? shownTracker(null, null, wallReadouts(measured, units), aids, units)
           : null;
 
-  return { preview, highlighted, field, hint, onPointer, onPick, cancel };
+  return { preview, highlighted, field, hint, infobox, onPointer, onPick, cancel };
+}
+
+/**
+ * The tool „Messen“ of the Tool Registry (see {@link useMeasureTool}): M lays it over „Wand“,
+ * which keeps its state (#164). Escape ends the measurement and the kept points of the track
+ * with it at once, also after the pointer rested on a snap point (US 141); walls measured are
+ * the end of the tool and clear them as well.
+ */
+export const MEASURE_TOOL = {
+  id: "measure",
+  action: { id: "measure-tool", label: "Messen", title: "Messen (M)", icon: "measure" },
+  shortcut: "M",
+  liesOver: ["wall"],
+  use: useMeasureInstance,
+} as const satisfies ToolDescription;
+
+function useMeasureInstance({
+  scene,
+  aids,
+  active,
+  beneath,
+  clearTrack,
+}: ToolContext): ToolInstance {
+  const tool = useMeasureTool({
+    active,
+    walls: scene.walls,
+    aids,
+    onMeasured: () => clearTrack(),
+    over: beneath,
+  });
+  const endingTrack = () => {
+    if (!tool.cancel()) {
+      return false;
+    }
+    clearTrack();
+    return true;
+  };
+  return {
+    active,
+    preview: tool.preview,
+    hint: tool.hint,
+    field: tool.field,
+    infobox: tool.infobox,
+    pointerTool: null,
+    highlighted: tool.highlighted,
+    onPointer: tool.onPointer,
+    onPick: (entityId, pointer) => tool.onPick(entityId, pointer),
+    escape: () => endingTrack() || clearTrack(),
+    cancel: tool.cancel,
+  };
 }
 
 /** The values of a chain of measured points: of its last segment, the sum and the area. */
@@ -405,7 +457,7 @@ function chainValues(chain: readonly ProjectPoint[]): ChainValues {
   chain.forEach((point, index) => {
     if (index > 0) {
       const before = chain[index - 1];
-      sum += Math.hypot(point.x - before.x, point.y - before.y);
+      sum += distance(point, before);
     }
     const next = chain[(index + 1) % chain.length];
     twice += point.x * next.y - next.x * point.y;

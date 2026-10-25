@@ -8,12 +8,13 @@
 //! below `settings` (`units.length`), except `name`, the project name at the top. Lengths are
 //! stored in metres whatever the length unit is, so a new unit changes no component record.
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::object_parameters::{
     ParameterBound, ParameterDefinition, ParameterGroup, ParameterKind, ParameterOption,
-    ParameterSetting, ParameterValue, check_setting, json_value,
+    ParameterSetting, ParameterValue,
 };
+use crate::parameter_schema::{EmptyObjects, ParameterSchema, SchemaField};
 use crate::validation::ValidationDiagnostic;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
@@ -128,18 +129,29 @@ unit!(
 
 /// The parameter list of the Project Settings, in the order of the dialog.
 pub fn project_settings_parameter_list() -> Vec<ParameterDefinition> {
-    let parameter = |key: &str, label: &str, group, kind| ParameterDefinition {
-        key: key.to_string(),
-        label: label.to_string(),
-        group,
-        kind,
-        optional: false,
-        min: None,
-        max: None,
-        condition: None,
-        use_with: None,
-        grid: None,
-    };
+    project_settings_schema().parameter_list()
+}
+
+/// The fields of the Project Settings in `project.json`: each at its key below `settings`,
+/// except `name`, the project name at the top. Removing the last field of an object, e.g.
+/// of `settings.projectInfo`, leaves the object.
+fn project_settings_schema() -> ParameterSchema {
+    let fields = project_settings_definitions()
+        .into_iter()
+        .map(|definition| {
+            let path = match definition.key.as_str() {
+                "name" => "name".to_string(),
+                key => format!("settings.{key}"),
+            };
+            SchemaField::new(definition).at(&path)
+        })
+        .collect();
+    ParameterSchema::new("the Project Settings", fields).with_empty_objects(EmptyObjects::Keep)
+}
+
+/// The definition of each of the Project Settings, in the order of the dialog.
+fn project_settings_definitions() -> Vec<ParameterDefinition> {
+    let parameter = ParameterDefinition::new;
     let info = |key: &str, label: &str| ParameterDefinition {
         optional: true,
         ..parameter(key, label, ParameterGroup::ProjectInfo, ParameterKind::Text)
@@ -252,45 +264,53 @@ impl ProjectSettings {
 /// The Project Settings of `snapshot`, each missing or invalid value replaced by its
 /// default.
 pub fn project_settings(snapshot: &ProjectSnapshot) -> ProjectSettings {
+    let schema = project_settings_schema();
     let json = snapshot
         .record(PROJECT_RECORD)
         .and_then(ProjectRecord::json);
-    let field = |path: &[&str]| -> Option<&Value> {
-        let mut value = json?;
-        for key in path {
-            value = value.get(key)?;
-        }
-        Some(value)
+    let read = |key: &str| json.and_then(|json| schema.read(json, key));
+    let text = |key: &str| match read(key) {
+        Some(ParameterValue::Text(text)) => Some(text),
+        _ => None,
     };
-    let text = |path: &[&str]| field(path).and_then(Value::as_str).map(str::to_string);
     let decimals = |key: &str, default: u32| {
-        field(&["settings", "units", key])
-            .and_then(decimals_of)
-            .unwrap_or(default)
+        let key = format!("units.{key}");
+        match (read(&key), schema.definition(&key)) {
+            (Some(ParameterValue::Number(number)), Some(definition)) => {
+                decimals_of(number, definition)
+            }
+            _ => None,
+        }
+        .unwrap_or(default)
     };
-    let unit = |key: &str| field(&["settings", "units", key]).and_then(Value::as_str);
+    let unit = |key: &str| text(&format!("units.{key}"));
     let default = ProjectUnits::default();
     ProjectSettings {
-        name: text(&["name"]).unwrap_or_default(),
-        address: text(&["settings", "projectInfo", "address"]),
-        client: text(&["settings", "projectInfo", "client"]),
-        reference_elevation: field(&["settings", "referenceElevation"])
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0),
+        name: text("name").unwrap_or_default(),
+        address: text("projectInfo.address"),
+        client: text("projectInfo.client"),
+        reference_elevation: match read("referenceElevation") {
+            Some(ParameterValue::Number(number)) => number,
+            _ => 0.0,
+        },
         units: ProjectUnits {
             length: unit("length")
+                .as_deref()
                 .and_then(LengthUnit::parse)
                 .unwrap_or(default.length),
             length_decimals: decimals("lengthDecimals", default.length_decimals),
             area: unit("area")
+                .as_deref()
                 .and_then(AreaUnit::parse)
                 .unwrap_or(default.area),
             area_decimals: decimals("areaDecimals", default.area_decimals),
             volume: unit("volume")
+                .as_deref()
                 .and_then(VolumeUnit::parse)
                 .unwrap_or(default.volume),
             volume_decimals: decimals("volumeDecimals", default.volume_decimals),
             angle: unit("angle")
+                .as_deref()
                 .and_then(AngleUnit::parse)
                 .unwrap_or(default.angle),
             angle_decimals: decimals("angleDecimals", default.angle_decimals),
@@ -298,15 +318,15 @@ pub fn project_settings(snapshot: &ProjectSnapshot) -> ProjectSettings {
     }
 }
 
-/// A count of decimals: a whole number from 0 to [`MAX_DECIMALS`].
-fn decimals_of(value: &Value) -> Option<u32> {
-    let number = value.as_f64()?;
-    (number.fract() == 0.0 && (0.0..=f64::from(MAX_DECIMALS)).contains(&number))
-        .then_some(number as u32)
+/// `number` as a count of decimals: a whole number within the bounds of `definition`, from
+/// 0 to [`MAX_DECIMALS`].
+fn decimals_of(number: f64, definition: &ParameterDefinition) -> Option<u32> {
+    (number.fract() == 0.0 && definition.allows(number)).then_some(number as u32)
 }
 
 /// The Validation Errors of `settings` in `project.json` (`json`): every value the kernel
-/// does not know. Missing fields and fields it does not know are no error.
+/// does not know. Missing fields and fields it does not know are no error. The units and the
+/// bounds of the decimals are those of the parameter list.
 pub(crate) fn validate_project_settings(
     record: &ProjectRecord,
     json: &Value,
@@ -330,7 +350,15 @@ pub(crate) fn validate_project_settings(
         match units.as_object() {
             None => error("settings.units must be an object".to_string()),
             Some(units) => {
-                let mut unit = |key: &str, keys: &[&str]| {
+                let schema = project_settings_schema();
+                for key in ["length", "area", "volume", "angle"] {
+                    let keys: Vec<&str> = match schema.definition(&format!("units.{key}")) {
+                        Some(ParameterDefinition {
+                            kind: ParameterKind::Choice(options),
+                            ..
+                        }) => options.iter().map(|option| option.value.as_str()).collect(),
+                        _ => continue,
+                    };
                     if let Some(value) = units.get(key)
                         && !value.as_str().is_some_and(|value| keys.contains(&value))
                     {
@@ -339,23 +367,25 @@ pub(crate) fn validate_project_settings(
                             keys.join(", ")
                         ));
                     }
-                };
-                unit("length", &keys(LengthUnit::ALL, LengthUnit::key));
-                unit("area", &keys(AreaUnit::ALL, AreaUnit::key));
-                unit("volume", &keys(VolumeUnit::ALL, VolumeUnit::key));
-                unit("angle", &keys(AngleUnit::ALL, AngleUnit::key));
+                }
                 for key in [
                     "lengthDecimals",
                     "areaDecimals",
                     "volumeDecimals",
                     "angleDecimals",
                 ] {
-                    if units
-                        .get(key)
-                        .is_some_and(|value| decimals_of(value).is_none())
-                    {
+                    let Some(definition) = schema.definition(&format!("units.{key}")) else {
+                        continue;
+                    };
+                    if units.get(key).is_some_and(|value| {
+                        value
+                            .as_f64()
+                            .and_then(|number| decimals_of(number, definition))
+                            .is_none()
+                    }) {
                         error(format!(
-                            "settings.units.{key} must be a whole number from 0 to {MAX_DECIMALS}"
+                            "settings.units.{key} must be a whole number {}",
+                            definition.bounds_text()
                         ));
                     }
                 }
@@ -395,11 +425,6 @@ fn options<U: Copy>(
         .collect()
 }
 
-/// The keys of the units `all` in `project.json`.
-fn keys<U: Copy>(all: &[U], key: fn(U) -> &'static str) -> Vec<&'static str> {
-    all.iter().map(|unit| key(*unit)).collect()
-}
-
 /// „Projekt-Einstellungen ändern“: `project.json` with the parameters of `settings` set and
 /// every other field as it was, unknown ones and their order included; none if nothing
 /// changes. `None` removes a field. An unknown key, a value of the wrong kind or an empty
@@ -409,9 +434,9 @@ pub(crate) fn change_project_settings(
     snapshot: &ProjectSnapshot,
     settings: &[ParameterSetting],
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-    let list = project_settings_parameter_list();
+    let schema = project_settings_schema();
     for setting in settings {
-        check_setting(&list, setting, "the Project Settings")?;
+        schema.check(setting)?;
     }
     let record = snapshot.record(PROJECT_RECORD);
     let Some(mut json) = record.and_then(ProjectRecord::json).cloned() else {
@@ -420,20 +445,7 @@ pub(crate) fn change_project_settings(
         ));
     };
     for setting in settings {
-        let kind = list
-            .iter()
-            .find(|parameter| parameter.key == setting.key)
-            .map_or(&ParameterKind::Text, |parameter| &parameter.kind);
-        // A whole number is written without decimals; `check_setting` made sure it is one.
-        let value = setting.value.as_ref().map(|value| json_value(value, kind));
-        let path = if setting.key == "name" {
-            vec!["name"]
-        } else {
-            std::iter::once("settings")
-                .chain(setting.key.split('.'))
-                .collect()
-        };
-        put(&mut json, &path, value);
+        schema.write(&mut json, setting);
     }
     let text = format_project_record(&json);
     if record.is_some_and(|record| record.text() == text) {
@@ -444,36 +456,4 @@ pub(crate) fn change_project_settings(
         PROJECT_RECORD,
         Some(text),
     )])
-}
-
-/// Sets the field at `path` below `json` to `value`, in its place or at the end, and
-/// creates the objects on the way; `None` removes it and leaves the objects on the way.
-fn put(json: &mut Value, path: &[&str], value: Option<Value>) {
-    let Some((last, parents)) = path.split_last() else {
-        return;
-    };
-    let mut object = match json.as_object_mut() {
-        Some(object) => object,
-        None => return,
-    };
-    for key in parents {
-        if value.is_none() && !object.contains_key(*key) {
-            return;
-        }
-        let entry = object
-            .entry(key.to_string())
-            .or_insert_with(|| Value::Object(Map::new()));
-        if !entry.is_object() {
-            *entry = Value::Object(Map::new());
-        }
-        object = entry.as_object_mut().expect("made an object just now");
-    }
-    match value {
-        Some(value) => {
-            object.insert(last.to_string(), value);
-        }
-        None => {
-            object.shift_remove(*last);
-        }
-    }
 }

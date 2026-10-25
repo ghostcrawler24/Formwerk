@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import {
@@ -10,14 +10,12 @@ import {
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of its walls, (2, 0.25). */
+const PLAN_CENTRE = { x: 2, y: 0.25 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,13 +52,13 @@ function musterhausBackend(...more: MockWall[]): MockBackendClient {
 }
 
 /** (1, 0.0375) on the body of wall-001, 6 px beside its axis. */
-const ON_BODY = { clientX: 240, clientY: 334 };
+const ON_BODY = { x: 1, y: 0.0375 };
 /** (2.5, 0), exactly on the reference line of wall-001. */
-const ON_LINE = { clientX: 480, clientY: 340 };
+const ON_LINE = { x: 2.5, y: 0 };
 /** (2.5, −0.03125), 5 px beside the reference line, on the body. */
-const BESIDE_LINE = { clientX: 480, clientY: 345 };
+const BESIDE_LINE = { x: 2.5, y: -0.03125 };
 /** (2.9, 0.5), beside the line of the axis. */
-const TARGET = { clientX: 544, clientY: 260 };
+const TARGET = { x: 2.9, y: 0.5 };
 
 /** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
@@ -73,8 +71,8 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 
 /** Selects wall-001 and clicks on its reference line, which sets a new point there. */
 function startOnLine(plan: HTMLElement): void {
-  fireEvent.click(plan, ON_BODY);
-  fireEvent.click(plan, ON_LINE);
+  fireEvent.click(plan, clientPoint(plan, ON_BODY, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ON_LINE, PLAN_CENTRE));
 }
 
 /** The axis of the wall whose plan the closed outline `shape` is: the middles of its ends. */
@@ -98,7 +96,7 @@ test("with the reference side centre, a click exactly on the reference line of a
   expect(statusbar).toHaveTextContent("Neue Lage des Punkts klicken, Escape bricht ab.");
 
   fireEvent.keyDown(document.body, { key: "Escape" });
-  fireEvent.click(plan, BESIDE_LINE);
+  fireEvent.click(plan, clientPoint(plan, BESIDE_LINE, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
 });
 
@@ -108,7 +106,7 @@ test("the target click splits the wall through the backend at the new point to t
   const plan = await openPlan(backend);
   startOnLine(plan);
 
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, TARGET, PLAN_CENTRE), pointerId: 1 });
   // Both halves, bent at the pointer: from the start to it, and from it to the old end.
   expect((viewportContent(plan)?.preview ?? []).map(axisOf)).toEqual([
     [
@@ -120,7 +118,7 @@ test("the target click splits the wall through the backend at the new point to t
       { x: 4, y: 0 },
     ],
   ]);
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
 
   expect(splitWall).toHaveBeenCalledExactlyOnceWith({
     wallId: "wall-001",
@@ -180,19 +178,19 @@ test("Escape and a target on the line of the wall split nothing and keep the sel
   const plan = await openPlan(backend);
 
   startOnLine(plan);
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, TARGET, PLAN_CENTRE), pointerId: 1 });
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Neue Lage des Punkts klicken");
 
   // (3, 0) on the line: no new corner.
-  fireEvent.click(plan, ON_LINE);
-  fireEvent.click(plan, { clientX: 560, clientY: 340 });
+  fireEvent.click(plan, clientPoint(plan, ON_LINE, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, { x: 3, y: 0 }, PLAN_CENTRE));
   expect(viewportContent(plan)?.preview).toEqual([]);
   // The new point itself.
-  fireEvent.click(plan, ON_LINE);
-  fireEvent.click(plan, ON_LINE);
+  fireEvent.click(plan, clientPoint(plan, ON_LINE, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ON_LINE, PLAN_CENTRE));
   expect(splitWall).not.toHaveBeenCalled();
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
 });
@@ -209,18 +207,18 @@ test("a target within 3 px of the line of the wall, e.g. a click back on the new
   const plan = await openPlan(backend);
   // (1 + 2/3, 0.2) on its reference line, a third of the way; to the millimetre (1.667, 0.2),
   // which lies 0.05 mm beside the line.
-  const onSlopedLine = { clientX: 400 - 160 / 3, clientY: 308 };
+  const onSlopedLine = { x: 5 / 3, y: 0.2 };
   // (1 + 2/3, 0.15) on its body, 8 px beside its reference line: selects it.
-  fireEvent.click(plan, { clientX: 400 - 160 / 3, clientY: 316 });
+  fireEvent.click(plan, clientPoint(plan, { x: 5 / 3, y: 0.15 }, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]);
 
-  fireEvent.click(plan, onSlopedLine);
+  fireEvent.click(plan, clientPoint(plan, onSlopedLine, PLAN_CENTRE));
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Neue Lage des Punkts klicken");
-  fireEvent.click(plan, onSlopedLine);
+  fireEvent.click(plan, clientPoint(plan, onSlopedLine, PLAN_CENTRE));
   // 2 px beside the line of wall-001, beyond the new point.
-  fireEvent.click(plan, ON_BODY);
-  fireEvent.click(plan, ON_LINE);
-  fireEvent.click(plan, { clientX: 560, clientY: 342 });
+  fireEvent.click(plan, clientPoint(plan, ON_BODY, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ON_LINE, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, { x: 3, y: -0.0125 }, PLAN_CENTRE));
 
   expect(splitWall).not.toHaveBeenCalled();
   expect(viewportContent(plan)?.preview).toEqual([]);
@@ -236,7 +234,7 @@ test("with Shift, the new point snaps onto a direction of the angle list from wh
   // The new point at (2.5, 0); the pointer at (2.55, 0.5), 5.7° right of vertical: with Shift
   // on 90°, (2.5, 0.5). At right angles to wall-001 ties with 90° of the angle list: the list
   // wins.
-  const pointer = { clientX: 488, clientY: 260 };
+  const pointer = clientPoint(plan, { x: 2.55, y: 0.5 }, PLAN_CENTRE);
   fireEvent.pointerMove(plan, { ...pointer, pointerId: 1, shiftKey: true });
   expect(viewportContent(plan)?.preview).toContainEqual({
     kind: "guideLine",

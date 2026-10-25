@@ -1,0 +1,80 @@
+//! Wand (`wall`): its fields as a table (`fields.rs`), „Einstellungen ändern“ and „Wand
+//! anlegen“ (`parameters.rs`), its checks (`validation.rs`) and its bounding box and
+//! quantities (`outputs.rs`). The typed wall parameters for the geometry (ADR 0004) stay in
+//! `derivation.rs`.
+
+pub(crate) mod fields;
+mod outputs;
+mod parameters;
+mod validation;
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use super::ComponentModule;
+use super::thickness::validate_thickness;
+use crate::component_kind::ComponentKind;
+use crate::derived_outputs::BoundingBox;
+use crate::hatch_orientation::validate_wall_hatch_orientation;
+use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::validation::ValidationDiagnostic;
+use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+
+pub(in crate::component) use outputs::wall_faces;
+pub(crate) use parameters::write_new_wall;
+
+pub(super) struct Wall;
+
+impl ComponentModule for Wall {
+    fn kind(&self) -> ComponentKind {
+        ComponentKind::Wall
+    }
+
+    fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
+        Some(fields::parameter_list())
+    }
+
+    fn standard_values(&self, snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
+        Some(fields::standard_values(snapshot))
+    }
+
+    fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
+        fields::value_of(snapshot, key, json)
+    }
+
+    fn write(
+        &self,
+        snapshot: &ProjectSnapshot,
+        entity_ids: &[String],
+        settings: &[ParameterSetting],
+    ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+        parameters::write_settings(snapshot, entity_ids, settings)
+    }
+
+    /// „Dicke oder Aufbau“, axis and height, Reference Side, inclination, connections and the
+    /// orientation of the cut hatch, in this order.
+    fn validate(
+        &self,
+        snapshot: &ProjectSnapshot,
+        record: &ProjectRecord,
+        json: &Value,
+    ) -> Vec<ValidationDiagnostic> {
+        let mut diagnostics = Vec::new();
+        validate_thickness(record, json, &self.kind(), &mut diagnostics);
+        validation::validate_axis_and_height(record, json, snapshot, &mut diagnostics);
+        validation::validate_reference_side(record, json, snapshot, &mut diagnostics);
+        validation::validate_inclination(record, json, &mut diagnostics);
+        validation::validate_connections(record, json, snapshot, &mut diagnostics);
+        validate_wall_hatch_orientation(record, json, &mut diagnostics);
+        diagnostics
+    }
+
+    fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
+        outputs::bounding_box(snapshot, json)
+    }
+
+    fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
+        outputs::quantities(snapshot, json)
+    }
+}

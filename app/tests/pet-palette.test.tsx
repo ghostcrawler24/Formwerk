@@ -1,17 +1,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -38,13 +36,13 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** On the body of wall-002, far from its ends and 5 px beside its reference line. */
-const ON_WALL_002 = { clientX: 560, clientY: 305 };
+const ON_WALL_002 = { x: 3, y: -0.03125 };
 /** (3.99375, 0), 1 px from the end (4, 0) of wall-002 and on its body. */
-const AT_END_OF_WALL_002 = { clientX: 719, clientY: 300 };
+const AT_END_OF_WALL_002 = { x: 3.99375, y: 0 };
 /** (3, 0), on the reference line of wall-002. */
-const ON_LINE_OF_WALL_002 = { clientX: 560, clientY: 300 };
+const ON_LINE_OF_WALL_002 = { x: 3, y: 0 };
 /** (3.03125, −0.51875), to the millimetre (3.031, −0.519), away from every wall. */
-const TARGET = { clientX: 565, clientY: 383 };
+const TARGET = { x: 3.03125, y: -0.51875 };
 
 /** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
@@ -79,10 +77,10 @@ test("a click on the body of a selected wall starts the move at once and opens t
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   expect(palette()).toBeNull();
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   expect(entries()).toEqual([
@@ -100,7 +98,7 @@ test("a click on the body of a selected wall starts the move at once and opens t
   ]);
   // Beside the click, in px from the top left corner of the plan.
   expect(palette()).toHaveStyle({ left: "560px", top: "305px" });
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
   expect(moveObjects).toHaveBeenCalledOnce();
   expect(palette()).toBeNull();
 });
@@ -120,9 +118,9 @@ test("at an end the palette offers „Ecke verschieben“, on, „Verschieben“
   const moveCorner = vi.spyOn(backend, "moveCorner");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
-  fireEvent.click(plan, AT_END_OF_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, AT_END_OF_WALL_002, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Neues Ende klicken, Escape bricht ab.");
   expect(entries()).toEqual([
     { name: "Ecke verschieben", active: true },
@@ -140,7 +138,7 @@ test("at an end the palette offers „Ecke verschieben“, on, „Verschieben“
     { name: "Anpassen", active: false },
     { name: "Schnittpunkt", active: false },
   ]);
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
 
   // From the end (4, 0), where the click 1 px beside it snapped, to (3.031, −0.519).
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], [-0.969, -0.519]);
@@ -151,9 +149,9 @@ test("at an end the palette offers „Ecke verschieben“, on, „Verschieben“
 test("on the reference line the palette offers „Wand teilen“, on, „Verschieben“, „Teilen“ and „Kante krümmen“; Escape closes it with the action", async () => {
   const plan = await openPlan(musterhausBackend());
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
-  fireEvent.click(plan, ON_LINE_OF_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_LINE_OF_WALL_002, PLAN_CENTRE));
   expect(entries()).toEqual([
     { name: "Wand teilen", active: true },
     { name: "Verschieben", active: false },
@@ -172,9 +170,9 @@ test("an entry shows its shortcut, and while the palette is open the shortcut ch
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
   // Both walls selected, so that „Versetzen“, for one wall only, is not possible.
-  fireEvent.click(plan, { clientX: 240, clientY: 305 });
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, { x: 1, y: -0.03125 }, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
   expect(entry("Drehen")).toHaveTextContent("Strg+E");
   expect(entry("Drehen")).toHaveAttribute("title", "Drehen (Strg+E)");

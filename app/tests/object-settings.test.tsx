@@ -1,19 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ParameterDefinition, ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -39,8 +37,8 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
-const ON_WALL_002 = { clientX: 400, clientY: 78 };
+const ON_WALL_001 = { x: 2, y: 0.0015 };
+const ON_WALL_002 = { x: 2, y: 2.9985 };
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -66,10 +64,11 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 }
 
 /** Double-clicks `at` in `plan`, like the browser: two clicks, then the double click. */
-function doubleClick(plan: HTMLElement, at: { clientX: number; clientY: number }): void {
-  fireEvent.click(plan, at);
-  fireEvent.click(plan, at);
-  fireEvent.dblClick(plan, at);
+function doubleClick(plan: HTMLElement, at: Metres): void {
+  const point = clientPoint(plan, at, PLAN_CENTRE);
+  fireEvent.click(plan, point);
+  fireEvent.click(plan, point);
+  fireEvent.dblClick(plan, point);
 }
 
 /** The settings dialog, once its fields are there. */
@@ -197,8 +196,8 @@ test("Strg+T opens the settings of the selection; values that differ are empty a
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
 
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
   fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
 
   const dialog = await settingsDialog();
@@ -333,7 +332,7 @@ test("in 3D a double click on a wall selects it and opens its settings", async (
   await openPlan(backend);
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
   const view = await screen.findByRole("img", { name: "3D" });
-  // The camera looks at the middle of the wall.
+  // The camera looks at the middle of the wall. That is a pixel of the 3D view, no point of the plan.
   const onWall = { clientX: 400, clientY: 300 };
 
   fireEvent.click(view, onWall);

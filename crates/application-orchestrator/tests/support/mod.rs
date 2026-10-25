@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
-use application_orchestrator::Orchestrator;
+use application_orchestrator::{
+    ChangeResult, ChangeStatus, NewWall, Orchestrator, ParameterSetting, ProjectState,
+};
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
 use git2::{ConfigLevel, ErrorCode, Repository};
 use version_control_git::GitVersionControl;
@@ -20,6 +22,8 @@ use version_control_git::GitVersionControl;
 #[path = "../../../../tests/support/project_fixture.rs"]
 mod project_fixture;
 pub use project_fixture::ProjectFixture;
+
+pub mod parity;
 
 /// An orchestrator over real Git and [`FakeEngine`] that keeps its user-local data in
 /// `user_data`.
@@ -339,4 +343,61 @@ pub fn folder_contents(folder: &Path) -> Vec<(String, Vec<u8>)> {
     collect(folder, folder, &mut contents);
     contents.sort();
     contents
+}
+
+/// A wall on the ground Storey of a new project with the wall tool's start values, connected
+/// to nothing.
+pub fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
+    NewWall {
+        base_storey: "storey-ground".to_string(),
+        start,
+        end,
+        parameters: vec![
+            ParameterSetting::number("height", 2.8),
+            ParameterSetting::number("thickness", 0.24),
+        ],
+        connections: Default::default(),
+    }
+}
+
+/// `result` is an accepted change without a notice.
+pub fn assert_accepted(result: &ChangeResult) {
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    assert_eq!(result.message, None);
+}
+
+/// Each scene of `state` as its Storey's ID and the IDs of its meshes, in order.
+pub fn scene_walls(state: &ProjectState) -> Vec<(&str, Vec<&str>)> {
+    state
+        .scenes
+        .iter()
+        .map(|scene| {
+            (
+                scene.storey_id.as_str(),
+                scene
+                    .meshes
+                    .iter()
+                    .map(|mesh| mesh.entity_id.as_str())
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+/// IDs of the walls in the scene of the Storey `storey_id`.
+pub fn walls_on(state: &ProjectState, storey_id: &str) -> Vec<String> {
+    state
+        .scenes
+        .iter()
+        .find(|scene| scene.storey_id == storey_id)
+        .unwrap_or_else(|| panic!("no scene of {storey_id}"))
+        .walls
+        .iter()
+        .map(|wall| wall.entity_id.clone())
+        .collect()
 }

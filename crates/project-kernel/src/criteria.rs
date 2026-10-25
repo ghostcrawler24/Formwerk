@@ -47,6 +47,7 @@ pub(crate) const FIELDS: [&str; 8] = [
 pub(crate) const OPERATORS: [&str; 5] = ["is", "isNot", "lessThan", "greaterThan", "contains"];
 
 /// Lengths that differ by no more than this are equal (as the kernel rounds coordinates).
+/// A height or thickness of a criterion, not plan math, so not `plane::TOLERANCE`.
 const LENGTH_TOLERANCE: f64 = 1e-9;
 
 /// The IDs of the 3D Objects of `snapshot` that every one of `criteria` hits, in the order

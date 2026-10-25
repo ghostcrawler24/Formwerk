@@ -1,18 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -38,24 +33,32 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** On the body of wall-002, 5 px beside its reference line. */
-const ON_WALL_002 = { clientX: 560, clientY: 305 };
+const ON_WALL_002: Metres = { x: 3, y: -0.031 };
 /**
  * (2.50625, 0.1) on the body of wall-002, away from its ends and 16 px from its reference
  * line, beyond the snap radius; to the millimetre (2.506, 0.1).
  */
-const REFERENCE = { clientX: 481, clientY: 284 };
+const REFERENCE: Metres = { x: 2.506, y: 0.1 };
 /** (3.03125, −0.51875), to the millimetre (3.031, −0.519), away from every wall. */
-const TARGET = { clientX: 565, clientY: 383 };
+const TARGET: Metres = { x: 3.031, y: -0.519 };
 /** From {@link REFERENCE} to {@link TARGET}, both to the millimetre. */
 const OFFSET: [number, number] = [0.525, -0.619];
 /** (4, 0), the end of wall-002. */
-const END_OF_WALL_002 = { clientX: 720, clientY: 300 };
+const END_OF_WALL_002: Metres = { x: 4, y: 0 };
 /** (4, 1), away from every wall: straight above the end of wall-002. */
-const ABOVE_END = { clientX: 720, clientY: 140 };
+const ABOVE_END: Metres = { x: 4, y: 1 };
 /** (3, 0), the middle of wall-002. */
-const MIDDLE_OF_WALL_002 = { clientX: 560, clientY: 300 };
+const MIDDLE_OF_WALL_002: Metres = { x: 3, y: 0 };
 /** (5, 0), away from every wall: right of the end of wall-002. */
-const RIGHT_OF_END = { clientX: 880, clientY: 300 };
+const RIGHT_OF_END: Metres = { x: 5, y: 0 };
+
+/** The middle of the view in {@link musterhausBackend}: the middle of the two walls. */
+const CENTRE: Metres = { x: 2, y: 0 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhausBackend}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -98,19 +101,19 @@ test("Strg once while moving makes a copy instead: „+“ at the pointer, the t
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
-  fireEvent.click(plan, REFERENCE);
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.click(plan, at(plan, ON_WALL_002));
+  fireEvent.click(plan, at(plan, REFERENCE));
+  fireEvent.pointerMove(plan, { ...at(plan, TARGET), pointerId: 1 });
   expect(viewportContent(plan)?.preview.map((shape) => shape.kind)).not.toContain("copySign");
 
   tapCtrl();
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, TARGET), pointerId: 1 });
   expect(viewportContent(plan)?.preview).toContainEqual({
     kind: "copySign",
     point: { x: 3.031, y: -0.519 },
     several: false,
   });
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, at(plan, TARGET));
 
   expect(moveObjects).not.toHaveBeenCalled();
   expect(transformObjects).toHaveBeenCalledExactlyOnceWith({
@@ -142,8 +145,8 @@ test("Strg a second time switches the copy off again, and Strg together with ano
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
-  fireEvent.click(plan, REFERENCE);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
+  fireEvent.click(plan, at(plan, REFERENCE));
 
   tapCtrl();
   tapCtrl();
@@ -151,9 +154,9 @@ test("Strg a second time switches the copy off again, and Strg together with ano
   fireEvent.keyDown(document.body, { key: "v", ctrlKey: true });
   fireEvent.keyUp(document.body, { key: "v", ctrlKey: true });
   fireEvent.keyUp(document.body, { key: "Control" });
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, TARGET), pointerId: 1 });
   expect(viewportContent(plan)?.preview.map((shape) => shape.kind)).not.toContain("copySign");
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, at(plan, TARGET));
 
   expect(transformObjects).not.toHaveBeenCalled();
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], OFFSET);
@@ -163,19 +166,19 @@ test("Strg in an input field switches no copy, like every shortcut (US 134)", as
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   const thickness = await within(
     within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" }),
   ).findByRole("textbox", { name: "Dicke" });
-  fireEvent.click(plan, REFERENCE);
+  fireEvent.click(plan, at(plan, REFERENCE));
 
   thickness.focus();
   fireEvent.keyDown(thickness, { key: "Control", ctrlKey: true });
   fireEvent.keyUp(thickness, { key: "Control" });
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, TARGET), pointerId: 1 });
 
   expect(viewportContent(plan)?.preview.map((shape) => shape.kind)).not.toContain("copySign");
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, at(plan, TARGET));
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], OFFSET);
 });
 
@@ -184,26 +187,26 @@ test("Strg+Alt while rotating sets a copy of the selection per click until Escap
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
   fireEvent.keyUp(document.body, { key: "Control" });
   // About the end of wall-002, from the direction up.
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, at(plan, END_OF_WALL_002));
+  fireEvent.click(plan, at(plan, ABOVE_END));
 
   tapCtrl({ alt: true });
-  fireEvent.pointerMove(plan, { ...MIDDLE_OF_WALL_002, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, MIDDLE_OF_WALL_002), pointerId: 1 });
   expect(viewportContent(plan)?.preview).toContainEqual({
     kind: "copySign",
     point: { x: 3, y: 0 },
     several: true,
   });
   // A quarter turn to the left, then three quarters.
-  fireEvent.click(plan, MIDDLE_OF_WALL_002);
+  fireEvent.click(plan, at(plan, MIDDLE_OF_WALL_002));
   await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Kopieren (Strg+Z)"));
   expect(statusbar).toHaveTextContent("Zielrichtung klicken");
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]);
-  fireEvent.click(plan, RIGHT_OF_END);
+  fireEvent.click(plan, at(plan, RIGHT_OF_END));
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
 
   const copy = (angle: number) => ({
@@ -239,14 +242,14 @@ test("Strg while mirroring makes a mirrored copy, and the mode after it makes no
   const backend = musterhausBackend();
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   fireEvent.keyDown(document.body, { key: "m", ctrlKey: true });
   fireEvent.keyUp(document.body, { key: "Control" });
   // The axis from the end of wall-002 straight up.
-  fireEvent.click(plan, END_OF_WALL_002);
+  fireEvent.click(plan, at(plan, END_OF_WALL_002));
 
   tapCtrl();
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, at(plan, ABOVE_END));
 
   expect(transformObjects).toHaveBeenCalledExactlyOnceWith({
     entityIds: ["wall-002"],
@@ -270,8 +273,8 @@ test("Strg while mirroring makes a mirrored copy, and the mode after it makes no
   // The next mirroring of the copy, without Strg, mirrors it itself.
   fireEvent.keyDown(document.body, { key: "m", ctrlKey: true });
   fireEvent.keyUp(document.body, { key: "Control" });
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, at(plan, END_OF_WALL_002));
+  fireEvent.click(plan, at(plan, ABOVE_END));
   expect(transformObjects).toHaveBeenLastCalledWith({
     entityIds: ["wall-003"],
     transformation: {

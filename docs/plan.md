@@ -101,7 +101,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | fertig | [#136](https://github.com/ghostcrawler24/Formwerk/issues/136) |
 | M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | fertig | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
 | M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | fertig | [#197](https://github.com/ghostcrawler24/Formwerk/issues/197) |
-| M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | offen | |
+| M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | fertig | [#237](https://github.com/ghostcrawler24/Formwerk/issues/237) |
 | M3.7 | Bedienung mit Symbolen | M3.6 | UI | Pascal | offen | |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
@@ -138,8 +138,8 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10 done
-    class M36,M37,M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36 done
+    class M37,M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -253,10 +253,17 @@ flowchart TB
   - `app/src/workspace/Tools.ts` (`useTools`, 68 Commits) mit Zeiger-, Paletten- und Werkzeugzustand; `Commands`/`PanelSwitches` (aus dem Code-Review von M3.5).
   - Kernel: `validation.rs`, `derivation.rs`, `representation.rs`, `object_parameters.rs`, `cad_attribute_change.rs` (je 1000–1700 Zeilen), `lib.rs` (52 Commits); Orchestrator `scene.rs`; geometry `corner.rs`.
   - `app/src/styles.css` (64 Commits).
+- **Entschieden 25.10.2026** (Architektur-Analyse mit `codebase-design` statt HTML-Bericht, Fragen und Antworten in `verbesserungen_PW.md`): Vor dem Spec läuft das Standards-Review (Schritt 2), seine Befunde kommen in dieselbe Liste. Gewählte Kandidaten:
+  - **Frontend:** *Tool Registry*, ein Objekt pro Werkzeug (Name, Symbol, Kürzel, Palette, Infobox, Klick/Ziehen), `useTools` verteilt nur auf das aktive, Sitzungs-Einstellungen ohne Prop-Drilling; darin der Zeiger-Zustand als eigener Hook (aus dem Code-Review von M3.5, [#197](https://github.com/ghostcrawler24/Formwerk/issues/197)). *Bearbeiten-Befehle als Liste*, aus der Pet Palette, Kontextmenü und Escape-Kette abgeleitet werden, direkt nach der Tool Registry. `Viewport.ts` in Hit-Test, Gesten, Vorschau-Zeichnen, Zeiger-Schicht (#197) und Typen aufteilen, die Schnittstelle des Viewports bleibt. CSS neben der Komponente, in `styles.css` bleiben Variablen und Grundlagen (Kaskaden-Regel als ADR). *Commands*/*PanelSwitches*: eine Regel im Layout-Vertrag, wo eine Aktion erscheint, als letztes Ticket vor M3.7 (#197).
+  - **Backend-Kette:** `BackendClient` aus den Bindings abgeleitet, `TauriBackendClient` entfällt, die Doku einer Methode steht nur noch im Rust-Command; Tauri-Commands per Makro (KI-Commands bleiben von Hand); `MockBackendClient` aufteilen und mit einem Paritätstest gegen Ergebnisse aus den Rust-Tests prüfen. **Später:** echter Orchestrator als WebAssembly statt Mock und ein Command für alle Änderungen (mit Web und `ProjectStore`, eigenes ADR zu Seam C).
+  - **Kernel:** ein Modul pro Bauteilart (`elements/wall` …) mit gemeinsamer Schnittstelle, darin die Felder der Wand als Tabelle und die Prüfung „Öffnung passt in die Wand“ für Fenster/Tür; ein gemeinsames Parameter-Schema für CAD-Attribute, die Prüfung leitet die Grenzen aus der Definition ab; `scene.rs` aufteilen, jede Bauteilart liefert Körper und Grundriss-Stücke über eine gemeinsame Schnittstelle; `derivation.rs` teilen, *Derived Outputs* bleiben in eigener Datei (Mengen für M21); in `geometry` die 2D-Mathematik nach `planar.rs` und `WallBody` nach `wall.rs`. `lib.rs` nur, wenn das Modul pro Bauteilart die Exporte ohnehin neu ordnet; `cad-agent-kernel` bleibt.
+  - **Aus dem Standards-Review** (`/code-review` seit dem Merge von M3, 5dce75b, 25.10.2026; keine harten Verstöße): **Test-Helfer als erstes Ticket**: gemeinsames Setup der UI-Tests (Größe 800 × 600, Projekt öffnen), Punkte in Metern statt fester Pixel (heute rund 600 Literale in 74 Dateien, sie würden beim Umbau von `Viewport.ts` brechen), gemeinsame Helfer der E2E-Demos (`e2e/support.ts`). **Befehle im Kernel** mit einer Beschreibung je Befehl (Titel, Fehlertext, Prüfung, Ergebnis) statt verteilt über `ProjectChange`, `check_change`, `ai/proposal.rs` und die Orchestrator-Methode. **Gespiegelte Datentypen** zwischen Kernel und Orchestrator: eine Umwandlung pro Typ an einer Stelle, der Kernel bleibt ohne specta. **2D-Mathematik** in `planar.rs` für Kernel und `geometry` mit einer Toleranz, im Frontend `planar.ts` mit Punkt-Typ und benannter Toleranz. **Dialoge melden sich selbst an**, ihr Zustand wandert aus `Workspace.tsx` in den Dialog. **`<CommitInput>`** für Eingaben mit Enter/Blur/Escape. **Fangarten als Tabelle** (finden, Symbol, Name) für `DrawingAid.ts` und das Fang-Symbol des Viewports. **Placement typisiert lesen** im Modul der Bauteilart. Dazu bei den gewählten Kandidaten: Die Edit-Modes bekommen einen gemeinsamen Vertrag und heißen **Edit Action** (`MoveMode` → `MoveAction`, ins `GLOSSARY.md`); die Bauteilart wird ein eigener Typ statt Text, mit ihren Anzeigenamen; der Paritätstest des Mocks umfasst auch `app/src/plan/`; der Mock behält seine Exporte am alten Pfad, und der abgeleitete `BackendClient` behält echte Methoden (für `vi.spyOn`); `tests/computedColours.ts` und die festen Farben in `PreviewPicture.tsx` ziehen mit dem CSS-Umbau mit. Die KI-Befunde (Preise, `ai/approval.rs`, `ai/change_set.rs`, `ai-http`) gehen an den AI Harness.
+  - **Reihenfolge:** bestimmen `/to-spec` und `/to-tickets`.
 - **Regeln:** Tests an den Seams aus [ADR 0001](adr/0001-teststrategie.md) bleiben grün und möglichst unverändert, denn sie sind die Schnittstelle; ändert ein Umbau eine Seam, nennt das Ticket es ausdrücklich. Bestehende ADRs werden nur mit Grund neu aufgerollt.
 - **Nicht drin:** neues Verhalten, Gestaltung der UI (M4), Geschwindigkeit.
 - **Fertig, wenn:** Die im Spec gewählten Kandidaten sind umgebaut; Rust-Workspace, clippy, `npm test` und alle E2E-Demos sind grün; der PR zeigt für jeden Kandidaten an einer typischen Änderung (z. B. „neuer Befehl“, „neues Feld der Wand“), welche Dateien sie vorher und nachher berührt; das abschließende Code-Review hat keine harten Befunde; `GLOSSARY.md` und ADRs sind nachgeführt.
 - **Doku:** [ADR 0001](adr/0001-teststrategie.md), [ADR 0003](adr/0003-trait-und-umsetzung-in-getrennten-crates.md), `app/README.md` (Layout-Vertrag), `GLOSSARY.md`
+- **Stand 25.10.2026: fertig** (Tickets #238–#267, Spec [#237](https://github.com/ghostcrawler24/Formwerk/issues/237)); neue ADRs [0009](adr/0009-kaskade-der-stylesheets.md), [0010](adr/0010-modul-pro-bauteilart.md), [0011](adr/0011-befehls-beschreibung-im-kernel.md), Paritäts-Seam in ADR 0001; der PR zeigt je Kandidat vorher/nachher.
 
 ### M3.7 – Bedienung mit Symbolen
 

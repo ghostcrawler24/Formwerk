@@ -8,7 +8,9 @@
  * kernel.
  */
 
+import { PLANE_TOLERANCE, distance } from "./Plane";
 import {
+  axisLength,
   axisPoint,
   lineCrossing,
   roundCoordinate,
@@ -19,13 +21,11 @@ import {
   type WallEnd,
 } from "./WallPlan";
 
-/** Like `CONNECTION_TOLERANCE` of the kernel, in metres. */
-const TOLERANCE = 1e-9;
-
 /** The end of `axis` nearer to `point`; at the same distance the end, like the kernel. */
 export function nearerEnd(axis: PlanAxis, point: readonly [number, number]): WallEnd {
-  const distance = ([x, y]: readonly number[]) => Math.hypot(x - point[0], y - point[1]);
-  return distance(axis[0]) < distance(axis[1]) ? "start" : "end";
+  const target = { x: point[0], y: point[1] };
+  const from = ([x, y]: readonly number[]) => distance({ x, y }, target);
+  return from(axis[0]) < from(axis[1]) ? "start" : "end";
 }
 
 /** A wall of the scene that can be adjusted or be the target. */
@@ -83,16 +83,16 @@ export function adjustedWalls(
 function jointAt(point: readonly [number, number], target: AdjustableWall): AdjustJoint {
   const corner = WALL_ENDS.find((end) => {
     const [x, y] = axisPoint(target.axis, end);
-    return Math.hypot(x - point[0], y - point[1]) <= TOLERANCE;
+    return distance({ x, y }, { x: point[0], y: point[1] }) <= PLANE_TOLERANCE;
   });
   if (corner !== undefined) {
     return { kind: "corner", end: corner };
   }
   const [[startX, startY], [endX, endY]] = target.axis;
-  const length = Math.hypot(endX - startX, endY - startY);
+  const length = axisLength(target.axis);
   const along =
     ((point[0] - startX) * (endX - startX) + (point[1] - startY) * (endY - startY)) / length;
-  return roundCoordinate(along) > TOLERANCE && roundCoordinate(length - along) > TOLERANCE
+  return roundCoordinate(along) > PLANE_TOLERANCE && roundCoordinate(length - along) > PLANE_TOLERANCE
     ? { kind: "tee" }
     : null;
 }

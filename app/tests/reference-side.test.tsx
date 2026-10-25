@@ -1,19 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -36,9 +34,9 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-/** Screen positions in the plan of {@link musterhaus}. */
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
-const ON_WALL_002 = { clientX: 400, clientY: 78 };
+/** Points (in metres) in the plan of {@link musterhaus}. */
+const ON_WALL_001 = { x: 2, y: 0.0015 };
+const ON_WALL_002 = { x: 2, y: 2.9985 };
 
 /** The mock with the project {@link musterhaus} on disk. */
 function musterhausBackend(): MockBackendClient {
@@ -82,7 +80,7 @@ test("the plan shows the reference line of each selected wall, and none without 
   const plan = await openPlan(musterhausBackend());
   expect(viewportContent(plan)?.referenceLines).toEqual([]);
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
   await waitFor(() =>
     expect(viewportContent(plan)?.referenceLines).toEqual([
@@ -101,8 +99,8 @@ test("„Bezugsseite“ is greyed out without a selection and switches all selec
   fireEvent.click(button);
   expect(switchReferenceSides).not.toHaveBeenCalled();
 
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
   fireEvent.click(await actionWhen("Bezugsseite", true));
 
   expect(switchReferenceSides).toHaveBeenCalledOnce();

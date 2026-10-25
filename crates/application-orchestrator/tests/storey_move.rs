@@ -2,23 +2,10 @@
 //! (ADR 0001): the orchestrator passes the change on to the Project Kernel, keeps it as an
 //! Undo Step of that name and reloads the scenes.
 
-use application_orchestrator::{ChangeStatus, ProjectState};
+use application_orchestrator::ChangeStatus;
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
-
-/// IDs of the walls in the scene of the Storey `storey_id`.
-fn walls_on(state: &ProjectState, storey_id: &str) -> Vec<String> {
-    state
-        .scenes
-        .iter()
-        .find(|scene| scene.storey_id == storey_id)
-        .unwrap_or_else(|| panic!("no scene of {storey_id}"))
-        .walls
-        .iter()
-        .map(|wall| wall.entity_id.clone())
-        .collect()
-}
+use support::{FakeEngine, UserDataFolder, orchestrator_with, walls_on};
 
 #[test]
 fn a_wall_moved_to_the_upper_storey_stands_in_its_scene_and_rueckgaengig_brings_it_back() {

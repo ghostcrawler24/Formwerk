@@ -48,3 +48,8 @@ specta-typescript = "=0.0.9"
 tauri-plugin-dialog = "=2.8.3"
 # Das Ereignis am Ende eines KI-Auftrags (ai_commands.rs).
 serde = { version = "1", features = ["derive"] }
+
+# Die App ohne Fenster (`tauri::test::mock_app`), damit tests/commands.rs die Commands mit
+# dem Orchestrator als Zustand der App aufrufen kann.
+[dev-dependencies]
+tauri = { version = "=2.12.4", features = ["test"] }

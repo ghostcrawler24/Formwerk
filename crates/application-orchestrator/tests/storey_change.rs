@@ -6,7 +6,7 @@ use application_orchestrator::{
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, scene_walls};
 
 /// An entry of the new list: an existing Storey with its ID, a new one with `None`.
 fn storey(id: Option<&str>, name: &str, elevation: f64, height: f64) -> StoreyEntry {
@@ -235,22 +235,4 @@ fn project_storey(id: &str, name: &str, elevation: f64, height: f64) -> ProjectS
         elevation,
         height,
     }
-}
-
-/// The walls in the scene of each Storey, by the Storey's ID.
-fn scene_walls(state: &ProjectState) -> Vec<(&str, Vec<&str>)> {
-    state
-        .scenes
-        .iter()
-        .map(|scene| {
-            (
-                scene.storey_id.as_str(),
-                scene
-                    .meshes
-                    .iter()
-                    .map(|mesh| mesh.entity_id.as_str())
-                    .collect(),
-            )
-        })
-        .collect()
 }

@@ -3,7 +3,9 @@
  * without knowing where. A component is registered with an id, a title and the place it
  * would like to be at; the shell arranges what is registered. The component is never told
  * its place. Whatever it wants of the shell goes through {@link useLayoutContract},
- * {@link useAction} and {@link useInfobox}, which work the same at every place.
+ * {@link useAction} and {@link useInfobox}, which work the same at every place. A dialog
+ * registers itself with {@link useDialog} or {@link useDialogFor} while the component that
+ * opens it is mounted, and keeps what it is opened for (#251).
  *
  * The shell of M4L (`Shell.tsx`, which replaced the fixed shell of M1) fulfils the
  * contract; M4 replaces the shell, not the contract and not the components. A shell checks the
@@ -16,6 +18,7 @@ import type { ReactElement } from "react";
 import type { AttributePreview } from "../preview";
 
 export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutContractProvider";
+export { useDialog, useDialogFor, useOpenDialog } from "./LayoutContractProvider";
 export { useInfobox, useInfoboxFields } from "./LayoutContractProvider";
 export { useStatusChoice, useStatusChoices } from "./LayoutContractProvider";
 
@@ -68,14 +71,29 @@ export interface Registration {
 }
 
 /**
+ * A dialog a component registers itself with {@link useDialogFor} while it is mounted, instead
+ * of a {@link Registration} of place `dialog` (#251): the component that opens it keeps it and
+ * what it is opened for, not the one that gathers the registrations.
+ */
+export interface DialogRegistration<T> {
+  /** Unique among all registrations and dialogs; `openDialog` and `closeDialog` take it. */
+  readonly id: string;
+  /** Shown by the shell as the head of the dialog. */
+  readonly title: string;
+  /** The dialog as an element with its props, for what it was opened with. */
+  readonly component: (target: T) => ReactElement;
+}
+
+/**
  * What a component can do through the layout contract, wherever it is. Every method throws
  * for an id that is not registered for it: that is a mistake in the code, not something a
  * user can cause.
  */
 export interface LayoutContract {
   /**
-   * Opens the dialog registered as `id`, modally over everything. At most one dialog is
-   * open: one that is already open gives way to it.
+   * Opens the dialog registered as `id`, modally over everything, also one a component
+   * registers itself ({@link useDialog}). At most one dialog is open: one that is already
+   * open gives way to it.
    */
   openDialog(id: string): void;
   /** Closes the dialog registered as `id` if it is open; otherwise nothing happens. */
@@ -148,10 +166,10 @@ export const MENUS: readonly { readonly menu: Menu; readonly label: string }[] =
 
 /**
  * Something a component offers the user to do, with {@link useAction}, e.g. a tool to
- * switch on or a command. The shell shows the offered actions ({@link useActions}), by
- * their {@link ActionGroup} and {@link Menu}; the component that offers one does not know
- * where. Where a shell places them is told by the shell (see "Shell in M4L" in
- * app/README.md).
+ * switch on or a command. The shell shows the offered actions ({@link useActions}) at the
+ * place {@link placeOf} gives each, from its {@link ActionGroup}, {@link Menu} and `panel`;
+ * the component that offers one does not know where. How a shell shows each place is told by
+ * the shell (see "Shell in M4L" in app/README.md).
  */
 export interface Action {
   /** Unique among the actions offered at the same time. */
@@ -176,9 +194,9 @@ export interface Action {
   readonly icon?: ActionIcon;
   /**
    * Makes the action the switch of the panel registered as this id (place `left` or
-   * `right`): the shell shows it pressed while the panel is shown, and a click hides or
-   * shows the panel (`hidePanel`/`showPanel`) instead of running `run`. `pressed` is
-   * ignored then: the state comes from the shell (#205).
+   * `right`, #205): it stands among the switches of the panels, which the shell makes from
+   * the registrations (#235), so the shell shows no button of its own for it; `run` and
+   * `pressed` count for nothing there. In a menu it is an entry like any other.
    */
   readonly panel?: string;
   /**
@@ -219,6 +237,34 @@ export interface ActionItem {
  * tool is on; `command` anything else, done once.
  */
 export type ActionGroup = "tool" | "snap" | "command";
+
+/**
+ * Where an {@link Action} stands, see {@link placeOf}: `toolbar` the toolbar of the tools,
+ * `aids` the snap palette of the input aids, `topbar` the commands in the topbar, `menu:‹menu›`
+ * the entries of that {@link Menu}, `panel` the switches of the panels.
+ */
+export type ActionPlace = "toolbar" | "aids" | "topbar" | `menu:${Menu}` | "panel";
+
+/**
+ * The place of `action`, the one rule for every shell (#253): a tool (`group` `tool`) in the
+ * toolbar and an input aid (`snap`) in the snap palette, whether they name a menu or not; a
+ * command in its menu if it names one, otherwise as the switch of its panel if it is one,
+ * otherwise in the topbar. Whatever shows actions takes the ones of its place, in the order
+ * they were offered.
+ */
+export function placeOf(action: Action): ActionPlace {
+  switch (action.group ?? "command") {
+    case "tool":
+      return "toolbar";
+    case "snap":
+      return "aids";
+    case "command":
+      if (action.menu !== undefined) {
+        return `menu:${action.menu}`;
+      }
+      return action.panel === undefined ? "topbar" : "panel";
+  }
+}
 
 /** The symbols the shell has for {@link Action.icon}. */
 export type ActionIcon =

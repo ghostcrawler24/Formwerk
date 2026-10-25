@@ -6,8 +6,10 @@ import type {
   ChangeStatus,
   ParameterSetting,
 } from "../backend/BackendClient";
+import { CommitInput } from "../layout/CommitInput";
 import type { PanelLayer } from "./LayerTree";
 import { valueOf } from "./ParameterForm";
+import "./LayerCombinations.css";
 
 /** The Undo Step of „Anwenden“. */
 const APPLY_COMBINATION = "Layer-Kombination anwenden";
@@ -191,19 +193,13 @@ function NameForm({
   useEffect(() => field.current?.focus(), []);
   return (
     <form className="layer-combination-name" onSubmit={onSave}>
-      <input
+      <CommitInput
         ref={field}
-        className="field-input"
-        type="text"
         aria-label="Name der Layer-Kombination"
         placeholder="Name"
         value={name}
         onChange={(event) => onName(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            onCancel();
-          }
-        }}
+        onEscape={onCancel}
       />
       <button type="submit" className="btn" disabled={name.trim() === ""}>
         Speichern

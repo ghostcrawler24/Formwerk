@@ -27,6 +27,7 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
+use crate::component::placement::CoordinateFrame;
 use crate::component_copies::copy_round;
 use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
@@ -223,9 +224,7 @@ fn components<'a>(
         let json = snapshot
             .record(object.record_path())
             .and_then(ProjectRecord::json);
-        let frame = json
-            .and_then(|json| json.pointer("/placement/coordinateFrame"))
-            .and_then(Value::as_str);
+        let frame = json.and_then(CoordinateFrame::of);
         let axis = json
             .and_then(|json| json.pointer("/placement/axis"))
             .and_then(Value::as_array);
@@ -234,7 +233,10 @@ fn components<'a>(
             .and_then(|json| json.get("parameters"))
             .and_then(Value::as_object);
         let raised = matches!(transformation, Transformation::Raise { .. });
-        if frame != Some("project") || axis.is_none() || (raised && parameters.is_none()) {
+        if frame != Some(CoordinateFrame::Project)
+            || axis.is_none()
+            || (raised && parameters.is_none())
+        {
             return Err(ProjectKernelError::invalid_change(format!(
                 "{} has no axis in plan to {}",
                 object.id(),

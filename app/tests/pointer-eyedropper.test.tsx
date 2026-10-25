@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 /*
  * Pipette und Spritze am Zeiger (#199): sobald ein Klick sie auslösen würde, zeigt der Zeiger
@@ -14,11 +15,8 @@ import { findToolButton, toolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -39,8 +37,8 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-const ON_WALL = { clientX: 400, clientY: 522 };
-const BESIDE = { clientX: 400, clientY: 300 };
+const ON_WALL = { x: 2, y: 0.0015 };
+const BESIDE = { x: 2, y: 1.5 };
 
 async function openPlan(): Promise<HTMLElement> {
   render(<App backend={musterhausBackend()} />);
@@ -50,8 +48,8 @@ async function openPlan(): Promise<HTMLElement> {
   return plan;
 }
 
-function move(plan: HTMLElement, at: { clientX: number; clientY: number }, keys = {}): void {
-  fireEvent.pointerMove(plan, { ...at, pointerId: 1, ...keys });
+function move(plan: HTMLElement, at: Metres, keys = {}): void {
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, at, PLAN_CENTRE), pointerId: 1, ...keys });
 }
 
 function kind(plan: HTMLElement): string | undefined {
@@ -60,7 +58,7 @@ function kind(plan: HTMLElement): string | undefined {
 
 /** Picks up the wall with the Pipette, so that the Spritze has something to give. */
 async function pickUp(plan: HTMLElement): Promise<void> {
-  fireEvent.click(plan, { ...ON_WALL, altKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL, PLAN_CENTRE), altKey: true });
   await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
   fireEvent.click(toolButton("Auswahl"));
 }
@@ -106,7 +104,7 @@ test("im Werkzeug „Wand“ zeigt Alt über einer Wand vor dem ersten Punkt die
   move(plan, ON_WALL, { altKey: true });
   expect(kind(plan)).toBe("eyedropper");
   // Once a wall is being drawn, Alt only turns off the snap.
-  fireEvent.click(plan, BESIDE);
+  fireEvent.click(plan, clientPoint(plan, BESIDE, PLAN_CENTRE));
   move(plan, ON_WALL, { altKey: true });
   expect(kind(plan)).toBe("crosshair");
 });

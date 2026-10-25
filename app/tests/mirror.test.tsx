@@ -1,18 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -42,13 +40,13 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** On the body of wall-002, 5 px beside its reference line. */
-const ON_WALL_002 = { clientX: 560, clientY: 305 };
+const ON_WALL_002 = { x: 3, y: -0.03125 };
 /** (4, 0), the end of wall-002. */
-const END_OF_WALL_002 = { clientX: 720, clientY: 300 };
+const END_OF_WALL_002 = { x: 4, y: 0 };
 /** (4, 1), away from every wall: straight above the end of wall-002. */
-const ABOVE_END = { clientX: 720, clientY: 140 };
+const ABOVE_END = { x: 4, y: 1 };
 /** (2.5, 1.5), away from every wall. */
-const FREE = { clientX: 480, clientY: 60 };
+const FREE = { x: 2.5, y: 1.5 };
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -76,13 +74,13 @@ test("Strg+M mirrors the selection at an axis of two clicks with snap, the previ
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
   pressCtrlM();
   expect(statusbar).toHaveTextContent("Ersten Punkt der Spiegelachse klicken, Escape bricht ab.");
-  fireEvent.click(plan, END_OF_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Zweiten Punkt der Spiegelachse klicken, Escape bricht ab.");
-  fireEvent.pointerMove(plan, { ...ABOVE_END, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, ABOVE_END, PLAN_CENTRE), pointerId: 1 });
   const preview = viewportContent(plan)?.preview ?? [];
   expect(preview).toContainEqual({
     kind: "outlines",
@@ -91,7 +89,7 @@ test("Strg+M mirrors the selection at an axis of two clicks with snap, the previ
     mirror: { start: { x: 4, y: 0 }, end: { x: 4, y: 1 } },
   });
   expect(preview).toContainEqual({ kind: "line", start: { x: 4, y: 0 }, end: { x: 4, y: 1 } });
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, clientPoint(plan, ABOVE_END, PLAN_CENTRE));
 
   expect(transformObjects).toHaveBeenCalledExactlyOnceWith(mirroring(["wall-002"], [4, 0], [4, 1]));
   expect(viewportContent(plan)?.preview).toEqual([]);
@@ -122,9 +120,9 @@ test("the Pet Palette on the body offers „Spiegeln“ with Strg+M; choosing it
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   // The click on the body snaps to the middle of wall-002, (3, 0).
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   const open = palette();
   if (open === null) {
     throw new Error("no Pet Palette is open");
@@ -136,7 +134,7 @@ test("the Pet Palette on the body offers „Spiegeln“ with Strg+M; choosing it
   expect(entry).toHaveAttribute("aria-pressed", "true");
   expect(statusbar).toHaveTextContent("Zweiten Punkt der Spiegelachse klicken, Escape bricht ab.");
   // (3, 1), straight above.
-  fireEvent.click(plan, { clientX: 560, clientY: 140 });
+  fireEvent.click(plan, clientPoint(plan, { x: 3, y: 1 }, PLAN_CENTRE));
 
   expect(transformObjects).toHaveBeenCalledExactlyOnceWith(mirroring(["wall-002"], [3, 0], [3, 1]));
   expect(palette()).toBeNull();
@@ -146,8 +144,8 @@ test("Strg+M with the Pet Palette open switches to „Spiegeln“ from the same 
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken");
 
   pressCtrlM();
@@ -163,10 +161,10 @@ test("the angle typed in the tracker sets the direction of the axis, and Enter m
   const backend = musterhausBackend();
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   pressCtrlM();
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.pointerMove(plan, { ...FREE, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, FREE, PLAN_CENTRE), pointerId: 1 });
 
   fireEvent.keyDown(document.body, { key: "2" });
   fireEvent.change(screen.getByRole("textbox", { name: "Länge" }), { target: { value: "2" } });
@@ -189,10 +187,10 @@ test("a second point on the first mirrors nothing; Escape, Rückgängig and „W
   pressCtrlM();
   expect(statusbar).not.toHaveTextContent("Spiegelachse klicken");
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   pressCtrlM();
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.click(plan, END_OF_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Zweiten Punkt der Spiegelachse klicken");
 
   fireEvent.keyDown(document.body, { key: "Escape" });

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { ProjectUnits } from "../backend/BackendClient";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { lengthSymbol, lengthText, parseLength, parseNumber, useUnits } from "./Units";
 import type {
   ConstructionGrid,
@@ -10,16 +10,26 @@ import type {
   PointerStyle,
   WorkEnvironment,
 } from "./WorkEnvironment";
+import "./WorkEnvironmentDialog.css";
 
 /** The id of the dialog „Arbeitsumgebung“ with the layout contract, and of its action. */
 export const WORK_ENVIRONMENT_DIALOG = "work-environment";
 
 /**
  * Offers „Arbeitsumgebung“ as an action of the menu „Einstellungen“ while the calling
- * component is mounted: it opens the dialog registered as {@link WORK_ENVIRONMENT_DIALOG}.
+ * component is mounted, and registers its dialog as {@link WORK_ENVIRONMENT_DIALOG} for
+ * `environment`, which hands the new one to `onChange`: the action opens it.
  */
-export function useWorkEnvironmentAction(): void {
+export function useWorkEnvironmentAction(
+  environment: WorkEnvironment,
+  onChange: (environment: WorkEnvironment) => void,
+): void {
   const contract = useLayoutContract();
+  useDialog({
+    id: WORK_ENVIRONMENT_DIALOG,
+    title: "Arbeitsumgebung",
+    component: <WorkEnvironmentDialog environment={environment} onChange={onChange} />,
+  });
   useAction({
     id: WORK_ENVIRONMENT_DIALOG,
     label: "Arbeitsumgebung",

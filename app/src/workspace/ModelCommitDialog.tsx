@@ -1,17 +1,23 @@
 import { useState, type FormEvent } from "react";
 
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 
 /** The id of the dialog „Model Commit“ with the layout contract, and of its action. */
 export const MODEL_COMMIT_DIALOG = "model-commit";
 
 /**
- * Offers „Model Commit“ as an action while the calling component is mounted: it opens the
- * dialog registered as {@link MODEL_COMMIT_DIALOG}.
+ * Offers „Model Commit“ as an action while the calling component is mounted, and registers
+ * its dialog as {@link MODEL_COMMIT_DIALOG}, which hands its confirmation to `notify`: the
+ * action opens it.
  */
-export function useModelCommitAction(): void {
+export function useModelCommitAction(notify: (message: string) => void): void {
   const contract = useLayoutContract();
+  useDialog({
+    id: MODEL_COMMIT_DIALOG,
+    title: "Model Commit",
+    component: <ModelCommitDialog notify={notify} />,
+  });
   useAction({
     id: MODEL_COMMIT_DIALOG,
     icon: "commit",

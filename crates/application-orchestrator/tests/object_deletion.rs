@@ -2,10 +2,12 @@
 //! the Project Kernel, keeps an accepted deletion as the Undo Step „Löschen“ and reloads the
 //! project with its scenes.
 
-use application_orchestrator::{ChangeResult, ChangeStatus, OrchestratorError, ProjectState};
+use application_orchestrator::{ChangeStatus, OrchestratorError, ProjectState};
 
 mod support;
-use support::{ProjectFixture, UserDataFolder, fixture_project, orchestrator};
+use support::{
+    ProjectFixture, UserDataFolder, assert_accepted, fixture_project, orchestrator, scene_walls,
+};
 
 #[test]
 fn deleting_a_wall_and_rueckgaengig_bring_it_back_into_the_scene_of_its_storey() {
@@ -104,32 +106,4 @@ fn ids(ids: &[&str]) -> Vec<String> {
 /// `ProjectState.undo` and `redo`: the names of the next Undo Step either way.
 fn history(state: &ProjectState) -> (Option<&str>, Option<&str>) {
     (state.undo.as_deref(), state.redo.as_deref())
-}
-
-fn assert_accepted(result: &ChangeResult) {
-    assert_eq!(
-        result.status,
-        ChangeStatus::Accepted,
-        "{:?}",
-        result.message
-    );
-    assert_eq!(result.message, None);
-}
-
-/// Each scene of `state` as its Storey's ID and the IDs of its walls, in order.
-fn scene_walls(state: &ProjectState) -> Vec<(&str, Vec<&str>)> {
-    state
-        .scenes
-        .iter()
-        .map(|scene| {
-            (
-                scene.storey_id.as_str(),
-                scene
-                    .meshes
-                    .iter()
-                    .map(|mesh| mesh.entity_id.as_str())
-                    .collect(),
-            )
-        })
-        .collect()
 }

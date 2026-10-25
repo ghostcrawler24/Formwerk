@@ -10,6 +10,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
@@ -79,49 +80,20 @@ impl CadAttributeKind {
         CadAttributeKind::LineType,
     ];
 
-    /// Path of the file of this kind, relative to the project folder.
+    /// Path of the file of this kind, relative to the project folder (from its table, see
+    /// `cad_attribute_table.rs`).
     pub fn record_path(self) -> &'static str {
-        match self {
-            CadAttributeKind::Layer => "cad/layers.json",
-            CadAttributeKind::PenSet => "cad/pen-sets.json",
-            CadAttributeKind::HatchPattern => "cad/hatch-patterns.json",
-            CadAttributeKind::Surface => "cad/surfaces.json",
-            CadAttributeKind::BuildingMaterial => "cad/building-materials.json",
-            CadAttributeKind::Assembly => "cad/assemblies.json",
-            CadAttributeKind::LineType => "cad/line-types.json",
-            CadAttributeKind::CriteriaSet => "cad/criteria.json",
-            CadAttributeKind::LayerCombination => "cad/layer-combinations.json",
-        }
+        self.table().record_path
     }
 
     /// Prefix of the IDs the kernel gives out for this kind, e.g. `layer` for `layer-001`.
     pub fn id_prefix(self) -> &'static str {
-        match self {
-            CadAttributeKind::Layer => "layer",
-            CadAttributeKind::PenSet => "pen-set",
-            CadAttributeKind::HatchPattern => "hatch",
-            CadAttributeKind::Surface => "surface",
-            CadAttributeKind::BuildingMaterial => "material",
-            CadAttributeKind::Assembly => "assembly",
-            CadAttributeKind::LineType => "line-type",
-            CadAttributeKind::CriteriaSet => "criteria",
-            CadAttributeKind::LayerCombination => "layer-combination",
-        }
+        self.table().id_prefix
     }
 
     /// Name of the kind in messages, e.g. `Layer`.
     pub fn label(self) -> &'static str {
-        match self {
-            CadAttributeKind::Layer => "Layer",
-            CadAttributeKind::PenSet => "Pen Set",
-            CadAttributeKind::HatchPattern => "Hatch Pattern",
-            CadAttributeKind::Surface => "Surface",
-            CadAttributeKind::BuildingMaterial => "Building Material",
-            CadAttributeKind::Assembly => "Assembly",
-            CadAttributeKind::LineType => "Line Type",
-            CadAttributeKind::CriteriaSet => "Criteria Set",
-            CadAttributeKind::LayerCombination => "Layer Combination",
-        }
+        self.table().label
     }
 
     /// What an entry of this kind can be used with, the values its field `useWith` may name
@@ -208,9 +180,6 @@ impl LayerKind {
     }
 }
 
-/// Name of the Layer that „Wand anlegen“ and the completion of an old project use.
-pub(crate) const WALL_LAYER_NAME: &str = "Wand";
-
 /// The files of the standard set with their texts, in the order of
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
 pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind, String)> {
@@ -231,7 +200,9 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     ] = &hatches;
     let [concrete, masonry, insulation, plaster, timber] = &materials;
 
-    let layers = vec![json!({ "id": layer, "name": WALL_LAYER_NAME, "visible": true })];
+    let layers = vec![
+        json!({ "id": layer, "name": ComponentKind::Wall.default_layer_name(), "visible": true }),
+    ];
 
     let solid = |id: &str, name: &str, pen: u32| {
         json!({
@@ -416,7 +387,7 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
             .filter(|entry| entry.kind() == CadAttributeKind::Layer)
     };
     layers()
-        .find(|layer| layer.name() == WALL_LAYER_NAME)
+        .find(|layer| layer.name() == ComponentKind::Wall.default_layer_name())
         .or_else(|| layers().next())
         .map(|layer| layer.id().to_string())
 }

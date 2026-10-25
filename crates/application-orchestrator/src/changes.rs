@@ -7,8 +7,9 @@
 //! Every change takes the same path, [`Orchestrator::apply`]: through the kernel; once
 //! accepted, an Undo Step with the change's name and the kernel's Rückgängig and Wiederholen
 //! goes on top, and Wiederholen is emptied; then the reload and the [`ChangeResult`]. A new
-//! kind of change is one operation here that builds the kernel's change and names its step
-//! and the start of its message when blocked. Only a change with input types and rules of
+//! kind of change is one operation here that builds the kernel's change; the name of its
+//! step and the start of its message when blocked come from the kernel's description of
+//! the change ([`ProjectChange::describe`]). Only a change with input types and rules of
 //! its own gets a module of its own, like „Geschosse ändern“ in `storey_change.rs`.
 
 use std::path::{Path, PathBuf};
@@ -21,7 +22,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::history::Direction;
 use crate::projects::kernel_error;
-use crate::tool_presets::new_wall_parameters;
 use crate::{
     Orchestrator, OrchestratorError, ParameterSetting, ProjectDiagnostic, ProjectState,
     WallConnections, WallEndRef,
@@ -191,16 +191,9 @@ impl Orchestrator {
     /// An error means there is no open project or the kernel could not read or write the
     /// project folder; if the reload fails, the open project stays as it was before.
     pub fn create_wall(&mut self, wall: &NewWall) -> Result<ChangeResult, OrchestratorError> {
-        let (parameters, notice) =
-            new_wall_parameters(&self.current_project()?.snapshot, &wall.parameters);
-        let change = ProjectChange::CreateWall(project_kernel::NewWall {
-            base_storey: wall.base_storey.clone(),
-            start: wall.start,
-            end: wall.end,
-            parameters: parameters.into_iter().map(Into::into).collect(),
-            connections: (&wall.connections).into(),
-        });
-        let mut result = self.apply(&change, "Wand anlegen", "Die Wand wurde nicht angelegt")?;
+        let (wall, notice) = wall.for_kernel(&self.current_project()?.snapshot);
+        let change = ProjectChange::CreateWall(wall);
+        let mut result = self.apply(&change)?;
         result.notice = self.new_walls_notice(&result, notice)?;
         Ok(result)
     }
@@ -222,11 +215,7 @@ impl Orchestrator {
             entity_ids: entity_ids.to_vec(),
             offset,
         };
-        self.apply(
-            &change,
-            "Verschieben",
-            "Die Bauteile wurden nicht verschoben",
-        )
+        self.apply(&change)
     }
 
     /// „Ecke verschieben“ (Strecken): moves the end `corner_move.corner` of a wall's axis to
@@ -245,18 +234,8 @@ impl Orchestrator {
         &mut self,
         corner_move: &CornerMove,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::MoveCorner(project_kernel::CornerMove {
-            corner: (&corner_move.corner).into(),
-            target: corner_move.target,
-            connections: corner_move.connections.iter().map(Into::into).collect(),
-            bodies: corner_move.bodies.clone(),
-            staying: corner_move.staying.clone(),
-        });
-        self.apply(
-            &change,
-            "Ecke verschieben",
-            "Die Ecke wurde nicht verschoben",
-        )
+        let change = ProjectChange::MoveCorner(corner_move.into());
+        self.apply(&change)
     }
 
     /// „Wand teilen“: splits the wall `wall_split.wall_id` of the open project at the new
@@ -278,13 +257,8 @@ impl Orchestrator {
         &mut self,
         wall_split: &WallSplit,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::SplitWall(project_kernel::WallSplit {
-            wall_id: wall_split.wall_id.clone(),
-            distance: wall_split.distance,
-            target: wall_split.target,
-            connections: wall_split.connections.iter().map(Into::into).collect(),
-        });
-        self.apply(&change, "Wand teilen", "Die Wand wurde nicht geteilt")
+        let change = ProjectChange::SplitWall(wall_split.into());
+        self.apply(&change)
     }
 
     /// Rückgängig: takes back the latest Undo Step through the kernel, which restores the
@@ -314,7 +288,7 @@ impl Orchestrator {
         entity_ids: &[String],
     ) -> Result<ChangeResult, OrchestratorError> {
         let change = ProjectChange::DeleteObjects(entity_ids.to_vec());
-        self.apply(&change, "Löschen", "Die Bauteile wurden nicht gelöscht")
+        self.apply(&change)
     }
 
     /// „Schnittpunkt“ (the change `JoinCorners`): lengthens or shortens the two walls
@@ -326,11 +300,7 @@ impl Orchestrator {
     /// an error with the kernel's text, and nothing is written.
     pub fn join_corners(&mut self, wall_ids: &[String]) -> Result<ChangeResult, OrchestratorError> {
         let change = ProjectChange::JoinCorners(wall_ids.to_vec());
-        self.apply(
-            &change,
-            "Schnittpunkt",
-            "Die Wände wurden nicht zum Schnittpunkt geführt",
-        )
+        self.apply(&change)
     }
 
     /// „Bezugsseite umschalten“: gives each of the walls `wall_ids` of the open project the
@@ -348,11 +318,7 @@ impl Orchestrator {
         wall_ids: &[String],
     ) -> Result<ChangeResult, OrchestratorError> {
         let change = ProjectChange::SwitchReferenceSides(wall_ids.to_vec());
-        self.apply(
-            &change,
-            "Bezugsseite ändern",
-            "Die Bezugsseite wurde nicht geändert",
-        )
+        self.apply(&change)
     }
 
     /// „Stutzen“: cuts off the part of the straight wall `trim.wall_id` of the open project
@@ -368,11 +334,8 @@ impl Orchestrator {
     /// ends, no other wall crosses it, or the kernel could not read or write the project
     /// folder.
     pub fn trim_wall(&mut self, trim: &WallTrim) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::TrimWall(project_kernel::WallTrim {
-            wall_id: trim.wall_id.clone(),
-            point: trim.point,
-        });
-        self.apply(&change, "Stutzen", "Die Wand wurde nicht gestutzt")
+        let change = ProjectChange::TrimWall(trim.into());
+        self.apply(&change)
     }
 
     /// „Teilen“: splits each of the walls `entity_ids` of the open project that the infinite
@@ -398,14 +361,27 @@ impl Orchestrator {
             entity_ids: entity_ids.to_vec(),
             line,
         };
-        self.apply(&change, "Teilen", "Die Bauteile wurden nicht geteilt")
+        self.apply(&change)
     }
 
     /// The common path of every change to the open project: the kernel applies `change`;
-    /// once accepted, it becomes the Undo Step `step_name` and Wiederholen is emptied. An
-    /// accepted change that changed no file is no Undo Step and keeps Wiederholen. Then
-    /// the project is reloaded. The message of a blocked change starts with `not_done`.
+    /// once accepted, it becomes the Undo Step named by the title of its description
+    /// ([`ProjectChange::describe`]) and Wiederholen is emptied. An accepted change that
+    /// changed no file is no Undo Step and keeps Wiederholen. Then the project is reloaded.
+    /// The message of a blocked change starts with the failure of its description.
     pub(crate) fn apply(
+        &mut self,
+        change: &ProjectChange,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let description = change.describe();
+        self.apply_as(change, description.title(), description.failure())
+    }
+
+    /// [`Self::apply`] for a command of the orchestrator that makes a change of the kernel
+    /// under a name of its own, e.g. „Spritze“ (Einstellungen ändern) or „Multiplizieren“
+    /// (Transformieren): the Undo Step is `step_name`, and the message of a blocked change
+    /// starts with `not_done`.
+    pub(crate) fn apply_as(
         &mut self,
         change: &ProjectChange,
         step_name: &str,

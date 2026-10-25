@@ -7,7 +7,7 @@ use application_orchestrator::{
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, walls_on};
 
 /// One copy of `entity_ids` moved by `offset`.
 fn moved_copy(entity_ids: &[&str], offset: [f64; 2]) -> ObjectTransform {
@@ -16,19 +16,6 @@ fn moved_copy(entity_ids: &[&str], offset: [f64; 2]) -> ObjectTransform {
         transformation: Transformation::Move { offset },
         copies: 1,
     }
-}
-
-/// IDs of the walls in the scene of the Storey `storey_id`.
-fn walls_on(state: &ProjectState, storey_id: &str) -> Vec<String> {
-    state
-        .scenes
-        .iter()
-        .find(|scene| scene.storey_id == storey_id)
-        .unwrap_or_else(|| panic!("no scene of {storey_id}"))
-        .walls
-        .iter()
-        .map(|wall| wall.entity_id.clone())
-        .collect()
 }
 
 #[test]

@@ -9,54 +9,10 @@
  * app/README.md.
  */
 
-export {
-  EDGE_PIXELS,
-  HOTSPOT_PIXELS,
-  REFERENCE_LINE_PIXELS,
-  Viewport,
-  viewportContent,
-  type PreviewGuideLine,
-  type PreviewLabel,
-  type PreviewLine,
-  type PreviewOutlines,
-  type PreviewArea,
-  type PreviewCopySign,
-  type PreviewRotation,
-  type PreviewMirror,
-  type PreviewDimension,
-  type PreviewPolygon,
-  type PreviewRectangle,
-  type PreviewShape,
-  type PreviewSnapMarker,
-  type PreviewUserOrigin,
-  type ProjectPoint,
-  type SnapKind,
-  type ViewportContent,
-  type ViewportCutPolygon,
-  type ViewportHatchPattern,
-  type ViewportHatchOrientation,
-  type ViewportGrid,
-  type ViewportGridLine,
-  type ViewportLine,
-  type ViewportLineType,
-  type ViewportLineWeight,
-  type ViewportOutline,
-  type ViewportPen,
-  type ViewportPointerKind,
-  type ViewportPointerShape,
-  type ViewportPointerStyle,
-  type ViewportPointerTool,
-  type ViewportPlanArea,
-  type ViewportPlanLine,
-  type ViewportDrag,
-  type ViewportHotspot,
-  type ViewportMesh,
-  type ViewportOptions,
-  type ViewportPointer,
-  type ViewportReferenceLine,
-  type ViewportScene,
-  type ViewportWall,
-} from "./Viewport";
+export { Viewport, viewportContent } from "./Viewport";
+export { EDGE_PIXELS, HOTSPOT_PIXELS, REFERENCE_LINE_PIXELS } from "./HitTest";
+// All types of the floor plan, whatever their name: a new one needs no line here.
+export type * from "./ViewportTypes";
 export { DEFAULT_PAPER_SCALE, GRID_MIN_PIXELS, hatchSegments } from "./PlanGeometry";
 export { ViewportView, type ViewportViewProps } from "./ViewportView";
 export {

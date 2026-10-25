@@ -27,6 +27,7 @@ import {
   type SelectionTarget,
   type SelectionTargets,
 } from "./SelectionTarget";
+import "./AiChatPanel.css";
 
 /** The id of the panel „KI“ in the layout contract. */
 export const AI_CHAT_PANEL = "ai-chat";

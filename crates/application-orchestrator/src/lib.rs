@@ -18,9 +18,10 @@
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
 //! `model_commit.rs` (the Model Commit) and `criteria.rs` („nach Kriterien auswählen“,
 //! which changes nothing), `components.rs` (the Bauteil-Liste) and `ai_access.rs` („AI
-//! Access ändern“, on the path of `changes.rs`). `scene.rs` builds the scene of each Storey and
+//! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
-//! memory; `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
+//! memory, from the components each Component Kind gives it ([`ComponentSource`]);
+//! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
 //! Pen Set chosen for each floor plan.
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
@@ -37,7 +38,7 @@ use version_control::VersionControl;
 
 use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
-use crate::scene::{ProjectScenes, WallMeshes};
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 
 pub mod ai;
 mod ai_access;
@@ -64,6 +65,7 @@ mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
 mod wall_offset;
+mod wire;
 
 pub use ai_access::AiAccess;
 pub use cad_attributes::{
@@ -92,6 +94,7 @@ pub use scene::{
     SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
     SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
+pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use state::ProjectPenSet;
@@ -110,8 +113,10 @@ pub struct Orchestrator {
     version_control: Box<dyn VersionControl + Send>,
     user_data_folder: PathBuf,
     open_project: Option<OpenProject>,
-    /// Display meshes of the open project's walls under the kernel's cache key.
-    wall_meshes: WallMeshes,
+    /// Display meshes of the open project's components under their cache key.
+    mesh_cache: MeshCache,
+    /// The Component Kinds beside the wall that the scene builds (#266).
+    component_sources: ComponentSources,
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
     /// reload after a change replaces.
     history: History,
@@ -143,11 +148,23 @@ impl Orchestrator {
             version_control,
             user_data_folder: user_data_folder.into(),
             open_project: None,
-            wall_meshes: WallMeshes::default(),
+            mesh_cache: MeshCache::default(),
+            component_sources: ComponentSources::default(),
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
             ai: ai::AiState::default(),
         }
+    }
+
+    /// Gives the scene the components of a further Component Kind beside the wall:
+    /// `sources` gives them for each snapshot of a project (#266). They are built with the
+    /// walls from the next time a project is loaded, after the walls, in the order the
+    /// kinds were added.
+    pub fn add_component_sources(
+        &mut self,
+        sources: impl Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send + 'static,
+    ) {
+        self.component_sources.add(sources);
     }
 
     /// The open project, or [`OrchestratorError::NoOpenProject`] for an operation that
@@ -159,15 +176,16 @@ impl Orchestrator {
     }
 
     /// The project the kernel loaded, validated by the kernel and with the scene of each
-    /// Storey, its floor plan with the Pen Set chosen for it; only walls with a new cache key
-    /// go to the engine.
+    /// Storey, its floor plan with the Pen Set chosen for it; only components with a new
+    /// cache key go to the engine.
     fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
         OpenProject {
             report: validate_project(&snapshot),
-            scenes: self.wall_meshes.scenes(
+            scenes: self.mesh_cache.scenes(
                 self.geometry_engine.as_ref(),
                 &snapshot,
                 &self.plan_pen_sets,
+                &self.component_sources,
             ),
             snapshot,
         }

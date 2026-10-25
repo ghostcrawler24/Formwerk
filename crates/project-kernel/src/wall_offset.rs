@@ -14,8 +14,8 @@
 
 use crate::axis_arc::AxisArc;
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
-use crate::corner_join::intersection;
 use crate::numerical_interpretation::round_coordinate;
+use crate::plane::line_crossing;
 use crate::validation::CONNECTION_TOLERANCE;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -88,7 +88,9 @@ pub(crate) fn offset_wall(
                 continue;
             };
             let corner = match arc {
-                None => intersection(axis, line).map(|point| point.map(round_coordinate)),
+                None => {
+                    line_crossing(axis.into(), line.into()).map(|point| point.map(round_coordinate))
+                }
                 Some(_) => {
                     let point = axis[own.index()];
                     (distance_from_line(point, line) <= RADIAL_TOLERANCE).then_some(point)

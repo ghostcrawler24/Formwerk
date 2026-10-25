@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ErrorMessage, ProjectState, RecentProject, Result } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useToast } from "../toast/useToast";
+import "./StartScreen.css";
 
 /**
  * The start screen: a screen of its own before the shell, not a panel. Here the user

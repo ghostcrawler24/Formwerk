@@ -1,0 +1,260 @@
+/* KI-Chat (#217): the user right, the AI left, system lines small and dim. */
+.ai-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 8px 12px;
+  font-size: 12px;
+}
+
+.ai-chat-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ai-chat-line {
+  max-width: 85%;
+  padding: 4px 8px;
+  border-radius: var(--radius-l);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ai-chat-from-user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ai-chat-from-ai {
+  align-self: flex-start;
+  background: var(--panel2);
+  color: var(--text);
+}
+
+.ai-chat-from-system {
+  align-self: flex-start;
+  padding: 0 2px;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.ai-chat-status {
+  min-height: 1em;
+  margin: 0;
+  color: var(--dim);
+}
+
+.ai-chat-input {
+  resize: vertical;
+  font: inherit;
+}
+
+/* References in the KI-Chat (#228): chips under the field, buttons in the lines, a list after @. */
+.ai-chat-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+}
+
+.ai-chat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-ref {
+  display: inline;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-l);
+  background: transparent;
+  color: inherit;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+button.ai-ref-link {
+  cursor: pointer;
+}
+
+button.ai-ref-link:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.ai-ref-unknown {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.ai-chat-from-user .ai-ref-unknown {
+  background: var(--on-accent);
+}
+
+.ai-chat-suggestions {
+  max-height: 160px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  list-style: none;
+}
+
+.ai-chat-suggestion {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 2px 6px;
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.ai-chat-suggestion[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ai-chat-suggestion-token {
+  font-family: var(--mono);
+}
+
+.ai-chat-suggestion-detail {
+  overflow: hidden;
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-chat-suggestion[aria-selected="true"] .ai-chat-suggestion-detail {
+  color: inherit;
+}
+
+/* Zusammenfassung des AI Change Sets (#222): je Eintrag Titel, Change Entries, Warnungen. */
+.ai-chat-from-changeSet {
+  align-self: stretch;
+  max-width: none;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.ai-chat-experimental {
+  margin: 0;
+  color: var(--warning);
+}
+
+.ai-chat-from-account {
+  align-self: flex-start;
+  padding: 0 2px;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.ai-chat-accounts {
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+.ai-chat-connection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-chat-connection-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-chat-connection-label {
+  color: var(--text);
+}
+
+.ai-chat-connection-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-chat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+
+.ai-chat-dot-set {
+  background: var(--ok);
+}
+
+.ai-chat-connection-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-chat-hint {
+  margin: 0;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+/* Modellwahl im Kopf des Chats (#220): Anbieter, Modell und Modus; Full Access in --danger. */
+.ai-chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-chat-model {
+  flex: 1 1 10em;
+  min-width: 0;
+}
+
+.ai-chat-model-note {
+  color: var(--dim);
+  font-size: 0.85em;
+}
+
+.ai-chat-mode-full-access {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  font-weight: 600;
+}
+
+.ai-chat-new {
+  margin-left: auto;
+}
+
+.ai-chat-usage {
+  color: var(--dim);
+  font-size: 0.85em;
+}
+
+.ai-chat-usage {
+  margin: 0;
+}

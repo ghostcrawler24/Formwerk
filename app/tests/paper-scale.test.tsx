@@ -1,18 +1,16 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the views get 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+/** The project point in the middle of the plan: the middle of the wall, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -89,7 +87,7 @@ test("the scale „Maßstab“ in the status bar is 1:100 at the start; 1:50 dra
   atFifty.forEach((width, index) => expect(width * 2).toBeCloseTo(atHundred[index], 9));
 
   // Closer: the scale stays, and so do the widths in the model.
-  fireEvent.wheel(plan, { deltaY: -300, clientX: 400, clientY: 300 });
+  fireEvent.wheel(plan, { deltaY: -300, ...clientPoint(plan, { x: 2, y: 0 }, PLAN_CENTRE) });
 
   expect(paperScale()).toHaveDisplayValue("1:50");
   expect(lineWidths(plan)).toEqual(atFifty);

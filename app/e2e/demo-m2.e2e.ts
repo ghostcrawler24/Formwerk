@@ -18,7 +18,7 @@
  * started again gets the same user-local data, so it lists the project as recently used.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -27,7 +27,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp, type DesktopAppOptions } from "./desktopApp";
 import { step } from "./step";
-import { commandButton, toolButton, type ToolName } from "./shellButtons";
+import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, expectHint, expectHistory, readRecord, selectAt, tabTitles, typeOver, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -81,9 +81,6 @@ const LIFT = 0.5;
 /** The hint text of the status bar when no tool and no selection has one. */
 const NO_HINT = "Bereit.";
 
-/** How long a check waits for the app to show the result of a change. */
-const WAIT_TIMEOUT_MS = 15_000;
-
 type Axis = [[number, number, number], [number, number, number]];
 
 let temporary = "";
@@ -91,6 +88,8 @@ let projectFolder = "";
 let options: DesktopAppOptions | undefined;
 let app: DesktopApp | undefined;
 let passed = false;
+
+bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
 
 beforeAll(async () => {
   temporary = mkdtempSync(path.join(tmpdir(), "formwerk-e2e-m2-"));
@@ -161,14 +160,14 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     const plan = await openFloorPlan("Untergeschoss");
     await drawWall(plan);
     await expectHistory({ undo: "Wand anlegen", redo: null });
-    await selectInMiddle(plan, LOWER_WALL);
+    await selectAt(plan, undefined, LOWER_WALL);
   });
 
   await step("the wall tool draws a wall in the floor plan of the Obergeschoss", async () => {
     const plan = await openFloorPlan("Obergeschoss");
     await drawWall(plan);
     await expectHistory({ undo: "Wand anlegen", redo: null });
-    await selectInMiddle(plan, UPPER_WALL);
+    await selectAt(plan, undefined, UPPER_WALL);
     drawnAxis = wallAxis(UPPER_WALL);
     // At the elevation of the Obergeschoss.
     expectAxisCloseTo(drawnAxis, [[-2, 0, 3], [2, 0, 3]], 1);
@@ -234,7 +233,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
 
   await step("Entf deletes the selected wall of the Untergeschoss", async () => {
     const plan = await openFloorPlan("Untergeschoss");
-    await selectInMiddle(plan, LOWER_WALL);
+    await selectAt(plan, undefined, LOWER_WALL);
     await browser().keys(Key.Delete);
     await expectHistory({ undo: "Löschen", redo: null });
     expect(existsSync(wallFolder(LOWER_WALL))).toBe(false);
@@ -244,7 +243,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     await browser().keys([Key.Ctrl, "z"]);
     await expectHistory({ undo: "Geschosse ändern", redo: "Löschen" });
     expect(existsSync(wallFile(LOWER_WALL))).toBe(true);
-    await selectInMiddle(await floorPlan("Untergeschoss"), LOWER_WALL);
+    await selectAt(await floorPlan("Untergeschoss"), undefined, LOWER_WALL);
   });
 
   await step("Strg+Z takes back „Geschosse ändern“: the Erdgeschoss is 3 m high again, the Obergeschoss and its walls are back at 3 m", async () => {
@@ -401,19 +400,6 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
   passed = true;
 });
 
-/** The window of the app running now, also after the restart. */
-function browser(): WebdriverIO.Browser {
-  if (app === undefined) {
-    throw new Error("the app is not running");
-  }
-  return app.browser;
-}
-
-/** The titles of the tabs in the middle, from left to right. */
-async function tabTitles(): Promise<string[]> {
-  return browser().$$("button.shell-tab").map((tab) => tab.getText());
-}
-
 /** The floor plan of the Storey `storey`: the viewport, named by the title of its tab. */
 function floorPlan(storey: string): ChainablePromiseElement {
   return browser().$(`[role="img"][aria-label="Grundriss ${storey}"]`);
@@ -437,53 +423,6 @@ async function drawWall(plan: WebdriverIO.Element): Promise<void> {
   await chooseTool("Auswahl");
 }
 
-async function chooseTool(label: ToolName): Promise<void> {
-  const tool = toolButton(browser(), label);
-  await tool.click();
-  expect(await tool.getAttribute("aria-pressed")).toBe("true");
-}
-
-/**
- * Clicks into the middle of `plan` with „Auswahl“ until the hint text shows `entityId`,
- * the component selected: the new scene comes from the backend a moment after a change.
- */
-async function selectInMiddle(plan: WebdriverIO.Element, entityId: string): Promise<void> {
-  const hint = browser().$(".statusbar-hint");
-  await browser().waitUntil(
-    async () => {
-      await plan.click();
-      return (await hint.getText()) === entityId;
-    },
-    { timeoutMsg: `a click into the middle of the floor plan does not show ${entityId} in the status bar` },
-  );
-}
-
-async function expectHint(text: string): Promise<void> {
-  await expect
-    .poll(() => browser().$(".statusbar-hint").getText(), { timeout: WAIT_TIMEOUT_MS })
-    .toBe(text);
-}
-
-/**
- * Waits until „Rückgängig“ and „Wiederholen“ name the next Undo Steps `undo` and `redo`,
- * greyed out without one: their titles, e.g. „Rückgängig: Löschen (Strg+Z)“, and „greyed
- * out“ after the title of one that is.
- */
-async function expectHistory({ undo, redo }: { undo: string | null; redo: string | null }): Promise<void> {
-  const shown = async (label: string) => {
-    const button = commandButton(browser(), label);
-    const title = await button.getAttribute("title");
-    return (await button.isEnabled()) ? title : `${title}, greyed out`;
-  };
-  const expected = (label: string, next: string | null, keys: string) =>
-    next === null ? `${label} (${keys}), greyed out` : `${label}: ${next} (${keys})`;
-  await expect
-    .poll(async () => [await shown("Rückgängig"), await shown("Wiederholen")], {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toEqual([expected("Rückgängig", undo, "Strg+Z"), expected("Wiederholen", redo, "Strg+Shift+Z")]);
-}
-
 /**
  * The field `label` („Name“, „Höhenlage“ or „Geschosshöhe“) in the `row`-th row of the
  * popup „Geschosse“, from the top, from 1.
@@ -494,17 +433,6 @@ function rowField(
   label: string,
 ): ChainablePromiseElement {
   return dialog.$(`tbody tr:nth-child(${row}) input[aria-label="${label}"]`);
-}
-
-/**
- * Replaces the text of `field` with `text`, typed as a user does. `setValue` of WebdriverIO
- * does not replace the text of a filled field in the popup.
- */
-async function typeOver(field: ChainablePromiseElement, text: string): Promise<void> {
-  await field.click();
-  await browser().keys([Key.Ctrl, "a"]);
-  await browser().keys(text);
-  expect(await field.getValue()).toBe(text);
 }
 
 /** Opens the popup „Geschosse“ from the menu „Projekt“ of the topbar. */
@@ -656,25 +584,9 @@ function axisMiddle([start, end]: Axis): PlanPoint {
   return { x: (start[0] + end[0]) / 2, y: (start[1] + end[1]) / 2 };
 }
 
-interface WallEndRef {
-  wallRef: string;
-  end: "start" | "end";
-}
-
-interface WallRecord {
-  references: { connections?: { start?: WallEndRef[]; end?: WallEndRef[] } };
-  placement: { axis: Axis };
-  parameters: unknown;
-}
-
-/** The file of the wall `entityId`, as JSON. */
-function wallRecord(entityId: string): WallRecord {
-  return JSON.parse(readFileSync(wallFile(entityId), "utf8")) as WallRecord;
-}
-
 /** `placement.axis` of the wall `entityId`, from its file. */
 function wallAxis(entityId: string): Axis {
-  return wallRecord(entityId).placement.axis;
+  return wallRecord(entityId).placement.axis as Axis;
 }
 
 /**
@@ -688,9 +600,4 @@ function expectSplitConnections(): void {
   expect(wallRecord(SPLIT_WALL).references.connections).toEqual({
     start: [{ wallRef: UPPER_WALL, end: "end" }],
   });
-}
-
-/** The Project Record at `relativePath` in the project folder, as JSON. */
-function readRecord<T>(relativePath: string): T {
-  return JSON.parse(readFileSync(path.join(projectFolder, relativePath), "utf8")) as T;
 }

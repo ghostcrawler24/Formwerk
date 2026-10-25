@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
+use crate::component::placement::CoordinateFrame;
 use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
 use crate::numerical_interpretation::{json_number, round_coordinate};
@@ -40,15 +41,14 @@ pub(crate) fn move_objects(
         let frame = snapshot
             .record(object.record_path())
             .and_then(ProjectRecord::json)
-            .and_then(|json| json.pointer("/placement/coordinateFrame"))
-            .and_then(Value::as_str);
+            .and_then(CoordinateFrame::of);
         let no_axis = || {
             ProjectKernelError::invalid_change(format!(
                 "{} has no axis in plan to move",
                 object.id()
             ))
         };
-        if frame != Some("project") {
+        if frame != Some(CoordinateFrame::Project) {
             return Err(no_axis());
         }
         let Some(axis) = edits

@@ -4,7 +4,11 @@
  * moves, e.g. the reference of „Messen“ into the infobox, only these helpers change.
  */
 
-/** The tools of the floor plan. */
+/**
+ * The tools of the floor plan, by the names of their actions in the Tool Registry (`TOOLS` in
+ * `src/workspace/ToolRegistry.ts`), in its order. The end-to-end tests cannot import the app;
+ * `tests/tool-registry.test.tsx` checks that this list is the same.
+ */
 export type ToolName = "Auswahl" | "Wand" | "Messen" | "Markierungsbereich";
 
 /** The input aids of M3.2: snapping, grid and user origin. */

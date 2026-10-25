@@ -33,18 +33,6 @@ impl Orchestrator {
             storeys: storeys.to_vec(),
             copy,
         };
-        if copy {
-            self.apply(
-                &change,
-                "Auf Geschoss kopieren",
-                "Die Auswahl wurde nicht auf die Geschosse kopiert",
-            )
-        } else {
-            self.apply(
-                &change,
-                "Auf Geschoss verschieben",
-                "Die Auswahl wurde nicht auf das Geschoss verschoben",
-            )
-        }
+        self.apply(&change)
     }
 }

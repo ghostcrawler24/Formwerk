@@ -1,8 +1,22 @@
 import { useBackend } from "../backend/BackendContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
-import { useChangeAction, type ChangeCommand } from "./ChangeAction";
-import type { ChangeHandler } from "./Changes";
-import type { Selection } from "./Selection";
+import { doneAtOnce, useChangeAction } from "./ChangeAction";
+import type { EditActionContext, EditActionDescription, EditActionInstance } from "./EditActions";
+
+/**
+ * The Edit Action „Löschen“, done at once: in the context menu, greyed out without a
+ * selection; its keys Entf and Backspace hold under every tool (see {@link useDeleteAction}).
+ */
+export const DELETE_ACTION: EditActionDescription = {
+  id: "delete",
+  name: "Löschen",
+  shortcut: null,
+  hotspots: [],
+  contextMenu: true,
+  refusal: (selection) => (selection.size === 0 ? "Nichts ausgewählt." : null),
+  topbarOrder: 3,
+  use: useDeleteAction,
+};
 
 /**
  * „Löschen“ of the `selection` of a view, while the calling component is mounted: as the
@@ -12,28 +26,23 @@ import type { Selection } from "./Selection";
  * brings the components back, it is one Undo Step. The core deletes what sits in them
  * through `hostRef` as well.
  *
- * It first calls `onDelete`, so an input begun on the selection (a move) stops. The
- * answer of the backend goes to `handleChange`. Accepted, the selection is empty; blocked
- * or after an error, it stays, since nothing was deleted. While the backend deletes, a
- * second key press does not send the same IDs again. Returns the deletion, e.g. for the
- * context menu of the floor plan.
+ * It first calls `before`, so an input begun on the selection (a move) stops. The answer of
+ * the backend goes to `handleCommand`. Accepted, the selection is empty; blocked or after an
+ * error, it stays, since nothing was deleted. While the backend deletes, a second key press
+ * does not send the same IDs again. Its start, e.g. from the context menu, deletes as well.
  */
-export function useDeleteAction({
+function useDeleteAction({
   selection,
-  onDelete,
-  handleChange,
-}: {
-  selection: Selection;
-  onDelete: () => void;
-  handleChange: ChangeHandler;
-}): ChangeCommand {
+  before,
+  handleCommand,
+}: EditActionContext): EditActionInstance {
   const backend = useBackend();
   const deleteSelection = useChangeAction({
     action: { id: "delete", icon: "delete", label: "Löschen", title: "Löschen (Entf)" },
     subject: selection.ids.size === 0 ? null : [...selection.ids],
-    before: onDelete,
+    before,
     send: (entityIds) => backend.deleteObjects(entityIds),
-    handleChange,
+    handleChange: handleCommand,
     after: (status) => {
       if (status === "accepted") {
         selection.clear();
@@ -41,5 +50,5 @@ export function useDeleteAction({
     },
   });
   useShortcuts({ Delete: deleteSelection.run, Backspace: deleteSelection.run });
-  return deleteSelection;
+  return doneAtOnce(deleteSelection.run);
 }

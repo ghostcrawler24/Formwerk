@@ -1,0 +1,337 @@
+/*
+ * The hit test of the floor plan: what lies under a point, from plain shapes, the point and
+ * the scale of the view, and what a rectangle of a drag finds. It knows neither three.js nor
+ * the DOM; the viewport hands it the walls and the bodies of its scene and reports what it
+ * finds. A new kind of component, e.g. the slab, adds its polygons as bodies.
+ */
+
+import {
+  AREA_TOLERANCE,
+  distance,
+  dot,
+  onSegment,
+  orientation,
+  type Point,
+} from "../plan/Plane";
+import {
+  WALL_ENDS,
+  alongAndAcross,
+  axisPoint,
+  facesAcrossAxis,
+  pointBeside,
+} from "../plan/WallPlan";
+import type { ProjectPoint, ViewportHotspot, ViewportWall } from "./ViewportTypes";
+
+/** A click as close as this to an end point of an axis, in px on the screen, hits it. */
+export const HOTSPOT_PIXELS = 6;
+/**
+ * A click as close as this to the reference line of a wall, in px on the screen, between its
+ * ends, hits the line: a narrow strip around the line shown, so that beside it is the body.
+ */
+export const REFERENCE_LINE_PIXELS = 3;
+/**
+ * A click beside every display mesh as close as this to a long edge of a wall, in px on the
+ * screen, hits its body: the edge drawn belongs to it. The long edge that is the reference
+ * line has the strip of {@link REFERENCE_LINE_PIXELS} instead.
+ */
+export const EDGE_PIXELS = 3;
+
+/**
+ * What a click can hit of a component, seen from above: a polygon in the plane z = 0, e.g. an
+ * outline of the floor plan's cut, or the triangles of a display mesh.
+ */
+export type HitBody =
+  | {
+      readonly kind: "polygon";
+      readonly entityId: string;
+      /** The closed polygon, `[x, y]` in metres, its corners without repeating the first. */
+      readonly points: readonly (readonly [number, number])[];
+    }
+  | {
+      readonly kind: "mesh";
+      readonly entityId: string;
+      /** Vertex positions as consecutive x, y, z. */
+      readonly positions: readonly number[];
+      /** Every three indices into the vertices form one triangle. */
+      readonly indices: readonly number[];
+    };
+
+/** The shapes of a scene the hit test looks at. */
+export interface HitShapes {
+  /** The walls in plan whose hotspots a click can hit: those the view shows. */
+  readonly walls: readonly ViewportWall[];
+  /** The bodies, in the order of the scene. */
+  readonly bodies: readonly HitBody[];
+}
+
+/** What lies under a point, see {@link hitTest}. */
+export interface Hit {
+  /** The component hit first, or none. */
+  readonly entityId: string | null;
+  readonly hotspots: ViewportHotspot[];
+  /** All components under the point, the one hit first in front. */
+  readonly entityIds: string[];
+}
+
+/**
+ * What a click at `point` hits at the scale `pixelsPerMetre`: the topmost component, or none,
+ * every hotspot there: end points, reference lines and the bodies, a body under the point or
+ * else a long edge beside it, and all components there, see `ViewportOptions.onPick`. Among
+ * bodies one above the other the highest comes first, among bodies at the same height (all
+ * polygons) the first in the scene.
+ */
+export function hitTest(shapes: HitShapes, point: ProjectPoint, pixelsPerMetre: number): Hit {
+  const under = bodiesAt(shapes.bodies, point);
+  const beside = besideEdges(shapes.walls, point, EDGE_PIXELS / pixelsPerMetre);
+  const bodies = under.length > 0 ? under : beside;
+  const hotspots = [
+    ...endpoints(shapes.walls, point, HOTSPOT_PIXELS / pixelsPerMetre),
+    ...referenceLinesAt(shapes.walls, point, REFERENCE_LINE_PIXELS / pixelsPerMetre),
+    ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
+  ];
+  return {
+    entityId: bodies[0] ?? null,
+    hotspots,
+    entityIds: [
+      ...new Set([...under, ...beside, ...hotspots.map((hotspot) => hotspot.entityId)]),
+    ],
+  };
+}
+
+/**
+ * Which components the rectangle `corners` of a drag finds, in the order of the scene: those
+ * a body of which it touches, seen from above, overlapping it or meeting its edge, and those
+ * whose bodies it contains completely, every corner in it or on its edge. See `ViewportDrag`.
+ */
+export function hitInRectangle(
+  bodies: readonly HitBody[],
+  corners: readonly [ProjectPoint, ProjectPoint],
+): { entityIds: string[]; containedEntityIds: string[] } {
+  const [a, b] = corners;
+  const box: Box = {
+    min: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) },
+    max: { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) },
+  };
+  const idsOf = (some: readonly HitBody[]) => new Set(some.map((body) => body.entityId));
+  const touched = idsOf(bodies.filter((body) => meets(body, box)));
+  const outside = idsOf(
+    bodies.filter((body) => !cornersOf(body).every((corner) => inBox(corner, box))),
+  );
+  const ids = [...idsOf(bodies)];
+  return {
+    entityIds: ids.filter((id) => touched.has(id)),
+    containedEntityIds: ids.filter((id) => !outside.has(id)),
+  };
+}
+
+/** The IDs of the components whose body lies under `point`, the topmost first. */
+function bodiesAt(bodies: readonly HitBody[], point: Point): string[] {
+  const hits: [number, string][] = [];
+  for (const body of bodies) {
+    const height = body.kind === "mesh" ? meshHeightAt(body, point) : polygonHeightAt(body, point);
+    if (height !== null) {
+      hits.push([height, body.entityId]);
+    }
+  }
+  // The sort keeps the order of the scene among bodies at the same height.
+  return [...new Set(hits.sort(([a], [b]) => b - a).map(([, entityId]) => entityId))];
+}
+
+/** 0, the height of the polygon `body`, if `point` lies in it or on its edge; else `null`. */
+function polygonHeightAt(body: Extract<HitBody, { kind: "polygon" }>, point: Point): 0 | null {
+  const corners = cornersOf(body);
+  let inside = false;
+  for (let i = 0; i < corners.length; i += 1) {
+    const [a, b] = [corners[i], corners[(i + 1) % corners.length]];
+    if (onSegment(point, a, b)) {
+      return 0;
+    }
+    // Even-odd: count the edges a ray from `point` to the right crosses.
+    if (a.y > point.y !== b.y > point.y) {
+      const x = a.x + ((point.y - a.y) / (b.y - a.y)) * (b.x - a.x);
+      if (x > point.x) {
+        inside = !inside;
+      }
+    }
+  }
+  return inside ? 0 : null;
+}
+
+/**
+ * How high the topmost triangle of the mesh `body` lies over `point`, seen from above, its
+ * edges included; `null` if none lies over it. A triangle seen edge-on covers nothing.
+ */
+function meshHeightAt(body: Extract<HitBody, { kind: "mesh" }>, point: Point): number | null {
+  let top: number | null = null;
+  for (const [a, b, c] of trianglesOf(body)) {
+    const area = orientation(a, b, c);
+    if (Math.abs(area) <= AREA_TOLERANCE) {
+      continue;
+    }
+    // The shares of the corners opposite each edge, times the area: none below 0 inside the
+    // triangle or on its edge.
+    const sign = Math.sign(area);
+    const shares = [orientation(b, c, point), orientation(c, a, point), orientation(a, b, point)];
+    if (shares.some((share) => share * sign < -AREA_TOLERANCE)) {
+      continue;
+    }
+    const height = (shares[0] * a.z + shares[1] * b.z + shares[2] * c.z) / area;
+    top = top === null ? height : Math.max(top, height);
+  }
+  return top;
+}
+
+/** The end points of the axes of `walls` within `radius` of `point`, the nearest first. */
+function endpoints(
+  walls: readonly ViewportWall[],
+  point: Point,
+  radius: number,
+): ViewportHotspot[] {
+  const found: [number, ViewportHotspot][] = [];
+  for (const wall of walls) {
+    for (const end of WALL_ENDS) {
+      const [x, y] = axisPoint(wall.axis, end);
+      const away = distance(point, { x, y });
+      if (away <= radius) {
+        found.push([away, { kind: "endpoint", entityId: wall.entityId, end }]);
+      }
+    }
+  }
+  return found.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/**
+ * The reference lines of `walls` within `strip` of `point`, strictly between the ends of their
+ * axes, the nearest first, each with `point` projected onto it.
+ */
+function referenceLinesAt(
+  walls: readonly ViewportWall[],
+  point: Point,
+  strip: number,
+): ViewportHotspot[] {
+  const lines: [number, ViewportHotspot][] = [];
+  for (const wall of walls) {
+    const { along, across, length } = alongAndAcross(wall, point);
+    if (along > 0 && along < length && Math.abs(across) <= strip) {
+      const [x, y] = pointBeside(wall, along, 0);
+      lines.push([
+        Math.abs(across),
+        { kind: "referenceLine", entityId: wall.entityId, point: { x, y } },
+      ]);
+    }
+  }
+  return lines.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/**
+ * The IDs of `walls` with a long edge within `strip` of `point`, outside their body and
+ * between the ends of their axis, the nearest first; the side of a long edge that is the
+ * reference line is left out. For a click beside every body: the edge drawn belongs to it.
+ */
+function besideEdges(walls: readonly ViewportWall[], point: Point, strip: number): string[] {
+  const found: [number, string][] = [];
+  for (const wall of walls) {
+    const { along, across, length } = alongAndAcross(wall, point);
+    const [right, left] = facesAcrossAxis(wall);
+    // How far outside the right and the left long face; the face it lies outside of.
+    const [outsideRight, outsideLeft] = [right - across, across - left];
+    const outside = Math.max(outsideRight, outsideLeft);
+    const face = outsideRight > outsideLeft ? right : left;
+    // A face at 0 is the reference line, which has its own strip.
+    if (along >= 0 && along <= length && outside <= strip && face !== 0) {
+      found.push([outside, wall.entityId]);
+    }
+  }
+  return found.sort(([a], [b]) => a - b).map(([, entityId]) => entityId);
+}
+
+/** An upright rectangle in plan from its lower left to its upper right corner. */
+interface Box {
+  readonly min: Point;
+  readonly max: Point;
+}
+
+/** Whether `point` lies in `box` or on its edge. */
+function inBox(point: Point, box: Box): boolean {
+  return (
+    point.x >= box.min.x && point.x <= box.max.x && point.y >= box.min.y && point.y <= box.max.y
+  );
+}
+
+/** Whether `box` overlaps `body` seen from above or meets its edge. */
+function meets(body: HitBody, box: Box): boolean {
+  if (body.kind === "mesh") {
+    // A triangle seen edge-on is a line, which meets the box as well.
+    return trianglesOf(body).some((triangle) => convexMeets(triangle, box));
+  }
+  // An edge in or across the box, or the box within the polygon.
+  const corners = cornersOf(body);
+  return (
+    corners.some((corner, i) => convexMeets([corner, corners[(i + 1) % corners.length]], box)) ||
+    polygonHeightAt(body, box.min) !== null
+  );
+}
+
+/**
+ * Whether the convex polygon through `corners` (a segment or a triangle, also one of no area)
+ * overlaps `box` or meets its edge: neither an axis of the box nor one across an edge of the
+ * polygon separates them.
+ */
+function convexMeets(corners: readonly Point[], box: Box): boolean {
+  const boxCorners = [
+    box.min,
+    { x: box.max.x, y: box.min.y },
+    box.max,
+    { x: box.min.x, y: box.max.y },
+  ];
+  const axes = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    ...corners.map((a, i) => {
+      const b = corners[(i + 1) % corners.length];
+      return { x: a.y - b.y, y: b.x - a.x };
+    }),
+  ];
+  return axes.every((axis) => {
+    const [ours, theirs] = [corners, boxCorners].map((points) =>
+      points.map((point) => dot(point, axis)),
+    );
+    return Math.max(...ours) >= Math.min(...theirs) && Math.min(...ours) <= Math.max(...theirs);
+  });
+}
+
+/** Every corner of `body`, seen from above. */
+function cornersOf(body: HitBody): Point[] {
+  if (body.kind === "polygon") {
+    return body.points.map(([x, y]) => ({ x, y }));
+  }
+  return Array.from({ length: Math.floor(body.positions.length / 3) }, (_, index) =>
+    vertexOf(body, index),
+  );
+}
+
+/** The triangles of the mesh `body`, each as its three corners. */
+function trianglesOf(
+  body: Extract<HitBody, { kind: "mesh" }>,
+): [Vertex, Vertex, Vertex][] {
+  const triangles: [Vertex, Vertex, Vertex][] = [];
+  const { indices } = body;
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    triangles.push([
+      vertexOf(body, indices[i]),
+      vertexOf(body, indices[i + 1]),
+      vertexOf(body, indices[i + 2]),
+    ]);
+  }
+  return triangles;
+}
+
+/** A corner of a mesh: where it lies in plan and how high. */
+interface Vertex extends Point {
+  readonly z: number;
+}
+
+function vertexOf(body: Extract<HitBody, { kind: "mesh" }>, index: number): Vertex {
+  const { positions } = body;
+  return { x: positions[3 * index], y: positions[3 * index + 1], z: positions[3 * index + 2] };
+}
