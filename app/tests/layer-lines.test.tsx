@@ -11,6 +11,7 @@ import {
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportScene } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 // Schichtlinien und Endlinien (#180) at Seam C: the columns of the Aufbau-Editor, the fields
@@ -65,7 +66,8 @@ async function openAssemblies(): Promise<HTMLElement> {
 
 /** The settings dialog of wall-001, opened with a double click, once its fields are there. */
 async function wallSettings(plan: HTMLElement): Promise<HTMLElement> {
-  const at = { clientX: 400, clientY: 300 };
+  // The plan opens on the middle of the wall, (2, 0).
+  const at = clientPoint(plan, { x: 2, y: 0 }, { x: 2, y: 0 });
   fireEvent.click(plan, at);
   fireEvent.click(plan, at);
   fireEvent.dblClick(plan, at);

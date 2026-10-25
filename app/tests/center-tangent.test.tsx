@@ -13,6 +13,7 @@ import {
   mockStoreyScene,
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -82,11 +83,9 @@ function at(
   dx = 0,
   dy = 0,
 ) {
-  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
-  return {
-    clientX: 400 + scale * (x - centre.x) + dx,
-    clientY: 300 - scale * (y - centre.y) + dy,
-  };
+  const point = clientPoint(plan, { x, y }, centre);
+  // `dx`, `dy` are deliberately pixels: a pointer that lies this far beside the point.
+  return { clientX: point.clientX + dx, clientY: point.clientY + dy };
 }
 
 /** The snap markers among the preview of `plan`. */

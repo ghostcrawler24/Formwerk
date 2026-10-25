@@ -8,6 +8,7 @@ import {
   type MockAttributeEntry,
   type MockBackendState,
 } from "../src/backend/MockBackendClient";
+import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -94,9 +95,9 @@ function watchBackend(backend: MockBackendClient): () => string[] {
       .map(({ name }) => name);
 }
 
-/** The point (x, y) in metres on the plan, which shows the origin in its middle at 50 px/m. */
-function at(x: number, y: number): { clientX: number; clientY: number } {
-  return { clientX: 400 + 50 * x, clientY: 300 - 50 * y };
+/** The point (x, y) in metres on the plan, which shows the origin in its middle. */
+function at(plan: HTMLElement, x: number, y: number): { clientX: number; clientY: number } {
+  return clientPoint(plan, { x, y });
 }
 
 /** Switches the wall tool on with the method `label`, chosen in the infobox field „Methode“. */
@@ -159,16 +160,16 @@ test("with the switch off a new wall gets the Layer of its presets; on, every wa
   const plan = await openPlan(backend);
 
   await wallToolWith("Einzeln");
-  fireEvent.click(plan, at(0, 0));
-  fireEvent.click(plan, at(4, 0));
+  fireEvent.click(plan, at(plan, 0, 0));
+  fireEvent.click(plan, at(plan, 4, 0));
   await waitFor(() => expect(createWall).toHaveBeenCalledTimes(1));
   expect(sentLayers([createWall.mock.calls[0][0]])).toEqual(["layer-001"]);
 
   await setActiveLayerOption(true);
   fireEvent.click(marking("Stützen")!);
 
-  fireEvent.click(plan, at(0, 2));
-  fireEvent.click(plan, at(4, 2));
+  fireEvent.click(plan, at(plan, 0, 2));
+  fireEvent.click(plan, at(plan, 4, 2));
   await waitFor(() => expect(createWall).toHaveBeenCalledTimes(2));
   expect(sentLayers([createWall.mock.calls[1][0]])).toEqual(["layer-002"]);
   // The other values stay those of the presets.
@@ -180,8 +181,8 @@ test("with the switch off a new wall gets the Layer of its presets; on, every wa
   );
 
   await wallToolWith("Rechteck");
-  fireEvent.click(plan, at(0, -4));
-  fireEvent.click(plan, at(3, -2));
+  fireEvent.click(plan, at(plan, 0, -4));
+  fireEvent.click(plan, at(plan, 3, -2));
   await waitFor(() => expect(createWalls).toHaveBeenCalledTimes(1));
   expect(sentLayers(createWalls.mock.calls[0][0])).toEqual([
     "layer-002",
@@ -191,19 +192,19 @@ test("with the switch off a new wall gets the Layer of its presets; on, every wa
   ]);
 
   await wallToolWith("Polywand");
-  fireEvent.click(plan, at(-6, 0));
-  fireEvent.click(plan, at(-6, 3));
-  fireEvent.click(plan, at(-4, 3));
-  fireEvent.doubleClick(plan, at(-4, 3));
+  fireEvent.click(plan, at(plan, -6, 0));
+  fireEvent.click(plan, at(plan, -6, 3));
+  fireEvent.click(plan, at(plan, -4, 3));
+  fireEvent.doubleClick(plan, at(plan, -4, 3));
   await waitFor(() => expect(createWalls).toHaveBeenCalledTimes(2));
   expect(sentLayers(createWalls.mock.calls[1][0])).toEqual(["layer-002", "layer-002"]);
 
   // The mock creates each wall of „Wände anlegen“ with „Wand anlegen“.
   const before = createWall.mock.calls.length;
   await wallToolWith("Bogen: drei Punkte");
-  fireEvent.click(plan, at(-6, -4));
-  fireEvent.click(plan, at(-5, -3));
-  fireEvent.click(plan, at(-4, -4));
+  fireEvent.click(plan, at(plan, -6, -4));
+  fireEvent.click(plan, at(plan, -5, -3));
+  fireEvent.click(plan, at(plan, -4, -4));
   await waitFor(() => expect(createWall).toHaveBeenCalledTimes(before + 1));
   expect(sentLayers([createWall.mock.lastCall![0]])).toEqual(["layer-002"]);
   expect(screen.queryByRole("alert")).toBeNull();
@@ -234,8 +235,8 @@ test("a new wall on a hidden Layer, the active one or that of the presets, shows
   const plan = await openPlan(backend);
   await wallToolWith("Einzeln");
 
-  fireEvent.click(plan, at(0, 0));
-  fireEvent.click(plan, at(4, 0));
+  fireEvent.click(plan, at(plan, 0, 0));
+  fireEvent.click(plan, at(plan, 4, 0));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Die neue Wand liegt auf dem ausgeblendeten Layer „Möbel“ und ist nicht zu sehen.",
@@ -245,8 +246,8 @@ test("a new wall on a hidden Layer, the active one or that of the presets, shows
   fireEvent.click(marking("Möbel")!);
   const createWalls = vi.spyOn(backend, "createWalls");
   await wallToolWith("Rechteck");
-  fireEvent.click(plan, at(0, 2));
-  fireEvent.click(plan, at(3, 4));
+  fireEvent.click(plan, at(plan, 0, 2));
+  fireEvent.click(plan, at(plan, 3, 4));
 
   await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
   await waitFor(() =>
@@ -266,8 +267,8 @@ test("a deleted active Layer falls back to the first Layer, and the notice names
   await backend.changeCadAttributes([{ action: "delete", id: "layer-002" }]);
   const createWall = vi.spyOn(backend, "createWall");
 
-  fireEvent.click(plan, at(0, 0));
-  fireEvent.click(plan, at(4, 0));
+  fireEvent.click(plan, at(plan, 0, 0));
+  fireEvent.click(plan, at(plan, 4, 0));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Die aktive Ebene „Stützen“ gibt es im Projekt nicht; die Wand liegt auf „Wand“.",

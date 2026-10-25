@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
@@ -39,20 +40,28 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** On the body of wall-002, far from its ends and 5 px beside its reference line. */
-const ON_WALL_002 = { clientX: 560, clientY: 305 };
+const ON_WALL_002: Metres = { x: 3, y: -0.031 };
 /**
  * (3.95, 0.025) on the body of wall-002, 8.9 px from its end (4, 0) and 4 px beside its
  * reference line: far enough from both for a click to start a move, not „Ecke verschieben“
  * or „Wand teilen“.
  */
-const NEAR_END_OF_WALL_002 = { clientX: 712, clientY: 296 };
+const NEAR_END_OF_WALL_002: Metres = { x: 3.95, y: 0.025 };
 /** (0.05, −0.025), 8.9 px from the start (0, 0) of wall-001. */
-const NEAR_START_OF_WALL_001 = { clientX: 88, clientY: 304 };
+const NEAR_START_OF_WALL_001: Metres = { x: 0.05, y: -0.025 };
 /**
  * (1.05, 0.025): 1 m right of {@link NEAR_START_OF_WALL_001} and 2.9° above horizontal,
  * 4 px beside the reference line of wall-001.
  */
-const BESIDE_HORIZONTAL = { clientX: 248, clientY: 296 };
+const BESIDE_HORIZONTAL: Metres = { x: 1.05, y: 0.025 };
+
+/** The middle of the view in {@link musterhausBackend}: the middle of the two walls. */
+const CENTRE: Metres = { x: 2, y: 0 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhausBackend}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
 
 /** Opens Musterhaus, switches „Fang“ off and returns the plan of the Erdgeschoss. */
 async function openPlanWithoutSnap(backend: MockBackendClient): Promise<HTMLElement> {
@@ -78,12 +87,12 @@ test("with „Fang“ off, a wall from beside a wall end to 3° beside horizonta
   const plan = await openPlanWithoutSnap(backend);
 
   fireEvent.click(toolButton("Wand"));
-  fireEvent.pointerMove(plan, { ...NEAR_START_OF_WALL_001, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, NEAR_START_OF_WALL_001), pointerId: 1 });
   expect(aids(plan)).toEqual([]);
-  fireEvent.click(plan, NEAR_START_OF_WALL_001);
-  fireEvent.pointerMove(plan, { ...BESIDE_HORIZONTAL, pointerId: 1 });
+  fireEvent.click(plan, at(plan, NEAR_START_OF_WALL_001));
+  fireEvent.pointerMove(plan, { ...at(plan, BESIDE_HORIZONTAL), pointerId: 1 });
   expect(aids(plan)).toEqual([]);
-  fireEvent.click(plan, BESIDE_HORIZONTAL);
+  fireEvent.click(plan, at(plan, BESIDE_HORIZONTAL));
 
   // Sent once the presets of the wall tool are there.
   await waitFor(() =>
@@ -101,12 +110,12 @@ test("with „Fang“ off, a move from beside one wall end to beside another goe
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlanWithoutSnap(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
 
-  fireEvent.click(plan, NEAR_END_OF_WALL_002);
-  fireEvent.pointerMove(plan, { ...NEAR_START_OF_WALL_001, pointerId: 1 });
+  fireEvent.click(plan, at(plan, NEAR_END_OF_WALL_002));
+  fireEvent.pointerMove(plan, { ...at(plan, NEAR_START_OF_WALL_001), pointerId: 1 });
   expect(aids(plan)).toEqual([]);
-  fireEvent.click(plan, NEAR_START_OF_WALL_001);
+  fireEvent.click(plan, at(plan, NEAR_START_OF_WALL_001));
 
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], [-3.9, -0.05]);
 });

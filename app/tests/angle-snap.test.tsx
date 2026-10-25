@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 import { findToolButton, snapButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -42,15 +43,15 @@ async function openWallTool(backend: MockBackendClient): Promise<HTMLElement> {
   return plan;
 }
 
-/** Draws a wall with clicks at the pixels `from` and `to` and waits until it is there. */
+/** Draws a wall with clicks at the points `from` and `to` (metres) and waits until it is there. */
 async function drawWall(
   plan: HTMLElement,
   from: [number, number],
   to: [number, number],
   count: number,
 ): Promise<void> {
-  fireEvent.click(plan, { clientX: from[0], clientY: from[1] });
-  fireEvent.click(plan, { clientX: to[0], clientY: to[1] });
+  fireEvent.click(plan, clientPoint(plan, { x: from[0], y: from[1] }));
+  fireEvent.click(plan, clientPoint(plan, { x: to[0], y: to[1] }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toHaveLength(count));
 }
 
@@ -75,8 +76,8 @@ test("without Shift, 3° beside vertical, the end follows the pointer, without a
   const plan = await openWallTool(backend);
 
   // First point (0, 0); the pointer at (0.2, 4), 2.9° right of vertical.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 410, clientY: 100, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 0.2, y: 4 }), pointerId: 1 });
   expect(axis(plan)).toEqual({
     kind: "line",
     start: { x: 0, y: 0 },
@@ -85,7 +86,7 @@ test("without Shift, 3° beside vertical, the end follows the pointer, without a
   expect(guideLines(plan)).toEqual([]);
   expect(plan).not.toHaveTextContent("90°");
 
-  fireEvent.click(plan, { clientX: 410, clientY: 100 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0.2, y: 4 }));
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -100,10 +101,9 @@ test("with Shift, 2° beside 30°, the end lies exactly on 30°, with the guide 
 
   // First point (0, 0); the pointer 4 m under 28°: (3.53179, 1.87789). Projected onto 30°,
   // 3.99756 m, to the millimetre 3.998 m: the end (3.462370, 1.999).
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 576.5895,
-    clientY: 206.1055,
+    ...clientPoint(plan, { x: 3.53179, y: 1.87789 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -120,8 +120,7 @@ test("with Shift, 2° beside 30°, the end lies exactly on 30°, with the guide 
   expect(plan).toHaveTextContent("30°");
 
   fireEvent.click(plan, {
-    clientX: 576.5895,
-    clientY: 206.1055,
+    ...clientPoint(plan, { x: 3.53179, y: 1.87789 }),
     shiftKey: true,
   });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
@@ -134,10 +133,9 @@ test("with Shift, 2° beside 30°, the end lies exactly on 30°, with the guide 
   expect(plan).not.toHaveTextContent("30°");
 
   // Escape drops a first point, and its guide line with it: from (2, 0) to (2.2, 4).
-  fireEvent.click(plan, { clientX: 500, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 510,
-    clientY: 100,
+    ...clientPoint(plan, { x: 2.2, y: 4 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -152,10 +150,9 @@ test("with Shift, the length stays and is rounded to millimetres, also onto 0°,
   const plan = await openWallTool(backend);
 
   // First point (0, 0); the pointer at (3.0012, −0.1), 1.9° below 0°.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 550.06,
-    clientY: 305,
+    ...clientPoint(plan, { x: 3.0012, y: -0.1 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -175,8 +172,7 @@ test("with Shift, the length stays and is rounded to millimetres, also onto 0°,
 
   // At (−2, 0.1), 2.9° beside 180°; at (0.1, −2), 2.9° beside 270°.
   fireEvent.pointerMove(plan, {
-    clientX: 300,
-    clientY: 295,
+    ...clientPoint(plan, { x: -2, y: 0.1 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -194,8 +190,7 @@ test("with Shift, the length stays and is rounded to millimetres, also onto 0°,
     },
   ]);
   fireEvent.pointerMove(plan, {
-    clientX: 405,
-    clientY: 400,
+    ...clientPoint(plan, { x: 0.1, y: -2 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -213,7 +208,7 @@ test("with Shift, the length stays and is rounded to millimetres, also onto 0°,
     },
   ]);
 
-  fireEvent.click(plan, { clientX: 405, clientY: 400, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 0.1, y: -2 }), shiftKey: true });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -227,10 +222,9 @@ test("with Shift, 8° beside vertical, the end still snaps onto 90°: there is n
   const plan = await openWallTool(backend);
 
   // First point (0, 0); the pointer at (0.56, 4), 8.0° right of vertical, 22° beside 60°.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 428,
-    clientY: 100,
+    ...clientPoint(plan, { x: 0.56, y: 4 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -248,7 +242,7 @@ test("with Shift, 8° beside vertical, the end still snaps onto 90°: there is n
     },
   ]);
 
-  fireEvent.click(plan, { clientX: 428, clientY: 100, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 0.56, y: 4 }), shiftKey: true });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -260,15 +254,14 @@ test("Alt lifts the snap to points: over a wall end the end is free, without a s
   const backend = emptyBackend();
   const plan = await openWallTool(backend);
   // wall-001 from (2, 2) to (4, 2).
-  await drawWall(plan, [500, 200], [600, 200], 1);
+  await drawWall(plan, [2, 2], [4, 2], 1);
   const createWall = vi.spyOn(backend, "createWall");
 
   // First point (0, 0); the pointer 3 px right of and 2 px above the end (2, 2) of wall-001,
   // at (2.06, 2.04), 44.7°. With Shift alone, the end (2, 2) lies on 45°: it snaps.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 503,
-    clientY: 198,
+    ...clientPoint(plan, { x: 2.06, y: 2.04 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -282,8 +275,7 @@ test("Alt lifts the snap to points: over a wall end the end is free, without a s
 
   // With Shift and Alt: on 45° at 2.899 m, (2.04990, 2.04990), no snap marker.
   fireEvent.pointerMove(plan, {
-    clientX: 503,
-    clientY: 198,
+    ...clientPoint(plan, { x: 2.06, y: 2.04 }),
     pointerId: 1,
     shiftKey: true,
     altKey: true,
@@ -302,8 +294,7 @@ test("Alt lifts the snap to points: over a wall end the end is free, without a s
 
   // With Alt alone: the pointer to the millimetre, no snap marker, no guide line.
   fireEvent.pointerMove(plan, {
-    clientX: 503,
-    clientY: 198,
+    ...clientPoint(plan, { x: 2.06, y: 2.04 }),
     pointerId: 1,
     altKey: true,
   });
@@ -315,7 +306,7 @@ test("Alt lifts the snap to points: over a wall end the end is free, without a s
   expect(markers(plan)).toEqual([]);
   expect(guideLines(plan)).toEqual([]);
 
-  fireEvent.click(plan, { clientX: 503, clientY: 198, altKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 2.06, y: 2.04 }), altKey: true });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -331,8 +322,8 @@ test("with the switch „Fang“ off, the end follows the pointer freely, and Sh
   fireEvent.click(snapButton("Fang"));
 
   // First point (0, 0); the pointer at (0.2, 4), 2.9° right of vertical.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 410, clientY: 100, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 0.2, y: 4 }), pointerId: 1 });
   expect(axis(plan)).toEqual({
     kind: "line",
     start: { x: 0, y: 0 },
@@ -341,8 +332,7 @@ test("with the switch „Fang“ off, the end follows the pointer freely, and Sh
   expect(guideLines(plan)).toEqual([]);
 
   fireEvent.pointerMove(plan, {
-    clientX: 410,
-    clientY: 100,
+    ...clientPoint(plan, { x: 0.2, y: 4 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -353,7 +343,7 @@ test("with the switch „Fang“ off, the end follows the pointer freely, and Sh
   });
   expect(guideLines(plan)).toEqual([expect.objectContaining({ text: "90°" })]);
 
-  fireEvent.click(plan, { clientX: 410, clientY: 100 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0.2, y: 4 }));
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -365,13 +355,13 @@ test("with Shift, a wall end beside the direction does not snap: the pointer is 
   const backend = emptyBackend();
   const plan = await openWallTool(backend);
   // wall-001 from (0.3, 4) to (2, 4).
-  await drawWall(plan, [415, 100], [500, 100], 1);
+  await drawWall(plan, [0.3, 4], [2, 4], 1);
   const createWall = vi.spyOn(backend, "createWall");
 
   // First point (0, 0); the pointer 1 px left of and 1 px below the end (0.3, 4). Without
   // Shift it snaps there.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 414, clientY: 101, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 0.28, y: 3.98 }), pointerId: 1 });
   expect(axis(plan)).toEqual({
     kind: "line",
     start: { x: 0, y: 0 },
@@ -381,8 +371,7 @@ test("with Shift, a wall end beside the direction does not snap: the pointer is 
 
   // With Shift on 90°, 0.3 m (15 px) beside the end: (0, 3.98), no snap marker.
   fireEvent.pointerMove(plan, {
-    clientX: 414,
-    clientY: 101,
+    ...clientPoint(plan, { x: 0.28, y: 3.98 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -394,7 +383,7 @@ test("with Shift, a wall end beside the direction does not snap: the pointer is 
   expect(markers(plan)).toEqual([]);
   expect(guideLines(plan)).toEqual([expect.objectContaining({ text: "90°" })]);
 
-  fireEvent.click(plan, { clientX: 414, clientY: 101, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 0.28, y: 3.98 }), shiftKey: true });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -407,16 +396,15 @@ test("with Shift, a wall end 5 px beside the direction, within the snap radius, 
   const backend = emptyBackend();
   const plan = await openWallTool(backend);
   // wall-001 from (0.1, 4) to (2, 4).
-  await drawWall(plan, [405, 100], [500, 100], 1);
+  await drawWall(plan, [0.1, 4], [2, 4], 1);
   const createWall = vi.spyOn(backend, "createWall");
 
   // First point (0, 0); with Shift on 90° the pointer at (0.1, 3.9) is projected onto
   // (0, 3.9), the end (0.1, 4) lies 0.14 m (7 px) from there, within the radius of 10 px,
   // but 0.1 m (5 px) beside the direction.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 405,
-    clientY: 105,
+    ...clientPoint(plan, { x: 0.1, y: 3.9 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -427,7 +415,7 @@ test("with Shift, a wall end 5 px beside the direction, within the snap radius, 
     end: { x: 0, y: 3.9 },
   });
 
-  fireEvent.click(plan, { clientX: 405, clientY: 105, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 0.1, y: 3.9 }), shiftKey: true });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -441,15 +429,14 @@ test("with Shift, where the direction crosses a reference line within the radius
   const plan = await openWallTool(backend);
   // wall-001 from (−2, 3) to (4, 6), its middle at (1, 4.5), through (0, 4): slanted, so the
   // foot of the perpendicular from (0, 0) („Lot“) lies far from the crossing.
-  await drawWall(plan, [300, 150], [600, 0], 1);
+  await drawWall(plan, [-2, 3], [4, 6], 1);
   const createWall = vi.spyOn(backend, "createWall");
 
   // First point (0, 0); the pointer at (0.2, 3.9), 9 px below the line: on 90° the crossing
   // (0, 4) lies 0.1 m from the pointer projected, (0, 3.9).
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
   fireEvent.pointerMove(plan, {
-    clientX: 410,
-    clientY: 105,
+    ...clientPoint(plan, { x: 0.2, y: 3.9 }),
     pointerId: 1,
     shiftKey: true,
   });
@@ -475,7 +462,7 @@ test("with Shift, where the direction crosses a reference line within the radius
     },
   ]);
 
-  fireEvent.click(plan, { clientX: 410, clientY: 105, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 0.2, y: 3.9 }), shiftKey: true });
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0, 0],
@@ -491,14 +478,13 @@ test("Shift without a first point snaps no direction", async () => {
 
   // The first point with Shift at (0.2, 4) stays where it is clicked.
   fireEvent.pointerMove(plan, {
-    clientX: 410,
-    clientY: 100,
+    ...clientPoint(plan, { x: 0.2, y: 4 }),
     pointerId: 1,
     shiftKey: true,
   });
   expect(guideLines(plan)).toEqual([]);
-  fireEvent.click(plan, { clientX: 410, clientY: 100, shiftKey: true });
-  fireEvent.click(plan, { clientX: 500, clientY: 100 });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 0.2, y: 4 }), shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 4 }));
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0.2, 4],

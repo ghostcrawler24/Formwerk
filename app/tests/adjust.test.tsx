@@ -9,6 +9,7 @@ import {
   type MockWall,
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -49,9 +50,12 @@ function musterhausBackend(...more: MockWall[]): MockBackendClient {
   });
 }
 
+/** The middle of the view in {@link musterhausBackend}: the middle of the walls. */
+const CENTRE: Metres = { x: 2, y: 0.25 };
+
 /** The client position of the plan point (x, y). */
-function at(x: number, y: number): { clientX: number; clientY: number } {
-  return { clientX: 400 + 160 * (x - 2), clientY: 300 - 160 * (y - 0.25) };
+function at(plan: HTMLElement, x: number, y: number): { clientX: number; clientY: number } {
+  return clientPoint(plan, { x, y }, CENTRE);
 }
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
@@ -100,20 +104,20 @@ test("the action „Anpassen“ takes the next click on a wall as the target: th
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
   await actionWhen("Anpassen", false);
-  fireEvent.click(plan, at(1.05, 0.5));
-  fireEvent.click(plan, { ...at(2.2, 0.5), shiftKey: true });
+  fireEvent.click(plan, at(plan, 1.05, 0.5));
+  fireEvent.click(plan, { ...at(plan, 2.2, 0.5), shiftKey: true });
 
   fireEvent.click(await actionWhen("Anpassen", true));
 
   expect(statusbar).toHaveTextContent("Ziel-Wand klicken, Escape bricht ab.");
-  fireEvent.pointerMove(plan, { ...at(2, 0.05), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, 2, 0.05), pointerId: 1 });
   // wall-003 down to the facade; wall-004 is parallel to it and stays.
   expect(viewportContent(plan)?.preview).toEqual([vertical(1, 0.6, 0)]);
   expect(statusbar).toHaveTextContent(
     "Klicken verlängert oder kürzt die Auswahl bis an diese Wand.",
   );
 
-  fireEvent.click(plan, at(2, 0.05));
+  fireEvent.click(plan, at(plan, 2, 0.05));
 
   expect(adjustWalls).toHaveBeenCalledExactlyOnceWith({
     wallIds: ["wall-003", "wall-004"],
@@ -153,9 +157,9 @@ test("at an end of a selected wall the Pet Palette offers „Anpassen“ after �
   const moveCorner = vi.spyOn(backend, "moveCorner");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, at(1.05, 0.5));
+  fireEvent.click(plan, at(plan, 1.05, 0.5));
 
-  fireEvent.click(plan, at(1, 0.3));
+  fireEvent.click(plan, at(plan, 1, 0.3));
   const palette = screen.getByRole("toolbar", { name: "Pet Palette" });
   expect(
     within(palette)
@@ -165,7 +169,7 @@ test("at an end of a selected wall the Pet Palette offers „Anpassen“ after �
   fireEvent.click(within(palette).getByRole("button", { name: "Anpassen" }));
 
   expect(statusbar).toHaveTextContent("Ziel-Wand klicken, Escape bricht ab.");
-  fireEvent.click(plan, at(3, -0.05));
+  fireEvent.click(plan, at(plan, 3, -0.05));
 
   expect(adjustWalls).toHaveBeenCalledExactlyOnceWith({
     wallIds: ["wall-003"],
@@ -195,23 +199,23 @@ test("an arc wall can be neither adjusted nor the target, and a click on the one
   const statusbar = screen.getByRole("contentinfo");
 
   // Selected, the arc wall greys the action out with the reason in its title.
-  fireEvent.click(plan, at(3.4, 0.33));
+  fireEvent.click(plan, at(plan, 3.4, 0.33));
   const action = await actionWhen("Anpassen", false);
   expect(action).toHaveAttribute(
     "title",
     "Anpassen: Gebogene Wände lassen sich noch nicht anpassen.",
   );
 
-  fireEvent.click(plan, at(1.05, 0.5));
+  fireEvent.click(plan, at(plan, 1.05, 0.5));
   fireEvent.click(await actionWhen("Anpassen", true));
-  fireEvent.pointerMove(plan, { ...at(3.4, 0.33), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, 3.4, 0.33), pointerId: 1 });
   expect(statusbar).toHaveTextContent("Gebogene Wände lassen sich noch nicht als Ziel wählen.");
   expect(viewportContent(plan)?.preview).toEqual([]);
-  fireEvent.click(plan, at(3.4, 0.33));
+  fireEvent.click(plan, at(plan, 3.4, 0.33));
 
-  fireEvent.pointerMove(plan, { ...at(1.05, 0.5), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, 1.05, 0.5), pointerId: 1 });
   expect(statusbar).toHaveTextContent("Eine Wand lässt sich nicht an sich selbst anpassen.");
-  fireEvent.click(plan, at(1.05, 0.5));
+  fireEvent.click(plan, at(plan, 1.05, 0.5));
 
   expect(adjustWalls).not.toHaveBeenCalled();
   fireEvent.keyDown(document.body, { key: "Escape" });

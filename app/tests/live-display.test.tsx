@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -66,12 +67,12 @@ function liveField(): HTMLElement {
 test("drawing from (0, 0) towards (0, 3.5), the label at the pointer and the status bar show 3.50 m and 90.0°; before the first point the field is empty", async () => {
   const plan = await openWallTool(backendOf());
 
-  fireEvent.pointerMove(plan, { clientX: 450, clientY: 250, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 1, y: 1 }), pointerId: 1 });
   expect(liveField()).toHaveTextContent(/^$/);
   expect(labels(plan)).toEqual([]);
 
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 400, clientY: 125, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 0, y: 3.5 }), pointerId: 1 });
 
   expect(labels(plan)).toEqual([
     { kind: "label", point: { x: 0, y: 3.5 }, text: "3.50 m · 90.0°" },
@@ -81,7 +82,7 @@ test("drawing from (0, 0) towards (0, 3.5), the label at the pointer and the sta
   expect(plan).toHaveTextContent("3.50 m · 90.0°");
 
   // Down and to the left the angle runs on counter-clockwise from +x: 225°.
-  fireEvent.pointerMove(plan, { clientX: 350, clientY: 350, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: -1, y: -1 }), pointerId: 1 });
   expect(liveField()).toHaveTextContent("1.41 m · 225.0°");
 });
 
@@ -90,11 +91,7 @@ test("the values follow the snapped point, not the raw pointer", async () => {
   // (400 + 120·(x − 2), 300 − 120·(y − 2)) px.
   const plan = await openWallTool(backendOf({ withWall: true }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
-  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
-  const at = (x: number, y: number) => ({
-    clientX: 400 + scale * (x - 2),
-    clientY: 300 - scale * (y - 2),
-  });
+  const at = (x: number, y: number) => clientPoint(plan, { x, y }, { x: 2, y: 2 });
 
   fireEvent.click(plan, at(0, 0));
   // 5 px beside the end (2, 4): it snaps there.
@@ -109,8 +106,8 @@ test("the values follow the snapped point, not the raw pointer", async () => {
 test("in a project in centimetres the values stand in cm", async () => {
   const plan = await openWallTool(backendOf({ length: "cm" }));
 
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 400, clientY: 125, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 0, y: 3.5 }), pointerId: 1 });
 
   expect(liveField()).toHaveTextContent("350.0 cm · 90.0°");
   expect(labels(plan)).toEqual([
@@ -122,18 +119,18 @@ test("after the second click or Escape the label and the value are gone", async 
   const backend = backendOf();
   const plan = await openWallTool(backend);
 
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 400, clientY: 125, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 0, y: 3.5 }), pointerId: 1 });
   expect(liveField()).toHaveTextContent("3.50 m");
 
-  fireEvent.click(plan, { clientX: 400, clientY: 125 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 3.5 }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
   expect(liveField()).toHaveTextContent(/^$/);
   expect(labels(plan)).toEqual([]);
   expect(plan).not.toHaveTextContent("3.50 m");
 
-  fireEvent.click(plan, { clientX: 500, clientY: 300 });
-  fireEvent.pointerMove(plan, { clientX: 500, clientY: 200, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 0 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2, y: 2 }), pointerId: 1 });
   expect(liveField()).toHaveTextContent("2.00 m · 90.0°");
 
   fireEvent.keyDown(document.body, { key: "Escape" });

@@ -11,6 +11,7 @@ import {
   type MockWall,
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type ViewportGridLine } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 afterEach(() => {
@@ -128,18 +129,28 @@ test("the pale Storey below cannot be selected, by click or rectangle, nor snapp
   fireEvent.click(
     await findToolButton("Auswahl"),
   );
-  fireEvent.click(upper, { clientX: 500, clientY: 250 });
+  fireEvent.click(upper, clientPoint(upper, { x: 2, y: 1 }));
   expect(viewportContent(upper)?.highlightedIds).toEqual([]);
-  fireEvent.pointerDown(upper, { button: 0, buttons: 1, clientX: 350, clientY: 200, pointerId: 1 });
-  fireEvent.pointerMove(upper, { buttons: 1, clientX: 650, clientY: 300, pointerId: 1 });
-  fireEvent.pointerUp(upper, { button: 0, buttons: 0, clientX: 650, clientY: 300, pointerId: 1 });
-  fireEvent.click(upper, { button: 0, clientX: 650, clientY: 300 });
+  fireEvent.pointerDown(upper, {
+    button: 0,
+    buttons: 1,
+    ...clientPoint(upper, { x: -1, y: 2 }),
+    pointerId: 1,
+  });
+  fireEvent.pointerMove(upper, { buttons: 1, ...clientPoint(upper, { x: 3, y: 0 }), pointerId: 1 });
+  fireEvent.pointerUp(upper, {
+    button: 0,
+    buttons: 0,
+    ...clientPoint(upper, { x: 3, y: 0 }),
+    pointerId: 1,
+  });
+  fireEvent.click(upper, { button: 0, ...clientPoint(upper, { x: 3, y: 0 }) });
   expect(viewportContent(upper)?.highlightedIds).toEqual([]);
 
   // „Wand“: a click 1 px beside the end point (0, 1) below starts the wall where it is.
   await chooseWallTool();
-  fireEvent.click(upper, { clientX: 401, clientY: 251 });
-  fireEvent.click(upper, { clientX: 401, clientY: 151 });
+  fireEvent.click(upper, clientPoint(upper, { x: 0.02, y: 0.98 }));
+  fireEvent.click(upper, clientPoint(upper, { x: 0.02, y: 2.98 }));
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall.mock.calls[0][0]).toMatchObject({
     start: [0.02, 0.98],
@@ -154,8 +165,10 @@ test("after a new wall in the Storey below, the plan above shows it pale", async
 
   const ground = await showPlan("Grundriss Erdgeschoss");
   await chooseWallTool();
-  fireEvent.click(ground, { clientX: 100, clientY: 100 });
-  fireEvent.click(ground, { clientX: 100, clientY: 500 });
+  // The plan shows the wall (0, 1) to (4, 1) in its middle at 160 px per metre.
+  const centre = { x: 2, y: 1 };
+  fireEvent.click(ground, clientPoint(ground, { x: 0.125, y: 2.25 }, centre));
+  fireEvent.click(ground, clientPoint(ground, { x: 0.125, y: -0.25 }, centre));
   await waitFor(() => expect(viewportContent(ground)?.objectIds).toHaveLength(2));
   const groundIds = viewportContent(ground)?.objectIds;
 
@@ -192,7 +205,9 @@ test("the status bar shows the zoom of the plan in percent of the paper size at 
 
   // Ten notches further away: 148.1 / e^1.5 = 33.1 px per metre, 87 %. The minor lines,
   // now 3.3 px apart, are gone; the major lines, 33 px apart, stay.
-  fireEvent.wheel(plan, { deltaY: 1000, clientX: 400, clientY: 300 });
+  // Zooming in the middle of the view, the middle of the two walls.
+  const middle = { x: 2, y: 1.5 };
+  fireEvent.wheel(plan, { deltaY: 1000, ...clientPoint(plan, middle, middle) });
   expect(within(status).getByLabelText("Zoom")).toHaveTextContent("87 %");
   grid = viewportContent(plan)?.grid;
   expect(grid?.minor).toEqual([]);

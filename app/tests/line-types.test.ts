@@ -140,6 +140,7 @@ test("a dashed line draws its dashes, bound to paper at 1:100 and to the model i
   ];
   expect(dashes()).toEqual(expected);
 
+  // Not the floor plan: a zoom in the middle of this bare viewport, so a pixel, not a point in metres.
   fireEvent.wheel(host, { deltaY: -300, clientX: 400, clientY: 300 });
 
   expect(dashes()).toEqual(expected);

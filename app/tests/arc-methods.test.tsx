@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 // Konstruktionsmethoden for arcs of the wall tool (#157): „Bogen: Mitte und Radius“, „Bogen:
@@ -39,16 +40,16 @@ async function openWallTool(backend: MockBackendClient): Promise<HTMLElement> {
 }
 
 /** The point (x, y) of the plan on the screen. */
-function at(x: number, y: number): { clientX: number; clientY: number } {
-  return { clientX: 400 + 50 * x, clientY: 300 - 50 * y };
+function at(plan: HTMLElement, x: number, y: number): { clientX: number; clientY: number } {
+  return clientPoint(plan, { x, y });
 }
 
 function click(plan: HTMLElement, x: number, y: number): void {
-  fireEvent.click(plan, at(x, y));
+  fireEvent.click(plan, at(plan, x, y));
 }
 
 function move(plan: HTMLElement, x: number, y: number): void {
-  fireEvent.pointerMove(plan, { ...at(x, y), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, x, y), pointerId: 1 });
 }
 
 /**
@@ -56,7 +57,7 @@ function move(plan: HTMLElement, x: number, y: number): void {
  * releases, and the browser sends the click (#200).
  */
 function userClick(plan: HTMLElement, x: number, y: number): void {
-  const pointer = { ...at(x, y), pointerId: 1, button: 0 };
+  const pointer = { ...at(plan, x, y), pointerId: 1, button: 0 };
   fireEvent.pointerMove(plan, pointer);
   fireEvent.pointerDown(plan, { ...pointer, buttons: 1 });
   fireEvent.pointerUp(plan, pointer);
@@ -308,7 +309,7 @@ test("„Bogen: tangential“ starts at a wall end only and goes on in the direc
   expect(lines(plan)).toEqual([]);
 
   // 5 px beside the end (0, 0): the arc goes on along +x and bends towards the pointer.
-  fireEvent.click(plan, { clientX: 405, clientY: 300 });
+  fireEvent.click(plan, at(plan, 0.1, 0));
   expect(hint()).toContain("Endpunkt klicken, Escape bricht ab.");
   move(plan, 2, 2);
   expect(lines(plan)).toEqual([arc([0, 0], [2, 2], -90)]);
@@ -330,7 +331,7 @@ test("„Bogen: tangential“ starts at a wall end only and goes on in the direc
   );
 
   // From the start of wall-001 it goes on away from the wall, along −x.
-  fireEvent.click(plan, { clientX: 205, clientY: 300 });
+  fireEvent.click(plan, at(plan, -3.9, 0));
   click(plan, -6, -2);
 
   await waitFor(() => expect(createWall).toHaveBeenCalledTimes(3));

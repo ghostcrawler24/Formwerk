@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, showOtherPanels } from "./shellButtons";
 
 /*
@@ -47,6 +48,17 @@ function musterhaus(): ProjectState {
     ]),
   ];
   return project;
+}
+
+/** On the body of wall-001, about 6 px beside its axis, so off the reference line. */
+const ON_WALL_001: Metres = { x: 2, y: -0.04 };
+
+/** The middle of the view in {@link musterhaus}: the middle of the walls. */
+const CENTRE: Metres = { x: 2, y: 1.5 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhaus}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
 }
 
 function musterhausBackend(): MockBackendClient {
@@ -156,7 +168,7 @@ test("„Hinzufügen“ adds the hits to the selection, „Abziehen“ takes the
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   // wall-001 selected with a click beside its axis.
-  fireEvent.click(plan, { clientX: 400, clientY: 528 });
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   const [row] = within(panel()).getAllByRole("listitem");
   fireEvent.change(within(row).getByRole("combobox", { name: "Feld" }), {
@@ -217,7 +229,7 @@ test("an error of the backend shows as a short message and keeps the selection",
     error: { message: "Kein Projekt geöffnet." },
   });
   const plan = await openPlan(backend);
-  fireEvent.click(plan, { clientX: 400, clientY: 528 });
+  fireEvent.click(plan, at(plan, ON_WALL_001));
 
   fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
 

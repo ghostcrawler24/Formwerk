@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
 /*
@@ -44,9 +45,12 @@ function musterhaus(): ProjectState {
  * Screen positions in the plan of {@link musterhaus}: on the bodies, about 6 px beside the
  * axes, so off the reference lines; and between the walls, beside both.
  */
-const ON_WALL_001 = { clientX: 400, clientY: 528 };
-const ON_WALL_002 = { clientX: 400, clientY: 84 };
-const BESIDE = { clientX: 400, clientY: 300 };
+const ON_WALL_001: Metres = { x: 2, y: -0.04 };
+const ON_WALL_002: Metres = { x: 2, y: 2.96 };
+const BESIDE: Metres = { x: 2, y: 1.5 };
+
+/** The middle of the view in {@link musterhaus}: the middle of the two walls. */
+const CENTRE: Metres = { x: 2, y: 1.5 };
 
 /** The mock with the project {@link musterhaus} on disk. */
 function musterhausBackend(): MockBackendClient {
@@ -75,10 +79,9 @@ function rightClick(plan: HTMLElement, position: { clientX: number; clientY: num
   fireEvent.contextMenu(plan, { button: 2, ...position });
 }
 
-/** The screen position of the project point (x, y) in `plan`, which shows (2, 1.5) in its middle. */
-function at(plan: HTMLElement, x: number, y: number): { clientX: number; clientY: number } {
-  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
-  return { clientX: 400 + scale * (x - 2), clientY: 300 - scale * (y - 1.5) };
+/** The screen position of the project `point` in `plan`, which shows {@link CENTRE} in its middle. */
+function at(plan: HTMLElement, point: Metres): { clientX: number; clientY: number } {
+  return clientPoint(plan, point, CENTRE);
 }
 
 /** The guide lines (Hilfslinien) of the preview of `plan`. */
@@ -95,13 +98,14 @@ test("a right click on a wall not selected selects it and opens the menu at the 
   const backend = musterhausBackend();
   const deleteObjects = vi.spyOn(backend, "deleteObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
 
-  rightClick(plan, ON_WALL_001);
+  const pointer = at(plan, ON_WALL_001);
+  rightClick(plan, pointer);
 
   const menu = await screen.findByRole("menu");
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
-  expect(menu).toHaveStyle({ left: "400px", top: "528px" });
+  expect(menu).toHaveStyle({ left: `${pointer.clientX}px`, top: `${pointer.clientY}px` });
   const items = within(menu).getAllByRole("menuitem");
   expect(items.map((item) => item.textContent)).toEqual([
     "Löschen",
@@ -136,10 +140,10 @@ test("a right click on a wall of a multiple selection keeps the selection; „Be
   const backend = musterhausBackend();
   const switchReferenceSides = vi.spyOn(backend, "switchReferenceSides");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), shiftKey: true });
 
-  rightClick(plan, ON_WALL_002);
+  rightClick(plan, at(plan, ON_WALL_002));
   const menu = await screen.findByRole("menu");
 
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
@@ -156,9 +160,9 @@ test("a right click on a wall of a multiple selection keeps the selection; „Be
 
 test("a right click beside every wall opens no menu and keeps the selection", async () => {
   const plan = await openPlan(musterhausBackend());
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
 
-  rightClick(plan, BESIDE);
+  rightClick(plan, at(plan, BESIDE));
 
   expect(screen.queryByRole("menu")).toBeNull();
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
@@ -169,17 +173,17 @@ test("a right click cancels a begun move like Escape and opens no menu; the sele
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   // A click on the body of the selected wall starts the move.
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken");
 
-  rightClick(plan, ON_WALL_002);
+  rightClick(plan, at(plan, ON_WALL_002));
 
   expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
   expect(screen.queryByRole("menu")).toBeNull();
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   expect(moveObjects).not.toHaveBeenCalled();
 });
 
@@ -188,19 +192,19 @@ test("a right click drops the first point of a wall like Escape and opens no men
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
   fireEvent.keyDown(document.body, { key: "w" });
-  fireEvent.click(plan, BESIDE);
+  fireEvent.click(plan, at(plan, BESIDE));
 
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
 
   expect(screen.queryByRole("menu")).toBeNull();
   expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true");
   // The next click is a first point again.
-  fireEvent.click(plan, { clientX: 500, clientY: 300 });
+  fireEvent.click(plan, at(plan, { x: 2.7, y: 1.5 }));
   expect(createWall).not.toHaveBeenCalled();
 
   // Without a first point, „Wand“ opens no menu either.
-  rightClick(plan, ON_WALL_001);
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
+  rightClick(plan, at(plan, ON_WALL_001));
   expect(screen.queryByRole("menu")).toBeNull();
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
 });
@@ -208,12 +212,12 @@ test("a right click drops the first point of a wall like Escape and opens no men
 test("a right click ends the measurement like Escape and opens no menu; „Messen“ stays on", async () => {
   const plan = await openPlan(musterhausBackend());
   fireEvent.keyDown(document.body, { key: "m" });
-  fireEvent.click(plan, at(plan, 0, 1));
-  fireEvent.click(plan, at(plan, 3, 1));
-  fireEvent.pointerMove(plan, { ...at(plan, 3, 2), pointerId: 1 });
+  fireEvent.click(plan, at(plan, { x: 0, y: 1 }));
+  fireEvent.click(plan, at(plan, { x: 3, y: 1 }));
+  fireEvent.pointerMove(plan, { ...at(plan, { x: 3, y: 2 }), pointerId: 1 });
   await waitFor(() => expect(segments(plan)).toHaveLength(2));
 
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
 
   expect(screen.queryByRole("menu")).toBeNull();
   await waitFor(() => expect(segments(plan)).toEqual([]));
@@ -227,11 +231,11 @@ test("a right click cancels „Benutzerursprung setzen“ like Escape and opens 
   fireEvent.click(snapButton("Benutzerursprung setzen"));
   expect(snapButton("Benutzerursprung setzen")).toHaveAttribute("aria-pressed", "true");
 
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
 
   expect(screen.queryByRole("menu")).toBeNull();
   expect(snapButton("Benutzerursprung setzen")).toHaveAttribute("aria-pressed", "false");
-  fireEvent.click(plan, BESIDE);
+  fireEvent.click(plan, at(plan, BESIDE));
   expect(snapButton("Benutzerursprung zurücksetzen")).toBeDisabled();
   expect(viewportContent(plan)?.preview.filter((shape) => shape.kind === "userOrigin")).toEqual(
     [],
@@ -242,33 +246,32 @@ test("a right click clears the kept points of the track, which alone keep no men
   const plan = await openPlan(musterhausBackend());
   // Rests 500 ms on the end (4, 3) of wall-002, so the track keeps it.
   const keepEnd = () => {
-    fireEvent.pointerMove(plan, { ...at(plan, 4, 3), pointerId: 1 });
+    fireEvent.pointerMove(plan, { ...at(plan, { x: 4, y: 3 }), pointerId: 1 });
     act(() => {
       vi.advanceTimersByTime(500);
     });
   };
   // 1 m right of the end, 3 px above its height: on its horizontal track line.
   const besideEnd = () => {
-    const { clientX, clientY } = at(plan, 5, 3);
-    fireEvent.pointerMove(plan, { clientX, clientY: clientY - 3, pointerId: 1 });
+    fireEvent.pointerMove(plan, { ...at(plan, { x: 5, y: 3.02 }), pointerId: 1 });
   };
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 
   // With a move begun, the kept point gives a track line; the right click cancels the move.
   keepEnd();
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   besideEnd();
   expect(guides(plan).length).toBeGreaterThan(0);
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
   expect(screen.queryByRole("menu")).toBeNull();
 
   // Kept points alone: the menu opens, and they are gone.
   keepEnd();
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   expect(screen.queryByRole("menu")).toBeNull();
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   besideEnd();
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Zielpunkt klicken");
   expect(guides(plan)).toEqual([]);
@@ -279,20 +282,20 @@ test("Escape, a click beside and switching the tab close the menu without a chan
   const deleteObjects = vi.spyOn(backend, "deleteObjects");
   const plan = await openPlan(backend);
 
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
   fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
   expect(screen.queryByRole("menu")).toBeNull();
   // Escape went to the menu alone, not on to the tools: the selection stays.
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
 
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
   // The menu lies on a backdrop over the whole window; a click beside the menu hits it.
   const backdrop = (await screen.findByRole("menu")).parentElement as HTMLElement;
   fireEvent.pointerDown(backdrop, { button: 0 });
   expect(screen.queryByRole("menu")).toBeNull();
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
 
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
   // F3, pressed in the menu, switches to the tab 3D.
   fireEvent.keyDown(within(await screen.findByRole("menu")).getAllByRole("menuitem")[0], {
     key: "F3",
@@ -309,7 +312,7 @@ test("the arrow keys move between the entries and go round at the ends, Enter ru
   const backend = musterhausBackend();
   const switchReferenceSides = vi.spyOn(backend, "switchReferenceSides");
   const plan = await openPlan(backend);
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
   const menu = await screen.findByRole("menu");
   const entry = (name: string) => within(menu).getByRole("menuitem", { name });
   const press = (key: string) => fireEvent.keyDown(document.activeElement as HTMLElement, { key });
@@ -342,7 +345,7 @@ test("„Eigenschaften“ opens the settings dialog of M3 with the values of the
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
   const menu = await screen.findByRole("menu");
 
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Eigenschaften" }));
@@ -368,9 +371,9 @@ test("„Eigenschaften“ on a wall of a multiple selection opens the settings o
   const backend = musterhausBackend();
   const parameters = vi.spyOn(backend, "objectParameters");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
-  rightClick(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), shiftKey: true });
+  rightClick(plan, at(plan, ON_WALL_002));
   const menu = await screen.findByRole("menu");
 
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Eigenschaften" }));
@@ -392,7 +395,7 @@ test("a blocked deletion from the menu shows its message as a toast, and the sel
     data: { status: "blocked", report: [], message, state: before.data, entries: [] },
   });
 
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
   const menu = await screen.findByRole("menu");
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Löschen" }));
 
@@ -409,7 +412,7 @@ test("an error of the backend from the menu shows as a toast", async () => {
     error: { message: "Die Datei ist gesperrt." },
   });
 
-  rightClick(plan, ON_WALL_001);
+  rightClick(plan, at(plan, ON_WALL_001));
   const menu = await screen.findByRole("menu");
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Bezugsseite" }));
 

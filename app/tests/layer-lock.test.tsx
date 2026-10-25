@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, toolButton } from "./shellButtons";
 
 /**
@@ -44,8 +45,16 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
-const ON_WALL_002 = { clientX: 400, clientY: 78 };
+const ON_WALL_001: Metres = { x: 2, y: 0 };
+const ON_WALL_002: Metres = { x: 2, y: 3 };
+
+/** The middle of the view in {@link musterhaus}: the middle of the two walls. */
+const CENTRE: Metres = { x: 2, y: 1.5 };
+
+/** Where `point` lies on the screen in the plan of {@link musterhaus}. */
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -93,7 +102,7 @@ function stepped(plan: HTMLElement): string[] {
 
 test("locking the layer takes its wall out of the selection, and then neither a click, a rectangle, Tab nor Strg+A selects it (#171)", async () => {
   const plan = await openPlan(musterhausBackend());
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   expect(highlighted(plan)).toEqual(["wall-001"]);
 
   await switchOfWand();
@@ -102,27 +111,27 @@ test("locking the layer takes its wall out of the selection, and then neither a 
   // Still shown.
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   expect(highlighted(plan)).toEqual([]);
-  drag(plan, { clientX: 300, clientY: 40 }, { clientX: 500, clientY: 560 });
+  drag(plan, at(plan, { x: 1.325, y: 3.255 }), at(plan, { x: 2.675, y: -0.255 }));
   expect(highlighted(plan)).toEqual([]);
   fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
   expect(highlighted(plan)).toEqual([]);
-  fireEvent.pointerMove(plan, { ...ON_WALL_001, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, ON_WALL_001), pointerId: 1 });
   fireEvent.keyDown(document.body, { key: "Tab" });
   expect(stepped(plan)).toEqual([]);
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
   expect(highlighted(plan)).toEqual([]);
 
   // Unlocked again, a click selects it.
   await switchOfWand();
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   expect(highlighted(plan)).toEqual(["wall-002"]);
 });
 
 test("hiding the layer takes its wall out of the selection as well (#171)", async () => {
   const plan = await openPlan(musterhausBackend());
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, at(plan, ON_WALL_002));
   expect(highlighted(plan)).toEqual(["wall-002"]);
 
   await switchOfWand("Sichtbar");
@@ -137,7 +146,7 @@ test("the wall tool still snaps to the end of a locked wall (#171)", async () =>
 
   fireEvent.click(await findToolButton("Wand"));
   // About 4 px beside the end (4, 0) of wall-001, at about (696, 522) px.
-  fireEvent.pointerMove(plan, { clientX: 700, clientY: 525, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...at(plan, { x: 4.025, y: -0.019 }), pointerId: 1 });
 
   expect(
     (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "snapMarker"),
@@ -146,7 +155,7 @@ test("the wall tool still snaps to the end of a locked wall (#171)", async () =>
 
 /** The Pipette on wall-001: the Spritze gives only what is picked up (#199). */
 async function pickUp(plan: HTMLElement): Promise<void> {
-  fireEvent.click(plan, { ...ON_WALL_001, altKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_001), altKey: true });
   await waitFor(() => expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true"));
   fireEvent.click(toolButton("Auswahl"));
 }
@@ -158,7 +167,7 @@ test("the Spritze on a locked wall changes nothing and shows the core's message 
   await switchOfWand();
   const before = await backend.objectParameters(["wall-001"]);
 
-  fireEvent.click(plan, { ...ON_WALL_001, altKey: true, ctrlKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_001), altKey: true, ctrlKey: true });
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Die Voreinstellung wurde nicht übertragen: Die Wand wall-001 liegt auf dem gesperrten " +
@@ -176,7 +185,7 @@ test("the Spritze on a locked wall that already has the presets shows the messag
   await pickUp(plan);
   await backend.changeObjectParameters(["wall-001"], [{ key: "thickness", value: 0.3 }]);
   // Unlocked, the Spritze gives wall-001 the presets.
-  fireEvent.click(plan, { ...ON_WALL_001, altKey: true, ctrlKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_001), altKey: true, ctrlKey: true });
   await waitFor(() =>
     expect(
       within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
@@ -184,7 +193,7 @@ test("the Spritze on a locked wall that already has the presets shows the messag
   );
   await switchOfWand();
 
-  fireEvent.click(plan, { ...ON_WALL_001, altKey: true, ctrlKey: true });
+  fireEvent.click(plan, { ...at(plan, ON_WALL_001), altKey: true, ctrlKey: true });
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Die Voreinstellung wurde nicht übertragen: Die Wand wall-001 liegt auf dem gesperrten " +
@@ -198,14 +207,15 @@ test("a double click on a locked wall opens no settings, in the plan and in 3D, 
   const plan = await openPlan(backend);
   await switchOfWand();
 
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.dblClick(plan, ON_WALL_001);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.dblClick(plan, at(plan, ON_WALL_001));
   expect(screen.queryByRole("dialog", { name: "Einstellungen" })).toBeNull();
 
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
   const view = await screen.findByRole("img", { name: "3D" });
   // The camera looks at the middle of the walls; a click there hits wall-001.
+  // Not a floor plan: the 3D view has no metres of the plan, so this is a pixel in its middle.
   const onWall = { clientX: 400, clientY: 300 };
   fireEvent.click(view, onWall);
   expect(modelViewportContent(view)?.highlightedIds).toEqual([]);
