@@ -18,7 +18,7 @@
  * started again gets the same user-local data, so it lists the project as recently used.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -27,7 +27,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp, type DesktopAppOptions } from "./desktopApp";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, expectHint, expectHistory, readRecord, tabTitles, typeOver } from "./support";
+import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, expectHint, expectHistory, readRecord, selectAt, tabTitles, typeOver, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -160,14 +160,14 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     const plan = await openFloorPlan("Untergeschoss");
     await drawWall(plan);
     await expectHistory({ undo: "Wand anlegen", redo: null });
-    await selectInMiddle(plan, LOWER_WALL);
+    await selectAt(plan, undefined, LOWER_WALL);
   });
 
   await step("the wall tool draws a wall in the floor plan of the Obergeschoss", async () => {
     const plan = await openFloorPlan("Obergeschoss");
     await drawWall(plan);
     await expectHistory({ undo: "Wand anlegen", redo: null });
-    await selectInMiddle(plan, UPPER_WALL);
+    await selectAt(plan, undefined, UPPER_WALL);
     drawnAxis = wallAxis(UPPER_WALL);
     // At the elevation of the Obergeschoss.
     expectAxisCloseTo(drawnAxis, [[-2, 0, 3], [2, 0, 3]], 1);
@@ -233,7 +233,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
 
   await step("Entf deletes the selected wall of the Untergeschoss", async () => {
     const plan = await openFloorPlan("Untergeschoss");
-    await selectInMiddle(plan, LOWER_WALL);
+    await selectAt(plan, undefined, LOWER_WALL);
     await browser().keys(Key.Delete);
     await expectHistory({ undo: "Löschen", redo: null });
     expect(existsSync(wallFolder(LOWER_WALL))).toBe(false);
@@ -243,7 +243,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     await browser().keys([Key.Ctrl, "z"]);
     await expectHistory({ undo: "Geschosse ändern", redo: "Löschen" });
     expect(existsSync(wallFile(LOWER_WALL))).toBe(true);
-    await selectInMiddle(await floorPlan("Untergeschoss"), LOWER_WALL);
+    await selectAt(await floorPlan("Untergeschoss"), undefined, LOWER_WALL);
   });
 
   await step("Strg+Z takes back „Geschosse ändern“: the Erdgeschoss is 3 m high again, the Obergeschoss and its walls are back at 3 m", async () => {
@@ -424,21 +424,6 @@ async function drawWall(plan: WebdriverIO.Element): Promise<void> {
 }
 
 /**
- * Clicks into the middle of `plan` with „Auswahl“ until the hint text shows `entityId`,
- * the component selected: the new scene comes from the backend a moment after a change.
- */
-async function selectInMiddle(plan: WebdriverIO.Element, entityId: string): Promise<void> {
-  const hint = browser().$(".statusbar-hint");
-  await browser().waitUntil(
-    async () => {
-      await plan.click();
-      return (await hint.getText()) === entityId;
-    },
-    { timeoutMsg: `a click into the middle of the floor plan does not show ${entityId} in the status bar` },
-  );
-}
-
-/**
  * The field `label` („Name“, „Höhenlage“ or „Geschosshöhe“) in the `row`-th row of the
  * popup „Geschosse“, from the top, from 1.
  */
@@ -599,25 +584,9 @@ function axisMiddle([start, end]: Axis): PlanPoint {
   return { x: (start[0] + end[0]) / 2, y: (start[1] + end[1]) / 2 };
 }
 
-interface WallEndRef {
-  wallRef: string;
-  end: "start" | "end";
-}
-
-interface WallRecord {
-  references: { connections?: { start?: WallEndRef[]; end?: WallEndRef[] } };
-  placement: { axis: Axis };
-  parameters: unknown;
-}
-
-/** The file of the wall `entityId`, as JSON. */
-function wallRecord(entityId: string): WallRecord {
-  return JSON.parse(readFileSync(wallFile(entityId), "utf8")) as WallRecord;
-}
-
 /** `placement.axis` of the wall `entityId`, from its file. */
 function wallAxis(entityId: string): Axis {
-  return wallRecord(entityId).placement.axis;
+  return wallRecord(entityId).placement.axis as Axis;
 }
 
 /**

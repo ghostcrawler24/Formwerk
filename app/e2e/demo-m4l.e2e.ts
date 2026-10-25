@@ -45,7 +45,7 @@ import {
   snapButton,
 } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, movePointer, readRecord, selectAt, tabTitles, typeOver, wallRecord } from "./support";
+import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, movePointer, readRecord, selectAt, tabTitles, typeOver, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -215,7 +215,7 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await plan.click(WALL_END);
     await chooseTool("Auswahl");
     await expectHistory({ undo: "Wand anlegen", redo: null });
-    await selectInMiddle(plan, WALL);
+    await selectAt(plan, undefined, WALL);
     expect(wallHeight()).toBeCloseTo(DRAWN_HEIGHT, 9);
   });
 
@@ -257,7 +257,7 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await expectHistory({ undo: "Wand anlegen", redo: CHANGE_SETTINGS });
     expect(existsSync(wallFile())).toBe(true);
     expect(wallHeight()).toBeCloseTo(DRAWN_HEIGHT, 9);
-    await selectInMiddle(await floorPlan("Erdgeschoss"), WALL);
+    await selectAt(await floorPlan("Erdgeschoss"), undefined, WALL);
   });
 
   await step("a right click on the wall and „Eigenschaften“ open the settings dialog of M3 with its values; a new thickness, OK, and its file has it", async () => {
@@ -470,14 +470,6 @@ async function openStoreys(): Promise<void> {
   await browser().$('[role="menuitem"]=Geschosse').click();
 }
 
-/**
- * Clicks into the middle of `plan` with „Auswahl“ until the hint text shows `entityId`,
- * the component selected: the new scene comes from the backend a moment after a change.
- */
-async function selectInMiddle(plan: WebdriverIO.Element, entityId: string): Promise<void> {
-  await selectAt(plan, undefined, entityId);
-}
-
 /** The coordinates of the pointer in the status bar, „x 1.00 m · y -2.00 m“, in metres. */
 async function coordinates(): Promise<{ x: number; y: number }> {
   const text = await browser().$(".statusbar-coordinates").getText();
@@ -544,11 +536,6 @@ function wallHeight(): number {
 function wallThickness(): number {
   return (JSON.parse(readFileSync(wallFile(), "utf8")) as { parameters: { thickness: number } })
     .parameters.thickness;
-}
-
-/** The axis of the wall `entityId` from its file, start and end. */
-function axisOf(entityId: string): [number, number, number][] {
-  return wallRecord(entityId).placement.axis;
 }
 
 /** The ID of the Assembly named `name` in `cad/assemblies.json`. */

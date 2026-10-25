@@ -179,6 +179,28 @@ export async function movePointer(
   );
 }
 
+/**
+ * Clicks `offset` px from the middle of `plan` through the actions of the pointer, so a key
+ * held since {@link movePointer} goes with the click (Shift on a click sets the point on the
+ * snapped direction).
+ */
+export async function clickPointer(
+  plan: WebdriverIO.Element,
+  offset: { x: number; y: number },
+): Promise<void> {
+  await browser()
+    .action("pointer")
+    .move({ origin: plan, x: offset.x, y: offset.y })
+    .down()
+    .up()
+    .perform(true);
+}
+
+/** Lets go of the key `key`, held since {@link movePointer} with `hold`. */
+export async function release(key: string): Promise<void> {
+  await browser().action("key").up(key).perform();
+}
+
 /** Waits until the project has `count` walls, by the counter in `id-counters.json`. */
 export async function expectWallCount(count: number): Promise<void> {
   await expect
@@ -224,6 +246,7 @@ export interface WallEndRef {
 /** The parts of the `object.json` of a wall the demos read. */
 export interface WallRecord {
   layerRef?: string;
+  aiAccess?: string;
   references: { connections?: { start?: WallEndRef[]; end?: WallEndRef[] } };
   placement: { axis: [number, number, number][]; arcAngle?: number };
   parameters: Record<string, unknown>;

@@ -27,7 +27,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, folderContents, git, movePointer, readRecord, tabTitles, wallRecord } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPointer, expectHint, expectHistory, expectSnapLabel, expectWallCount, folderContents, git, movePointer, readRecord, release, tabTitles, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-1";
@@ -257,28 +257,6 @@ async function trackerValue(name: string): Promise<string | null> {
 /** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
 function floorPlan(): ChainablePromiseElement {
   return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
-}
-
-/**
- * Clicks `offset` px from the middle of `plan` through the actions of the pointer, so a key
- * held since {@link movePointer} goes with the click (Shift on a click sets the point on the
- * snapped direction).
- */
-async function clickPointer(
-  plan: WebdriverIO.Element,
-  offset: { x: number; y: number },
-): Promise<void> {
-  await browser()
-    .action("pointer")
-    .move({ origin: plan, x: offset.x, y: offset.y })
-    .down()
-    .up()
-    .perform(true);
-}
-
-/** Lets go of the key `key`, held since {@link movePointer} with `hold`. */
-async function release(key: string): Promise<void> {
-  await browser().action("key").up(key).perform();
 }
 
 /**

@@ -29,7 +29,7 @@ import { type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { panelSwitch } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, bindDemo, browser, expectHistory } from "./support";
+import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, expectHistory, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M10";
@@ -165,7 +165,7 @@ test("the demo of M10: in the Approval Mode the AI proposes two walls, one is ac
     await expect.poll(() => lock.getAttribute("aria-pressed"), { timeout: WAIT_TIMEOUT_MS }).toBe("true");
     await expectHistory({ undo: "Für KI sperren", redo: null });
     await expect
-      .poll(() => (JSON.parse(wallFile(ACCEPTED_WALL)) as { aiAccess?: string }).aiAccess, {
+      .poll(() => wallRecord(ACCEPTED_WALL).aiAccess, {
         timeout: WAIT_TIMEOUT_MS,
       })
       .toBe("locked");
@@ -277,12 +277,6 @@ function wallCounter(): number | undefined {
 /** The text of the file of the wall `entityId`, byte for byte. */
 function wallFile(entityId: string): string {
   return readFileSync(path.join(projectFolder, "objects", entityId, "object.json"), "utf8");
-}
-
-/** The axis of the wall `entityId` from its file, start and end, as points in plan. */
-function axisOf(entityId: string): [number, number][] {
-  const record = JSON.parse(wallFile(entityId)) as { placement: { axis: [number, number, number][] } };
-  return record.placement.axis.map(([x, y]) => [x, y]);
 }
 
 /** One line of a Provenance Log of the AI, as far as the demo reads it. */
