@@ -39,9 +39,6 @@ import type { WorkEnvironment } from "./WorkEnvironment";
  * {@link drawingAid} only.
  */
 
-/** Two points closer than this, in metres, are one: the rounding of {@link toNanometres}. */
-const NANOMETRE = 1e-9;
-
 /**
  * Within this, two coordinates of a unit vector or two cosines are the same: the rounding
  * of `Math.cos` and `Math.sin`.
@@ -261,8 +258,8 @@ function snapToEdge(
 }
 
 /**
- * (`x`, `y`) to 1e-9 m ({@link NANOMETRE}) like the kernel, which keeps a point on a line
- * within its tolerance; `+ 0` turns −0 into 0.
+ * (`x`, `y`) to 1e-9 m ({@link PLANE_TOLERANCE}) like the kernel, which keeps a point on a
+ * line within its tolerance; `+ 0` turns −0 into 0.
  */
 function toNanometres([x, y]: readonly [number, number]): ProjectPoint {
   return { x: roundCoordinate(x), y: roundCoordinate(y) };
@@ -386,7 +383,7 @@ function snapToPerpendicular(
     return stations
       .filter((station) => station > 0 && station < length)
       .map((station) => ({ wall, at: pointBeside(wall, station, 0) }))
-      .filter(({ at }) => distanceTo(origin, at) > NANOMETRE);
+      .filter(({ at }) => distanceTo(origin, at) > PLANE_TOLERANCE);
   });
   const nearest = nearestTo(feet, target, ({ at }) => at);
   return nearest === null ? null : onBody(nearest);

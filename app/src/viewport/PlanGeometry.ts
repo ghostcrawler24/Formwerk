@@ -4,6 +4,8 @@
  * lengths are in metres in the model, unless a name says otherwise.
  */
 
+import { PLANE_TOLERANCE } from "../plan/Plane";
+
 /** A point in plan, `[x, y]` in project coordinates (metres). */
 export type PlanCoordinates = readonly [number, number];
 
@@ -72,8 +74,8 @@ export function dashSegments(
   if (pattern.length === 0 || !pattern.every((length) => length > 0 && Number.isFinite(length))) {
     return [...segments];
   }
-  // Lengths below this are rounding, not a piece of a dash.
-  const tolerance = 1e-9;
+  // Lengths up to the tolerance of plan geometry are rounding, not a piece of a dash.
+  const tolerance = PLANE_TOLERANCE;
   const dashes: PlanSegment[] = [];
   let index = 0;
   let left = pattern[0];

@@ -24,9 +24,9 @@ use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectS
 
 /// A target closer than this to the line through the axis, in metres, makes no corner, so the
 /// split is no change. The UI takes it for the target of „Wand teilen“ only as the least of
-/// its strip around the reference line, and the mock of the backend checks by the same rule
-/// (`COLLINEAR_TOLERANCE` in `app/src/plan/WallPlan.ts`); change both together.
-const COLLINEAR_TOLERANCE: f64 = 1e-9;
+/// its strip around the reference line, and the mock of the backend checks by the same rule:
+/// the tolerance of plan math (`PLANE_TOLERANCE` in `app/src/plan/Plane.ts`).
+const COLLINEAR_TOLERANCE: f64 = crate::plane::TOLERANCE;
 
 /// Input of „Wand teilen“, in metres.
 #[derive(Debug, Clone, PartialEq)]

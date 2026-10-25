@@ -7,9 +7,11 @@ pub type Point = [f64; 2];
 
 /// The one tolerance of plan math. At or below this sine of the angle between them two
 /// lines count as parallel and do not cross, and a line or a circle that misses a circle by
-/// no more than this (squared, see [`line_circle_crossings`]) touches it. The UI and the
-/// mock of the backend decide parallel lines by the same rule (`PARALLEL_SINE` in
-/// `app/src/plan/WallPlan.ts`), e.g. greying „Schnittpunkt“ out; change both together.
+/// no more than this (squared, see [`line_circle_crossings`]) touches it. As a distance in
+/// metres, a point this close to a line or a point lies on it (`CONNECTION_TOLERANCE` in
+/// `validation.rs`, `COLLINEAR_TOLERANCE` in `wall_curve.rs` and `wall_split.rs`). The UI
+/// and the mock of the backend decide by the same rule (`PLANE_TOLERANCE` in
+/// `app/src/plan/Plane.ts`), e.g. greying „Schnittpunkt“ out; change both together.
 pub const TOLERANCE: f64 = 1e-9;
 
 pub fn add(a: Point, b: Point) -> Point {

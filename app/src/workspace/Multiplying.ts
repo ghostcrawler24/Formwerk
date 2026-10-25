@@ -6,6 +6,12 @@ import { createdIds, type ChangeHandler } from "./Changes";
 import { parseLength, parseNumber } from "./Units";
 
 /**
+ * What a quotient of „Füllen“ may lack and still count up to the next whole copy: a rest of
+ * floating point arithmetic in a ratio, not a length like `PLANE_TOLERANCE`.
+ */
+const COUNT_ROUNDING = 1e-9;
+
+/**
  * What „Multiplizieren“ does to each copy: the transformation of one of the single commands,
  * the Edit Actions that multiply (see `MULTIPLY_ACTIONS` in `EditActions.ts`).
  */
@@ -142,7 +148,10 @@ export function rowOf(multiplication: Multiplication, whole: Transformation): Ro
     return { step: whole, copies: 0 };
   }
   // A rest of floating point arithmetic does not cost a copy, e.g. 0.9 / 0.3.
-  return { step: timesOver(whole, spacing / size), copies: Math.floor(size / spacing + 1e-9) };
+  return {
+    step: timesOver(whole, spacing / size),
+    copies: Math.floor(size / spacing + COUNT_ROUNDING),
+  };
 }
 
 /** The transformation of each copy of `row`, the first first: the step once, twice, … */

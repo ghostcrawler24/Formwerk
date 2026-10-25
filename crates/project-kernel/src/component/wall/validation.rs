@@ -18,7 +18,8 @@ use crate::validation::{CONNECTION_TOLERANCE, ValidationDiagnostic};
 use crate::{ProjectRecord, ProjectSnapshot, Storey};
 
 /// How far the z of a wall's axis may be from the elevation of its Base Storey plus its
-/// `parameters.baseOffset`, in metres.
+/// `parameters.baseOffset`, in metres. A height, not plan math, so not `plane::TOLERANCE`:
+/// the rounding of a coordinate the kernel writes, like `STOREY_HEIGHT_TOLERANCE`.
 const WALL_BASE_TOLERANCE: f64 = 1e-9;
 
 /// Requires the wall shape the Geometry Engine builds: a horizontal axis of two points with

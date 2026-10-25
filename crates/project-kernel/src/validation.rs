@@ -28,8 +28,9 @@ const STOREY_HEIGHT_TOLERANCE: f64 = 1e-9;
 /// Project Records every Formwerk project has, in the order their absence is reported.
 pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
 const OBJECT_ROLES: &[&str] = &["block", "subblock"];
-/// How far apart in plan two connected wall ends may lie (metres).
-pub(crate) const CONNECTION_TOLERANCE: f64 = 1e-9;
+/// How far apart in plan two connected wall ends may lie (metres): the tolerance of plan
+/// math.
+pub(crate) const CONNECTION_TOLERANCE: f64 = crate::plane::TOLERANCE;
 
 pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     let mut diagnostics = Vec::new();
