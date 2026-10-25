@@ -7,6 +7,7 @@
 import type { PlanWall, WallEnd } from "../plan/WallPlan";
 import type { HatchOrientation, PlanGrid, PlanSegment } from "./PlanGeometry";
 import type { ViewportProposedComponent } from "./Proposed";
+import type { SnapKind } from "./SnapSymbols";
 
 /** A point in project coordinates, in metres. In the floor plan x points right, y up. */
 export interface ProjectPoint {
@@ -326,24 +327,9 @@ export interface PreviewRotation {
  * 1.20 m“), or a crossing of the construction grid (`"gridPoint"`, „Rasterpunkt“) or a point
  * on one of its lines (`"gridLine"`, „Rasterlinie“), or the crossing of two track lines
  * (`"guideCrossing"`, „Schnitt zweier Spurlinien“) or a point on a track line
- * (`"guideLine"`, „Spurlinie“). A new kind is a new value here and a symbol in the viewport.
+ * (`"guideLine"`, „Spurlinie“). The kinds are the keys of `SNAP_LOOKS` in `SnapSymbols.ts`.
  */
-export type SnapKind =
-  | "endpoint"
-  | "midpoint"
-  | "center"
-  | "intersection"
-  | "perpendicular"
-  | "tangent"
-  | "referenceLine"
-  | "edge"
-  | "userOrigin"
-  | "division"
-  | "distance"
-  | "guideCrossing"
-  | "guideLine"
-  | "gridPoint"
-  | "gridLine";
+export type { SnapKind };
 
 /**
  * The marker of a snap (Fangmarkierung): a symbol for its kind `snap`, the same size on the

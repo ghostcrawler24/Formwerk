@@ -5,7 +5,6 @@
  */
 
 import { edges, type PlanSegment } from "./PlanGeometry";
-import type { SnapKind } from "./ViewportTypes";
 
 /**
  * The corners of a circle around (`x`, `y`) with `radius`, as a polygon of twelve corners
@@ -19,197 +18,244 @@ function circleCorners(x: number, y: number, radius: number): [number, number][]
 }
 
 /**
- * The symbol of a snap marker of the kind `snap`, as line pieces around its point, from −1
- * to 1 for half its size: a square on a wall end, a triangle on a middle, a circle with a
- * small cross on a centre, a diamond on an intersection, the sign ⊥ on the foot of a
- * perpendicular, a circle resting on a bar on a tangent point, a cross on a reference line,
- * two parallel bars on an edge, an upright
- * cross in a square on the user origin, a bar across a line through the point for a division
- * point, a bar with a short arrow tip for a point at a distance, a small upright cross on a
- * grid crossing, a short bar with a tick on a grid line, an upright cross in an octagon on
- * the crossing of two track lines, a short dash on a track line (whose guide line shows it).
+ * How a kind of snap (Fangart) looks: its `name`, the hint text of its snap marker and of the
+ * snap palette (e.g. „Endpunkt“), and its `symbol`, line pieces around its point, from −1 to
+ * 1 for half its size. The one place for both; the drawing aid adds how to find the kind (see
+ * `SNAPS` in `DrawingAid.ts`), the viewport draws the symbol (see `PreviewDrawers.ts`). A new
+ * kind is a new entry here, and its type {@link SnapKind} follows.
  */
-export function snapSymbol(snap: SnapKind): PlanSegment[] {
-  switch (snap) {
-    case "endpoint":
-      return edges([
+export interface SnapLook {
+  readonly name: string;
+  readonly symbol: readonly PlanSegment[];
+}
+
+/**
+ * The look of every kind of snap: a square on a wall end, a triangle on a middle, a circle
+ * with a small cross on a centre, a diamond on an intersection, the sign ⊥ on the foot of a
+ * perpendicular, a circle resting on a bar on a tangent point, a cross on a reference line,
+ * two parallel bars on an edge, an upright cross in a square on the user origin, a bar across
+ * a line through the point for a division point, a bar with a short arrow tip for a point at
+ * a distance, a small upright cross on a grid crossing, a short bar with a tick on a grid
+ * line, an upright cross in an octagon on the crossing of two track lines, a short dash on a
+ * track line (whose guide line shows it).
+ */
+export const SNAP_LOOKS = {
+  endpoint: {
+    name: "Endpunkt",
+    symbol: edges([
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]),
+  },
+  midpoint: {
+    name: "Mitte",
+    symbol: edges([
+      [-1, -1],
+      [1, -1],
+      [0, 1],
+    ]),
+  },
+  center: {
+    name: "Zentrum",
+    symbol: [
+      ...edges(circleCorners(0, 0, 1)),
+      [
+        [-0.4, 0],
+        [0.4, 0],
+      ],
+      [
+        [0, -0.4],
+        [0, 0.4],
+      ],
+    ],
+  },
+  intersection: {
+    name: "Schnittpunkt",
+    symbol: edges([
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ]),
+  },
+  perpendicular: {
+    name: "Lot",
+    symbol: [
+      [
+        [-1, -1],
+        [1, -1],
+      ],
+      [
+        [0, -1],
+        [0, 1],
+      ],
+    ],
+  },
+  tangent: {
+    name: "Tangente",
+    symbol: [
+      ...edges(circleCorners(0, 0.5, 0.5)),
+      [
+        [-1, 0],
+        [1, 0],
+      ],
+    ],
+  },
+  referenceLine: {
+    name: "Auf Bezugslinie",
+    symbol: [
+      [
+        [-1, -1],
+        [1, 1],
+      ],
+      [
+        [-1, 1],
+        [1, -1],
+      ],
+    ],
+  },
+  edge: {
+    name: "Kante",
+    symbol: [
+      [
+        [-1, -0.5],
+        [1, -0.5],
+      ],
+      [
+        [-1, 0.5],
+        [1, 0.5],
+      ],
+    ],
+  },
+  userOrigin: {
+    name: "Benutzerursprung",
+    symbol: [
+      ...edges([
         [-1, -1],
         [1, -1],
         [1, 1],
         [-1, 1],
-      ]);
-    case "midpoint":
-      return edges([
-        [-1, -1],
-        [1, -1],
-        [0, 1],
-      ]);
-    case "center":
-      return [
-        ...edges(circleCorners(0, 0, 1)),
-        [
-          [-0.4, 0],
-          [0.4, 0],
-        ],
-        [
-          [0, -0.4],
-          [0, 0.4],
-        ],
-      ];
-    case "intersection":
-      return edges([
-        [0, -1],
-        [1, 0],
-        [0, 1],
+      ]),
+      [
         [-1, 0],
-      ]);
-    case "perpendicular":
-      return [
-        [
-          [-1, -1],
-          [1, -1],
-        ],
-        [
-          [0, -1],
-          [0, 1],
-        ],
-      ];
-    case "tangent":
-      return [
-        ...edges(circleCorners(0, 0.5, 0.5)),
-        [
-          [-1, 0],
-          [1, 0],
-        ],
-      ];
-    case "referenceLine":
-      return [
-        [
-          [-1, -1],
-          [1, 1],
-        ],
-        [
-          [-1, 1],
-          [1, -1],
-        ],
-      ];
-    case "edge":
-      return [
-        [
-          [-1, -0.5],
-          [1, -0.5],
-        ],
-        [
-          [-1, 0.5],
-          [1, 0.5],
-        ],
-      ];
-    case "userOrigin":
-      return [
-        ...edges([
-          [-1, -1],
-          [1, -1],
-          [1, 1],
-          [-1, 1],
-        ]),
-        [
-          [-1, 0],
-          [1, 0],
-        ],
-        [
-          [0, -1],
-          [0, 1],
-        ],
-      ];
-    case "division":
-      return [
-        [
-          [-1, 0],
-          [1, 0],
-        ],
-        [
-          [0, -1],
-          [0, 1],
-        ],
-        [
-          [-0.5, -1],
-          [0.5, -1],
-        ],
-        [
-          [-0.5, 1],
-          [0.5, 1],
-        ],
-      ];
-    case "distance":
-      return [
-        [
-          [-1, 0],
-          [1, 0],
-        ],
-        [
-          [1, -1],
-          [1, 1],
-        ],
-        [
-          [1, 0],
-          [0.4, 0.5],
-        ],
-        [
-          [1, 0],
-          [0.4, -0.5],
-        ],
-      ];
-    case "guideCrossing":
-      return [
-        ...edges([
-          [-0.5, -1],
-          [0.5, -1],
-          [1, -0.5],
-          [1, 0.5],
-          [0.5, 1],
-          [-0.5, 1],
-          [-1, 0.5],
-          [-1, -0.5],
-        ]),
-        [
-          [-1, 0],
-          [1, 0],
-        ],
-        [
-          [0, -1],
-          [0, 1],
-        ],
-      ];
-    case "guideLine":
-      return [
-        [
-          [-0.5, 0],
-          [0.5, 0],
-        ],
-      ];
-    case "gridPoint":
-      return [
-        [
-          [-0.6, 0],
-          [0.6, 0],
-        ],
-        [
-          [0, -0.6],
-          [0, 0.6],
-        ],
-      ];
-    case "gridLine":
-      return [
-        [
-          [-1, 0],
-          [1, 0],
-        ],
-        [
-          [0, -0.5],
-          [0, 0.5],
-        ],
-      ];
-  }
+        [1, 0],
+      ],
+      [
+        [0, -1],
+        [0, 1],
+      ],
+    ],
+  },
+  division: {
+    name: "Teilung",
+    symbol: [
+      [
+        [-1, 0],
+        [1, 0],
+      ],
+      [
+        [0, -1],
+        [0, 1],
+      ],
+      [
+        [-0.5, -1],
+        [0.5, -1],
+      ],
+      [
+        [-0.5, 1],
+        [0.5, 1],
+      ],
+    ],
+  },
+  distance: {
+    name: "Abstand",
+    symbol: [
+      [
+        [-1, 0],
+        [1, 0],
+      ],
+      [
+        [1, -1],
+        [1, 1],
+      ],
+      [
+        [1, 0],
+        [0.4, 0.5],
+      ],
+      [
+        [1, 0],
+        [0.4, -0.5],
+      ],
+    ],
+  },
+  guideCrossing: {
+    name: "Schnitt zweier Spurlinien",
+    symbol: [
+      ...edges([
+        [-0.5, -1],
+        [0.5, -1],
+        [1, -0.5],
+        [1, 0.5],
+        [0.5, 1],
+        [-0.5, 1],
+        [-1, 0.5],
+        [-1, -0.5],
+      ]),
+      [
+        [-1, 0],
+        [1, 0],
+      ],
+      [
+        [0, -1],
+        [0, 1],
+      ],
+    ],
+  },
+  guideLine: {
+    name: "Spurlinie",
+    symbol: [
+      [
+        [-0.5, 0],
+        [0.5, 0],
+      ],
+    ],
+  },
+  gridPoint: {
+    name: "Rasterpunkt",
+    symbol: [
+      [
+        [-0.6, 0],
+        [0.6, 0],
+      ],
+      [
+        [0, -0.6],
+        [0, 0.6],
+      ],
+    ],
+  },
+  gridLine: {
+    name: "Rasterlinie",
+    symbol: [
+      [
+        [-1, 0],
+        [1, 0],
+      ],
+      [
+        [0, -0.5],
+        [0, 0.5],
+      ],
+    ],
+  },
+} as const satisfies Record<string, SnapLook>;
+
+/** The kind of a snap (Fangart): a key of {@link SNAP_LOOKS}. */
+export type SnapKind = keyof typeof SNAP_LOOKS;
+
+/** The symbol of a snap marker of the kind `snap`, as line pieces around its point. */
+export function snapSymbol(snap: SnapKind): readonly PlanSegment[] {
+  return SNAP_LOOKS[snap].symbol;
 }
 
 /**
