@@ -1,0 +1,29 @@
+.attribute-list {
+  height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font-size: 12px;
+}
+
+.attribute-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.attribute-item[aria-selected="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.attribute-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

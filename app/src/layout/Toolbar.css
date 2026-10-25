@@ -1,0 +1,59 @@
+/* The toolbar: upright, fixed at the left edge of the middle, a symbol button per tool,
+   like the panel toggles: no frame until hovered, framed in the accent colour while the
+   tool is on. Below the tools the snap palette, set off by a line; the column scrolls
+   when the window is too low for both. */
+.shell-toolbars {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.shell-toolbar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 4px;
+}
+
+.shell-toolbar + .shell-toolbar {
+  border-top: 1px solid var(--line);
+}
+
+.shell-tool {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.shell-tool:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.shell-tool[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.shell-tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.shell-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

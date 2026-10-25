@@ -8,6 +8,7 @@ import { Infobox } from "./Infobox";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 import { TitleBar } from "./TitleBar";
 import { Toolbar } from "./Toolbar";
+import "./Shell.css";
 
 /**
  * The shell of M4L (Minimal-Shell), which replaces the fixed shell of M1: fulfils the

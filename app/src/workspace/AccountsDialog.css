@@ -1,0 +1,119 @@
+/* Konten (#218): API-Key je Anbieter im Dialog und im Kopf des Chats, nur maskiert. */
+.accounts-form {
+  min-width: 360px;
+}
+
+.accounts-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.accounts-heading {
+  margin: 0;
+  font-size: 12px;
+}
+
+.accounts-empty,
+.accounts-key-state,
+.accounts-confirm p {
+  margin: 0;
+}
+
+.accounts-key,
+.accounts-buttons,
+.accounts-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.accounts-server {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.accounts-server-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.accounts-server .btn {
+  align-self: flex-start;
+}
+
+.accounts-key .field-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.accounts-check {
+  min-height: 1em;
+  margin: 0;
+}
+
+.accounts-check-ok {
+  color: var(--ok);
+}
+
+.accounts-check-failed {
+  color: var(--danger);
+}
+
+/* Standardmodelle in Konten (#220). */
+.accounts-default-model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.accounts-default-model-name {
+  min-width: 6em;
+}
+
+.accounts-default-model-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.85em;
+}
+
+/* Verbrauch und Kosten (#231) */
+.accounts-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.accounts-table th,
+.accounts-table td {
+  padding: 2px 8px;
+  text-align: left;
+}
+
+.accounts-table td:nth-child(n + 3),
+.accounts-table th:nth-child(n + 3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.accounts-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.accounts-price-field {
+  width: 5.5em;
+  text-align: right;
+}
+
+.accounts-price-changed {
+  color: var(--dim);
+  font-size: 0.85em;
+}

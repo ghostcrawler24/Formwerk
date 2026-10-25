@@ -1,0 +1,115 @@
+/* The settings dialog: the parameter list, a group per fieldset, label beside field. */
+.dialog:has(.settings-form) {
+  width: 380px;
+}
+
+.parameter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.parameter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.parameter-group legend {
+  padding: 0 4px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.parameter-field {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.parameter-table {
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+
+.parameter-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.parameter-table th {
+  font-weight: normal;
+  text-align: left;
+  padding: 2px 4px;
+}
+
+.parameter-table td {
+  padding: 2px 4px;
+}
+
+.parameter-table .table-row-buttons {
+  white-space: nowrap;
+}
+
+.parameter-table > .btn {
+  justify-self: start;
+}
+
+/* A table with fixed rows as a grid (#185), e.g. the 255 pens of a Pen Set: 15 × 17 small
+   fields in the colour of their row with its number, the chosen one ringed in the accent
+   colour; the fields of the chosen row on the right. */
+.parameter-grid {
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+
+.table-grid-body {
+  display: flex;
+  gap: 12px;
+  align-items: start;
+}
+
+.table-grid {
+  display: grid;
+  grid-template-columns: repeat(15, 20px);
+  grid-auto-rows: 20px;
+  gap: 1px;
+}
+
+.table-grid-field {
+  padding: 0;
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.table-grid-field[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.table-grid-row {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.table-grid-row .parameter-field {
+  grid-template-columns: 90px 1fr;
+}
+
+.table-grid-name {
+  font-weight: 600;
+}
+
+.parameter-field .field-input[aria-invalid="true"] {
+  border-color: var(--err, #d9534f);
+}

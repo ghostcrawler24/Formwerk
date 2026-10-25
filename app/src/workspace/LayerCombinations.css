@@ -1,0 +1,69 @@
+/* Layer-Kombinationen (#176) unter dem Baum: Titel mit der passenden Kombination, die Liste
+   zum Wählen, die Knöpfe und das Feld für den Namen einer neuen. */
+.layer-combinations {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.layer-combinations-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.layer-combinations-title {
+  font-weight: 600;
+}
+
+.layer-combinations-fitting {
+  overflow: hidden;
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer-combination-list {
+  max-height: 140px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.layer-combination-list:empty {
+  display: none;
+}
+
+.layer-combination {
+  overflow: hidden;
+  padding: 3px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.layer-combination[aria-selected="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.layer-combination:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.layer-combination-name {
+  display: flex;
+  gap: 6px;
+}
+
+.layer-combination-name .field-input {
+  flex: 1;
+  min-width: 0;
+}

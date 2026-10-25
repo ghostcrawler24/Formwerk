@@ -1,5 +1,6 @@
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
 import type { OfferedAction } from "./HotspotActions";
+import "./PetPalette.css";
 
 /** An entry of the {@link PetPalette}: an action offered on the hotspot clicked. */
 export interface PetPaletteEntry extends Omit<OfferedAction, "start"> {

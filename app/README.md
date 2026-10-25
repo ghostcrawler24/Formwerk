@@ -335,3 +335,5 @@ Tauri und tauri-specta nur in Versionen, die zueinander passen (geprüft auf cra
 ## Gestaltung
 
 Farben und Schriften kommen aus dem [UI-Template](../Documentation/Refernez/formwerk-ui.html), Eckradien und No-Gos aus der [UI-Doku](../Documentation/ui/ui-README.md). Die Werte stehen als CSS-Variablen in `src/styles.css`.
+
+**Stylesheets (#242, [ADR 0009](../docs/adr/0009-kaskade-der-stylesheets.md)):** Die Regeln einer Komponente stehen in einer CSS-Datei neben ihr (`Shell.tsx`, `Shell.css`) und werden aus ihr importiert. `src/styles.css` hält nur Variablen, Reset und Grundlagen (Knöpfe, Felder, Dialog, Raster der Shell); `main.tsx` lädt sie zuerst. Ein Override einer Grundlage steht in der Datei der Komponente und ist spezifischer als die Grundlage; keine Regel hängt von der Reihenfolge zweier Komponenten-Dateien ab. Neue Farben und Maße kommen als Variable in `:root`, auch in SVG (`style={{ stopColor: "var(--…)" }}`). Der Test-Helfer `tests/computedColours.ts` liest alle Stylesheets unter `src`; `tests/stylesheets.test.ts` hält die Aufteilung ein.

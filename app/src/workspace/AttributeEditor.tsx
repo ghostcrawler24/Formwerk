@@ -22,6 +22,8 @@ import { changedSettings, fieldValue, initialForm, type ParameterForm } from "./
 import { ParameterList } from "./ParameterList";
 import { SURFACE_CATALOG_PANEL } from "./SurfaceCatalogPanel";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
+import "./AttributeEditor.css";
+import "./AttributeList.css";
 
 /**
  * The kinds of CAD Attribute that have an editor, each with its entry in the menu

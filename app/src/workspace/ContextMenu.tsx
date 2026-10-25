@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import "./ContextMenu.css";
 
 /** An entry of a {@link ContextMenu}. */
 export interface ContextMenuItem {

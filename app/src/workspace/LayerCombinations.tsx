@@ -8,6 +8,7 @@ import type {
 } from "../backend/BackendClient";
 import type { PanelLayer } from "./LayerTree";
 import { valueOf } from "./ParameterForm";
+import "./LayerCombinations.css";
 
 /** The Undo Step of „Anwenden“. */
 const APPLY_COMBINATION = "Layer-Kombination anwenden";

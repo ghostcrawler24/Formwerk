@@ -1,0 +1,345 @@
+/* The toggles of the side panels at the top right, like VS Code: a symbol each, in the
+   accent colour while the panel is shown, greyed out without anything to show. */
+.shell-panel-toggles {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+}
+
+/* The switch of a panel (#235) in the title bar: like the toggles of the sides. */
+.shell-panel-switch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.shell-panel-switch:hover {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.shell-panel-switch[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.shell-panel-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.shell-panel-toggles-gap {
+  width: 8px;
+}
+
+.shell-panel-toggle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.shell-panel-toggle:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.shell-panel-toggle[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.shell-panel-toggle:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.shell-panel-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.shell-topbar,
+.shell-statusbar {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  min-width: 0;
+  background: var(--panel);
+}
+
+/* The topbar wraps onto a further row when its parts do not fit side by side; each part
+   keeps its own width and the height of one row. The infobox is always its last row. */
+.shell-topbar {
+  flex-wrap: wrap;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-topbar > .shell-bar-item {
+  flex: 0 1 auto;
+  height: 44px;
+}
+
+.shell-topbar .btn:not(.action-items-toggle) {
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+.shell-statusbar {
+  border-top: 1px solid var(--line);
+}
+
+/* A component in a bar; several share its width. */
+.shell-bar-item {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.shell-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+/* Hidden, a side panel stays mounted but takes no space. */
+.shell-side[hidden] {
+  display: none;
+}
+
+.shell-left {
+  border-right: 1px solid var(--line);
+}
+
+.shell-right {
+  border-left: 1px solid var(--line);
+}
+
+/* The tabs of a side (#235), e.g. „Panels“ and „KI“ at the right: a strip above the panels of
+   the chosen tab, which share the height below it. */
+.shell-side-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-side-tab {
+  flex: 1 1 0;
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.shell-side-tab:hover {
+  color: var(--text);
+}
+
+.shell-side-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.shell-side-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.shell-side-tabpanel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.shell-side-tabpanel[hidden] {
+  display: none;
+}
+
+/* Components at the same side place share its height, one below the other. */
+.shell-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* A panel hidden by its switch (#205) takes no space: `display: flex` would beat `hidden`. */
+.shell-panel[hidden] {
+  display: none;
+}
+
+.shell-panel + .shell-panel {
+  border-top: 1px solid var(--line);
+}
+
+/* Like the panel heads of the template (.side-head). */
+.shell-panel-head {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.shell-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.shell-center {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The views beside the toolbar: the tabs with the active one below. */
+.shell-views {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Tabs like those of the template's side panel: the active one in the accent colour,
+   underlined. */
+.shell-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  overflow-x: auto;
+}
+
+/* The tabs scroll, so the button „Geschlossene Views“ stands beside them, not inside. */
+.shell-tabbar {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.shell-tabbar .shell-tabs {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+.shell-empty-views {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.shell-empty-views .shell-empty {
+  margin: 0;
+}
+
+.shell-tab {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shell-tab:hover {
+  color: var(--text);
+}
+
+.shell-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.shell-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* A tab with its ×; the line under the active tab runs under both. */
+.shell-tab-item {
+  display: flex;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+}
+
+.shell-tab-item--active {
+  border-bottom-color: var(--accent);
+}
+
+.shell-tab-item .shell-tab {
+  padding-right: 4px;
+  border-bottom: 0;
+}
+
+.shell-tab-close {
+  margin-right: 6px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.shell-tab-close:hover {
+  background: var(--line);
+  color: var(--text);
+}
+
+.shell-tab-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.shell-tabpanel {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.shell-empty {
+  margin: auto;
+  font-size: 12px;
+  color: var(--dim);
+}

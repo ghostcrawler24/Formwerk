@@ -9,6 +9,7 @@ import {
   type InfoboxLengthField,
 } from "./contract";
 import type { InfoboxFieldKind, InfoboxFieldOf } from "./infoboxKinds";
+import "./Infobox.css";
 
 /**
  * The infobox: the fields offered with `useInfobox`, side by side, like the info box of

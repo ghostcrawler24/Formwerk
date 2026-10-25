@@ -23,6 +23,7 @@ import {
   type StoreyRow,
 } from "./StoreyList";
 import { lengthSymbol, useUnits } from "./Units";
+import "./StoreysDialog.css";
 
 /** The id of the popup „Geschosse“ with the layout contract, and of its action. */
 export const STOREYS_DIALOG = "storeys";

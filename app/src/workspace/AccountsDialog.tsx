@@ -18,6 +18,7 @@ import {
   useAiUsageAndPrices,
   type AiUsageAndPrices,
 } from "./AiUsage";
+import "./AccountsDialog.css";
 
 /** The id of the dialog „Konten“ with the layout contract, and of its action. */
 export const ACCOUNTS_DIALOG = "accounts";

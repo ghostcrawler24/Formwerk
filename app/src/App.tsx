@@ -6,6 +6,7 @@ import { TitleBar } from "./layout/TitleBar";
 import { StartScreen } from "./start/StartScreen";
 import { AppWindowProvider, type AppWindow } from "./window/AppWindow";
 import { Workspace } from "./workspace/Workspace";
+import "./App.css";
 
 /**
  * The UI of Formwerk. It reaches the core only through `backend`. Without an open project

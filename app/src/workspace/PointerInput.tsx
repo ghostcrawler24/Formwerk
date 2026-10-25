@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import type { TrackerField } from "./PointerField";
 import { lengthSymbol, useUnits } from "./Units";
 import type { PointerField } from "./WallTool";
+import "./PointerInput.css";
 
 /** The name of each field of the tracker, for screen readers and tests. */
 const LABELS: Readonly<Record<TrackerField, string>> = {

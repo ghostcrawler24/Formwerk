@@ -2,6 +2,7 @@ import { type Action } from "./contract";
 import { Icon } from "./icons";
 import { ariaKeyShortcuts } from "./keyShortcuts";
 import { useActions } from "./LayoutContractProvider";
+import "./Toolbar.css";
 
 /**
  * The toolbars of the shell, upright at the left edge of the middle (so they stay when the

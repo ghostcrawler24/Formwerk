@@ -12,6 +12,8 @@ import { PreviewPicture, type SurfacePreview } from "../preview";
 import type { ChangeHandler } from "./Changes";
 import { useCadAttributes } from "./FindSelectPanel";
 import { valueOf } from "./ParameterForm";
+import "./SurfaceCatalogPanel.css";
+import "./AttributeList.css";
 
 /** The id of the panel „Oberflächen-Katalog“ in the layout contract. */
 export const SURFACE_CATALOG_PANEL = "surface-catalog";

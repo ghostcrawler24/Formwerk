@@ -1,0 +1,22 @@
+/* Dialog „Multiplizieren“ (#148): action and method as rows of radio buttons, then the
+   number and the spacing as label beside field; a greyed out group or field takes no part. */
+.dialog:has(.multiply-form) {
+  width: 340px;
+}
+
+.multiply-form .parameter-group {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.parameter-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.multiply-form fieldset:disabled,
+.multiply-form .field-input:disabled {
+  opacity: 0.5;
+}

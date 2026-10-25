@@ -1,0 +1,91 @@
+.ai-change-set {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-change-entry {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-change-title {
+  font-weight: 600;
+}
+
+.ai-change-blocked .ai-change-title {
+  color: var(--danger);
+}
+
+.ai-change-detail {
+  padding-left: 14px;
+  color: var(--dim);
+}
+
+.ai-change-warning {
+  color: #b7791f;
+}
+
+/* Offene Vorschläge der KI (Approval Mode, #223): Liste mit Annehmen/Ablehnen je Eintrag. */
+.ai-proposals {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.ai-proposals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-proposal-show {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-proposal-show:hover {
+  border-color: var(--line);
+}
+
+.ai-proposal-blocked .ai-change-title {
+  color: var(--danger);
+}
+
+.ai-proposal-actions,
+.ai-proposals-all {
+  display: flex;
+  gap: 6px;
+}
+
+.ai-proposal-actions .btn:disabled {
+  opacity: 0.45;
+}
+
+.ai-proposals-notice {
+  margin: 0;
+  color: var(--dim);
+  font-size: 11px;
+}

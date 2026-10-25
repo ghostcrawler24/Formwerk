@@ -5,6 +5,8 @@ import { MENUS, type Action, type Menu } from "./contract";
 import { ariaKeyShortcuts } from "./keyShortcuts";
 import { useActions } from "./LayoutContractProvider";
 import { useDismiss } from "./useDismiss";
+import "./Commands.css";
+import "./TopbarMenu.css";
 
 /**
  * The commands of the shell in the topbar: every offered action of the group `command`

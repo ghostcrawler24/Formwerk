@@ -1,4 +1,5 @@
 import type { GeometryHint, ProjectDiagnostic } from "../backend/BackendClient";
+import "./ValidationPanel.css";
 
 /**
  * The panel „Prüfung“: the Validation Errors and Warnings of the project with level, ID of

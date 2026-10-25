@@ -10,6 +10,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { SelectionTarget } from "./SelectionTarget";
+import "./AiProposals.css";
 
 /** What a Change Entry does, as the lists of the chat say it: „Wand wall-004 erstellt“. */
 export const CHANGE_DONE: Record<ChangeOperation, string> = {

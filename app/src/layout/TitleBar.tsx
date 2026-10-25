@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { useAppWindow } from "../window/AppWindow";
+import "./TitleBar.css";
 
 /**
  * The title bar at the top of the window, like VS Code (#206): the window has no native

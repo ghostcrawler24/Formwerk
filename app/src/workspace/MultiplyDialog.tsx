@@ -17,6 +17,7 @@ import {
 } from "./Multiplying";
 import type { Selection } from "./Selection";
 import { lengthSymbol, useUnits } from "./Units";
+import "./MultiplyDialog.css";
 
 /** The id of the dialog „Multiplizieren“ with the layout contract. */
 export const MULTIPLY_DIALOG = "multiply";

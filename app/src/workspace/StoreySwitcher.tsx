@@ -1,5 +1,6 @@
 import type { ProjectStorey } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
+import "./StoreySwitcher.css";
 
 /** Id of the registration of the floor plan of the Storey `storeyId`, its tab. */
 export function floorPlanId(storeyId: string): string {

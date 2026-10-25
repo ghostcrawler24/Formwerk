@@ -1,0 +1,46 @@
+/* Context menu of the floor plan at the pointer, like the menus of the topbar. The backdrop
+   covers the window, so a click beside the menu only closes it. */
+.context-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.context-menu {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+}
+
+.context-menu:focus {
+  outline: none;
+}
+
+.context-menu [role="menuitem"] {
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.context-menu [role="menuitem"]:hover:not([aria-disabled="true"]),
+.context-menu [role="menuitem"]:focus-visible {
+  outline: none;
+  background: var(--panel2);
+}
+
+.context-menu [role="menuitem"][aria-disabled="true"] {
+  color: var(--dim);
+  cursor: default;
+}

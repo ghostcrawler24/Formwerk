@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 
 import { useStatus, useStatusChoices } from "../layout/contract";
+import "./Statusbar.css";
 
 /** Between two values of a measurement in the status bar. */
 const VALUE_SEPARATOR = " · ";

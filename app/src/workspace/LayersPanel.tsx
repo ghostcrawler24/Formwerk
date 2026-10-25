@@ -20,6 +20,7 @@ import {
   type PanelLayer,
   type SwitchState,
 } from "./LayerTree";
+import "./LayersPanel.css";
 
 /** The id of the panel „Ebenen“ in the layout contract. */
 export const LAYERS_PANEL = "layers";

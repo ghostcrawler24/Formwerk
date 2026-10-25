@@ -1,22 +1,38 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Vitest hands CSS imports to the tests empty, also with `?raw`: read from disk.
-const styles = readFileSync(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/styles.css"),
-  "utf8",
-);
+const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src");
+
+/** Every `.css` file under `dir`, with `/`, in the order of the names. */
+function stylesheetsUnder(dir: string): string[] {
+  return readdirSync(dir)
+    .sort()
+    .flatMap((name) => {
+      const full = path.join(dir, name);
+      if (statSync(full).isDirectory()) {
+        return stylesheetsUnder(full);
+      }
+      return full.endsWith(".css") ? [full] : [];
+    });
+}
+
+// Vitest hands CSS imports to the tests empty, also with `?raw`: read from disk. The common
+// file comes first, the stylesheets of the components after it (ADR 0009).
+const common = path.join(SRC, "styles.css");
+const styles = [common, ...stylesheetsUnder(SRC).filter((file) => file !== common)]
+  .map((file) => readFileSync(file, "utf8"))
+  .join("\n");
 
 /**
  * The colours `element` shows with the stylesheet of the app, as the browser computes them:
  * the font colour and the background, each as written there (e.g. `#0a84ff`). jsdom loads
  * no stylesheet, orders matching rules by their place only, not by specificity, and drops
- * colours given by `var()`; so this reads `src/styles.css` itself and takes, of the rules
- * that match `element`, the one with the highest specificity, the later one among equals,
- * with the custom properties of `:root` resolved. The font colour is inherited; a background
- * left out is that of the parent. Rules for a state (`:hover`, `:focus`, `:active`), and
+ * colours given by `var()`; so this reads the stylesheets of `src` itself (the common file
+ * first, then those of the components) and takes, of the rules that match `element`, the one
+ * with the highest specificity, the later one among equals, with the custom properties of
+ * `:root` resolved. The font colour is inherited; a background left out is that of the parent. Rules for a state (`:hover`, `:focus`, `:active`), and
  * rules inside at-rules such as `@media`, stay out: the colours are those at rest.
  */
 export function computedColours(element: Element): { color: string; background: string } {

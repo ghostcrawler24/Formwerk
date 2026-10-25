@@ -1,0 +1,68 @@
+/* The choice with preview (#186): the list to choose from, beside it the preview of the
+   chosen option as a button, which folds out the options with a preview each over
+   everything (fixed, so that neither a dialog nor the infobox cuts it off). The previews
+   draw in the colours of the attributes; frame, edges and line types in the text colour. */
+.preview-select {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.preview-select > select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.preview-button {
+  display: flex;
+  flex: none;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.preview-button[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.preview-list {
+  position: fixed;
+  z-index: 20;
+  min-width: 200px;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+}
+
+.preview-list:focus {
+  outline: 1px solid var(--accent-dim);
+}
+
+.preview-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: var(--radius-m);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: normal;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.preview-option.active {
+  background: var(--panel2);
+}
+
+.preview-option[aria-selected="true"] {
+  font-weight: 600;
+}

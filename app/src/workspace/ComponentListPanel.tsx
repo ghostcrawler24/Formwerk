@@ -7,6 +7,7 @@ import { AI_CHAT_PANEL } from "./AiChatPanel";
 import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
 import type { ChangeHandler } from "./Changes";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import "./ComponentListPanel.css";
 
 /** The id of the panel „Bauteile“ in the layout contract. */
 export const COMPONENT_LIST_PANEL = "component-list";

@@ -1,0 +1,61 @@
+/* The infobox: a row of its own at the bottom of the topbar, 32px high with fields or
+   without, so the topbar keeps its height when it fills or empties. Label, field and unit
+   side by side, the lengths in mono type like the coordinates of the status bar; an invalid
+   field gets the border of `.field-input[aria-invalid]`, a read-only one no frame. Too many
+   fields for the width scroll sideways rather than wrap. */
+.infobox {
+  display: flex;
+  flex: 0 0 100%;
+  gap: 12px;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.infobox-field {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.infobox-label,
+.infobox-unit {
+  color: var(--dim);
+}
+
+.infobox .infobox-length {
+  width: 72px;
+  padding: 2px 6px;
+  font-family: var(--mono);
+  text-align: right;
+}
+
+.infobox .infobox-length[readonly] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--dim);
+}
+
+.infobox-value {
+  min-width: 40px;
+}
+
+.infobox .infobox-choice {
+  width: auto;
+  padding: 2px 6px;
+}
+
+.infobox-next {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel2);
+  color: var(--text);
+  cursor: pointer;
+}

@@ -1,0 +1,21 @@
+.closed-views {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 6px;
+}
+
+.closed-views-list {
+  right: 6px;
+  left: auto;
+}
+
+.closed-views-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -15,6 +15,7 @@ import {
   type ViewportPointerTool,
   type ViewportScene,
 } from "./Viewport";
+import "./Viewport.css";
 
 export interface ViewportViewProps {
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */

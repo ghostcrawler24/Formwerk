@@ -10,6 +10,7 @@ import type {
   PointerStyle,
   WorkEnvironment,
 } from "./WorkEnvironment";
+import "./WorkEnvironmentDialog.css";
 
 /** The id of the dialog „Arbeitsumgebung“ with the layout contract, and of its action. */
 export const WORK_ENVIRONMENT_DIALOG = "work-environment";

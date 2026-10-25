@@ -1,0 +1,71 @@
+/* Status bar like the template's: coordinates, hint and counters in small mono type. */
+.statusbar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+  padding: 0 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.statusbar-coordinates {
+  flex: none;
+  min-width: 190px;
+  color: var(--text);
+}
+
+.statusbar-zoom {
+  flex: none;
+  color: var(--text);
+}
+
+/* A choice of the view shown, e.g. its paper scale (#193): a small list in the mono type. */
+.statusbar-choice {
+  flex: none;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: transparent;
+  font: inherit;
+  color: var(--text);
+}
+
+/* The values of a measurement, each a button without a frame that copies it. */
+.statusbar-measurement {
+  flex: none;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.statusbar-value {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: copy;
+}
+
+.statusbar-value:hover {
+  text-decoration: underline;
+}
+
+.statusbar-live {
+  flex: none;
+  min-width: 120px;
+  color: var(--text);
+}
+
+.statusbar-hint {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.statusbar-counters {
+  flex: none;
+}

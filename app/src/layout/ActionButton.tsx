@@ -5,6 +5,8 @@ import { Icon } from "./icons";
 import { ariaKeyShortcuts } from "./keyShortcuts";
 import { useLayoutContract, usePanelShown } from "./LayoutContractProvider";
 import { useDismiss } from "./useDismiss";
+import "./ActionButton.css";
+import "./TopbarMenu.css";
 
 /**
  * The button of a command ({@link Action}) in the topbar (#207): its `icon` as a 16 px symbol

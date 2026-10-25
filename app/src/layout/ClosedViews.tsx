@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import type { Registration } from "./contract";
 import { useDismiss } from "./useDismiss";
+import "./ClosedViews.css";
+import "./TopbarMenu.css";
 
 /**
  * The button „Geschlossene Views“ and its menu: the tabs closed with their ×, in the order

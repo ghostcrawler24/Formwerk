@@ -40,6 +40,7 @@ import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import type { WallMethod } from "./WallMethods";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
+import "./FloorPlan.css";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
 export function floorPlanTitle(storey: ProjectStorey): string {

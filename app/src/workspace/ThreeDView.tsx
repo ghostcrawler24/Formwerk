@@ -8,6 +8,7 @@ import { useAiPreview } from "./AiOpenSet";
 import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import "./ThreeDView.css";
 
 /** The id of the tab 3D in the layout contract. */
 export const THREE_D_VIEW = "3d";

@@ -2,11 +2,12 @@ import { isTauri } from "@tauri-apps/api/core";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+// The common stylesheet first: the stylesheets of the components come after it (ADR 0009).
+import "./styles.css";
 import { App } from "./App";
 import type { BackendClient } from "./backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "./backend/MockBackendClient";
 import { TauriBackendClient } from "./backend/TauriBackendClient";
-import "./styles.css";
 import type { AppWindow } from "./window/AppWindow";
 import { MockAppWindow } from "./window/MockAppWindow";
 import { TauriAppWindow } from "./window/TauriAppWindow";

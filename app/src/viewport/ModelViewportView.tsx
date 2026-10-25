@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import { ModelViewport, type ModelDisplayMode, type ModelScene } from "./ModelViewport";
 import type { ViewportProposal } from "./Proposed";
+import "./Viewport.css";
 
 export interface ModelViewportViewProps {
   /** Names the view for screen readers, e.g. „3D“. */
