@@ -37,10 +37,10 @@
   /* xs: checkboxes, toggles · s: buttons, fields, toasts · m: list rows, tooltips ·
      l: menus · xl: dialogs, command palette. */
   --radius-xs: 1px;
-  --radius-s: 3px;
-  --radius-m: 4px;
-  --radius-l: 6px;
-  --radius-xl: 8px;
+  --radius-s: 2px;
+  --radius-m: 3px;
+  --radius-l: 4px;
+  --radius-xl: 5px;
 }
 
 *,

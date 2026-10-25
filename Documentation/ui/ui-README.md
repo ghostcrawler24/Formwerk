@@ -50,6 +50,7 @@ Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. **Seit 2
 | `l` | 8 px | 4–6,4 px | **4 px** (6) | Menüs, Kontextmenüs |
 | `xl` | 12 px | 6–9,6 px | **5 px** (8) | Dialoge, Befehlspalette |
 
+- **Gebaut** mit [#274](https://github.com/ghostcrawler24/Formwerk/issues/274): Die Tokens `--radius-xs` bis `--radius-xl` in `app/src/styles.css` haben die Werte der Tabelle; jede Rundung in den Stylesheets der App nennt ein Token, `50%` oder `0` (auch die Etiketten am Zeiger und die Leiste der KI-Anhänge: `m`). `app/tests/corner-radii.test.ts` prüft das; neues CSS darf keinen festen Radius in px nennen.
 - **Größer als 5 px wird nichts gerundet** (bis 23.10.2026: 8 px).
 - **Voll rund** (`50 %`) nur für Elemente, die wirklich rund sind, z. B. Statuspunkte. Nie für Buttons oder Felder (keine [Pillen-Buttons](#gestaltung-was-vermeiden)). Den Wert `cornerRadius.circle` von VS Code übernimmt Formwerk deshalb nicht.
 - Panels, View und Leisten, die am Fensterrand oder aneinander anliegen, haben **keine** Rundung.

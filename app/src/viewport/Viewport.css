@@ -23,7 +23,7 @@
 .viewport-snap-label {
   position: absolute;
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-m);
   font-size: 11px;
   white-space: nowrap;
   color: var(--accent);
@@ -36,7 +36,7 @@
 .viewport-dimension-label {
   position: absolute;
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-m);
   font-size: 11px;
   white-space: nowrap;
   color: var(--accent);
@@ -50,7 +50,7 @@
 .viewport-pointer-label {
   position: absolute;
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-m);
   font-family: var(--mono);
   font-size: 11px;
   white-space: nowrap;
