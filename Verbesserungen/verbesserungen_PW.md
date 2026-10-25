@@ -19,6 +19,140 @@ TO-DO (nicht in den mailensteinen):
 Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 - https://www.youtube.com/watch?v=tTK2OScezLI
 
+M3.6 Struktur verbessern 25.10.2026 (Fragen aus der Architektur-Analyse der Hotspots in docs/plan.md, Branch m3.6-struktur; beantwortet 25.10.2026, übernommen in docs/plan.md M3.6, Spec folgt mit /to-spec):
+Regeln:
+- Kein neues Verhalten, nur Umbau. Tests an den Seams aus ADR 0001 bleiben grün.
+- Antwort pro Frage: ja / nein / später / anders (wie?), oder „wie im Vorschlag“
+- „Heute“ = was eine typische Änderung heute berührt, „nachher“ = nach dem Umbau
+
+Ablauf:
+AB1 Standards-Review vorher
+- Plan Schritt 2: /code-review auf Standards seit dem Merge von M3, Befunde (Smells, doppelter Code) kommen in dieselbe Kandidatenliste
+- Vorschlag: ja, vor dem Spec laufen lassen
+- Antwort: ja, vorher
+AB2 HTML-Bericht
+- Plan Schritt 1 sieht einen HTML-Bericht mit vorher/nachher vor; die Analyse ist gemacht (mit codebase-design statt /improve-codebase-architecture)
+- Vorschlag: nicht nötig, diese Fragen ersetzen ihn; vorher/nachher steht im PR (wie im „Fertig, wenn“)
+- Antwort: nicht nötig, diese Fragen ersetzen ihn
+AB3 Partner und M4
+- M4 baut der Partner parallel an der UI; F4 (CSS) und F5 (Shell) berühren dieselben Dateien wie seine Arbeit
+- Frage: Arbeitet der Partner gerade an styles.css, Shell.tsx oder Toolbar.tsx?
+- Antwort: nein, frei (F4 und F5 können normal laufen)
+
+A Frontend:
+F1 Tool Registry (Tools.ts 1205 Zeilen, 68 Commits)
+- Heute: die vier Werkzeuge (Auswahl, Wand, Messen, Markierungsbereich) sind an rund 12 Stellen in useTools fest verdrahtet, dazu 17 Props von Workspace über FloorPlan; neues Werkzeug Markierungsbereich (#162) = 16 Dateien
+- Vorschlag: ein Objekt pro Werkzeug (Name, Symbol, Kürzel, Palette, Infobox, Klick/Ziehen), useTools verteilt nur noch auf das aktive; Sitzungs-Einstellungen (Methode der Wand usw.) ohne Prop-Drilling
+- Nachher: Werkzeug Decke (M5) = eine neue Datei + eine Zeile in der Liste
+- Antwort: ja
+F1b Zeiger-Zustand aus useTools (aus dem Code-Review von M3.5, #197)
+- Vorschlag: eigener Teil in F1, Zeiger (Fadenkreuz/Mauszeiger, Pipette/Spritze) als eigener Hook
+- Antwort: ja, Teil von F1
+F2 Bearbeiten-Befehle als Liste
+- Heute: ein Befehl (z. B. Anpassen #152) steht an 3–4 Stellen in useTools (Pet Palette, Hotspots, Multiplizieren, Kontextmenü)
+- Vorschlag: eine Liste der Befehle, Pet Palette, Kontextmenü und Escape-Kette werden daraus abgeleitet; im selben Ticket wie F1 oder direkt danach
+- Nachher: neuer Befehl = seine Datei + ein Eintrag
+- Antwort: ja, eigenes Ticket direkt nach F1
+F3 Viewport.ts aufteilen (2982 Zeilen)
+- Heute: Typen, Materialien, Eingabe, Hit-Test, Grundriss- und Vorschau-Zeichnen und Zeiger in einer Datei
+- Vorschlag: a) Hit-Test (welche Ecke/Kante liegt unter dem Zeiger, braucht M5 für Polygone der Decke), b) Gesten (Klick/Ziehen/Pan als reine Zustandsmaschine), c) Vorschau-Zeichnen, d) Zeiger-Schicht (aus #197), e) Typen in eigene Datei; die Schnittstelle des Viewports nach aussen bleibt gleich
+- Frage: alle fünf Teile oder nur a), d), e)?
+- Vorschlag: alle fünf
+- Antwort: alle fünf
+F4 CSS neben der Komponente (styles.css 2907 Zeilen, 76 Commits)
+- Heute: jedes UI-Ticket hängt Regeln an dieselbe Datei, parallele Tickets kollidieren
+- Vorschlag: in styles.css bleiben Variablen und Grundlagen (Knöpfe, Felder, Dialog, Shell), der Rest als eigene .css neben der Komponente (z. B. PetPalette.css); Regel zur Reihenfolge der Kaskade als ADR
+- Antwort: ja (plain .css neben der Komponente)
+F5 Commands/PanelSwitches (aus dem Code-Review von M3.5, #197)
+- Heute: die Regel, wo eine Aktion erscheint (Werkzeugleiste, Topbar, Menü, Panel), steht in drei Dateien je eigens; PanelSwitches reicht 7 Props durch
+- Vorschlag: eine Regel im Layout-Vertrag, PanelSwitches als eigene Datei mit eigenem Zustand; zuletzt, kurz vor M3.7
+- Antwort: ja, zuletzt vor M3.7
+
+B Backend-Kette (heute berührt jede neue Backend-Methode 8 Dateien):
+B1 BackendClient aus den Bindings ableiten
+- Heute: BackendClient schreibt rund 60 Signaturen nach, die aus Rust schon erzeugt werden; TauriBackendClient reicht nur durch; die Doku einer Methode steht bis zu viermal da (Rust zweimal, BackendClient, app/README.md)
+- Vorschlag: BackendClient = Typ der erzeugten Commands, TauriBackendClient fällt weg, Doku nur noch im Rust-Command, app/README.md verweist darauf
+- Nachher: 8 → 6 Dateien
+- Antwort: ja
+B2 Tauri-Commands per Makro
+- Heute: jeder Command ist dieselbe Zeile „Orchestrator sperren, Op aufrufen, Fehler umwandeln“, sein Name steht zweimal da
+- Vorschlag: ein Makro erzeugt Command und Liste, KI-Commands (async) bleiben von Hand
+- Antwort: ja
+B3 MockBackendClient (5372 Zeilen, 95 Commits)
+- Heute: der Mock baut für die UI-Tests (108 Testdateien und npm run dev) den Kernel in TypeScript nach: Änderungen, Prüfungen, Meldungen (rund 69 kopierte Texte), Mesh, Undo; kein Test prüft, ob er noch dasselbe tut wie der Kernel
+- Möglichkeiten:
+    - a) aufteilen (Zustand/Undo in einem Teil, eine Datei pro Änderung) + Paritätstest: die Rust-Tests schreiben Ergebnisse und Meldungen als Datei, ein UI-Test vergleicht den Mock damit; Tests bleiben unverändert
+    - b) echter Orchestrator als WebAssembly statt Mock: rund 5000 Zeilen fallen weg, eine neue Methode berührt nur noch Op, Command und Bindings; dafür UI-Tests brauchen einen Rust-Build (oder eingecheckte .wasm), 99 Testdateien auf Projektdateien statt Zustand umstellen, eigenes ADR
+    - c) nicht anfassen
+- Vorschlag: a) in M3.6, b) später mit Web und ProjectStore (plattformen.md)
+- Antwort: a) aufteilen + Paritätstest; b) WebAssembly später
+B4 Ein Command für alle Änderungen
+- Heute: rund 25 Commands liefern dasselbe Änderungsergebnis
+- Vorschlag: später, nur zusammen mit B3 b) (sonst müssten 89 Testdateien umgestellt werden)
+- Antwort: später, mit WebAssembly
+K Kernel:
+K1 Ein Modul pro Bauteilart
+- Heute: der Bauteiltyp ist ein Text („wall“), Prüfungen, Ableitung und Parameterliste fragen ihn an vielen Stellen ab (16 Prüfungen nacheinander mit „wenn nicht Wand, zurück“); neue Decke = 5–7 Kernel-Dateien
+- Vorschlag: Ordner elements/wall, elements/slab … mit gemeinsamer Schnittstelle (Parameter, Werte lesen/schreiben, prüfen, Mengen), eine Liste aller Bauteilarten; die Schnittstelle des Kernels nach aussen bleibt gleich
+- Nachher: neue Decke = ein Ordner + eine Zeile
+- Antwort: ja
+K2 Felder der Wand als Tabelle
+- Heute: ein neues Wandfeld (z. B. hatchOrientation, #182) = 8 Stellen in 4–5 Dateien; Grenzen stehen doppelt (Definition und Prüfung)
+- Vorschlag: ein Eintrag pro Feld (Definition, Standard, lesen, schreiben, prüfen), Teil von K1
+- Nachher: neues Wandfeld = 1 Eintrag
+- Antwort: ja, Teil von K1
+K3 Parameter der CAD-Attribute gemeinsam
+- Heute: Lesen/Schreiben/Prüfen ist für Attribute, Projekt-Einstellungen und Bauteile dreimal gebaut; Grenzen doppelt (z. B. Abstand > 0 in Definition und Validierung), rund 370 Zeilen match über 9 Attributarten
+- Vorschlag: eine Tabelle pro Attributart + gemeinsamer Teil für lesen/schreiben/Grenzen; die Prüfung leitet die Grenzen aus der Definition ab
+- Antwort: ja
+K4 Szene nach Bauteil (scene.rs)
+- Heute: Szene (Mesh-Cache, Grundriss) ist fest auf Wände gebaut, 620 der 1141 Zeilen sind Datentypen
+- Vorschlag: aufteilen in Typen, Mesh-Cache und Grundriss; jede Bauteilart liefert ihre Körper und Grundriss-Stücke über eine gemeinsame Schnittstelle
+- Nachher: Decke in der Szene = eine Datei
+- Antwort: ja (aufteilen und gemeinsame Schnittstelle)
+K5 derivation.rs teilen
+- Heute: zwei Dinge in einer Datei: typisierte Wandparameter (ADR 0004) und „Derived Outputs“ (Bounding Box, Mengen für 6 Typen, rund 700 Zeilen, aus CAD-Agent), die der Orchestrator gar nicht aufruft
+- Frage: Derived Outputs behalten (in eigene Datei) oder entfernen?
+- Vorschlag: behalten in eigener Datei, Mengen braucht M21 (Listen)
+- Antwort: behalten, eigene Datei
+K6 Fenster/Tür-Prüfung aus CAD-Agent
+- Heute: validation.rs hat schon eine Prüfung „Öffnung passt in die Wand“ für Fenster/Tür aus dem alten Repo
+- Vorschlag: mit K1 nach elements/window und elements/door verschieben, M5 baut darauf auf
+- Antwort: ja, mit K1
+K7 Geometrie für Bögen (corner.rs 1165 Zeilen)
+- Heute: corner.rs ist schon gut gekapselt; darin liegt die 2D-Mathematik (Schnitt Linie/Kreis), WallBody liegt in geometry/lib.rs
+- Vorschlag: 2D-Mathematik in planar.rs (Bögen im Deckenpolygon M5), WallBody in wall.rs neben ein künftiges slab.rs
+- Antwort: ja
+K8 lib.rs des Kernels
+- Heute: 155 Zeilen, aber rund 100 Re-Exports; jedes Feature ergänzt dort eine Zeile (57 Commits)
+- Vorschlag: nein, nur Hygiene; falls K1 die Exporte ohnehin neu ordnet, dort mit
+- Antwort: nur wenn K1 die Exporte ohnehin neu ordnet, kein eigenes Ticket
+K9 cad-agent-kernel
+- Heute: kleine Kommandozeile aus CAD-Agent (validate, summarize, 182 Zeilen), einziger Nutzer von summarize_project_change
+- Frage: behalten oder entfernen (mit ADR)?
+- Vorschlag: behalten, stört nicht
+- Antwort: behalten
+
+Reihenfolge (wenn alles „ja“, rund 12 Tickets):
+RF1 Vorschlag
+- zuerst parallel: F4, F3e, B2, K5
+- dann: B1, F1+F2 (Tools.ts), K1+K2
+- parallel dazu: F3a–d (Viewport.ts), B3 a), K3, K4, K7
+- zuletzt: F5 (vor M3.7)
+- Antwort: wird mit /to-spec und /to-tickets bestimmt
+
+Aus dem Standards-Review (/code-review seit 5dce75b, 25.10.2026, keine harten Verstösse; beantwortet im Chat 25.10.2026, übernommen in docs/plan.md M3.6):
+- N1 Test-Helfer (Setup, Punkte in Metern statt Pixel, e2e/support.ts) → ja, als erstes Ticket
+- N2 Befehle im Kernel mit einer Beschreibung je Befehl → ja
+- N3 gespiegelte Datentypen Kernel/Orchestrator → eine Umwandlung pro Typ, Kernel ohne specta
+- N4 2D-Mathematik → planar.rs (Kernel + geometry, eine Toleranz) und planar.ts im Frontend
+- N5 Workspace.tsx → Dialoge melden sich selbst an
+- N6 <CommitInput> → ja
+- N7 Fangarten als Tabelle → ja
+- N8 Placement typisiert lesen → ja, mit K1
+- N9 Name der Edit-Modes → Edit Action (MoveMode → MoveAction, ins GLOSSARY)
+- N10 KI-Befunde → nein, später mit dem AI Harness
+
 
 
 
