@@ -102,7 +102,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | fertig | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
 | M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | fertig | [#197](https://github.com/ghostcrawler24/Formwerk/issues/197) |
 | M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | fertig | [#237](https://github.com/ghostcrawler24/Formwerk/issues/237) |
-| M3.7 | Bedienung mit Symbolen | M3.6 | UI | Pascal | offen | |
+| M3.7 | Bedienung mit Symbolen | M3.6 | UI | Pascal | Tickets | [#269](https://github.com/ghostcrawler24/Formwerk/issues/269) |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
 | M20 | Verschneidung und Öffnung | M12 | Werkzeuge | Pascal | offen | |
