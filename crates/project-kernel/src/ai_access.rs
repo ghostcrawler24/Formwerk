@@ -11,8 +11,8 @@
 //! (`allowed_once`) is changed despite both locks. For the user nothing changes: AI Access
 //! never blocks, the Layer blocks as before (`layer_lock.rs`).
 //!
-//! Like the Layer lock, it leaves alone Wiederherstellen, CAD-Attribute ergänzen and
-//! Attribute ändern, and a 3D Object whose record changes in nothing but
+//! Like the Layer lock, it leaves alone the changes whose description is exempt from the
+//! locks (Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern), and a 3D Object whose record changes in nothing but
 //! `references.connections`: the AI may delete a wall connected to a locked one. Reading a
 //! locked 3D Object, and a warning at it, stay possible.
 
@@ -20,11 +20,10 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::change_application::ProjectChange;
+use crate::change_description::ChangeDescription;
 use crate::connection::RecordEdits;
 use crate::layer_lock::{
-    article_and_type, locked_layer_message, object_change_is_exempt, only_connections_change,
-    record_json,
+    article_and_type, locked_layer_message, only_connections_change, record_json,
 };
 use crate::representation::{EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
@@ -131,18 +130,18 @@ pub(crate) fn change_ai_access(
         .collect())
 }
 
-/// For a change of the AI: every 3D Object among the Change Entries `entries` of `change`
-/// from `before` to `after` that is locked for the AI and not among `allowed_once`, with
-/// the error that names it, in the order of the entries. Empty for a change the locks leave
-/// alone (see the module).
+/// For a change of the AI: every 3D Object among the Change Entries `entries` of the change
+/// with the description `change` from `before` to `after` that is locked for the AI and not
+/// among `allowed_once`, with the error that names it, in the order of the entries. Empty
+/// for a change the locks leave alone (see the module).
 pub(crate) fn locked_for_ai(
-    change: &ProjectChange,
+    change: &ChangeDescription,
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
     entries: &[ChangeEntry],
     allowed_once: &[String],
 ) -> Vec<(LockedForAi, ValidationDiagnostic)> {
-    if object_change_is_exempt(change) {
+    if change.exempt_from_locks() {
         return Vec::new();
     }
     entries

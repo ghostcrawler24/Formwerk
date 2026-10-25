@@ -3,9 +3,11 @@
 //! change whose Change Entries name a 3D Object whose Layer is locked before or after it.
 //! A Layer without `locked` is open.
 //!
-//! Not blocked are Wiederherstellen (Rückgängig and Wiederholen never get stuck),
-//! CAD-Attribute ergänzen and Attribute ändern (unlocking a Layer, or a Building Material a
-//! locked wall uses, changes no 3D Object), AI Access ändern (#225), and a 3D Object whose
+//! Not blocked are the changes whose description is exempt from the locks
+//! ([`ChangeDescription::exempt_from_locks`]): Wiederherstellen (Rückgängig and Wiederholen
+//! never get stuck), CAD-Attribute ergänzen and Attribute ändern (unlocking a Layer, or a
+//! Building Material a locked wall uses, changes no 3D Object), AI Access ändern (#225); and
+//! not blocked is a 3D Object whose
 //! record changes in nothing but `references.connections`: a wall connected to a locked one
 //! can be deleted or moved away, and the connection of the locked wall dissolves. For a
 //! change of the AI the check is that of `ai_access.rs`, which lets what the user allowed
@@ -15,24 +17,24 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::change_application::ProjectChange;
+use crate::change_description::ChangeDescription;
 use crate::component_kind::ComponentKind;
 use crate::representation::{EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::{CadAttribute, CadAttributeKind, ChangeEntry, ProjectSnapshot};
 
-/// The error that blocks `change` from the project `before` to `after`, whose Change
-/// Entries are `entries`: about the first 3D Object among them whose Layer is locked before
-/// or after the change, e.g. „Die Wand wall-002 liegt auf dem gesperrten Layer
-/// „Tragwerk““. `None` if no such 3D Object changes, or for a change the lock leaves alone
-/// (see the module).
+/// The error that blocks the change with the description `change` from the project `before`
+/// to `after`, whose Change Entries are `entries`: about the first 3D Object among them
+/// whose Layer is locked before or after the change, e.g. „Die Wand wall-002 liegt auf dem
+/// gesperrten Layer „Tragwerk““. `None` if no such 3D Object changes, or for a change the
+/// lock leaves alone (see the module).
 pub(crate) fn locked_object_error(
-    change: &ProjectChange,
+    change: &ChangeDescription,
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
     entries: &[ChangeEntry],
 ) -> Option<ValidationDiagnostic> {
-    if object_change_is_exempt(change) {
+    if change.exempt_from_locks() {
         return None;
     }
     entries
@@ -53,18 +55,6 @@ pub(crate) fn locked_object_error(
                 message,
             ))
         })
-}
-
-/// Whether the lock leaves `change` alone: Wiederherstellen, CAD-Attribute ergänzen,
-/// Attribute ändern and AI Access ändern (#225), which change no 3D Object in the model.
-pub(crate) fn object_change_is_exempt(change: &ProjectChange) -> bool {
-    matches!(
-        change,
-        ProjectChange::RestoreRecords(_)
-            | ProjectChange::CompleteCadAttributes
-            | ProjectChange::ChangeCadAttributes(_)
-            | ProjectChange::ChangeAiAccess { .. }
-    )
 }
 
 /// The message about the 3D Object of the Change Entry `entry` from `before` to `after` if

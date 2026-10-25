@@ -48,10 +48,6 @@ impl Orchestrator {
                 })
                 .collect(),
         );
-        self.apply(
-            &change,
-            "Geschosse ändern",
-            "Die Geschosse wurden nicht geändert",
-        )
+        self.apply(&change)
     }
 }

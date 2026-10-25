@@ -51,16 +51,6 @@ impl Orchestrator {
             entity_ids: entity_ids.to_vec(),
             access: access.into(),
         };
-        let (step_name, not_done) = match access {
-            AiAccess::Locked => (
-                "Für KI sperren",
-                "Die Bauteile wurden nicht für die KI gesperrt",
-            ),
-            AiAccess::Free => (
-                "Für KI freigeben",
-                "Die Bauteile wurden nicht für die KI freigegeben",
-            ),
-        };
-        self.apply(&change, step_name, not_done)
+        self.apply(&change)
     }
 }

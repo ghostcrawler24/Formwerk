@@ -283,11 +283,7 @@ impl Orchestrator {
                 })
                 .collect(),
         };
-        self.apply(
-            &change,
-            "Einstellungen ändern",
-            "Die Einstellungen wurden nicht geändert",
-        )
+        self.apply(&change)
     }
 
     /// „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen
@@ -346,7 +342,7 @@ impl Orchestrator {
             entity_ids: vec![entity_id.to_string()],
             settings,
         };
-        let mut result = self.apply(
+        let mut result = self.apply_as(
             &change,
             "Spritze",
             "Die Voreinstellung wurde nicht übertragen",

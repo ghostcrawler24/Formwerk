@@ -21,6 +21,6 @@ impl Orchestrator {
             wall_id: wall_id.to_string(),
             distance,
         };
-        self.apply(&change, "Versetzen", "Die Wand wurde nicht versetzt")
+        self.apply(&change)
     }
 }

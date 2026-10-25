@@ -288,6 +288,10 @@ _Avoid_: Changed File, Diff Item
 Eine angenommene Änderung über den Project Kernel, die Rückgängig als Ganzes zurücknimmt und Wiederholen erneut anwendet; lebt nur im Speicher, solange das Projekt offen ist.
 _Avoid_: Checkpoint, Version
 
+**Change Description (Befehls-Beschreibung)**:
+Was der Project Kernel von einem Befehl weiß: Titel (Name des Undo Step), Fehlertext der Meldung, wenn er blockiert ist, Prüfung (neue IDs und geänderte Records) und ob die Sperren ihn in Ruhe lassen. Eine je Variante von `ProjectChange` (ADR 0011).
+_Avoid_: Command Metadata, Change Info
+
 **Change Summary**:
 Vom Project Kernel berechneter Vergleich zweier Projektstände: die Liste der Change Entries (erstellt, geändert, gelöscht), jeweils mit Prüfergebnis und den Pfaden der Project Records vorher und nachher. Baustein der Working-Changes-Ansicht.
 

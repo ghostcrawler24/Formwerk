@@ -138,10 +138,6 @@ impl Orchestrator {
                 })
                 .collect(),
         );
-        self.apply(
-            &change,
-            "Projekt-Einstellungen ändern",
-            "Die Projekt-Einstellungen wurden nicht geändert",
-        )
+        self.apply(&change)
     }
 }

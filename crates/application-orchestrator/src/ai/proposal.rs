@@ -130,33 +130,10 @@ pub(crate) fn read(arguments: &Value) -> Result<ProposalInput, String> {
 }
 
 impl ProposedChange {
-    /// Its name for the user, the name of its command, e.g. „Wand anlegen“.
-    pub(crate) fn title(&self) -> &'static str {
-        match self {
-            Self::CreateWall(_) => "Wand anlegen",
-            Self::CreateWalls { .. } => "Wände anlegen",
-            Self::MoveObjects { .. } => "Verschieben",
-            Self::MoveCorner(_) => "Ecke verschieben",
-            Self::SplitWall(_) => "Wand teilen",
-            Self::DeleteObjects { .. } => "Löschen",
-            Self::ChangeObjectParameters { .. } => "Einstellungen ändern",
-            Self::JoinCorners { .. } => "Schnittpunkt",
-            Self::SwitchReferenceSides { .. } => "Bezugsseite ändern",
-            Self::OffsetWall { .. } => "Versetzen",
-            Self::MoveToStoreys { copy: false, .. } => "Auf Geschoss verschieben",
-            Self::MoveToStoreys { copy: true, .. } => "Auf Geschoss kopieren",
-            Self::TransformObjects(transform) if transform.copies > 0 => "Kopieren",
-            Self::TransformObjects(_) => "Transformieren",
-            Self::TrimWall(_) => "Stutzen",
-            Self::SplitObjects { .. } => "Teilen",
-            Self::CurveWall(_) => "Kante krümmen",
-            Self::AdjustWalls(_) => "Anpassen",
-            Self::ChangeStoreys { .. } => "Geschosse ändern",
-        }
-    }
-
     /// The change of the Project Kernel for it on the project `snapshot`. The parameters of
     /// a new wall fall back like those of „Wand anlegen“ where `snapshot` lacks a reference.
+    /// Its name for the user is the title of the kernel's description of that change
+    /// ([`ProjectChange::describe`]), the name of its command, e.g. „Wand anlegen“.
     pub(crate) fn kernel_change(&self, snapshot: &ProjectSnapshot) -> ProjectChange {
         let ids = <[String]>::to_vec;
         match self {

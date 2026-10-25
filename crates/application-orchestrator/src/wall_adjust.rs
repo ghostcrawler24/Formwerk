@@ -42,7 +42,7 @@ impl Orchestrator {
         let parallel =
             project_kernel::parallel_to_target(&self.current_project()?.snapshot, &adjust);
         let change = ProjectChange::AdjustWalls(adjust);
-        let mut result = self.apply(&change, "Anpassen", "Die Wände wurden nicht angepasst")?;
+        let mut result = self.apply(&change)?;
         if !parallel.is_empty() {
             result.notice = Some(format!(
                 "Parallel zur Ziel-Wand und daher nicht angepasst: {}.",

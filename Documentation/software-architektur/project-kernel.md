@@ -116,6 +116,7 @@ flowchart LR
 | [`creation.rs`](../../crates/project-kernel/src/creation.rs) | 133 | Neues Projekt in einem leeren Ordner anlegen |
 | [`writing.rs`](../../crates/project-kernel/src/writing.rs) | 177 | Format geschriebener Project Records, neue Datei schreiben, Dateien einer Änderung ganz oder gar nicht schreiben |
 | [`change_application.rs`](../../crates/project-kernel/src/change_application.rs) | 357 | Änderung anwenden: neuen Stand im Speicher prüfen, nur ohne Fehler schreiben, geänderte Dateien mit Inhalt vorher und nachher melden, Rückgängig und Wiederholen mitliefern |
+| [`change_description.rs`](../../crates/project-kernel/src/change_description.rs) | 330 | Befehls-Beschreibung ([#264](https://github.com/ghostcrawler24/Formwerk/issues/264), [ADR 0011](../../docs/adr/0011-befehls-beschreibung-im-kernel.md)): je Änderung Titel, Fehlertext, Prüfung, Blockier-Regel und Ausnahme von den Sperren; ein Arm je Variante von `ProjectChange` |
 | [`restoration.rs`](../../crates/project-kernel/src/restoration.rs) | 95 | Wiederherstellen: Einträge prüfen, mit der Platte vergleichen, Rückgängig und Wiederholen aus den geänderten Dateien bilden |
 | [`id_counters.rs`](../../crates/project-kernel/src/id_counters.rs) | 164 | IDs ohne Wiederverwendung vergeben, Zähler gelöschter IDs nachziehen, `id-counters.json` anlegen oder umschreiben |
 | [`moving.rs`](../../crates/project-kernel/src/moving.rs) | 80 | Verschieben: Eingabe prüfen, die Achse der Wände um den Versatz verschieben, Subblocks mitwandern lassen, Verknüpfungen zu nicht mitverschobenen Wänden lösen |

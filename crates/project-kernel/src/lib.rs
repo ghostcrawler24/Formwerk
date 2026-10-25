@@ -9,6 +9,7 @@ mod cad_attribute_table;
 mod cad_attributes;
 mod cad_validation;
 mod change_application;
+mod change_description;
 mod change_summary;
 mod component_copies;
 mod component_kind;
@@ -66,6 +67,7 @@ pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewWall, ProjectChange,
     apply_change, apply_change_from, check_change,
 };
+pub use change_description::ChangeDescription;
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,

@@ -37,6 +37,6 @@ impl Orchestrator {
             wall_id: wall_curve.wall_id.clone(),
             through: wall_curve.through,
         });
-        self.apply(&change, "Kante krümmen", "Die Kante wurde nicht gekrümmt")
+        self.apply(&change)
     }
 }

@@ -71,7 +71,7 @@ impl Orchestrator {
             walls,
             chain: chain.into(),
         };
-        let mut result = self.apply(&change, "Wände anlegen", "Die Wände wurden nicht angelegt")?;
+        let mut result = self.apply(&change)?;
         result.notice = self.new_walls_notice(&result, notice)?;
         Ok(result)
     }

@@ -1,0 +1,333 @@
+//! Befehls-Beschreibung (#264): what the kernel knows of each command of [`ProjectChange`],
+//! in one place. Its title (the name of its Undo Step, e.g. „Wand anlegen“), the start of
+//! its message when blocked („Die Wand wurde nicht angelegt“), its check (the new IDs and
+//! the changed records on a project state), which Validation Errors block it, and whether
+//! the locks leave it alone (gesperrter Layer `layer_lock.rs`, AI Access `ai_access.rs`).
+//!
+//! „Änderung prüfen“ ([`crate::check_change`]), the locks, the orchestrator and the AI's
+//! proposals read it; a new command is one arm of [`ProjectChange::describe`], and the
+//! `match` there has no wildcard, so the compiler asks for it.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use crate::ai_access::{AiAccess, change_ai_access};
+use crate::cad_attribute_change::change_cad_attributes;
+use crate::cad_attributes::complete_cad_attributes;
+use crate::corner_join::join_corners;
+use crate::corner_move::move_corner;
+use crate::deletion::delete_objects;
+use crate::moving::move_objects;
+use crate::object_parameters::change_object_parameters;
+use crate::project_settings::change_project_settings;
+use crate::reference_side_switch::switch_reference_sides;
+use crate::restoration::restore_records;
+use crate::split_objects::split_objects;
+use crate::storey_change::change_storeys;
+use crate::storey_move::move_to_storeys;
+use crate::transform::{Transformation, transform_objects};
+use crate::wall_adjust::adjust_walls;
+use crate::wall_creation::{create_wall, create_walls};
+use crate::wall_curve::curve_wall;
+use crate::wall_offset::offset_wall;
+use crate::wall_split::split_wall;
+use crate::wall_trim::trim_wall;
+use crate::{
+    ChangedRecord, ProjectChange, ProjectKernelError, ProjectSnapshot, ValidationDiagnostic,
+    ValidationReport, ValidationSeverity, validate_project,
+};
+
+/// The description of one change, as [`ProjectChange::describe`] gives it.
+pub struct ChangeDescription<'c> {
+    title: &'static str,
+    failure: &'static str,
+    exempt_from_locks: bool,
+    blocking: Blocking,
+    check: Box<Check<'c>>,
+}
+
+/// The check of a change on a project state, bound to the data of its variant.
+type Check<'c> = dyn Fn(&ProjectSnapshot) -> Result<ChangeWork, ProjectKernelError> + 'c;
+
+/// What a change does on a project state before it is validated: the IDs it gives new
+/// Project Entities, in [`crate::ChangeOutcome::new_entity_ids`], and the records it creates,
+/// replaces or deletes.
+pub(crate) struct ChangeWork {
+    pub(crate) new_entity_ids: Vec<String>,
+    pub(crate) changed_records: Vec<ChangedRecord>,
+}
+
+impl From<Vec<ChangedRecord>> for ChangeWork {
+    /// A change that gives no new IDs.
+    fn from(changed_records: Vec<ChangedRecord>) -> Self {
+        Self {
+            new_entity_ids: Vec::new(),
+            changed_records,
+        }
+    }
+}
+
+impl From<(Vec<String>, Vec<ChangedRecord>)> for ChangeWork {
+    fn from((new_entity_ids, changed_records): (Vec<String>, Vec<ChangedRecord>)) -> Self {
+        Self {
+            new_entity_ids,
+            changed_records,
+        }
+    }
+}
+
+/// Which Validation Errors of the state after a change block it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Blocking {
+    /// Any of them.
+    AnyError,
+    /// Only one the state before lacks: a change that mends errors and makes none.
+    NewError,
+}
+
+impl<'c> ChangeDescription<'c> {
+    /// The command `title` with the start of its message `failure`, which `check` does on a
+    /// project state; blocked by any Validation Error, and the locks apply.
+    fn new<W: Into<ChangeWork>>(
+        title: &'static str,
+        failure: &'static str,
+        check: impl Fn(&ProjectSnapshot) -> Result<W, ProjectKernelError> + 'c,
+    ) -> Self {
+        Self {
+            title,
+            failure,
+            exempt_from_locks: false,
+            blocking: Blocking::AnyError,
+            check: Box::new(move |snapshot| check(snapshot).map(Into::into)),
+        }
+    }
+
+    /// The same, but the locks leave it alone: it changes no 3D Object in the model.
+    fn exempt(mut self) -> Self {
+        self.exempt_from_locks = true;
+        self
+    }
+
+    /// The same, but only a Validation Error the project lacks before blocks it.
+    fn blocked_by_new_errors(mut self) -> Self {
+        self.blocking = Blocking::NewError;
+        self
+    }
+
+    /// The name of its command and of its Undo Step, e.g. „Wand anlegen“.
+    pub fn title(&self) -> &'static str {
+        self.title
+    }
+
+    /// The start of its message when blocked, before the Validation Errors, e.g. „Die Wand
+    /// wurde nicht angelegt“.
+    pub fn failure(&self) -> &'static str {
+        self.failure
+    }
+
+    /// Whether the locks leave it alone, a locked Layer (#171) and AI Access (#225):
+    /// Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern and AI Access ändern,
+    /// which change no 3D Object in the model.
+    pub fn exempt_from_locks(&self) -> bool {
+        self.exempt_from_locks
+    }
+
+    /// Its check on the project state `snapshot`: its new IDs and changed records. An `Err`
+    /// means the change is invalid.
+    pub(crate) fn check(
+        &self,
+        snapshot: &ProjectSnapshot,
+    ) -> Result<ChangeWork, ProjectKernelError> {
+        (self.check)(snapshot)
+    }
+
+    /// Whether the validation `report` of the state after it blocks it on `before`.
+    pub(crate) fn blocks(&self, before: &ProjectSnapshot, report: &ValidationReport) -> bool {
+        match self.blocking {
+            Blocking::AnyError => !report.is_success(),
+            Blocking::NewError => adds_errors(&validate_project(before), report),
+        }
+    }
+}
+
+impl ProjectChange {
+    /// Its description: title, failure, check and how it is blocked (see the module).
+    pub fn describe(&self) -> ChangeDescription<'_> {
+        match self {
+            Self::CreateWall(wall) => ChangeDescription::new(
+                "Wand anlegen",
+                "Die Wand wurde nicht angelegt",
+                move |snapshot| create_wall(snapshot, wall),
+            ),
+            Self::MoveObjects { entity_ids, offset } => ChangeDescription::new(
+                "Verschieben",
+                "Die Bauteile wurden nicht verschoben",
+                move |snapshot| move_objects(snapshot, entity_ids, *offset),
+            ),
+            Self::MoveCorner(corner_move) => ChangeDescription::new(
+                "Ecke verschieben",
+                "Die Ecke wurde nicht verschoben",
+                move |snapshot| move_corner(snapshot, corner_move),
+            ),
+            Self::SplitWall(split) => ChangeDescription::new(
+                "Wand teilen",
+                "Die Wand wurde nicht geteilt",
+                move |snapshot| split_wall(snapshot, split),
+            ),
+            Self::DeleteObjects(ids) => ChangeDescription::new(
+                "Löschen",
+                "Die Bauteile wurden nicht gelöscht",
+                move |snapshot| delete_objects(snapshot, ids),
+            ),
+            Self::ChangeObjectParameters {
+                entity_ids,
+                settings,
+            } => ChangeDescription::new(
+                "Einstellungen ändern",
+                "Die Einstellungen wurden nicht geändert",
+                move |snapshot| change_object_parameters(snapshot, entity_ids, settings),
+            ),
+            Self::ChangeProjectSettings(settings) => ChangeDescription::new(
+                "Projekt-Einstellungen ändern",
+                "Die Projekt-Einstellungen wurden nicht geändert",
+                move |snapshot| change_project_settings(snapshot, settings),
+            ),
+            Self::ChangeCadAttributes(edits) => ChangeDescription::new(
+                "Attribute ändern",
+                "Die Attribute wurden nicht geändert",
+                move |snapshot| change_cad_attributes(snapshot, edits),
+            )
+            .exempt(),
+            Self::JoinCorners(wall_ids) => ChangeDescription::new(
+                "Schnittpunkt",
+                "Die Wände wurden nicht zum Schnittpunkt geführt",
+                move |snapshot| join_corners(snapshot, wall_ids),
+            ),
+            Self::ChangeStoreys(storeys) => ChangeDescription::new(
+                "Geschosse ändern",
+                "Die Geschosse wurden nicht geändert",
+                move |snapshot| change_storeys(snapshot, storeys),
+            ),
+            Self::SwitchReferenceSides(wall_ids) => ChangeDescription::new(
+                "Bezugsseite ändern",
+                "Die Bezugsseite wurde nicht geändert",
+                move |snapshot| switch_reference_sides(snapshot, wall_ids),
+            ),
+            Self::OffsetWall { wall_id, distance } => ChangeDescription::new(
+                "Versetzen",
+                "Die Wand wurde nicht versetzt",
+                move |snapshot| offset_wall(snapshot, wall_id, *distance),
+            ),
+            Self::MoveToStoreys {
+                entity_ids,
+                storeys,
+                copy,
+            } => {
+                let (title, failure) = if *copy {
+                    (
+                        "Auf Geschoss kopieren",
+                        "Die Auswahl wurde nicht auf die Geschosse kopiert",
+                    )
+                } else {
+                    (
+                        "Auf Geschoss verschieben",
+                        "Die Auswahl wurde nicht auf das Geschoss verschoben",
+                    )
+                };
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    move_to_storeys(snapshot, entity_ids, storeys, *copy)
+                })
+            }
+            Self::TransformObjects(transform) => {
+                let (title, failure) = match transform.transformation {
+                    _ if transform.copies > 0 => ("Kopieren", "Die Bauteile wurden nicht kopiert"),
+                    Transformation::Move { .. } => {
+                        ("Verschieben", "Die Bauteile wurden nicht verschoben")
+                    }
+                    Transformation::Rotate { .. } => {
+                        ("Drehen", "Die Bauteile wurden nicht gedreht")
+                    }
+                    Transformation::Raise { .. } => ("Erhöhen", "Die Bauteile wurden nicht erhöht"),
+                    Transformation::Mirror { .. } => {
+                        ("Spiegeln", "Die Bauteile wurden nicht gespiegelt")
+                    }
+                };
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    transform_objects(snapshot, transform)
+                })
+            }
+            Self::TrimWall(trim) => ChangeDescription::new(
+                "Stutzen",
+                "Die Wand wurde nicht gestutzt",
+                move |snapshot| trim_wall(snapshot, trim),
+            ),
+            Self::SplitObjects { entity_ids, line } => ChangeDescription::new(
+                "Teilen",
+                "Die Bauteile wurden nicht geteilt",
+                move |snapshot| split_objects(snapshot, entity_ids, *line),
+            ),
+            Self::CurveWall(curve) => ChangeDescription::new(
+                "Kante krümmen",
+                "Die Kante wurde nicht gekrümmt",
+                move |snapshot| curve_wall(snapshot, curve),
+            ),
+            Self::RestoreRecords(restorations) => ChangeDescription::new(
+                "Wiederherstellen",
+                "Die Records wurden nicht wiederhergestellt",
+                move |snapshot| restore_records(snapshot, restorations),
+            )
+            .exempt(),
+            Self::CompleteCadAttributes => ChangeDescription::new(
+                "CAD-Attribute ergänzen",
+                "Die CAD-Attribute wurden nicht ergänzt",
+                |snapshot| Ok::<_, ProjectKernelError>(complete_cad_attributes(snapshot)),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::CreateWalls { walls, chain } => ChangeDescription::new(
+                "Wände anlegen",
+                "Die Wände wurden nicht angelegt",
+                move |snapshot| create_walls(snapshot, walls, *chain),
+            ),
+            Self::AdjustWalls(adjust) => ChangeDescription::new(
+                "Anpassen",
+                "Die Wände wurden nicht angepasst",
+                move |snapshot| adjust_walls(snapshot, adjust),
+            ),
+            Self::ChangeAiAccess { entity_ids, access } => {
+                let (title, failure) = match access {
+                    AiAccess::Locked => (
+                        "Für KI sperren",
+                        "Die Bauteile wurden nicht für die KI gesperrt",
+                    ),
+                    AiAccess::Free => (
+                        "Für KI freigeben",
+                        "Die Bauteile wurden nicht für die KI freigegeben",
+                    ),
+                };
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    change_ai_access(snapshot, entity_ids, *access)
+                })
+                .exempt()
+            }
+        }
+    }
+}
+
+/// Whether the report `after` has an error that the report `before` lacks, compared by path
+/// and message.
+fn adds_errors(before: &ValidationReport, after: &ValidationReport) -> bool {
+    let key = |diagnostic: &ValidationDiagnostic| {
+        (
+            diagnostic.path().map(Path::to_path_buf),
+            diagnostic.message().to_string(),
+        )
+    };
+    let known = before
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(key)
+        .collect::<BTreeSet<_>>();
+    after
+        .diagnostics_of(ValidationSeverity::Error)
+        .any(|diagnostic| !known.contains(&key(diagnostic)))
+}

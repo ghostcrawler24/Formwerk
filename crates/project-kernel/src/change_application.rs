@@ -6,38 +6,32 @@
 //! accepts no change until its errors are fixed. Validation Warnings never block.
 //!
 //! Checking a change (Prüfen ohne Anwenden) is the same up to writing: it works on a state in
-//! memory and gives the state after it, on which the next change can be checked.
+//! memory and gives the state after it, on which the next change can be checked. What each
+//! kind of change does there, and what blocks it, is its description
+//! ([`ProjectChange::describe`], `change_description.rs`).
 
 use std::path::{Path, PathBuf};
 
-use crate::ai_access::{AiAccess, LockedForAi, change_ai_access, locked_for_ai};
-use crate::cad_attribute_change::{CadAttributeEdit, change_cad_attributes};
-use crate::cad_attributes::complete_cad_attributes;
+use crate::ai_access::{AiAccess, LockedForAi, locked_for_ai};
+use crate::cad_attribute_change::CadAttributeEdit;
+use crate::change_description::ChangeWork;
 use crate::change_summary::{ChangeEntry, change_summary};
 use crate::connection::WallConnections;
-use crate::corner_join::join_corners;
-use crate::corner_move::{CornerMove, move_corner};
-use crate::deletion::delete_objects;
+use crate::corner_move::CornerMove;
 use crate::layer_lock::locked_object_error;
-use crate::moving::move_objects;
-use crate::object_parameters::{ParameterSetting, change_object_parameters};
-use crate::project_settings::change_project_settings;
-use crate::reference_side_switch::switch_reference_sides;
-use crate::restoration::{restore_records, undo_and_redo};
-use crate::split_objects::split_objects;
-use crate::storey_change::{StoreyEntry, change_storeys};
-use crate::storey_move::move_to_storeys;
-use crate::transform::{ObjectTransform, transform_objects};
-use crate::wall_adjust::{WallAdjust, adjust_walls};
-use crate::wall_creation::{WallChain, create_wall, create_walls};
-use crate::wall_curve::{WallCurve, curve_wall};
-use crate::wall_offset::offset_wall;
-use crate::wall_split::{WallSplit, split_wall};
-use crate::wall_trim::{WallTrim, trim_wall};
+use crate::object_parameters::ParameterSetting;
+use crate::restoration::undo_and_redo;
+use crate::storey_change::StoreyEntry;
+use crate::transform::ObjectTransform;
+use crate::wall_adjust::WallAdjust;
+use crate::wall_creation::WallChain;
+use crate::wall_curve::WallCurve;
+use crate::wall_split::WallSplit;
+use crate::wall_trim::WallTrim;
 use crate::writing::write_changed_records;
 use crate::{
-    ProjectKernelError, ProjectSnapshot, RecordRestoration, ValidationDiagnostic, ValidationReport,
-    ValidationSeverity, load_project, validate_project,
+    ProjectKernelError, ProjectSnapshot, RecordRestoration, ValidationReport, load_project,
+    validate_project,
 };
 
 /// A change to a project, one variant per kind of change.
@@ -464,82 +458,27 @@ pub fn check_change(
     change: &ProjectChange,
     source: &ChangeSource,
 ) -> Result<ChangeCheck, ProjectKernelError> {
-    let (new_entity_ids, changed_records) = match change {
-        ProjectChange::CreateWall(wall) => create_wall(snapshot, wall),
-        ProjectChange::MoveObjects { entity_ids, offset } => {
-            move_objects(snapshot, entity_ids, *offset).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::MoveCorner(corner_move) => {
-            move_corner(snapshot, corner_move).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::SplitWall(split) => split_wall(snapshot, split),
-        ProjectChange::DeleteObjects(ids) => {
-            delete_objects(snapshot, ids).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::ChangeObjectParameters {
-            entity_ids,
-            settings,
-        } => change_object_parameters(snapshot, entity_ids, settings)
-            .map(|records| (Vec::new(), records)),
-        ProjectChange::ChangeProjectSettings(settings) => {
-            change_project_settings(snapshot, settings).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::ChangeCadAttributes(edits) => change_cad_attributes(snapshot, edits),
-        ProjectChange::JoinCorners(wall_ids) => {
-            join_corners(snapshot, wall_ids).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::ChangeStoreys(storeys) => change_storeys(snapshot, storeys),
-        ProjectChange::SwitchReferenceSides(wall_ids) => {
-            switch_reference_sides(snapshot, wall_ids).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::OffsetWall { wall_id, distance } => {
-            offset_wall(snapshot, wall_id, *distance).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::MoveToStoreys {
-            entity_ids,
-            storeys,
-            copy,
-        } => move_to_storeys(snapshot, entity_ids, storeys, *copy),
-        ProjectChange::TransformObjects(transform) => transform_objects(snapshot, transform),
-        ProjectChange::TrimWall(trim) => trim_wall(snapshot, trim),
-        ProjectChange::SplitObjects { entity_ids, line } => {
-            split_objects(snapshot, entity_ids, *line)
-        }
-        ProjectChange::CurveWall(curve) => {
-            curve_wall(snapshot, curve).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::RestoreRecords(restorations) => {
-            restore_records(snapshot, restorations).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::CompleteCadAttributes => Ok((Vec::new(), complete_cad_attributes(snapshot))),
-        ProjectChange::CreateWalls { walls, chain } => create_walls(snapshot, walls, *chain),
-        ProjectChange::AdjustWalls(adjust) => {
-            adjust_walls(snapshot, adjust).map(|records| (Vec::new(), records))
-        }
-        ProjectChange::ChangeAiAccess { entity_ids, access } => {
-            change_ai_access(snapshot, entity_ids, *access).map(|records| (Vec::new(), records))
-        }
-    }?;
+    let description = change.describe();
+    let ChangeWork {
+        new_entity_ids,
+        changed_records,
+    } = description.check(snapshot)?;
 
     let after = snapshot.with_changes(&changed_records);
     let report = validate_project(&after);
-    let blocked = match change {
-        ProjectChange::CompleteCadAttributes => adds_errors(&validate_project(snapshot), &report),
-        _ => !report.is_success(),
-    };
-    if blocked {
+    if description.blocks(snapshot, &report) {
         return Ok(ChangeCheck::blocked(report));
     }
 
     let entries = change_summary(snapshot, &after, &report).into_entries();
     match source {
         ChangeSource::User => {
-            if let Some(error) = locked_object_error(change, snapshot, &after, &entries) {
+            if let Some(error) = locked_object_error(&description, snapshot, &after, &entries) {
                 return Ok(ChangeCheck::blocked(report.with_error(error)));
             }
         }
         ChangeSource::Ai { allowed_once } => {
-            let locked = locked_for_ai(change, snapshot, &after, &entries, allowed_once);
+            let locked = locked_for_ai(&description, snapshot, &after, &entries, allowed_once);
             if !locked.is_empty() {
                 let (locked, errors): (Vec<_>, Vec<_>) = locked.into_iter().unzip();
                 let report = errors
@@ -565,22 +504,4 @@ pub fn check_change(
         },
         after: Some(after),
     })
-}
-
-/// Whether the report `after` has an error that the report `before` lacks, compared by path
-/// and message.
-fn adds_errors(before: &ValidationReport, after: &ValidationReport) -> bool {
-    let key = |diagnostic: &ValidationDiagnostic| {
-        (
-            diagnostic.path().map(Path::to_path_buf),
-            diagnostic.message().to_string(),
-        )
-    };
-    let known = before
-        .diagnostics_of(ValidationSeverity::Error)
-        .map(key)
-        .collect::<std::collections::BTreeSet<_>>();
-    after
-        .diagnostics_of(ValidationSeverity::Error)
-        .any(|diagnostic| !known.contains(&key(diagnostic)))
 }
