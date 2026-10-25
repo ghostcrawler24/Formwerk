@@ -41,13 +41,11 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import {
   chooseRightTab,
-  commandButton,
   measureReference,
   snapButton,
-  toolButton,
-  type ToolName,
 } from "./shellButtons";
 import { step } from "./step";
+import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, movePointer, readRecord, selectAt, tabTitles, typeOver, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -114,13 +112,12 @@ const INNER_ASSEMBLY = "Innenwand";
 /** The Undo Step of a change in the infobox: it changes the parameters of the wall. */
 const CHANGE_SETTINGS = "Einstellungen ändern";
 
-/** How long a check waits for the app to show the result of a change. */
-const WAIT_TIMEOUT_MS = 15_000;
-
 let temporary = "";
 let projectFolder = "";
 let app: DesktopApp | undefined;
 let passed = false;
+
+bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
 
 beforeAll(async () => {
   temporary = mkdtempSync(path.join(tmpdir(), "formwerk-e2e-m4l-"));
@@ -452,19 +449,6 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
   passed = true;
 });
 
-/** The window of the running app. */
-function browser(): WebdriverIO.Browser {
-  if (app === undefined) {
-    throw new Error("the app is not running");
-  }
-  return app.browser;
-}
-
-/** The titles of the tabs in the middle, from left to right. */
-async function tabTitles(): Promise<string[]> {
-  return browser().$$("button.shell-tab").map((tab) => tab.getText());
-}
-
 /** The floor plan of the Storey `storey`: the viewport, named by the title of its tab. */
 function floorPlan(storey: string): ChainablePromiseElement {
   return browser().$(`[role="img"][aria-label="Grundriss ${storey}"]`);
@@ -478,13 +462,6 @@ function panelToggle(label: string): ChainablePromiseElement {
 /** The length field `label` of the infobox in the topbar. */
 function infoboxField(label: string): ChainablePromiseElement {
   return browser().$(`[role="group"][aria-label="Infobox"] input[aria-label="${label}"]`);
-}
-
-/** Chooses the tool `label` in the toolbar at the left edge of the middle. */
-async function chooseTool(label: ToolName): Promise<void> {
-  const tool = toolButton(browser(), label);
-  await tool.click();
-  expect(await tool.getAttribute("aria-pressed")).toBe("true");
 }
 
 /** Opens the popup „Geschosse“ from the menu „Projekt“ of the topbar. */
@@ -501,53 +478,6 @@ async function selectInMiddle(plan: WebdriverIO.Element, entityId: string): Prom
   await selectAt(plan, undefined, entityId);
 }
 
-/**
- * Clicks `offset` px from the middle of `plan` (into the middle without one) with „Auswahl“
- * until the hint text shows `entityId`, the component selected.
- */
-async function selectAt(
-  plan: WebdriverIO.Element,
-  offset: { x: number; y: number } | undefined,
-  entityId: string,
-): Promise<void> {
-  const hint = browser().$(".statusbar-hint");
-  await browser().waitUntil(
-    async () => {
-      await plan.click(offset);
-      return (await hint.getText()) === entityId;
-    },
-    { timeoutMsg: `a click into the floor plan does not show ${entityId} in the status bar` },
-  );
-}
-
-/**
- * Moves the pointer without a click `offset` px from the middle of `plan`, and waits until
- * the coordinates in the status bar follow it (as in the demo of M3.2).
- */
-async function movePointer(plan: WebdriverIO.Element, offset: { x: number; y: number }): Promise<void> {
-  const shown = browser().$(".statusbar-coordinates");
-  const before = await shown.getText();
-  // A move one pixel aside first, so the status bar changes even at the same place.
-  await browser()
-    .action("pointer")
-    .move({ origin: plan, x: offset.x + 1, y: offset.y })
-    .pause(50)
-    .move({ origin: plan, x: offset.x, y: offset.y })
-    .perform();
-  let last = before;
-  let reads = 0;
-  await browser().waitUntil(
-    async () => {
-      const text = await shown.getText();
-      reads += 1;
-      const settled = text === last && (text !== before || reads > 2);
-      last = text;
-      return settled;
-    },
-    { interval: 100, timeoutMsg: "the status bar does not show where the pointer is" },
-  );
-}
-
 /** The coordinates of the pointer in the status bar, „x 1.00 m · y -2.00 m“, in metres. */
 async function coordinates(): Promise<{ x: number; y: number }> {
   const text = await browser().$(".statusbar-coordinates").getText();
@@ -556,21 +486,6 @@ async function coordinates(): Promise<{ x: number; y: number }> {
     throw new Error(`the status bar shows no coordinates but „${text}“`);
   }
   return { x: Number(match[1]), y: Number(match[2]) };
-}
-
-/** Waits until the hint texts beside the pointer (e.g. the snap marker) are just `text`. */
-async function expectSnapLabel(text: string): Promise<void> {
-  await expect
-    .poll(async () => browser().$$(".viewport-snap-label").map((label) => label.getText()), {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toEqual([text]);
-}
-
-async function expectHint(text: string): Promise<void> {
-  await expect
-    .poll(() => browser().$(".statusbar-hint").getText(), { timeout: WAIT_TIMEOUT_MS })
-    .toBe(text);
 }
 
 /** The value of the read-only field `name` of the tracker of „Messen“. */
@@ -611,52 +526,6 @@ function expectOnGrid(value: number): void {
   expect(Math.abs(lines - Math.round(lines)), `${value} on the grid`).toBeLessThan(1e-6);
 }
 
-/** Waits until the project has `count` walls, by the counter in `id-counters.json`. */
-async function expectWallCount(count: number): Promise<void> {
-  await expect
-    .poll(
-      () => {
-        try {
-          return readRecord<{ counters: Record<string, number> }>("id-counters.json").counters.wall;
-        } catch {
-          return undefined;
-        }
-      },
-      { timeout: WAIT_TIMEOUT_MS },
-    )
-    .toBe(count);
-}
-
-/**
- * Waits until „Rückgängig“ and „Wiederholen“ name the next Undo Steps `undo` and `redo`,
- * greyed out without one (as in the demo of M2).
- */
-async function expectHistory({ undo, redo }: { undo: string | null; redo: string | null }): Promise<void> {
-  const shown = async (label: string) => {
-    const button = commandButton(browser(), label);
-    const title = await button.getAttribute("title");
-    return (await button.isEnabled()) ? title : `${title}, greyed out`;
-  };
-  const expected = (label: string, next: string | null, keys: string) =>
-    next === null ? `${label} (${keys}), greyed out` : `${label}: ${next} (${keys})`;
-  await expect
-    .poll(async () => [await shown("Rückgängig"), await shown("Wiederholen")], {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toEqual([expected("Rückgängig", undo, "Strg+Z"), expected("Wiederholen", redo, "Strg+Shift+Z")]);
-}
-
-/**
- * Replaces the text of `field` with `text`, typed as a user does. `setValue` of WebdriverIO
- * does not replace the text of a filled field.
- */
-async function typeOver(field: ChainablePromiseElement, text: string): Promise<void> {
-  await field.click();
-  await browser().keys([Key.Ctrl, "a"]);
-  await browser().keys(text);
-  expect(await field.getValue()).toBe(text);
-}
-
 function wallFolder(): string {
   return path.join(projectFolder, "objects", WALL);
 }
@@ -677,16 +546,6 @@ function wallThickness(): number {
     .parameters.thickness;
 }
 
-interface WallRecord {
-  placement: { axis: [number, number, number][] };
-  parameters: Record<string, unknown>;
-}
-
-/** The file of the wall `entityId`, as JSON. */
-function wallRecord(entityId: string): WallRecord {
-  return readRecord<WallRecord>(path.join("objects", entityId, "object.json"));
-}
-
 /** The axis of the wall `entityId` from its file, start and end. */
 function axisOf(entityId: string): [number, number, number][] {
   return wallRecord(entityId).placement.axis;
@@ -701,9 +560,4 @@ function cadId(name: string): string {
     throw new Error(`cad/assemblies.json has no entry „${name}“`);
   }
   return entry.id;
-}
-
-/** The Project Record at `relativePath` in the project folder, as JSON. */
-function readRecord<T>(relativePath: string): T {
-  return JSON.parse(readFileSync(path.join(projectFolder, relativePath), "utf8")) as T;
 }

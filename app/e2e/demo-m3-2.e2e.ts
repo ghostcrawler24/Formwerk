@@ -17,8 +17,7 @@
  * As in the demos of M1 to M3.1, everything lives in a temporary folder.
  */
 
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -27,7 +26,8 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
-import { commandButton, snapButton, toolButton, type ToolName } from "./shellButtons";
+import { snapButton } from "./shellButtons";
+import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, folderContents, git, movePointer, readRecord, tabTitles, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-2";
@@ -76,13 +76,12 @@ const FOURTH_END = { x: -100, y: 150 };
 /** „Benutzerursprung setzen“ at the start of the second wall, clicked 2 px beside it. */
 const BESIDE_SECOND_START = { x: 52, y: -48 };
 
-/** How long a check waits for the app to show the result of a change. */
-const WAIT_TIMEOUT_MS = 15_000;
-
 let temporary = "";
 let projectFolder = "";
 let app: DesktopApp | undefined;
 let passed = false;
+
+bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
 
 beforeAll(async () => {
   temporary = mkdtempSync(path.join(tmpdir(), "formwerk-e2e-m3-2-"));
@@ -267,67 +266,9 @@ test("the demo of M3.2: a wall free without Shift, snapping only to points, with
   passed = true;
 });
 
-/** The window of the app. */
-function browser(): WebdriverIO.Browser {
-  if (app === undefined) {
-    throw new Error("the app is not running");
-  }
-  return app.browser;
-}
-
-/** The titles of the tabs in the middle, from left to right. */
-async function tabTitles(): Promise<string[]> {
-  return browser().$$("button.shell-tab").map((tab) => tab.getText());
-}
-
 /** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
 function floorPlan(): ChainablePromiseElement {
   return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
-}
-
-async function chooseTool(label: ToolName): Promise<void> {
-  const tool = toolButton(browser(), label);
-  await tool.click();
-  expect(await tool.getAttribute("aria-pressed")).toBe("true");
-}
-
-/**
- * Moves the pointer without a click `offset` px from the middle of `plan`, with the key
- * `hold` (Shift or Alt) held if given: then it stays held until {@link release}. The
- * coordinates in the status bar follow the pointer a moment later, so this waits until they
- * show the same twice (as in the demo of M3.1).
- */
-async function movePointer(
-  plan: WebdriverIO.Element,
-  offset: { x: number; y: number },
-  { hold }: { hold?: string } = {},
-): Promise<void> {
-  const coordinates = browser().$(".statusbar-coordinates");
-  const before = await coordinates.getText();
-  // A move one pixel aside first, so the status bar changes even at the same place.
-  const pointer = browser()
-    .action("pointer")
-    .move({ origin: plan, x: offset.x + 1, y: offset.y })
-    .pause(50)
-    .move({ origin: plan, x: offset.x, y: offset.y });
-  if (hold !== undefined) {
-    // Without releasing it, the key stays held for the moves after it.
-    await browser().action("key").down(hold).perform(true);
-  }
-  await pointer.perform(hold !== undefined);
-  // Back at the same place as before, they show the same again, after a moment.
-  let last = before;
-  let reads = 0;
-  await browser().waitUntil(
-    async () => {
-      const text = await coordinates.getText();
-      reads += 1;
-      const settled = text === last && (text !== before || reads > 2);
-      last = text;
-      return settled;
-    },
-    { interval: 100, timeoutMsg: "the status bar does not show where the pointer is" },
-  );
 }
 
 /**
@@ -373,70 +314,7 @@ async function expectLive(): Promise<{ length: number; angle: string }> {
   return { length: Number(match[1]), angle: match[2]! };
 }
 
-/**
- * Waits until the hint texts beside the pointer (snap marker or guide line) are just
- * `text`, or none for `null`.
- */
-async function expectSnapLabel(text: string | null): Promise<void> {
-  await expect
-    .poll(async () => browser().$$(".viewport-snap-label").map((label) => label.getText()), {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toEqual(text === null ? [] : [text]);
-}
-
-async function expectHint(text: string | RegExp): Promise<void> {
-  const poll = expect.poll(() => browser().$(".statusbar-hint").getText(), {
-    timeout: WAIT_TIMEOUT_MS,
-  });
-  await (typeof text === "string" ? poll.toBe(text) : poll.toMatch(text));
-}
-
-/**
- * Waits until „Rückgängig“ and „Wiederholen“ name the next Undo Steps `undo` and `redo`,
- * greyed out without one (as in the demo of M2).
- */
-async function expectHistory({ undo, redo }: { undo: string | null; redo: string | null }): Promise<void> {
-  const shown = async (label: string) => {
-    const button = commandButton(browser(), label);
-    const title = await button.getAttribute("title");
-    return (await button.isEnabled()) ? title : `${title}, greyed out`;
-  };
-  const expected = (label: string, next: string | null, keys: string) =>
-    next === null ? `${label} (${keys}), greyed out` : `${label}: ${next} (${keys})`;
-  await expect
-    .poll(async () => [await shown("Rückgängig"), await shown("Wiederholen")], {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toEqual([expected("Rückgängig", undo, "Strg+Z"), expected("Wiederholen", redo, "Strg+Shift+Z")]);
-}
-
-/** Waits until the project has `count` walls, by the counter in `id-counters.json`. */
-async function expectWallCount(count: number): Promise<void> {
-  await expect
-    .poll(
-      () => {
-        try {
-          return readRecord<{ counters: Record<string, number> }>("id-counters.json").counters.wall;
-        } catch {
-          return undefined;
-        }
-      },
-      { timeout: WAIT_TIMEOUT_MS },
-    )
-    .toBe(count);
-}
-
 type Point3 = [number, number, number];
-
-interface WallRecord {
-  placement: { axis: Point3[] };
-}
-
-/** The file of the wall `entityId`, as JSON. */
-function wallRecord(entityId: string): WallRecord {
-  return readRecord<WallRecord>(path.join("objects", entityId, "object.json"));
-}
 
 /** The direction of the axis of `wall`, counter-clockwise from +x, in degrees. */
 function directionDegrees(wall: WallRecord): number {
@@ -461,47 +339,4 @@ function expectPointCloseTo(point: Point3 | undefined, expected: Point3): void {
   point!.forEach((coordinate, index) =>
     expect(coordinate, `coordinate ${index} of ${JSON.stringify(point)}`).toBeCloseTo(expected[index]!, 6),
   );
-}
-
-/** Every file of the project folder outside `.git/`, by its path, with its contents. */
-function folderContents(): Record<string, string> {
-  const contents: Record<string, string> = {};
-  const walk = (relative: string) => {
-    for (const entry of readdirSync(path.join(projectFolder, relative), { withFileTypes: true })) {
-      const entryPath = path.join(relative, entry.name);
-      if (entry.isDirectory()) {
-        if (entryPath !== ".git") {
-          walk(entryPath);
-        }
-      } else {
-        contents[entryPath] = readFileSync(path.join(projectFolder, entryPath), "utf8");
-      }
-    }
-  };
-  walk("");
-  return contents;
-}
-
-/** Runs Git in the project folder, without the user's configuration, and returns what it prints. */
-function git(...args: string[]): string {
-  const result = spawnSync("git", ["-C", projectFolder, ...args], {
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: path.join(temporary, "gitconfig"),
-      GIT_CONFIG_NOSYSTEM: "1",
-    },
-  });
-  if (result.error !== undefined) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    throw new Error(`git ${args.join(" ")} failed (${result.status}): ${result.stderr.trim()}`);
-  }
-  return result.stdout;
-}
-
-/** The Project Record at `relativePath` in the project folder, as JSON. */
-function readRecord<T>(relativePath: string): T {
-  return JSON.parse(readFileSync(path.join(projectFolder, relativePath), "utf8")) as T;
 }

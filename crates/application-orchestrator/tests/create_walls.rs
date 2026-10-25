@@ -4,20 +4,7 @@
 use application_orchestrator::{ChangeStatus, NewWall, WallChain};
 
 mod support;
-use support::{ProjectFixture, UserDataFolder, orchestrator};
-
-fn wall_from(start: [f64; 2], end: [f64; 2]) -> NewWall {
-    NewWall {
-        base_storey: "storey-ground".to_string(),
-        start,
-        end,
-        parameters: vec![
-            application_orchestrator::ParameterSetting::number("height", 2.8),
-            application_orchestrator::ParameterSetting::number("thickness", 0.24),
-        ],
-        connections: Default::default(),
-    }
-}
+use support::{ProjectFixture, UserDataFolder, orchestrator, wall_from};
 
 /// The four walls of a rectangle from (0, 0) to (5, 4), counter-clockwise.
 fn rectangle() -> Vec<NewWall> {

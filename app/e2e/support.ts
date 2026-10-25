@@ -1,0 +1,287 @@
+/**
+ * The helpers the end-to-end demos share (ADR 0001, Seam D, #241): choose a tool, select at
+ * a point, check the hint, move the pointer, type over a field, read the state of the
+ * project. Each demo used to carry its own copies.
+ *
+ * A demo keeps the running app and its folders in module variables of its own and hands
+ * them over once with {@link bindDemo}; the helpers read them through the accessors, so they
+ * see the app running now, also after a restart.
+ */
+
+import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { expect } from "vitest";
+import { Key, type ChainablePromiseElement } from "webdriverio";
+
+import type { DesktopApp } from "./desktopApp";
+import { commandButton, toolButton, type ToolName } from "./shellButtons";
+
+/** How long a helper waits until the app shows what the demo expects. */
+export const WAIT_TIMEOUT_MS = 15_000;
+
+/** What a demo hands over: where its app, its project folder and its temporary folder are now. */
+export interface DemoBinding {
+  readonly app: () => DesktopApp | undefined;
+  readonly projectFolder: () => string;
+  readonly temporary: () => string;
+}
+
+let binding: DemoBinding | undefined;
+
+/** Hands the state of the demo to the helpers; call it once at the top of the demo file. */
+export function bindDemo(demo: DemoBinding): void {
+  binding = demo;
+}
+
+function bound(): DemoBinding {
+  if (binding === undefined) {
+    throw new Error("the demo is not bound to the support: call bindDemo first");
+  }
+  return binding;
+}
+
+/** The window of the app running now. */
+export function browser(): WebdriverIO.Browser {
+  const app = bound().app();
+  if (app === undefined) {
+    throw new Error("the app is not running");
+  }
+  return app.browser;
+}
+
+/** The titles of the tabs in the middle, from left to right. */
+export async function tabTitles(): Promise<string[]> {
+  return browser().$$("button.shell-tab").map((tab) => tab.getText());
+}
+
+/** Chooses the tool `label` in the toolbar at the left edge of the middle. */
+export async function chooseTool(label: ToolName): Promise<void> {
+  const tool = toolButton(browser(), label);
+  await tool.click();
+  expect(await tool.getAttribute("aria-pressed")).toBe("true");
+}
+
+/**
+ * Clicks `offset` px from the middle of `plan` (into the middle without one) with „Auswahl“
+ * until the hint text shows `entityId`, the component selected: the new scene comes from the
+ * backend a moment after a change.
+ */
+export async function selectAt(
+  plan: WebdriverIO.Element,
+  offset: { x: number; y: number } | undefined,
+  entityId: string,
+): Promise<void> {
+  const hint = browser().$(".statusbar-hint");
+  await browser().waitUntil(
+    async () => {
+      await plan.click(offset);
+      return (await hint.getText()) === entityId;
+    },
+    { timeoutMsg: `a click into the floor plan does not show ${entityId} in the status bar` },
+  );
+}
+
+/** Waits until the hint text of the status bar is `text`, or matches it. */
+export async function expectHint(text: string | RegExp): Promise<void> {
+  const poll = expect.poll(() => browser().$(".statusbar-hint").getText(), {
+    timeout: WAIT_TIMEOUT_MS,
+  });
+  await (typeof text === "string" ? poll.toBe(text) : poll.toMatch(text));
+}
+
+/**
+ * Waits until the hint texts beside the pointer (snap marker or guide line) are just
+ * `text`, or none for `null`.
+ */
+export async function expectSnapLabel(text: string | null): Promise<void> {
+  await expect
+    .poll(async () => browser().$$(".viewport-snap-label").map((label) => label.getText()), {
+      timeout: WAIT_TIMEOUT_MS,
+    })
+    .toEqual(text === null ? [] : [text]);
+}
+
+/**
+ * Waits until „Rückgängig“ and „Wiederholen“ name the next Undo Steps `undo` and `redo`,
+ * greyed out without one: their titles, e.g. „Rückgängig: Löschen (Strg+Z)“, and „greyed
+ * out“ after the title of one that is.
+ */
+export async function expectHistory({
+  undo,
+  redo,
+}: {
+  undo: string | null;
+  redo: string | null;
+}): Promise<void> {
+  const shown = async (label: string) => {
+    const button = commandButton(browser(), label);
+    const title = await button.getAttribute("title");
+    return (await button.isEnabled()) ? title : `${title}, greyed out`;
+  };
+  const expected = (label: string, next: string | null, keys: string) =>
+    next === null ? `${label} (${keys}), greyed out` : `${label}: ${next} (${keys})`;
+  await expect
+    .poll(async () => [await shown("Rückgängig"), await shown("Wiederholen")], {
+      timeout: WAIT_TIMEOUT_MS,
+    })
+    .toEqual([expected("Rückgängig", undo, "Strg+Z"), expected("Wiederholen", redo, "Strg+Shift+Z")]);
+}
+
+/**
+ * Replaces the text of `field` with `text`, typed as a user does. `setValue` of WebdriverIO
+ * does not replace the text of a filled field.
+ */
+export async function typeOver(field: ChainablePromiseElement, text: string): Promise<void> {
+  await field.click();
+  await browser().keys([Key.Ctrl, "a"]);
+  await browser().keys(text);
+  expect(await field.getValue()).toBe(text);
+}
+
+/**
+ * Moves the pointer without a click `offset` px from the middle of `plan`, with the key
+ * `hold` (Shift or Alt) held if given: then it stays held for the moves after it. The
+ * coordinates in the status bar follow the pointer a moment later, so this waits until they
+ * show the same twice.
+ */
+export async function movePointer(
+  plan: WebdriverIO.Element,
+  offset: { x: number; y: number },
+  { hold }: { hold?: string } = {},
+): Promise<void> {
+  const coordinates = browser().$(".statusbar-coordinates");
+  const before = await coordinates.getText();
+  // A move one pixel aside first, so the status bar changes even at the same place.
+  const pointer = browser()
+    .action("pointer")
+    .move({ origin: plan, x: offset.x + 1, y: offset.y })
+    .pause(50)
+    .move({ origin: plan, x: offset.x, y: offset.y });
+  if (hold !== undefined) {
+    // Without releasing it, the key stays held for the moves after it.
+    await browser().action("key").down(hold).perform(true);
+  }
+  await pointer.perform(hold !== undefined);
+  // Back at the same place as before, they show the same again, after a moment.
+  let last = before;
+  let reads = 0;
+  await browser().waitUntil(
+    async () => {
+      const text = await coordinates.getText();
+      reads += 1;
+      const settled = text === last && (text !== before || reads > 2);
+      last = text;
+      return settled;
+    },
+    { interval: 100, timeoutMsg: "the status bar does not show where the pointer is" },
+  );
+}
+
+/** Waits until the project has `count` walls, by the counter in `id-counters.json`. */
+export async function expectWallCount(count: number): Promise<void> {
+  await expect
+    .poll(
+      () => {
+        try {
+          return readRecord<{ counters: Record<string, number> }>("id-counters.json").counters.wall;
+        } catch {
+          return undefined;
+        }
+      },
+      { timeout: WAIT_TIMEOUT_MS },
+    )
+    .toBe(count);
+}
+
+/**
+ * The state of the open project as the backend of the app gives it to the UI, which shows
+ * its scenes in the floor plan and the tab 3D: the operation `project_state` behind
+ * `BackendClient.projectState`, called in the window of the app. `State` names the parts
+ * the demo reads.
+ */
+export async function projectState<State>(): Promise<State> {
+  return browser().execute(() => {
+    const internals = (window as unknown as {
+      __TAURI_INTERNALS__: { invoke: (command: string) => Promise<unknown> };
+    }).__TAURI_INTERNALS__;
+    return internals.invoke("project_state");
+  }) as Promise<State>;
+}
+
+/** The Project Record at `relativePath` in the project folder, as JSON. */
+export function readRecord<T>(relativePath: string): T {
+  return JSON.parse(readFileSync(path.join(bound().projectFolder(), relativePath), "utf8")) as T;
+}
+
+/** Where a wall end is connected to. */
+export interface WallEndRef {
+  wallRef: string;
+  end: "start" | "end" | "body";
+}
+
+/** The parts of the `object.json` of a wall the demos read. */
+export interface WallRecord {
+  layerRef?: string;
+  references: { connections?: { start?: WallEndRef[]; end?: WallEndRef[] } };
+  placement: { axis: [number, number, number][]; arcAngle?: number };
+  parameters: Record<string, unknown>;
+}
+
+/** The file of the wall `entityId`, as JSON. */
+export function wallRecord(entityId: string): WallRecord {
+  return readRecord<WallRecord>(path.join("objects", entityId, "object.json"));
+}
+
+/** The axis of the wall `entityId` from its file, start and end, as points in plan. */
+export function axisOf(entityId: string): [number, number][] {
+  return axisInPlan(wallRecord(entityId));
+}
+
+/** The axis of `wall` as points in plan, without the height. */
+export function axisInPlan(wall: Pick<WallRecord, "placement">): [number, number][] {
+  return wall.placement.axis.map(([x, y]) => [x, y]);
+}
+
+/** Every file of the project folder outside `.git/`, by its path, with its contents. */
+export function folderContents(): Record<string, string> {
+  const projectFolder = bound().projectFolder();
+  const contents: Record<string, string> = {};
+  const walk = (relative: string) => {
+    for (const entry of readdirSync(path.join(projectFolder, relative), { withFileTypes: true })) {
+      const entryPath = path.join(relative, entry.name);
+      if (entry.isDirectory()) {
+        if (entryPath !== ".git") {
+          walk(entryPath);
+        }
+      } else {
+        contents[entryPath] = readFileSync(path.join(projectFolder, entryPath), "utf8");
+      }
+    }
+  };
+  walk("");
+  return contents;
+}
+
+/**
+ * Runs Git in the project folder, without the user's configuration, and returns what it
+ * prints; fails with Git's message if Git fails, e.g. `git log` without any commit.
+ */
+export function git(...args: string[]): string {
+  const result = spawnSync("git", ["-C", bound().projectFolder(), ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: path.join(bound().temporary(), "gitconfig"),
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
+  });
+  if (result.error !== undefined) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    throw new Error(`git ${args.join(" ")} failed (${result.status}): ${result.stderr.trim()}`);
+  }
+  return result.stdout;
+}

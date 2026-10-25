@@ -22,7 +22,7 @@
  * As in the other demos, everything lives in a temporary folder.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -30,8 +30,9 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { chooseRightTab, commandButton, panelSwitch, toolButton, type ToolName } from "./shellButtons";
+import { chooseRightTab, panelSwitch, toolButton } from "./shellButtons";
 import { step } from "./step";
+import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectWallCount, movePointer, readRecord, selectAt, typeOver, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-3";
@@ -85,9 +86,6 @@ const INNER_ASSEMBLY = "Innenwand";
 /** The Kriterien-Set of the demo. */
 const SET_NAME = "Aufbau Außenwand";
 
-/** How long a check waits for the app to show the result of a change. */
-const WAIT_TIMEOUT_MS = 15_000;
-
 /** A point in plan, x and y in metres. */
 type Point = readonly [number, number];
 
@@ -95,6 +93,8 @@ let temporary = "";
 let projectFolder = "";
 let app: DesktopApp | undefined;
 let passed = false;
+
+bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
 
 beforeAll(async () => {
   temporary = mkdtempSync(path.join(tmpdir(), "formwerk-e2e-m3-3-"));
@@ -397,44 +397,9 @@ test("the demo of M3.3: a wall turned by 90° with Strg+E, copied three times 3 
   passed = true;
 });
 
-/** The window of the running app. */
-function browser(): WebdriverIO.Browser {
-  if (app === undefined) {
-    throw new Error("the app is not running");
-  }
-  return app.browser;
-}
-
 /** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
 function floorPlan(): ChainablePromiseElement {
   return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
-}
-
-/** Chooses the tool `label` in the toolbar at the left edge of the middle. */
-async function chooseTool(label: ToolName): Promise<void> {
-  const tool = toolButton(browser(), label);
-  await tool.click();
-  expect(await tool.getAttribute("aria-pressed")).toBe("true");
-}
-
-/**
- * Clicks `offset` px from the middle of `plan` with „Auswahl“ until the hint text shows
- * `entityId`, the component selected: the new scene comes from the backend a moment after a
- * change.
- */
-async function selectAt(
-  plan: WebdriverIO.Element,
-  offset: { x: number; y: number },
-  entityId: string,
-): Promise<void> {
-  const hint = browser().$(".statusbar-hint");
-  await browser().waitUntil(
-    async () => {
-      await plan.click(offset);
-      return (await hint.getText()) === entityId;
-    },
-    { timeoutMsg: `a click into the floor plan does not show ${entityId} in the status bar` },
-  );
 }
 
 /** Clicks `offset` px from the middle of `plan` with Shift held. */
@@ -449,34 +414,6 @@ async function shiftClick(plan: WebdriverIO.Element, offset: { x: number; y: num
   await browser().action("key").up(Key.Shift).perform();
 }
 
-/**
- * Moves the pointer without a click `offset` px from the middle of `plan`, and waits until
- * the coordinates in the status bar follow it (as in the demo of M3.2).
- */
-async function movePointer(plan: WebdriverIO.Element, offset: { x: number; y: number }): Promise<void> {
-  const shown = browser().$(".statusbar-coordinates");
-  const before = await shown.getText();
-  // A move one pixel aside first, so the status bar changes even at the same place.
-  await browser()
-    .action("pointer")
-    .move({ origin: plan, x: offset.x + 1, y: offset.y })
-    .pause(50)
-    .move({ origin: plan, x: offset.x, y: offset.y })
-    .perform();
-  let last = before;
-  let reads = 0;
-  await browser().waitUntil(
-    async () => {
-      const text = await shown.getText();
-      reads += 1;
-      const settled = text === last && (text !== before || reads > 2);
-      last = text;
-      return settled;
-    },
-    { interval: 100, timeoutMsg: "the status bar does not show where the pointer is" },
-  );
-}
-
 /** The field `name` of the tracker, the Eingabefeld am Zeiger. */
 function trackerField(name: string): ChainablePromiseElement {
   return browser().$(`.pointer-input input[aria-label="${name}"]`);
@@ -485,16 +422,6 @@ function trackerField(name: string): ChainablePromiseElement {
 /** The radio button `label` of `dialog`. */
 function radio(dialog: ChainablePromiseElement, label: string): ChainablePromiseElement {
   return dialog.$(`label=${label}`).$('input[type="radio"]');
-}
-
-/** Waits until the hint text of the status bar is `text`, or matches it. */
-async function expectHint(text: string | RegExp): Promise<void> {
-  const hint = () => browser().$(".statusbar-hint").getText();
-  if (typeof text === "string") {
-    await expect.poll(hint, { timeout: WAIT_TIMEOUT_MS }).toBe(text);
-  } else {
-    await expect.poll(hint, { timeout: WAIT_TIMEOUT_MS }).toMatch(text);
-  }
 }
 
 /** The panel „Suchen & Auswählen“ in the right panel. */
@@ -526,52 +453,6 @@ async function shownRows(): Promise<string[][]> {
   );
 }
 
-/**
- * Waits until „Rückgängig“ and „Wiederholen“ name the next Undo Steps `undo` and `redo`,
- * greyed out without one (as in the demo of M2).
- */
-async function expectHistory({ undo, redo }: { undo: string | null; redo: string | null }): Promise<void> {
-  const shown = async (label: string) => {
-    const button = commandButton(browser(), label);
-    const title = await button.getAttribute("title");
-    return (await button.isEnabled()) ? title : `${title}, greyed out`;
-  };
-  const expected = (label: string, next: string | null, keys: string) =>
-    next === null ? `${label} (${keys}), greyed out` : `${label}: ${next} (${keys})`;
-  await expect
-    .poll(async () => [await shown("Rückgängig"), await shown("Wiederholen")], {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toEqual([expected("Rückgängig", undo, "Strg+Z"), expected("Wiederholen", redo, "Strg+Shift+Z")]);
-}
-
-/**
- * Replaces the text of `field` with `text`, typed as a user does. `setValue` of WebdriverIO
- * does not replace the text of a filled field.
- */
-async function typeOver(field: ChainablePromiseElement, text: string): Promise<void> {
-  await field.click();
-  await browser().keys([Key.Ctrl, "a"]);
-  await browser().keys(text);
-  expect(await field.getValue()).toBe(text);
-}
-
-/** Waits until the project has `count` walls, by the counter in `id-counters.json`. */
-async function expectWallCount(count: number): Promise<void> {
-  await expect
-    .poll(
-      () => {
-        try {
-          return readRecord<{ counters: Record<string, number> }>("id-counters.json").counters.wall;
-        } catch {
-          return undefined;
-        }
-      },
-      { timeout: WAIT_TIMEOUT_MS },
-    )
-    .toBe(count);
-}
-
 /** `actual` and `expected` are the same point up to rounding (1e-9 m). */
 function expectPointCloseTo(actual: readonly number[] | undefined, expected: Point): void {
   expectPointNear(actual, expected, 1e-9);
@@ -583,27 +464,6 @@ function expectPointNear(actual: readonly number[] | undefined, expected: Point,
   const [x, y] = actual!;
   expect(Math.abs(x! - expected[0]), `x of (${x}, ${y}) near ${expected[0]}`).toBeLessThanOrEqual(tolerance);
   expect(Math.abs(y! - expected[1]), `y of (${x}, ${y}) near ${expected[1]}`).toBeLessThanOrEqual(tolerance);
-}
-
-interface WallEndRef {
-  wallRef: string;
-  end: "start" | "end" | "body";
-}
-
-interface WallRecord {
-  references: { connections?: { start?: WallEndRef[]; end?: WallEndRef[] } };
-  placement: { axis: [number, number, number][] };
-  parameters: Record<string, unknown>;
-}
-
-/** The file of the wall `entityId`, as JSON. */
-function wallRecord(entityId: string): WallRecord {
-  return readRecord<WallRecord>(path.join("objects", entityId, "object.json"));
-}
-
-/** The axis of the wall `entityId` from its file, start and end, as points in plan. */
-function axisOf(entityId: string): Point[] {
-  return wallRecord(entityId).placement.axis.map(([x, y]) => [x, y] as const);
 }
 
 /** `references.connections` of the wall `entityId`, from its file. */
@@ -664,9 +524,4 @@ async function selectByCriteria(criteria: Criterion[], storey: string): Promise<
     criteria,
     storey,
   ) as Promise<string[]>;
-}
-
-/** The Project Record at `relativePath` in the project folder, as JSON. */
-function readRecord<T>(relativePath: string): T {
-  return JSON.parse(readFileSync(path.join(projectFolder, relativePath), "utf8")) as T;
 }

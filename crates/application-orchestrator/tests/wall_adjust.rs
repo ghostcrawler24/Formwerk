@@ -3,12 +3,11 @@
 //! names the walls parallel to the target in the notice and reloads the scenes.
 
 use application_orchestrator::{
-    ChangeOperation, ChangeStatus, NewWall, ProjectState, SceneWall, WallAdjust, WallEnd,
-    WallEndRef,
+    ChangeOperation, ChangeStatus, ProjectState, SceneWall, WallAdjust, WallEnd, WallEndRef,
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, wall_from};
 
 fn wall_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneWall {
     state
@@ -17,20 +16,6 @@ fn wall_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneWall {
         .flat_map(|scene| &scene.walls)
         .find(|wall| wall.entity_id == entity_id)
         .unwrap_or_else(|| panic!("no wall {entity_id}"))
-}
-
-/// A straight wall on the ground Storey from `start` to `end`, connected to nothing.
-fn new_wall(start: [f64; 2], end: [f64; 2]) -> NewWall {
-    NewWall {
-        base_storey: "storey-ground".to_string(),
-        start,
-        end,
-        parameters: vec![
-            application_orchestrator::ParameterSetting::number("height", 2.8),
-            application_orchestrator::ParameterSetting::number("thickness", 0.24),
-        ],
-        connections: Default::default(),
-    }
 }
 
 fn adjust(wall_ids: &[&str], target_wall: &str) -> WallAdjust {
@@ -49,10 +34,10 @@ fn walls_adjusted_to_a_facade_are_the_undo_step_anpassen_and_the_parallel_one_is
     // wall-001 runs on the ground Storey from (0, 0) to (4, 0); wall-004 stops 1 m short of
     // it, wall-005 runs parallel to it.
     orchestrator
-        .create_wall(&new_wall([2.0, 3.0], [2.0, 1.0]))
+        .create_wall(&wall_from([2.0, 3.0], [2.0, 1.0]))
         .unwrap();
     let drawn = orchestrator
-        .create_wall(&new_wall([1.0, 2.0], [3.0, 2.0]))
+        .create_wall(&wall_from([1.0, 2.0], [3.0, 2.0]))
         .unwrap();
     assert_eq!(drawn.status, ChangeStatus::Accepted, "{:?}", drawn.message);
 
@@ -128,7 +113,7 @@ fn the_target_among_the_walls_is_an_error_with_the_kernels_text_and_no_undo_step
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
     orchestrator
-        .create_wall(&new_wall([2.0, 3.0], [2.0, 1.0]))
+        .create_wall(&wall_from([2.0, 3.0], [2.0, 1.0]))
         .unwrap();
     let opened = orchestrator.project_state().unwrap();
 

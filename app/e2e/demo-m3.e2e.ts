@@ -24,19 +24,20 @@
  * As in the demos of M1 and M2, everything lives in a temporary folder.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { Key, type ChainablePromiseElement } from "webdriverio";
+import { type ChainablePromiseElement } from "webdriverio";
 
 /** An element, found or still being looked up. */
 type AnyElement = ChainablePromiseElement | WebdriverIO.Element;
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
-import { commandButton, panelSwitch, titleBar, toolButton, type ToolName } from "./shellButtons";
+import { panelSwitch, titleBar, toolButton } from "./shellButtons";
+import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, expectHint, expectHistory, projectState, readRecord, tabTitles, typeOver, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3";
@@ -84,13 +85,12 @@ const L_AREA = 4.17 * 0.36 + 0.36 * 2.81;
  */
 const MOVED_AXIS_Y = 0.175;
 
-/** How long a check waits for the app to show the result of a change. */
-const WAIT_TIMEOUT_MS = 15_000;
-
 let temporary = "";
 let projectFolder = "";
 let app: DesktopApp | undefined;
 let passed = false;
+
+bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
 
 /**
  * Where the first click lands relative to x = -2 m, y = 0: the middle of the plan lies at
@@ -207,7 +207,7 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
 
   await step("the floor plan gets one cut polygon per layer of each wall, which fill the L with the corner cut", async () => {
     await floorPlan().waitForDisplayed();
-    const scene = (await projectState()).scenes[0]!;
+    const scene = (await projectState<ProjectState>()).scenes[0]!;
     for (const wall of [FIRST_WALL, SECOND_WALL]) {
       const polygons = scene.cutPolygons.filter((polygon) => polygon.entityId === wall);
       expect(
@@ -239,7 +239,7 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
     const view = browser().$('[role="img"][aria-label="3D"]');
     await view.waitForDisplayed();
     expect(await view.$("canvas").isExisting()).toBe(true);
-    const meshes = (await projectState()).allStoreysScene.meshes;
+    const meshes = (await projectState<ProjectState>()).allStoreysScene.meshes;
     for (const wall of [FIRST_WALL, SECOND_WALL]) {
       const layers = meshes.filter((mesh) => mesh.entityId === wall);
       expect(
@@ -267,28 +267,9 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
   passed = true;
 });
 
-/** The window of the app. */
-function browser(): WebdriverIO.Browser {
-  if (app === undefined) {
-    throw new Error("the app is not running");
-  }
-  return app.browser;
-}
-
-/** The titles of the tabs in the middle, from left to right. */
-async function tabTitles(): Promise<string[]> {
-  return browser().$$("button.shell-tab").map((tab) => tab.getText());
-}
-
 /** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
 function floorPlan(): ChainablePromiseElement {
   return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
-}
-
-async function chooseTool(label: ToolName): Promise<void> {
-  const tool = toolButton(browser(), label);
-  await tool.click();
-  expect(await tool.getAttribute("aria-pressed")).toBe("true");
 }
 
 /** The open dialog titled `title`, once its fields are there. */
@@ -312,16 +293,6 @@ async function chooseText(dialog: AnyElement, label: string, text: string): Prom
   const field = dialog.$(`select[aria-label="${label}"]`);
   await field.selectByVisibleText(text);
   expect(await field.$("option:checked").getText()).toBe(text);
-}
-
-/**
- * Replaces the text of `field` with `text`, typed as a user does (as in the demo of M2).
- */
-async function typeOver(field: ChainablePromiseElement,text: string): Promise<void> {
-  await field.click();
-  await browser().keys([Key.Ctrl, "a"]);
-  await browser().keys(text);
-  expect(await field.getValue()).toBe(text);
 }
 
 /** The length field `label` of the infobox. */
@@ -395,31 +366,6 @@ async function doubleClick(plan: AnyElement, offset: { x: number; y: number }): 
     .perform();
 }
 
-async function expectHint(text: string): Promise<void> {
-  await expect
-    .poll(() => browser().$(".statusbar-hint").getText(), { timeout: WAIT_TIMEOUT_MS })
-    .toBe(text);
-}
-
-/**
- * Waits until „Rückgängig“ and „Wiederholen“ name the next Undo Steps `undo` and `redo`,
- * greyed out without one (as in the demo of M2).
- */
-async function expectHistory({ undo, redo }: { undo: string | null; redo: string | null }): Promise<void> {
-  const shown = async (label: string) => {
-    const button = commandButton(browser(), label);
-    const title = await button.getAttribute("title");
-    return (await button.isEnabled()) ? title : `${title}, greyed out`;
-  };
-  const expected = (label: string, next: string | null, keys: string) =>
-    next === null ? `${label} (${keys}), greyed out` : `${label}: ${next} (${keys})`;
-  await expect
-    .poll(async () => [await shown("Rückgängig"), await shown("Wiederholen")], {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toEqual([expected("Rückgängig", undo, "Strg+Z"), expected("Wiederholen", redo, "Strg+Shift+Z")]);
-}
-
 type Point = [number, number];
 
 interface CutPolygon {
@@ -441,20 +387,6 @@ interface ProjectState {
   allStoreysScene: { meshes: Mesh[] };
 }
 
-/**
- * The state of the open project as the backend of the app gives it to the UI, which shows
- * its scenes in the floor plan and the tab 3D: the operation `project_state` behind
- * `BackendClient.projectState`, called in the window of the app.
- */
-async function projectState(): Promise<ProjectState> {
-  return browser().execute(() => {
-    const internals = (window as unknown as {
-      __TAURI_INTERNALS__: { invoke: (command: string) => Promise<unknown> };
-    }).__TAURI_INTERNALS__;
-    return internals.invoke("project_state");
-  }) as Promise<ProjectState>;
-}
-
 /** The area of the closed polygon `points` (shoelace). */
 function polygonArea(points: readonly Point[]): number {
   let twice = 0;
@@ -463,23 +395,6 @@ function polygonArea(points: readonly Point[]): number {
     twice += x * nextY - nextX * y;
   });
   return Math.abs(twice) / 2;
-}
-
-interface WallEndRef {
-  wallRef: string;
-  end: "start" | "end";
-}
-
-interface WallRecord {
-  layerRef?: string;
-  references: { connections?: { start?: WallEndRef[]; end?: WallEndRef[] } };
-  placement: { axis: [number, number, number][] };
-  parameters: Record<string, unknown>;
-}
-
-/** The file of the wall `entityId`, as JSON. */
-function wallRecord(entityId: string): WallRecord {
-  return readRecord<WallRecord>(path.join("objects", entityId, "object.json"));
 }
 
 interface CadFile {
@@ -534,9 +449,4 @@ function expectAxisCloseTo(axis: [number, number, number][], expected: Point[]):
       ),
     ),
   );
-}
-
-/** The Project Record at `relativePath` in the project folder, as JSON. */
-function readRecord<T>(relativePath: string): T {
-  return JSON.parse(readFileSync(path.join(projectFolder, relativePath), "utf8")) as T;
 }
