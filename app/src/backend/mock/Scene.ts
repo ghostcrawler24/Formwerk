@@ -1,0 +1,453 @@
+/*
+ * The scenes of the mock: the project, the scene of a Storey and the display mesh of a wall
+ * as the core sends them, the floor plan as the mock cuts it, and the state of the open
+ * project derived for an answer (hidden, locked and wireframe Layers, Line Types and the Pen
+ * Set of the floor plan).
+ */
+
+import type {
+  AllStoreysScene,
+  ParameterSetting,
+  ProjectState,
+  SceneMesh,
+  SceneSurface,
+  SceneWall,
+  StoreyScene,
+} from "../BackendClient";
+import type { Point } from "../../plan/Plane";
+import { footprint } from "../../plan/WallPlan";
+import { withAiAccess } from "../MockComponents";
+import type { MockProjectState } from "./MockProject";
+import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
+import { wallParameters, wallsOnLayers } from "./WallParameters";
+
+/**
+ * The state of a valid project named `name` in `folder`, with the one Storey of a new
+ * project and nothing on it, for the folders of the mock.
+ */
+export function mockProject(folder: string, name: string): ProjectState {
+  return {
+    folder,
+    name,
+    units: { ...MOCK_DEFAULT_UNITS },
+    storeys: [{ id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 }],
+    diagnostics: [],
+    geometryHints: [],
+    scenes: [mockStoreyScene("storey-ground")],
+    allStoreysScene: { meshes: [], surfaces: [] },
+    undo: null,
+    undoSteps: [],
+    redo: null,
+  };
+}
+
+/**
+ * The scene of all Storeys with the scenes `scenes`, as the core sends it: their meshes one
+ * Storey after the other, and the Surfaces they use, each once, in the order of first use.
+ * The mock answers every call with it (the core orders the meshes by the project's 3D
+ * Objects instead).
+ */
+export function mockAllStoreysScene(scenes: readonly StoreyScene[]): AllStoreysScene {
+  const surfaces = new Map<string, SceneSurface>();
+  for (const surface of scenes.flatMap((scene) => scene.surfaces)) {
+    if (!surfaces.has(surface.id)) {
+      surfaces.set(surface.id, surface);
+    }
+  }
+  const meshes = scenes.flatMap((scene) => scene.meshes);
+  const used = [...new Set(meshes.flatMap((mesh) => mesh.surfaceId ?? []))];
+  return { meshes, surfaces: used.flatMap((id) => surfaces.get(id) ?? []) };
+}
+
+/** The measures of a wall for {@link mockWallMesh}, in metres. */
+export interface MockWallMeasures {
+  /** Default 0.24, like the wall tool. */
+  thickness?: number;
+  /** Default 2.80, like the wall tool. */
+  height?: number;
+  /** Height of the axis, the elevation of its Storey; default 0. */
+  elevation?: number;
+  /**
+   * Where the axis, the reference line, lies, from the left long face; default in the middle,
+   * like the wall tool.
+   */
+  referenceOffset?: number;
+  /** Central angle of the arc of the axis in degrees, positive bulging left; default 0. */
+  arcAngle?: number;
+}
+
+/** A straight wall of a scene of the mock, from `start` to `end`, without connections. */
+export interface MockWall {
+  entityId: string;
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+  measures?: MockWallMeasures;
+}
+
+/**
+ * The scene of the Storey `storeyId` with `walls`, as the core sends it: the display mesh
+ * (see {@link mockWallMesh}) and the wall data (see {@link mockSceneWall}) of each, and the
+ * floor plan as the mock cuts it (see {@link withMockPlan}).
+ */
+export function mockStoreyScene(storeyId: string, walls: readonly MockWall[] = []): StoreyScene {
+  return withMockPlan({
+    storeyId,
+    meshes: walls.map(({ entityId, start, end, measures }) =>
+      mockWallMesh(entityId, start, end, measures),
+    ),
+    surfaces: [],
+    ...MOCK_EMPTY_PLAN,
+    walls: walls.map(({ entityId, start, end, measures }) =>
+      mockSceneWall(entityId, start, end, measures),
+    ),
+  });
+}
+
+/** The data of a straight wall from `start` to `end` without connections, as the core sends it. */
+export function mockSceneWall(
+  entityId: string,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  {
+    thickness = 0.24,
+    height = 2.8,
+    referenceOffset = thickness / 2,
+    arcAngle = 0,
+  }: MockWallMeasures = {},
+): SceneWall {
+  return {
+    entityId,
+    axis: [
+      [start.x, start.y],
+      [end.x, end.y],
+    ],
+    arcAngle,
+    thickness,
+    height,
+    referenceOffset,
+    connections: { start: [], end: [] },
+  };
+}
+
+/**
+ * The display mesh of a straight wall from `start` to `end` (project coordinates in
+ * metres, seen from above), as the geometry engine sends it: a box with its own vertices
+ * per face, triangles counter-clockwise seen from outside. For scenes of the mock.
+ */
+export function mockWallMesh(
+  entityId: string,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  {
+    thickness = 0.24,
+    height = 2.8,
+    elevation = 0,
+    referenceOffset = thickness / 2,
+    arcAngle = 0,
+  }: MockWallMeasures = {},
+): SceneMesh {
+  // The footprint, counter-clockwise seen from above: the right long face from the start to
+  // the end, then the left one back; on an arc both as polylines of the same number of corners.
+  const outline = footprint({
+    axis: [
+      [start.x, start.y],
+      [end.x, end.y],
+    ],
+    arcAngle,
+    thickness,
+    referenceOffset,
+  });
+  const pieces = outline.length / 2 - 1;
+  const bottom = elevation;
+  const top = elevation + height;
+  const corner = (point: Point, z: number): [number, number, number] => [point.x, point.y, z];
+
+  const mesh: SceneMesh = {
+    entityId,
+    positions: [],
+    normals: [],
+    indices: [],
+    layerIndex: 0,
+    surfaceId: null,
+    wireframe: false,
+    // Without names of its faces: the whole mesh shows `surfaceId`.
+    groups: [],
+  };
+  const face = (corners: [number, number, number][], normal: [number, number, number]) => {
+    const first = mesh.positions.length / 3;
+    for (const corner of corners) {
+      mesh.positions.push(...corner);
+      mesh.normals.push(...normal);
+    }
+    mesh.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  };
+  // Top and bottom as one quadrilateral per piece between the long faces, each convex.
+  for (let piece = 0; piece < pieces; piece++) {
+    const quad = [
+      outline[piece],
+      outline[piece + 1],
+      outline[outline.length - 2 - piece],
+      outline[outline.length - 1 - piece],
+    ];
+    face(
+      quad.map((point) => corner(point, top)),
+      [0, 0, 1],
+    );
+    face(
+      [quad[0], quad[3], quad[2], quad[1]].map((point) => corner(point, bottom)),
+      [0, 0, -1],
+    );
+  }
+  outline.forEach((from, index) => {
+    const to = outline[(index + 1) % outline.length];
+    const side = Math.hypot(to.x - from.x, to.y - from.y);
+    face(
+      [corner(from, bottom), corner(to, bottom), corner(to, top), corner(from, top)],
+      [(to.y - from.y) / side, -(to.x - from.x) / side, 0],
+    );
+  });
+  return mesh;
+}
+
+/** The floor plan of a scene without any wall. */
+export const MOCK_EMPTY_PLAN = {
+  cutPolygons: [],
+  outlines: [],
+  hatchPatterns: [],
+  pens: [],
+  lines: [],
+  lineTypes: [],
+} as const satisfies Pick<
+  StoreyScene,
+  "cutPolygons" | "outlines" | "hatchPatterns" | "pens" | "lines" | "lineTypes"
+>;
+
+/** Pen 1 of the Pen Set „Standard“ of a new project. */
+const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
+
+/**
+ * `scene` with its floor plan as the mock cuts it: every mesh is cut, without Building
+ * Material, so each shows the outline of its plan (the convex hull of its vertices seen from
+ * above, which a straight wall is) in pen 1, and there are no cut polygons. Its lines are
+ * the outlines as contour, each closed.
+ */
+export function withMockPlan(scene: StoreyScene): StoreyScene {
+  const outlines = scene.meshes.map((mesh) => ({
+    entityId: mesh.entityId,
+    points: convexHull(mesh.positions),
+    pen: MOCK_CONTOUR_PEN.number,
+    kind: "cut" as const,
+  }));
+  return {
+    ...structuredClone(scene),
+    ...MOCK_EMPTY_PLAN,
+    outlines,
+    pens: outlines.length === 0 ? [] : [MOCK_CONTOUR_PEN],
+    lines: outlines.map(({ entityId, points, pen }) => ({
+      entityId,
+      points: [...points, ...points.slice(0, 1)],
+      pen,
+      kind: "contour" as const,
+      layer: null,
+      lineType: null,
+    })),
+  };
+}
+
+/**
+ * The convex hull in plan of the points `positions` (consecutive x, y, z), counter-clockwise
+ * from the lowest point on the left.
+ */
+function convexHull(positions: readonly number[]): [number, number][] {
+  const points: [number, number][] = [];
+  for (let index = 0; index + 2 < positions.length; index += 3) {
+    points.push([positions[index], positions[index + 1]]);
+  }
+  points.sort(([ax, ay], [bx, by]) => ax - bx || ay - by);
+  const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (sorted: [number, number][]) => {
+    const hull: [number, number][] = [];
+    for (const point of sorted) {
+      while (hull.length >= 2 && cross(hull.at(-2)!, hull.at(-1)!, point) <= 0) {
+        hull.pop();
+      }
+      hull.push(point);
+    }
+    hull.pop();
+    return hull;
+  };
+  return [...half(points), ...half([...points].reverse())];
+}
+
+/** A new project as the core creates it: named after its folder, with one Storey. */
+export function newProject(folder: string): ProjectState {
+  const name = folder.split(/[\\/]/).filter((part) => part !== "").at(-1) ?? folder;
+  return mockProject(folder, name);
+}
+
+/**
+ * `mesh`, the mesh of a wall with the axis `from`, stretched along it to the axis `to`,
+ * which lies on the same line: each vertex keeps its distance beside the axis and its z,
+ * and its share of the length.
+ */
+export function stretched(
+  mesh: SceneMesh,
+  from: SceneWall["axis"],
+  to: SceneWall["axis"],
+): SceneMesh {
+  const [[startX, startY], [endX, endY]] = from;
+  const length = Math.hypot(endX - startX, endY - startY);
+  const [ux, uy] = [(endX - startX) / length, (endY - startY) / length];
+  const [[newStartX, newStartY], [newEndX, newEndY]] = to;
+  const positions = [...mesh.positions];
+  for (let index = 0; index < positions.length; index += 3) {
+    const [dx, dy] = [positions[index] - startX, positions[index + 1] - startY];
+    const along = dx * ux + dy * uy;
+    const share = along / length;
+    positions[index] = newStartX + share * (newEndX - newStartX) + dx - along * ux;
+    positions[index + 1] = newStartY + share * (newEndY - newStartY) + dy - along * uy;
+  }
+  return { ...mesh, positions };
+}
+
+/**
+ * The display mesh of `wall` (see {@link mockWallMesh}), with the height and elevation of
+ * `mesh`, e.g. the mesh of the wall before a change, or with the new `height`.
+ */
+export function rebuiltMesh(
+  mesh: SceneMesh,
+  wall: SceneWall,
+  height: number | null = null,
+): SceneMesh {
+  const heights = mesh.positions.filter((_, index) => index % 3 === 2);
+  const elevation = Math.min(...heights);
+  const [[startX, startY], [endX, endY]] = wall.axis;
+  return mockWallMesh(
+    wall.entityId,
+    { x: startX, y: startY },
+    { x: endX, y: endY },
+    {
+      thickness: wall.thickness,
+      referenceOffset: wall.referenceOffset,
+      arcAngle: wall.arcAngle,
+      elevation,
+      height: height ?? Math.max(...heights) - elevation,
+    },
+  );
+}
+
+/**
+ * `part`, a wall or a mesh of a scene, marked `locked` if its ID is among `locked` (#171);
+ * otherwise as it is, open.
+ */
+function withLock<Part extends { entityId: string; locked?: boolean }>(
+  part: Part,
+  locked: ReadonlySet<string>,
+): Part {
+  return locked.has(part.entityId) ? { ...part, locked: true } : part;
+}
+
+/**
+ * A copy of the project of `state`, the state of the open project, for an answer: with the
+ * names of its next Undo Steps `history`, the floor plan of each Storey (see
+ * {@link withMockPlan}) drawn with the Pen Set `planPenSets` chose for it, and the scene of
+ * all Storeys made from its Storeys' scenes. Walls on a hidden Layer are left out of every
+ * scene, like in the core; the mock keeps them in the state, so that they come back when the
+ * Layer is shown again. The meshes of walls on a Layer shown as wireframe are wireframe.
+ */
+export function derivedState(
+  state: MockProjectState,
+  planPenSets: ReadonlyMap<string, string>,
+  history: Pick<ProjectState, "undo" | "undoSteps" | "redo">,
+): ProjectState {
+  const copy = structuredClone(state.project);
+  const hidden = wallsOnLayers(state, (layer) => layer.values.visible === false);
+  const wireframe = wallsOnLayers(state, (layer) => layer.values.wireframe === true);
+  // Walls on a locked Layer stay, marked, like in the core (#171).
+  const locked = wallsOnLayers(state, (layer) => layer.values.locked === true);
+  const shown = copy.scenes.map((scene) => ({
+    ...scene,
+    meshes: scene.meshes
+      .filter((mesh) => !hidden.has(mesh.entityId))
+      .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
+      .map((mesh) => withAiAccess(mesh, state.lockedForAi)),
+    walls: scene.walls
+      .filter((wall) => !hidden.has(wall.entityId))
+      .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),
+  }));
+  return {
+    ...copy,
+    scenes: shown
+      .map(withMockPlan)
+      .map((scene) => withPlanPens(state, planPenSets, withLineTypes(state, scene))),
+    allStoreysScene: mockAllStoreysScene(shown),
+    ...history,
+    penSets: state.attributes.penSet.map(({ id, values }) => ({
+      id,
+      name: String(values.name ?? ""),
+    })),
+  };
+}
+
+/**
+ * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the one
+ * `planPenSets` chose for its Storey if `state` has it, else the first; its pens are those of
+ * that Pen Set.
+ */
+function withPlanPens(
+  state: MockProjectState,
+  planPenSets: ReadonlyMap<string, string>,
+  scene: StoreyScene,
+): StoreyScene {
+  const penSets = state.attributes.penSet;
+  const chosen = planPenSets.get(scene.storeyId);
+  const penSet = penSets.find((entry) => entry.id === chosen) ?? penSets[0];
+  if (penSet === undefined) {
+    return { ...scene, pens: [], penSetId: null };
+  }
+  const pens = Array.isArray(penSet.values.pens) ? penSet.values.pens : [];
+  const cell = (pen: ParameterSetting[], key: string) =>
+    pen.find((setting) => setting.key === key)?.value;
+  return {
+    ...scene,
+    penSetId: penSet.id,
+    pens: scene.pens.flatMap(({ number }) =>
+      pens
+        .filter((pen) => cell(pen, "number") === number)
+        .map((pen) => ({
+          number,
+          color: String(cell(pen, "color")),
+          width: Number(cell(pen, "width")),
+        })),
+    ),
+  };
+}
+
+/**
+ * `scene` of the open project in `state` with the Line Type of each wall's contour at its
+ * contour and view lines and the Line Types they use, like the core (#178): a missing one, or
+ * one the mock lacks, is solid.
+ */
+function withLineTypes(state: MockProjectState, scene: StoreyScene): StoreyScene {
+  const known = new Map(state.attributes.lineType.map((entry) => [entry.id, entry.values]));
+  const lines = scene.lines.map((line) => {
+    const id = wallParameters(state, line.entityId)?.cutContourLineTypeRef;
+    const contour = line.kind === "contour" || line.kind === "view";
+    return contour && typeof id === "string" && known.has(id) ? { ...line, lineType: id } : line;
+  });
+  const used = [...new Set(lines.flatMap((line) => line.lineType ?? []))];
+  const lineTypes = used.map((id) => {
+    const values = known.get(id) ?? {};
+    const rows = Array.isArray(values.dashes) ? values.dashes : [];
+    const cell = (row: ParameterSetting[], key: string) =>
+      Number(row.find((setting) => setting.key === key)?.value ?? 0);
+    return {
+      id,
+      kind: values.kind === "dashed" ? ("dashed" as const) : ("solid" as const),
+      dashes: rows.map((row) => ({ dash: cell(row, "dash"), gap: cell(row, "gap") })),
+      scale: values.scale === "model" ? ("model" as const) : ("paper" as const),
+    };
+  });
+  return { ...scene, lines, lineTypes };
+}

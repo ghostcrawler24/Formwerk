@@ -15,12 +15,6 @@ import {
   type Point,
 } from "./Plane";
 
-/**
- * The old name of {@link PLANE_TOLERANCE}, only for the mock of the backend until it moves to
- * the 2D arithmetic of `Plane.ts` (#256).
- */
-export const COLLINEAR_TOLERANCE = PLANE_TOLERANCE;
-
 /** A point in plan in project coordinates, in metres; x points right, y up. */
 export type PlanPoint = Point;
 

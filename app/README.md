@@ -71,6 +71,8 @@ Seit M3.3 ([#137](https://github.com/ghostcrawler24/Formwerk/issues/137)) trägt
 
 ### Der Mock
 
+Der Mock ist seit M3.6 ([#256](https://github.com/ghostcrawler24/Formwerk/issues/256)) aufgeteilt; Klasse und Helfer (`mockProject`, `mockStoreyScene`, `mockWallMesh`, …) bleiben unter `src/backend/MockBackendClient.ts` exportiert. Das offene Projekt mit Zustand, Undo-Schritten und Change Entries ist `MockProject` (`src/backend/mock/MockProject.ts`): `apply(change, stepName, notDone)` wendet eine Änderung an wie der Orchestrator und antwortet mit dem `ChangeResult`. Jede Änderung ist ein eigenes Modul in `src/backend/mock/changes/` (eine Funktion von der Eingabe zu einer `MockChange`, die aus dem Zustand ein Ergebnis macht: geändert, unverändert, blockiert oder ungültig); die Methode der Klasse ruft sie mit Namen des Undo-Schritts und Grund auf. Szene, Mesh und Grundriss stehen in `src/backend/mock/Scene.ts`, Wandparameter, CAD-Attribute, Projekt-Einstellungen, Verknüpfungen und Kriterien in den übrigen Dateien daneben. Eine neue Änderung im Mock ist also eine Datei in `changes/` und eine Methode der Klasse.
+
 Je Operation, wo der Mock weniger kann als der Kern oder womit er rechnet (was die Operation tut, steht an ihrem Command):
 
 - `moveObjects`: verschiebt die Meshes und Achsen der Bauteile in x und y, löst Verknüpfungen zu Partnern, die nicht mitgehen, wie der Kern und legt den Undo-Schritt „Verschieben“ ab; eine leere Liste und eine ID ohne Mesh sind ein Fehler mit der Meldung des Kernels, blockieren kann er nicht.

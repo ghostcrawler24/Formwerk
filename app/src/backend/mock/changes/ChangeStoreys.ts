@@ -1,0 +1,156 @@
+import type {
+  ProjectDiagnostic,
+  ProjectState,
+  ProjectStorey,
+  StoreyEntry,
+} from "../../BackendClient";
+import { PLANE_TOLERANCE } from "../../../plan/Plane";
+import {
+  blockedBy,
+  changedTo,
+  highestNumber,
+  invalid,
+  noChange,
+  numberedId,
+  type MockChange,
+} from "../MockProject";
+import { MOCK_EMPTY_PLAN } from "../Scene";
+
+/**
+ * „Geschosse ändern“ like the kernel: the Storeys become `storeys`, new ones with new IDs in
+ * the order of the list, never given out twice, sorted by elevation; the meshes of a Storey
+ * that moves go along in z. The rules for Storeys are blocked with the kernel's texts, an
+ * unknown ID is its error, and the same Storeys again are no Undo Step.
+ */
+export function changeStoreys(storeys: StoreyEntry[]): MockChange {
+  return (state, numbers) => {
+    const { project } = state;
+    const unknown = storeys.find(
+      (entry) => entry.id !== null && !project.storeys.some((storey) => storey.id === entry.id),
+    );
+    if (unknown !== undefined) {
+      return invalid(`invalid change: there is no Storey ${unknown.id}`);
+    }
+    // New IDs in the order of the list, like the kernel never given out twice.
+    let storeyNumber = highestNumber(
+      project.storeys.map((storey) => storey.id),
+      "storey",
+      numbers.storey,
+    );
+    const changedStoreys = storeys
+      .map((entry): ProjectStorey => {
+        const { name, elevation, height } = entry;
+        if (entry.id !== null) {
+          return { id: entry.id, name, elevation, height };
+        }
+        storeyNumber += 1;
+        return { id: numberedId("storey", storeyNumber), name, elevation, height };
+      })
+      .sort((lower, upper) => lower.elevation - upper.elevation);
+
+    const errors = storeyErrors(project, changedStoreys);
+    if (errors.length > 0) {
+      return blockedBy(
+        errors.map(
+          (message): ProjectDiagnostic => ({
+            severity: "error",
+            entityId: null,
+            recordPath: "storeys.json",
+            message,
+          }),
+        ),
+      );
+    }
+    const unchanged =
+      changedStoreys.length === project.storeys.length &&
+      changedStoreys.every((storey, index) => {
+        const before = project.storeys[index];
+        return (
+          storey.id === before.id &&
+          storey.name === before.name &&
+          storey.elevation === before.elevation &&
+          storey.height === before.height
+        );
+      });
+    if (unchanged) {
+      // Like the core: a change that changes no file is no Undo Step.
+      return noChange();
+    }
+
+    const changed: ProjectState = {
+      ...project,
+      storeys: changedStoreys,
+      // The walls of a Storey follow its new elevation.
+      scenes: changedStoreys.map((storey) => {
+        const before = project.storeys.find((other) => other.id === storey.id);
+        const scene = project.scenes.find((other) => other.storeyId === storey.id);
+        const offset = before === undefined ? 0 : storey.elevation - before.elevation;
+        return {
+          storeyId: storey.id,
+          walls: scene?.walls ?? [],
+          surfaces: scene?.surfaces ?? [],
+          ...MOCK_EMPTY_PLAN,
+          meshes: (scene?.meshes ?? []).map((mesh) => ({
+            ...mesh,
+            positions: mesh.positions.map((value, index) =>
+              index % 3 === 2 ? value + offset : value,
+            ),
+          })),
+        };
+      }),
+    };
+    return changedTo({ ...state, project: changed }, { numbers: { storey: storeyNumber } });
+  };
+}
+
+/**
+ * The Validation Errors the kernel gives `project` with the Storeys `storeys` (ascending),
+ * in its order and wording: the rules for Storeys, then every wall on a Storey that is gone.
+ */
+function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]): string[] {
+  const errors: string[] = [];
+  if (storeys.length === 0) {
+    errors.push("storeys.json must contain at least one Storey");
+  }
+  let preceding: ProjectStorey | undefined;
+  for (const storey of storeys) {
+    if (storey.name.trim() === "") {
+      errors.push(`Storey ${storey.id} must have a name that is not blank`);
+    }
+    if (!Number.isFinite(storey.elevation)) {
+      errors.push(`Storey ${storey.id} elevation must be a finite number`);
+      continue;
+    }
+    if (preceding !== undefined && storey.elevation <= preceding.elevation) {
+      errors.push(
+        `Storey ${storey.id} elevation ${storey.elevation} must be greater than elevation ${preceding.elevation} of the preceding Storey ${preceding.id}`,
+      );
+    }
+    preceding = storey;
+  }
+  storeys.forEach((storey, index) => {
+    if (!Number.isFinite(storey.height) || storey.height <= 0) {
+      errors.push(`Storey ${storey.id} height must be a finite number greater than 0`);
+      return;
+    }
+    const next = storeys[index + 1];
+    const distance = next === undefined ? null : next.elevation - storey.elevation;
+    if (
+      distance !== null &&
+      distance > 0 &&
+      Math.abs(storey.height - distance) > PLANE_TOLERANCE
+    ) {
+      errors.push(
+        `Storey ${storey.id} height ${storey.height} must equal the distance ${Math.round(distance * 1e9) / 1e9} to the next Storey ${next.id}`,
+      );
+    }
+  });
+  for (const scene of project.scenes) {
+    if (!storeys.some((storey) => storey.id === scene.storeyId)) {
+      errors.push(
+        ...scene.meshes.map(() => `baseStorey references missing Storey ${scene.storeyId}`),
+      );
+    }
+  }
+  return errors;
+}
