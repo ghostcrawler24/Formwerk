@@ -172,7 +172,8 @@ test("the palette „Segment“ shows with „Polywand“ only, from the first p
 });
 
 test("the palette „Segment“ stays within the plan: near its left edge it stands right of the first point, near its top below it (US 23)", async () => {
-  // The palette as wide and high as in the app.
+  // A palette wide and high enough to have no room left of points near the edge (jsdom measures
+  // nothing; in the app the palette of four symbols is narrower).
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
     this: HTMLElement,
   ) {
@@ -374,12 +375,31 @@ test("after an arc a double click ends the Polywand, a click on the first point 
   expect(createWalls).toHaveBeenCalledTimes(2);
 });
 
-test("an entry shows its shortcut, which chooses it while the palette is open; the pressed entry stays readable", async () => {
+test("every entry of the palette „Segment“ is a symbol without visible text; its name is the Segmentart, in the order G, T, D, R (#272)", async () => {
   const plan = await openWallTool(musterhausBackend());
   await chooseMethod("Polywand");
   userClick(plan, 0, 0);
 
-  expect(entry("Gerade")).toHaveTextContent("G");
+  const buttons = within(palette() as HTMLElement).getAllByRole("button");
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Gerade",
+    "Bogen: tangential",
+    "Bogen: drei Punkte",
+    "Bogen: Mitte und Radius",
+  ]);
+  for (const button of buttons) {
+    const name = button.getAttribute("aria-label");
+    expect(button.textContent, `${name} shows text`).toBe("");
+    expect(button.querySelector("svg"), `${name} has no symbol`).not.toBeNull();
+  }
+});
+
+test("an entry has its shortcut in tooltip and aria-keyshortcuts, which chooses it while the palette is open; the pressed entry stays readable", async () => {
+  const plan = await openWallTool(musterhausBackend());
+  await chooseMethod("Polywand");
+  userClick(plan, 0, 0);
+
+  expect(entry("Gerade")).toHaveAttribute("aria-keyshortcuts", "G");
   expect(entry("Gerade")).toHaveAttribute("title", "Gerade (G)");
   expect(entry("Bogen: tangential")).toHaveAttribute("aria-keyshortcuts", "T");
   expect(entry("Bogen: tangential")).toHaveAttribute("title", "Bogen: tangential (T)");

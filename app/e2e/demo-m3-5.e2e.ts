@@ -29,7 +29,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { chooseFromMenu, chooseRightTab, commandButton, menuButton, panelSwitch, titleBar } from "./shellButtons";
+import { chooseFromMenu, chooseRightTab, commandButton, menuButton, panelSwitch, segmentButton, titleBar } from "./shellButtons";
 import { step } from "./step";
 import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, expectHistory, expectWallCount, movePointer, selectAt, wallRecord } from "./support";
 
@@ -41,8 +41,8 @@ const PROJECT_NAME = "E2E-Projekt-M3-5";
  * in the other demos), y up in the plan, down on the screen; the offsets are px from that
  * middle. The Polywand: straight from the start to the first point, an arc turning left
  * (tangential, a quarter circle) to the second, straight again to the third. It starts at the
- * right, because the palette „Segment“ (about 490 px wide) stands left of the first point
- * and needs the room in the plan of 700 px.
+ * right, because the palette „Segment“ (four symbols, about 135 px wide) stands left of the
+ * first point and needs room in the plan.
  */
 const CHAIN = {
   start: { x: 170, y: -120 },
@@ -344,7 +344,7 @@ function segmentPalette(): ChainablePromiseElement {
   return browser().$('[role="toolbar"][aria-label="Segment"]');
 }
 function segmentEntry(name: string): ChainablePromiseElement {
-  return segmentPalette().$(`button=${name}`);
+  return segmentButton(browser(), name);
 }
 
 /** The colours of the lines of the crosshair the viewport draws, as the browser computes them. */

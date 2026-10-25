@@ -295,6 +295,10 @@ export type ActionIcon =
   | "layers"
   | "validation"
   | "surface-catalog"
+  | "straight"
+  | "arc-tangential"
+  | "arc-three-points"
+  | "arc-centre-radius"
   // The Edit Actions of the Pet Palette (#271).
   | "corner"
   | "split-wall"

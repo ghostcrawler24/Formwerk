@@ -37,6 +37,14 @@ export function snapButton(browser: WebdriverIO.Browser, name: SnapName) {
 }
 
 /**
+ * The entry `name` of the palette „Segment“ of a Polywand: a symbol, found by its accessible
+ * name (the name of the Segmentart, e.g. „Bogen: tangential“).
+ */
+export function segmentButton(browser: WebdriverIO.Browser, name: string) {
+  return browser.$(`[role="toolbar"][aria-label="Segment"] button[aria-label="${name}"]`);
+}
+
+/**
  * The field „Bezug“ of the tool „Messen“ in the infobox, there while the tool is on: its
  * value, the name of the reference (e.g. „Bezugslinie“), and its button „Bezug
  * weiterschalten“.

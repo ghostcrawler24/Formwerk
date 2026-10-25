@@ -5,6 +5,7 @@ import { sessionSetting } from "./SessionSettings";
 import type { KeyCombination } from "../shortcuts/useShortcuts";
 import type { ProjectPoint } from "../viewport";
 import type { ConnectedPoint } from "./DrawingAid";
+import type { ActionIcon } from "../layout/contract";
 
 /**
  * The Konstruktionsmethoden of the wall tool (Methode), as the palette at the pointer and
@@ -301,6 +302,8 @@ export interface WallSegmentRule {
   readonly label: string;
   /** The key that chooses it while the palette is open. */
   readonly shortcut: KeyCombination;
+  /** Its symbol in the palette, which shows no text (#272); a must, so a Segmentart without one does not compile. */
+  readonly icon: ActionIcon;
   /**
    * What the hint asks for at each point of the piece after the last point of the chain, the
    * end the last one, e.g. „Endpunkt des Bogens“ for „Endpunkt des Bogens klicken“; as many
@@ -340,6 +343,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "straight",
     label: "Gerade",
     shortcut: "G",
+    icon: "straight",
     steps: ["Nächsten Punkt"],
     wall: (start, [end]) => ({ start, end, arcAngle: 0 }),
   },
@@ -347,6 +351,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "arcTangential",
     label: "Bogen: tangential",
     shortcut: "T",
+    icon: "arc-tangential",
     steps: ["Endpunkt des Bogens"],
     // Without a direction to go on in, or straight back, the piece is straight.
     wall: (start, [end], onward) =>
@@ -356,6 +361,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "arcThreePoints",
     label: "Bogen: drei Punkte",
     shortcut: "D",
+    icon: "arc-three-points",
     steps: ["Punkt auf dem Bogen", "Endpunkt des Bogens"],
     // A point on the arc on the line through the ends makes the piece straight (arc angle 0).
     wall: (start, [through, end]) => ({
@@ -377,6 +383,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "arcCentre",
     label: "Bogen: Mitte und Radius",
     shortcut: "R",
+    icon: "arc-centre-radius",
     steps: ["Mittelpunkt", "Endpunkt des Bogens"],
     // The radius from the start, the end in the direction of the pointer round the centre; a
     // centre on the start makes the piece straight.

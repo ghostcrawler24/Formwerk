@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { SymbolButton } from "../layout/SymbolButton";
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
 import { WALL_SEGMENTS, type WallSegment } from "./WallMethods";
 import "./SegmentPalette.css";
@@ -7,7 +8,7 @@ import "./SegmentPalette.css";
 /**
  * The palette „Segment“ of a Polywand at `at` in px from the top left corner of its plan,
  * at its first point (#202): a row of the Segmentarten (see {@link WALL_SEGMENTS}), each
- * with its name and its shortcut, the one `chosen` pressed (`aria-pressed`). A click on an
+ * as a symbol (its name and shortcut in the tooltip), the one `chosen` pressed (`aria-pressed`). A click on an
  * entry, or its shortcut while the palette is open, chooses it for the next piece; the
  * shortcuts of the palette come before every other use of the same keys (see
  * {@link useShortcuts}). Like the Pet Palette it catches no click beside its entries and
@@ -57,21 +58,18 @@ export function SegmentPalette({
       style={place === null ? undefined : { left: `${place.left}px`, top: `${place.top}px` }}
     >
       {WALL_SEGMENTS.map((rule) => (
-        <button
+        <SymbolButton
           key={rule.value}
-          type="button"
-          className="btn"
-          aria-label={rule.label}
-          aria-pressed={rule.value === chosen}
-          aria-keyshortcuts={rule.shortcut}
-          title={`${rule.label} (${rule.shortcut})`}
+          icon={rule.icon}
+          name={rule.label}
+          shortcut={rule.shortcut}
+          pressed={rule.value === chosen}
+          size={16}
           // A click on an entry leaves the focus where it is, e.g. for typing a length.
-          onMouseDown={(event) => event.preventDefault()}
+          keepFocus
+          className="btn"
           onClick={() => onChoose(rule.value)}
-        >
-          {rule.label}
-          <kbd className="segment-palette-shortcut">{rule.shortcut}</kbd>
-        </button>
+        />
       ))}
     </div>
   );

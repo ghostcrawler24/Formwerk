@@ -125,6 +125,40 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   validation: <path d="M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 9l2.3 2.3L12.2 7" strokeLinejoin="round" />,
   // A grid of swatches (Oberflächen-Katalog).
   "surface-catalog": <path d="M3 3h5v5H3zM10 3h5v5h-5zM3 10h5v5H3zM10 10h5v5h-5z" />,
+  // The Segmentarten of a Polywand (#272), which the arc methods of the infobox share (#273).
+  // A straight line between its two end points (Gerade).
+  straight: (
+    <>
+      <path d="M4.5 13.5l9-9" />
+      <circle cx="4" cy="14" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="14" cy="4" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // A line that an arc goes on from without a kink (Bogen: tangential).
+  "arc-tangential": (
+    <>
+      <path d="M2.5 14h5" />
+      <path d="M7.5 14a6.5 6.5 0 0 0 6.5-6.5" />
+      <circle cx="14" cy="7.5" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // An arc through three marked points (Bogen: drei Punkte).
+  "arc-three-points": (
+    <>
+      <path d="M3 13a8 8 0 0 1 12 0" />
+      <circle cx="3" cy="13" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="8.4" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="13" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // An arc round its centre, with the radius drawn dashed (Bogen: Mitte und Radius).
+  "arc-centre-radius": (
+    <>
+      <path d="M4 14h9" strokeDasharray="2 1.5" />
+      <path d="M13 14a9 9 0 0 0-9-9" />
+      <circle cx="4" cy="14" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
 
   // The Edit Actions of the Pet Palette (#271).
   // A wall end with a dot at its corner and an arrow to the new place (Ecke verschieben).
