@@ -7,7 +7,7 @@ import "./styles.css";
 import { App } from "./App";
 import type { BackendClient } from "./backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "./backend/MockBackendClient";
-import { TauriBackendClient } from "./backend/TauriBackendClient";
+import { tauriBackendClient } from "./backend/TauriBackendClient";
 import type { AppWindow } from "./window/AppWindow";
 import { MockAppWindow } from "./window/MockAppWindow";
 import { TauriAppWindow } from "./window/TauriAppWindow";
@@ -21,7 +21,7 @@ import { TauriAppWindow } from "./window/TauriAppWindow";
  */
 function backendClient(): BackendClient {
   if (isTauri()) {
-    return new TauriBackendClient();
+    return tauriBackendClient;
   }
   // Musterhaus has four walls round a ground floor of 10 × 8 m.
   const musterhaus = mockProject("C:\\Projekte\\Musterhaus", "Musterhaus");

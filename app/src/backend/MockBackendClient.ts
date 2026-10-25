@@ -2133,7 +2133,7 @@ export class MockBackendClient implements BackendClient {
    */
   changeCadAttributes(
     edits: CadAttributeEdit[],
-    stepName = "Attribute ändern",
+    stepName?: string | null,
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     const open = this.#openProject();
     if (open === null) {
@@ -2227,7 +2227,7 @@ export class MockBackendClient implements BackendClient {
     this.#attributes = after;
     this.#folders.set(folder, { project, workingChanges: true });
     const entries = this.#record({
-      name: stepName,
+      name: stepName ?? "Attribute ändern",
       before: project,
       after: project,
       attributes: { before, after },
@@ -3898,7 +3898,7 @@ export class MockBackendClient implements BackendClient {
   }
 
   /** An order to the AI (#217): see {@link MockAi}; whatever it asks, the next answer. */
-  sendAiOrder(_order: AiOrder, _attachments?: AiOrderAttachments): Promise<number> {
+  sendAiOrder(_order: AiOrder, _attachments?: AiOrderAttachments | null): Promise<number> {
     return Promise.resolve(this.#ai.send(this.#openFolder !== null));
   }
 

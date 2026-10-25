@@ -47,17 +47,20 @@ impl Event for AiOrderEnded {
     const NAME: &'static str = "ai-order-ended";
 }
 
-/// Sends the order `order` to the AI and returns its ID at once; the order runs in the
-/// background and reports its end as the event `aiOrderEnded`. The project stays usable
-/// meanwhile. In the mode Ask the AI reads the project and changes nothing. `attachments` are
-/// the files and links attached to the order (#230): context only, kept nowhere.
+/// Sends the order `order` to the AI (#217) and returns its ID at once; the order runs in the
+/// background and reports its end as the event `aiOrderEnded`, whatever happens (no open
+/// project, no provider, a failing provider are ends with a ✗ line). The project stays usable
+/// meanwhile; an order belongs to the project it began on, and closing it or opening another
+/// ends the order as cancelled, without a change. In the mode Ask the AI only reads (the tools
+/// `overview` and `read_component`) and nothing is written. `attachments` are the files and
+/// links attached with 📎 (#230): context only, kept nowhere; left out or `null`, none.
 #[tauri::command]
 #[specta::specta]
 pub fn send_ai_order(
     app: AppHandle,
     orders: State<'_, AiOrders>,
     order: AiOrder,
-    attachments: AiOrderAttachments,
+    attachments: Option<AiOrderAttachments>,
 ) -> u32 {
     let order_id = orders.last_id.fetch_add(1, Ordering::SeqCst) + 1;
     let cancel = AiCancel::new();
@@ -66,7 +69,7 @@ pub fn send_ai_order(
         let end = run_ai_order_with(
             &app.state::<Mutex<Orchestrator>>(),
             &order,
-            &attachments,
+            &attachments.unwrap_or_default(),
             &cancel,
         );
         app.state::<AiOrders>().running().remove(&order_id);
@@ -76,8 +79,8 @@ pub fn send_ai_order(
     order_id
 }
 
-/// Cancels the order `order_id`: it ends without a further change, as `cancelled`. An order
-/// that already ended stays as it is.
+/// Cancels the order `order_id`: it ends without a further change, as `cancelled`, once the
+/// answer of the provider it waits for is in. An order that already ended stays as it is.
 #[tauri::command]
 #[specta::specta]
 pub fn cancel_ai_order(orders: State<'_, AiOrders>, order_id: u32) {
@@ -86,8 +89,9 @@ pub fn cancel_ai_order(orders: State<'_, AiOrders>, order_id: u32) {
     }
 }
 
-/// *Prüfen*: sends the provider `provider` a short request with its key and answers whether
-/// it worked, with a message. The project stays usable meanwhile.
+/// *Prüfen*: sends the provider `provider` a short request with its key and answers whether it
+/// worked (`ok`), with a message for the user, e.g. the kind of failure. The project stays
+/// usable meanwhile.
 #[tauri::command]
 #[specta::specta]
 pub async fn check_ai_key(app: AppHandle, provider: String) -> AiKeyCheck {
