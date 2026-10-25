@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { clientPoint } from "./planSupport";
-import { findToolButton } from "./shellButtons";
+import { chooseMethod, expectMethod, findToolButton } from "./shellButtons";
 
 // Konstruktionsmethoden for arcs of the wall tool (#157): „Bogen: Mitte und Radius“, „Bogen:
 // drei Punkte“ and „Bogen: tangential“. Each makes one wall with its arc angle, connected
@@ -62,20 +62,6 @@ function userClick(plan: HTMLElement, x: number, y: number): void {
   fireEvent.pointerDown(plan, { ...pointer, buttons: 1 });
   fireEvent.pointerUp(plan, pointer);
   fireEvent.click(plan, pointer);
-}
-
-/** The infobox field „Methode“, once it is there. */
-function methodField(): Promise<HTMLElement> {
-  return within(
-    within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" }),
-  ).findByRole("combobox", { name: "Methode" });
-}
-
-/** Chooses the method `label` in the infobox field „Methode“. */
-async function chooseMethod(label: string): Promise<void> {
-  const field = await methodField();
-  const option = within(field).getByRole("option", { name: label });
-  fireEvent.change(field, { target: { value: (option as HTMLOptionElement).value } });
 }
 
 /** The hint text and the other fields of the status bar. */
@@ -157,14 +143,14 @@ test("on the way of the user, the method chosen in the infobox field „Methode�
   const plan = await openWallTool(backend);
 
   // Round the centre (0, 0) from (2, 0) the short way to (0, -2), clockwise.
-  fireEvent.change(await methodField(), { target: { value: "arcCentre" } });
+  await chooseMethod("Bogen: Mitte und Radius");
   userClick(plan, 0, 0);
   userClick(plan, 2, 0);
   userClick(plan, 0, -3);
   await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
   expect(createWall).toHaveBeenLastCalledWith(sentArc([2, 0], [0, -2], 90));
 
-  fireEvent.change(await methodField(), { target: { value: "arcThreePoints" } });
+  await chooseMethod("Bogen: drei Punkte");
   userClick(plan, -6, 4);
   userClick(plan, -4, 6);
   userClick(plan, -2, 4);
@@ -172,7 +158,7 @@ test("on the way of the user, the method chosen in the infobox field „Methode�
   expect(createWall).toHaveBeenLastCalledWith(sentArc([-6, 4], [-2, 4], 180));
 
   // From the end (0, -2) of the first arc on round the same centre, along −x there.
-  fireEvent.change(await methodField(), { target: { value: "arcTangential" } });
+  await chooseMethod("Bogen: tangential");
   await waitFor(async () => expect(await walls(backend)).toHaveLength(2));
   userClick(plan, 0, -2);
   userClick(plan, -2, 0);
@@ -297,9 +283,9 @@ test("„Bogen: tangential“ starts at a wall end only and goes on in the direc
   click(plan, 0, 0);
   await waitFor(async () => expect(await walls(backend)).toHaveLength(1));
   // This time in the infobox field „Methode“.
-  fireEvent.change(await methodField(), { target: { value: "arcTangential" } });
+  await chooseMethod("Bogen: tangential");
   await waitFor(() => expect(hint()).toContain("Anfangspunkt an einem Wandende klicken."));
-  expect(await methodField()).toHaveDisplayValue("Bogen: tangential");
+  await expectMethod("Bogen: tangential");
 
   // Away from every wall end the click sets nothing, and the hint says why.
   click(plan, 2, 2);

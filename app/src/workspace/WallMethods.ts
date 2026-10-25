@@ -84,6 +84,8 @@ export interface WallMethodRule {
   readonly value: WallMethod;
   /** Its name in the palette and the infobox, e.g. „Polywand“. */
   readonly label: string;
+  /** Its symbol in the infobox (#273); the arcs share the one of their Segmentart. */
+  readonly icon: ActionIcon;
   /**
    * After how many points the walls are made; `null` for a chain without end, which ends
    * with a double click or Enter, or closes on its first point (Polywand).
@@ -133,17 +135,24 @@ export interface WallMethodRule {
 /** No walls yet. */
 const NONE: PlannedWalls = { walls: [], chain: "unchained" };
 
+/** The symbols of the arcs, shared by the arc methods and the Segmentarten of the same name. */
+const ARC_TANGENTIAL_ICON: ActionIcon = "arc-tangential";
+const ARC_THREE_POINTS_ICON: ActionIcon = "arc-three-points";
+const ARC_CENTRE_ICON: ActionIcon = "arc-centre-radius";
+
 /** The methods, in the order of the palette and the infobox; the first one is the start. */
 export const WALL_METHODS: readonly WallMethodRule[] = [
   {
     value: "single",
     label: "Einzeln",
+    icon: "single-wall",
     points: 2,
     walls: (points) => ({ walls: chained(points.slice(0, 2), false), chain: "unchained" }),
   },
   {
     value: "polywall",
     label: "Polywand",
+    icon: "polywall",
     points: null,
     // Each piece by its Segmentart (see {@link WALL_SEGMENTS}).
     walls: (points, closed, context) => {
@@ -167,6 +176,7 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
   {
     value: "rectangle",
     label: "Rechteck",
+    icon: "rectangle",
     points: 2,
     walls: (points) => {
       if (points.length < 2) {
@@ -182,6 +192,7 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
   {
     value: "rotatedRectangle",
     label: "Gedrehtes Rechteck",
+    icon: "rotated-rectangle",
     points: 3,
     steps: ["Endpunkt der Seite", "Tiefe"],
     // A side from the first point to the second, then the depth: the third point counts by
@@ -215,6 +226,7 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
   {
     value: "arcCentre",
     label: "Bogen: Mitte und Radius",
+    icon: ARC_CENTRE_ICON,
     points: 3,
     first: "Mittelpunkt",
     steps: ["Anfangspunkt", "Endpunkt"],
@@ -239,6 +251,7 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
   {
     value: "arcThreePoints",
     label: "Bogen: drei Punkte",
+    icon: ARC_THREE_POINTS_ICON,
     points: 3,
     steps: ["Punkt auf dem Bogen", "Endpunkt"],
     // The arc from the start through the second point to the end; a second point on the
@@ -265,6 +278,7 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
   {
     value: "arcTangential",
     label: "Bogen: tangential",
+    icon: ARC_TANGENTIAL_ICON,
     points: 2,
     first: "Anfangspunkt an einem Wandende",
     refusesStart: (point) =>
@@ -351,7 +365,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "arcTangential",
     label: "Bogen: tangential",
     shortcut: "T",
-    icon: "arc-tangential",
+    icon: ARC_TANGENTIAL_ICON,
     steps: ["Endpunkt des Bogens"],
     // Without a direction to go on in, or straight back, the piece is straight.
     wall: (start, [end], onward) =>
@@ -361,7 +375,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "arcThreePoints",
     label: "Bogen: drei Punkte",
     shortcut: "D",
-    icon: "arc-three-points",
+    icon: ARC_THREE_POINTS_ICON,
     steps: ["Punkt auf dem Bogen", "Endpunkt des Bogens"],
     // A point on the arc on the line through the ends makes the piece straight (arc angle 0).
     wall: (start, [through, end]) => ({
@@ -383,7 +397,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "arcCentre",
     label: "Bogen: Mitte und Radius",
     shortcut: "R",
-    icon: "arc-centre-radius",
+    icon: ARC_CENTRE_ICON,
     steps: ["Mittelpunkt", "Endpunkt des Bogens"],
     // The radius from the start, the end in the direction of the pointer round the centre; a
     // centre on the start makes the piece straight.

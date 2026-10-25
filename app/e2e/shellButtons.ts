@@ -45,6 +45,20 @@ export function segmentButton(browser: WebdriverIO.Browser, name: string) {
 }
 
 /**
+ * The button of the Konstruktionsmethode `name` (e.g. „Rechteck“) in the group „Methode“ of
+ * the infobox: a symbol, found by its accessible name; `aria-pressed` is "true" on the
+ * chosen one (#273).
+ */
+export function methodButton(browser: WebdriverIO.Browser, name: string) {
+  return browser.$(`[role="group"][aria-label="Infobox"] [role="group"][aria-label="Methode"] button[aria-label="${name}"]`);
+}
+
+/** The group „Methode“ of the infobox, there while the wall tool is on. */
+export function methodGroup(browser: WebdriverIO.Browser) {
+  return browser.$('[role="group"][aria-label="Infobox"] [role="group"][aria-label="Methode"]');
+}
+
+/**
  * The field „Bezug“ of the tool „Messen“ in the infobox, there while the tool is on: its
  * value, the name of the reference (e.g. „Bezugslinie“), and its button „Bezug
  * weiterschalten“.

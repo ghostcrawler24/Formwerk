@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { computedColours, contrastRatio } from "./computedColours";
-import { findToolButton } from "./shellButtons";
+import { chooseMethod, findToolButton } from "./shellButtons";
 import { clientPoint } from "./planSupport";
 
 // The palette „Segment“ of the Polywand (#202): from the first point on, the kind of the next
@@ -53,15 +53,6 @@ function userClick(plan: HTMLElement, x: number, y: number): void {
 
 function move(plan: HTMLElement, x: number, y: number): void {
   fireEvent.pointerMove(plan, { ...clientPoint(plan, { x, y }), pointerId: 1 });
-}
-
-/** Chooses the method `label` in the infobox field „Methode“. */
-async function chooseMethod(label: string): Promise<void> {
-  const field = await within(
-    within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" }),
-  ).findByRole("combobox", { name: "Methode" });
-  const option = within(field).getByRole("option", { name: label });
-  fireEvent.change(field, { target: { value: (option as HTMLOptionElement).value } });
 }
 
 /** The palette „Segment“, `null` while it is not there. */

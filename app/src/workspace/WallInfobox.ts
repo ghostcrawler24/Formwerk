@@ -115,7 +115,7 @@ function methodField(method: WallMethod, onChoose: (method: WallMethod) => void)
     id: "method",
     label: "Methode",
     value: method,
-    options: WALL_METHODS.map(({ value, label }) => ({ value, label })),
+    options: WALL_METHODS.map(({ value, label, icon }) => ({ value, label, icon })),
     onChoose: (value) => {
       const chosen = WALL_METHODS.find((rule) => rule.value === value);
       if (chosen !== undefined) {

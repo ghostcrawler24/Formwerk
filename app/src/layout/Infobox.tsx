@@ -9,6 +9,7 @@ import {
   type InfoboxLengthField,
 } from "./contract";
 import { CommitInput } from "./CommitInput";
+import { SymbolButton } from "./SymbolButton";
 import type { InfoboxFieldKind, InfoboxFieldOf } from "./infoboxKinds";
 import "./Infobox.css";
 
@@ -168,6 +169,39 @@ function ChoiceField({ field }: { field: InfoboxChoiceField }) {
     }
   }
   const known = field.options.some((option) => option.value === field.value);
+  if (field.options.length > 0 && field.options.every((option) => option.icon !== undefined)) {
+    const shown = chosen ?? field.value;
+    return (
+      <div
+        className="infobox-field infobox-symbols"
+        role="group"
+        aria-label={field.label}
+        aria-describedby={field.note === undefined ? undefined : noteId}
+        title={field.note}
+      >
+        <span className="infobox-label" aria-hidden="true">
+          {field.label}
+        </span>
+        {field.options.map((option) => (
+          <SymbolButton
+            key={option.value}
+            icon={option.icon!}
+            name={option.label}
+            size={16}
+            className="btn infobox-symbol"
+            pressed={option.value === shown}
+            disabled={field.readOnly}
+            onClick={() => void choose(option.value)}
+          />
+        ))}
+        {field.note === undefined ? null : (
+          <span id={noteId} hidden>
+            {field.note}
+          </span>
+        )}
+      </div>
+    );
+  }
   if (field.options.some((option) => option.preview !== undefined)) {
     const options = field.options.map((option) => ({ ...option, preview: option.preview ?? null }));
     return (

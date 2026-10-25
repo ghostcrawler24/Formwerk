@@ -29,7 +29,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { chooseFromMenu, chooseRightTab, commandButton, menuButton, panelSwitch, segmentButton, titleBar } from "./shellButtons";
+import { chooseFromMenu, chooseRightTab, commandButton, menuButton, methodButton, panelSwitch, segmentButton, titleBar } from "./shellButtons";
 import { step } from "./step";
 import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, expectHistory, expectWallCount, movePointer, selectAt, wallRecord } from "./support";
 
@@ -130,8 +130,8 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
   await step("„Wand“ with the method „Polywand“ from the infobox: no palette „Methode\", and the palette „Segment“ only from the first point on", async () => {
     await chooseTool("Wand");
     expect(await browser().$('[role="toolbar"][aria-label="Methode"]').isExisting()).toBe(false);
-    await methodField().selectByVisibleText("Polywand");
-    expect(await methodField().getValue()).toBe("polywall");
+    await methodButton(browser(), "Polywand").click();
+    expect(await methodButton(browser(), "Polywand").getAttribute("aria-pressed")).toBe("true");
     expect(await segmentPalette().isExisting()).toBe(false);
     await floorPlan().click(CHAIN.start);
     await segmentPalette().waitForDisplayed();
@@ -183,12 +183,12 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
 
   await step("the method „Rechteck“ from the infobox: two clicks, four connected walls in one Undo Step", async () => {
     const plan = await floorPlan();
-    await methodField().selectByVisibleText("Rechteck");
-    expect(await methodField().getValue()).toBe("rectangle");
+    await methodButton(browser(), "Rechteck").click();
+    expect(await methodButton(browser(), "Rechteck").getAttribute("aria-pressed")).toBe("true");
     // No palette covers the plan after the first point: the second click lands on the plan.
     await plan.click(RECTANGLE.first);
     expect(await browser().$('[role="toolbar"][aria-label="Methode"]').isExisting()).toBe(false);
-    expect(await methodField().getValue()).toBe("rectangle");
+    expect(await methodButton(browser(), "Rechteck").getAttribute("aria-pressed")).toBe("true");
     await plan.click(RECTANGLE.opposite);
     await expectWallCount(7);
     await expectHistory({ undo: "Wände anlegen", redo: null });
@@ -201,8 +201,8 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
 
   await step("the method „Gedrehtes Rechteck“ from the infobox: a side, then its depth, four connected walls in one Undo Step, the side at an angle", async () => {
     const plan = await floorPlan();
-    await methodField().selectByVisibleText("Gedrehtes Rechteck");
-    expect(await methodField().getValue()).toBe("rotatedRectangle");
+    await methodButton(browser(), "Gedrehtes Rechteck").click();
+    expect(await methodButton(browser(), "Gedrehtes Rechteck").getAttribute("aria-pressed")).toBe("true");
     await plan.click(ROTATED.first);
     await plan.click(ROTATED.side);
     await plan.click(ROTATED.depth);
@@ -216,8 +216,8 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
 
   await step("the three arc methods from the infobox: „Bogen: Mitte und Radius“, „Bogen: drei Punkte“ and „Bogen: tangential“ each draw one arc wall with its arc angle, one Undo Step „Wand anlegen“", async () => {
     const plan = await floorPlan();
-    await methodField().selectByVisibleText("Bogen: Mitte und Radius");
-    expect(await methodField().getValue()).toBe("arcCentre");
+    await methodButton(browser(), "Bogen: Mitte und Radius").click();
+    expect(await methodButton(browser(), "Bogen: Mitte und Radius").getAttribute("aria-pressed")).toBe("true");
     await plan.click(ARC_CENTRE.centre);
     await plan.click(ARC_CENTRE.start);
     await plan.click(ARC_CENTRE.end);
@@ -225,16 +225,16 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
     await expectHistory({ undo: "Wand anlegen", redo: null });
     expectArcAngle(ARC_WALLS.centre, 90);
 
-    await methodField().selectByVisibleText("Bogen: drei Punkte");
-    expect(await methodField().getValue()).toBe("arcThreePoints");
+    await methodButton(browser(), "Bogen: drei Punkte").click();
+    expect(await methodButton(browser(), "Bogen: drei Punkte").getAttribute("aria-pressed")).toBe("true");
     await plan.click(ARC_THREE_POINTS.start);
     await plan.click(ARC_THREE_POINTS.onArc);
     await plan.click(ARC_THREE_POINTS.end);
     await expectWallCount(13);
     expectArcAngle(ARC_WALLS.threePoints, 180);
 
-    await methodField().selectByVisibleText("Bogen: tangential");
-    expect(await methodField().getValue()).toBe("arcTangential");
+    await methodButton(browser(), "Bogen: tangential").click();
+    expect(await methodButton(browser(), "Bogen: tangential").getAttribute("aria-pressed")).toBe("true");
     await plan.click(ARC_TANGENTIAL.start);
     await plan.click(ARC_TANGENTIAL.end);
     await expectWallCount(14);
@@ -247,7 +247,7 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
 
   await step("„Polywand“ with its first point near the left edge of the plan: the palette „Segment“ stays inside the plan, and its entries take a click", async () => {
     const plan = await floorPlan();
-    await methodField().selectByVisibleText("Polywand");
+    await methodButton(browser(), "Polywand").click();
     await plan.click(NEAR_LEFT_EDGE);
     await segmentPalette().waitForDisplayed();
     const planLeft = await plan.getLocation("x");
@@ -332,11 +332,6 @@ function floorPlan(): ChainablePromiseElement {
 /** The panel „Suchen & Auswählen“. */
 function findSelect(): ChainablePromiseElement {
   return browser().$(".find-select");
-}
-
-/** The field „Methode“ of the wall tool in the infobox. */
-function methodField(): ChainablePromiseElement {
-  return browser().$('[role="group"][aria-label="Infobox"] select[aria-label="Methode"]');
 }
 
 /** The palette „Segment“ of the Polywand, and its entry `name`. */

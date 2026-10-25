@@ -9,7 +9,7 @@ import {
   type MockBackendState,
 } from "../src/backend/MockBackendClient";
 import { clientPoint } from "./planSupport";
-import { findToolButton } from "./shellButtons";
+import { chooseMethod, findToolButton } from "./shellButtons";
 
 /*
  * Aktive Ebene (#177) at Seam C: the switch „Neue Bauteile auf die aktive Ebene“ in the group
@@ -100,17 +100,13 @@ function at(plan: HTMLElement, x: number, y: number): { clientX: number; clientY
   return clientPoint(plan, { x, y });
 }
 
-/** Switches the wall tool on with the method `label`, chosen in the infobox field „Methode“. */
+/** Switches the wall tool on with the method `label`, chosen in the group „Methode“ of the infobox. */
 async function wallToolWith(label: string): Promise<void> {
   const button = await findToolButton("Wand");
   if (button.getAttribute("aria-pressed") !== "true") {
     fireEvent.click(button);
   }
-  const field = await within(
-    within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" }),
-  ).findByRole("combobox", { name: "Methode" });
-  const option = within(field).getByRole("option", { name: label });
-  fireEvent.change(field, { target: { value: (option as HTMLOptionElement).value } });
+  await chooseMethod(label);
 }
 
 /** The Layer of each wall `call` sent, a call of `createWall` or `createWalls`. */

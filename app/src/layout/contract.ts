@@ -299,6 +299,11 @@ export type ActionIcon =
   | "arc-tangential"
   | "arc-three-points"
   | "arc-centre-radius"
+  // The Konstruktionsmethoden of the wall in the infobox (#273).
+  | "single-wall"
+  | "polywall"
+  | "rectangle"
+  | "rotated-rectangle"
   // The Edit Actions of the Pet Palette (#271).
   | "corner"
   | "split-wall"
@@ -398,12 +403,14 @@ export interface InfoboxChoiceField {
   /**
    * What can be chosen, in this order: the value and how it is shown. With a `preview` (also
    * `null` for none) the field is a choice with preview (`PreviewSelect`, #186), like the same
-   * field of the settings dialog.
+   * field of the settings dialog. When every option has an `icon`, the field is a group of
+   * symbol buttons, the name of the option its accessible name and tooltip (#273).
    */
   readonly options: readonly {
     readonly value: string;
     readonly label: string;
     readonly preview?: AttributePreview | null;
+    readonly icon?: ActionIcon;
   }[];
   /**
    * Changes the value to `value`, another than the value of the project. The field shows

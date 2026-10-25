@@ -4,7 +4,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MOCK_EMPTY_PLAN, MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
-import { findToolButton } from "./shellButtons";
+import {
+  chooseMethod,
+  expectMethod,
+  findMethodGroup,
+  findToolButton,
+  queryMethodGroup,
+} from "./shellButtons";
 import { clientPoint } from "./planSupport";
 
 // Konstruktionsmethoden of the wall tool (#141): Einzeln, Polywand and Rechteck, chosen in
@@ -63,20 +69,6 @@ function userClick(plan: HTMLElement, x: number, y: number): void {
   fireEvent.click(plan, pointer);
 }
 
-/** The infobox field „Methode“, once it is there. */
-function methodField(): Promise<HTMLElement> {
-  return within(
-    within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" }),
-  ).findByRole("combobox", { name: "Methode" });
-}
-
-/** Chooses the method `label` in the infobox field „Methode“. */
-async function chooseMethod(label: string): Promise<void> {
-  const field = await methodField();
-  const option = within(field).getByRole("option", { name: label });
-  fireEvent.change(field, { target: { value: (option as HTMLOptionElement).value } });
-}
-
 /** The command „Rückgängig“ in the topbar. */
 function undoCommand(): HTMLElement {
   return within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" });
@@ -104,12 +96,12 @@ function sentWall(
 
 test("the infobox field „Methode“ is the only place to choose the method: it offers all of them, no palette shows at the pointer, and the choice stays for the session", async () => {
   const plan = await openWallTool(musterhausBackend());
-  const field = await methodField();
+  const group = await findMethodGroup();
 
   expect(
-    within(field)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
+    within(group)
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label")),
   ).toEqual([
     "Einzeln",
     "Polywand",
@@ -119,31 +111,31 @@ test("the infobox field „Methode“ is the only place to choose the method: it
     "Bogen: drei Punkte",
     "Bogen: tangential",
   ]);
-  expect(field).toHaveDisplayValue("Einzeln");
+  await expectMethod("Einzeln");
   expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();
 
   await chooseMethod("Rechteck");
-  await waitFor(() => expect(field).toHaveDisplayValue("Rechteck"));
+  await expectMethod("Rechteck");
 
   // With the first point the field stays, and still no palette.
   click(plan, 0, 0);
   expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();
-  expect(await methodField()).toHaveDisplayValue("Rechteck");
+  await expectMethod("Rechteck");
 
   // „Auswahl“, then „Wand“ again, and the floor plan of another Storey: still Rechteck.
   fireEvent.keyDown(document.body, { key: "Escape" });
   fireEvent.keyDown(document.body, { key: "q" });
-  expect(screen.queryByRole("combobox", { name: "Methode" })).toBeNull();
+  expect(queryMethodGroup()).toBeNull();
   fireEvent.click(await screen.findByRole("tab", { name: "Grundriss Obergeschoss" }));
   fireEvent.click(await findToolButton("Wand"));
-  expect(await methodField()).toHaveDisplayValue("Rechteck");
+  await expectMethod("Rechteck");
 });
 
 test("„Einzeln“ draws one wall from two clicks with „Wand anlegen“, as before", async () => {
   const backend = musterhausBackend();
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openWallTool(backend);
-  await methodField();
+  await findMethodGroup();
 
   click(plan, 0, 0);
   click(plan, 4, 0);
@@ -236,7 +228,7 @@ test("in the Polywand Backspace takes back the last point and Escape the whole c
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(lines(plan)).toEqual([]);
   // The tool stays on with its method, ready for a new chain.
-  expect(await methodField()).toHaveDisplayValue("Polywand");
+  await expectMethod("Polywand");
   fireEvent.keyDown(document.body, { key: "Enter" });
   expect(createWalls).not.toHaveBeenCalled();
 });
@@ -245,7 +237,7 @@ test("the Polywand connects its start and its end to the wall ends they snap to,
   const backend = musterhausBackend();
   const createWalls = vi.spyOn(backend, "createWalls");
   const plan = await openWallTool(backend);
-  await methodField();
+  await findMethodGroup();
   // wall-001 from (0, 0) to (0, 4) with „Einzeln“.
   click(plan, 0, 0);
   click(plan, 0, 4);
@@ -325,7 +317,7 @@ test("on the way of the user, the method chosen in the infobox field „Methode�
   const createWalls = vi.spyOn(backend, "createWalls");
   const plan = await openWallTool(backend);
 
-  fireEvent.change(await methodField(), { target: { value: "rectangle" } });
+  await chooseMethod("Rechteck");
   userClick(plan, 0, 0);
   userClick(plan, 5, 4);
   await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
@@ -339,7 +331,7 @@ test("on the way of the user, the method chosen in the infobox field „Methode�
     "closed",
   );
 
-  fireEvent.change(await methodField(), { target: { value: "rotatedRectangle" } });
+  await chooseMethod("Gedrehtes Rechteck");
   userClick(plan, -6, -2);
   userClick(plan, -2, -2);
   userClick(plan, -2, -5);
@@ -367,7 +359,7 @@ test("choosing another method in the infobox while a chain is being drawn drops 
   expect(lines(plan)).toHaveLength(2);
 
   await chooseMethod("Rechteck");
-  expect(await methodField()).toHaveDisplayValue("Rechteck");
+  await expectMethod("Rechteck");
   fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 5, y: 5 }), pointerId: 1 });
   expect(lines(plan)).toEqual([]);
   expect(statusbar()).toHaveTextContent("Anfangspunkt klicken.");
@@ -481,7 +473,7 @@ test("the depth of the „Gedrehtes Rechteck“ snaps like every point: to a wal
   const backend = musterhausBackend();
   const createWalls = vi.spyOn(backend, "createWalls");
   const plan = await openWallTool(backend);
-  await methodField();
+  await findMethodGroup();
   // wall-001 from (5, 0) to (5, 3) with „Einzeln“.
   click(plan, 5, 0);
   click(plan, 5, 3);

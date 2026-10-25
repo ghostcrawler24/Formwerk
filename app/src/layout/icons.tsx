@@ -160,6 +160,28 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
     </>
   ),
 
+  // The Konstruktionsmethoden of the infobox (#273); the arcs share the symbols above.
+  // One wall between two end points (Einzeln).
+  "single-wall": (
+    <>
+      <path d="M3 11.5h12M3 6.5h12M3 6.5v5M15 6.5v5" strokeLinejoin="round" />
+    </>
+  ),
+  // Three walls in a chain, bent twice (Polywand).
+  polywall: (
+    <>
+      <path d="M2.5 13l4-7 5 6 4-7" strokeLinejoin="round" />
+      <circle cx="2.5" cy="13" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="6.5" cy="6" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="11.5" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="5" r="1.3" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // A rectangle of four walls (Rechteck).
+  rectangle: <path d="M3 5h12v8H3z" strokeLinejoin="round" />,
+  // A rectangle turned against the axes (Gedrehtes Rechteck).
+  "rotated-rectangle": <path d="M3.5 8.5l7-5.5 4.5 5.7-7 5.5z" strokeLinejoin="round" />,
+
   // The Edit Actions of the Pet Palette (#271).
   // A wall end with a dot at its corner and an arrow to the new place (Ecke verschieben).
   corner: <path d="M3 15V6h6M3 15h9M12 4.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM13.5 10l2 2-2 2" />,
