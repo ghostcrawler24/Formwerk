@@ -39,11 +39,9 @@ import {
   OrthographicCamera,
   Points,
   PointsMaterial,
-  Raycaster,
   Scene,
   Shape,
   ShapeGeometry,
-  Triangle,
   Uint32BufferAttribute,
   Vector2,
   Vector3,
@@ -51,15 +49,7 @@ import {
 } from "three";
 
 import { distance as distanceBetween } from "../plan/Plane";
-import {
-  WALL_ENDS,
-  alongAndAcross,
-  axisArc,
-  axisPoint,
-  facesAcrossAxis,
-  pointBeside,
-  referenceLinePoints,
-} from "../plan/WallPlan";
+import { axisArc, referenceLinePoints } from "../plan/WallPlan";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
   dashLength,
@@ -73,6 +63,7 @@ import {
   polylineSegments,
   type PlanSegment,
 } from "./PlanGeometry";
+import { hitInRectangle, hitTest, type Hit, type HitBody } from "./HitTest";
 import { PointerLayer } from "./PointerLayer";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
 import type {
@@ -90,7 +81,6 @@ import type {
   ViewportContent,
   ViewportGrid,
   ViewportGridLine,
-  ViewportHotspot,
   ViewportLine,
   ViewportLineWeight,
   ViewportOptions,
@@ -137,19 +127,6 @@ export const DASH_PIXELS = 6;
 export const GAP_PIXELS = 4;
 /** A press of the primary button that moves farther than this, in px, is a drag. */
 const DRAG_PIXELS = 4;
-/** A click as close as this to an end point of an axis, in px on the screen, hits it. */
-export const HOTSPOT_PIXELS = 6;
-/**
- * A click as close as this to the reference line of a wall, in px on the screen, between its
- * ends, hits the line: a narrow strip around the line shown, so that beside it is the body.
- */
-export const REFERENCE_LINE_PIXELS = 3;
-/**
- * A click beside every display mesh as close as this to a long edge of a wall, in px on the
- * screen, hits its body: the edge drawn belongs to it. The long edge that is the reference
- * line has the strip of {@link REFERENCE_LINE_PIXELS} instead.
- */
-export const EDGE_PIXELS = 3;
 /** The scale before anyone zooms: 50 px per metre, so 800 px show 16 m. */
 const DEFAULT_PIXELS_PER_METRE = 50;
 /** Zoom limits: 0.5 px per metre (800 px show 1.6 km) up to 20 px per millimetre. */
@@ -198,11 +175,10 @@ export class Viewport {
   readonly #renderer: WebGLRenderer | null;
   readonly #scene = new Scene();
   readonly #camera = new OrthographicCamera();
-  readonly #raycaster = new Raycaster();
   /** One group per component, named by its ID. */
   readonly #objects = new Group();
-  /** The filled meshes of all components, which a click can hit. */
-  #fills: Mesh[] = [];
+  /** The bodies of all components, which a click or a drag can hit, in the order drawn. */
+  #bodies: HitBody[] = [];
   /** The walls of the scene in plan, whose end points a click can hit. */
   #walls: readonly ViewportWall[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
@@ -460,7 +436,12 @@ export class Viewport {
         this.#objects.add(object);
       }
       object.add(fill, outline);
-      this.#fills.push(fill);
+      this.#bodies.push({
+        kind: "mesh",
+        entityId: mesh.entityId,
+        positions: mesh.positions,
+        indices: mesh.indices,
+      });
     }
     this.#applyHighlight();
     this.#drawReferenceLines();
@@ -780,7 +761,7 @@ export class Viewport {
             pixelsPerMetre: this.#pixelsPerMetre,
           });
           if (this.#options.onHover !== undefined) {
-            this.#hover(this.#hitAt(event, point).entityIds);
+            this.#hover(this.#hitAt(point).entityIds);
           }
           this.#followPress(event, point);
         }
@@ -827,7 +808,7 @@ export class Viewport {
             pixelsPerMetre: this.#pixelsPerMetre,
           };
           this.#options.onPointer?.(pointer);
-          const hit = this.#hitAt(event, point);
+          const hit = this.#hitAt(point);
           this.#options.onPick?.(hit.entityId, pointer, hit.hotspots, hit.entityIds);
         }
       },
@@ -839,7 +820,7 @@ export class Viewport {
         event.preventDefault();
         const point = this.#toProject(event);
         if (point !== null) {
-          const hit = this.#hitAt(event, point);
+          const hit = this.#hitAt(point);
           this.#options.onContextPick?.(
             hit.entityId,
             {
@@ -863,7 +844,7 @@ export class Viewport {
         // With Space held a double click opens nothing: it belongs to moving the view.
         const point = event.button === 0 && !this.#spaceHeld ? this.#toProject(event) : null;
         if (point !== null) {
-          this.#options.onDoublePick?.(this.#hitAt(event, point).entityId);
+          this.#options.onDoublePick?.(this.#hitAt(point).entityId);
         }
       },
       options,
@@ -1015,8 +996,9 @@ export class Viewport {
       kind,
       corners,
       shift: event.shiftKey,
-      entityIds: kind === "end" ? this.#touched(corners) : [],
-      containedEntityIds: kind === "end" ? this.#contained(corners) : [],
+      ...(kind === "end"
+        ? this.#inRectangle(corners)
+        : { entityIds: [], containedEntityIds: [] }),
     });
   }
 
@@ -1062,30 +1044,12 @@ export class Viewport {
   }
 
   /**
-   * What a click at `point` (from `event`) hits: the topmost component, or none, every
-   * hotspot there: end points, reference lines and the bodies, a display mesh under the
-   * pointer or else a long edge beside it, and all components there, see
-   * {@link ViewportOptions.onPick}.
+   * What a click at `point` hits: the topmost component, or none, every hotspot there and all
+   * components there, see {@link hitTest}; of the walls only those with a display mesh.
    */
-  #hitAt(
-    event: MouseEvent,
-    point: ProjectPoint,
-  ): { entityId: string | null; hotspots: ViewportHotspot[]; entityIds: string[] } {
-    const meshes = this.#pick(event);
-    const beside = this.#besideEdges(point);
-    const bodies = meshes.length > 0 ? meshes : beside;
-    const hotspots = [
-      ...this.#endpoints(point),
-      ...this.#referenceLinesAt(point),
-      ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
-    ];
-    return {
-      entityId: bodies[0] ?? null,
-      hotspots,
-      entityIds: [
-        ...new Set([...meshes, ...beside, ...hotspots.map((hotspot) => hotspot.entityId)]),
-      ],
-    };
+  #hitAt(point: ProjectPoint): Hit {
+    const shapes = { walls: this.#shownWalls(), bodies: this.#bodies };
+    return hitTest(shapes, point, this.#pixelsPerMetre);
   }
 
   /** Reports `entityIds` to {@link ViewportOptions.onHover} if they are other than before. */
@@ -1098,87 +1062,6 @@ export class Viewport {
     this.#options.onHover?.(entityIds);
   }
 
-  /**
-   * The IDs of the components under the pointer of `event`, looking down from the camera,
-   * the topmost first.
-   */
-  #pick(event: MouseEvent): string[] {
-    const device = this.#deviceCoordinates(event);
-    if (device === null) {
-      return [];
-    }
-    this.#raycaster.setFromCamera(device, this.#camera);
-    const ids = this.#raycaster
-      .intersectObjects(this.#fills, false)
-      .map((hit) => hit.object.parent?.name)
-      .filter((id) => id !== undefined);
-    return [...new Set(ids)];
-  }
-
-  /**
-   * The end points of the axes of the walls within {@link HOTSPOT_PIXELS} of `point` on the
-   * screen, the nearest first.
-   */
-  #endpoints(point: ProjectPoint): ViewportHotspot[] {
-    const radius = HOTSPOT_PIXELS / this.#pixelsPerMetre;
-    const endpoints: [number, ViewportHotspot][] = [];
-    for (const wall of this.#shownWalls()) {
-      for (const end of WALL_ENDS) {
-        const [x, y] = axisPoint(wall.axis, end);
-        const distance = distanceBetween(point, { x, y });
-        if (distance <= radius) {
-          endpoints.push([distance, { kind: "endpoint", entityId: wall.entityId, end }]);
-        }
-      }
-    }
-    return endpoints.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
-  }
-
-  /**
-   * The reference lines of the walls within {@link REFERENCE_LINE_PIXELS} of `point` on the
-   * screen, strictly between the ends of their axes, the nearest first, each with `point`
-   * projected onto it.
-   */
-  #referenceLinesAt(point: ProjectPoint): ViewportHotspot[] {
-    const strip = REFERENCE_LINE_PIXELS / this.#pixelsPerMetre;
-    const lines: [number, ViewportHotspot][] = [];
-    for (const wall of this.#shownWalls()) {
-      const { along, across, length } = alongAndAcross(wall, point);
-      if (along > 0 && along < length && Math.abs(across) <= strip) {
-        const [x, y] = pointBeside(wall, along, 0);
-        lines.push([
-          Math.abs(across),
-          { kind: "referenceLine", entityId: wall.entityId, point: { x, y } },
-        ]);
-      }
-    }
-    return lines.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
-  }
-
-  /**
-   * The IDs of the walls with a long edge within {@link EDGE_PIXELS} of `point` on the
-   * screen, outside their body and between the ends of their axis, the nearest first; the
-   * side of a long edge that is the reference line is left out. For a click beside every
-   * display mesh: the edge drawn belongs to the body.
-   */
-  #besideEdges(point: ProjectPoint): string[] {
-    const strip = EDGE_PIXELS / this.#pixelsPerMetre;
-    const walls: [number, string][] = [];
-    for (const wall of this.#shownWalls()) {
-      const { along, across, length } = alongAndAcross(wall, point);
-      const [right, left] = facesAcrossAxis(wall);
-      // How far outside the right and the left long face; the face it lies outside of.
-      const [outsideRight, outsideLeft] = [right - across, across - left];
-      const outside = Math.max(outsideRight, outsideLeft);
-      const face = outsideRight > outsideLeft ? right : left;
-      // A face at 0 is the reference line, which has its own strip.
-      if (along >= 0 && along <= length && outside <= strip && face !== 0) {
-        walls.push([outside, wall.entityId]);
-      }
-    }
-    return walls.sort(([a], [b]) => a - b).map(([, entityId]) => entityId);
-  }
-
   /** The walls of the scene that have a display mesh; one without shows nothing to hit. */
   #shownWalls(): ViewportWall[] {
     const shown = new Set(this.#objects.children.map((object) => object.name));
@@ -1186,30 +1069,19 @@ export class Viewport {
   }
 
   /**
-   * The IDs of the components whose display mesh the rectangle `corners` touches in the
-   * plan, in the order of the scene: a triangle of the mesh, seen from above, overlaps it
-   * or meets its edge.
+   * The IDs of the components whose display mesh the rectangle `corners` touches in the plan
+   * and of those it contains completely, see {@link hitInRectangle}, in the order of the scene.
    */
-  #touched(corners: readonly [ProjectPoint, ProjectPoint]): string[] {
-    const column = columnOver(corners);
-    return this.#objects.children
-      .filter((object) => pickMeshes(object).some((mesh) => meets(mesh.geometry, column)))
-      .map((object) => object.name);
-  }
-
-  /**
-   * The IDs of the components whose display mesh the rectangle `corners` contains completely
-   * in the plan, in the order of the scene: seen from above, every corner of the mesh lies in
-   * it or on its edge.
-   */
-  #contained(corners: readonly [ProjectPoint, ProjectPoint]): string[] {
-    const column = columnOver(corners);
-    return this.#objects.children
-      .filter((object) => {
-        const meshes = pickMeshes(object);
-        return meshes.length > 0 && meshes.every((mesh) => liesIn(mesh.geometry, column));
-      })
-      .map((object) => object.name);
+  #inRectangle(corners: readonly [ProjectPoint, ProjectPoint]): {
+    entityIds: string[];
+    containedEntityIds: string[];
+  } {
+    const { entityIds, containedEntityIds } = hitInRectangle(this.#bodies, corners);
+    // The bodies come in the order drawn, the components in that of their objects: in the
+    // floor plan those with cut polygons before the others.
+    const inScene = (ids: readonly string[]) =>
+      this.#objects.children.map((object) => object.name).filter((id) => ids.includes(id));
+    return { entityIds: inScene(entityIds), containedEntityIds: inScene(containedEntityIds) };
   }
 
   #resize(): void {
@@ -1310,7 +1182,7 @@ export class Viewport {
       }
     }
     this.#objects.clear();
-    this.#fills = [];
+    this.#bodies = [];
   }
 
   /**
@@ -1445,7 +1317,7 @@ export class Viewport {
     for (const outline of plan.outlines) {
       const object = objectOf(outline.entityId);
       const pick = planPart(new Mesh(shapeOf(outline.points), this.#pickMaterial), "pick", 0.5);
-      this.#fills.push(pick);
+      this.#bodies.push({ kind: "polygon", entityId: outline.entityId, points: outline.points });
       // The outline as thin lines, not drawn: what the preview moves.
       const hairline = new LineSegments(
         new BufferGeometry().setFromPoints(
@@ -2197,51 +2069,6 @@ export function createRenderer(
     console.error("The viewport cannot draw: WebGL 2 is not available.", error);
     return null;
   }
-}
-
-/** Whether a triangle of `geometry`, whose triangles its index lists, meets `box`. */
-/** Seen from above, the rectangle `corners` as a column through everything the camera sees. */
-function columnOver(corners: readonly [ProjectPoint, ProjectPoint]): Box3 {
-  const [a, b] = corners;
-  return new Box3(
-    new Vector3(Math.min(a.x, b.x), Math.min(a.y, b.y), -CAMERA_HEIGHT),
-    new Vector3(Math.max(a.x, b.x), Math.max(a.y, b.y), CAMERA_HEIGHT),
-  );
-}
-
-/** The meshes of the component `object` that a click or a rectangle can hit. */
-function pickMeshes(object: Object3D): Mesh[] {
-  return object.children.filter(
-    (part): part is Mesh => part instanceof Mesh && (part.userData.role ?? "pick") === "pick",
-  );
-}
-
-/** Whether every corner of `geometry` lies in `box` or on its edge. */
-function liesIn(geometry: BufferGeometry, box: Box3): boolean {
-  const position = geometry.getAttribute("position");
-  const corner = new Vector3();
-  for (let i = 0; i < position.count; i += 1) {
-    if (!box.containsPoint(corner.fromBufferAttribute(position, i))) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function meets(geometry: BufferGeometry, box: Box3): boolean {
-  const position = geometry.getAttribute("position");
-  const index = geometry.getIndex();
-  if (index === null) {
-    return false;
-  }
-  const triangle = new Triangle();
-  for (let i = 0; i + 2 < index.count; i += 3) {
-    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    if (box.intersectsTriangle(triangle.setFromAttributeAndIndices(position, a, b, c))) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function clampScale(pixelsPerMetre: number): number {
