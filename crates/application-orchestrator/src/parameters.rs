@@ -275,13 +275,7 @@ impl Orchestrator {
     ) -> Result<ChangeResult, OrchestratorError> {
         let change = ProjectChange::ChangeObjectParameters {
             entity_ids: entity_ids.to_vec(),
-            settings: settings
-                .iter()
-                .map(|setting| project_kernel::ParameterSetting {
-                    key: setting.key.clone(),
-                    value: setting.value.clone().map(Into::into),
-                })
-                .collect(),
+            settings: settings.iter().cloned().map(Into::into).collect(),
         };
         self.apply(&change)
     }
@@ -516,14 +510,7 @@ impl From<ParameterValue> for project_kernel::ParameterValue {
             ParameterValue::Switch(switch) => Self::Switch(switch),
             ParameterValue::Rows(rows) => Self::Rows(
                 rows.into_iter()
-                    .map(|row| {
-                        row.into_iter()
-                            .map(|cell| project_kernel::ParameterSetting {
-                                key: cell.key,
-                                value: cell.value.map(Into::into),
-                            })
-                            .collect()
-                    })
+                    .map(|row| row.into_iter().map(Into::into).collect())
                     .collect(),
             ),
         }

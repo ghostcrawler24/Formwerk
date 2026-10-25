@@ -130,13 +130,7 @@ impl Orchestrator {
         settings: &[ParameterSetting],
     ) -> Result<ChangeResult, OrchestratorError> {
         let change = ProjectChange::ChangeProjectSettings(
-            settings
-                .iter()
-                .map(|setting| project_kernel::ParameterSetting {
-                    key: setting.key.clone(),
-                    value: setting.value.clone().map(Into::into),
-                })
-                .collect(),
+            settings.iter().cloned().map(Into::into).collect(),
         );
         self.apply(&change)
     }
