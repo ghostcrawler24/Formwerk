@@ -1,6 +1,7 @@
 import type { SceneWall, WallChain } from "../backend/BackendClient";
 import { PLANE_TOLERANCE, distance } from "../plan/Plane";
 import { arcAngleThrough, leftAtEnds, roundCoordinate, type PlanPoint } from "../plan/WallPlan";
+import { sessionSetting } from "./SessionSettings";
 import type { KeyCombination } from "../shortcuts/useShortcuts";
 import type { ProjectPoint } from "../viewport";
 import type { ConnectedPoint } from "./DrawingAid";
@@ -23,6 +24,9 @@ export type WallMethod =
   | "arcCentre"
   | "arcThreePoints"
   | "arcTangential";
+
+/** The Konstruktionsmethode of the wall tool, for every tab and the session; not stored. */
+export const WALL_METHOD = sessionSetting<WallMethod>("single");
 
 /** One wall a method makes, from one point set to the next. */
 export interface PlannedWall {

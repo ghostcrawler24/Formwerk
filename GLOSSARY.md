@@ -235,6 +235,10 @@ _Avoid_: Griff, Handle
 Kleine Werkzeugauswahl am Zeiger wie in ArchiCAD, die die Aktionen anbietet, die am getroffenen Hotspot eines ausgewählten Bauteils möglich sind. Ein Klick startet die Aktion des Hotspots sofort; die Pet Palette erscheint daneben, um zu einer anderen zu wechseln.
 _Avoid_: Kontextmenü, Quickswitch
 
+**Tool Registry**:
+Feste Liste aller Werkzeuge eines Grundrisses (*Auswahl*, *Wand*, *Messen*, *Markierungsbereich*) in der Reihenfolge der Werkzeugleiste. Jedes Werkzeug ist eine Beschreibung (Kennung, Aktion mit Name, Symbol und Titel, Kürzel) mit einer Instanz für Vorschau, Hinweis, Feld am Zeiger, Live-Anzeige, Palette, Infobox, Klick, Doppelklick, Ziehen und Escape; der Werkzeug-Hook verteilt nur auf das aktive Werkzeug. Ein neues Werkzeug ist eine Datei und ein Eintrag in der Liste.
+_Avoid_: Werkzeugliste, Tool-Switch
+
 **Marquee (Markierungsbereich)**:
 Bereich, der das Bearbeiten und die 3D-Darstellung auf seinen Inhalt begrenzt.
 _Avoid_: Auswahlrechteck, Selection

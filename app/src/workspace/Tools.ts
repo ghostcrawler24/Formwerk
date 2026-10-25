@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { SceneMesh, SceneWall } from "../backend/BackendClient";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
-import { useShortcuts } from "../shortcuts/useShortcuts";
+import { useShortcuts, type Shortcuts } from "../shortcuts/useShortcuts";
 import type {
   PreviewShape,
   ProjectPoint,
@@ -21,77 +21,52 @@ import { intersectionRefusal, useIntersectionAction } from "./CornerJoin";
 import { useDeleteAction } from "./Deletion";
 import { type EyedropperAction, useEyedropper } from "./Eyedropper";
 import {
-  actedHotspot,
   offeredActions,
   startHotspotAction,
   type HotspotActions,
 } from "./HotspotActions";
 import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
-import {
-  MARQUEE_SCOPES,
-  MARQUEE_SHAPES,
-  touchedBy,
-  useMarqueeTool,
-  type Marquee,
-  type MarqueeScope,
-  type MarqueeSettings,
-  type MarqueeShape,
-} from "./Marquee";
-import { useMeasureTool } from "./MeasureTool";
+import { touchedBy, useMarquee } from "./Marquee";
 import { useMoveMode } from "./MoveMode";
 import { useMultiplyCommand, type MultiplyTarget } from "./MultiplyDialog";
 import type { StartRow } from "./Multiplying";
 import { useOffsetMode } from "./OffsetMode";
 import type { PetPaletteEntry } from "./PetPalette";
-import {
-  OBJECT_SETTINGS_DIALOG,
-  TOOL_PRESETS_DIALOG,
-  type SettingsTarget,
-} from "./ObjectSettingsDialog";
+import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { useReferenceSideAction } from "./ReferenceSide";
 import { useMirrorMode } from "./MirrorMode";
 import { useRaiseMode } from "./RaiseMode";
 import { useRotateMode } from "./RotateMode";
 import { useSelectSame } from "./SelectSame";
-import {
-  SELECTION_METHODS,
-  useSelection,
-  type SelectableScene,
-  type Selection,
-  type SelectionMethod,
-} from "./Selection";
+import { SELECTION_METHOD, useSelection, type SelectableScene, type Selection } from "./Selection";
+import { useSessionSetting } from "./SessionSettings";
 import { useStoreyMoveAction, type StoreyMoveTarget } from "./StoreyMoveDialog";
 import { useSplitLineMode } from "./SplitLineMode";
 import { useSplitMode } from "./SplitMode";
-import { useStepThrough } from "./StepThrough";
-import { useTrim } from "./Trim";
+import {
+  DEFAULT_TOOL,
+  TOOLS,
+  type EditMode,
+  type SegmentChoice,
+  type ToolDescription,
+  type ToolEdits,
+  type ToolId,
+  type ToolInstance,
+} from "./ToolRegistry";
 import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginMode } from "./UserOriginMode";
 import { useWallInfobox } from "./WallInfobox";
-import { useWallTool, type WallMethod, type WallSegment } from "./WallTool";
 
-/** The tools of a view; exactly one is on. „Auswahl“ is the default. */
-type Tool = "selection" | "wall" | "measure" | "marquee";
+export type { SegmentChoice } from "./ToolRegistry";
 
-/**
- * What every mode of „Auswahl“ that an action on a hotspot starts gives the tools (see
- * {@link useMoveMode}, {@link useCornerMode}, {@link useSplitMode}, {@link useCurveMode}):
- * while it is on, its preview, hint, Live-Anzeige and Eingabefeld am Zeiger are those of the
- * tools, and its
- * clicks are its points.
- */
-interface EditMode {
-  readonly active: boolean;
-  readonly preview: readonly PreviewShape[];
-  readonly hint: string | null;
-  /** The Live-Anzeige; `null` or missing without one. */
-  readonly live?: string | null;
-  /** The Eingabefeld am Zeiger; `null` or missing without one. */
-  readonly field?: PointerField | null;
-  readonly onPointer: (pointer: ViewportPointer) => void;
-  readonly cancel: () => boolean;
+/** The tools of the Tool Registry, each with what it may say of itself. */
+const REGISTRY: readonly ToolDescription[] = TOOLS;
+
+/** The place of the tool `id` in {@link TOOLS}. */
+function indexOf(id: ToolId): number {
+  return REGISTRY.findIndex((description) => description.id === id);
 }
 
 /**
@@ -102,12 +77,6 @@ interface OpenPalette {
   readonly pointer: ViewportPointer;
   readonly hotspot: ViewportHotspot;
   readonly active: number | null;
-}
-
-/** The Segmentart of the next piece of a Polywand, and how to choose another (#202). */
-export interface SegmentChoice {
-  readonly chosen: WallSegment;
-  readonly choose: (segment: WallSegment) => void;
 }
 
 /** What the tools give the view: what to show besides the scene, and where the pointer goes. */
@@ -130,8 +99,8 @@ export interface Tools {
   readonly preview: readonly PreviewShape[];
   /**
    * The Eingabefeld am Zeiger of the wall being drawn, of a move or of a corner move, if open
-   * (see {@link useWallTool}, {@link useMoveMode}, {@link useCornerMode}), or the tracker of
-   * „Messen“ while it measures (see {@link useMeasureTool}).
+   * (see `useWallTool`, {@link useMoveMode}, {@link useCornerMode}), or the tracker of
+   * „Messen“ while it measures (see `useMeasureTool`).
    */
   readonly pointerField: PointerField | null;
   /**
@@ -186,61 +155,37 @@ export interface Tools {
 /**
  * The tools of the floor plan of the Storey `storeyId`, which shows `scene`: the tool model
  * and the selection, outside the viewport, so that another view (the 3D view of M3) can
- * take them over. „Auswahl“ is on until another tool is chosen; with it a click or a
- * rectangle selects (see {@link useSelection}). Like in ArchiCAD, a click without Shift on
- * a selected component starts the first action of the hotspot it hits directly, unless it is
- * not possible there (see {@link actedHotspot} and {@link HotspotActions}): on the body, any
- * long edge included, the mode
- * „Verschieben“ from that click, whose next click is the target point (see
- * {@link useMoveMode}); on an end point of a wall's axis the mode „Ecke verschieben“, whose
- * next click is the new end (see {@link useCornerMode}); on the reference line of a wall
- * between its ends a new point there, whose next click is its new place, which splits the
- * wall (see {@link useSplitMode}). Beside that click the Pet Palette opens with all actions
- * on the hotspot (see {@link Tools.petPalette}), on the reference line also „Kante krümmen“
- * (see {@link useCurveMode}); choosing another there cancels the one on and starts it from
- * the same click, its reference point, e.g. „Versetzen“ on the body of one wall (see
- * {@link useOffsetMode}). It closes with the next click in
- * the plan, the end of the action, every Escape and every cancel of the action. With „Wand“
- * two clicks make a wall (see
- * {@link useWallTool}); switching it on clears the selection. With „Messen“ each click sets a
- * point of a temporary measurement in segments, which ends with Escape or when another tool
- * is chosen, and a click on a wall measures it (see {@link useMeasureTool}); the selection
- * stays, and the walls measured are highlighted besides it. The answers of the backend to their changes
- * go to `handleChange`.
+ * take them over. The tools are those of the Tool Registry ({@link TOOLS}); exactly one is
+ * on, {@link DEFAULT_TOOL} („Auswahl“) at the start. This hook holds which one, calls the
+ * `use` of every tool in the order of the list on every render, and hands the pointer, the
+ * clicks, the double clicks, the drags and Escape to the instance of the tool on; preview,
+ * hint, Live-Anzeige, Eingabefeld am Zeiger, palette, infobox and pointer are those of that
+ * instance. It never asks which tool is on by name. The answers of the backend to their
+ * changes go to `handleChange`.
  *
- * With „Auswahl“ on and no mode running, Alt+Klick on a wall is the Pipette, which takes its
- * settings into the Werkzeug-Voreinstellungen and switches „Wand“ on, and Strg+Alt+Klick the
- * Spritze, which gives it the Werkzeug-Voreinstellungen (see {@link useEyedropper}); so are
- * they with „Wand“ on before the first point of a wall, which they do not set. While a mode
- * runs or a wall is being drawn, with „Messen“ on and beside every wall, Alt only turns off
- * the point snap.
+ * While the calling component is mounted, the tools offer themselves as their actions (once
+ * more on one goes back to „Auswahl“, a double click opens its Werkzeug-Voreinstellungen if it
+ * has some) and listen to their keys (see {@link useShortcuts}), e.g. Q „Auswahl“, W „Wand“,
+ * M „Messen“. The key of a tool that lies over the tool on (see
+ * {@link ToolDescription.liesOver}) lays it over that one instead, e.g. M with „Wand“ on
+ * (#164): Escape, its key and action and those of the tool beneath go back to it. Choosing a
+ * tool, „Auswahl“ included, cancels a begun Edit Action and „Benutzerursprung setzen“; another
+ * tool drops what the one on has begun, and starts itself (see {@link ToolInstance.start}).
  *
- * While the calling component is mounted, the tools offer themselves as the actions
- * „Auswahl“, „Wand“, „Messen“ and „Markierungsbereich“ (once more on one goes back to
- * „Auswahl“) and listen to the keys (see {@link useShortcuts}): Q switches to „Auswahl“, W
- * to „Wand“, M to „Messen“.
- * With „Wand“ on, M lays „Messen“ over the wall tool instead, which keeps its state but takes
- * no clicks and keys while it lies beneath (#164): Enter ends the measurement and goes back to
- * the wall, with its value in the field „Länge“ of the tracker if the wall has a first point
- * (see `MeasureOver` of {@link useMeasureTool}); Escape, W, „Wand“ and „Messen“ go back
- * without it. Q, another tool, Rückgängig and a right click end it as they end the wall.
- * With „Auswahl“ and no mode on, Tab highlights the next of the components under the pointer,
- * which the next click selects instead of starting an action (see {@link useStepThrough}).
- * Choosing a tool, „Auswahl“ included, cancels a begun action (a move, „Ecke verschieben“
- * or „Wand teilen“), which is a mode of „Auswahl“; the selection stays. Escape takes back
- * one step, the first in its order that does something: „Messen“ over „Wand“, the measurement
- * (each with the track at once), then such an action, then the first point of a wall, then
- * „Wand“ or „Messen“ back to „Auswahl“, then the component Tab highlighted, then the
- * selection. Each new value of `cancelInputSignal` (with each Rückgängig and Wiederholen)
- * cancels such an action and
- * drops the first point of a wall, so none goes on on another state, and ends the
- * measurement. The hint text of the status bar shows the hint of the tool or the
- * action that is on, otherwise that of the selection.
- *
- * A double click on „Wand“ switches the wall tool on and opens its Werkzeug-Voreinstellungen,
- * like the action „Werkzeug-Voreinstellungen“ of the menu „Einstellungen“ and Strg+T without
- * a selection while the wall tool is on; with „Auswahl“ on, Strg+T without a selection does
- * nothing, as in 3D. Strg+T with one opens the settings of the selection.
+ * The Edit Actions of the selection (the modes, a mode of „Auswahl“ each, see
+ * {@link EditMode}) start only under a tool that edits the selection
+ * ({@link ToolDescription.editsSelection}), from a click on a hotspot of the selection (see
+ * {@link HotspotActions}): on the body, any long edge included, the mode „Verschieben“ from
+ * that click, whose next click is the target point (see {@link useMoveMode}); on an end point
+ * of a wall's axis the mode „Ecke verschieben“, whose next click is the new end (see
+ * {@link useCornerMode}); on the reference line of a wall between its ends a new point there,
+ * whose next click is its new place, which splits the wall (see {@link useSplitMode}). Beside
+ * that click the Pet Palette opens with all actions on the hotspot (see
+ * {@link Tools.petPalette}), on the reference line also „Kante krümmen“ (see
+ * {@link useCurveMode}); choosing another there cancels the one on and starts it from the
+ * same click, its reference point, e.g. „Versetzen“ on the body of one wall (see
+ * {@link useOffsetMode}). It closes with the next click in the plan, the end of the action,
+ * every Escape and every cancel of the action.
  *
  * With „Auswahl“ on and a selection, Strg+E starts the mode „Drehen“ (see
  * {@link useRotateMode}), whose clicks are the centre, the start and the target direction;
@@ -281,29 +226,24 @@ export interface Tools {
  * project, a measurement of walls) and choosing a tool; a new tab starts without them. With
  * Alt or „Fang“ off nothing is kept.
  *
- * A right click cancels at once what Escape would take back step by step of a begun action
- * („Benutzerursprung setzen“, the measurement, a mode of „Auswahl“, the first point of a
- * wall) and then does nothing else.
- * Otherwise, with „Auswahl“ on a component, it opens the context menu (see
- * {@link useContextPick}); with „Wand“ or „Messen“ on it opens nothing.
+ * Escape takes back one step, the first in its order that does something: „Benutzerursprung
+ * setzen“; a tool laid over another, back to that one; the steps of the tool on (see
+ * {@link ToolInstance.escape}); then that tool back to „Auswahl“. Each new value of
+ * `cancelInputSignal` (with each Rückgängig and Wiederholen) drops what every tool has begun
+ * and a begun Edit Action, so none goes on on another state. A right click cancels at once
+ * all of that and then does nothing else; otherwise, with a tool that edits the selection on
+ * a component, it opens the context menu (see {@link useContextPick}).
  *
- * With exactly one wall selected, the infobox shows its thickness, height and Reference
- * Side, and a change there cancels a begun mode first; with „Wand“ on, the Konstruktionsmethode
- * `wallMethod` and those of the next wall from the Werkzeug-Voreinstellungen (see
- * {@link useWallInfobox}). A new method from the infobox goes to
- * `onWallMethodChange`, which keeps it for the session (#201: the infobox is the only place).
- * With „Auswahl“ on, it shows first the field „Auswahlmethode“: how a rectangle selects,
- * `selectionMethod`, which the caller keeps for the session and changes on
- * `onSelectionMethodChange`.
+ * The infobox shows the fields of the tool on, then, with exactly one wall selected, its
+ * thickness, height and Reference Side, and a change there cancels a begun mode first; with a
+ * tool on that has Werkzeug-Voreinstellungen, those of the next wall instead (see
+ * {@link useWallInfobox}). Strg+T opens the settings of the selection, without one the
+ * Werkzeug-Voreinstellungen of the tool on, if it has some; with „Auswahl“ on there is nothing
+ * to open, as in 3D.
  *
  * Strg+A switches to „Auswahl“ and selects every component of the Storey, only those that
- * touch the Markierungsbereich if there is one; so do *Suchen & Auswählen* and „Alle gleichen
- * auswählen“ (see {@link Tools.within}). The tool „Markierungsbereich“ draws it as a
- * rectangle or polygon (see {@link useMarqueeTool}), with the fields „Form“ and „Geltung“ in
- * the infobox, `marqueeSettings`, which the caller keeps for the session and changes on
- * `onMarqueeSettingsChange`; the new area goes as `marquee` of this floor plan to
- * `onMarqueeChange`, a new „Geltung“ to the one there as well. Escape, as its very last step,
- * hands on `null`, which removes it. Neither goes to the backend nor into the history.
+ * touch the Markierungsbereich of the floor plan if there is one (see `useMarquee`); so do
+ * *Suchen & Auswählen* and „Alle gleichen auswählen“ (see {@link Tools.within}).
  */
 export function useTools({
   storeyId,
@@ -311,18 +251,10 @@ export function useTools({
   cancelInputSignal,
   aids,
   onUserOriginChange,
-  selectionMethod,
-  onSelectionMethodChange,
   handleChange,
   onOpenSettings,
   onOpenStoreyMove,
   onOpenMultiply,
-  wallMethod,
-  onWallMethodChange,
-  marquee,
-  onMarqueeChange,
-  marqueeSettings,
-  onMarqueeSettingsChange,
 }: {
   storeyId: string;
   scene: SelectableScene & {
@@ -337,70 +269,22 @@ export function useTools({
   aids: InputAids;
   /** Takes a new user origin (Benutzerursprung), `null` for the project zero point. */
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
-  /** How a rectangle of „Auswahl“ selects (Auswahlmethode). */
-  selectionMethod: SelectionMethod;
-  onSelectionMethodChange: (method: SelectionMethod) => void;
   handleChange: ChangeHandler;
   onOpenSettings: (target: SettingsTarget) => void;
   /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
   onOpenStoreyMove: (target: StoreyMoveTarget) => void;
   /** Takes what OK in the dialog „Multiplizieren“ starts, before it opens. */
   onOpenMultiply: (target: MultiplyTarget) => void;
-  /** The Konstruktionsmethode of the wall tool, which the caller keeps for the session. */
-  wallMethod: WallMethod;
-  onWallMethodChange: (method: WallMethod) => void;
-  /** The Markierungsbereich of this floor plan, which the caller keeps; `null` for none. */
-  marquee: Marquee | null;
-  onMarqueeChange: (marquee: Marquee | null) => void;
-  /** The fields of the tool „Markierungsbereich“, which the caller keeps for the session. */
-  marqueeSettings: MarqueeSettings;
-  onMarqueeSettingsChange: (settings: MarqueeSettings) => void;
 }): Tools {
   const contract = useLayoutContract();
-  const [tool, setTool] = useState<Tool>("selection");
+  // The tool on, and the one laid over it, e.g. „Messen“ over „Wand“ (#164).
+  const [tool, setTool] = useState<ToolId>(DEFAULT_TOOL);
+  const [over, setOver] = useState<ToolId | null>(null);
+  const shownId = over ?? tool;
+  const editable = REGISTRY[indexOf(tool)].editsSelection === true;
+  const [selectionMethod] = useSessionSetting(SELECTION_METHOD);
   const selection = useSelection(scene, selectionMethod);
-  // With „Auswahl“ on, its method is the field „Auswahlmethode“ of the infobox; with
-  // „Markierungsbereich“ its shape and scope.
-  useInfobox(
-    tool === "selection"
-      ? [
-          {
-            kind: "choice",
-            id: "selection-method",
-            label: "Auswahlmethode",
-            value: selectionMethod,
-            options: SELECTION_METHODS,
-            onChoose: (value) => onSelectionMethodChange(value as SelectionMethod),
-          },
-        ]
-      : tool === "marquee"
-        ? [
-            {
-              kind: "choice",
-              id: "marquee-shape",
-              label: "Form",
-              value: marqueeSettings.shape,
-              options: MARQUEE_SHAPES,
-              onChoose: (value) =>
-                onMarqueeSettingsChange({ ...marqueeSettings, shape: value as MarqueeShape }),
-            },
-            {
-              kind: "choice",
-              id: "marquee-scope",
-              label: "Geltung",
-              value: marqueeSettings.scope,
-              options: MARQUEE_SCOPES,
-              onChoose: (value) => {
-                const scope = value as MarqueeScope;
-                onMarqueeSettingsChange({ ...marqueeSettings, scope });
-                if (marquee !== null) {
-                  onMarqueeChange({ ...marquee, scope });
-                }
-              },
-            },
-          ]
-        : [],
-  );
+  const [marquee] = useMarquee(storeyId);
   // The track of this tab; the tools get it with the input aids.
   const [track, setTrack] = useState<TrackState>(EMPTY_TRACK);
   const { points: keptPoints, wall: trackWall } = track;
@@ -413,34 +297,6 @@ export function useTools({
     setTrack(EMPTY_TRACK);
     return handleChange(result);
   };
-  // M with „Wand“ on lays „Messen“ over the wall tool, which keeps its state (#164).
-  const [overWall, setOverWall] = useState(false);
-  const measuring = tool === "measure" || overWall;
-  const wallTool = useWallTool({
-    active: tool === "wall" && !overWall,
-    storeyId,
-    walls: scene.walls,
-    aids: tracked,
-    handleChange: finished,
-    method: wallMethod,
-    onMethodChange: onWallMethodChange,
-  });
-  const measureTool = useMeasureTool({
-    active: measuring,
-    walls: scene.walls,
-    aids: tracked,
-    onMeasured: () => setTrack(EMPTY_TRACK),
-    over: overWall
-      ? { name: "Wand", takeLength: wallTool.takeLength, back: () => endMeasureOver() }
-      : null,
-  });
-  const marqueeTool = useMarqueeTool({
-    active: tool === "marquee",
-    shape: marqueeSettings.shape,
-    walls: scene.walls,
-    aids: tracked,
-    onDrawn: (points) => onMarqueeChange({ points, scope: marqueeSettings.scope }),
-  });
   // What touches the Markierungsbereich, which Strg+A and the searches keep to.
   const marked = useMemo(
     () => (marquee === null ? null : touchedBy(marquee.points, scene.meshes)),
@@ -448,15 +304,12 @@ export function useTools({
   );
   const within = (entityIds: readonly string[]): readonly string[] =>
     marked === null ? entityIds : entityIds.filter((id) => marked.has(id));
-  /** Ends „Messen“ over „Wand“, back to the wall tool as it was. Whether it was on. */
-  const endMeasureOver = () => {
-    if (!overWall) {
-      return false;
-    }
-    measureTool.cancel();
-    setOverWall(false);
-    return true;
-  };
+  const userOrigin = useUserOriginMode({
+    walls: scene.walls,
+    aids: tracked,
+    onSet: onUserOriginChange,
+  });
+  const startable = editable && !userOrigin.active;
   const move = useMoveMode({
     selection: selection.ids,
     walls: scene.walls,
@@ -481,17 +334,12 @@ export function useTools({
     onSplit: selection.selectNew,
   });
   const curve = useCurveMode({ walls: scene.walls, aids: tracked, handleChange: finished });
-  const userOrigin = useUserOriginMode({
-    walls: scene.walls,
-    aids: tracked,
-    onSet: onUserOriginChange,
-  });
   // Strg+E starts „Drehen“ with „Auswahl“ on, after cancelling what is begun.
   const rotate = useRotateMode({
     selection: selection.ids,
     walls: scene.walls,
     aids: tracked,
-    startable: tool === "selection" && !userOrigin.active,
+    startable,
     onStart: () => cancelEdit(),
     handleChange: finished,
     onCopied: selection.selectNew,
@@ -506,7 +354,7 @@ export function useTools({
     selection: selection.ids,
     walls: scene.walls,
     aids: tracked,
-    startable: tool === "selection" && !userOrigin.active,
+    startable,
     onStart: () => cancelEdit(),
     handleChange: finished,
     onCopied: selection.selectNew,
@@ -515,7 +363,7 @@ export function useTools({
   const adjust = useAdjustMode({
     selection: selection.ids,
     walls: scene.walls,
-    startable: tool === "selection" && !userOrigin.active,
+    startable,
     onStart: () => cancelEdit(),
     handleChange: finished,
   });
@@ -528,7 +376,7 @@ export function useTools({
       from,
     );
   const multiply = useMultiplyCommand({
-    startable: tool === "selection" && !userOrigin.active,
+    startable,
     selection,
     before: () => cancelEdit(),
     onOpen: onOpenMultiply,
@@ -601,6 +449,15 @@ export function useTools({
     }
   }, [editingOn]);
 
+  /** Cancels a begun mode, the Pet Palette left open. Whether one was on. */
+  const cancelModes = () => modes.map((mode) => mode.cancel()).includes(true);
+
+  /** Cancels a begun mode, and closes the Pet Palette. Whether one was on. */
+  const cancelEdit = () => {
+    setPalette(null);
+    return cancelModes();
+  };
+
   /**
    * „Verschieben“ from the click on any hotspot as its reference point: like in ArchiCAD the
    * Pet Palette offers it everywhere, e.g. to move a wall by its end onto another point.
@@ -658,19 +515,6 @@ export function useTools({
     start: () => raise.start(),
   };
 
-  // Tab steps through the components under the pointer while „Auswahl“ takes the clicks.
-  const stepThrough = useStepThrough({
-    active: tool === "selection" && editing === undefined && !userOrigin.active,
-  });
-
-  // „Stutzen“ with Strg+Klick, with „Auswahl“ on and no mode begun.
-  const trim = useTrim({
-    active: tool === "selection" && editing === undefined && !userOrigin.active,
-    walls: scene.walls,
-    handleChange: finished,
-    onParts: selection.selectNew,
-  });
-
   /** The actions on each kind of hotspot, the one a click on it starts first. */
   const hotspotActions: HotspotActions = {
     endpoint: [
@@ -726,9 +570,6 @@ export function useTools({
     ],
   };
 
-  /** Cancels a begun mode, the Pet Palette left open. Whether one was on. */
-  const cancelModes = () => modes.map((mode) => mode.cancel()).includes(true);
-
   /**
    * The entries of the open Pet Palette: the actions on its hotspot, from the click that
    * opened it; choosing one cancels the one on and starts it from that click.
@@ -755,118 +596,149 @@ export function useTools({
           }),
         );
 
+  /** The Edit Actions as the tools see them. */
+  const edits: ToolEdits = {
+    editing,
+    onPointer: (pointer) => {
+      // The next click closes the Pet Palette; it opens anew if that click starts an action.
+      if (pointer.kind === "click") {
+        setPalette(null);
+      }
+      for (const mode of modes) {
+        mode.onPointer(pointer);
+      }
+    },
+    cancel: cancelEdit,
+    startAt: (pointer, hotspot) => {
+      const started = startHotspotAction(hotspotActions, pointer, hotspot);
+      setPalette({ pointer, hotspot, active: started ? 0 : null });
+    },
+  };
+
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
   const openSettings = (entityIds: readonly string[]) => {
     onOpenSettings({ tool: "wall", entityIds });
     contract.openDialog(OBJECT_SETTINGS_DIALOG);
   };
 
-  /**
-   * Opens the Werkzeug-Voreinstellungen of the wall, the only tool with presets in M3; once
-   * saved, the wall tool loads them anew.
-   */
-  const openPresets = () => {
-    onOpenSettings({
-      tool: "wall",
-      entityIds: [],
-      onPresetsSaved: () => {
-        wallTool.reloadPresets();
-        eyedropper.markPickedUp();
-      },
-    });
-    contract.openDialog(TOOL_PRESETS_DIALOG);
-  };
-
-  // The Pipette switches „Wand“ on once the presets are saved, with the tools of that render.
-  const latestSwitchTo = useRef<(next: Tool) => void>(() => {});
+  // The instances of the last render, and how to switch tools then: the Pipette takes the
+  // values into the Werkzeug-Voreinstellungen of the tool that has them and switches it on.
+  const latestInstances = useRef<readonly ToolInstance[]>([]);
+  const latestSwitchTo = useRef<(next: ToolId) => void>(() => {});
+  const pipetteTarget = () =>
+    latestInstances.current.findIndex((instance) => instance.presets !== undefined);
   const eyedropper = useEyedropper({
     walls: scene.walls,
-    savePresets: wallTool.savePresets,
-    onPicked: () => latestSwitchTo.current("wall"),
+    savePresets: (settings) => {
+      const presets = latestInstances.current[pipetteTarget()]?.presets;
+      if (presets === undefined) {
+        return Promise.resolve({ status: "ok", data: null });
+      }
+      return presets.savePresets(settings);
+    },
+    onPicked: () => latestSwitchTo.current(REGISTRY[pipetteTarget()].id as ToolId),
     handleChange,
   });
-  // What a click would do under the pointer (#199): on the wall under it as the last move
-  // reported it (for the wall tool), on the component under it (for „Auswahl“).
+  // The component under the pointer, as the last move reported it (#199).
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const pointerTool = eyedropper.actionFor(
-    tool === "wall" && !overWall && !wallTool.drawing
-      ? eyedropper.wallUnderPointer
-      : tool === "selection" && editing === undefined
-        ? hoveredId
-        : null,
-  );
 
-  /** Cancels a begun mode, and closes the Pet Palette. Whether one was on. */
-  const cancelEdit = () => {
-    setPalette(null);
-    return cancelModes();
+  const instances: ToolInstance[] = [];
+  for (const description of REGISTRY) {
+    const beneath = over === description.id ? instances[indexOf(tool)] : undefined;
+    instances.push(
+      description.use({
+        storeyId,
+        scene,
+        aids: tracked,
+        handleChange: finished,
+        selection,
+        on: tool === description.id,
+        active: shownId === description.id,
+        settingOrigin: userOrigin.active,
+        beneath:
+          beneath === undefined
+            ? null
+            : {
+                name: REGISTRY[indexOf(tool)].action.label,
+                takeLength: beneath.takeLength ?? null,
+                back: () => endOver(),
+              },
+        edits,
+        eyedropper,
+        hovered: hoveredId,
+        clearTrack,
+        openSettings,
+        onOpenSettings,
+      }),
+    );
+  }
+  latestInstances.current = instances;
+  // The tool on, the one laid over it, and the one that takes the clicks and keys.
+  const current = instances[indexOf(tool)];
+  const overInstance = over === null ? null : instances[indexOf(over)];
+  const shown = overInstance ?? current;
+  useInfobox(shown.infobox);
+
+  /** Ends the tool laid over another, back to that one as it was. Whether one lay over it. */
+  const endOver = () => {
+    if (over === null) {
+      return false;
+    }
+    instances[indexOf(over)].cancel();
+    setOver(null);
+    return true;
   };
 
   /**
    * Switches `next` on; what the tool switched off had begun is dropped. A begun mode ends
    * with any choice, also of „Auswahl“ while it is on.
    */
-  const switchTo = (next: Tool) => {
+  const switchTo = (next: ToolId) => {
     cancelEdit();
     userOrigin.cancel();
     clearTrack();
-    endMeasureOver();
+    endOver();
     if (next === tool) {
       return;
     }
-    wallTool.cancel();
-    measureTool.cancel();
-    marqueeTool.cancel();
-    if (next === "wall") {
-      selection.clear();
+    for (const instance of instances) {
+      instance.cancel();
     }
+    instances[indexOf(next)].start?.();
     setTool(next);
   };
   latestSwitchTo.current = switchTo;
 
-  useAction({
-    id: "selection-tool",
-    label: "Auswahl",
-    title: "Auswahl (Q)",
-    group: "tool",
-    icon: "select",
-    pressed: tool === "selection",
-    run: () => switchTo("selection"),
-  });
-  useAction({
-    id: "wall-tool",
-    label: "Wand",
-    title: "Wand (W)",
-    group: "tool",
-    icon: "wall",
-    pressed: tool === "wall" && !overWall,
-    run: () => switchTo(tool === "wall" && !overWall ? "selection" : "wall"),
-    // After the two clicks, which switched it on and off again.
-    doubleRun: () => {
-      switchTo("wall");
-      openPresets();
-    },
-  });
-  useAction({
-    id: "measure-tool",
-    label: "Messen",
-    title: "Messen (M)",
-    group: "tool",
-    icon: "measure",
-    pressed: measuring,
-    run: () =>
-      overWall ? endMeasureOver() : switchTo(tool === "measure" ? "selection" : "measure"),
-  });
-  useAction({
-    id: "marquee-tool",
-    label: "Markierungsbereich",
-    title:
-      "Markierungsbereich: begrenzt Strg+A, Suchen & Auswählen und die 3D-View auf einen Ausschnitt",
-    group: "tool",
-    icon: "marquee",
-    pressed: tool === "marquee",
-    run: () => switchTo(tool === "marquee" ? "selection" : "marquee"),
-  });
+  /** The key of `description`: lays it over the tool on if it may, else switches it on. */
+  const choose = (description: ToolDescription) => {
+    if (description.liesOver?.includes(tool) === true) {
+      // „Benutzerursprung setzen“ ends, as with a tool.
+      userOrigin.cancel();
+      setOver(description.id as ToolId);
+    } else {
+      switchTo(description.id as ToolId);
+    }
+  };
+
+  // The list never changes, so the actions are offered in the same order on every render.
+  for (const [index, description] of REGISTRY.entries()) {
+    const id = description.id as ToolId;
+    const { presets } = instances[index];
+    useAction({
+      ...description.action,
+      group: "tool",
+      pressed: shownId === id,
+      run: () => (over === id ? endOver() : switchTo(shownId === id ? DEFAULT_TOOL : id)),
+      // After the two clicks, which switched it on and off again.
+      doubleRun:
+        presets === undefined
+          ? undefined
+          : () => {
+              switchTo(id);
+              presets.open();
+            },
+    });
+  }
   useAction({
     id: "set-user-origin",
     label: "Benutzerursprung setzen",
@@ -888,79 +760,43 @@ export function useTools({
       onUserOriginChange(null);
     },
   });
-  useAction({
-    id: TOOL_PRESETS_DIALOG,
-    label: "Werkzeug-Voreinstellungen",
-    menu: "settings",
-    title: "Startwerte neuer Wände",
-    run: () => {
-      cancelEdit();
-      openPresets();
-    },
-  });
 
   /**
-   * `step` of Escape that ends „Messen“, and the track with it, so that Escape ends it at
-   * once, also after the pointer rested on a snap point (US 141). Whether it did something.
-   */
-  const endingMeasure = (step: () => boolean) => () => {
-    if (!step()) {
-      return false;
-    }
-    clearTrack();
-    return true;
-  };
-
-  /**
-   * What Escape takes back, in this order: „Benutzerursprung setzen“; „Messen“ over „Wand“,
-   * back to the wall; the measurement; each of these with the kept points of the track; then
-   * the kept points of the track; a begun mode; the first point of a wall; the area of a
-   * Markierungsbereich being drawn; „Wand“, „Messen“ or „Markierungsbereich“, back to
-   * „Auswahl“; the component Tab highlighted; the selection; the Markierungsbereich. Each
-   * says whether it did something. „Benutzerursprung setzen“ comes first, as a mode that
-   * takes every click, so Escape never leaves it on while it clears something else.
+   * What Escape takes back, in this order: „Benutzerursprung setzen“; a tool laid over
+   * another, back to that one, with the kept points of the track; the steps of the tool on;
+   * that tool, back to „Auswahl“. Each says whether it did something. „Benutzerursprung
+   * setzen“ comes first, as a mode that takes every click, so Escape never leaves it on while
+   * it clears something else.
    */
   const escapeSteps: (() => boolean)[] = [
     userOrigin.cancel,
-    endingMeasure(endMeasureOver),
-    endingMeasure(measureTool.cancel),
-    clearTrack,
-    cancelEdit,
-    wallTool.cancel,
-    marqueeTool.cancel,
     () => {
-      if (tool === "selection") {
+      if (!endOver()) {
         return false;
       }
-      switchTo("selection");
+      clearTrack();
       return true;
     },
-    stepThrough.clear,
-    selection.clear,
+    () => shown.escape(),
     () => {
-      if (marquee === null) {
+      if (tool === DEFAULT_TOOL) {
         return false;
       }
-      onMarqueeChange(null);
+      switchTo(DEFAULT_TOOL);
       return true;
     },
   ];
+  const toolKeys: Shortcuts = Object.fromEntries(
+    REGISTRY.flatMap((description) =>
+      description.shortcut === null ? [] : [[description.shortcut, () => choose(description)]],
+    ),
+  );
   useShortcuts({
-    Q: () => switchTo("selection"),
-    W: () => switchTo("wall"),
-    // With „Wand“ on, „Messen“ comes over it; „Benutzerursprung setzen“ ends, as with a tool.
-    M: () => {
-      if (tool === "wall") {
-        userOrigin.cancel();
-        setOverWall(true);
-      } else {
-        switchTo("measure");
-      }
-    },
+    ...toolKeys,
     // Every component of the Storey in the Markierungsbereich, with „Auswahl“, which works
     // on the selection.
     "Ctrl+A": () => {
-      switchTo("selection");
+      switchTo(DEFAULT_TOOL);
       selection.select(within(scene.meshes.map((mesh) => mesh.entityId)));
     },
     // Escape closes the Pet Palette whichever step it takes back.
@@ -974,8 +810,8 @@ export function useTools({
       cancelEdit();
       if (selection.ids.size > 0) {
         openSettings([...selection.ids]);
-      } else if (tool === "wall") {
-        openPresets();
+      } else {
+        current.presets?.open();
       }
     },
   });
@@ -996,10 +832,10 @@ export function useTools({
 
   // Runs on each new signal, with the tools of that render.
   useEffect(() => {
-    wallTool.cancel();
-    endMeasureOver();
-    measureTool.cancel();
-    marqueeTool.cancel();
+    for (const instance of instances) {
+      instance.cancel();
+    }
+    endOver();
     cancelEdit();
     userOrigin.cancel();
   }, [cancelInputSignal]);
@@ -1013,16 +849,9 @@ export function useTools({
   });
   const layers = useLayerEntries({ walls: scene.walls, handleChange });
   const contextPick = useContextPick({
-    cancels: [
-      userOrigin.cancel,
-      endMeasureOver,
-      measureTool.cancel,
-      cancelEdit,
-      wallTool.cancel,
-      marqueeTool.cancel,
-    ],
+    cancels: [userOrigin.cancel, endOver, ...instances.map((instance) => instance.cancel)],
     clearTrack,
-    selecting: tool === "selection",
+    selecting: editable,
     selection,
     deletion,
     referenceSide,
@@ -1037,168 +866,68 @@ export function useTools({
   useWallInfobox({
     selection,
     walls: scene.walls,
-    wallTool: tool === "wall" ? wallTool : null,
+    wallTool: current.presets ?? null,
     onChange: cancelEdit,
     switchReferenceSide: referenceSide.run,
     handleChange,
   });
 
   // With „Messen“ on, the walls it measures are highlighted besides the selection.
-  const measured = useMemo(
+  const shownHighlighted = shown.highlighted;
+  const highlighted = useMemo(
     (): ReadonlySet<string> =>
-      measureTool.highlighted.size === 0
+      shownHighlighted === undefined || shownHighlighted.size === 0
         ? selection.ids
-        : new Set([...selection.ids, ...measureTool.highlighted]),
-    [selection.ids, measureTool.highlighted],
+        : new Set([...selection.ids, ...shownHighlighted]),
+    [selection.ids, shownHighlighted],
   );
 
-  // A mode on the selection, the wall tool and the measure tool are never on together.
-  const hint =
-    userOrigin.hint ??
-    editing?.hint ??
-    trim.hint ??
-    wallTool.hint ??
-    measureTool.hint ??
-    marqueeTool.hint ??
-    stepThrough.hint ??
-    selection.hint;
+  const hint = userOrigin.hint ?? shown.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
   }, [contract, hint]);
 
-  // The Live-Anzeige of the wall being drawn, of a move or of a corner move; empty otherwise.
-  const live = tool === "wall" ? wallTool.live : (editing?.live ?? null);
+  // The Live-Anzeige of the tool on, also beneath one laid over it; empty without one.
+  const live = overInstance?.live ?? current.live ?? null;
   useEffect(() => {
     contract.setStatus("live", live);
     return () => contract.setStatus("live", null);
   }, [contract, live]);
 
   return {
-    highlighted: measured,
+    highlighted,
     selection,
     within,
-    preview: userOrigin.active
-      ? userOrigin.preview
-      : measuring
-        ? measureTool.preview
-        : tool === "wall"
-          ? wallTool.preview
-          : tool === "marquee"
-            ? marqueeTool.preview
-            : (editing?.preview ??
-              (trim.preview.length > 0
-                ? trim.preview
-                : stepThrough.stepped === null
-                  ? selection.preview
-                  : stepThrough.preview)),
-    pointerField: measuring
-      ? measureTool.field
-      : tool === "wall"
-        ? wallTool.field
-        : (editing?.field ?? null),
-    petPalette,
-    segmentPalette:
-      tool === "wall" && wallTool.segment !== null && !userOrigin.active
-        ? { chosen: wallTool.segment, choose: wallTool.chooseSegment }
-        : null,
-    pointerTool,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
+    preview: userOrigin.active ? userOrigin.preview : shown.preview,
+    pointerField: shown.field ?? null,
+    petPalette,
+    segmentPalette: userOrigin.active ? null : (overInstance?.palette ?? current.palette ?? null),
+    pointerTool: shown.pointerTool,
     onPointer: (pointer) => {
       if (userOrigin.active) {
         userOrigin.onPointer(pointer);
         return;
       }
-      // The next click closes the Pet Palette; it opens anew if that click starts an action.
-      if (pointer.kind === "click") {
-        setPalette(null);
-      }
       trackPointer(pointer);
       eyedropper.onPointer(pointer);
-      // Before the first point of a wall, Alt+Klick on a wall is the Pipette (Strg+Alt+Klick
-      // the Spritze), as in Archicad, and sets no point; beside every wall and once a wall is
-      // being drawn, Alt only turns off the point snap.
-      const picksUp =
-        tool === "wall" && !overWall && !wallTool.drawing && pointer.kind === "click";
-      const picked =
-        picksUp && pointer.alt ? (wallUnder(pointer.point, 0, scene.walls, true) ?? null) : null;
-      if (picked === null || !eyedropper.onPick(picked, pointer)) {
-        wallTool.onPointer(pointer);
-      }
-      measureTool.onPointer(pointer);
-      marqueeTool.onPointer(pointer);
-      for (const mode of modes) {
-        mode.onPointer(pointer);
-      }
-      trim.onPointer(pointer);
+      shown.onPointer(pointer);
     },
-    // While a mode is on, its clicks are its points; a click on the selection starts one.
     onPick: (entityId, pointer, hotspots) => {
       if (userOrigin.active) {
         return;
       }
-      if (measuring) {
-        measureTool.onPick(entityId, pointer);
-        return;
-      }
-      if (tool !== "selection" || editing !== undefined) {
-        return;
-      }
-      // Pipette and Spritze (Alt, Strg+Alt) before „Stutzen“ (Strg alone).
-      if (eyedropper.onPick(entityId, pointer) || trim.pick(entityId, pointer)) {
-        return;
-      }
-      // The component Tab highlighted is what the click takes, without a hotspot action.
-      if (stepThrough.stepped !== null) {
-        selection.click(stepThrough.stepped, pointer.shift);
-        stepThrough.clear();
-        return;
-      }
-      const hotspot = pointer.shift ? null : actedHotspot(hotspots, selection.ids);
-      if (hotspot === null) {
-        selection.click(entityId, pointer.shift);
-      } else {
-        const started = startHotspotAction(hotspotActions, pointer, hotspot);
-        setPalette({ pointer, hotspot, active: started ? 0 : null });
-      }
+      shown.onPick?.(entityId, pointer, hotspots);
     },
-    // The two clicks before may have started a mode on the selection; the double click
-    // replaces it with the settings of the component, together with the selection it is in.
-    onDoublePick: (entityId) => {
-      if (tool === "wall") {
-        if (!overWall) {
-          wallTool.onDoubleClick();
-        }
-        return;
-      }
-      if (tool === "marquee") {
-        marqueeTool.onDoubleClick();
-        return;
-      }
-      if (tool !== "selection" || entityId === null) {
-        return;
-      }
-      cancelEdit();
-      if (selection.ids.has(entityId)) {
-        openSettings([...selection.ids]);
-      } else if (selection.selectable([entityId]).length > 0) {
-        // A component on a locked Layer (#171) gets no settings.
-        selection.click(entityId, false);
-        openSettings([entityId]);
-      }
-    },
-    // Tab steps through the components a click may select, none on a locked Layer (#171).
+    onDoublePick: (entityId) => shown.onDoublePick?.(entityId),
     onHover: (entityIds) => {
       setHoveredId(entityIds[0] ?? null);
-      stepThrough.onHover(selection.selectable(entityIds));
-    },
-    // While a mode is on, a drag selects nothing; with „Markierungsbereich“ it draws.
-    onDrag: (drag) => {
-      if (tool === "selection" && editing === undefined) {
-        selection.drag(drag);
+      for (const instance of instances) {
+        instance.onHover?.(entityIds);
       }
-      marqueeTool.drag(drag);
     },
+    onDrag: (drag) => shown.onDrag?.(drag),
     onContextPick: contextPick.onContextPick,
     contextMenu: contextPick.contextMenu,
   };

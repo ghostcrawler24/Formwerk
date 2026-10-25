@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import type { PreviewShape, ViewportDrag } from "../viewport";
+import { sessionSetting } from "./SessionSettings";
 
 /**
  * What the selection needs of a scene: the IDs of the components it shows, and whether each
@@ -16,6 +17,12 @@ export interface SelectableScene {
  * those it contains completely (`"contained"`, „vollständig enthalten“).
  */
 export type SelectionMethod = "touched" | "contained";
+
+/**
+ * The Auswahlmethode for every floor plan and the session; not in the project. „berührt“ at
+ * the start.
+ */
+export const SELECTION_METHOD = sessionSetting<SelectionMethod>("touched");
 
 /** The selection methods in the order the infobox offers them, with their names. */
 export const SELECTION_METHODS: readonly {

@@ -11,6 +11,7 @@ import type {
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAction, useLayoutContract } from "../layout/contract";
 import { distance, samePoint } from "../plan/Plane";
 import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -19,9 +20,14 @@ import { activeLayerFallback, newWallLayer } from "./ActiveLayer";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
+import { TOOL_PRESETS_DIALOG } from "./ObjectSettingsDialog";
 import { usePointerField, type PointerField } from "./PointerField";
+import { useSessionSetting } from "./SessionSettings";
+import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
+import { wallUnder } from "./Track";
 import { angleText, lengthSymbol, lengthText, lengthWithSymbol, useUnits } from "./Units";
 import {
+  WALL_METHOD,
   nextSegmentStep,
   pendingPiece,
   wallMethod,
@@ -564,6 +570,106 @@ export function useWallTool({
       }
       return saved;
     },
+  };
+}
+
+/**
+ * The tool „Wand“ of the Tool Registry (see {@link useWallTool}), whose Konstruktionsmethode
+ * holds for the session ({@link WALL_METHOD}; a new one comes from the infobox, #201).
+ * Switching it on clears the selection. Before the first point of a wall, Alt+Klick on a wall
+ * is the Pipette (Strg+Alt+Klick the Spritze), as in Archicad, and sets no point; beside every
+ * wall and once a wall is being drawn, Alt only turns off the point snap. Its
+ * Werkzeug-Voreinstellungen open with the action „Werkzeug-Voreinstellungen“ of the menu
+ * „Einstellungen“, with a double click on its action and with Strg+T without a selection while
+ * it is on; once saved, the tool loads them anew and the Spritze may give them.
+ */
+export const WALL_TOOL = {
+  id: "wall",
+  action: { id: "wall-tool", label: "Wand", title: "Wand (W)", icon: "wall" },
+  shortcut: "W",
+  use: useWallInstance,
+} as const satisfies ToolDescription;
+
+function useWallInstance({
+  storeyId,
+  scene,
+  aids,
+  handleChange,
+  selection,
+  on,
+  active,
+  edits,
+  eyedropper,
+  clearTrack,
+  onOpenSettings,
+}: ToolContext): ToolInstance {
+  const contract = useLayoutContract();
+  const [method, setMethod] = useSessionSetting(WALL_METHOD);
+  const tool = useWallTool({
+    active,
+    storeyId,
+    walls: scene.walls,
+    aids,
+    handleChange,
+    method,
+    onMethodChange: setMethod,
+  });
+  const openPresets = () => {
+    onOpenSettings({
+      tool: "wall",
+      entityIds: [],
+      onPresetsSaved: () => {
+        tool.reloadPresets();
+        eyedropper.markPickedUp();
+      },
+    });
+    contract.openDialog(TOOL_PRESETS_DIALOG);
+  };
+  useAction({
+    id: TOOL_PRESETS_DIALOG,
+    label: "Werkzeug-Voreinstellungen",
+    menu: "settings",
+    title: "Startwerte neuer Wände",
+    run: () => {
+      edits.cancel();
+      openPresets();
+    },
+  });
+  return {
+    active,
+    preview: tool.preview,
+    hint: tool.hint,
+    live: tool.live,
+    field: tool.field,
+    infobox: [],
+    palette:
+      on && tool.segment !== null ? { chosen: tool.segment, choose: tool.chooseSegment } : null,
+    // What a click would do on the wall under the pointer, as the last move reported it.
+    pointerTool:
+      active && !tool.drawing ? eyedropper.actionFor(eyedropper.wallUnderPointer) : null,
+    onPointer: (pointer) => {
+      const picksUp = active && !tool.drawing && pointer.kind === "click";
+      const picked =
+        picksUp && pointer.alt ? (wallUnder(pointer.point, 0, scene.walls, true) ?? null) : null;
+      if (picked === null || !eyedropper.onPick(picked, pointer)) {
+        tool.onPointer(pointer);
+      }
+    },
+    onDoublePick: () => tool.onDoubleClick(),
+    escape: () => clearTrack() || tool.cancel(),
+    cancel: tool.cancel,
+    start: () => {
+      selection.clear();
+    },
+    presets: {
+      presets: tool.presets,
+      savePresets: tool.savePresets,
+      method: tool.method,
+      chooseMethod: tool.chooseMethod,
+      activeLayer: tool.activeLayer,
+      open: openPresets,
+    },
+    takeLength: tool.takeLength,
   };
 }
 
