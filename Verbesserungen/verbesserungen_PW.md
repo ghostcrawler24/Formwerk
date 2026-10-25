@@ -1,5 +1,44 @@
 
 ## Noch Offen:
+TO-DO (nicht in den mailensteinen):
+0. Architektur AI Harness bauen
+1. OpenAI & Claude Code Plugin
+2. Product lauch Webseite mit waitliste
+3. Unabhängige blogposte webseite
+4. X, Instagram, TikTok, Youtube Promotion Video 10-30 sec.
+    - 5 variationen
+    - Problem lösung video
+    - videos basieren auf den top komentaren machen und so tun als ob man sie beantwortet aber man redet um den heissen brei und macht es doch nicht.
+    - Nutze das Git-Repo Brag für promotions video erstellung.
+5. Early Accses mit benefits. bei abschliesen von langverträgen nach der beta founder preise und dicouts (gutschriften)
+6. Software und Service vergleichs angebote. (Service nur Schweiz)
+7. Email marketing keine discounts sondern guthaben aufschreiben.
+8. Eine all in one ecosystem-platform die AI auch wirklich nützlich macht. deswegen bauen in china so wenige firmen AI Agenten da alles miteinander verbunden ist und das zusammenfügen von verschiedenen softwares nicht nötig ist.
+9. Verwenden von der UI libraries wie Kitchen, 21st.dev etc
+
+Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
+- https://www.youtube.com/watch?v=tTK2OScezLI
+
+
+
+
+
+
+
+## verbessert:
+Verbesserungen für M10 KI:
+- verschiedene modelle anzeigen bei der chat auswahl.
+- einstellbar auf welche files/Folders KI zugriff hatt.
+- verständniss von begriffen und zuordnug der gespeicherten json daten.
+überarbeitung des chat fensters:
+- chatverlauf ganz oben. aufwahl von modellen und und einstellungen zunten wie in vs-code einfach und simpel gehalten und platzsparrend.
+
+
+
+- kleines ui update:
+    - alle Panele die auf den beiden seiten seiten sind sollen ein und ausschaltbar sein. zusätzlich hat der AI chat einen eigen tab- auf der rechten seit und man kann zwischen ihm und den aderen wechseln. nur dauteil liste wird mit ihm zusammen ein oder ausgeblendet.Ein und ausbländung gehört auf die titelleiste 
+    - *24.10.2026 → M10, Ticket [#235](https://github.com/ghostcrawler24/Formwerk/issues/235) (Nachtrag in #216)*
+
 Erweiterungen für Git und review:
 - man kann kommentare zu einzelnen elemente hinzufügen wie in word und ändrungen zu besprechen.
 - es Mode (mit farbilcher unterscheidung) geben der zeigt was geändert wurde.soll einen Visuellen Review. (schwarz/grau=bestand und zwei farben für gelöst und hinzugefügt)
@@ -34,14 +73,6 @@ Verbesserungen 3.4:
     - *23.10.2026 → M3.5 (Umfang in `docs/plan.md`); entschieden: nur die ausgewählte Wand bewegt sich, die Verbindung bleibt*
 
 
-
-
-
-Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
-- https://www.youtube.com/watch?v=tTK2OScezLI
-
-
-## verbessert: 
 
     Verbesserungen stand 3.3 (zugeordnet am 22.10.2026: M3.5 in docs/plan.md und GitHub-Meilenstein M3.5, Spec folgt mit /to-spec; Darstellung als Nachtrag in https://github.com/ghostcrawler24/Formwerk/issues/167; beschrieben in Documentation/ui/ui-README.md unter „Verbesserungen nach M3.3“):
     - cursor wechselt nach uswählen von elementen von schwarz auf weiss. Er soll immer Schwarz wein. sursor soll einstelbar sein Kreuz oder mauszeiger. (M3.5)
