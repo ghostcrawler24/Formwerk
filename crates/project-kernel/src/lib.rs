@@ -5,6 +5,7 @@ use std::path::Path;
 mod ai_access;
 mod axis_arc;
 mod cad_attribute_change;
+mod cad_attribute_table;
 mod cad_attributes;
 mod cad_validation;
 mod change_application;
@@ -29,6 +30,7 @@ mod line_types;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
+mod parameter_schema;
 mod pen_sets;
 mod plan_attributes;
 pub mod plane;
@@ -88,6 +90,7 @@ pub use object_parameters::{
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
     check_tool_setting, object_parameters, parameter_list, tool_standard_values,
 };
+pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,
     derive_hatch_patterns, derive_pens,

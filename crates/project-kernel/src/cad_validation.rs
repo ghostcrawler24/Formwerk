@@ -10,14 +10,22 @@
 //! Each file is checked entry by entry in file order, the files in the order of
 //! [`CadAttributeKind::ALL`]; for an entry first its format, then its references, then its
 //! pen numbers; for a Pen Set first each pen, then the pens it lacks.
+//!
+//! The bounds of a number, e.g. the opacity of a Hatch Pattern from 0 to 100, are those of
+//! its definition in the table of the kind (`cad_attribute_table.rs`), and so are the words
+//! for them in a message; only the rules beyond a field stand here, e.g. that a Pen Set has
+//! each pen once.
 
 use std::collections::BTreeSet;
 
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::cad_attribute_table::pen_number_definition;
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
+use crate::object_parameters::ParameterDefinition;
+use crate::parameter_schema::ParameterSchema;
 use crate::representation::{cad_entries, string_field};
 use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, WALL_SIDES};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
@@ -51,6 +59,7 @@ pub(crate) fn validate_cad_records(
                 format!("{} must contain at least one Pen Set", kind.record_path()),
             ));
         }
+        let schema = kind.table().schema();
         for entry in cad_entries(record) {
             let Some(id) = string_field(entry, "id") else {
                 diagnostics.push(ValidationDiagnostic::error(
@@ -66,6 +75,7 @@ pub(crate) fn validate_cad_records(
             let mut check = EntryCheck {
                 snapshot,
                 record,
+                schema: &schema,
                 id,
                 subject: format!("{} {id}", kind.label()),
                 diagnostics,
@@ -250,10 +260,14 @@ fn not_used_with(
         .map(|_| format!("{id} is no {} used with {use_with}", kind.label()))
 }
 
-/// A pen number: an integer from 1 to 255. Every Pen Set has each of them (#184), so a
-/// pen number names a pen whichever Pen Set draws.
+/// A pen number: an integer within the bounds of the pen numbers of a Pen Set, from 1 to
+/// 255. Every Pen Set has each of them (#184), so a pen number names a pen whichever Pen
+/// Set draws.
 fn pen_number(value: &Value) -> Option<u64> {
-    value.as_u64().filter(|number| (1..=255).contains(number))
+    let definition = pen_number_definition();
+    value
+        .as_u64()
+        .filter(|number| definition.allows(*number as f64))
 }
 
 /// `numbers` (ascending) as a list with runs as ranges, e.g. `42, 100-102`.
@@ -282,13 +296,39 @@ fn number_ranges(numbers: &[u64]) -> String {
 struct EntryCheck<'a> {
     snapshot: &'a ProjectSnapshot,
     record: &'a ProjectRecord,
+    /// The fields of the kind of the entry, with the bounds of their numbers.
+    schema: &'a ParameterSchema,
     id: &'a str,
     /// Kind and ID, e.g. `Layer layer-001`.
     subject: String,
     diagnostics: &'a mut Vec<ValidationDiagnostic>,
 }
 
-impl EntryCheck<'_> {
+impl<'a> EntryCheck<'a> {
+    /// The definition of the field `key` of the entry, of a column of a table as
+    /// `table.column`, e.g. `pens.width`: its bounds are the ones checked.
+    fn definition(&self, key: &str) -> &'a ParameterDefinition {
+        self.schema
+            .definition(key)
+            .expect("the table of the kind has the field")
+    }
+
+    /// The definition of the field `group.key`, or, for a key the table does not name, of
+    /// the first field of `group`, e.g. of `physical.conductivity` for `physical.lambda`:
+    /// every field of the group has the same bounds.
+    fn group_definition(&self, group: &str, key: &str) -> &'a ParameterDefinition {
+        self.schema
+            .definition(&format!("{group}.{key}"))
+            .or_else(|| {
+                self.schema
+                    .fields()
+                    .iter()
+                    .map(|field| &field.definition)
+                    .find(|definition| definition.key.starts_with(&format!("{group}.")))
+            })
+            .expect("the table of the kind has the group")
+    }
+
     fn error(&mut self, message: impl std::fmt::Display) {
         self.diagnostics.push(ValidationDiagnostic::entity_error(
             self.record,
@@ -325,25 +365,27 @@ impl EntryCheck<'_> {
     }
 
     /// `field` may be missing: then it has its standard value. Otherwise it is a whole number
-    /// of at least 0.
+    /// within its bounds, of at least 0.
     fn optional_whole_number(&mut self, entry: &Value, field: &str) {
+        let definition = self.definition(field);
         if entry
             .get(field)
-            .is_some_and(|value| value.as_u64().is_none())
+            .is_some_and(|value| !is_whole_number(value, definition))
         {
-            self.error(format_args!("{field} must be a whole number of at least 0"));
+            self.error(format_args!(
+                "{field} must be a whole number {}",
+                definition.bounds_text()
+            ));
         }
     }
 
-    /// `field` is a number within `low..=high`.
-    fn number_in(&mut self, entry: &Value, field: &str, low: f64, high: f64) {
-        let valid = entry
-            .get(field)
-            .and_then(Value::as_f64)
-            .is_some_and(|value| value.is_finite() && (low..=high).contains(&value));
-        if !valid {
+    /// `field` is a number within its bounds, e.g. from 0 to 100.
+    fn number_in(&mut self, entry: &Value, field: &str) {
+        let definition = self.definition(field);
+        if !is_number(entry.get(field), definition) {
             self.error(format_args!(
-                "{field} must be a number from {low} to {high}"
+                "{field} must be a number {}",
+                definition.bounds_text()
             ));
         }
     }
@@ -354,13 +396,13 @@ impl EntryCheck<'_> {
         }
     }
 
-    /// A pen number in `field`, which may be `null` if `nullable`.
+    /// A pen number in `field`, within its bounds, which may be `null` if `nullable`.
     fn pen(&mut self, entry: &Value, field: &str, nullable: bool) {
         let value = entry.get(field).unwrap_or(&Value::Null);
         if nullable && value.is_null() {
             return;
         }
-        if pen_number(value).is_none() {
+        if !is_whole_number(value, self.definition(field)) {
             if nullable {
                 self.error(format_args!("{field} must be a pen number or null"));
             } else {
@@ -422,15 +464,27 @@ impl EntryCheck<'_> {
         self.optional_path(entry, "folder");
     }
 
+    /// A Pen Set: its pens, each number within the bounds once, with a colour, a width within
+    /// its bounds and maybe a description, and every number within the bounds, 1 to 255
+    /// (#184).
     fn pen_set(&mut self, entry: &Value) {
         let Some(pens) = entry.get("pens").and_then(Value::as_array) else {
             self.error("pens must be an array");
             return;
         };
+        let numbers = self.definition("pens.number");
+        let width = self.definition("pens.width");
         let mut seen = BTreeSet::new();
         for pen in pens {
-            let Some(number) = pen.get("number").and_then(pen_number) else {
-                self.error("pen number must be an integer from 1 to 255");
+            let Some(number) = pen
+                .get("number")
+                .filter(|number| is_whole_number(number, numbers))
+                .and_then(Value::as_u64)
+            else {
+                self.error(format_args!(
+                    "pen number must be an integer {}",
+                    numbers.bounds_text()
+                ));
                 continue;
             };
             if !seen.insert(number) {
@@ -438,23 +492,26 @@ impl EntryCheck<'_> {
                 continue;
             }
             self.color(pen, "color", &format!("pen {number} "));
-            let width_valid = pen
-                .get("width")
-                .and_then(Value::as_f64)
-                .is_some_and(|width| width.is_finite() && width > 0.0);
-            if !width_valid {
+            if !is_number(pen.get("width"), width) {
                 self.error(format_args!(
-                    "pen {number} width must be a number greater than zero"
+                    "pen {number} width must be a number {}",
+                    width.bounds_text()
                 ));
             }
             if pen.get("description").is_some_and(|text| !text.is_string()) {
                 self.error(format_args!("pen {number} description must be a string"));
             }
         }
-        let missing: Vec<u64> = (1..=255).filter(|number| !seen.contains(number)).collect();
+        let (Some(first), Some(last)) = (numbers.min, numbers.max) else {
+            return;
+        };
+        let (first, last) = (first.value as u64, last.value as u64);
+        let missing: Vec<u64> = (first..=last)
+            .filter(|number| !seen.contains(number))
+            .collect();
         if !missing.is_empty() {
             self.error(format_args!(
-                "lacks pen numbers {} (every Pen Set has the pens 1 to 255)",
+                "lacks pen numbers {} (every Pen Set has the pens {first} to {last})",
                 number_ranges(&missing)
             ));
         }
@@ -464,14 +521,19 @@ impl EntryCheck<'_> {
         match string_field(entry, "kind") {
             Some("solid") => {}
             Some("lines") => {
+                let spacing = self.definition("lines.spacing");
                 let valid = entry
                     .get("lines")
                     .and_then(Value::as_array)
-                    .is_some_and(|lines| !lines.is_empty() && lines.iter().all(is_line_family));
+                    .is_some_and(|lines| {
+                        !lines.is_empty()
+                            && lines.iter().all(|family| is_line_family(family, spacing))
+                    });
                 if !valid {
-                    self.error(
-                        "lines must be a non-empty array of line families with angle, spacing greater than zero and offset",
-                    );
+                    self.error(format_args!(
+                        "lines must be a non-empty array of line families with angle, spacing {} and offset",
+                        spacing.bounds_text()
+                    ));
                 }
             }
             _ => self.error("kind must be solid or lines"),
@@ -481,7 +543,7 @@ impl EntryCheck<'_> {
         }
         self.pen(entry, "foregroundPen", false);
         self.pen(entry, "backgroundPen", true);
-        self.number_in(entry, "opacity", 0.0, 100.0);
+        self.number_in(entry, "opacity");
     }
 
     fn surface(&mut self, entry: &Value) {
@@ -503,22 +565,28 @@ impl EntryCheck<'_> {
             }
             _ => self.error("texture must be null or builtin:<name>"),
         }
+        let size = [
+            self.definition("textureSize.0"),
+            self.definition("textureSize.1"),
+        ];
         let size_valid = entry
             .get("textureSize")
             .and_then(Value::as_array)
-            .is_some_and(|size| {
-                size.len() == 2
-                    && size.iter().all(|value| {
-                        value
-                            .as_f64()
-                            .is_some_and(|value| value.is_finite() && value > 0.0)
-                    })
+            .is_some_and(|values| {
+                values.len() == size.len()
+                    && values
+                        .iter()
+                        .zip(size)
+                        .all(|(value, definition)| is_number(Some(value), definition))
             });
         if !size_valid {
-            self.error("textureSize must be two numbers greater than zero");
+            self.error(format_args!(
+                "textureSize must be two numbers {}",
+                size[0].bounds_text()
+            ));
         }
         for field in ["roughness", "metalness", "transparency"] {
-            self.number_in(entry, field, 0.0, 1.0);
+            self.number_in(entry, field);
         }
         self.optional_boolean(entry, "textureAlpha");
         self.emission(entry);
@@ -535,33 +603,37 @@ impl EntryCheck<'_> {
             return;
         }
         self.color(emission, "color", "emission.");
-        let strength_valid = emission
-            .get("strength")
-            .and_then(Value::as_f64)
-            .is_some_and(|strength| strength.is_finite() && strength >= 0.0);
-        if !strength_valid {
-            self.error("emission.strength must be a number of at least 0");
+        let strength = self.definition("emission.strength");
+        if !is_number(emission.get("strength"), strength) {
+            self.error(format_args!(
+                "emission.strength must be a number {}",
+                strength.bounds_text()
+            ));
         }
     }
 
     fn building_material(&mut self, entry: &Value) {
-        let priority_valid = entry
+        let priority = self.definition("priority");
+        if !entry
             .get("priority")
-            .and_then(Value::as_u64)
-            .is_some_and(|priority| priority <= 999);
-        if !priority_valid {
-            self.error("priority must be an integer from 0 to 999");
+            .is_some_and(|value| is_whole_number(value, priority))
+        {
+            self.error(format_args!(
+                "priority must be an integer {}",
+                priority.bounds_text()
+            ));
         }
         if let Some(physical) = entry.get("physical") {
             let valid = physical.as_object().is_some_and(|physical| {
-                physical.values().all(|value| {
-                    value
-                        .as_f64()
-                        .is_some_and(|value| value.is_finite() && value >= 0.0)
+                physical.iter().all(|(key, value)| {
+                    is_number(Some(value), self.group_definition("physical", key))
                 })
             });
             if !valid {
-                self.error("physical values must be numbers of at least 0");
+                self.error(format_args!(
+                    "physical values must be numbers {}",
+                    self.group_definition("physical", "").bounds_text()
+                ));
             }
         }
         self.environmental(entry);
@@ -579,16 +651,18 @@ impl EntryCheck<'_> {
             return;
         };
         let Some(values) = environmental.as_object() else {
-            self.error("environmental must be an object of numbers of at least 0");
+            self.error(format_args!(
+                "environmental must be an object of numbers {}",
+                self.group_definition("environmental", "").bounds_text()
+            ));
             return;
         };
         for (key, value) in values {
-            if !value
-                .as_f64()
-                .is_some_and(|value| value.is_finite() && value >= 0.0)
-            {
+            let definition = self.group_definition("environmental", key);
+            if !is_number(Some(value), definition) {
                 self.error(format_args!(
-                    "environmental.{key} must be a number of at least 0"
+                    "environmental.{key} must be a number {}",
+                    definition.bounds_text()
                 ));
             }
         }
@@ -602,15 +676,13 @@ impl EntryCheck<'_> {
         if layers.is_empty() {
             self.error("layers must contain at least one layer");
         }
+        let thickness = self.definition("layers.thickness");
         for (index, layer) in layers.iter().enumerate() {
             let prefix = format!("layer {} ", index + 1);
-            let thickness_valid = layer
-                .get("thickness")
-                .and_then(Value::as_f64)
-                .is_some_and(|thickness| thickness.is_finite() && thickness > 0.0);
-            if !thickness_valid {
+            if !is_number(layer.get("thickness"), thickness) {
                 self.error(format_args!(
-                    "{prefix}thickness must be a number greater than zero"
+                    "{prefix}thickness must be a number {}",
+                    thickness.bounds_text()
                 ));
             }
             // `core` of M3 instead of `kind`: „CAD-Attribute ergänzen“ replaces it (#179).
@@ -658,7 +730,7 @@ impl EntryCheck<'_> {
                 continue;
             };
             if field.ends_with("Pen") {
-                if pen_number(value).is_none() {
+                if !is_whole_number(value, self.definition(&format!("layers.{field}"))) {
                     self.error(format_args!("{prefix}{field} must be a pen number"));
                 }
             } else {
@@ -701,14 +773,21 @@ impl EntryCheck<'_> {
         match string_field(entry, "kind") {
             Some("solid") => {}
             Some("dashed") => {
+                let lengths = [
+                    self.definition("dashes.dash"),
+                    self.definition("dashes.gap"),
+                ];
                 let valid = entry
                     .get("dashes")
                     .and_then(Value::as_array)
-                    .is_some_and(|dashes| !dashes.is_empty() && dashes.iter().all(is_dash));
+                    .is_some_and(|dashes| {
+                        !dashes.is_empty() && dashes.iter().all(|dash| is_dash(dash, lengths))
+                    });
                 if !valid {
-                    self.error(
-                        "dashes must be a non-empty list of dashes with dash and gap greater than zero",
-                    );
+                    self.error(format_args!(
+                        "dashes must be a non-empty list of dashes with dash and gap {}",
+                        lengths[0].bounds_text()
+                    ));
                 }
             }
             _ => self.error("kind must be solid or dashed"),
@@ -778,6 +857,7 @@ impl EntryCheck<'_> {
             self.error("layers must be a list of Layers");
             return;
         };
+        let group = self.definition("layers.intersectionGroup");
         let mut named = BTreeSet::new();
         for (index, layer) in layers.iter().enumerate() {
             let prefix = format!("layer {} ", index + 1);
@@ -798,13 +878,13 @@ impl EntryCheck<'_> {
                     self.error(format_args!("{prefix}{field} must be true or false"));
                 }
             }
-            if layer
+            if !layer
                 .get("intersectionGroup")
-                .and_then(Value::as_u64)
-                .is_none()
+                .is_some_and(|value| is_whole_number(value, group))
             {
                 self.error(format_args!(
-                    "{prefix}intersectionGroup must be a whole number of at least 0"
+                    "{prefix}intersectionGroup must be a whole number {}",
+                    group.bounds_text()
                 ));
             }
         }
@@ -818,17 +898,31 @@ fn is_color(color: &str) -> bool {
         && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-/// A dash of a Line Type: `dash` and `gap` numbers above zero.
-fn is_dash(dash: &Value) -> bool {
-    ["dash", "gap"].into_iter().all(|field| {
-        dash.get(field)
-            .and_then(Value::as_f64)
-            .is_some_and(|length| length.is_finite() && length > 0.0)
-    })
+/// A number within the bounds of `definition`.
+fn is_number(value: Option<&Value>, definition: &ParameterDefinition) -> bool {
+    value
+        .and_then(Value::as_f64)
+        .is_some_and(|number| definition.allows(number))
 }
 
-/// A line family of a Hatch Pattern: `angle` and `offset` numbers, `spacing` above zero.
-fn is_line_family(family: &Value) -> bool {
+/// A whole number of at least 0 within the bounds of `definition`.
+fn is_whole_number(value: &Value, definition: &ParameterDefinition) -> bool {
+    value
+        .as_u64()
+        .is_some_and(|number| definition.allows(number as f64))
+}
+
+/// A dash of a Line Type: `dash` and `gap` numbers within the bounds of `lengths`, above
+/// zero.
+fn is_dash(dash: &Value, lengths: [&ParameterDefinition; 2]) -> bool {
+    lengths
+        .into_iter()
+        .all(|length| is_number(dash.get(&length.key), length))
+}
+
+/// A line family of a Hatch Pattern: `angle` and `offset` numbers, `spacing` within the
+/// bounds of `spacing`, above zero.
+fn is_line_family(family: &Value, spacing: &ParameterDefinition) -> bool {
     let number = |field| {
         family
             .get(field)
@@ -837,5 +931,5 @@ fn is_line_family(family: &Value) -> bool {
     };
     number("angle").is_some()
         && number("offset").is_some()
-        && number("spacing").is_some_and(|spacing| spacing > 0.0)
+        && is_number(family.get(&spacing.key), spacing)
 }

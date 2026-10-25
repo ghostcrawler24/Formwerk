@@ -80,49 +80,20 @@ impl CadAttributeKind {
         CadAttributeKind::LineType,
     ];
 
-    /// Path of the file of this kind, relative to the project folder.
+    /// Path of the file of this kind, relative to the project folder (from its table, see
+    /// `cad_attribute_table.rs`).
     pub fn record_path(self) -> &'static str {
-        match self {
-            CadAttributeKind::Layer => "cad/layers.json",
-            CadAttributeKind::PenSet => "cad/pen-sets.json",
-            CadAttributeKind::HatchPattern => "cad/hatch-patterns.json",
-            CadAttributeKind::Surface => "cad/surfaces.json",
-            CadAttributeKind::BuildingMaterial => "cad/building-materials.json",
-            CadAttributeKind::Assembly => "cad/assemblies.json",
-            CadAttributeKind::LineType => "cad/line-types.json",
-            CadAttributeKind::CriteriaSet => "cad/criteria.json",
-            CadAttributeKind::LayerCombination => "cad/layer-combinations.json",
-        }
+        self.table().record_path
     }
 
     /// Prefix of the IDs the kernel gives out for this kind, e.g. `layer` for `layer-001`.
     pub fn id_prefix(self) -> &'static str {
-        match self {
-            CadAttributeKind::Layer => "layer",
-            CadAttributeKind::PenSet => "pen-set",
-            CadAttributeKind::HatchPattern => "hatch",
-            CadAttributeKind::Surface => "surface",
-            CadAttributeKind::BuildingMaterial => "material",
-            CadAttributeKind::Assembly => "assembly",
-            CadAttributeKind::LineType => "line-type",
-            CadAttributeKind::CriteriaSet => "criteria",
-            CadAttributeKind::LayerCombination => "layer-combination",
-        }
+        self.table().id_prefix
     }
 
     /// Name of the kind in messages, e.g. `Layer`.
     pub fn label(self) -> &'static str {
-        match self {
-            CadAttributeKind::Layer => "Layer",
-            CadAttributeKind::PenSet => "Pen Set",
-            CadAttributeKind::HatchPattern => "Hatch Pattern",
-            CadAttributeKind::Surface => "Surface",
-            CadAttributeKind::BuildingMaterial => "Building Material",
-            CadAttributeKind::Assembly => "Assembly",
-            CadAttributeKind::LineType => "Line Type",
-            CadAttributeKind::CriteriaSet => "Criteria Set",
-            CadAttributeKind::LayerCombination => "Layer Combination",
-        }
+        self.table().label
     }
 
     /// What an entry of this kind can be used with, the values its field `useWith` may name

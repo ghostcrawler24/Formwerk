@@ -366,6 +366,10 @@ Geometrischer oder parametrischer Baustein eines Graphen. Nur für Geometrie und
 Ausgangs-Node jedes Elements mit seinen Grundeigenschaften; bei Werkzeug-Bauteilen die Werkzeug-Einstellungen.
 _Avoid_: Root Node, Grund-Node
 
+**Parameter Schema (Parameter-Schema)**:
+Die Felder eines Records als Daten im Kernel: je Feld Definition mit Grenzen, Pfad im Record, Standardwert und Wert eines neuen Records. Lesen, Schreiben nach Pfad und Prüfen laufen darüber, für CAD Attributes (eine Tabelle je Art) und Projekt-Einstellungen; die Prüfung nimmt die Grenzen aus der Definition.
+_Avoid_: Formular, Property
+
 **Basic Node (einfache Node)**:
 Werkzeugunabhängiger Node für Formen, Zeichnungen und Strukturen (Extrude, Raster, Boolean …).
 
