@@ -46,7 +46,7 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object (Wand, Decke, Stütze, Unterzug, Fenster, Tür, Freeform), aus dem Feld `type` seines Project Record beim Laden gelesen. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet.
+Art eines 3D Object (Wand, Decke, Stütze, Unterzug, Fenster, Tür, Freeform), aus dem Feld `type` seines Project Record beim Laden gelesen. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht im **Modul ihrer Art**; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Block**:

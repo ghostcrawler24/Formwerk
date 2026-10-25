@@ -1,0 +1,272 @@
+//! What window and door share: an opening hosted by a wall, a Subblock in the coordinate
+//! frame of its host, and the check „Öffnung passt in die Wand“. Where it sits in the wall is
+//! read typed, once, as [`OpeningPlacement`]; the two kinds differ only in the field of the
+//! height above the floor of the wall (`sillHeight`, `thresholdHeight`).
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use super::placement::CoordinateFrame;
+use super::shape::{aabb_from_points, normalized_vector, offset_point, round_quantity};
+use super::wall::wall_faces;
+use crate::component_kind::ComponentKind;
+use crate::derived_outputs::BoundingBox;
+use crate::numerical_interpretation::{
+    number_field, resolved_wall_height, wall_axis, wall_axis_arc, wall_axis_length,
+};
+use crate::representation::{EntityKind, object_host_reference, string_field};
+use crate::validation::ValidationDiagnostic;
+use crate::{ProjectRecord, ProjectSnapshot};
+
+/// Where an opening sits in its host wall, `parameters.opening`: the distance of its centre
+/// along the axis of the wall from its start, and its width and height (metres).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct OpeningPlacement {
+    pub(super) center_distance: f64,
+    pub(super) width: f64,
+    pub(super) height: f64,
+}
+
+/// The field [`OpeningPlacement::read`] found missing first, in the order of the check.
+enum MissingField {
+    Opening,
+    CenterDistance,
+    Width,
+    Height,
+}
+
+impl OpeningPlacement {
+    /// The placement of the opening `json`; the first missing field if one is.
+    fn read(json: &Value) -> Result<Self, MissingField> {
+        let opening = json
+            .get("parameters")
+            .and_then(|parameters| parameters.get("opening"))
+            .ok_or(MissingField::Opening)?;
+        let center_distance =
+            number_field(opening, "centerDistanceAlongHost").ok_or(MissingField::CenterDistance)?;
+        let width = number_field(opening, "width").ok_or(MissingField::Width)?;
+        let height = number_field(opening, "height").ok_or(MissingField::Height)?;
+        Ok(Self {
+            center_distance,
+            width,
+            height,
+        })
+    }
+
+    /// The placement of the opening `json`; `None` if a field is missing.
+    pub(super) fn of(json: &Value) -> Option<Self> {
+        Self::read(json).ok()
+    }
+
+    /// Width and height of the opening `json`, also without the distance of its centre;
+    /// `None` if one of them is missing.
+    fn size(json: &Value) -> Option<[f64; 2]> {
+        let opening = json.get("parameters")?.get("opening")?;
+        Some([
+            number_field(opening, "width")?,
+            number_field(opening, "height")?,
+        ])
+    }
+}
+
+/// „Öffnung passt in die Wand“ for `record`, an opening of the kind `kind` whose height above
+/// the floor of its wall is `parameters.<vertical_offset>`: a Subblock of a wall, in the
+/// coordinate frame `host`, with its opening declared, of a width and height greater than
+/// zero, within the length and the height of the wall.
+pub(super) fn validate(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    json: &Value,
+    kind: &ComponentKind,
+    vertical_offset: &str,
+) -> Vec<ValidationDiagnostic> {
+    let mut diagnostics = Vec::new();
+    if string_field(json, "role") != Some("subblock") {
+        return diagnostics;
+    }
+    let object_type = kind.record_text();
+    let error = |message: String| {
+        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+    };
+
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let Some(host_ref) = object_host_reference(json) else {
+        return diagnostics;
+    };
+    let Some(host) = snapshot.last_object(host_ref) else {
+        return diagnostics;
+    };
+    if host.role() != "block" {
+        return diagnostics;
+    }
+
+    if host.kind() != &ComponentKind::Wall {
+        diagnostics.push(error(format!(
+            "{object_type} subblock {id} requires a wall host, got {} host {host_ref}",
+            host.object_type()
+        )));
+        return diagnostics;
+    }
+
+    if CoordinateFrame::of(json) != Some(CoordinateFrame::Host) {
+        diagnostics.push(error(format!(
+            "subblock {id} placement.coordinateFrame must be host"
+        )));
+    }
+
+    let placement = match OpeningPlacement::read(json) {
+        Ok(placement) => placement,
+        Err(missing) => {
+            let field = match missing {
+                MissingField::Opening => {
+                    diagnostics.push(error(format!(
+                        "{object_type} subblock {id} must declare parameters.opening"
+                    )));
+                    return diagnostics;
+                }
+                MissingField::CenterDistance => "centerDistanceAlongHost",
+                MissingField::Width => "width",
+                MissingField::Height => "height",
+            };
+            diagnostics.push(error(format!(
+                "{object_type} opening {id} must declare parameters.opening.{field}"
+            )));
+            return diagnostics;
+        }
+    };
+    let OpeningPlacement {
+        center_distance,
+        width,
+        height,
+    } = placement;
+
+    if width <= 0.0 {
+        diagnostics.push(error(format!(
+            "{object_type} opening {id} width must be greater than zero"
+        )));
+    }
+    if height <= 0.0 {
+        diagnostics.push(error(format!(
+            "{object_type} opening {id} height must be greater than zero"
+        )));
+    }
+
+    let host_json = snapshot
+        .record(host.record_path())
+        .and_then(ProjectRecord::json);
+    if let Some(wall_length) = host_json.and_then(wall_axis_length) {
+        let left_edge = center_distance - width / 2.0;
+        let right_edge = center_distance + width / 2.0;
+        if left_edge < 0.0 || right_edge > wall_length {
+            diagnostics.push(error(format!(
+                "{object_type} opening {id} extends beyond host wall length {wall_length}"
+            )));
+        }
+    }
+    // Without a length, the host's axis or arc angle is unreadable, which is a Validation
+    // Error of the host wall itself (see `wall/validation.rs`), so the check is never skipped
+    // silently.
+
+    let Some(wall_height) = host_json.and_then(|host| resolved_wall_height(snapshot, host)) else {
+        return diagnostics;
+    };
+    let Some(offset) = json
+        .get("parameters")
+        .and_then(|parameters| number_field(parameters, vertical_offset))
+    else {
+        diagnostics.push(error(format!(
+            "{object_type} opening {id} must declare parameters.{vertical_offset}"
+        )));
+        return diagnostics;
+    };
+
+    if offset < 0.0 || offset + height > wall_height {
+        diagnostics.push(error(format!(
+            "{object_type} opening {id} extends beyond host wall height {wall_height}"
+        )));
+    }
+    diagnostics
+}
+
+/// The bounding box of the opening `json` in its host wall: across the whole thickness of the
+/// wall, from its height above the floor up by its height. The height above the floor is
+/// `parameters.sillHeight`, else `parameters.thresholdHeight`, of a window as of a door.
+pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
+    let host_ref = object_host_reference(json)?;
+    let host = snapshot.first_object(host_ref)?;
+    let host_json = snapshot.record(host.record_path())?.json()?;
+    let [start, end] = wall_axis(host_json)?;
+    let [right_face, left_face] = wall_faces(snapshot, host_json)?;
+    let OpeningPlacement {
+        center_distance,
+        width,
+        height,
+    } = OpeningPlacement::of(json)?;
+    let vertical_offset = number_field(json.get("parameters")?, "sillHeight")
+        .or_else(|| number_field(json.get("parameters")?, "thresholdHeight"))?;
+    if let Some(arc) = wall_axis_arc(host_json)? {
+        // The opening follows the arc between its two ends along it.
+        let [from, to] = [center_distance - width / 2.0, center_distance + width / 2.0];
+        let (right_min, right_max) = arc.bounds_between(from, to, right_face);
+        let (left_min, left_max) = arc.bounds_between(from, to, left_face);
+        let z = start[2] + vertical_offset;
+        return Some(BoundingBox {
+            min: [
+                right_min[0].min(left_min[0]),
+                right_min[1].min(left_min[1]),
+                z,
+            ],
+            max: [
+                right_max[0].max(left_max[0]),
+                right_max[1].max(left_max[1]),
+                z + height,
+            ],
+        });
+    }
+    let direction = normalized_vector(start, end)?;
+    let normal = [-direction[1], direction[0], 0.0];
+    let center = [
+        start[0] + direction[0] * center_distance,
+        start[1] + direction[1] * center_distance,
+        start[2] + direction[2] * center_distance,
+    ];
+    let half_width = width / 2.0;
+    let mut points = Vec::new();
+    for z_offset in [vertical_offset, vertical_offset + height] {
+        for along in [-half_width, half_width] {
+            for lateral in [right_face, left_face] {
+                points.push(offset_point(
+                    center, direction, normal, along, lateral, z_offset,
+                ));
+            }
+        }
+    }
+
+    Some(aabb_from_points(&points))
+}
+
+/// Width, height and area of the opening `json`, and `hostCount`: 1 if its host is a 3D
+/// Object, 0 if it is another entity; without it if the host is missing.
+pub(super) fn quantities(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
+    let mut quantities = BTreeMap::new();
+    if let Some([width, height]) = OpeningPlacement::size(json) {
+        quantities.insert("width".to_string(), round_quantity(width));
+        quantities.insert("height".to_string(), round_quantity(height));
+        quantities.insert("openingArea".to_string(), round_quantity(width * height));
+    }
+
+    if let Some(host_ref) = object_host_reference(json) {
+        if let Some(host) = snapshot.index().entity(host_ref) {
+            quantities.insert(
+                "hostCount".to_string(),
+                if host.kind() == EntityKind::Object3d {
+                    1.0
+                } else {
+                    0.0
+                },
+            );
+        }
+    }
+    quantities
+}

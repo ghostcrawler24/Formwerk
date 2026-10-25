@@ -1,0 +1,117 @@
+//! Modul pro Bauteilart (#261): everything the kernel knows about the 3D Objects of one
+//! Component Kind stands in its module, behind one interface, [`ComponentModule`]: the
+//! parameter list and its standard values, reading and writing values, the check, bounding
+//! box and quantities. [`component_module`] is the registry of all kinds; validation, the
+//! Derived Outputs and the parameter list ask it, and know no kind themselves.
+//!
+//! A new kind is a module here and a line in [`component_module`] (its variant and text in
+//! `component_kind.rs`, whose `match` the compiler holds to it). Window and door share
+//! `opening.rs`, wall and slab „Dicke oder Aufbau“ (`thickness.rs`); `shape.rs` holds the
+//! box arithmetic of bounding boxes and quantities. See ADR 0010.
+
+mod beam;
+mod column;
+mod door;
+mod generic_object;
+mod opening;
+pub(crate) mod placement;
+mod shape;
+mod slab;
+mod thickness;
+pub(crate) mod wall;
+mod window;
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use crate::component_kind::ComponentKind;
+use crate::derived_outputs::BoundingBox;
+use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::validation::ValidationDiagnostic;
+use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+
+/// What the kernel knows about the 3D Objects of one Component Kind. A kind without a
+/// parameter list, a check or derived values of its own keeps the defaults: none of them.
+pub trait ComponentModule: Sync {
+    /// The kind whose 3D Objects the module describes.
+    fn kind(&self) -> ComponentKind;
+
+    /// The parameters of the Main Node of the kind, in the order of the dialog; `None` for a
+    /// kind without a parameter list.
+    fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
+        None
+    }
+
+    /// The standard value of each parameter of [`ComponentModule::parameter_list`] in
+    /// `snapshot`, in its order, `None` for none: what a new component starts with without
+    /// Werkzeug-Voreinstellungen. `None` for a kind without a parameter list.
+    fn standard_values(&self, _snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
+        None
+    }
+
+    /// The value of the parameter `key` in `json`, the record of a component of the kind;
+    /// `None` where the record has none.
+    fn read(
+        &self,
+        _snapshot: &ProjectSnapshot,
+        _json: &Value,
+        _key: &str,
+    ) -> Option<ParameterValue> {
+        None
+    }
+
+    /// „Einstellungen ändern“ for the components `entity_ids` of the kind, whose settings
+    /// fit the parameter list already: their records with `settings` written, and of every
+    /// other component the change moves along, each changed record once. A setting that
+    /// does not apply after the change is a [`ProjectKernelError::InvalidChange`].
+    fn write(
+        &self,
+        _snapshot: &ProjectSnapshot,
+        entity_ids: &[String],
+        _settings: &[ParameterSetting],
+    ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+        Err(ProjectKernelError::invalid_change(format!(
+            "{} has no parameter list",
+            entity_ids.first().map_or("", String::as_str)
+        )))
+    }
+
+    /// The Validation Errors of `record`, whose JSON is `json`, a 3D Object of the kind, in
+    /// the order the checks run.
+    fn validate(
+        &self,
+        _snapshot: &ProjectSnapshot,
+        _record: &ProjectRecord,
+        _json: &Value,
+    ) -> Vec<ValidationDiagnostic> {
+        Vec::new()
+    }
+
+    /// The bounding box of the component `json` in project coordinates; `None` if its values
+    /// are unreadable or the kind has none.
+    fn bounding_box(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Option<BoundingBox> {
+        None
+    }
+
+    /// The quantities of the component `json` by name, e.g. `length` and `volume` of a wall,
+    /// rounded to 1e-6, beside the `count` every 3D Object has.
+    fn quantities(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> BTreeMap<String, f64> {
+        BTreeMap::new()
+    }
+}
+
+/// The module of the Component Kind `kind`, the registry of all kinds; `None` for an unknown
+/// one ([`ComponentKind::Other`]).
+pub fn component_module(kind: &ComponentKind) -> Option<&'static dyn ComponentModule> {
+    match kind {
+        ComponentKind::Wall => Some(&wall::Wall),
+        ComponentKind::Slab => Some(&slab::Slab),
+        ComponentKind::Column => Some(&column::Column),
+        ComponentKind::Beam => Some(&beam::Beam),
+        ComponentKind::Window => Some(&window::Window),
+        ComponentKind::Door => Some(&door::Door),
+        ComponentKind::GenericObject => Some(&generic_object::GenericObject),
+        ComponentKind::Other(_) => None,
+    }
+}

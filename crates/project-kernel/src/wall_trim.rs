@@ -20,6 +20,7 @@
 
 use serde_json::Value;
 
+use crate::component::placement::CoordinateFrame;
 use crate::component_kind::ComponentKind;
 use crate::connection::{RecordEdits, WallEnd, WallEndRef, on_reference_line};
 use crate::id_counters::IdAssignment;
@@ -205,10 +206,7 @@ fn crossings(
         .filter_map(|object| {
             let json = record_of(object.id())?;
             let straight = wall_arc_angle(json) == Some(0.0);
-            let in_plan = json
-                .pointer("/placement/coordinateFrame")
-                .and_then(Value::as_str)
-                == Some("project");
+            let in_plan = CoordinateFrame::of(json) == Some(CoordinateFrame::Project);
             if !straight || !in_plan || storey_of(json).as_deref() != Some(storey.as_str()) {
                 return None;
             }

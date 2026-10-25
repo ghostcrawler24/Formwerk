@@ -32,6 +32,7 @@ use std::path::PathBuf;
 use serde_json::{Map, Value};
 
 use crate::axis_arc::AxisArc;
+use crate::component::placement::CoordinateFrame;
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_angle, wall_axis};
 use crate::validation::CONNECTION_TOLERANCE;
@@ -604,11 +605,9 @@ impl<'a> RecordEdits<'a> {
         let json = self.wall_json(wall_id).ok_or_else(|| {
             ProjectKernelError::invalid_change(format!("{wall_id} is no wall of the project"))
         })?;
-        let frame = json
-            .pointer("/placement/coordinateFrame")
-            .and_then(Value::as_str);
+        let frame = CoordinateFrame::of(json);
         let [[start_x, start_y, _], [end_x, end_y, _]] = wall_axis(json)
-            .filter(|_| frame == Some("project"))
+            .filter(|_| frame == Some(CoordinateFrame::Project))
             .ok_or_else(|| {
                 ProjectKernelError::invalid_change(format!("{wall_id} has no axis in plan"))
             })?;
