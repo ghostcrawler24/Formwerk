@@ -36,15 +36,6 @@ export type ShellNavigation = Pick<
   "openDialog" | "closeDialog" | "openTab" | "showPanel" | "hidePanel"
 >;
 
-/** The ids of the panels the shell shows now; the shell provides it, see {@link usePanelShown}. */
-const NO_PANELS: ReadonlySet<string> = new Set();
-const ShownPanelsContext = createContext<ReadonlySet<string>>(NO_PANELS);
-
-/** Whether the panel registered as `id` is shown (its side too): for the switch of a panel. */
-export function usePanelShown(id: string): boolean {
-  return useContext(ShownPanelsContext).has(id);
-}
-
 /**
  * What components write for others to show: the fields of the status bar and the offered
  * actions. Kept outside React state, so that writing, e.g. the coordinates on every move
@@ -175,13 +166,10 @@ const LayoutContractContext = createContext<Provided | null>(null);
  */
 export function LayoutContractProvider({
   navigation,
-  shownPanels,
   dialogs,
   children,
 }: {
   navigation: ShellNavigation;
-  /** The ids of the panels shown now; without it no panel counts as shown. */
-  shownPanels?: ReadonlySet<string>;
   /**
    * Where the components register their dialogs ({@link useDialog}), which the shell opens
    * and shows; without it the provider's own, which no shell shows.
@@ -208,11 +196,7 @@ export function LayoutContractProvider({
     return { contract, board, dialogs: registry };
   }, [board, registry]);
   return (
-    <LayoutContractContext.Provider value={value}>
-      <ShownPanelsContext.Provider value={shownPanels ?? NO_PANELS}>
-        {children}
-      </ShownPanelsContext.Provider>
-    </LayoutContractContext.Provider>
+    <LayoutContractContext.Provider value={value}>{children}</LayoutContractContext.Provider>
   );
 }
 

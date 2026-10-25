@@ -1,7 +1,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 
 import { ActionButton } from "./ActionButton";
-import { MENUS, type Action, type Menu } from "./contract";
+import { MENUS, placeOf, type Action, type Menu } from "./contract";
 import { ariaKeyShortcuts } from "./keyShortcuts";
 import { useActions } from "./LayoutContractProvider";
 import { useDismiss } from "./useDismiss";
@@ -9,19 +9,14 @@ import "./Commands.css";
 import "./TopbarMenu.css";
 
 /**
- * The commands of the shell in the topbar: every offered action of the group `command`
- * (not the tools and the input aids, see `Toolbar`) that names no menu (e.g. Rückgängig),
- * as buttons ({@link ActionButton}), with `title` as the tooltip, `doubleRun` on a double
- * click and `items` as a list to fold out beside the button. The actions that name a menu
- * stand in the title bar ({@link Menus}). Without such commands there is nothing.
+ * The commands of the shell in the topbar: every offered action placed in the topbar
+ * ({@link placeOf}, e.g. Rückgängig), as buttons ({@link ActionButton}), with `title` as the
+ * tooltip, `doubleRun` on a double click and `items` as a list to fold out beside the button.
+ * The entries of the menus stand in the title bar ({@link Menus}). Without such commands there
+ * is nothing.
  */
 export function Commands() {
-  const commands = useActions().filter(
-    (action) =>
-      (action.group ?? "command") === "command" &&
-      action.menu === undefined &&
-      action.panel === undefined,
-  );
+  const commands = useActions().filter((action) => placeOf(action) === "topbar");
   if (commands.length === 0) {
     return null;
   }
@@ -35,21 +30,25 @@ export function Commands() {
 }
 
 /**
- * The menus of the shell in the title bar (#206): the offered actions of the group
- * `command` that name a menu are its entries, „Projekt“, „Attribute“ and „Einstellungen“ in
- * this order and only if one of them has an entry. Without entries there is nothing.
+ * The menus of the shell in the title bar (#206): the offered actions placed in a menu
+ * ({@link placeOf}) are its entries, „Projekt“, „Attribute“ and „Einstellungen“ in this order
+ * and only if one of them has an entry. Without entries there is nothing.
  */
 export function Menus() {
-  const commands = useActions().filter((action) => (action.group ?? "command") === "command");
+  const actions = useActions();
   const [open, setOpen] = useState<Menu | null>(null);
-  if (!commands.some((action) => action.menu !== undefined)) {
+  const menus = MENUS.map(({ menu, label }) => ({
+    menu,
+    label,
+    entries: actions.filter((action) => placeOf(action) === `menu:${menu}`),
+  }));
+  if (menus.every(({ entries }) => entries.length === 0)) {
     return null;
   }
   return (
     <nav className="topbar-menus" aria-label="Menüs">
-      {MENUS.map(({ menu, label }) => {
-        const entries = commands.filter((action) => action.menu === menu);
-        return entries.length === 0 ? null : (
+      {menus.map(({ menu, label, entries }) =>
+        entries.length === 0 ? null : (
           <CommandMenu
             key={menu}
             label={label}
@@ -57,8 +56,8 @@ export function Menus() {
             open={open === menu}
             onOpen={(isOpen) => setOpen(isOpen ? menu : null)}
           />
-        );
-      })}
+        ),
+      )}
     </nav>
   );
 }

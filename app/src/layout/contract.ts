@@ -166,10 +166,10 @@ export const MENUS: readonly { readonly menu: Menu; readonly label: string }[] =
 
 /**
  * Something a component offers the user to do, with {@link useAction}, e.g. a tool to
- * switch on or a command. The shell shows the offered actions ({@link useActions}), by
- * their {@link ActionGroup} and {@link Menu}; the component that offers one does not know
- * where. Where a shell places them is told by the shell (see "Shell in M4L" in
- * app/README.md).
+ * switch on or a command. The shell shows the offered actions ({@link useActions}) at the
+ * place {@link placeOf} gives each, from its {@link ActionGroup}, {@link Menu} and `panel`;
+ * the component that offers one does not know where. How a shell shows each place is told by
+ * the shell (see "Shell in M4L" in app/README.md).
  */
 export interface Action {
   /** Unique among the actions offered at the same time. */
@@ -194,9 +194,9 @@ export interface Action {
   readonly icon?: ActionIcon;
   /**
    * Makes the action the switch of the panel registered as this id (place `left` or
-   * `right`): the shell shows it pressed while the panel is shown, and a click hides or
-   * shows the panel (`hidePanel`/`showPanel`) instead of running `run`. `pressed` is
-   * ignored then: the state comes from the shell (#205).
+   * `right`, #205): it stands among the switches of the panels, which the shell makes from
+   * the registrations (#235), so the shell shows no button of its own for it; `run` and
+   * `pressed` count for nothing there. In a menu it is an entry like any other.
    */
   readonly panel?: string;
   /**
@@ -237,6 +237,34 @@ export interface ActionItem {
  * tool is on; `command` anything else, done once.
  */
 export type ActionGroup = "tool" | "snap" | "command";
+
+/**
+ * Where an {@link Action} stands, see {@link placeOf}: `toolbar` the toolbar of the tools,
+ * `aids` the snap palette of the input aids, `topbar` the commands in the topbar, `menu:‹menu›`
+ * the entries of that {@link Menu}, `panel` the switches of the panels.
+ */
+export type ActionPlace = "toolbar" | "aids" | "topbar" | `menu:${Menu}` | "panel";
+
+/**
+ * The place of `action`, the one rule for every shell (#253): a tool (`group` `tool`) in the
+ * toolbar and an input aid (`snap`) in the snap palette, whether they name a menu or not; a
+ * command in its menu if it names one, otherwise as the switch of its panel if it is one,
+ * otherwise in the topbar. Whatever shows actions takes the ones of its place, in the order
+ * they were offered.
+ */
+export function placeOf(action: Action): ActionPlace {
+  switch (action.group ?? "command") {
+    case "tool":
+      return "toolbar";
+    case "snap":
+      return "aids";
+    case "command":
+      if (action.menu !== undefined) {
+        return `menu:${action.menu}`;
+      }
+      return action.panel === undefined ? "topbar" : "panel";
+  }
+}
 
 /** The symbols the shell has for {@link Action.icon}. */
 export type ActionIcon =
