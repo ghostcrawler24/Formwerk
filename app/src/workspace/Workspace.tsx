@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
 import type {
-  CadAttributeKind,
   ProjectDiagnostic,
   ProjectState,
   ProjectStorey,
@@ -12,9 +11,7 @@ import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
-import { ACCOUNTS_DIALOG, ACCOUNTS_TITLE, AccountsDialog } from "./AccountsDialog";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
-import { ATTRIBUTE_EDITORS, AttributeEditor } from "./AttributeEditor";
 import { changeHandler, type ChangeHandler } from "./Changes";
 import {
   COMPONENT_LIST_PANEL,
@@ -28,28 +25,10 @@ import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { LAYERS_PANEL, LAYERS_TITLE, LayersPanel } from "./LayersPanel";
 import { MARQUEES, touchedBy, withMarquee } from "./Marquee";
-import { MODEL_COMMIT_DIALOG, ModelCommitDialog } from "./ModelCommitDialog";
-import {
-  MULTIPLY_DIALOG,
-  MultiplyDialog,
-  NO_MULTIPLY_TARGET,
-  type MultiplyTarget,
-} from "./MultiplyDialog";
-import { DEFAULT_MULTIPLY_SETTINGS, type MultiplySettings } from "./Multiplying";
-import {
-  OBJECT_SETTINGS_DIALOG,
-  ObjectSettingsDialog,
-  TOOL_PRESETS_DIALOG,
-  type SettingsTarget,
-} from "./ObjectSettingsDialog";
 import { ProjectActions } from "./ProjectActions";
-import { PROJECT_SETTINGS_DIALOG, ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SessionSettingsProvider, useSessionSettings } from "./SessionSettings";
-import { SPECIAL_SNAP_DIALOG, SpecialSnapDialog } from "./SpecialSnapDialog";
 import { Statusbar } from "./Statusbar";
-import { STOREY_MOVE_DIALOG, StoreyMoveDialog, type StoreyMoveTarget } from "./StoreyMoveDialog";
-import { STOREYS_DIALOG, StoreysDialog } from "./StoreysDialog";
 import { floorPlanId } from "./StoreySwitcher";
 import {
   SURFACE_CATALOG_PANEL,
@@ -58,7 +37,6 @@ import {
 } from "./SurfaceCatalogPanel";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { UnitsProvider } from "./Units";
-import { WORK_ENVIRONMENT_DIALOG, WorkEnvironmentDialog } from "./WorkEnvironmentDialog";
 import { ValidationPanel } from "./ValidationPanel";
 
 /**
@@ -87,15 +65,6 @@ export function Workspace({
   const { toast, showToast } = useToast();
   const [cancelInputSignal, setCancelInputSignal] = useState(0);
   const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
-  // The components the settings dialog shows, set before it opens.
-  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>(NO_SETTINGS_TARGET);
-  // The selection the popup „Auf Geschoss“ moves or copies, set before it opens.
-  const [storeyMoveTarget, setStoreyMoveTarget] = useState<StoreyMoveTarget>({ entityIds: [] });
-  // What OK in the dialog „Multiplizieren“ starts, set before it opens, and its values for
-  // the session; not in the project.
-  const [multiplyTarget, setMultiplyTarget] = useState<MultiplyTarget>(NO_MULTIPLY_TARGET);
-  const [multiplySettings, setMultiplySettings] =
-    useState<MultiplySettings>(DEFAULT_MULTIPLY_SETTINGS);
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
   // The display mode of the tab 3D, kept here while the tab is not shown; not in the project.
   const [threeDMode, setThreeDMode] = useState<ModelDisplayMode>("shaded");
@@ -144,9 +113,6 @@ export function Workspace({
     }),
     [componentsBelowChat],
   );
-  // The entry an attribute editor opens on, set before it opens and dropped once it has
-  // (a double click in the panel „Ebenen“, #174); without one, the first entry.
-  const [editorStart, setEditorStart] = useState<AttributeEditorStart | null>(null);
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   const viewSwitch = useMemo(
@@ -204,14 +170,6 @@ export function Workspace({
         setLineWeight,
         inputAids,
         setInputAids,
-        settingsTarget,
-        openSettings: setSettingsTarget,
-        storeyMoveTarget,
-        openStoreyMove: setStoreyMoveTarget,
-        multiplyTarget,
-        openMultiply: setMultiplyTarget,
-        multiplySettings,
-        setMultiplySettings,
         selectionTargets,
         markedInThreeD,
         removeThreeDMarquee: () => {
@@ -219,8 +177,6 @@ export function Workspace({
             setSessionSetting(MARQUEES, (current) => withMarquee(current, lastStoreyId, null));
           }
         },
-        editorStart,
-        setEditorStart,
         choosePenSet,
         paperScales,
         setPaperScale,
@@ -239,15 +195,10 @@ export function Workspace({
       lineWeights,
       setLineWeight,
       inputAids,
-      settingsTarget,
-      storeyMoveTarget,
-      multiplyTarget,
-      multiplySettings,
       selectionTargets,
       setSessionSetting,
       markedInThreeD,
       lastStoreyId,
-      editorStart,
       choosePenSet,
       paperScales,
       setPaperScale,
@@ -270,8 +221,10 @@ export function Workspace({
 }
 
 /**
- * Every component of the open project, with its preferred place. A new panel, tab or
- * dialog gets its entry here; it gets what it needs of the project as props,
+ * Every component of the open project, with its preferred place. A new panel or tab gets its
+ * entry here; a dialog does not, it registers itself with the component that opens it
+ * (`useDialog`, #251) and keeps what it is opened for. Each gets what it needs of the
+ * project as props,
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
  * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
@@ -285,14 +238,10 @@ export function Workspace({
  * settings of the tools for the session do not come through here, but with
  * `useSessionSetting`. `markedInThreeD` are the components that touch
  * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
- * (`null` without one); `removeThreeDMarquee` removes it. `multiplyTarget` is what OK in the
- * dialog „Multiplizieren“ starts, which a floor plan sets with `openMultiply` before it opens
- * it, and `multiplySettings` the values of that dialog for the session, which it changes
- * with `setMultiplySettings`. `editorStart` is the entry an attribute editor opens on, which
- * the panel „Ebenen“ sets with `setEditorStart` before it opens the Layer editor, and which
- * the editor drops once it has opened. A floor plan chooses the Pen Set it is drawn with through
- * `choosePenSet` (#185). `paperScales` is the paper scale of each floor plan by Storey ID,
- * which it changes with `setPaperScale` and which closing its tab drops (`null`, #193).
+ * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
+ * it is drawn with through `choosePenSet` (#185). `paperScales` is the paper scale of each
+ * floor plan by Storey ID, which it changes with `setPaperScale` and which closing its tab
+ * drops (`null`, #193).
  */
 function workspaceRegistrations({
   project,
@@ -309,19 +258,9 @@ function workspaceRegistrations({
   setLineWeight,
   inputAids,
   setInputAids,
-  settingsTarget,
-  openSettings,
-  storeyMoveTarget,
-  openStoreyMove,
-  multiplyTarget,
-  openMultiply,
-  multiplySettings,
-  setMultiplySettings,
   selectionTargets,
   markedInThreeD,
   removeThreeDMarquee,
-  editorStart,
-  setEditorStart,
   choosePenSet,
   paperScales,
   setPaperScale,
@@ -341,19 +280,9 @@ function workspaceRegistrations({
   setLineWeight: (storeyId: string, lineWeight: ViewportLineWeight) => void;
   inputAids: InputAids;
   setInputAids: (update: (aids: InputAids) => InputAids) => void;
-  settingsTarget: SettingsTarget;
-  openSettings: (target: SettingsTarget) => void;
-  storeyMoveTarget: StoreyMoveTarget;
-  openStoreyMove: (target: StoreyMoveTarget) => void;
-  multiplyTarget: MultiplyTarget;
-  openMultiply: (target: MultiplyTarget) => void;
-  multiplySettings: MultiplySettings;
-  setMultiplySettings: (settings: MultiplySettings) => void;
   selectionTargets: SelectionTargets;
   markedInThreeD: ReadonlySet<string> | null;
   removeThreeDMarquee: () => void;
-  editorStart: AttributeEditorStart | null;
-  setEditorStart: (start: AttributeEditorStart | null) => void;
   choosePenSet: (storeyId: string, penSetId: string) => void;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (storeyId: string, paperScale: number | null) => void;
@@ -372,23 +301,11 @@ function workspaceRegistrations({
             redo={project.redo}
             onHistoryStep={cancelInput}
             handleChange={handleChange}
-            snapping={inputAids.snapping}
-            onSnappingChange={(snapping) => setInputAids((aids) => ({ ...aids, snapping }))}
-            gridVisible={inputAids.environment.grid.visible}
-            onGridVisibleChange={(visible) =>
-              setInputAids((aids) => ({
-                ...aids,
-                environment: { ...aids.environment, grid: { ...aids.environment.grid, visible } },
-              }))
-            }
-            gridSnap={inputAids.environment.grid.snap}
-            onGridSnapChange={(snap) =>
-              setInputAids((aids) => ({
-                ...aids,
-                environment: { ...aids.environment, grid: { ...aids.environment.grid, snap } },
-              }))
-            }
-            specialSnap={inputAids.specialSnap}
+            onChanged={onChanged}
+            notify={showToast}
+            storeys={project.storeys}
+            aids={inputAids}
+            onAidsChange={setInputAids}
             onCloseProject={closeProject}
           />
         </>
@@ -413,9 +330,7 @@ function workspaceRegistrations({
                 setInputAids((aids) => ({ ...aids, userOrigin }))
               }
               handleChange={handleChange}
-              onOpenSettings={openSettings}
-              onOpenStoreyMove={openStoreyMove}
-              onOpenMultiply={openMultiply}
+              onChanged={onChanged}
               lineWeight={lineWeights.get(storey.id) ?? "pen"}
               onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
               selectionTargets={selectionTargets}
@@ -438,7 +353,7 @@ function workspaceRegistrations({
           lastFloorPlan={viewSwitch.lastFloorPlan}
           displayMode={threeDMode}
           onDisplayModeChange={setThreeDMode}
-          onOpenSettings={openSettings}
+          onChanged={onChanged}
           selectionTargets={selectionTargets}
           marked={markedInThreeD}
           onRemoveMarquee={removeThreeDMarquee}
@@ -463,92 +378,6 @@ function workspaceRegistrations({
       component: <Statusbar counters={countersText(project.diagnostics)} />,
     },
     {
-      id: MODEL_COMMIT_DIALOG,
-      title: "Model Commit",
-      place: "dialog",
-      component: <ModelCommitDialog notify={showToast} />,
-    },
-    {
-      id: STOREYS_DIALOG,
-      title: "Geschosse",
-      place: "dialog",
-      component: <StoreysDialog storeys={project.storeys} onChanged={onChanged} />,
-    },
-    {
-      id: PROJECT_SETTINGS_DIALOG,
-      title: "Projekt-Einstellungen",
-      place: "dialog",
-      component: <ProjectSettingsDialog onChanged={onChanged} />,
-    },
-    {
-      id: WORK_ENVIRONMENT_DIALOG,
-      title: "Arbeitsumgebung",
-      place: "dialog",
-      component: (
-        <WorkEnvironmentDialog
-          environment={inputAids.environment}
-          onChange={(environment) => setInputAids((aids) => ({ ...aids, environment }))}
-        />
-      ),
-    },
-    {
-      id: SPECIAL_SNAP_DIALOG,
-      title: "Sonderfang",
-      place: "dialog",
-      component: (
-        <SpecialSnapDialog
-          specialSnap={inputAids.specialSnap}
-          onChange={(specialSnap) => setInputAids((aids) => ({ ...aids, specialSnap }))}
-        />
-      ),
-    },
-    ...ATTRIBUTE_EDITORS.map(
-      ({ kind, id, label }): Registration => ({
-        id,
-        title: label,
-        place: "dialog",
-        component: (
-          <AttributeEditor
-            kind={kind}
-            dialogId={id}
-            onChanged={onChanged}
-            start={editorStart?.kind === kind ? editorStart.id : null}
-            onStarted={() => setEditorStart(null)}
-          />
-        ),
-      }),
-    ),
-    {
-      id: OBJECT_SETTINGS_DIALOG,
-      title: "Einstellungen",
-      place: "dialog",
-      component: <ObjectSettingsDialog target={settingsTarget} onChanged={onChanged} />,
-    },
-    {
-      id: TOOL_PRESETS_DIALOG,
-      title: "Werkzeug-Voreinstellungen",
-      place: "dialog",
-      // The same dialog, for the presets of the tool instead of components.
-      component: (
-        <ObjectSettingsDialog
-          target={{ ...settingsTarget, entityIds: [] }}
-          onChanged={onChanged}
-        />
-      ),
-    },
-    {
-      id: STOREY_MOVE_DIALOG,
-      title: "Auf Geschoss",
-      place: "dialog",
-      component: (
-        <StoreyMoveDialog
-          target={storeyMoveTarget}
-          storeys={project.storeys}
-          onChanged={onChanged}
-        />
-      ),
-    },
-    {
       id: FIND_SELECT_PANEL,
       title: FIND_SELECT_TITLE,
       place: "right",
@@ -562,18 +391,6 @@ function workspaceRegistrations({
       ),
     },
     {
-      id: MULTIPLY_DIALOG,
-      title: "Multiplizieren",
-      place: "dialog",
-      component: (
-        <MultiplyDialog
-          target={multiplyTarget}
-          settings={multiplySettings}
-          onSettingsChange={setMultiplySettings}
-        />
-      ),
-    },
-    {
       id: LAYERS_PANEL,
       title: LAYERS_TITLE,
       place: "left",
@@ -582,7 +399,6 @@ function workspaceRegistrations({
         <LayersPanel
           project={project}
           handleChange={handleChange}
-          onEditLayer={(id) => setEditorStart({ kind: "layer", id })}
           activeLayer={
             inputAids.environment.layers.newOnActiveLayer
               ? {
@@ -628,26 +444,11 @@ function workspaceRegistrations({
         <AiChatPanel project={project} targets={selectionTargets} onChanged={onChanged} />
       ),
     },
-    {
-      id: ACCOUNTS_DIALOG,
-      title: ACCOUNTS_TITLE,
-      place: "dialog",
-      component: <AccountsDialog />,
-    },
   ];
 }
 
 /** The tab of the right side with the KI-Chat and the Bauteil-Liste (#235). */
 const AI_TAB = "KI";
-
-/** The entry `id` of the kind `kind` an attribute editor opens on. */
-interface AttributeEditorStart {
-  readonly kind: CadAttributeKind;
-  readonly id: string;
-}
-
-/** What the settings dialog shows before a component asks for it: nothing. */
-const NO_SETTINGS_TARGET: SettingsTarget = { tool: "wall", entityIds: [] };
 
 /** Which floor plan was shown last: each floor plan tells it when shown, 3D asks it. */
 interface ViewSwitch {

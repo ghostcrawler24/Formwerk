@@ -20,8 +20,8 @@ export type MultiplyAction = "move" | "rotate" | "mirror" | "raise";
 export type MultiplyMethod = "spacing" | "distribute" | "fill";
 
 /**
- * The values of the dialog „Multiplizieren“ as chosen and typed, which the workspace keeps
- * for the session: the action, the method, the number of copies („Anzahl“) and, for
+ * The values of the dialog „Multiplizieren“ as chosen and typed, which it keeps for the
+ * session (`MULTIPLY_SETTINGS` in `MultiplyDialog.tsx`): the action, the method, the number of copies („Anzahl“) and, for
  * Füllen, the spacing of the copies, in the length unit of the project (Verschieben,
  * Erhöhen) or in degrees (Drehen).
  */

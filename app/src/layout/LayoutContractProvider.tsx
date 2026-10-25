@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -8,17 +9,20 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactElement,
   type ReactNode,
 } from "react";
 
 import type {
   Action,
+  DialogRegistration,
   InfoboxField,
   LayoutContract,
   Status,
   StatusChoice,
   StatusField,
 } from "./contract";
+import { DialogRegistry } from "./DialogRegistry";
 import { liveField, shownField } from "./infoboxKinds";
 
 /**
@@ -158,6 +162,7 @@ class LayoutContractBoard {
 interface Provided {
   readonly contract: LayoutContract;
   readonly board: LayoutContractBoard;
+  readonly dialogs: DialogRegistry;
 }
 
 const LayoutContractContext = createContext<Provided | null>(null);
@@ -171,14 +176,22 @@ const LayoutContractContext = createContext<Provided | null>(null);
 export function LayoutContractProvider({
   navigation,
   shownPanels,
+  dialogs,
   children,
 }: {
   navigation: ShellNavigation;
   /** The ids of the panels shown now; without it no panel counts as shown. */
   shownPanels?: ReadonlySet<string>;
+  /**
+   * Where the components register their dialogs ({@link useDialog}), which the shell opens
+   * and shows; without it the provider's own, which no shell shows.
+   */
+  dialogs?: DialogRegistry;
   children: ReactNode;
 }) {
   const [board] = useState(() => new LayoutContractBoard());
+  const [ownDialogs] = useState(() => new DialogRegistry());
+  const registry = dialogs ?? ownDialogs;
   const current = useRef(navigation);
   useLayoutEffect(() => {
     current.current = navigation;
@@ -192,8 +205,8 @@ export function LayoutContractProvider({
       hidePanel: (id) => current.current.hidePanel(id),
       setStatus: (field, text) => board.setStatus(field, text),
     };
-    return { contract, board };
-  }, [board]);
+    return { contract, board, dialogs: registry };
+  }, [board, registry]);
   return (
     <LayoutContractContext.Provider value={value}>
       <ShownPanelsContext.Provider value={shownPanels ?? NO_PANELS}>
@@ -284,6 +297,57 @@ export function useAction(action: Action): void {
 export function useActions(): readonly Action[] {
   const { board } = useLayoutContractContext();
   return useSyncExternalStore(board.subscribe, board.actions);
+}
+
+/**
+ * Registers the dialog `dialog` while the component is mounted (#251), with the element of
+ * the latest render: `contract.openDialog(dialog.id)` opens it like a registration of place
+ * `dialog`, and while it is open it follows the props the component gives it. Throws if
+ * another component registers a dialog with the same id.
+ */
+export function useDialog(dialog: {
+  readonly id: string;
+  readonly title: string;
+  readonly component: ReactElement;
+}): void {
+  const { component } = dialog;
+  useDialogFor<void>({ id: dialog.id, title: dialog.title, component: () => component });
+}
+
+/**
+ * Registers the dialog `dialog` while the component is mounted, like {@link useDialog}, for
+ * what it is opened with: the function returned opens it for `target`, which the dialog keeps
+ * until it is opened for another, e.g. the selection a popup moves (so does
+ * {@link useOpenDialog} elsewhere). The component of the latest render counts. Opened by
+ * `openDialog` alone, it is shown for the target it was opened with last, `undefined` before
+ * the first.
+ */
+export function useDialogFor<T>(dialog: DialogRegistration<T>): (target: T) => void {
+  const { dialogs } = useLayoutContractContext();
+  const owner = useId();
+  const { id, title, component } = dialog;
+  // Anew on every render, so the open dialog shows the latest props.
+  useLayoutEffect(() => {
+    dialogs.offer(owner, id, title, component as (target: unknown) => ReactElement);
+  });
+  useLayoutEffect(() => () => dialogs.withdraw(owner, id), [dialogs, owner, id]);
+  return useOpenDialog<T>(id);
+}
+
+/**
+ * Opens the dialog `id`, which another component registers with {@link useDialogFor}, for
+ * `target`, e.g. an attribute editor on the entry chosen in a panel. Throws, when called, if
+ * no component registers it.
+ */
+export function useOpenDialog<T>(id: string): (target: T) => void {
+  const { contract, dialogs } = useLayoutContractContext();
+  return useCallback(
+    (target: T) => {
+      dialogs.aim(id, target);
+      contract.openDialog(id);
+    },
+    [contract, dialogs, id],
+  );
 }
 
 /** What is written into the status bar: for the component that shows it. */

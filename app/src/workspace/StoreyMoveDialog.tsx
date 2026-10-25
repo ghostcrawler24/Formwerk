@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useDialogFor, useLayoutContract } from "../layout/contract";
 import { doneAtOnce } from "./ChangeAction";
 import { changeHandler } from "./Changes";
 import type { EditActionContext, EditActionDescription, EditActionInstance } from "./EditActions";
@@ -31,20 +31,27 @@ export const STOREY_MOVE_ACTION: EditActionDescription = {
 
 /**
  * Offers „Auf Geschoss“ as an action of the group Befehl while the calling component is
- * mounted, greyed out without a selection: it first calls `before`, so an input begun on
- * the selection stops, hands the selected IDs to `onOpenStoreyMove` and opens the popup
- * registered as {@link STOREY_MOVE_DIALOG}; so does its start.
+ * mounted, greyed out without a selection, and registers its popup as
+ * {@link STOREY_MOVE_DIALOG} for `storeys` and `onChanged`: the action first calls `before`,
+ * so an input begun on the selection stops, and opens the popup for the selected IDs; so does
+ * its start.
  */
 function useStoreyMoveAction({
   selection,
   before,
-  onOpenStoreyMove,
+  storeys,
+  onChanged,
 }: EditActionContext): EditActionInstance {
-  const contract = useLayoutContract();
+  const openDialog = useDialogFor<StoreyMoveTarget>({
+    id: STOREY_MOVE_DIALOG,
+    title: "Auf Geschoss",
+    component: (target) => (
+      <StoreyMoveDialog target={target} storeys={storeys} onChanged={onChanged} />
+    ),
+  });
   const open = () => {
     before();
-    onOpenStoreyMove({ entityIds: [...selection.ids] });
-    contract.openDialog(STOREY_MOVE_DIALOG);
+    openDialog({ entityIds: [...selection.ids] });
   };
   useAction({
     id: STOREY_MOVE_DIALOG,

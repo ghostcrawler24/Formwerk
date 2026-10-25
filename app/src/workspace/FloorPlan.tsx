@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
-import type { ProjectPenSet, ProjectStorey, StoreyScene } from "../backend/BackendClient";
+import type {
+  ProjectPenSet,
+  ProjectState,
+  ProjectStorey,
+  StoreyScene,
+} from "../backend/BackendClient";
 import { useLayoutContract, useStatusChoice } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
@@ -15,14 +20,11 @@ import type { ChangeHandler } from "./Changes";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
-import type { SettingsTarget } from "./ObjectSettingsDialog";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
 import { SegmentPalette } from "./SegmentPalette";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
-import type { MultiplyTarget } from "./MultiplyDialog";
-import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import "./FloorPlan.css";
@@ -45,8 +47,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * point without one), in the length unit of the project; the user origin shows in the plan
  * as a preview shape of its own, and the tools set it anew through `onUserOriginChange`
  * (the action „Benutzerursprung setzen“, see {@link useTools}), which the caller keeps for
- * every tab. A double click on a wall or Strg+T with a
- * selection hands the walls to `onOpenSettings` and opens the settings dialog. It draws its
+ * every tab. A double click on a wall or Strg+T with a selection opens the settings dialog
+ * for the walls; it and the other dialogs of the tools hand a new project state to
+ * `onChanged`. It draws its
  * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
@@ -84,9 +87,7 @@ export function FloorPlan({
   aids,
   onUserOriginChange,
   handleChange,
-  onOpenSettings,
-  onOpenStoreyMove,
-  onOpenMultiply,
+  onChanged,
   lineWeight,
   onLineWeightChange,
   selectionTargets,
@@ -104,11 +105,7 @@ export function FloorPlan({
   aids: InputAids;
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
-  onOpenSettings: (target: SettingsTarget) => void;
-  /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
-  onOpenStoreyMove: (target: StoreyMoveTarget) => void;
-  /** Takes what OK in the dialog „Multiplizieren“ starts, before it opens. */
-  onOpenMultiply: (target: MultiplyTarget) => void;
+  onChanged: (state: ProjectState) => void;
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
   selectionTargets: SelectionTargets;
@@ -131,9 +128,8 @@ export function FloorPlan({
     aids,
     onUserOriginChange,
     handleChange,
-    onOpenSettings,
-    onOpenStoreyMove,
-    onOpenMultiply,
+    storeys,
+    onChanged,
   });
   useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within);
   const { userOrigin } = aids;

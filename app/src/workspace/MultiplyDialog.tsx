@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 
-import { useLayoutContract } from "../layout/contract";
+import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { MULTIPLY_ACTIONS, MULTIPLY_METHODS } from "./EditActions";
-import { MULTIPLY_DIALOG } from "./MultiplyAction";
 import {
   checkedMultiplication,
+  DEFAULT_MULTIPLY_SETTINGS,
   usesCount,
   usesSpacing,
   type Multiplication,
@@ -12,18 +12,36 @@ import {
   type MultiplyMethod,
   type MultiplySettings,
 } from "./Multiplying";
+import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import { lengthSymbol, useUnits } from "./Units";
 import "./MultiplyDialog.css";
 
-export { MULTIPLY_DIALOG } from "./MultiplyAction";
+/** The id of the dialog „Multiplizieren“ with the layout contract. */
+export const MULTIPLY_DIALOG = "multiply";
 
 /** What OK in the dialog „Multiplizieren“ starts: the row in the floor plan that opened it. */
 export interface MultiplyTarget {
   readonly start: (multiplication: Multiplication) => void;
 }
 
-/** What opens the dialog before a floor plan asks for it: nothing to start. */
-export const NO_MULTIPLY_TARGET: MultiplyTarget = { start: () => {} };
+/** The values of the dialog „Multiplizieren“ for the session, for every floor plan. */
+export const MULTIPLY_SETTINGS = sessionSetting<MultiplySettings>(DEFAULT_MULTIPLY_SETTINGS);
+
+/**
+ * Registers the dialog „Multiplizieren“ as {@link MULTIPLY_DIALOG} while the calling
+ * component is mounted, with its values of the session ({@link MULTIPLY_SETTINGS}); the
+ * function returned opens it for what its OK starts.
+ */
+export function useMultiplyDialog(): (target: MultiplyTarget) => void {
+  const [settings, setSettings] = useSessionSetting(MULTIPLY_SETTINGS);
+  return useDialogFor<MultiplyTarget>({
+    id: MULTIPLY_DIALOG,
+    title: "Multiplizieren",
+    component: (target) => (
+      <MultiplyDialog target={target} settings={settings} onSettingsChange={setSettings} />
+    ),
+  });
+}
 
 /**
  * The dialog „Multiplizieren“, registered as {@link MULTIPLY_DIALOG}, like in ArchiCAD: the

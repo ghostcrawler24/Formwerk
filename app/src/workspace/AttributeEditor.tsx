@@ -10,7 +10,7 @@ import type {
   ProjectUnits,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
 import { changeHandler } from "./Changes";
 import {
   MaterialPriorityView,
@@ -88,20 +88,50 @@ export const ATTRIBUTE_EDITORS: readonly {
 
 /**
  * Offers an entry of the menu „Attribute“ per kind of {@link ATTRIBUTE_EDITORS} while the
- * calling component is mounted: it opens the editor of that kind.
+ * calling component is mounted, and registers the editor of each kind as its id, which hands
+ * the new project state to `onChanged`: the entry opens it on the first entry, and
+ * {@link useAttributeEditorOpener} on a chosen one.
  */
-export function useAttributeActions(): void {
-  const contract = useLayoutContract();
+export function useAttributeActions(onChanged: (state: ProjectState) => void): void {
   for (const editor of ATTRIBUTE_EDITORS) {
     // ATTRIBUTE_EDITORS is constant, so the hooks are always called in the same order.
+    const open = useDialogFor<string | null>({
+      id: editor.id,
+      title: editor.label,
+      component: (start) => (
+        <AttributeEditor
+          kind={editor.kind}
+          dialogId={editor.id}
+          onChanged={onChanged}
+          start={start ?? null}
+        />
+      ),
+    });
     useAction({
       id: editor.id,
       label: editor.label,
       menu: "attributes",
       title: editor.title,
-      run: () => contract.openDialog(editor.id),
+      run: () => open(null),
     });
   }
+}
+
+/**
+ * Opens the editor of `kind`, which {@link useAttributeActions} registers, on the entry
+ * `start`, e.g. the Layer of a double click in the panel „Ebenen“ (#174).
+ */
+export function useAttributeEditorOpener(kind: CadAttributeKind): (start: string) => void {
+  return useOpenDialog<string | null>(editorId(kind));
+}
+
+/** The id of the editor of `kind` with the layout contract. */
+function editorId(kind: CadAttributeKind): string {
+  const editor = ATTRIBUTE_EDITORS.find((candidate) => candidate.kind === kind);
+  if (editor === undefined) {
+    throw new Error(`no attribute editor for ${kind}`);
+  }
+  return editor.id;
 }
 
 /**
@@ -141,21 +171,18 @@ interface Draft {
  * dragging a material sets the field „Verschneidungspriorität“ of the drafts it changes.
  *
  * It opens on the entry `start` if given (a double click in the panel „Ebenen“, #174),
- * otherwise on the first, and then tells `onStarted`, so that the next time it opens on the
- * first again.
+ * otherwise on the first.
  */
 export function AttributeEditor({
   kind,
   dialogId,
   onChanged,
   start = null,
-  onStarted,
 }: {
   kind: CadAttributeKind;
   dialogId: string;
   onChanged: (state: ProjectState) => void;
   start?: string | null;
-  onStarted?: () => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -176,12 +203,6 @@ export function AttributeEditor({
   const close = () => contract.closeDialog(dialogId);
   // The entry to choose first, as the editor opened.
   const [startId] = useState(start);
-  useEffect(() => {
-    if (startId !== null) {
-      onStarted?.();
-    }
-    // Once, as the editor opens.
-  }, []);
 
   useEffect(() => {
     let current = true;

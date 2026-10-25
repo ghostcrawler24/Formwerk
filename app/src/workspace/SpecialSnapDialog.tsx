@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { distanceOf, divisionOf, specialSnapText, type SpecialSnap } from "./SpecialSnap";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 
@@ -9,12 +9,20 @@ export const SPECIAL_SNAP_DIALOG = "special-snap";
 
 /**
  * Offers „Sonderfang“ as an input aid (group `snap`) while the calling component is mounted,
- * pressed while `specialSnap` is chosen, its title naming it: it opens the dialog registered
- * as {@link SPECIAL_SNAP_DIALOG}.
+ * pressed while `specialSnap` is chosen, its title naming it, and registers its dialog as
+ * {@link SPECIAL_SNAP_DIALOG}, which hands the new choice to `onChange`: the action opens it.
  */
-export function useSpecialSnapAction(specialSnap: SpecialSnap | null): void {
+export function useSpecialSnapAction(
+  specialSnap: SpecialSnap | null,
+  onChange: (specialSnap: SpecialSnap | null) => void,
+): void {
   const contract = useLayoutContract();
   const units = useUnits();
+  useDialog({
+    id: SPECIAL_SNAP_DIALOG,
+    title: "Sonderfang",
+    component: <SpecialSnapDialog specialSnap={specialSnap} onChange={onChange} />,
+  });
   useAction({
     id: SPECIAL_SNAP_DIALOG,
     label: "Sonderfang",

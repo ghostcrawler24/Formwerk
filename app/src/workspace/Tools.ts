@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { SceneMesh, SceneWall } from "../backend/BackendClient";
+import type { ProjectState, ProjectStorey, SceneMesh, SceneWall } from "../backend/BackendClient";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts, type Shortcuts } from "../shortcuts/useShortcuts";
 import type {
@@ -19,14 +19,12 @@ import { type EyedropperAction, useEyedropper } from "./Eyedropper";
 import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
 import { touchedBy, useMarquee } from "./Marquee";
-import type { MultiplyTarget } from "./MultiplyDialog";
 import type { PetPaletteEntry } from "./PetPalette";
-import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
+import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
 import { useSelectSame } from "./SelectSame";
 import { SELECTION_METHOD, useSelection, type SelectableScene, type Selection } from "./Selection";
 import { useSessionSetting } from "./SessionSettings";
-import type { StoreyMoveTarget } from "./StoreyMoveDialog";
 import {
   DEFAULT_TOOL,
   TOOLS,
@@ -196,9 +194,8 @@ export function useTools({
   aids,
   onUserOriginChange,
   handleChange,
-  onOpenSettings,
-  onOpenStoreyMove,
-  onOpenMultiply,
+  storeys,
+  onChanged,
 }: {
   storeyId: string;
   scene: SelectableScene & {
@@ -214,11 +211,13 @@ export function useTools({
   /** Takes a new user origin (Benutzerursprung), `null` for the project zero point. */
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
-  onOpenSettings: (target: SettingsTarget) => void;
-  /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
-  onOpenStoreyMove: (target: StoreyMoveTarget) => void;
-  /** Takes what OK in the dialog „Multiplizieren“ starts, before it opens. */
-  onOpenMultiply: (target: MultiplyTarget) => void;
+  /** The Storeys of the project, for the popup „Auf Geschoss“. */
+  storeys: readonly ProjectStorey[];
+  /**
+   * Takes the project state of the dialogs the tools open, e.g. the settings dialog, which
+   * show the messages of the core themselves.
+   */
+  onChanged: (state: ProjectState) => void;
 }): Tools {
   const contract = useLayoutContract();
   // The tool on, and the one laid over it, e.g. „Messen“ over „Wand“ (#164).
@@ -267,8 +266,8 @@ export function useTools({
     handleChange: finished,
     handleCommand: handleChange,
     startable: editable && !userOrigin.active,
-    onOpenStoreyMove,
-    onOpenMultiply,
+    storeys,
+    onChanged,
   });
   const cancelEdit = edits.cancel;
 
@@ -313,10 +312,7 @@ export function useTools({
     return keptPoints.length > 0;
   };
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
-  const openSettings = (entityIds: readonly string[]) => {
-    onOpenSettings({ tool: "wall", entityIds });
-    contract.openDialog(OBJECT_SETTINGS_DIALOG);
-  };
+  const openSettings = useObjectSettingsDialog(onChanged);
 
   // The instances of the last render, and how to switch tools then: the Pipette takes the
   // values into the Werkzeug-Voreinstellungen of the tool that has them and switches it on.
@@ -365,7 +361,6 @@ export function useTools({
         hovered: hoveredId,
         clearTrack,
         openSettings,
-        onOpenSettings,
       }),
     );
   }

@@ -16,7 +16,6 @@ import type { Eyedropper, EyedropperAction } from "./Eyedropper";
 import type { InputAids } from "./InputAids";
 import { MARQUEE_TOOL } from "./Marquee";
 import { MEASURE_TOOL, type MeasureOver } from "./MeasureTool";
-import type { SettingsTarget } from "./ObjectSettingsDialog";
 import type { PointerField } from "./PointerField";
 import { SELECTION_TOOL } from "./SelectionTool";
 import type { SelectableScene, Selection } from "./Selection";
@@ -179,8 +178,6 @@ export interface ToolContext {
   readonly clearTrack: () => boolean;
   /** Opens the settings dialog for the components `entityIds`. */
   readonly openSettings: (entityIds: readonly string[]) => void;
-  /** Takes the components or the tool of the settings dialog before it opens. */
-  readonly onOpenSettings: (target: SettingsTarget) => void;
 }
 
 /** The Edit Actions of the selection as the tools see them (see `useTools`). */

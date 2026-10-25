@@ -1,11 +1,11 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 
-import type { AllStoreysScene } from "../backend/BackendClient";
+import type { AllStoreysScene, ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import { ModelViewportView, type ModelDisplayMode } from "../viewport";
 import { useAiPreview } from "./AiOpenSet";
-import { OBJECT_SETTINGS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
+import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import "./ThreeDView.css";
@@ -31,8 +31,8 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * highlighted and in the hint text; selecting calls no backend. Editing (moving and the
  * like) happens only in the floor plan, so it offers no tool. Tab switches to the floor
  * plan shown last, the tab with the id `lastFloorPlan()`. A double click on a
- * wall, or Strg+T with a selection, hands the walls to `onOpenSettings` and opens the
- * settings dialog: the whole selection if the wall is in it, otherwise the wall alone, which
+ * wall, or Strg+T with a selection, opens the settings dialog, which hands a new project
+ * state to `onChanged`: the whole selection if the wall is in it, otherwise the wall alone, which
  * it selects. Strg+T without a selection does nothing, as in the floor plan with „Auswahl“
  * on: the only tool here has no Werkzeug-Voreinstellungen. While it is shown, its selection
  * is the one `selectionTargets` hands to the panel *Suchen & Auswählen*, for every Storey.
@@ -47,7 +47,7 @@ export function ThreeDView({
   lastFloorPlan,
   displayMode,
   onDisplayModeChange,
-  onOpenSettings,
+  onChanged,
   selectionTargets,
   marked,
   onRemoveMarquee,
@@ -56,7 +56,7 @@ export function ThreeDView({
   lastFloorPlan: () => string | null;
   displayMode: ModelDisplayMode;
   onDisplayModeChange: (mode: ModelDisplayMode) => void;
-  onOpenSettings: (target: SettingsTarget) => void;
+  onChanged: (state: ProjectState) => void;
   selectionTargets: SelectionTargets;
   /** The IDs of the components in the Markierungsbereich; `null` without one: all. */
   marked: ReadonlySet<string> | null;
@@ -77,10 +77,7 @@ export function ThreeDView({
     marked === null ? entityIds : entityIds.filter((id) => marked.has(id)),
   );
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
-  const openSettings = (entityIds: readonly string[]) => {
-    onOpenSettings({ tool: "wall", entityIds });
-    contract.openDialog(OBJECT_SETTINGS_DIALOG);
-  };
+  const openSettings = useObjectSettingsDialog(onChanged);
   useShortcuts({
     "Ctrl+T": () => {
       if (selection.ids.size > 0) {

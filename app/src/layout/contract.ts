@@ -3,7 +3,9 @@
  * without knowing where. A component is registered with an id, a title and the place it
  * would like to be at; the shell arranges what is registered. The component is never told
  * its place. Whatever it wants of the shell goes through {@link useLayoutContract},
- * {@link useAction} and {@link useInfobox}, which work the same at every place.
+ * {@link useAction} and {@link useInfobox}, which work the same at every place. A dialog
+ * registers itself with {@link useDialog} or {@link useDialogFor} while the component that
+ * opens it is mounted, and keeps what it is opened for (#251).
  *
  * The shell of M4L (`Shell.tsx`, which replaced the fixed shell of M1) fulfils the
  * contract; M4 replaces the shell, not the contract and not the components. A shell checks the
@@ -16,6 +18,7 @@ import type { ReactElement } from "react";
 import type { AttributePreview } from "../preview";
 
 export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutContractProvider";
+export { useDialog, useDialogFor, useOpenDialog } from "./LayoutContractProvider";
 export { useInfobox, useInfoboxFields } from "./LayoutContractProvider";
 export { useStatusChoice, useStatusChoices } from "./LayoutContractProvider";
 
@@ -68,14 +71,29 @@ export interface Registration {
 }
 
 /**
+ * A dialog a component registers itself with {@link useDialogFor} while it is mounted, instead
+ * of a {@link Registration} of place `dialog` (#251): the component that opens it keeps it and
+ * what it is opened for, not the one that gathers the registrations.
+ */
+export interface DialogRegistration<T> {
+  /** Unique among all registrations and dialogs; `openDialog` and `closeDialog` take it. */
+  readonly id: string;
+  /** Shown by the shell as the head of the dialog. */
+  readonly title: string;
+  /** The dialog as an element with its props, for what it was opened with. */
+  readonly component: (target: T) => ReactElement;
+}
+
+/**
  * What a component can do through the layout contract, wherever it is. Every method throws
  * for an id that is not registered for it: that is a mistake in the code, not something a
  * user can cause.
  */
 export interface LayoutContract {
   /**
-   * Opens the dialog registered as `id`, modally over everything. At most one dialog is
-   * open: one that is already open gives way to it.
+   * Opens the dialog registered as `id`, modally over everything, also one a component
+   * registers itself ({@link useDialog}). At most one dialog is open: one that is already
+   * open gives way to it.
    */
   openDialog(id: string): void;
   /** Closes the dialog registered as `id` if it is open; otherwise nothing happens. */

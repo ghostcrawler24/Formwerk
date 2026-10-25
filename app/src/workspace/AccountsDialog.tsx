@@ -8,7 +8,7 @@ import type {
   AiServer,
   AiUsageRow,
 } from "../backend/BackendClient";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { maskedKey, useAiAccounts, type AiAccounts } from "./AiAccounts";
 import { useAiProviders, type AiProviders } from "./AiModels";
 import {
@@ -28,10 +28,12 @@ export const ACCOUNTS_TITLE = "Konten";
 
 /**
  * Offers „Konten“ as an action of the menu „Einstellungen“ while the calling component is
- * mounted: it opens the dialog registered as {@link ACCOUNTS_DIALOG}.
+ * mounted, and registers its dialog as {@link ACCOUNTS_DIALOG}: the action opens it, and so
+ * does the KI-Chat.
  */
 export function useAccountsAction(): void {
   const contract = useLayoutContract();
+  useDialog({ id: ACCOUNTS_DIALOG, title: ACCOUNTS_TITLE, component: <AccountsDialog /> });
   useAction({
     id: ACCOUNTS_DIALOG,
     label: ACCOUNTS_TITLE,

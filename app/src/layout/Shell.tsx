@@ -1,9 +1,19 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+} from "react";
 
 import { ClosedViews, ClosedViewsList } from "./ClosedViews";
 import { Commands, Menus } from "./Commands";
 import { Icon } from "./icons";
 import { registrationsById, type Place, type Registration } from "./contract";
+import { DialogRegistry } from "./DialogRegistry";
 import { Infobox } from "./Infobox";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 import { TitleBar } from "./TitleBar";
@@ -17,7 +27,8 @@ import "./Shell.css";
  * the other, each under its title; every registration in `center` is a tab, and only the
  * active tab is mounted. The active tab is the first until another is chosen, and it stays
  * active when tabs come or go beside it; only when it goes itself, the first one is
- * active. At most one dialog is open, modally over everything.
+ * active. At most one dialog is open, modally over everything: a registration of place
+ * `dialog` or one a component registers itself (`useDialog`, kept in a `DialogRegistry`).
  *
  * Every tab has a × that closes it and calls its `onClose`; the shell remembers closed tabs
  * by id, and `openTab` opens one again and makes it active. Closing the active tab makes the
@@ -72,6 +83,8 @@ export function Shell({
   // The panel `showPanel` went to last, to move the focus into it once it is shown; a new
   // object for every call, so that the same panel gets the focus again.
   const [focusedPanel, setFocusedPanel] = useState<{ readonly id: string } | null>(null);
+  // The dialogs the components register themselves (`useDialog`).
+  const [dialogs] = useState(() => new DialogRegistry());
 
   // The registrations as of the last render, for the methods of the layout contract.
   const current = useRef(byId);
@@ -93,11 +106,15 @@ export function Shell({
     };
     return {
       openDialog(id) {
-        require(id, "dialog");
+        if (!dialogs.has(id)) {
+          require(id, "dialog");
+        }
         setOpenDialogId(id);
       },
       closeDialog(id) {
-        require(id, "dialog");
+        if (!dialogs.has(id)) {
+          require(id, "dialog");
+        }
         setOpenDialogId((open) => (open === id ? null : open));
       },
       openTab(id) {
@@ -118,7 +135,7 @@ export function Shell({
         setHiddenPanelIds((hidden) => new Set([...hidden, id, ...together]));
       },
     };
-  }, []);
+  }, [dialogs]);
 
   const at = (place: Place) => registrations.filter((registration) => registration.place === place);
   const centre = at("center");
@@ -143,6 +160,7 @@ export function Shell({
     byId.get(id)?.onClose?.();
   };
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
+  const onDialogClosed = (id: string) => setOpenDialogId((open) => (open === id ? null : open));
   const left = at("left");
   const right = at("right");
   // A side takes space only with a panel that is not hidden.
@@ -177,7 +195,7 @@ export function Shell({
     .join(" ");
 
   return (
-    <LayoutContractProvider navigation={navigation} shownPanels={shownPanels}>
+    <LayoutContractProvider navigation={navigation} shownPanels={shownPanels} dialogs={dialogs}>
       <div className={shellClass}>
         <header className="shell-topbar">
           <TitleBar
@@ -242,11 +260,19 @@ export function Shell({
           ))}
         </footer>
       </div>
-      {dialog === undefined ? null : (
+      {dialog !== undefined && dialog.place === "dialog" ? (
         <ModalDialog
           key={dialog.id}
-          registration={dialog}
-          onClosed={() => setOpenDialogId((open) => (open === dialog.id ? null : open))}
+          title={dialog.title}
+          component={dialog.component}
+          onClosed={() => onDialogClosed(dialog.id)}
+        />
+      ) : openDialogId === null ? null : (
+        <RegisteredDialog
+          key={openDialogId}
+          id={openDialogId}
+          dialogs={dialogs}
+          onClosed={() => onDialogClosed(openDialogId)}
         />
       )}
     </LayoutContractProvider>
@@ -594,10 +620,12 @@ function Tabs({
  * `onClosed` tells the shell.
  */
 function ModalDialog({
-  registration,
+  title,
+  component,
   onClosed,
 }: {
-  registration: Registration;
+  title: string;
+  component: ReactElement;
   onClosed: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -633,9 +661,29 @@ function ModalDialog({
       }}
     >
       <h3 id={headingId} className="dialog-title">
-        {registration.title}
+        {title}
       </h3>
-      {registration.component}
+      {component}
     </dialog>
+  );
+}
+
+/**
+ * The open dialog `id` that a component registers itself (`useDialog`), as a
+ * {@link ModalDialog}: it follows what the component registers, and while no component
+ * registers it nothing is shown.
+ */
+function RegisteredDialog({
+  id,
+  dialogs,
+  onClosed,
+}: {
+  id: string;
+  dialogs: DialogRegistry;
+  onClosed: () => void;
+}) {
+  const dialog = useSyncExternalStore(dialogs.subscribe, () => dialogs.dialog(id));
+  return dialog === undefined ? null : (
+    <ModalDialog title={dialog.title} component={dialog.component} onClosed={onClosed} />
   );
 }

@@ -11,7 +11,7 @@ import type {
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useLayoutContract } from "../layout/contract";
+import { useAction } from "../layout/contract";
 import { distance, samePoint } from "../plan/Plane";
 import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -20,7 +20,7 @@ import { activeLayerFallback, newWallLayer } from "./ActiveLayer";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
-import { TOOL_PRESETS_DIALOG } from "./ObjectSettingsDialog";
+import { TOOL_PRESETS_DIALOG, useToolPresetsDialog } from "./ObjectSettingsDialog";
 import { usePointerField, type PointerField } from "./PointerField";
 import { useSessionSetting } from "./SessionSettings";
 import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
@@ -601,9 +601,8 @@ function useWallInstance({
   edits,
   eyedropper,
   clearTrack,
-  onOpenSettings,
 }: ToolContext): ToolInstance {
-  const contract = useLayoutContract();
+  const toolPresets = useToolPresetsDialog();
   const [method, setMethod] = useSessionSetting(WALL_METHOD);
   const tool = useWallTool({
     active,
@@ -614,17 +613,11 @@ function useWallInstance({
     method,
     onMethodChange: setMethod,
   });
-  const openPresets = () => {
-    onOpenSettings({
-      tool: "wall",
-      entityIds: [],
-      onPresetsSaved: () => {
-        tool.reloadPresets();
-        eyedropper.markPickedUp();
-      },
+  const openPresets = () =>
+    toolPresets("wall", () => {
+      tool.reloadPresets();
+      eyedropper.markPickedUp();
     });
-    contract.openDialog(TOOL_PRESETS_DIALOG);
-  };
   useAction({
     id: TOOL_PRESETS_DIALOG,
     label: "Werkzeug-Voreinstellungen",

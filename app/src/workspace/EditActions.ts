@@ -13,7 +13,7 @@
 
 import { useEffect, useState } from "react";
 
-import type { SceneWall } from "../backend/BackendClient";
+import type { ProjectState, ProjectStorey, SceneWall } from "../backend/BackendClient";
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
 import type { ViewportHotspot, ViewportPointer } from "../viewport";
 import { ADJUST_ACTION } from "./AdjustAction";
@@ -28,7 +28,6 @@ import type { InputAids } from "./InputAids";
 import { MIRROR_ACTION } from "./MirrorAction";
 import { MOVE_ACTION } from "./MoveAction";
 import { MULTIPLY_ACTION } from "./MultiplyAction";
-import type { MultiplyTarget } from "./MultiplyDialog";
 import type { MultiplyAction, MultiplyMethod, StartRow } from "./Multiplying";
 import { OFFSET_ACTION } from "./OffsetAction";
 import type { PetPaletteEntry } from "./PetPalette";
@@ -38,7 +37,7 @@ import { ROTATE_ACTION } from "./RotateAction";
 import type { Selection } from "./Selection";
 import { SPLIT_ACTION } from "./SplitAction";
 import { SPLIT_LINE_ACTION } from "./SplitLineAction";
-import { STOREY_MOVE_ACTION, type StoreyMoveTarget } from "./StoreyMoveDialog";
+import { STOREY_MOVE_ACTION } from "./StoreyMoveDialog";
 import type { EditAction, ToolEdits } from "./ToolRegistry";
 
 /**
@@ -145,10 +144,13 @@ export interface EditActionContext {
   readonly before: () => void;
   /** Starts the row of „Multiplizieren“ in the Edit Action of its action. */
   readonly startRow: StartRow;
-  /** Takes the selection for the popup „Auf Geschoss“ before it opens. */
-  readonly onOpenStoreyMove: (target: StoreyMoveTarget) => void;
-  /** Takes what OK in the dialog „Multiplizieren“ starts, before it opens. */
-  readonly onOpenMultiply: (target: MultiplyTarget) => void;
+  /** The Storeys of the project, e.g. for the popup „Auf Geschoss“. */
+  readonly storeys: readonly ProjectStorey[];
+  /**
+   * Takes the project state of a dialog it opens, e.g. „Auf Geschoss“, which shows the
+   * messages of the core itself.
+   */
+  readonly onChanged: (state: ProjectState) => void;
 }
 
 /** An Edit Action of the list offered for a selection, and why it is refused (`null` if not). */
@@ -274,8 +276,8 @@ export interface EditActions {
  * „Multiplizieren“ starts in the Edit Action of its action (see
  * {@link EditActionDescription.multiply}).
  *
- * `handleChange`, `handleCommand`, the walls, the input aids and the dialogs go to every one
- * in its {@link EditActionContext}.
+ * `handleChange`, `handleCommand`, the walls, the input aids, the Storeys and `onChanged` go to
+ * every one in its {@link EditActionContext}.
  */
 export function useEditActions({
   selection,
@@ -284,8 +286,8 @@ export function useEditActions({
   handleChange,
   handleCommand,
   startable,
-  onOpenStoreyMove,
-  onOpenMultiply,
+  storeys,
+  onChanged,
 }: Omit<EditActionContext, "before" | "startRow">): EditActions {
   const [palette, setPalette] = useState<OpenPalette | null>(null);
 
@@ -303,8 +305,8 @@ export function useEditActions({
       instances[
         EDIT_ACTIONS.findIndex((action) => action.multiply === multiplication.action)
       ]?.multiply?.(multiplication, entityIds, from),
-    onOpenStoreyMove,
-    onOpenMultiply,
+    storeys,
+    onChanged,
   };
   for (const action of USE_ORDER) {
     instances[EDIT_ACTIONS.indexOf(action)] = action.use(context);

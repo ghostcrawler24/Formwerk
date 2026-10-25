@@ -59,7 +59,6 @@ function context(): ToolContext {
     hovered: null,
     clearTrack: () => false,
     openSettings: () => {},
-    onOpenSettings: () => {},
   };
 }
 
